@@ -921,8 +921,8 @@ describe('workshop target picker', () => {
     [`GET ${PKG}`]: json(200, [{ packageId: 7, name: 'Silverclay 2 phiên' }, { packageId: 8, name: 'Ring Basic' }]),
     [`GET ${LOC}`]: json(200, [{ id: 1, name: 'Chi nhánh Hà Nội' }, { id: 2, name: 'Chi nhánh Đà Nẵng' }]),
     [`GET ${SES}`]: json(200, [
-      { id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', locationId: 1, slotId: 'Sáng', workshopDate: '2026-12-01' },
-      { id: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', locationId: 2, slotId: 'Chiều', workshopDate: '2026-12-02' },
+      { id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', locationId: 1, slotId: 's-1', workshopDate: '2026-12-01', scheduledStartAt: '2026-12-01T09:00:00', scheduledEndAt: '2026-12-01T12:00:00' },
+      { id: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', locationId: 2, slotId: 's-2', workshopDate: '2026-12-02' },
     ]),
   };
   const fillBasics = async user => {
@@ -954,7 +954,7 @@ describe('workshop target picker', () => {
     await user.selectOptions(screen.getByLabelText('Gói workshop'), '8');
     await user.selectOptions(screen.getByLabelText('Chi nhánh'), '2');
     expect(screen.queryByRole('option', { name: /Hà Nội/ })).not.toBeNull(); // branch option itself
-    expect(screen.queryByRole('option', { name: '2026-12-01 · Sáng · Chi nhánh Hà Nội' })).toBeNull();
+    expect(screen.queryByRole('option', { name: '2026-12-01 · 09:00 – 12:00 · Chi nhánh Hà Nội' })).toBeNull();
     await user.selectOptions(screen.getByLabelText('Phiên workshop'), 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb');
     await user.click(screen.getByRole('button', { name: 'Tạo chương trình' }));
     expect(await screen.findByText('Đã tạo chương trình.')).toBeInTheDocument();

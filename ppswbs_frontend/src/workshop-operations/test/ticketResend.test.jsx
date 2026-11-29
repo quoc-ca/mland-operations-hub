@@ -18,7 +18,7 @@ beforeEach(() => clearRoleCache());
 
 async function openAndType(user) {
   renderRoutes(operationsRoutes, { language: 'en', path: '/operations/sessions/session-1' });
-  await user.type(await screen.findByPlaceholderText('GRP-… (Booking code)'), 'BK-1');
+  await user.type(await screen.findByPlaceholderText('GRP-… (Booking or ticket code)'), 'BK-1');
   return screen.getByRole('button', { name: 'Resend ticket' });
 }
 
@@ -53,7 +53,7 @@ describe('Ticket resend refusals', () => {
   });
 
   it.each([
-    ['NO_ELIGIBLE_TICKET', /no valid unused ticket/],
+    ['NO_ELIGIBLE_TICKET', /No valid unused ticket/],
     ['REDELIVERY_REJECTED_BY_BOOKING', /refused to resend the tickets/],
   ])('explains the 409 INVALID_STATE reason %s', async (reason, text) => {
     mockFetch({
@@ -78,11 +78,11 @@ describe('Ticket resend refusals', () => {
     const user = userEvent.setup();
     const button = await openAndType(user);
     await user.click(button);
-    expect(await screen.findByText(/no valid unused ticket/)).toBeInTheDocument();
+    expect(await screen.findByText(/No valid unused ticket/)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Resend ticket' }));
     expect(await screen.findByText('Ticket resend requested.')).toBeInTheDocument();
-    expect(screen.queryByText(/no valid unused ticket/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/No valid unused ticket/)).not.toBeInTheDocument();
   });
 });
 
@@ -124,7 +124,7 @@ describe('Operational commands are locked while a request is pending (T140)', ()
     // Typed input alone must not re-enable a command button while the request is pending.
     await user.type(screen.getAllByPlaceholderText('GRP-…-L0-T1')[0], 'TK-1');
     expect(screen.getByRole('button', { name: 'Check in' })).toBeDisabled();
-    await user.type(screen.getByPlaceholderText('GRP-… (Booking code)'), 'BK-1');
+    await user.type(screen.getByPlaceholderText('GRP-… (Booking or ticket code)'), 'BK-1');
     expect(screen.getByRole('button', { name: 'Resend ticket' })).toBeDisabled();
     release();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Resend ticket' })).toBeEnabled());

@@ -43,9 +43,23 @@ public class RetailQueryReconciliationService {
 
     record Query(String checkout, Long member, String merchant, long amount, String providerDate, String operation) { }
 
+    /**
+     * Asks VNPay first so a verified result is used when available, then releases the checkout once the grace period
+     * after its deadline has passed without a verified success (Session 2026-11-29), even if the query itself failed.
+     */
     public void reconcile(Long member, String checkout, Instant now) {
         String reference = "RETAIL-" + checkout;
         if (expiry.expire(member, checkout, reference)) return;
+        RuntimeException queryFailure = null;
+        try {
+            queryProvider(member, checkout, reference, now);
+        } catch (RuntimeException exception) {
+            queryFailure = exception;
+        }
+        if (!expiry.expireAfterGrace(member, checkout, reference) && queryFailure != null) throw queryFailure;
+    }
+
+    private void queryProvider(Long member, String checkout, String reference, Instant now) {
         Query query = transaction.execute(status -> {
             var owner = owners.lockRetailPayment(reference).orElse(null);
             if (owner == null || !checkout.equals(owner.checkoutReference()) || outcomes.hasVerifiedTerminalOutcome(reference)) return null;

@@ -14,6 +14,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.UUID;
 import java.util.List;
 
@@ -150,6 +151,13 @@ public class WorkshopLifecycleService {
         if (!authorizationService.isGlobalWorkshopActor(actor)
                 && !authorizationService.isStaff(actor)) {
             throw new WorkshopForbiddenException("Only an active Staff member in the session location or an active Manager may start session operation");
+        }
+
+        // FR-010d: an early start opens add-ons, bill finalization and attendance finalization, so it waits for the
+        // first guests: not before check-in opens.
+        Instant earliestStart = session.getCheckInOpensAt() != null ? session.getCheckInOpensAt() : session.getScheduledStartAt();
+        if (earliestStart != null && Instant.now().isBefore(earliestStart)) {
+            throw new WorkshopLifecycleException("A session cannot be started before check-in opens at " + earliestStart);
         }
     }
 

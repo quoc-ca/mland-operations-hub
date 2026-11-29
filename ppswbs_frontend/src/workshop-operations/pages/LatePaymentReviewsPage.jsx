@@ -4,6 +4,7 @@ import { useEnumLabel, useFormat, useT } from '../../shared/i18n/I18nProvider';
 import { sharedMessages } from '../../shared/ui/messages';
 import { messages } from '../messages';
 import { useRole } from '../../shared/auth/useRole';
+import { bearer } from '../../shared/auth/bearer';
 import { ErrorNotice, Loading, useCommand } from '../../shared/ui/components';
 import { OperationsAuthWorkspace } from '../../shared/ui/OperationsAuthWorkspace';
 import { decideLatePaymentReview, listLatePaymentReviews } from '../../api/workshops';
@@ -24,10 +25,9 @@ export default function LatePaymentReviewsPage() {
   const ts = useT(sharedMessages);
   const fmt = useFormat();
   const conditionLabel = useEnumLabel(messages, 'lateCondition');
-  const { status, user } = useAuth();
+  const { status, getIdToken } = useAuth();
   const role = useRole();
   const command = useCommand();
-  const authorization = user?.token || user?.accessToken;
   const [reviews, setReviews] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -39,14 +39,14 @@ export default function LatePaymentReviewsPage() {
     setLoading(true);
     setError('');
     try {
-      setReviews(await listLatePaymentReviews({ status: 'PENDING_MANAGER', authorization }));
+      setReviews(await listLatePaymentReviews({ status: 'PENDING_MANAGER', authorization: await bearer(getIdToken) }));
     } catch (e) {
       setReviews(null);
       setError(e?.detail || e?.message || t('late.loadFailed'));
     } finally {
       setLoading(false);
     }
-  }, [authorization]);
+  }, [getIdToken]);
 
   useEffect(() => {
     if (status === 'signed-in' && role === 'MANAGER') load();
@@ -63,8 +63,8 @@ export default function LatePaymentReviewsPage() {
 
   async function decide(review, decision) {
     setMessage('');
-    const result = await command.run(key => decideLatePaymentReview(review.groupCode, review.reviewId, {
-      decision, reason: fullReason(), authorization, idempotencyKey: key,
+    const result = await command.run(async key => decideLatePaymentReview(review.groupCode, review.reviewId, {
+      decision, reason: fullReason(), authorization: await bearer(getIdToken), idempotencyKey: key,
     }));
     if (result.ok) {
       setMessage(decision === 'CONFIRM' ? t('late.confirmed') : t('late.refundOpened'));
@@ -100,7 +100,7 @@ export default function LatePaymentReviewsPage() {
         </button>
       </div>
       {message && <p role="status">{message}</p>}
-      <ErrorNotice error={command.error} onRetry={command.retry} onReload={load} />
+      <ErrorNotice error={command.error} messages={messages} onRetry={command.retry} onReload={load} />
       {error && <p role="alert" style={{ color: '#b00' }}>{error}</p>}
       {Array.isArray(reviews) && reviews.length === 0 && (
         <p className="muted">{t('late.empty')}</p>
@@ -114,6 +114,7 @@ export default function LatePaymentReviewsPage() {
                 {t('late.amount', { amount: fmt.money(review.amount) })} · {t('late.failedConditions', { list: (review.failedConditions || []).map(conditionLabel).join(', ') || '—' })}
                 {review.resultDueAt ? ` · ${t('late.due', { time: fmt.dateTime(review.resultDueAt) })}` : ''}
               </p>
+              {!review.confirmAllowed && <p className="muted small" role="note">{t('late.confirmBlocked')}</p>}
               <div className="ops-actions">
                 <button className="button outline" disabled={command.pending || !review.confirmAllowed || noteMissing}
                   onClick={() => decide(review, 'CONFIRM')}>{t('late.confirm')}</button>

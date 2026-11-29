@@ -3,7 +3,7 @@
 > **OTA đã bị loại 2026-11-25** (chưa có tài khoản/sandbox đối tác): feature 003.4 và mọi hành vi OTA không còn hiệu lực. Phần còn nhắc OTA/003.4 bên dưới (Clarifications, câu "superseded") chỉ là lịch sử. Xem [quyết định loại OTA](../ota-removal-2026-11-25.md).
 
 **Date created**: 2026-10-24
-**Date updated**: 2026-11-27
+**Date updated**: 2026-11-29
 **Author**: Hồ Hoàng Quốc
 **Last updated by**: Hồ Hoàng Quốc
 
@@ -665,6 +665,14 @@ perform refunds or connect to external sales channels.
   member only while the session is `IN_PROGRESS` or `ATTENDANCE_FINALIZED`
   *(amended 2026-11-27; was Manager only)*. The server remains the authority.
 
+### Session 2026-11-29 customer feedback (owner Hồ Hoàng Quốc)
+
+- Q: How early may a session be started by hand? → A: Not before `checkInOpensAt` (the scheduled start when none is set). A start before the scheduled start is confirmed on screen (FR-010d).
+- Q: What does the session page show after the scheduled end? → A: While the session still accepts check-in, a notice that it has ended and attendance is not finalized, appearing without a reload. Late check-in stays allowed (FR-005).
+- Q: What does the no-Staff warning say after the scheduled end? → A: That the session has ended with no Staff assigned, so Staff is assigned or a Manager finalizes the list. The flag, removal in every state and the last-assignment confirmation are unchanged.
+- Q: How far back does the Ended tab start? → A: 30 days (FR-056).
+- Q: Is a ticket code accepted for an on-site resend? → A: Yes. A booking, line or ticket code resends the whole booking (FR-003c).
+
 ### Session 2026-11-27 session board (owner Hồ Hoàng Quốc)
 
 - Q: How is the session list filtered by state? → A: By tabs with counts instead of a state select: All, In progress, Upcoming (published and sales paused), Ended (attendance finalized), Cancelled (cancellation requested and cancelled), and Drafts only when there is one (FR-056).
@@ -680,8 +688,8 @@ perform refunds or connect to external sales channels.
   purple, cancellation requested orange, cancelled red. The server's visibility
   rules are unchanged. *(Added 2026-11-27, owner Hồ Hoàng Quốc)*: Every tab,
   running sessions included, MUST list and count only the sessions inside the
-  From-To range it shows on screen: From defaults to today, 7 days back on the
-  Ended tab; a From date the user chooses applies to every tab.
+  From-To range it shows on screen: From defaults to today, ~~7~~ 30 days back
+  on the Ended tab *(2026-11-29)*; a From date the user chooses applies to every tab.
 
 *(Note 2026-11-14: every clarification below that grants Staff authority by
 location scope alone is superseded by the 2026-11-06 "Staff session-assignment
@@ -1935,7 +1943,9 @@ audit evidence. A session left running is finalized by the system (FR-059)
   channel and outcome. It MUST permit the request only while the session is
   `PUBLISHED`, `SALES_PAUSED` or `IN_PROGRESS`, regardless of
   `check_in_opens_at`, and reject it in `CANCELLATION_REQUESTED`, `CANCELLED`
-  or `ATTENDANCE_FINALIZED`. *(Added 2026-11-15, owner decision Hồ Hoàng Quốc,
+  or `ATTENDANCE_FINALIZED`. *(2026-11-29)* A processed resend is audited with
+  the requesting account as actor and outcome `SUCCESS` (rows written earlier
+  carry `ACCEPTED` and no actor). *(Added 2026-11-15, owner decision Hồ Hoàng Quốc,
   CHK020, T127)* A request beyond the throttle MUST be refused with `429
   REDELIVERY_THROTTLED`, send nothing, and carry a `Retry-After` header whose
   value is the whole number of seconds (rounded up, at least 1) until the
@@ -2068,7 +2078,9 @@ audit evidence. A session left running is finalized by the system (FR-059)
   restart/retry. An explicit early-start/recovery command MUST be allowed to an
   active Staff in the session location and actively assigned to it
   *(2026-11-06)* or any active Manager and MUST audit the
-  actor, timestamp and previous state. The scheduled start MUST happen within
+  actor, timestamp and previous state. *(2026-11-29, owner Hồ Hoàng Quốc)* The
+  command MUST be refused with `409 INVALID_STATE` before `checkInOpensAt`
+  (before the scheduled start when none is set). The scheduled start MUST happen within
   5 minutes of `scheduledStartAt`, including across one restart; a later start
   is logged at `ERROR` level and increments a monitoring metric (no email), and
   the scheduler still catches up *(Q7, 2026-11-15; channel decided 2026-11-16,
@@ -2474,4 +2486,4 @@ changes and ticket delivery to individual participants.
 
 # Route masking synchronization (2026-11-20)
 
-FE-003.2 owns exact browser-route allowlists, not an inferred `/operations` prefix: `/operations/sessions*`, `/operations/packages`, `/workshop-packages`, and `/operations/package-add-ons` allow `STAFF` and `MANAGER`; `/operations/admin`, `/operations/locations`, `/operations/slots`, `/operations/package-availability`, `/operations/late-payments`, and `/operations/audit` allow `MANAGER` only. A signed-in actor outside the stated set is replaced to `/404` before page request/render. Staff location/session assignment checks and each Manager-authorized action remain server-side.
+FE-003.2 owns exact browser-route allowlists, not an inferred `/operations` prefix: `/operations/sessions*` allows `STAFF` and `MANAGER`; `/operations/packages`, `/workshop-packages`, `/operations/package-add-ons` (amended 2026-11-29, owner Hồ Hoàng Quốc: their APIs are Manager-only), `/operations/admin`, `/operations/locations`, `/operations/slots`, `/operations/package-availability`, `/operations/late-payments`, and `/operations/audit` allow `MANAGER` only. A signed-in actor outside the stated set is replaced to `/404` before page request/render. Staff location/session assignment checks and each Manager-authorized action remain server-side.

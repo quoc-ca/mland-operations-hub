@@ -33,8 +33,9 @@ class StaffSeesOnlyAssignedSessionsTest {
     private final WorkshopOperationsAuthorizationService authorization = mock(WorkshopOperationsAuthorizationService.class);
     private final WorkshopLocationService locations = mock(WorkshopLocationService.class);
     private final SessionStaffAssignmentRepository assignments = mock(SessionStaffAssignmentRepository.class);
+    private final OperationsAuditEventRepository audits = mock(OperationsAuditEventRepository.class);
     private final WorkshopSessionService service = new WorkshopSessionService(sessions, locations, mock(WorkshopSlotService.class),
-            authorization, mock(OperationsAuditEventRepository.class), mock(CapacityHoldService.class),
+            authorization, audits, mock(CapacityHoldService.class),
             mock(edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.service.StaffAutoAssignmentService.class),
             assignments);
 
@@ -49,6 +50,27 @@ class StaffSeesOnlyAssignedSessionsTest {
 
     private AccountSummary account(ActorRole role) {
         return new AccountSummary(33L, role, ActorStatus.ACTIVE, "someone@mland.test", Instant.now(), Instant.now());
+    }
+
+    @Test
+    void aQuotaChangeKeepsThePriorValueAndTheReason() {
+        AccountSummary manager = account(ActorRole.MANAGER);
+        when(authorization.requireGlobalManager("Bearer manager")).thenReturn(manager);
+        WorkshopSession target = session(7L, "S-7");
+        when(target.getRescheduleQuotaOverride()).thenReturn(2);
+        when(sessions.findByReference("S-7")).thenReturn(java.util.Optional.of(target));
+        when(sessions.save(target)).thenReturn(target);
+        var request = new edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.dto.RescheduleQuotaRequest();
+        request.setQuota(5);
+        request.setReason("Extra \"seats\" opened");
+
+        service.setRescheduleQuota("Bearer manager", "S-7", request);
+
+        var event = org.mockito.ArgumentCaptor.forClass(
+                edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.entity.OperationsAuditEvent.class);
+        org.mockito.Mockito.verify(audits).save(event.capture());
+        assertThat(event.getValue().getMetadata())
+                .contains("\"priorQuota\":2", "\"quota\":5", "\"reason\":\"Extra \\\"seats\\\" opened\"");
     }
 
     @Test

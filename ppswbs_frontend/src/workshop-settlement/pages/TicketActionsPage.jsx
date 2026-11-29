@@ -58,6 +58,9 @@ export default function TicketActionsPage() {
   const [changeType, setChangeType] = useState('ADVANCE');
   const [reason, setReason] = useState('');
   const [proof, setProof] = useState(null);
+  // A committed action uses the proof up: a new round remounts the verification form.
+  const [proofRound, setProofRound] = useState(0);
+  const spendProof = () => { setProof(null); setProofRound(round => round + 1); };
   const [confirmCancel, setConfirmCancel] = useState(false);
   const role = useRole();
   const isManager = role === 'MANAGER';
@@ -79,7 +82,7 @@ export default function TicketActionsPage() {
       ? api.cancelTicket(tickets[0], body, key)
       : api.cancelGroupTickets(groupCode.trim(), { ...body, ticketCodes: tickets }, key)));
     if (out.ok) {
-      setConfirmCancel(false); setProof(null);
+      setConfirmCancel(false); spendProof();
       setResult({ kind: 'cancel', tickets: out.result.tickets || [out.result] });
       setMessage(t('ta.msg.cancelled'));
     }
@@ -95,8 +98,8 @@ export default function TicketActionsPage() {
     if (!out.ok) return;
     const data = out.result;
     setResult({ kind: 'change', data, grouped: changes.length > 1 });
-    if (data.applied) { setProof(null); setMessage(t('ta.msg.applied')); }
-    else if (data.changeRequestReference) { setProof(null); setMessage(t('ta.msg.queued')); }
+    if (data.applied) { spendProof(); setMessage(t('ta.msg.applied')); }
+    else if (data.changeRequestReference) { spendProof(); setMessage(t('ta.msg.queued')); }
   };
 
   const grant = async grantReason => {
@@ -182,7 +185,7 @@ export default function TicketActionsPage() {
             )}
           </>)}
           <Field label={t('ta.reason')}><textarea value={reason} maxLength={1000} onChange={event => setReason(event.target.value)} /></Field>
-          <BuyerProof groupCode={groupCode.trim()} onReference={setProof} staffRequest={code => api.requestBuyerVerification(code)} />
+          <BuyerProof key={proofRound} groupCode={groupCode.trim()} onReference={setProof} staffRequest={code => api.requestBuyerVerification(code)} />
           {tab === 'cancel'
             ? <button className="button danger" type="button" disabled={command.pending || !cancelReady || !proof} onClick={() => setConfirmCancel(true)}>{t('ta.cancelSelected')}</button>
             : <button className="button primary" type="button" disabled={command.pending || !changeReady || !proof} onClick={() => change(false)}>{t('ta.changeTickets')}</button>}

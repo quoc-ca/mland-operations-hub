@@ -12,6 +12,11 @@ export class WorkshopApiError extends Error {
     // A lost response has no server text; screens fall back to their own bilingual string for the code.
     if (status === 0) { this.message = ''; this.detail = ''; }
   }
+
+  /** 503 and lost responses may be retried with the same Idempotency-Key (as ApiError). */
+  get retryable() {
+    return this.status === 503 || this.status === 0;
+  }
 }
 
 export function isValidUuid(val) {

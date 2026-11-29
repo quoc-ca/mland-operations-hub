@@ -9,6 +9,7 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.entity.Sett
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.entity.SettlementFinalBill;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.entity.SettlementFinalBillLifecycleStatus;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.facade.WorkshopBookingSettlementAdapter;
+import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.facade.WorkshopOperationsSettlementAdapter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -37,6 +38,7 @@ public class FolioFinalizationService {
     private final SettlementBusinessAuditRepository audits;
     private final FolioBalanceService balances;
     private final WorkshopBookingSettlementAdapter booking;
+    private final WorkshopOperationsSettlementAdapter operations;
 
     /** Finalizes the folio when nothing is owed and nothing is unproven; otherwise leaves it OPEN. */
     @Transactional
@@ -45,7 +47,7 @@ public class FolioFinalizationService {
             return folio;
         }
         FolioBalanceService.FolioBalance balance = balances.balanceOf(folio);
-        if (balance.balanceDue() != 0 || balance.hasPendingPart()) {
+        if (balance.balanceDue() != 0 || balance.hasPendingPart() || !serviceStarted(folio.getBookingReference())) {
             return folio;
         }
         folio.setLifecycleStatus(SettlementFinalBillLifecycleStatus.FINALIZED.name());
@@ -54,6 +56,17 @@ public class FolioFinalizationService {
         log.info("Folio {} finalized: balance cleared and no collection pending", saved.getBookingReference());
         concludeTicketSettled(saved, correlationReference);
         return saved;
+    }
+
+    /**
+     * FR-035: a ticket folio is finalized only once its session has started, so money paid early never locks the folio
+     * against add-ons and attendance corrections. A folio that is not a ticket's has no session to wait for.
+     */
+    @Transactional(readOnly = true)
+    public boolean serviceStarted(String bookingReference) {
+        return booking.getTicketFolioContext(bookingReference)
+                .map(context -> operations.serviceStarted(context.lineReference()))
+                .orElse(true);
     }
 
     /**

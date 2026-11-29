@@ -41,6 +41,7 @@ import java.util.UUID;
 @Slf4j
 public class BankRefundService {
 
+    static final String DEFAULT_APPROVAL_REASON = "Duyệt yêu cầu hoàn tiền";
     /** FR-040: an account-collection link lives 7 days. */
     public static final Duration LINK_LIFETIME = Duration.ofDays(7);
     /** FR-040: after this long without a reply a Manager may close the request as unreachable. */
@@ -55,6 +56,7 @@ public class BankRefundService {
     private final org.springframework.context.ApplicationEventPublisher events;
     private final SettlementCustomerNotifier notifier;
     private final SettlementRefundLinkSubmissionRepository linkSubmissions;
+    private final SettlementCashReversalRepository cashReversals;
     /** Replaced only by tests, to move through the 3, 7 and 30 day thresholds without waiting. */
     private java.time.Clock clock = java.time.Clock.systemUTC();
 
@@ -311,19 +313,18 @@ public class BankRefundService {
     @Transactional
     public SettlementRefundRequest approve(String requestReference, Long managerAccountId, String reason,
                                            String correlationReference) {
-        if (reason == null || reason.isBlank()) {
-            throw new WorkshopSettlementValidationException("REFUND_APPROVAL_REASON_REQUIRED");
-        }
+        // FR-039 (decided 2026-11-29): approval needs a confirmation only; a reason is optional.
+        String approvalReason = reason == null || reason.isBlank() ? DEFAULT_APPROVAL_REASON : reason.trim();
         SettlementRefundRequest request = lock(requestReference);
         if (request.getStatus() != RefundRequestStatus.PENDING_APPROVAL) {
             throw new WorkshopSettlementConflictException("REFUND_NOT_AWAITING_APPROVAL");
         }
         request.setApprovedByAccountId(managerAccountId);
         request.setApprovedAt(now());
-        request.setApprovalReason(reason.trim());
+        request.setApprovalReason(approvalReason);
         request.setStatus(RefundRequestStatus.PENDING_TRANSFER);
         SettlementRefundRequest saved = requests.saveAndFlush(request);
-        audit(saved, "REFUND_APPROVED", managerAccountId, reason.trim(), correlationReference);
+        audit(saved, "REFUND_APPROVED", managerAccountId, approvalReason, correlationReference);
         return saved;
     }
 
@@ -603,7 +604,7 @@ public class BankRefundService {
         }
     }
 
-    /** Everything collected for one ticket: booking-time deposit, verified gateway money (excess included) and the counter. */
+    /** Everything collected for one ticket: booking deposit, gateway money (excess included) and counter, less reversals. */
     private long collectedForTicket(String bookingReference) {
         long counterCollections = collections.findByBookingReferenceOrderByIdAsc(bookingReference).stream()
                 .filter(collection -> collection.getStatus() == FolioCollectionStatus.CONFIRMED)
@@ -618,7 +619,12 @@ public class BankRefundService {
                 .flatMap(conclusion -> evidence.findByBookingReferenceAndConclusion(bookingReference, conclusion).stream())
                 .mapToLong(item -> item.getAmountVnd() == null ? 0L : item.getAmountVnd())
                 .sum();
-        return Math.addExact(bookingTimeCollection, Math.addExact(verifiedGatewayCollections, counterCollections));
+        // FR-036: a cash reversal is a negative entry; the reversed collection keeps its CONFIRMED row.
+        long reversed = bills.findByBookingReference(bookingReference)
+                .map(bill -> cashReversals.sumByBillReference(bill.getBillReference()))
+                .orElse(0L);
+        return Math.addExact(reversed,
+                Math.addExact(bookingTimeCollection, Math.addExact(verifiedGatewayCollections, counterCollections)));
     }
 
     private String issueLink(SettlementRefundRequest request) {

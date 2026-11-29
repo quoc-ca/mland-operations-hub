@@ -48,8 +48,10 @@ public class TicketFolioApiService {
     private final FolioCollectionService folioCollectionService;
     private final FolioFinalizationService folioFinalizationService;
     private final CashDayCloseService cashCloses;
+    private final edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementCashReversalRepository cashReversals;
     private final SettlementIdempotencyService idempotency;
     private final SettlementTicketMlandRemedyRepository mlandRemedies;
+    private final edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementRefundRequestRepository refundRequests;
 
     @Transactional(readOnly = true)
     public TicketFolioDto readFolio(String ticketCode, CurrentAccountActor actor) {
@@ -252,6 +254,9 @@ public class TicketFolioApiService {
         }
         if (balance.hasPendingPart()) {
             throw new WorkshopSettlementConflictException("COLLECTION_PENDING_VERIFICATION");
+        }
+        if (!operations.serviceStarted(ctx.lineReference())) {
+            throw new WorkshopSettlementConflictException("SESSION_NOT_STARTED");
         }
 
         String correlation = correlation(correlationId);
@@ -498,6 +503,14 @@ public class TicketFolioApiService {
         String fp = "VOID_COLL:" + code + ":" + collectionId.trim() + ":" + request.reason().trim();
         idempotency.execute(op, fp, () -> {
             if (col.getStatus() != FolioCollectionStatus.VOIDED) {
+                // FR-053 (decided 2026-11-29): signed VNPay money was really received, so it is never voided;
+                // money already under a refund request would be paid back after leaving the folio.
+                if (col.getMethod() == FolioCollectionMethod.VNPAY && col.getStatus() == FolioCollectionStatus.CONFIRMED) {
+                    throw new WorkshopSettlementConflictException("VNPAY_COLLECTION_NOT_VOIDABLE");
+                }
+                if (refundRequests.existsBySourceReference(col.getCollectionReference())) {
+                    throw new WorkshopSettlementConflictException("COLLECTION_UNDER_REFUND");
+                }
                 // FR-053/FR-050: cash already counted into a branch's close is refused, whatever the
                 // close's confirmation status (the same rule FolioCollectionService uses to send
                 // later cash to the next day). The closed day stays locked; nothing is written here,
@@ -557,7 +570,12 @@ public class TicketFolioApiService {
                 String.valueOf(balanceDue),
                 collectionDtos,
                 chargeDtos,
-                voucherRestorationOf(folio.getBookingReference())
+                voucherRestorationOf(folio.getBookingReference()),
+                folioFinalizationService.serviceStarted(folio.getBookingReference()),
+                isOperator && folio.getDebtRecordedAt() != null
+                        ? new DebtDto(String.valueOf(folio.getDebtAmountVnd()), folio.getDebtRecordedAt(), folio.getDebtClosedAt())
+                        : null,
+                isOperator ? folio.getHandoverApprovedAt() : null
         );
     }
 
@@ -582,7 +600,8 @@ public class TicketFolioApiService {
                 c.getCashChangeVnd() == null ? null : String.valueOf(c.getCashChangeVnd()),
                 payable ? c.getPaymentUrlSnapshot() : null,
                 payable ? c.getPaymentExpiresAt().toString() : null,
-                cashDayClosed(c)
+                cashDayClosed(c),
+                c.getMethod() == FolioCollectionMethod.CASH && cashReversals.existsByCollectionId(c.getId())
         );
     }
 

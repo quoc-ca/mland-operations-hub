@@ -84,11 +84,20 @@ export function formatDateTime(value, language) {
   return new Intl.DateTimeFormat(LOCALES[language] || LOCALES.vi, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
 }
 
+/** A calendar date (yyyy-MM-dd) in the same style as the date part of formatDateTime. */
+export function formatDate(value, language) {
+  if (!value) return '—';
+  const date = new Date(`${value}T00:00:00Z`);
+  if (Number.isNaN(date.getTime())) return String(value);
+  return new Intl.DateTimeFormat(LOCALES[language] || LOCALES.vi, { dateStyle: 'medium', timeZone: 'UTC' }).format(date);
+}
+
 export function useFormat() {
   const { language } = useLanguage();
   return useMemo(() => ({
     money: amount => formatMoney(amount, language),
     number: value => formatNumber(value, language),
     dateTime: value => formatDateTime(value, language),
+    date: value => formatDate(value, language),
   }), [language]);
 }

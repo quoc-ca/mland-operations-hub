@@ -3,7 +3,7 @@
 > **OTA đã bị loại 2026-11-25** (chưa có tài khoản/sandbox đối tác): feature 003.4 và mọi hành vi OTA không còn hiệu lực. Phần còn nhắc OTA/003.4 bên dưới (Clarifications, câu "superseded", task đã đóng) chỉ là lịch sử. Xem [quyết định loại OTA](../ota-removal-2026-11-25.md).
 
 **Date created**: 2026-10-24
-**Date updated**: 2026-11-27
+**Date updated**: 2026-11-29
 **Author**: Hồ Hoàng Quốc
 **Last updated by**: Hồ Hoàng Quốc
 
@@ -267,6 +267,17 @@ self-service (FR-018 and Scope); whole-booking Mland remedy (FR-020, FR-021).
   a later collection clears it and finalizes it; the handover exception
   releases the product only and changes neither `balanceDue` nor the
   `FINALIZED` condition.
+  *(2026-11-29, owner Hồ Hoàng Quốc; replaces "no other condition applies" for
+  this point)* A ticket folio MUST NOT be finalized, by hand or automatically,
+  until a session of its booking line is `IN_PROGRESS` or
+  `ATTENDANCE_FINALIZED`; a manual attempt is refused with
+  `SESSION_NOT_STARTED`. Collecting money before then stays allowed. A folio
+  paid in full before the start stays `OPEN` until an operator finalizes it.
+  *(2026-11-29)* The operator folio view (Staff, Manager) shows the recorded
+  debt (amount, when recorded, when closed), the handover exception and
+  whether a cash entry was reversed; the buyer's view shows none of the first
+  two. The screen offers a debt, close, handover, reversal or add-on action only
+  while the server could accept it.
 - **FR-036**: Each branch MUST close its cash book once per working day (Vietnam
   time) when closing: the system totals confirmed cash for the branch and day
   (net of change returned), the closer enters the counted amount, a difference
@@ -360,7 +371,8 @@ self-service (FR-018 and Scope); whole-booking Mland remedy (FR-020, FR-021).
 - **FR-039**: Refund request lifecycle: `PENDING_ACCOUNT` → `PENDING_APPROVAL` →
   `PENDING_TRANSFER` → `PENDING_RECONCILIATION` → `REFUNDED`, plus
   `CLOSED_UNREACHABLE` (reopenable). A Manager approves reason, amount and
-  recipient. An actor holding `workshop.refund.execute` transfers outside the
+  recipient. *(Decided 2026-11-29, owner Hồ Hoàng Quốc)* Approval needs no
+  typed reason; when none is sent, "Duyệt yêu cầu hoàn tiền" is recorded. An actor holding `workshop.refund.execute` transfers outside the
   system and records the bank reference (required, text) and may attach proof
   (an optional image of the transfer receipt; *decided 2026-11-15, checklist
   CHK007; ~~file type, size limit, storage location and retention of the image
@@ -427,7 +439,9 @@ self-service (FR-018 and Scope); whole-booking Mland remedy (FR-020, FR-021).
   account link and never at the counter; the former OTA add-on case was removed 2026-11-25)* *(decided
   2026-11-26, owner Hồ Hoàng Quốc: so that this counter entry can be used, the refund list also answers an active
   Staff member, with only the requests of tickets on sessions actively assigned to them; a group-level request is not
-  listed to Staff, and the waiting list and its count stay Manager-only)* *(decided
+  listed to Staff, and the waiting list and its count stay Manager-only)* *(2026-11-29: the refund queue tab is
+  therefore on the Staff menu too, without the waiting filter or a badge; the list gives
+  `unreachableClosableAt` so the 30-day close is offered only once allowed)* *(decided
   2026-11-15, checklist CHK005/006: the earlier rule that the transferring
   actor compares the holder name the bank shows with the name entered and stops
   on a mismatch is replaced by a confirmation at entry)* Before the customer
@@ -634,6 +648,29 @@ self-service (FR-018 and Scope); whole-booking Mland remedy (FR-020, FR-021).
   name, absent for a Guest or an account without a name) and MUST NOT show the
   request reference, applied change reference, session identifiers, raw channel
   or raw rule codes.
+
+- **FR-045a (requested-session availability, added 2026-11-29)**: the detail of a
+  `PENDING` request MUST show, for each requested session, the seats and the
+  reschedule quota left at the time of viewing, read through the FR-044a change
+  options. A single-session change whose target is no longer offered MUST say
+  that the session no longer accepts changes. Nothing is shown when the request
+  is decided, the read is refused or fails, the source session cannot be changed,
+  or a two-session target is not among the listed pairs. The figures are
+  informative only; the decision re-checks every rule.
+
+- **FR-045a (queue detail and wording, added 2026-11-29)**: the detail of a
+  request MUST show only the Package name as booked (`packageName`), the current
+  and requested sessions, the requester, the request reason when given and the
+  creation time; a decided request adds the
+  decision time, the decider by full name (`deciderName`) and the decision reason
+  when given. It MUST NOT repeat the ticket code, type, status, blocked rules,
+  price increase or expiry of its row, and does not show the group code. A
+  requested session at a branch none of the current sessions use is marked as a
+  branch change. Session dates use the same date style as the other dates, a zero
+  price increase reads "Không tăng" and the `ADVANCE` type reads "Đổi trước ca".
+- **FR-044a (customer picker note, added 2026-11-29)**: when every selectable
+  option of the buyer's list needs a Manager for the same rules, the buyer's
+  screen says so once above the list instead of on every option.
 
 - **FR-045a — when an online change is auto-approved** *(decided 2026-11-14 by
   Hồ Hoàng Quốc, owner Feature 003; closes the "Open before implementation"
@@ -867,6 +904,15 @@ them. T106 adds them to
   end: the Manager records the cash reversal entry of FR-036 on the current
   working day instead, which is the only correction path for a wrongly recorded
   cash collection of a closed day.
+  *(2026-11-29, bug fix)* A reversed cash collection also stops counting as
+  collected money for the refund cap (FR-038) and the folio correction (FR-050).
+  A new CASH collection for a ticket Mland cancelled with a refund (FR-043) is
+  refused with `409 TICKET_MLAND_CANCELLED`.
+  *(Decided 2026-11-29, owner Hồ Hoàng Quốc)* A `CONFIRMED` VNPay collection
+  cannot be voided (`409 VNPAY_COLLECTION_NOT_VOIDABLE`), and a collection with
+  a refund request for its money cannot be voided
+  (`409 COLLECTION_UNDER_REFUND`), including the excess refund opened
+  automatically for over-collected cash.
 - **FR-054 — Manager-granted extra change.** `POST /workshop-tickets/{ticketCode}/change-allowances`,
   Manager only, reason required, `Idempotency-Key` required. It grants one extra
   counted customer change for that ticket (FR-044) and never performs the change
@@ -1010,6 +1056,15 @@ does not create sessions, perform normal check-in, provide customer self-service
 rescheduling, or serve external sales channels.
 
 ## Clarifications
+
+### Session 2026-11-29 (owner Hồ Hoàng Quốc)
+
+- Q: Does the person deciding a queued change need to see the state of the requested session? → A: Yes. The detail of a pending request shows the seats and reschedule quota left in each requested session, using the existing change-options read; no API change (FR-045a).
+- Q: Which fields does the detail keep, and is the decider shown? → A: Row fields are not repeated and empty fields are hidden; the group code is dropped; the decider is shown by full name, a new `deciderName` response field (FR-045a).
+- Q: Does the detail name the workshop Package? → A: Yes, the name kept on the ticket at booking time, a new `packageName` response field (FR-045a).
+- Q: Is the "needs Manager approval" note repeated on every option for the buyer? → A: No, once above the list when it applies to every selectable option for the same rules (FR-044a).
+- Defect fix (no new decision), FR-042: the customer cancellation result reports `voucherRestoration` as the contract already describes; `reason: EXPIRED` when every ticket of the group ended by valid or Mland cancellation and the used voucher stays used.
+- Defect fix (reading of FR-043 for a case it does not name): when the Mland remedy opens no request of its own because earlier requests of the ticket already cover the collected money, the folio moves to `CLOSED` once every refund request of that ticket is `REFUNDED` (at once if they already are).
 
 ### Session 2026-11-27 cash-close figure (owner Hồ Hoàng Quốc)
 

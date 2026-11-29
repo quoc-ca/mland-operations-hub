@@ -1,6 +1,7 @@
 import React from 'react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { json, mockFetch, renderRoutes } from '../../test/render';
 import { clearRoleCache } from '../auth/useRole';
 import { clearNavBadgeCache } from '../nav/useNavBadges';
@@ -48,6 +49,14 @@ function open(role, path, handlers = {}) {
 
 describe('operations shell', () => {
   beforeEach(() => { clearRoleCache(); clearNavBadgeCache(); });
+
+  it('offers Back to the tab on a page under it that was opened directly, and none on the tab itself', async () => {
+    open('MANAGER', '/catalogue-management/products/new');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Quay lại' }));
+    expect(await screen.findByText('Trang sản phẩm')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Quay lại' })).not.toBeInTheDocument();
+  });
 
   it('labels the rail, breadcrumb and waiting badges in English when the language is EN', async () => {
     mockFetch({ 'GET /api/v1/accounts/me/profile': profile('MANAGER'), ...counts() });

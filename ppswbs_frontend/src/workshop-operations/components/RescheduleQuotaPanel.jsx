@@ -3,6 +3,7 @@ import { ErrorNotice, Field, SuccessNotice, useCommand } from '../../shared/ui/c
 import { useT } from '../../shared/i18n/I18nProvider';
 import { sharedMessages } from '../../shared/ui/messages';
 import { messages } from '../messages';
+import { quotaErrorMessages } from '../refusals';
 
 const CLOSED_STATES = ['ATTENDANCE_FINALIZED', 'CANCELLED'];
 
@@ -69,7 +70,7 @@ export function RescheduleQuotaPanel({ api, session, onSaved, onReload }) {
         </form>
       )}
       <ErrorNotice error={formError ? new Error(formError) : null} />
-      <ErrorNotice error={command.error} onRetry={command.retry} onReload={() => { command.reset(); onReload?.(); }} />
+      <ErrorNotice error={command.error} messages={quotaErrorMessages} onRetry={command.retry} onReload={() => { command.reset(); onReload?.(); }} />
       <SuccessNotice>{notice}</SuccessNotice>
     </article>
   );

@@ -107,7 +107,16 @@ export function BuyerProof({ groupCode, onReference, staffRequest }) {
     } finally { setPending(false); }
   };
 
-  if (done) return <p className="muted" role="status">{t('proof.verified')}</p>;
+  // A proof can expire or be used up, so the buyer can always be verified again.
+  const again = () => { setDone(false); setVerificationId(null); setMaskedEmail(''); setError(''); onReference(null); };
+  if (done) {
+    return (
+      <div>
+        <p className="muted" role="status">{t('proof.verified')}</p>
+        <button type="button" className="button outline small" onClick={again}>{t('proof.again')}</button>
+      </div>
+    );
+  }
   return (
     <fieldset className="settlement-proof">
       <legend>{t('proof.legend')}</legend>

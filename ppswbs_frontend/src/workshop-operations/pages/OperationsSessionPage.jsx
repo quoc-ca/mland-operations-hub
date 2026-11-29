@@ -2,11 +2,13 @@ import React, { useState } from 'react';
 import { useUrlFilters } from '../../shared/ui/useUrlFilters';
 import { Link, useParams } from 'react-router';
 import { useAuth } from '../../shared/auth/AuthProvider';
+import { bearer } from '../../shared/auth/bearer';
 import { useRole } from '../../shared/auth/useRole';
 import { useHttp } from '../../shared/api/useHttp';
 import { enumLabel, formatDateTime, translate, useEnumLabel, useFormat, useLanguage, useT } from '../../shared/i18n/I18nProvider';
 import { sharedMessages } from '../../shared/ui/messages';
 import { messages } from '../messages';
+import { explainLifecycle, lifecycleMessages } from '../refusals';
 import { ConfirmDialog, ErrorNotice, Loading, SuccessNotice, useCommand, useErrorText, useResource } from '../../shared/ui/components';
 import { OperationsAuthWorkspace } from '../../shared/ui/OperationsAuthWorkspace';
 import { createOperationsApi } from '../api/operationsApi';
@@ -14,6 +16,7 @@ import { sessionTimeRange } from './OperationsDashboardPage';
 import { submitGroupMagicLinkIncident } from '../../api/workshops';
 import { RescheduleQuotaPanel } from '../components/RescheduleQuotaPanel';
 import { QrCheckInScanner } from '../components/QrCheckInScanner';
+import { useNow } from '../../shared/ui/useNow';
 import { RosterTicketDialog, rosterChange } from '../components/RosterTicketDialog';
 import '../../shared/ui/workspace.css';
 import '../workshop-operations.css';
@@ -29,10 +32,11 @@ const RECOVERY_REASONS = [
 // While a session is IN_PROGRESS it can only go on to finalization or cancellation (spec 003.2): it never returns to a
 // sales state. The scheduler (or an explicit early start) moves it to IN_PROGRESS; states it cannot reach are greyed out.
 const SALES_STATES = ['PUBLISHED', 'SALES_PAUSED', 'IN_PROGRESS'];
-const TRANSITION_FROM = { PUBLISHED: ['SALES_PAUSED', 'IN_PROGRESS'], SALES_PAUSED: ['PUBLISHED', 'IN_PROGRESS'] };
+const TRANSITION_FROM = { DRAFT: ['PUBLISHED'], PUBLISHED: ['SALES_PAUSED', 'IN_PROGRESS'], SALES_PAUSED: ['PUBLISHED', 'IN_PROGRESS'] };
 // The action behind each state button; the badge keeps the state's own name.
 const TRANSITION_ACTIONS = { PUBLISHED: 'ses.action.PUBLISHED', SALES_PAUSED: 'ses.action.SALES_PAUSED', IN_PROGRESS: 'ses.action.IN_PROGRESS' };
-// What each panel accepts, mirroring the server: check-in (FR-010b), Staff assignment (T130), cancellation.
+// What each panel accepts, mirroring the server: check-in (FR-010b), ticket resend (FR-003c, the same states),
+// Staff assignment (T130), cancellation.
 const CHECK_IN_STATES = ['PUBLISHED', 'SALES_PAUSED', 'IN_PROGRESS'];
 const ASSIGNABLE_STATES = ['DRAFT', 'PUBLISHED', 'SALES_PAUSED', 'IN_PROGRESS'];
 const NOT_CANCELLABLE_STATES = ['ATTENDANCE_FINALIZED', 'CANCELLATION_REQUESTED', 'CANCELLED'];
@@ -60,6 +64,7 @@ export function transitionProblemText(error, target, language = 'vi') {
     return t('ses.problem.forbidden');
   }
   if (error.status === 409) {
+    if (/before check-in opens/i.test(detail)) return t('ses.problem.tooEarly');
     if (/already in state/i.test(detail)) return t('ses.problem.alreadyIn');
     return t('ses.problem.cannotMove', { state: enumLabel(messages, language, 'sessionState', target) });
   }
@@ -134,7 +139,7 @@ export default function OperationsSessionPage() {
   const attendanceLabel = useEnumLabel(messages, 'attendance');
   const validityLabel = useEnumLabel(messages, 'ticketValidity');
   const { sessionId } = useParams();
-  const { status, user } = useAuth();
+  const { status, getIdToken } = useAuth();
   const http = useHttp();
   const api = createOperationsApi(http);
   const resource = useResource(() => api.getSession(sessionId), [sessionId]);
@@ -164,6 +169,7 @@ export default function OperationsSessionPage() {
   const [resendError, setResendError] = useState(null);
   // T126: the refused normal check-in (409 CHECK_IN_NOT_OPEN) and whether the exceptions panel is open.
   const [checkInNotOpen, setCheckInNotOpen] = useState(null);
+  const [deskRefusal, setDeskRefusal] = useState(null);
   const [exceptionsOpen, setExceptionsOpen] = useState(false);
   const [lookup, setLookup] = useState(null);
   const [lookupError, setLookupError] = useState('');
@@ -181,6 +187,8 @@ export default function OperationsSessionPage() {
   const [recoveryReasonCode, setRecoveryReasonCode] = useState('LINK_COMPROMISED_SECURITY');
   const [incidentNote, setIncidentNote] = useState('');
   const [transitionError, setTransitionError] = useState(null);
+  // The clock behind the early-start rule and the "session ended" banner, so both change without a reload.
+  const now = useNow(30000);
 
   // The Staff of this session's location (FR-069). A Manager read (a Staff caller gets 403, which the app treats as "no
   // access" and sends home), used only by the Manager's assignment panel, so only a Manager asks for it.
@@ -202,7 +210,6 @@ export default function OperationsSessionPage() {
   if (resource.loading && !resource.data) return <Loading />;
   if (resource.error && !resource.data) return <div className="wsp-container"><ErrorNotice error={resource.error} onRetry={resource.reload} /></div>;
   const session = resource.data;
-  const authorization = user?.token || user?.accessToken;
   const rosterRows = Array.isArray(roster.data) ? roster.data : [];
   const checkedInCount = rosterRows.filter(row => row.attendanceState === 'CHECKED_IN').length;
   const rosterCounts = {
@@ -230,6 +237,12 @@ export default function OperationsSessionPage() {
   // A session can have several Staff, so the fact shows the count; the Staff assignment panel lists each one.
   const assignedStaffLabel = assignedStaff.length ? t('ses.staffCount', { count: assignedStaff.length }) : t('ses.unassigned');
 
+  const isAfterNow = value => Boolean(value) && new Date(value).getTime() > now;
+  // The server's rule (FR-010d): no start before check-in opens; a start before the scheduled time is confirmed first.
+  const earliestStart = session.checkInOpensAt || session.scheduledStartAt;
+  const startBlockedReason = isAfterNow(earliestStart) ? t('ses.trans.tooEarly', { when: fmt.dateTime(earliestStart) }) : undefined;
+  const ended = checkInOpen && Boolean(session.scheduledEndAt) && !isAfterNow(session.scheduledEndAt);
+
   async function run(action, success) {
     setMessage('');
     const result = await command.run(key => action(key));
@@ -250,6 +263,7 @@ export default function OperationsSessionPage() {
   async function runCheckIn(body, success) {
     setMessage('');
     setCheckInNotOpen(null);
+    setDeskRefusal(null);
     const result = await command.run(key => api.checkIn(sessionId, body, key));
     if (result.ok) {
       // A repeat scan answers 200 ALREADY_CHECKED_IN: say so, with the recorded check-in time only.
@@ -257,7 +271,9 @@ export default function OperationsSessionPage() {
       setMessage(repeat ? t('ses.alreadyCheckedIn', { when: formatDateTime(result.result.checkedInAt, language) }) : success);
       resource.reload(); roster.reload(); return result;
     }
-    if (checkInNotOpenText(result.error, language)) { setCheckInNotOpen(result.error); command.reset(); }
+    if (checkInNotOpenText(result.error, language)) { setCheckInNotOpen(result.error); command.reset(); return result; }
+    const text = checkInRefusalText(result.error, language);
+    if (text) { setDeskRefusal({ error: result.error, text }); command.reset(); }
     return result;
   }
 
@@ -265,6 +281,7 @@ export default function OperationsSessionPage() {
   async function scanTicket(token) {
     const result = await runCheckIn({ qrToken: token }, t('ses.ok.qrCheckIn'));
     if (!result.ok) {
+      setDeskRefusal(null);
       const refusal = checkInRefusalText(result.error, language);
       command.reset();
       return { tone: 'error', title: t('scan.refused'), detail: refusal || errorText(result.error) };
@@ -321,8 +338,8 @@ export default function OperationsSessionPage() {
   async function runLinkIncident(action) {
     setMessage('');
     const code = recoveryCode;
-    const result = await command.run(key => submitGroupMagicLinkIncident(code, {
-      action, reason: getFullIncidentReason(), authorization, idempotencyKey: key,
+    const result = await command.run(async key => submitGroupMagicLinkIncident(code, {
+      action, reason: getFullIncidentReason(), authorization: await bearer(getIdToken), idempotencyKey: key,
     }));
     if (result.ok) setMessage(t(`ses.recovery.done.${action}`, { code: result.result?.groupCode || code }));
   }
@@ -344,7 +361,7 @@ export default function OperationsSessionPage() {
     </header>
     {/* Stays in view, so the result of an action far down the page is seen. */}
     <div className="ops-feedback">
-      <SuccessNotice>{message}</SuccessNotice><ErrorNotice error={command.error} onRetry={command.retry} onReload={resource.reload} />
+      <SuccessNotice>{message}</SuccessNotice><ErrorNotice error={explainLifecycle(command.error)} messages={lifecycleMessages} onRetry={command.retry} onReload={resource.reload} />
       <ErrorNotice error={resource.error} onRetry={resource.reload} />
     </div>
     {scanning && checkInOpen && <QrCheckInScanner onScan={scanTicket} onClose={() => setScanning(false)} />}
@@ -358,6 +375,11 @@ export default function OperationsSessionPage() {
       onConfirm={() => { setConfirming(null); run(key => api.finalizeAttendance(sessionId, key), t('ses.ok.finalized')); }}>
       <p>{t('ses.confirm.finalizeBody', { checked: checkedInCount, total: rosterRows.length, rest: rosterRows.length - checkedInCount })}</p>
     </ConfirmDialog>
+    <ConfirmDialog open={confirming === 'start'} title={t('ses.confirm.startTitle')} confirmLabel={t('ses.confirm.start')}
+      onCancel={() => setConfirming(null)}
+      onConfirm={() => { setConfirming(null); runTransition('IN_PROGRESS'); }}>
+      <p>{t('ses.confirm.startBody', { when: session.scheduledStartAt ? fmt.dateTime(session.scheduledStartAt) : '' })}</p>
+    </ConfirmDialog>
     <ConfirmDialog open={confirming === 'cancel'} danger title={t('ses.confirm.cancelTitle')} confirmLabel={t('ses.confirm.cancel')}
       onCancel={() => setConfirming(null)}
       onConfirm={() => { setConfirming(null); run(key => api.cancelSession(sessionId, { reasonCode: cancelReasonCode, reasonNote: cancelReasonNote.trim() }, key), t('ses.ok.cancelRequested')); }}>
@@ -370,7 +392,8 @@ export default function OperationsSessionPage() {
         <p>{t(`ses.confirm.${action}.body`, { code: recoveryCode })}</p>
       </ConfirmDialog>
     ))}
-    {isManager && session.missingStaff && <div className="notice error" role="alert">{t('ses.missingStaff')}</div>}
+    {ended && <div className="notice error" role="status">{t('ses.ended', { when: fmt.dateTime(session.scheduledEndAt) })}</div>}
+    {isManager && session.missingStaff && <div className="notice error" role="alert">{t(ended ? 'ses.missingStaffEnded' : 'ses.missingStaff')}</div>}
     <section className="ops-detail-grid">
       <article className="wsp-panel">
         <div className="wsp-panel-head"><h2>{t('ses.desk')}</h2></div>
@@ -402,6 +425,12 @@ export default function OperationsSessionPage() {
             {t('ses.checkIn')}
           </button>
         </form>
+        {deskRefusal && (
+          <div className="notice error" role="alert">
+            <p>{deskRefusal.text}</p>
+            {deskRefusal.error.correlationId && <p className="muted small">{t('ses.correlation', { id: deskRefusal.error.correlationId })}</p>}
+          </div>
+        )}
         {checkInNotOpen && (
           <div className="notice error" role="alert">
             <p>{checkInNotOpenText(checkInNotOpen, language)}</p>
@@ -425,7 +454,7 @@ export default function OperationsSessionPage() {
                 const res = await api.lookupBooking(sessionId, lookupBookingCode.trim());
                 setLookup(res);
               } catch (err) {
-                setLookupError(err?.message || t('ses.lookupNone'));
+                setLookupError(err?.status === 404 || err?.status === 400 ? t('ses.lookupNone') : errorText(err));
               } finally {
                 setLookupLoading(false);
               }
@@ -453,10 +482,14 @@ export default function OperationsSessionPage() {
                 {t('ses.lookupFound', { count: lookup.length, code: lookupBookingCode })}
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                {lookup.map((ticket, idx) => (
+                {lookup.map((ticket, idx) => {
+                  // The lookup answers with the Operations code; the roster row gives the code the customer holds.
+                  const row = rosterRows.find(item => item.ticketCode === ticket.ticketCode);
+                  const code = row ? rosterCodes(row).ticket : ticket.ticketCode;
+                  return (
                   <div key={idx} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 12px', background: '#fff', borderRadius: '6px', border: '1px solid #e5e7eb', fontSize: '13px' }}>
                     <div>
-                      <strong>{ticket.ticketCode}</strong>
+                      <strong>{code}</strong>
                       <span className={`roster-state roster-${String(ticket.attendanceState).toLowerCase()}`} style={{ marginLeft: '8px' }}>
                         {attendanceLabel(ticket.attendanceState)}
                       </span>
@@ -469,19 +502,25 @@ export default function OperationsSessionPage() {
                         type="button"
                         className="button outline"
                         style={{ padding: '3px 8px', fontSize: '11px' }}
-                        onClick={() => setTicketCode(ticket.ticketCode)}
+                        onClick={() => setTicketCode(code)}
                       >
                         {t('ses.pickTicket')}
                       </button>
                     )}
                   </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}
         </div>
       </article>
-      <article className="wsp-panel"><div className="wsp-panel-head"><h2>{t('ses.facts')}</h2></div><dl className="ops-facts"><div><dt>{t('ses.capacity')}</dt><dd>{session.capacity}</dd></div><div><dt>{t('ses.checkInOpens')}</dt><dd>{session.checkInOpensAt ? fmt.dateTime(session.checkInOpensAt) : '—'}</dd></div><div><dt>{t('ses.assignedStaff')}</dt><dd>{assignedStaffLabel}</dd></div></dl>{transitionError && (<div className="notice error" role="alert"><p>{transitionError.text}</p>{transitionError.error.code && <p className="muted small">{t('ses.codeLine', { code: transitionError.error.code })}</p>}{transitionError.error.correlationId && <p className="muted small">{t('ses.correlation', { id: transitionError.error.correlationId })}</p>}<div className="notice-actions"><button type="button" className="button outline" onClick={() => { setTransitionError(null); resource.reload(); }}>{t('ses.reloadState')}</button></div></div>)}<div className="ops-actions">{/* ATTENDANCE_FINALIZED is not a plain state change: only "Finalize attendance" marks no-shows and records the finalization time. */stateActions.map(state => <button key={state} className="button outline" disabled={Boolean(transitionBlockedReason(session.state, state, t)) || command.pending} title={transitionBlockedReason(session.state, state, t)} onClick={() => runTransition(state)}>{t(TRANSITION_ACTIONS[state])}</button>)}<button className="button primary" disabled={command.pending || session.state !== 'IN_PROGRESS'} title={session.state !== 'IN_PROGRESS' ? t('ses.finalizeTitle') : undefined} onClick={() => setConfirming('finalize')}>{t('ses.finalize')}</button></div></article>
+      <article className="wsp-panel"><div className="wsp-panel-head"><h2>{t('ses.facts')}</h2></div><dl className="ops-facts"><div><dt>{t('ses.capacity')}</dt><dd>{session.capacity}</dd></div><div><dt>{t('ses.checkInOpens')}</dt><dd>{session.checkInOpensAt ? fmt.dateTime(session.checkInOpensAt) : '—'}</dd></div><div><dt>{t('ses.assignedStaff')}</dt><dd>{assignedStaffLabel}</dd></div></dl>{transitionError && (<div className="notice error" role="alert"><p>{transitionError.text}</p>{transitionError.error.code && <p className="muted small">{t('ses.codeLine', { code: transitionError.error.code })}</p>}{transitionError.error.correlationId && <p className="muted small">{t('ses.correlation', { id: transitionError.error.correlationId })}</p>}<div className="notice-actions"><button type="button" className="button outline" onClick={() => { setTransitionError(null); resource.reload(); }}>{t('ses.reloadState')}</button></div></div>)}<div className="ops-actions">{/* ATTENDANCE_FINALIZED is not a plain state change: only "Finalize attendance" marks no-shows and records the finalization time. */stateActions.map(state => {
+            const blocked = transitionBlockedReason(session.state, state, t) || (state === 'IN_PROGRESS' ? startBlockedReason : undefined);
+            const early = state === 'IN_PROGRESS' && isAfterNow(session.scheduledStartAt);
+            return <button key={state} className="button outline" disabled={Boolean(blocked) || command.pending} title={blocked}
+              onClick={() => (early ? setConfirming('start') : runTransition(state))}>{t(TRANSITION_ACTIONS[state])}</button>;
+          })}<button className="button primary" disabled={command.pending || session.state !== 'IN_PROGRESS'} title={session.state !== 'IN_PROGRESS' ? t('ses.finalizeTitle') : undefined} onClick={() => setConfirming('finalize')}>{t('ses.finalize')}</button></div></article>
       <article className="wsp-panel roster-panel" aria-label={t('ses.roster')}>
         <div className="wsp-panel-head">
           <h2>{t('ses.roster')}</h2>
@@ -516,7 +555,12 @@ export default function OperationsSessionPage() {
                   return (
                   // The ticket button is the keyboard way in; the rest of the row is a larger target for the same action.
                   <div className="wsp-ledger-row roster-row roster-clickable" key={`${row.ticketCode}`}
-                    onClick={event => { if (!event.target.closest('a')) setOpenTicket(row.ticketCode); }}>
+                    onClick={event => {
+                      // A near miss around the bill link or the change button must not open the ticket.
+                      if (event.target.closest('a')) return;
+                      if (event.target.closest('.roster-actions') && !event.target.closest('button')) return;
+                      setOpenTicket(row.ticketCode);
+                    }}>
                     <strong title={rosterCodes(row).internal || undefined}><button type="button" className="roster-open">{rosterCodes(row).ticket}</button></strong>
                     <code>{rosterCodes(row).booking}</code>
                     <span className="roster-badges">
@@ -643,12 +687,13 @@ export default function OperationsSessionPage() {
           />
           <button
             className="button outline"
-            disabled={command.pending || !resendBookingCode.trim()}
+            disabled={command.pending || !checkInOpen || !resendBookingCode.trim()}
             onClick={runResend}
           >
             {t('ses.delivery.resend')}
           </button>
         </div>
+        {!checkInOpen && <p className="muted">{t('ses.resend.closed')}</p>}
         {resendError && <div className="notice error" role="alert"><p>{resendRefusalText(resendError, t)}</p></div>}
       </article>
       {isManager && (<>

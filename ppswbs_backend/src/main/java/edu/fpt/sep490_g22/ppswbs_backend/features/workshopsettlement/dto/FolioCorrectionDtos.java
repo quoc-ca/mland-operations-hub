@@ -14,9 +14,9 @@ public final class FolioCorrectionDtos {
     private FolioCorrectionDtos() {}
 
     public record CreateRequest(
-            @NotNull(message = "amountVnd is required")
-            @Positive(message = "amountVnd must be positive")
-            Long amountVnd,
+            @NotNull(message = "overchargeAmount is required")
+            @Positive(message = "overchargeAmount must be positive")
+            Long overchargeAmount,
 
             @NotBlank(message = "reason is required")
             @Size(max = 255, message = "reason must not exceed 255 characters")

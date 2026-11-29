@@ -18,4 +18,9 @@ public record LatePaymentReviewResponse(
         String refundRequestReference,
         boolean manualContactRequired
 ) {
+    /** The same row when a CONFIRM would be refused today although its arrival conditions allow it. */
+    public LatePaymentReviewResponse withoutConfirm() {
+        return new LatePaymentReviewResponse(reviewId, groupCode, outcome, amount, arrivedAt, failedConditions, false,
+                earliestSessionAt, resultDueAt, decidedAt, refundRequestReference, manualContactRequired);
+    }
 }

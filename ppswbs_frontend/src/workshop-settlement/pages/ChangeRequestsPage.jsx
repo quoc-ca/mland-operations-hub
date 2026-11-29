@@ -9,16 +9,23 @@ import { OpsPage } from '../OpsPage';
 
 const sessionCache = new Map();
 
-/** Date, start–end and branch of one session, read through the Operations session endpoint (read-only, cached per reference). */
+/** One session through the Operations session endpoint (read-only, cached per reference). */
+async function loadSession(reference, operations) {
+  if (!sessionCache.has(reference)) sessionCache.set(reference, await operations.getSession(reference, { suppressAccessDenied: true }));
+  return sessionCache.get(reference);
+}
+
+/** Date, start–end and branch of one session. */
 function SessionTime({ reference, operations }) {
   const t = useT(messages);
   const tShared = useT(sharedMessages);
+  const fmt = useFormat();
   const [state, setState] = useState(() => ({ loading: !sessionCache.has(reference), data: sessionCache.get(reference) || null }));
   useEffect(() => {
     if (sessionCache.has(reference)) { setState({ loading: false, data: sessionCache.get(reference) }); return undefined; }
     let alive = true;
-    operations.getSession(reference, { suppressAccessDenied: true })
-      .then(data => { sessionCache.set(reference, data); if (alive) setState({ loading: false, data }); })
+    loadSession(reference, operations)
+      .then(data => { if (alive) setState({ loading: false, data }); })
       .catch(() => { if (alive) setState({ loading: false, data: null }); });
     return () => { alive = false; };
   }, [reference]);
@@ -28,15 +35,48 @@ function SessionTime({ reference, operations }) {
   const time = value => (value ? new Date(value).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }) : '—');
   return (
     <span className="cr-session">
-      <strong>{session.workshopDate || '—'}</strong> {time(session.scheduledStartAt)}–{time(session.scheduledEndAt)}
+      <strong>{fmt.date(session.workshopDate)}</strong> {time(session.scheduledStartAt)}–{time(session.scheduledEndAt)}
       {session.locationName ? <small className="muted">{session.locationName}</small> : null}
     </span>
   );
 }
 
-function SessionList({ references, operations }) {
+function SessionList({ references, operations, note }) {
   if (!references || references.length === 0) return <>—</>;
-  return <>{references.map(reference => <div key={reference}><SessionTime reference={reference} operations={operations} /></div>)}</>;
+  return <>{references.map(reference => <div key={reference}><SessionTime reference={reference} operations={operations} />{note?.(reference)}</div>)}</>;
+}
+
+const sameReference = (a, b) => String(a).toLowerCase() === String(b).toLowerCase();
+
+/**
+ * Seats and reschedule quota of each requested session right now (FR-044a read), keyed by reference.
+ * `null` for a session the server no longer offers. Nothing is shown when that cannot be told: a decided request,
+ * a refused or failed read, a source that cannot be changed, or a two-session pair outside the listed pairs.
+ */
+function useTargetAvailability(request, api) {
+  const [availability, setAvailability] = useState({});
+  useEffect(() => {
+    if (request.status !== 'PENDING') { setAvailability({}); return undefined; }
+    let alive = true;
+    const from = request.fromSessionReferences || [];
+    const targets = request.targetSessionReferences || [];
+    api.getChangeOptions(request.ticketCode, { type: request.type, from }, { suppressAccessDenied: true })
+      .then(data => {
+        if (!alive) return;
+        const found = {};
+        if (from.length === 2) {
+          const pair = (data?.pairs || []).find(item => targets.every(target => item.sessions.some(s => sameReference(s.sessionReference, target))));
+          pair?.sessions.forEach(s => { found[targets.find(target => sameReference(s.sessionReference, target))] = s; });
+        } else {
+          const source = (data?.perFromSession || []).find(item => item.sourceChangeable);
+          if (source) targets.forEach(target => { found[target] = source.options.find(o => sameReference(o.sessionReference, target)) || null; });
+        }
+        setAvailability(found);
+      })
+      .catch(() => { if (alive) setAvailability({}); });
+    return () => { alive = false; };
+  }, [request.requestReference, request.status]);
+  return availability;
 }
 import { useEnumLabel, useFormat, useT } from '../../shared/i18n/I18nProvider';
 import { sharedMessages } from '../../shared/ui/messages';
@@ -61,28 +101,57 @@ function blockedText(request, t) {
   }).join(', ');
 }
 
-function RequestDetails({ request, operations }) {
+/**
+ * Requested sessions at a branch that none of the current sessions use, keyed by reference. Empty when a session
+ * needed for the comparison cannot be read.
+ */
+function useBranchChanges(request, operations) {
+  const [changed, setChanged] = useState({});
+  useEffect(() => {
+    let alive = true;
+    const read = references => Promise.all((references || []).map(reference => loadSession(reference, operations).then(session => [reference, session?.locationName])));
+    Promise.all([read(request.fromSessionReferences), read(request.targetSessionReferences)])
+      .then(([from, to]) => {
+        if (!alive || from.length === 0 || from.some(([, name]) => !name)) return;
+        const current = new Set(from.map(([, name]) => name));
+        setChanged(Object.fromEntries(to.filter(([, name]) => name && !current.has(name)).map(([reference]) => [reference, true])));
+      })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [request.requestReference]);
+  return changed;
+}
+
+function RequestDetails({ request, operations, api }) {
   const t = useT(messages);
+  const availability = useTargetAvailability(request, api);
+  const branchChanges = useBranchChanges(request, operations);
+  const targetNote = reference => (
+    <>
+      {branchChanges[reference] && <span className="cr-branch-change">{t('cr.branchChanged')}</span>}
+      {availabilityNote(reference)}
+    </>
+  );
+  const availabilityNote = reference => {
+    const target = availability[reference];
+    if (target === undefined) return null;
+    if (target === null) return <small className="cr-availability closed">{t('cr.targetClosed')}</small>;
+    return <small className="cr-availability">{t(target.remainingCapacity === 1 ? 'picker.seatsLeftOne' : 'picker.seatsLeft', { count: target.remainingCapacity })} · {t(target.remainingRescheduleQuota === 1 ? 'picker.quotaLeftOne' : 'picker.quotaLeft', { count: target.remainingRescheduleQuota })}</small>;
+  };
   const fmt = useFormat();
-  const statusLabel = useEnumLabel(messages, 'changeStatus');
-  const typeLabel = useEnumLabel(messages, 'changeType');
   const roleLabel = useEnumLabel(messages, 'actorRole');
+  const decided = Boolean(request.decidedAt);
   const rows = [
-    [t('cr.d.ticket'), request.ticketCode],
-    [t('cr.d.group'), request.groupCode || '—'],
-    [t('cr.d.type'), typeLabel(request.type)],
-    [t('cr.d.status'), statusLabel(request.status)],
+    request.packageName && [t('cr.d.package'), request.packageName],
     [t('cr.d.current'), <SessionList key="from" references={request.fromSessionReferences} operations={operations} />],
-    [t('cr.d.requested'), <SessionList key="to" references={request.targetSessionReferences} operations={operations} />],
-    [t('cr.d.blocked'), blockedText(request, t) || '—'],
-    [t('cr.d.increase'), `${fmt.money(request.priceIncreaseAmount)}${request.buyerConfirmedIncrease ? t('cr.buyerConfirmed') : ''}`],
+    [t('cr.d.requested'), <SessionList key="to" references={request.targetSessionReferences} operations={operations} note={targetNote} />],
     [t('cr.d.requestedBy'), requesterText(request, t, roleLabel)],
-    [t('cr.d.reason'), request.reason || '—'],
+    request.reason && [t('cr.d.reason'), request.reason],
     [t('cr.d.created'), fmt.dateTime(request.createdAt)],
-    [t('cr.d.expires'), fmt.dateTime(request.expiresAt)],
-    [t('cr.d.decided'), request.decidedAt ? fmt.dateTime(request.decidedAt) : '—'],
-    [t('cr.d.decisionReason'), request.decisionReason || '—'],
-  ];
+    decided && [t('cr.d.decided'), fmt.dateTime(request.decidedAt)],
+    decided && request.deciderName && [t('cr.d.decider'), request.deciderName],
+    decided && request.decisionReason && [t('cr.d.decisionReason'), request.decisionReason],
+  ].filter(Boolean);
   return (
     <dl className="cr-details">
       {rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
@@ -142,7 +211,7 @@ export default function ChangeRequestsPage() {
                   <td><SessionList references={request.fromSessionReferences} operations={operations} /></td>
                   <td><SessionList references={request.targetSessionReferences} operations={operations} /></td>
                   <td className="cr-wrap">{blockedText(request, t)}</td>
-                  <td>{fmt.money(request.priceIncreaseAmount)}{request.buyerConfirmedIncrease ? t('cr.buyerConfirmed') : ''}</td>
+                  <td>{Number(request.priceIncreaseAmount) === 0 ? t('cr.noIncrease') : <>{fmt.money(request.priceIncreaseAmount)}{request.buyerConfirmedIncrease ? t('cr.buyerConfirmed') : ''}</>}</td>
                   <td>{fmt.dateTime(request.expiresAt)}</td>
                   <td><span className="ops-status">{statusLabel(request.status)}</span></td>
                   <td>
@@ -157,7 +226,7 @@ export default function ChangeRequestsPage() {
                   </td>
                 </tr>
                 {openDetails === request.requestReference && (
-                  <tr className="cr-detail-row"><td colSpan={9}><RequestDetails request={request} operations={operations} /></td></tr>
+                  <tr className="cr-detail-row"><td colSpan={9}><RequestDetails request={request} operations={operations} api={api} /></td></tr>
                 )}
               </Fragment>
               ))}

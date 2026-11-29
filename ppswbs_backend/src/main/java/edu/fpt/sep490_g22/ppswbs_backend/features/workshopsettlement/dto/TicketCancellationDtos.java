@@ -24,7 +24,7 @@ public final class TicketCancellationDtos {
             String ticketCode,
             String benefitOutcome,
             long pointsReturned,
-            boolean voucherRestored
+            TicketRemedyDtos.VoucherRestorationDto voucherRestoration
     ) {}
 
     public record GroupCancellationRequestDto(

@@ -153,7 +153,9 @@ callbacks, secrets, and expired recipient PII are absent.
 - A voucher widget does not prove points/quota atomicity.
 - A mock GHTK label does not prove custody.
 - A browser VNPay return does not prove payment.
-- A timer cannot release benefits while payment is unresolved.
+- A timer cannot release benefits while payment is unresolved, except the
+  five-minute grace expiry of a started checkout without a verified success
+  (Session 2026-11-29, FR-08-038).
 
 ## Phase 9: Convergence
 

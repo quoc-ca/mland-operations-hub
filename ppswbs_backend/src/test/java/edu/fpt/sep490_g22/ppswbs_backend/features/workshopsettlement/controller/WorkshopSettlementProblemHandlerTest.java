@@ -35,6 +35,20 @@ class WorkshopSettlementProblemHandlerTest {
     }
 
     @Test
+    void aNamedBusinessRefusalKeepsItsCodeAndFreeTextStaysGeneric() {
+        var handler = new WorkshopSettlementProblemHandler();
+        var request = new org.springframework.mock.web.MockHttpServletRequest();
+        org.assertj.core.api.Assertions.assertThat(handler.businessValidation(
+                        new edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.service.WorkshopSettlementValidationException(
+                                "CASH_DIFFERENCE_REASON_REQUIRED"), request).getBody().code())
+                .isEqualTo("CASH_DIFFERENCE_REASON_REQUIRED");
+        org.assertj.core.api.Assertions.assertThat(handler.businessValidation(
+                        new edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.service.WorkshopSettlementValidationException(
+                                "ticketCode is required"), request).getBody().code())
+                .isEqualTo("SETTLEMENT_VALIDATION_ERROR");
+    }
+
+    @Test
     void malformedBodyReturnsSafeTypedProblemAndServerCorrelation() throws Exception {
         mvc.perform(post("/api/v1/workshop-tickets/TK-SETTLE-1/folio/charges")
                         .header("X-Correlation-Id", "client-controlled-correlation")

@@ -104,7 +104,7 @@ export const GROUPS = [
     tabs: [
       { id: 'change-requests', vi: 'Yêu cầu đổi vé', en: 'Change requests', to: '/settlement/change-requests?status=PENDING', match: ['/settlement/change-requests*'], visible: notAdmin },
       { id: 'ticket-actions', vi: 'Hỗ trợ đổi vé và hủy', en: 'Change & cancellation support', to: '/settlement/ticket-actions', match: ['/settlement/ticket-actions*'], visible: staffOrManager },
-      { id: 'refunds', vi: 'Hàng đợi hoàn tiền', en: 'Refund queue', to: '/settlement/refunds?status=WAITING', match: ['/settlement/refunds*'], visible: manager },
+      { id: 'refunds', vi: 'Hàng đợi hoàn tiền', en: 'Refund queue', to: '/settlement/refunds?status=WAITING', toStaff: '/settlement/refunds', match: ['/settlement/refunds*'], visible: staffOrManager },
       { id: 'cases', vi: 'Hồ sơ quyết toán', en: 'Settlement cases', to: '/settlement/cases?tab=cases', match: ['/settlement/cases*'], visible: manager },
       { id: 'refund-key', vi: 'Thay khóa hoàn tiền', en: 'Refund key', to: '/settlement/refund-account-key', match: ['/settlement/refund-account-key*'], visible: manager },
     ],
@@ -160,7 +160,9 @@ export function groupLabel(group, language, role) {
 }
 
 /** The tabs of a group this role sees; a group with none is not on the rail. */
-export const visibleTabs = (group, role) => group.tabs.filter(tab => tab.visible(role));
+export const visibleTabs = (group, role) => group.tabs.filter(tab => tab.visible(role))
+  // A tab may link a Staff elsewhere (`toStaff`), when the Manager's filtered list is not theirs to read.
+  .map(tab => (role === 'STAFF' && tab.toStaff ? { ...tab, to: tab.toStaff } : tab));
 
 export const visibleGroups = role => GROUPS
   .map(group => ({ group, tabs: visibleTabs(group, role) }))

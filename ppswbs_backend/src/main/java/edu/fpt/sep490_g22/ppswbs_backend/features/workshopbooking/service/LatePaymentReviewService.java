@@ -221,7 +221,19 @@ public class LatePaymentReviewService {
                 LatePaymentReview.MANAGER_CONFIRMED, LatePaymentReview.REFUND_REQUESTED).contains(status)) {
             throw new BookingValidationException("Unknown late-payment review status");
         }
-        return reviews.findQueue(status).stream().map(LatePaymentReviewService::response).toList();
+        Instant now = Instant.now();
+        return reviews.findQueue(status).stream().map(review -> {
+            LatePaymentReviewResponse stored = response(review);
+            return stored.confirmAllowed() && !holdsNow(review, now) ? stored.withoutConfirm() : stored;
+        }).toList();
+    }
+
+    /** The conditions a CONFIRM re-checks at decision time (start time, amount, capacity), as they stand now. */
+    private boolean holdsNow(LatePaymentReview review, Instant now) {
+        List<BookingGroupLine> groupLines = lines.findByGroupIdOrderByLineIndexAsc(review.getGroup().getId());
+        Set<String> failed = evaluate(review.getGroup(), groupLines, review.getAmountVnd(), review.getArrivedAt(), now,
+                false).failed();
+        return !failed.contains(START_TIME) && !failed.contains(AMOUNT) && !failed.contains(CAPACITY);
     }
 
     /** Same, but a refusal of a known caller leaves a denied-attempt audit entry on the group (FR-017b7, T143). */

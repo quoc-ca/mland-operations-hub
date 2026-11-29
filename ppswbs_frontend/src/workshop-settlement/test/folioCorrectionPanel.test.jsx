@@ -42,6 +42,7 @@ describe('Manager folio correction on the ticket folio', () => {
     const user = userEvent.setup();
     await fillForm(user, '50000', 'Counter overcharge');
     expect(screen.queryByLabelText('Ticket code (bill to correct)')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Correction reason')).toHaveAttribute('maxlength', '255');
     await submit(user);
 
     expect(await screen.findByText(/Bill correction CORR-1 created/)).toBeInTheDocument();

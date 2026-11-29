@@ -86,6 +86,10 @@ public class FolioCollectionService {
             throw new WorkshopSettlementValidationException("CASH_NEEDS_A_BRANCH");
         }
         SettlementFinalBill folio = lockOpenFolio(bookingReference);
+        // FR-043: a Mland-cancelled ticket is owed its money back, so no new cash is taken for it.
+        if (mlandFolioCloser.isMlandCancelled(folio.getBookingReference())) {
+            throw new WorkshopSettlementConflictException("TICKET_MLAND_CANCELLED");
+        }
         requireNoPendingGatewayPart(folio);
         requireFreeAmount(folio, amountVnd, FolioCollectionMethod.CASH);
         requireNotRecordedTwice(FolioCollectionMethod.CASH, receiptReference);

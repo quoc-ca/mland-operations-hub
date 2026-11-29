@@ -205,6 +205,29 @@ class LatePaymentReviewServiceTest {
     }
 
     @Test
+    @DisplayName("The queue offers CONFIRM only while the conditions re-checked at decision time still hold")
+    void queueWithdrawsConfirmOnceTheSessionIsTooClose() throws Exception {
+        TestSetup setup = createFixture(200_000, 0, 0, 0, null, null);
+        LatePaymentReview pending = LatePaymentReview.builder().id(1L).reviewReference("LPR-1").group(setup.group())
+                .outcome(LatePaymentReview.PENDING_MANAGER).amountVnd(200_000L).arrivedAt(Instant.now())
+                .failedConditions("ARRIVAL_WINDOW").build();
+        when(benefits.preview(eq(null), any(), any())).thenReturn(
+                new WorkshopCartBenefitService.CartBenefits(0, 0, 0, 0, List.of(0), "digest", 1L, List.of(), 0, 0));
+        when(reviews.findQueue(LatePaymentReview.PENDING_MANAGER)).thenReturn(List.of(pending));
+        when(authorization.isManager(any())).thenReturn(true);
+
+        assertThat(service.queue("Bearer m", null)).singleElement()
+                .satisfies(row -> assertThat(row.confirmAllowed()).isTrue());
+
+        Instant started = Instant.now().minus(Duration.ofMinutes(1));
+        when(operations.getSaleEligibility(SESSION_UUID)).thenReturn(new SaleEligibilitySnapshot(SESSION_UUID, true,
+                "AVAILABLE", 10L, started, started.plus(Duration.ofHours(2)), 10, LocalDate.now()));
+
+        assertThat(service.queue("Bearer m", null)).singleElement()
+                .satisfies(row -> assertThat(row.confirmAllowed()).isFalse());
+    }
+
+    @Test
     @DisplayName("Condition 3 PASSES: automatic workshop discount recomputes and equals snapshot discount -> AUTO_RECONFIRMED")
     void condition3_passes_when_autoDiscount_recalculated_matches_snapshot() throws Exception {
         String autoSelectionJson = mapper.writeValueAsString(new BenefitSelection(SelectionChoice.AUTO, null, BigInteger.ZERO));
