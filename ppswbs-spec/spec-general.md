@@ -1,7 +1,7 @@
 # General Spec
 
 **Date created**: 2026-09-29
-**Date updated**: 2026-11-27
+**Date updated**: 2026-11-29
 **Author**: Phan Son
 **Last updated by**: Phan Sơn
 
@@ -102,7 +102,7 @@ Flash notices are navigation state delivered to Home, localized through the shar
 
 **Shared navigation correction (2026-11-27):** The CARRIER password-page heading returns to `/carrier`. On mobile, a signed-out Guest Account entry is labelled “Đăng nhập” and opens `/login`; the workshop lookup entry is labelled “Tra cứu” and keeps its lookup destination. Invitation email links use the configured frontend origin and the public browser route `/invitations/setup`.
 
-**Google local scope & Bootstrap synchronization:** Google uses Firebase redirect only (`signInWithRedirect` then `getRedirectResult`); popup is not a supported flow. Local evidence requires the existing Firebase configuration, Google provider enabled, `localhost` authorized in Firebase, and origin `http://localhost:5173`. On redirect return, `AuthPage` and the client session MUST complete Account Bootstrap (`PUT /api/v1/accounts/me`) atomically before the global session broadcast triggers background calls (`/api/v1/accounts/me/profile`), preventing race-condition 401 `ACCOUNT_NOT_FOUND` session evictions. When `getRedirectResult` resolves null while a Google redirect session is in progress, the client must verify the current Firebase identity and complete the pending bootstrap instead of dropping navigation. `auth/account-exists-with-different-credential` directs the person to Email/Password without linking accounts. Other redirect failures use a safe generic message and offer retry or Email/Password. Firebase Hosting, production domain, and `authDomain` decisions remain release/infra work outside this revision.
+**Google local & Vercel scope & Bootstrap synchronization (updated 2026-11-29):** Google uses Firebase redirect only (`signInWithRedirect` then `getRedirectResult`); popup is not a supported flow. Supported environments are local (`http://localhost:5173`) and Vercel preview/staging deployments. For Vercel deployments, `authDomain` points to the active Vercel host with same-origin rewrites for `/__/auth/*` and `/__/firebase/*` to `firebaseapp.com` (preserving browser storage across redirect and avoiding COOP issues), and the Vercel/localhost origins must be authorized in Firebase. On redirect return, `AuthPage` and the client session MUST complete Account Bootstrap (`PUT /api/v1/accounts/me`) atomically before the global session broadcast triggers background calls (`/api/v1/accounts/me/profile`), preventing race-condition 401 `ACCOUNT_NOT_FOUND` session evictions. When `getRedirectResult` resolves null while a Google redirect session is in progress, the client must verify the current Firebase identity and complete the pending bootstrap instead of dropping navigation. `auth/account-exists-with-different-credential` and transient Google sessions containing `password` in `providerData` are cleaned up without triggering `SESSION_LOST` and keep the user on `/login` with explicit guidance to sign in via Email/Password without linking accounts. Token retrieval failures (`getIdToken`) and other 401/403/5xx bootstrap failures surface distinct cause-specific errors (with `correlationId`) and retry/Email-Password recovery without silent `signOut()`. Production custom-domain decisions remain release/infra work outside this revision.
 
 ## 3. Functional Requirements
 

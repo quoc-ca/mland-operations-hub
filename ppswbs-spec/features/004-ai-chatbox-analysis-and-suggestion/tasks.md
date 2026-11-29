@@ -1,102 +1,157 @@
-# Tasks — Feature-004 Design Request and Human Review & Custom Manufacturing Integration
+# Tasks: Feature-004 Custom Design Request, Custom Manufacturing & GHTK Fulfillment
 
-Date created: 2026-11-20
-Date updated: 2026-11-26
-Author: Ngô Tiến Đạt
-Last updated by: Hồ Hoàng Quốc
+**Date created**: 2026-11-20
+**Date updated**: 2026-11-29
+**Author**: Ngô Tiến Đạt
+**Last updated by**: Phan Sơn
 
-## Phase A — Documentation rebasing
-- [x] Rename logical feature to `004-design-request-and-human-review`.
-- [x] Remove AI, Gemini, Basic AI and price-suggestion references from Feature-004.
-- [x] Synchronize `spec-general.md`, `APIs.md`, `DB.md`, `screen.md`, Report 1, Report 3 and registry.
-- [x] Mark old AI E2E evidence as historical/obsolete.
+**Status**: `APPROVED FOR IMPLEMENTATION (2026-11-29 v2 — Approved by Tech Lead Phan Sơn in approval.md)`
+**Inputs**: [spec.md](spec.md), [plan.md](plan.md), [research.md](research.md), [data-model.md](data-model.md), [contracts/custom-design-order-intake.openapi.yaml](contracts/custom-design-order-intake.openapi.yaml), [quickstart.md](quickstart.md), [design/architecture.md](design/architecture.md), [design/workflows.md](design/workflows.md), [design/ui-flow.md](design/ui-flow.md), [approval.md](approval.md)
 
-## Phase B — Contract and data model
-- [x] Define Guest opaque session/tracking token lifecycle and five-request daily quota.
-- [x] Define five-image request model and image-quality lifecycle.
-- [x] Define `NEED_REVIEW → CLARIFICATION_REQUIRED / ACCEPTED / REJECTED` transitions.
-- [x] Require bounded explanation for every Staff/Manager decision.
-- [x] Define idempotency, optimistic version and audit behavior.
-- [x] Create the human-review and custom-design-order-intake OpenAPI contracts.
+**Implementation Gate**: **APPROVED FOR IMPLEMENTATION (`T001`–`T035`)** — Tech Lead approval by Phan Sơn recorded on `2026-11-29` in `ppswbs-spec/features/004-ai-chatbox-analysis-and-suggestion/approval.md`. Code and testing personas may execute `T001`–`T035` in dependency order and must record verification evidence (`V211` fresh/upgrade MySQL, `ApplicationModules.verify()`, unit tests, and `QS-01`–`QS-13`).
 
-## Phase C — Figma and frontend specification
-- [x] Prepare Guest/Member customer and Staff/Manager operational frames.
-- [x] Include loading, quality, quota, pending, clarification, accepted, rejected, token and conflict states.
-- [x] Record Figma revision and component requirements.
-- [x] Finalize frontend handoff and screen-to-API mapping.
+**Organization & Story Mapping** (`spec.md` §1–§9 & `design/workflows.md`):
+- **Phase 1 (Setup & Schema)** & **Phase 2 (Foundational)**: Shared database migration (`V211`), JPA entities/repositories, Feature-012 formula estimate facade extension (`BookingDesignSnapshotDto`), Spring Modulith port (`GhtkFeeQuotePort`), and `/api/v1/staff/custom-orders/*` route alignment (no `[USx]` label).
+- **US1 (`[US1]`)**: Member Design Intake, Feature-012 Formula Snapshot (`Design3dDetailModal` fix), Member `"Đang xử lý"` Information Hiding, & Inline `CLARIFICATION_REQUIRED` Revision (`spec.md` §1–§4, §9 (1–8, 12); `WF-01`).
+- **US2 (`[US2]`)**: Atomic Staff 3-Option Review+Quote, Role Separation (`STAFF` review vs `MANAGER` approve/reject), Manager Reject-to-Staff Return Loop, Approval-Anchored `24–72h` Timer & Removal of `request-new-quote` (`spec.md` §2, §2.1, §4, §9 (6–10); `WF-02`).
+- **US3 (`[US3]`)**: Unified Member Single-Order List & Detail, Dedicated CO Checkout (`/account/my-custom-orders/:customOrderId/checkout`), FE-001 Address Book, Dynamic GHTK Fee, 100% VNPay Payment, Member Direct Cancel & 24–72h Auto-Expiry (`spec.md` §2.1, §6.1, §9 (11, 14–16, 20); `WF-03`–`WF-07`).
+- **US4 (`[US4]`)**: Staff Production & GHTK Handoff Lifecycle Separation (`Chuẩn bị gia công` `PAID` → `Đang gia công` `IN_PRODUCTION` → `Sẵn sàng giao hàng` `READY_FOR_FULFILMENT` [`PREPARING`] → `Chờ GHTK lấy hàng` `READY_FOR_CARRIER`) under `/api/v1/staff/custom-orders/*` (`spec.md` §5, §6.2, §9 (17–19); `WF-08`–`WF-09`).
+- **US5 (`[US5]`)**: Shared Carrier GHTK Pickup/Delivery (`Đã giao GHTK` `DELIVERING` → `Hoàn thành` `CLOSED`), `readyAt` & `shippingCharge` Fix, Append-Only History, Pre-V206 Backfill & Full Verification (`spec.md` §6.2, §9 (17–21); `WF-10`; `QS-01`–`QS-13` incl. `QS-04b`).
 
-## Phase D — Implementation handoff (Dev A, B, C, D)
-- [x] Dev A (Backend intake & review): Implement persistence, Feature-012 ring snapshot capture, revision on clarification, quality validation, Guest quota, and dual-mapped endpoints.
-- [x] Dev B (Custom Manufacturing & Payment backend): Implement custom order aggregate, quote generation & versioning, Manager approval gate, 100% full payment integration via VNPay, quote expiry/cancellation, and status tracking.
-- [x] Dev C (Frontend): Implement Member `/account/my-custom-orders` (Requests/Orders tabs), `/account/my-custom-orders/:customOrderId` detail & progress stepper, Staff review clarification & quote preparation, zero deposit/cart UI.
-- [x] Dev D (Documentation sync): Synchronize feature specifications, data models, plans, tasks, and changelog.
+**Task Format**: `- [ ] [TaskID] [P?] [Story?] Description with exact repository path`. `[P]` marks tasks on independent files that can proceed in parallel once dependencies are satisfied.
 
-## Phase E — Verification
+---
 
-- [ ] Retire or isolate historical AI-support, AI-image-analysis and AI-price
-  implementation/tests so they cannot be exposed by the current human-review
-  routes or treated as current acceptance evidence.
+## Phase 1: Setup & Schema (`V211` Flyway + Domain Entities)
 
-## Phase F — 2026-11-22 change request
+**Purpose**: Create the append-only Flyway schema evolution (`V211`) and update/add JPA domain entities and repositories across `designreview` and `custommanufacturing` (`hibernate.ddl-auto=validate`).
 
-### Replacement Figma baseline
+- [ ] T001 Create append-only Flyway migration `ppswbs_backend/src/main/resources/db/migration/V211__custom_order_checkout_and_shipment_history.sql` adding `design_requests.difficulty_score DECIMAL(18,4) NULL` and `review_status` support for `QUOTE_PENDING`, `custom_order_quotes.design_request_id VARCHAR(36) NOT NULL` (backfilled from `custom_orders.design_request_id`), making `custom_order_quotes.custom_order_id VARCHAR(36) NULL` until Manager approval, adding `custom_order_quotes.quote_validity_hours INT NOT NULL DEFAULT 72` and nullable `expires_at` while `QUOTE_PENDING` (plus `REJECTED_BY_MANAGER` status), `custom_orders` snapshot/cancel columns (`shipping_address VARCHAR(500) NULL`, `recipient_name VARCHAR(120) NULL`, `recipient_phone VARCHAR(32) NULL`, `province_name VARCHAR(120) NULL`, `district_name VARCHAR(120) NULL`, `ward_name VARCHAR(120) NULL`, `shipping_fee_vnd BIGINT NULL`, `cancelled_at DATETIME(6) NULL`, `cancellation_reason VARCHAR(64) NULL`), `custom_order_payment_context` columns (`quoted_amount_vnd BIGINT NULL`, `shipping_fee_vnd BIGINT NULL`, `shipping_quote_id BIGINT NULL`, `address_snapshot_json TEXT NULL`), `custom_order_shipments` columns (`shipping_fee_vnd BIGINT NOT NULL DEFAULT 0`, `ready_at DATETIME(6) NULL`), new table `custom_order_shipping_quotes`, new append-only table `custom_order_shipment_status_history`, and SQL backfill for pre-V206 `READY_FOR_FULFILMENT`/`CLOSED` orders missing `custom_order_shipments` or history rows per `data-model.md`
+- [ ] T002 [P] Update `DesignRequest` entity (`estimatedValue BIGINT NULL` from Feature-012, `difficultyScore DECIMAL(18,4) NULL`) and `ReviewStatus` enum (adding internal `QUOTE_PENDING`, reserving `ACCEPTED` solely for Manager-approved requests) in `ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/designreview/domain/DesignRequest.java` and `ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/designreview/domain/ReviewStatus.java`
+- [ ] T003 [P] Update `CustomOrder` entity (created upon Manager approval in `FULL_PAYMENT_PENDING`; `shippingAddress`, `recipientName`, `recipientPhone`, `provinceName`, `districtName`, `wardName`, `shippingFeeVnd`, `cancelledAt`, `cancellationReason`, status enum including `READY_FOR_CARRIER` and `CANCELLED` without `QUOTE_EXPIRED`) in `ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/features/custommanufacturing/domain/CustomOrder.java`
+- [ ] T004 [P] Update `CustomOrderQuote` entity (`designRequestId VARCHAR(36) NOT NULL`, `customOrderId VARCHAR(36) NULL` bound on Manager approval, `quoteGeneration` incrementing `1, 2, ...` on Manager-reject loops, `quoteValidityHours` `24..72`, `expiresAt` nullable until Manager approval, statuses `QUOTE_PENDING` | `QUOTE_READY` | `REJECTED_BY_MANAGER` | `PAID` | `CANCELLED`, `managerReason VARCHAR(2000)`) in `ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/features/custommanufacturing/domain/CustomOrderQuote.java` and `ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/features/custommanufacturing/dao/CustomOrderQuoteRepository.java`
+- [ ] T005 [P] Update `CustomOrderPaymentContext` entity (`quotedAmountVnd BIGINT`, `shippingFeeVnd BIGINT`, `amountVnd` equal to `quotedAmountVnd + shippingFeeVnd`, `shippingQuoteId`, `addressSnapshotJson TEXT`) in `ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/features/custommanufacturing/domain/CustomOrderPaymentContext.java`
+- [ ] T006 [P] Create `CustomOrderShippingQuote` JPA entity (`customOrderId`, `memberAddressId`, `shippingFeeVnd` NOT NULL `>= 0`, `carrierCode` `'GHTK'`, `weightGrams` `50`, `declaredValueVnd`, `deliveryAvailable` NOT NULL, `addressSnapshotJson TEXT`, `addressDigest CHAR(64)` SHA-256 over `customOrderId + normalized snapshot + quotedAmount`, `createdAt`, `expiresAt` 15-minute TTL) and `CustomOrderShippingQuoteRepository` in `ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/features/custommanufacturing/domain/CustomOrderShippingQuote.java` and `ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/features/custommanufacturing/dao/CustomOrderShippingQuoteRepository.java`
+- [ ] T007 [P] Update `CustomOrderShipment` entity (`shippingFeeVnd BIGINT NOT NULL`, `readyAt DATETIME(6) NULL`) and create append-only `CustomOrderShipmentStatusHistory` entity + `CustomOrderShipmentStatusHistoryRepository` (`shipmentId`, `status VARCHAR(32)` in `{PREPARING, READY_FOR_CARRIER, HANDED_TO_CARRIER, DELIVERED}`, `actorAccountId`, `actorRole VARCHAR(32)`, `note VARCHAR(500)`, `changedAt DATETIME(6)`) in `ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/features/custommanufacturing/domain/CustomOrderShipment.java`, `ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/features/custommanufacturing/domain/CustomOrderShipmentStatusHistory.java`, and `ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/features/custommanufacturing/dao/CustomOrderShipmentStatusHistoryRepository.java`
 
-- [x] Recreate Feature-004 customer request and Staff/Manager review screens
-  from the current React/Vite shell and shared visual conventions.
-- [x] Record the approved existing-frame nodes in the Feature-012 cross-feature
-  handoff; the replacement page remains historical.
-- [x] Obtain user approval for the existing-frame visual baseline.
+---
 
-- [ ] Update customer and staff copy to the approved Vietnamese terminology.
-- [ ] Accept any owner-visible Feature-012 design state and capture an
-  immutable snapshot at custom-request submission.
-- [ ] Add the saved-design `Tư vấn thiết kế` entry point for Guest and Member.
-- [ ] Extend Feature-013 context and Guest-session contract as required.
-- [x] Remove remaining obsolete AI-analysis wording from active UI/spec sections;
-  retain only historical audit references.
-- [ ] Add Staff/Manager E2E coverage for design-state references, ownership,
-  mandatory explanations, consultation participation and stale decisions.
-- [x] Backend compilation check with Java 25 (`release 21`).
-- [x] Frontend unit/component tests in `src/features/designreview` (31/31 passing).
-- [x] Session lifecycle regression tests (29/29 passing).
-- [ ] Detailed E2E test scripts execution (waiting for user-provided test scenario scripts).
+## Phase 2: Foundational (Modulith Ports, Formula Facade & Shared Route Alignment)
 
-## Frontend redesign and consultation regression — 2026-11-24
+**Purpose**: Propagate Feature-012 formula estimates via facade, establish unidirectional GHTK fee quoting via `readyringsales.facade` (without touching Feature 008 `retail_*` tables), and align BE/FE Staff endpoints cleanly to `/api/v1/staff/custom-orders/*`. **Must complete before Story phases.**
 
-- [ ] T004-060 Implement the approved existing-style Figma request layout.
-- [ ] T004-061 Keep the Feature-012 reference, description and five-image
-  controls visually consistent with shared Mland components.
-- [ ] T004-062 Share the consultation outer width/spacing contract with
-  Feature-013; do not create a narrower contextual chatbox.
-- [ ] T004-063 Remove load/polling-driven auto-scroll and preserve the reader
-  position; allow explicit successful send behavior only.
-- [ ] T004-064 Add E2E for desktop/mobile geometry, initial top position,
-  polling stability, send/retry, loading/empty width and Vietnamese rendering.
-- [ ] T004-065 Do not mark complete until screenshots and all affected Member,
-  Staff and Manager scenarios pass without regression.
+- [ ] T008 Define stateless unidirectional `GhtkFeeQuotePort` interface (`FeeQuoteInput`, `FeeQuoteResult`, `calculateFee(FeeQuoteInput)`) in `ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/features/readyringsales/facade/GhtkFeeQuotePort.java`
+- [ ] T009 Implement `GhtkFeeQuoteAdapter` wrapping `GhtkFeeTransport` and `GhtkQuoteProperties` (50g per custom ring, declared value equal to `quotedAmount`, fail-closed on timeout/unsupported destination, zero mutation to `retail_*` tables) in `ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/features/readyringsales/service/GhtkFeeQuoteAdapter.java` (depends on T008)
+- [ ] T010 [P] Add `estimatedPrice` (`BigDecimal`) and `difficultyScore` (`BigDecimal`) to `BookingDesignSnapshotDto` and populate them from `RingDesign` inside `WorkshopRingDesignFacadeImpl.getOwnedActiveDesignSnapshot` (read-only unidirectional facade, no cross-module entity leakage) in `ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/features/ringdesignconfiguration/dto/BookingDesignSnapshotDto.java` and `ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/features/ringdesignconfiguration/service/impl/WorkshopRingDesignFacadeImpl.java`
+- [ ] T011 Migrate operational Staff/Manager endpoints in `CustomManufacturingController` (`listCustomOrdersForOperations`, `getCustomOrderForOperations`, `PATCH /status`, `POST /shipment/transitions`) to `/api/v1/staff/custom-orders/*` (keeping Manager quote approve/reject under `/api/v1/custom-design-requests/{designRequestId}/quote/approve|reject` prior to `CustomOrder` creation) in `ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/features/custommanufacturing/controller/CustomManufacturingController.java`
+- [ ] T012 [P] Update frontend API callers from `/api/v1/custom-orders*` to `/api/v1/staff/custom-orders*` (preserving `/api/v1/custom-design-requests/{id}/quote/approve|reject` for Manager pre-`CO` review, adding `quoteCustomOrderShipping`, `cancelCustomOrder`, `advanceCustomOrderShipmentToReadyForCarrier`, updating `recordReviewDecision` payload for atomic `quotedAmount`/`quoteValidityHours`, and removing `requestNewCustomOrderQuote`) in `ppswbs_frontend/src/features/designreview/api/designReviewApi.js`, `ppswbs_frontend/src/features/operatorhome/staffWork.js`, `ppswbs_frontend/src/shared/nav/useNavBadges.js`, and `ppswbs_frontend/src/shared/ui/OperationsShell.jsx`
 
-## Phase F — Custom-order full-payment handoff
-- [x] Add Member Requests and Orders views under My Custom Orders.
-- [x] Display immutable quote total, currency, quote generation and expiry.
-- [x] Start exactly one payment attempt for the complete active quote.
-- [x] Do not add custom orders to the retail cart.
-- [x] Remove deposit, remaining-balance and final-balance actions from the custom-order UI.
-- [x] Show quote/payment expiry and cancellation, including request-new-quote where permitted.
-- [x] Test ownership isolation, duplicate payment commands, stale quote, expired quote and late payment evidence.
+---
 
-## Access and state correction — 2026-11-26
+## Phase 3: User Story 1 — Member Intake, Formula Estimate Propagation, `"Đang xử lý"` Masking & Inline Clarification (`[US1]`)
 
-Source: spec section 2.1, approved in session by Hồ Hoàng Quốc.
+**Goal**: Deliver Member-only intake (`NEED_REVIEW`), propagate Feature-012 `estimatedPrice`/`difficultyScore` cleanly (and fix `0 đ` in `Design3dDetailModal`), mask internal Staff↔Manager review/quote loops as `PROCESSING` (`"Đang xử lý"`) in Member projections, and enable inline `CLARIFICATION_REQUIRED` revision submission directly on the same order (`WF-01`).
 
-- [x] T004-070 Restrict quote reads to the owner, Staff and Manager (`404` otherwise) with API tests.
-- [x] T004-071 Accept only an owned, non-archived Feature-012 reference on submit and revision (`422 DESIGN_REFERENCE_INVALID`) with tests.
-- [x] T004-072 Add the daily cap for all Guest AI Support prompts with tests.
-- [x] T004-073 Lock quote commands after payment and approve only the latest quote (`409 CUSTOM_ORDER_QUOTE_LOCKED`) with tests.
+**Independent Test Criteria**: `QS-01`, `QS-02`, `QS-03` pass (`designClarification.test.jsx`, `screens.test.jsx`, `DesignAnalysisService` & `Design3dDetailModal` tests).
 
-## Clarification Status Correction & Revision Flow — 2026-11-28
+- [ ] T013 [P] [US1] Persist `estimatedPrice` & `difficultyScore` from `BookingDesignSnapshotDto` into `CustomDesignReferenceSnapshot` and `DesignRequest` on submission/revision, expose `estimatedFormulaPrice`, `difficultyScore`, and `latestManagerRejectionReason` on Staff/Manager DTO projections (`DesignReviewDtos`), and mask `memberDisplayStatus = PROCESSING` (`"Đang xử lý"`) with null `quoteReference`/`quote`/internal notes when caller is `MEMBER` and state is `NEED_REVIEW` or `QUOTE_PENDING` in `ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/designreview/application/DesignAnalysisService.java` and `ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/designreview/web/DesignReviewDtos.java` (depends on T002, T010)
+- [ ] T014 [P] [US1] Fix `Design3dDetailModal` formula cost bug (`previewModel.totalCost || 0` returning `0 đ`) by computing/displaying authoritative formula total (`estimatedFormulaPrice` or `totalMaterialCost + totalEngravingCost`) cleanly in `ppswbs_frontend/src/features/designreview/components/Design3dDetailModal.jsx`
+- [ ] T015 [P] [US1] Enforce `CLARIFICATION_REQUIRED` → `NEED_REVIEW` revision transition (`If-Match-Version` optimistic concurrency `409`, `422 DESIGN_REFERENCE_INVALID`, Member-only ownership, no guest design request persistence) and support inline Member clarification reply + optional images on the unified order detail in `ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/designreview/application/HumanReviewService.java`, `ppswbs_frontend/src/features/designreview/workspace/DesignDetailPage.jsx`, and `ppswbs_frontend/src/features/designreview/workspace/DesignWorkspacePage.jsx`
+- [ ] T016 [US1] Add/update Vitest & JUnit coverage for `CLARIFICATION_REQUIRED` inline revision, `If-Match-Version` conflict reload, `Design3dDetailModal` non-zero formula total, Feature-012 `estimatedPrice` snapshot, and Member `"Đang xử lý"` masking during `QUOTE_PENDING` in `ppswbs_frontend/src/features/designreview/test/designClarification.test.jsx`, `ppswbs_frontend/src/features/designreview/test/designDetailModal.test.jsx`, and `ppswbs_frontend/src/features/designreview/test/screens.test.jsx` (depends on T013, T014, T015)
 
-- [ ] T004-080 [P] Correct customer status rendering in `DesignDetailPage.jsx` and `MemberDesignHistoryPage.jsx` when `reviewStatus === 'CLARIFICATION_REQUIRED'` to display "Cần làm rõ thêm" (`status.CLARIFICATION_REQUIRED`) instead of falling back to "Đang chờ nhân viên thẩm duyệt".
-- [ ] T004-081 [P] Render reviewer explanation and instructions box prominently on `/design-requests/:id` when in `CLARIFICATION_REQUIRED` state.
-- [ ] T004-082 [P] Implement Member revision modal/action allowing editing description and submitting clarification response via `reviseCustomDesignRequest`.
-- [ ] T004-083 [P] Verify state transition from `CLARIFICATION_REQUIRED` back to `NEED_REVIEW` after re-submission.
-- [ ] T004-084 Validate automated tests and execute E2E browser tests on Chrome.
+---
+
+## Phase 4: User Story 2 — Atomic Staff Review+Quote, Role Separation, Manager Reject-to-Staff Loop & Approval-Anchored Timer (`[US2]`)
+
+**Goal**: Enforce strict four-eyes separation (`STAFF` executes 3 options atomically with `Accept + price + quoteValidityHours`; `MANAGER` exclusively approves or rejects with mandatory reason returning the request to Staff's 3 options without cancelling the Member order), display Feature-012 formula estimate to both roles, compute `expiresAt = approvedAt + quoteValidityHours`, and remove `request-new-quote` (`WF-02`).
+
+**Independent Test Criteria**: `QS-04` and `QS-04b` pass; `MANAGER` receives `403` on `/decisions`, `STAFF` receives `403` on `/quotes/approve|reject`, blank `managerReason` returns `400`, and `ACCEPTED` locks loop permanently (`409`).
+
+- [ ] T017 [US2] Restrict `HumanReviewService.recordDecision` and `DesignRequestController` to `STAFF` only (`MANAGER` receives `403`), make `ACCEPTED` + `quotedAmount` + `quoteValidityHours` (`24..72`) execute atomically in one transaction (setting `DesignRequest.reviewStatus = QUOTE_PENDING` without setting `ACCEPTED` early, storing `CustomOrderQuote` `generation = N` with `designRequestId` and **`customOrderId = null`**, no `CustomOrder` created yet), and disallow `isManager` auto-approval bypass in `ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/designreview/application/HumanReviewService.java`, `ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/designreview/web/DesignRequestController.java`, and `ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/features/custommanufacturing/service/CustomOrderService.java` (depends on T002, T004)
+- [ ] T018 [US2] Implement `MANAGER`-only `approveQuoteByDesignRequestId` (computes `expiresAt = approvedAt + quoteValidityHours`, promotes `DesignRequest.reviewStatus = ACCEPTED`, **creates new `CustomOrder` (`CO-xxxx`, `FULL_PAYMENT_PENDING`)**, links `quote.customOrderId = customOrder.id`, and locks further review/quoting `409 CUSTOM_ORDER_QUOTE_LOCKED`) and `MANAGER`-only `rejectQuoteByDesignRequestId` (requires non-empty `managerReason` returning `400` if blank, sets `CustomOrderQuote.status = REJECTED_BY_MANAGER`, returns `DesignRequest.reviewStatus = NEED_REVIEW` without creating any `CustomOrder`), and remove `requestNewQuote` completely in `ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/features/custommanufacturing/service/CustomOrderService.java`, `ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/designreview/web/DesignRequestController.java`, and `ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/features/custommanufacturing/controller/MemberCustomOrderController.java` (depends on T003, T017)
+- [ ] T019 [US2] Update `ReviewDetailPage` to separate role UI cleanly: **Staff** sees Feature-012 advisory formula estimate (or `"Chưa có giá công thức (không đính kèm mẫu 3D)"`), prior Manager rejection reason banner (when `REJECTED_BY_MANAGER`), and atomic 3-option form (`Accept + quotedAmount + quoteValidityHours` / `Reject` / `Clarify`); **Manager** sees formula estimate + Staff submitted quote + `Approve` / `Reject (mandatory reason)` buttons without Staff form; hide/remove `request-new-quote` in `ppswbs_frontend/src/features/designreview/review/ReviewDetailPage.jsx`, `ppswbs_frontend/src/features/designreview/review/ReviewQueuePage.jsx`, and `ppswbs_frontend/src/features/designreview/messages.screens.js` (depends on T012, T014, T018)
+
+---
+
+## Phase 5: User Story 3 — Unified Member Single-Order View, Dedicated CO Checkout, GHTK Fee, VNPay & Cancel/Auto-Expiry (`[US3]`)
+
+**Goal**: Unify `/account/my-custom-orders` into one cohesive single-order view (`Đang xử lý`, inline `Cần làm rõ hơn`, `Bị từ chối`, or Manager-approved `Chờ thanh toán` with direct `Hủy đơn` and `Thanh toán`), build the dedicated CO checkout page (`/account/my-custom-orders/:customOrderId/checkout`) separate from Feature 008 retail checkout with FE-001 Address Book selection/creation, dynamic GHTK fee, 100% VNPay payment (`quotedAmount + shippingFee`), explicit cancel, and scheduled + lazy 24–72h auto-expiry (`WF-03`–`WF-07`).
+
+**Independent Test Criteria**: `QS-05`, `QS-06`, `QS-07`, `QS-08`, `QS-09` pass independently via API + Vitest + integration tests.
+
+- [ ] T020 [US3] Implement `calculateShippingQuote(accountId, customOrderId, addressId)` in `CustomOrderService` (outside `@Transactional` during `GhtkFeeQuotePort` HTTP call, lazy expiry check first, `AccountFacade.findShippingAddressById`, SHA-256 `addressDigest`, persisting 15-minute `CustomOrderShippingQuote` or fail-closed `422`/`503`) in `ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/features/custommanufacturing/service/CustomOrderService.java` (depends on T006, T008, T009)
+- [ ] T021 [US3] Update `CustomOrderService.startFullPayment` and `CustomOrderPaymentHandler` (`applyVerifiedFullPayment`) to accept `{ addressId, shippingQuoteId }` (rejecting missing/expired/mismatched `shippingQuoteId` with `422`, bounding `vnp_ExpireDate = min(now + 10m, quote.expiresAt)`, charging `quotedAmount + shippingFee`, persisting `CustomOrderPaymentContext` snapshot, and freezing recipient snapshot + `shippingFeeVnd` onto `CustomOrder` strictly on verified `PAID`, handling late callbacks after `CANCELLED` as `REVIEW_REQUIRED`) in `ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/features/custommanufacturing/service/CustomOrderService.java` and `ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/features/custommanufacturing/service/CustomOrderPaymentHandler.java` (depends on T003, T005, T020)
+- [ ] T022 [US3] Implement idempotent `cancelOrder(accountId, customOrderId)` (rejecting `PAID`+ orders with `409 ORDER_ALREADY_PAID`, setting `CustomOrder.status = CANCELLED`, `cancelledAt = now`, `cancellationReason = MEMBER_CANCELLED`, and `CustomOrderQuote.status = CANCELLED`) plus lazy expiry enforcement and unified Member list/detail endpoints masking internal `QUOTE_PENDING`/rejection loops as `PROCESSING` in `CustomOrderService` and `MemberCustomOrderController` (`GET /api/v1/members/me/custom-orders`, `POST .../shipping-quote`, `POST .../payment`, `POST .../cancel`) in `ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/features/custommanufacturing/service/CustomOrderService.java` and `ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/features/custommanufacturing/controller/MemberCustomOrderController.java` (depends on T003, T004, T021)
+- [ ] T023 [P] [US3] Create `CustomOrderExpiryScheduler` (`@Scheduled` periodic sweep in `Asia/Ho_Chi_Minh` timezone transitioning overdue `FULL_PAYMENT_PENDING` orders past `quote.expiresAt` to `CANCELLED` with `cancellationReason = QUOTE_EXPIRED_AUTO_CANCEL`) in `ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/features/custommanufacturing/service/CustomOrderExpiryScheduler.java` (depends on T022)
+- [ ] T024 [US3] Create dedicated `CustomOrderCheckoutPage` (pre-selecting default FE-001 address via `useMemberAddresses`, inline `AddressModal` when adding/empty addresses, fixed `"Giao hàng tận nơi (GHTK)"` & `"VNPay online (100%)"`, `quotedAmount + shippingFee` breakdown with fail-closed retry/address-change states on `422`/`503`, `quote.expiresAt` countdown, VNPay checkout trigger, and confirmable `"Hủy đơn"` button) and register `/account/my-custom-orders/:customOrderId/checkout` (`RoleArea roles={['MEMBER']}`) in `ppswbs_frontend/src/features/designreview/workspace/CustomOrderCheckoutPage.jsx` and `ppswbs_frontend/src/features/designreview/routes.jsx` (depends on T012, T020, T022)
+- [ ] T025 [US3] Consolidate `MyCustomOrdersPage` and `CustomOrderDetailPage` (plus compatible `/design-requests/:designRequestId` route) into one unified single-order Member flow (fetching both `DR` and `CO` lists, suppressing `DR` entries once converted to `CO`, removing split *Đơn hàng* / *Yêu cầu thiết kế* tabs and `request-new-quote`), showing `"Đang xử lý"` on `DR` throughout internal Staff↔Manager loops, inline reply form on `DR` when `CLARIFICATION_REQUIRED`, Manager-approved price + deadline + direct `"Hủy đơn"` & `"Thanh toán"` CTA on `CO` when `FULL_PAYMENT_PENDING`, and the 6 post-payment stepper stages in `ppswbs_frontend/src/features/designreview/workspace/MyCustomOrdersPage.jsx`, `ppswbs_frontend/src/features/designreview/workspace/CustomOrderDetailPage.jsx`, `ppswbs_frontend/src/features/designreview/workspace/DesignDetailPage.jsx`, `ppswbs_frontend/src/features/designreview/customOrderStatus.js`, and `ppswbs_frontend/src/features/designreview/messages.orders.js` (depends on T012, T015, T022, T024)
+- [ ] T026 [US3] Update/add backend and frontend unit tests for unified Member `"Đang xử lý"` masking, inline clarification/direct cancel, shipping quote fee calculation, GHTK fail-closed errors, VNPay total (`quotedAmount + shippingFee`), 10-min attempt retry with new address, scheduled/lazy 24–72h expiry, and `CustomOrderCheckoutPage` UI flows in `ppswbs_backend/src/test/java/edu/fpt/sep490_g22/ppswbs_backend/features/custommanufacturing/service/CustomOrderServiceTest.java` and `ppswbs_frontend/src/features/designreview/test/customOrders.test.jsx` (depends on T021, T022, T023, T024, T025)
+
+---
+
+## Phase 6: User Story 4 — Staff Production & GHTK Handoff Lifecycle Separation (`[US4]`)
+
+**Goal**: Separate Staff fulfillment states using exact canonical Vietnamese labels (`Chuẩn bị gia công`, `Đang gia công`, `Sẵn sàng giao hàng`, `Chờ GHTK lấy hàng`, `Đã giao GHTK`, `Hoàn thành`), keep `readyAt = null` when creating `PREPARING` on `READY_FOR_FULFILMENT`, set `readyAt = now` on `POST /api/v1/staff/custom-orders/{customOrderId}/shipment/transitions` (`READY_FOR_CARRIER`), and prevent Staff from advancing beyond `READY_FOR_CARRIER` (`WF-08`–`WF-09`).
+
+**Independent Test Criteria**: `QS-10` and `QS-11` (Staff side) pass; Staff cannot advance past `READY_FOR_CARRIER` (`409`).
+
+- [ ] T027 [US4] Update `CustomOrderShipmentService.createShipmentForOrder` to copy frozen recipient snapshot and `shippingFeeVnd` from `CustomOrder`, keep **`readyAt = null`** on `PREPARING`, and append initial `CustomOrderShipmentStatusHistory(PREPARING)` row in `ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/features/custommanufacturing/service/CustomOrderShipmentService.java` (depends on T007, T021)
+- [ ] T028 [US4] Implement `CustomOrderShipmentService.staffAdvanceToReadyForCarrier` (verifying `PREPARING` under pessimistic lock, setting `shipment.status = READY_FOR_CARRIER`, setting **`readyAt = now`**, appending `CustomOrderShipmentStatusHistory(READY_FOR_CARRIER)`, syncing `CustomOrder.status = READY_FOR_CARRIER` & `fulfilmentStatus = READY_FOR_CARRIER`) and restrict `CustomOrderService.updateProductionOrFulfilmentStatus` so Staff cannot jump directly to `DELIVERING` or `CLOSED` (`409 CUSTOM_ORDER_STATUS_CONFLICT`) in `ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/features/custommanufacturing/service/CustomOrderShipmentService.java` and `ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/features/custommanufacturing/service/CustomOrderService.java` (depends on T011, T027)
+- [ ] T029 [US4] Update Staff tabs and status localization to exact canonical labels (`PAID` **`"Chuẩn bị gia công"`**, `IN_PRODUCTION` **`"Đang gia công"`**, `READY_FOR_FULFILMENT` **`"Sẵn sàng giao hàng"`** with `"Đóng gói xong & Bàn giao bưu tá GHTK"` CTA, `READY_FOR_CARRIER` **`"Chờ GHTK lấy hàng"`**, `DELIVERING` **`"Đã giao GHTK"`**, `CLOSED` **`"Hoàn thành"`**, `CANCELLED` `"Đã hủy"`, `"Tất cả"`), rendering full recipient address, phone, `shippingFee`, and GHTK tracking code in `ppswbs_frontend/src/features/designreview/customOrderStatus.js`, `ppswbs_frontend/src/features/designreview/workspace/StaffCustomOrdersPage.jsx`, and `ppswbs_frontend/src/features/designreview/messages.orders.js` (depends on T012, T028)
+- [ ] T030 [P] [US4] Update Staff operational tests for `"Chuẩn bị gia công"` / `"Chờ GHTK lấy hàng"` / `"Đã giao GHTK"` / `"Hoàn thành"` tabs, recipient + shippingFee display, `POST /api/v1/staff/custom-orders/{id}/shipment/transitions`, and `/api/v1/staff/custom-orders` consumer paths in `ppswbs_frontend/src/features/designreview/test/staffCustomOrders.test.jsx`, `ppswbs_frontend/src/features/operatorhome/staffWork.test.js`, `ppswbs_frontend/src/shared/nav/useNavBadges.test.jsx`, and `ppswbs_frontend/src/shared/ui/OperationsShell.test.jsx` (depends on T012, T029)
+
+---
+
+## Phase 7: User Story 5 — Carrier GHTK Pickup/Delivery, Audit History, Legacy Backfill & Cross-Cutting Verification (`[US5]`)
+
+**Goal**: Ensure `CARRIER` (`/carrier/orders` via `CustomShipmentCarrierPort`) sees accurate `readyAt` (`null` until Staff handoff), actual `shippingCharge`, complete `PICKED_UP` (`DELIVERING`) → `DELIVERED` (`CLOSED` / `"Hoàn thành"`) audit history, backfilled pre-V206 orders, and full end-to-end automated & manual verification (`WF-10`, `QS-01`–`QS-13` incl. `QS-04b`).
+
+**Independent Test Criteria**: `QS-01`–`QS-13` pass; `./mvnw test`, `./mvnw verify` (incl. `ApplicationModules.verify()`), and `npm test` pass cleanly with fresh+upgrade MySQL `V211` verification.
+
+- [ ] T031 [US5] Update `CustomOrderShipmentService.transitionCustomShipment` (pessimistic lock via `lockById`, `PICKED_UP` → `HANDED_TO_CARRIER` + `pickedUpAt = now` + `CustomOrder.status = DELIVERING` + history append, `DELIVERED` → `DELIVERED` + `deliveredAt = now` + `CustomOrder.status = CLOSED` + history append, rejecting `PREPARING` → `PICKED_UP` with `409`) and map actual `shippingCharge` (`shippingFeeVnd`) and `readyAt` in `toCarrierDto` in `ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/features/custommanufacturing/service/CustomOrderShipmentService.java` (depends on T007, T028)
+- [ ] T032 [US5] Update `CustomOrderShipmentServiceTest`, `CustomOrderIntegrationTest`, and `DesignQuoteAccessIT` to verify `STAFF`-only `/decisions`, `MANAGER`-only `/quotes/approve|reject`, Manager reject-to-Staff return loop, approval-anchored `expiresAt`, `/api/v1/staff/custom-orders/*` permissions, `readyAt = null` on `PREPARING`, `CARRIER` transitions, `custom_order_shipment_status_history` rows, and actual `shippingCharge` in `ppswbs_backend/src/test/java/edu/fpt/sep490_g22/ppswbs_backend/features/custommanufacturing/service/CustomOrderShipmentServiceTest.java`, `ppswbs_backend/src/test/java/edu/fpt/sep490_g22/ppswbs_backend/features/custommanufacturing/CustomOrderIntegrationTest.java`, and `ppswbs_backend/src/test/java/edu/fpt/sep490_g22/ppswbs_backend/designreview/DesignQuoteAccessIT.java` (depends on T018, T028, T031)
+- [ ] T033 [P] [US5] Update `ppswbs_frontend/src/features/designreview/test/designReviewApi.test.js` and `ppswbs_frontend/src/features/designreview/test/designReviewI18n.test.jsx` covering atomic `/decisions`, `/custom-design-requests/*/quote/approve|reject`, `/staff/custom-orders/*`, `shipping-quote`, `cancel`, removal of `requestNewCustomOrderQuote`, exact post-payment labels (`Chuẩn bị gia công` → `Hoàn thành`), and clean VI/EN UTF-8 keys (depends on T012, T019, T025, T029)
+- [ ] T034 [US5] Verify Flyway `V211__custom_order_checkout_and_shipment_history.sql` against both fresh empty MySQL schema (`V1`→`V211`) and upgrade from `V210` with pre-V206 legacy orders (`hibernate.ddl-auto=validate`), confirming non-null shipment & history backfills, and run backend `./mvnw test` + `./mvnw verify` (including `ApplicationModules.verify()`) and frontend `npm test` (depends on T001, T032, T033)
+- [ ] T035 [US5] Execute E2E validation scenarios `QS-01`–`QS-13` (including `QS-04b` Manager reject loop & Member `"Đang xử lý"` masking) across `MEMBER`, `STAFF`, `MANAGER`, and `CARRIER` (`ghtk.test@mland.vn`) accounts and record executed test/E2E evidence in `ppswbs-spec/features/004-ai-chatbox-analysis-and-suggestion/` and `ppswbs-testing/` (depends on T034)
+
+---
+
+## Dependencies & Execution Order
+
+### Phase Dependencies
+- **Phase 1 (Setup & Schema, `T001`–`T007`)**: Starts only after Tech Lead `approval.md` is recorded. `T002`–`T007` run in parallel alongside/after finalizing `V211` column mapping in `T001`.
+- **Phase 2 (Foundational, `T008`–`T012`)**: `T008` → `T009` adds `GhtkFeeQuotePort`; `T010` (`[P]`) extends `BookingDesignSnapshotDto`; `T011` migrates `CustomManufacturingController` to `/api/v1/staff/custom-orders/*`; `T012` (`[P]`) syncs FE API callers. **Blocks US1–US5** (`T013` needs `T010`).
+- **Phase 3 (`US1`, `T013`–`T016`)**: Propagates Feature-012 formula estimate, `"Đang xử lý"` Member masking, `Design3dDetailModal` fix, and inline `CLARIFICATION_REQUIRED` revision.
+- **Phase 4 (`US2`, `T017`–`T019`)**: Depends on `T002`, `T003`, `T004`, `T011`, `T012`, `T014`. Enforces atomic Staff decision+quote, role separation, and Manager reject→Staff return loop.
+- **Phase 5 (`US3`, `T020`–`T026`)**: Depends on `T003`–`T006`, `T008`–`T009`, `T012`, `T015`, `T018`. Unifies Member single-order list/detail + CO Checkout + GHTK fee + VNPay + Cancel/Auto-expiry.
+- **Phase 6 (`US4`, `T027`–`T030`)**: Depends on `T007`, `T011`, `T012`, `T021`. Separates `PREPARING` (`readyAt = null`) vs `READY_FOR_CARRIER` (`readyAt = now`) and applies canonical labels (`Chuẩn bị gia công` → `Hoàn thành`).
+- **Phase 7 (`US5`, `T031`–`T035`)**: Depends on `T028`, `T032`, `T033`, `T034`.
+
+### Parallel Opportunities
+- **Phase 1 Schema/Entity fan-out**: `T002` (`DesignRequest`), `T003` (`CustomOrder`), `T004` (`CustomOrderQuote`), `T005` (`PaymentContext`), `T006` (`ShippingQuote`), `T007` (`Shipment` + `History`) touch separate files and run in parallel.
+- **Phase 2 Multi-slice fan-out**: `T008`+`T009` (`readyringsales`), `T010` (`ringdesignconfiguration`), `T011` (`custommanufacturing`), and `T012` (`ppswbs_frontend`) execute in parallel.
+- **Phase 3 US1 tasks**: `T013` (BE masking + DTO), `T014` (`Design3dDetailModal` fix), and `T015` (clarification revision) run in parallel before `T016`.
+
+---
+
+## Implementation Strategy
+
+### MVP / Critical-Fix Scope (Recommended First Increment After `approval.md`)
+1. Execute **Phase 1 (`T001`–`T007`)** + **Phase 2 (`T008`–`T012`)** to establish `V211`, Feature-012 formula snapshot propagation, `GhtkFeeQuotePort`, and `/api/v1/staff/custom-orders/*`.
+2. Execute **Phase 3 (`T013`–`T016`)** + **Phase 4 (`T017`–`T019`)** to deliver atomic Staff quoting, Manager reject-to-Staff loop, formula estimate visibility, and `"Đang xử lý"` Member masking.
+3. Execute **Phase 5 (`T020`–`T026`)** + **Phase 6 (`T027`–`T030`)** + **Phase 7 (`T031`–`T035`)** to ship the unified Member order flow, dedicated GHTK/VNPay CO checkout, 6 exact post-payment stages (`Chuẩn bị gia công` → `Hoàn thành`), `readyAt` fix, shipment audit history, and legacy backfill.
+
+---
+
+## Task Summary
+
+| Scope / Phase | Task IDs | Task Count | Parallel Tasks (`[P]`) | Independent Verification Anchor |
+|---|---|---:|---:|---|
+| Phase 1: Setup & Schema | `T001`–`T007` | 7 | 6 | `V211` fresh + upgrade (`hibernate.ddl-auto=validate`) |
+| Phase 2: Foundational Ports & Routes | `T008`–`T012` | 5 | 2 | `ApplicationModules.verify()`, `BookingDesignSnapshotDto`, `/staff/custom-orders/*` |
+| Phase 3 (`US1`): Intake, Formula Estimate & Masking | `T013`–`T016` | 4 | 3 | `QS-01`–`QS-03`, `designClarification.test.jsx`, `designDetailModal.test.jsx` |
+| Phase 4 (`US2`): Atomic Review & Manager Loop | `T017`–`T019` | 3 | 0 | `QS-04`, `QS-04b`, role `403` isolation, loop lock on Approve |
+| Phase 5 (`US3`): Unified Member Order & CO Checkout | `T020`–`T026` | 7 | 1 | `QS-05`–`QS-09`, `CustomOrderServiceTest`, `customOrders.test.jsx` |
+| Phase 6 (`US4`): Staff Production & Handoff Separation | `T027`–`T030` | 4 | 1 | `QS-10`–`QS-11`, `staffCustomOrders.test.jsx`, `Chuẩn bị gia công` labels |
+| Phase 7 (`US5`): Carrier GHTK, History, Backfill & Verification | `T031`–`T035` | 5 | 1 | `QS-01`–`QS-13`, `./mvnw verify`, `npm test` |
+| **Total** | **`T001`–`T035`** | **35** | **14** | **Full `QS-01`–`QS-13` (incl. `QS-04b`) + `approval.md` gate** |

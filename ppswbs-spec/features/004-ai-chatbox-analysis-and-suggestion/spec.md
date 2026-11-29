@@ -1,11 +1,11 @@
 # Feature-004 — Custom Design Request and Human Review
 
 Date created: 2026-11-20
-Date updated: 2026-11-26
+Date updated: 2026-11-29
 Author: Ngô Tiến Đạt
-Last updated by: Ngô Tiến Đạt
+Last updated by: Phan Sơn
 
-Status: `MEMBER-ONLY REBASELINE — IMPLEMENTATION PLAN REQUIRED`
+Status: `APPROVED FOR IMPLEMENTATION (2026-11-29 v2 — Tech Lead: Phan Sơn; see approval.md)`
 
 ## 1. Purpose and boundary
 
@@ -30,6 +30,23 @@ authorized Staff/Manager reviewers. The consent message describes human design-
 request review only and must not claim that an AI provider analyzes the image.
 Without consent, the image cannot be stored or submitted.
 
+## Clarifications
+
+### Session 2026-11-29
+
+- Q: Quy trình báo giá, hủy đơn và quá hạn 24–72h hoạt động thế nào? *(Ghi chú: phần 1 lần đã được cập nhật lại bởi Session 2026-11-29 v2 bên dưới)* → A: Bỏ hoàn toàn chức năng yêu cầu báo giá mới (`request-new-quote`) từ phía Member. Quá hạn 24–72h (`expiresAt`), hệ thống tự động hủy sang `CANCELLED` (terminal) bằng cả scheduled job định kỳ lẫn kiểm tra lazy khi xem/checkout/thanh toán/hủy.
+- Q: Trang thanh toán, địa chỉ nhận hàng, phương thức nhận và phí vận chuyển của đơn CO được xử lý ra sao? → A: Đơn CO có trang checkout riêng (không gộp vào `/member/checkout` của Feature 008), chỉ giao qua GHTK và chỉ thanh toán VNPay online 100% (không nhận tại shop, không tiền mặt tại quầy). Giao diện chọn/tạo địa chỉ theo mẫu Feature 008 (Sổ địa chỉ FE-001), mặc định chọn sẵn địa chỉ `default`; tái sử dụng GHTK fee adapter của Feature 008 (xuất phát từ xưởng trung tâm HN `ghtk.quote.*`, 50g/nhẫn, giá trị đơn = `quotedAmount`, fail-closed); tổng VNPay = `quotedAmount + shippingFee`. Snapshot địa chỉ và phí ship đóng băng khi tạo payment attempt; retry attempt trong hạn 24–72h được chọn lại địa chỉ, sau khi thanh toán thành công không thể sửa.
+- Q: GHTK nhìn thấy đơn CO lúc nào và luồng trạng thái phía Staff tách ra sao? *(Ghi chú: nhãn `PAID` đã được chuẩn hóa thành `Chuẩn bị gia công` ở Session 2026-11-29 v2 bên dưới)* → A: Giữ 2 màn hình Staff riêng (`/staff/custom-orders` và `/staff/retail-orders`), dùng chung cổng GHTK (`/carrier/orders`). GHTK thấy đơn ngay khi Staff chuyển sang `READY_FOR_FULFILMENT` ở tab `Đã tiếp nhận` (`PREPARING`), nhưng `readyAt` chỉ ghi nhận khi Staff bấm bàn giao `READY_FOR_CARRIER` (bỏ gán cứng `readyAt = createdAt`). Bổ sung bảng lịch sử append-only `custom_order_shipment_status_history` và backfill cho đơn cũ trước `V206`.
+- Q: Đường dẫn API quản lý đơn CO của Staff theo chuẩn nào? → A: Giữ chuẩn Spec 004 (`/api/v1/staff/custom-orders/*`); code BE/FE/tests sẽ được cập nhật đổi theo spec.
+
+### Session 2026-11-29 (v2 — Vòng lặp Thẩm duyệt/Báo giá, DR→CO lúc Manager duyệt, Giá công thức, Góc nhìn 1 đơn Member & Nhãn hậu thanh toán)
+
+- Q: Khi Staff Accept + báo giá và Manager Reject báo giá thì quy trình và trạng thái phía Member hoạt động thế nào? → A: Hợp nhất Staff `Accept + nhập giá + thời lượng hiệu lực (24–72h)` thành 1 lệnh nguyên tử chuyển `DR` sang nội bộ `QUOTE_PENDING` (chưa thành `ACCEPTED` và **chưa tạo `CO`**). Manager **chỉ** phê duyệt (`Approve` tại `/custom-design-requests/{id}/quote/approve`, lúc này mới tạo mới **`CustomOrder` (`CO-xxxx`, `FULL_PAYMENT_PENDING`)**, tính `expiresAt = approvedAt + quoteValidityHours` và chốt `DR = ACCEPTED`) hoặc **Reject (+ lý do bắt buộc)** để xoay vòng `DR` về lại cho Staff đủ **3 options** (`Accept + giá`, `Reject + lý do`, `Yêu cầu làm rõ + lý do`). Trong toàn bộ thời gian `DR` còn ở `NEED_REVIEW` / `QUOTE_PENDING` / xoay vòng nội bộ, **Member luôn chỉ thấy `"Đang xử lý"`** (ẩn giá nháp và lý do trả về nội bộ).
+- Q: Có thống nhất `DR` và `CO` phía Member như thế nào để không phát sinh `CO` ma? → A: Trước khi Manager duyệt giá, mọi thứ chỉ tồn tại dưới dạng `DR` (`CustomOrderQuote` gắn theo `design_request_id`, `custom_order_id = null`). Chỉ khi Manager Approve mới chuyển `DR` thành `CO` mới. Phía Member trên `/account/my-custom-orders` gọi cả danh sách `DR` và `CO` gộp vào **1 màn hình thống nhất** (tự ẩn `DR` đã lên `CO` để không trùng dòng).
+- Q: Giá ước tính công thức gợi ý lấy từ đâu và hiển thị cho ai? → A: Cả **Staff và Manager** đều phải thấy giá ước tính công thức tham khảo từ Feature-012 (`RingDesign.estimatedPrice` & `difficultyScore` snapshot qua facade, đồng thời sửa bug `0 đ` trong modal chi tiết 3D). Đơn chỉ có text/ảnh tự do (không đính kèm mẫu 3D) hiển thị `"Chưa có giá công thức (không đính kèm mẫu 3D)"`.
+- Q: Phân quyền Staff vs. Manager và giao diện phía Member? → A: Tách bạch vai trò: chỉ `STAFF` thực hiện 3 options thẩm duyệt/gửi báo giá; chỉ `MANAGER` thực hiện `Approve` hoặc `Reject` báo giá (bỏ cơ chế Manager tự duyệt báo giá mình nhập). Phía Member hợp nhất thành **1 danh sách & 1 vòng đời đơn thống nhất** (bỏ chia 2 tab rời rạc *Yêu cầu thiết kế* vs. *Đơn gia công*): trả lời làm rõ ngay tại đơn khi `Cần làm rõ hơn`; hủy trực tiếp hoặc vào trang checkout GHTK+VNPay riêng khi đã được duyệt giá.
+- Q: Nhãn 6 trạng thái sau thanh toán? → A: **`Chuẩn bị gia công`** (`PAID`) → **`Đang gia công`** (`IN_PRODUCTION`) → **`Sẵn sàng giao hàng`** (`READY_FOR_FULFILMENT`) → **`Chờ GHTK lấy hàng`** (`READY_FOR_CARRIER`) → **`Đã giao GHTK`** (`DELIVERING`) → **`Hoàn thành`** (`CLOSED`).
+
 ## 2. Actors and permissions
 
 | Capability | Guest | Member | Staff | Manager | Admin | Carrier |
@@ -39,10 +56,11 @@ Without consent, the image cannot be stored or submitted.
 | Upload/read request images | Deny | Own request only | Authorized review projection | Authorized review projection | Technical projection only | Deny |
 | View own request/status/feedback | Deny | Own requests only | Review scope | Review scope | Full view (Admin oversight) | Deny |
 | Submit revision after clarification | Deny | Own request only | Deny | Deny | Deny | Deny |
-| Review request | Deny | Deny | Allow | Allow | Deny | Deny |
-| Write decision explanation | Deny | Deny | Mandatory for REJECTED; optional for ACCEPTED | Mandatory for REJECTED; optional for ACCEPTED | Deny | Deny |
-| Prepare/approve quote | Deny | View own quote/payment state | Prepare quote (all Staff in V1) | Approve business quote | Deny | Deny |
-| Pay custom order | Deny | Own order, full payment (10-min VNPay window) | Deny | Deny | Deny | Deny |
+| Review request (3 options: Accept+quote, Reject, Clarify) | Deny | Deny | Allow (only STAFF) | Deny (reviews submitted quote only) | Deny | Deny |
+| Write decision explanation | Deny | Deny | Mandatory for REJECTED & CLARIFICATION_REQUIRED; optional note on ACCEPTED+quote | Mandatory for Quote REJECT (loops back to Staff) | Deny | Deny |
+| Prepare/approve/reject quote | Deny | View `"Đang xử lý"` while pending; view approved price & pay/cancel only after Manager approval | Prepare quote atomically on Accept (`24–72h` validity duration); resubmit if Manager rejects | Approve business quote (`QUOTE_READY`) or Reject + mandatory reason (loops back to Staff) | Deny | Deny |
+| View Feature-012 advisory formula estimate | Deny | Optional at submission | Allow (`estimatedPrice` & `difficultyScore` when 3D attached) | Allow (`estimatedPrice` & `difficultyScore` when 3D attached) | Technical view | Deny |
+| Pay or cancel approved custom order | Deny | Own order: select/add GHTK address, pay 100% via VNPay (10-min attempt within 24–72h) or cancel (`CANCELLED`) | Deny | Deny | Deny | Deny |
 | Pack & advance custom shipment | Deny | Deny | Advance to `READY_FOR_CARRIER` | Advance to `READY_FOR_CARRIER` | Deny | Deny |
 | Courier pickup & delivery (GHTK) | Deny | Deny | Deny | Deny | Deny | Advance `HANDED_TO_CARRIER` & `DELIVERED` |
 
@@ -57,18 +75,28 @@ Approved in session by Hồ Hoàng Quốc and Feature owner Ngô Tiến Đạt o
 
 - **Quote read:** only the request owner, Staff and Manager may read a request's quote. Everyone else, Admin included, receives `404`, whether or not a quote exists. The owner receives `204` while no quote exists.
 - **Feature-012 reference:** submission and clarification revision accept a design reference only when the design belongs to the current Member and its latest version is not `ARCHIVED`. A missing, foreign, legacy Guest or archived design is refused with `422 DESIGN_REFERENCE_INVALID`, the same answer for each case, and nothing is saved.
-- **Quote lock:** once an order is `PAID`, `IN_PRODUCTION`, `READY_FOR_FULFILMENT` or `CLOSED`, preparing, approving or re-requesting a quote is refused with `409 CUSTOM_ORDER_QUOTE_LOCKED` and nothing changes. Approval applies only to the latest quote of that order; an older or foreign quote is refused with `409 QUOTE_ALREADY_DECIDED`. Re-quoting stays allowed in `QUOTE_PENDING`, `FULL_PAYMENT_PENDING` and `QUOTE_EXPIRED`.
-- **VNPay 10-Minute Gateway Session vs. 24–72h Quote Validity:**
-  - Manager-approved quote validity is business-oriented, lasting **24 to 72 hours** (`quote.expiresAt`).
-  - VNPay payment URL generation (`vnp_ExpireDate`) is strictly capped at **10 minutes** from creation:
-    $$\text{vnp\_ExpireDate} = \min(\text{now} + 10\text{ minutes}, \text{quote.expiresAt})$$
-  - If a Member closes the bank tab or the 10-minute window elapses, the payment attempt expires without touching the quote. The Member can re-open `/account/my-custom-orders/:id` and initiate a fresh 10-minute VNPay attempt, provided the 24–72h quote validity has not expired.
-  - When `now >= quote.expiresAt`, the quote and order transition to `QUOTE_EXPIRED`. Payment initiation is rejected with `422 QUOTE_EXPIRED`, requiring the Member to request a new quote.
-- **Mock GHTK Carrier Handoff (Method 1B):**
-  - Managed via dedicated `custom_order_shipments` records and exposed through `CarrierFacade` without mutating Feature 008 tables.
-  - Upon reaching `READY_FOR_FULFILMENT`, a mock GHTK tracking code `S...` is generated in `PREPARING` status.
-  - Workshop Staff packs the parcel and advances shipment to `READY_FOR_CARRIER` ("Chờ bưu tá lấy"). Staff cannot advance beyond this step.
-  - Couriers with role `CARRIER` access `/api/v1/carrier/shipments` to execute `PICKED_UP` ($\rightarrow$ `HANDED_TO_CARRIER`) and `DELIVERED` ($\rightarrow$ `DELIVERED`). Marking `DELIVERED` automatically synchronizes `CustomOrder.status` to `CLOSED` and `fulfilment_status = 'DELIVERED'`.
+- **Quote lock & Internal Review–Quote Loop Rule (Updated 2026-11-29 v2):**
+  - Quoting follows a **two-role internal control loop prior to Member release**: only `STAFF` executes the 3 review choices (`ACCEPTED` + `quotedAmount` + `quoteValidityHours` 24–72h in one atomic command → `QUOTE_PENDING`, or `REJECTED + reason`, or `CLARIFICATION_REQUIRED + reason`). `MANAGER` never self-quotes/self-approves and exclusively either **Approves** or **Rejects (with mandatory reason)** Staff's submitted quote.
+  - While `MANAGER` rejects a quote (`CustomOrderQuote.status = REJECTED_BY_MANAGER`), **no `CustomOrder` exists yet**; `DesignRequest` returns to Staff `NEED_REVIEW` (with the Manager's rejection reason visible to Staff) and all 3 Staff options become available again (`quoteGeneration` increments `1 -> 2 -> ...`).
+  - Only when `MANAGER` **Approves** does `DesignRequest.reviewStatus` become `ACCEPTED`, **`CustomOrder` (`CO-xxxx`, `FULL_PAYMENT_PENDING`) is newly created** and linked to that quote, and `quote.expiresAt = approvedAt + quoteValidityHours` (`24–72h`). From that approval onward (or once `PAID`, `IN_PRODUCTION`, `READY_FOR_FULFILMENT`, `READY_FOR_CARRIER`, `DELIVERING`, `CLOSED`, `REJECTED`, or `CANCELLED`), creating, updating, approving, or re-requesting a quote is permanently locked (`409 CUSTOM_ORDER_QUOTE_LOCKED`). Approval/rejection applies only to the latest pending quote of that request; an older or non-pending quote returns `409 QUOTE_ALREADY_DECIDED`.
+- **Member Unified View & Information Hiding ("Đang xử lý") (Updated 2026-11-29 v2):**
+  - The Member tracks requests and orders seamlessly on **one unified view** at `/account/my-custom-orders` (removing the split `Đơn hàng` / `Yêu cầu thiết kế` tabs). Frontend queries both `DR` (`GET /api/v1/design-requests`) and `CO` (`GET /api/v1/members/me/custom-orders`), suppressing any `DR` that has converted into a `CO` so the Member sees 1 continuous item per submission.
+  - Throughout `NEED_REVIEW`, internal `QUOTE_PENDING`, and any `REJECTED_BY_MANAGER` return loops, the Member `DR` projection exposes **only `"Đang xử lý"` (`PROCESSING`)** — omitting `quotedAmount`, `quoteReference`, and internal Manager rejection notes. The Member only sees outcome states: `"Cần làm rõ hơn"` (`CLARIFICATION_REQUIRED`, with inline reply + resubmit on the same `DR`), `"Bị từ chối"` (`REJECTED` by Staff on `DR`), or `"Chờ thanh toán"` (`FULL_PAYMENT_PENDING` on the newly created `CO`, displaying the approved price and 24–72h payment deadline with direct `"Hủy đơn"` and `"Thanh toán"` actions).
+- **Advisory Feature-012 Formula Estimate for Staff & Manager (Added 2026-11-29 v2):**
+  - When a submission attaches a Feature-012 3D design, the Feature-012 facade propagates `estimatedPrice` and `difficultyScore` into the immutable snapshot and request view so both `STAFF` and `MANAGER` see the formula reference price directly in the review/quote workspace and 3D modal (`totalCost` calculation fixed). Text/image-only submissions without a 3D model clearly display `"Chưa có giá công thức (không đính kèm mẫu 3D)"`; Feature-004 never uses AI to generate prices.
+- **Dedicated CO Checkout, GHTK Address & Shipping Fee, Cancellation & 24–72h Auto-Expiry (Updated 2026-11-29):**
+  - After Manager approves the quote (`FULL_PAYMENT_PENDING`), the Member order detail view shows the approved quote and a CTA leading to a **dedicated Custom Order checkout page** (`/account/my-custom-orders/:id/checkout`), separate from Feature 008's `/member/checkout`.
+  - Custom orders support **GHTK home delivery only** (no store pickup) and **100% VNPay online payment only** (no cash at counter, no deposit).
+  - On the checkout page, the Member selects an address from their FE-001 Address Book (pre-selecting their `default` address) or adds a new address in-flow (matching Feature 008 UX). The system calculates the dynamic GHTK shipping fee via the shared GHTK fee adapter (origin: Mland Central Workshop `ghtk.quote.*`, default weight 50g/ring, declared value = `quotedAmount`; fails closed if GHTK is unavailable or does not cover the destination). Total VNPay payable amount is `quotedAmount + shippingFee`.
+  - Selecting payment locks an immutable recipient snapshot (`recipientName`, `recipientPhone`, 4-level administrative division, `shippingAddress`) and `shippingFee` onto that payment attempt; once paid, shipping details cannot be edited.
+  - **VNPay 10-Minute Gateway Session vs. 24–72h Window**: Manager-approved quote validity lasts **24 to 72 hours** (`quote.expiresAt`). Each VNPay payment attempt URL (`vnp_ExpireDate`) is capped at $\min(\text{now} + 10\text{ minutes}, \text{quote.expiresAt})$. If an attempt is abandoned or expires after 10 minutes while `now < quote.expiresAt`, the order stays `FULL_PAYMENT_PENDING` and the Member may choose a different address (recomputing `shippingFee`) and initiate a new 10-minute attempt.
+  - **Explicit Cancellation & Automatic Expiry (`CANCELLED`)**: Before payment, the Member may explicitly cancel the order (`CANCELLED`, terminal). When `now >= quote.expiresAt` without verified payment, both a periodic scheduled job and lazy validation on read/checkout/payment/cancel automatically transition the quote and order to terminal `CANCELLED`. Payment attempts against a `CANCELLED`/expired order are rejected with `422`. There is **no** `request-new-quote` or price-update action.
+- **Mock GHTK Carrier Handoff (Method 1B — Updated 2026-11-29):**
+  - Managed via dedicated `custom_order_shipments` and append-only `custom_order_shipment_status_history` records, exposed through `CarrierFacade` (`CustomShipmentCarrierPort`) without mutating Feature 008 tables.
+  - Upon Staff moving an order from `IN_PRODUCTION` to `READY_FOR_FULFILMENT` ("Sẵn sàng giao hàng / Chuẩn bị hàng gửi"), a `custom_order_shipments` record is created in `PREPARING` status with a unique GHTK tracking code `S...`, the frozen Member recipient snapshot, actual `shippingCharge` (`shippingFee`), and `readyAt = null`. GHTK sees the shipment in its `"Đã tiếp nhận"` (`PREPARING`) tab (with no pickup action yet).
+  - Workshop Staff packs the parcel and advances the shipment to `READY_FOR_CARRIER` ("Chờ GHTK lấy hàng"), which sets `readyAt` and synchronizes `CustomOrder.status = 'READY_FOR_CARRIER'` and `fulfilment_status = 'READY_FOR_CARRIER'`. On `/staff/custom-orders`, `READY_FOR_CARRIER` is a distinct tab/stage separate from `READY_FOR_FULFILMENT`. Staff cannot advance beyond `READY_FOR_CARRIER`.
+  - Couriers with role `CARRIER` access `/api/v1/carrier/shipments` to execute `PICKED_UP` ($\rightarrow$ `HANDED_TO_CARRIER`, synchronizing `CustomOrder.status = 'DELIVERING'` / Staff tab `"Đã giao GHTK"`) and `DELIVERED` ($\rightarrow$ `DELIVERED`, synchronizing `CustomOrder.status = 'CLOSED'` and `fulfilment_status = 'DELIVERED'`).
+  - Legacy pre-V206 orders already in `READY_FOR_FULFILMENT` or `CLOSED` without a `custom_order_shipments` row are backfilled by migration so GHTK and Staff history remain consistent.
 - **Design Detail Inspection for Staff and Manager:**
   - Staff and Manager access design details via modal triggers on `/design-review-requests/:id` and `/staff/custom-orders`.
   - The modal presents the 2D visual SVG preview and full technical specifications (material, band shape, dimensions, size, gemstones, laser engraving text and images, and cost estimate) identical to the Member's saved design detail page (`DesignEvaluationPage`), without requiring 3D WebGL (out of scope).
@@ -108,23 +136,23 @@ alter the request. An archived design cannot be attached.
 ## 4. Human review lifecycle
 
 ```text
-NEED_REVIEW → CLARIFICATION_REQUIRED → NEED_REVIEW
-NEED_REVIEW → QUOTE_PENDING (Staff "Duyệt gửi báo giá")
-QUOTE_PENDING → FULL_PAYMENT_PENDING (Manager approves quote)
-NEED_REVIEW / QUOTE_PENDING → REJECTED
+NEED_REVIEW ──(Staff: Clarify + reason)──────────────▶ CLARIFICATION_REQUIRED ──(Member revises on same order)──▶ NEED_REVIEW
+NEED_REVIEW ──(Staff: Reject + reason)───────────────▶ REJECTED (terminal)
+NEED_REVIEW ──(Staff: Accept + price + validityHours)▶ QUOTE_PENDING [Member still sees: "Đang xử lý"]
+QUOTE_PENDING ──(Manager: Reject + mandatory reason)──▶ NEED_REVIEW (loops back to Staff 3 options; quote = REJECTED_BY_MANAGER)
+QUOTE_PENDING ──(Manager: Approve)────────────────────▶ ACCEPTED / FULL_PAYMENT_PENDING (expiresAt = approvedAt + validityHours)
 ```
 
-Staff review and quoting are unified in a single action "Duyệt gửi báo giá".
-Submitting the quote moves the order to `QUOTE_PENDING`. Manager reviews and approves
-the quote, advancing the order to `FULL_PAYMENT_PENDING` (`QUOTE_READY`) for member payment.
-Staff and Manager must provide a non-empty explanation for rejection (`REJECTED` or `CLARIFICATION_REQUIRED`).
-For approval and quoting (`ACCEPTED`), explanation is optional.
-Every decision records actor, role, request version, timestamp and audit data.
+Staff review and quote proposal are executed atomically in a single command (only `STAFF` may perform the 3 review options; self-approval by `MANAGER` is disabled).
+Selecting `ACCEPTED` requires a positive price and a `quoteValidityHours` duration (24 to 72 hours), moving the internal state to `QUOTE_PENDING` without transitioning the public Member view to `ACCEPTED`.
+`MANAGER` reviews the submitted quote alongside the advisory Feature-012 formula estimate (when attached) and either:
+- **Approves** the quote → locks the loop permanently, calculates `expiresAt = now + quoteValidityHours`, and opens the order (`FULL_PAYMENT_PENDING`) for Member payment or direct cancellation; or
+- **Rejects** with a mandatory non-empty reason → preserves the order/request without cancellation and returns it to `NEED_REVIEW` so Staff can re-evaluate all 3 options.
+Only Staff/Manager see internal `QUOTE_PENDING` and `REJECTED_BY_MANAGER` details; the Member always sees `"Đang xử lý"` until an external outcome arrives (`ACCEPTED`/`FULL_PAYMENT_PENDING`, `CLARIFICATION_REQUIRED`, or `REJECTED`).
 Admin has technical/audit access only and cannot make a business decision.
 
-Member can read the safe status, explanation and next action of an own request.
-A terminal request cannot receive another decision; stale or concurrent commands
-return a conflict.
+Member reads unified status, explanation, and next action directly on the same order.
+A terminal request (`ACCEPTED` after Manager approval, `REJECTED`, or `CANCELLED`) cannot receive another review/quote decision; stale or concurrent commands return `409`.
 
 ### Clarification Required (CLARIFICATION_REQUIRED) and Revision Lifecycle (2026-11-28)
 
@@ -144,12 +172,15 @@ POST /api/v1/custom-design-requests/{id}
 GET  /api/v1/design-review-requests
 GET  /api/v1/design-review-requests/{reviewRequestId}
 POST /api/v1/design-review-requests/{reviewRequestId}/decisions
-POST /api/v1/custom-design-requests/{id}/quote
+POST /api/v1/custom-design-requests/{id}/quote/approve
+POST /api/v1/custom-design-requests/{id}/quote/reject
 GET  /api/v1/members/me/custom-orders
 GET  /api/v1/members/me/custom-orders/{customOrderId}
+POST /api/v1/members/me/custom-orders/{customOrderId}/shipping-quote
 POST /api/v1/members/me/custom-orders/{customOrderId}/payment
-POST /api/v1/members/me/custom-orders/{customOrderId}/request-new-quote
+POST /api/v1/members/me/custom-orders/{customOrderId}/cancel
 GET  /api/v1/staff/custom-orders
+GET  /api/v1/staff/custom-orders/{customOrderId}
 PATCH /api/v1/staff/custom-orders/{customOrderId}/status
 POST /api/v1/staff/custom-orders/{customOrderId}/shipment/transitions
 GET  /api/v1/carrier/shipments
@@ -169,26 +200,26 @@ acceptance evidence for this feature.
 
 ## 6. Quote, payment and custom-order fulfillment handoff
 
-### 6.1 Full Payment & 10-Minute VNPay Session Lifecycle
-- `ACCEPTED` moves a Member request to quote preparation. A quote has a configured business expiry approved by Manager, ranging from **24 to 72 hours** (`quote.expiresAt`).
-- The Member must pay the complete quoted amount in one payment; there is no deposit, cart line, or indefinite unpaid hold.
-- **VNPay 10-Minute Attempt Window**: When the Member initiates full payment (`POST /api/v1/members/me/custom-orders/{id}/payment`), the system generates a distinct Payment Attempt with:
+### 6.1 Full Payment, Dedicated CO Checkout, GHTK Shipping Fee & 10-Minute VNPay Session Lifecycle
+- `STAFF` proposes `quotedAmount` and `quoteValidityHours` (24 to 72 hours) atomically on `ACCEPTED`. `quote.expiresAt` is computed as `approvedAt + quoteValidityHours` **only when `MANAGER` approves the quote**, moving the order to `FULL_PAYMENT_PENDING`. Until Manager approval, the Member sees `"Đang xử lý"` and cannot pay or view draft prices.
+- From the unified order list/detail (`/account/my-custom-orders` or `/account/my-custom-orders/:id`), the Member may either cancel the order directly (`POST /api/v1/members/me/custom-orders/{id}/cancel`) or navigate to the dedicated CO checkout page (`/account/my-custom-orders/:id/checkout`), separate from Feature 008 retail checkout. Delivery is **GHTK-only** and payment is **100% VNPay online only** (no store pickup, no cash at counter, no deposit, no cart line).
+- **Shipping Address & Dynamic GHTK Fee**: The Member selects an address from their FE-001 Address Book (pre-selecting `default`) or creates a new address in-flow. `POST /api/v1/members/me/custom-orders/{id}/shipping-quote` calls the shared GHTK fee adapter (origin: `ghtk.quote.*`, 50g/ring, value = `quotedAmount`; fails closed if GHTK is unavailable or destination unsupported). The payable total is `quotedAmount + shippingFee`.
+- **VNPay 10-Minute Attempt Window**: When the Member initiates payment (`POST /api/v1/members/me/custom-orders/{id}/payment` with `addressId` and `shippingQuoteId`), the system freezes the recipient snapshot and `shippingFee` on the payment attempt and generates a VNPay URL with:
   $$\text{vnp\_ExpireDate} = \min(\text{now} + 10\text{ minutes}, \text{quote.expiresAt})$$
-  This 10-minute window matches the VNPay gateway session standard and is identical to Feature 008 (Retail hold) and Feature 003 (Workshop booking).
-- **Payment Abort & Re-Attempt**: If the Member abandons the payment gateway, closes the browser, or the 10-minute transaction window expires at the bank, the individual payment attempt transitions to `EXPIRED`. The quote itself remains valid in `FULL_PAYMENT_PENDING` (provided `now < quote.expiresAt`). The Member can revisit `/account/my-custom-orders/:id` and click "Thanh toán lại" to generate a new 10-minute payment URL with a fresh `merchantReference`.
-- **Quote Expiration (Terminal Expiry)**: If the 24–72h quote validity elapses without verified payment, both the quote and the order transition to `QUOTE_EXPIRED`. Payment initiation is rejected with `422 QUOTE_EXPIRED`. The Member must submit a new quote request (`/request-new-quote`) where policy permits.
+- **Payment Abort & Re-Attempt**: If the Member abandons the payment gateway or the 10-minute window elapses while `now < quote.expiresAt`, the attempt transitions to `EXPIRED` while the order stays `FULL_PAYMENT_PENDING`. The Member can revisit the CO checkout page, optionally pick another address (recalculating `shippingFee`), and start a new 10-minute VNPay attempt. Once payment is verified (`PAID`), the shipping address and fee are permanently frozen.
+- **Explicit Cancellation & Terminal Auto-Expiry (`CANCELLED`)**: While unpaid in `FULL_PAYMENT_PENDING`, the Member may explicitly cancel (`POST /api/v1/members/me/custom-orders/{id}/cancel` $\rightarrow$ `CANCELLED`). If the 24–72h validity elapses without verified payment, both a periodic scheduled job and lazy checks on read/checkout/payment/cancel automatically transition the quote and order to terminal `CANCELLED`. Payment attempts after cancellation/expiry are rejected with `422`. There is no re-quote or price-update action.
 
 ### 6.2 Mock GHTK Fulfillment & Carrier Lifecycle (Method 1B)
-- **Bounded Context & Schema Isolation**: Custom manufacturing fulfillment uses an independent entity `custom_order_shipments` and integrates into the courier portal via `CarrierFacade`, preserving zero regression and isolation from Feature 008 (`retail_shipments`).
+- **Bounded Context & Schema Isolation**: Custom manufacturing fulfillment uses independent entities `custom_order_shipments` and append-only `custom_order_shipment_status_history`, integrating into the courier portal via `CarrierFacade` (`CustomShipmentCarrierPort`) without mutating Feature 008 tables.
 - **Shipment Creation at Completion of Production**:
-  - When Staff moves a paid order from `IN_PRODUCTION` to `READY_FOR_FULFILMENT` (manufacturing finished), the system automatically generates a GHTK-compliant tracking number (`mockTrackingNumber` with prefix `S` + 10 digits, e.g. `S1450382716`) and stores the shipment in `PREPARING` status with the Member's shipping address.
-- **Role-Gated Courier Transitions**:
-  - **Workshop Staff**: Packs the crafted ring and advances shipment to `READY_FOR_CARRIER` ("Chờ bưu tá lấy"). Staff cannot advance shipment beyond this step.
-  - **Carrier (Courier role `CARRIER`)**:
-    - Queries `/api/v1/carrier/shipments` (CarrierFacade returns unified queue of both retail and custom shipments).
-    - Courier picks up parcel: transitions to `HANDED_TO_CARRIER` ("Đã lấy hàng" / "Đang giao").
-    - Courier delivers parcel to recipient: transitions to `DELIVERED` ("Giao thành công").
-  - **Terminal Custom Order Synchronization**: Marking the custom shipment `DELIVERED` automatically synchronizes `CustomOrder.status` to `CLOSED` and `fulfilment_status = 'DELIVERED'`.
+  - When Staff moves a paid order from `IN_PRODUCTION` to `READY_FOR_FULFILMENT` ("Sẵn sàng giao hàng / Chuẩn bị hàng gửi"), the system generates a GHTK tracking number (`S` + 10 digits) and stores the shipment in `PREPARING` status with the Member's frozen recipient snapshot (`recipientName`, `recipientPhone`, `shippingAddress`, `province`, `district`, `ward`), actual `shippingCharge` (`shippingFee`), and `readyAt = null`. GHTK sees it under `"Đã tiếp nhận"` (`PREPARING`) with no ready timestamp or pickup button yet.
+- **Role-Gated Transitions & Staff Tab Lifecycle (Separate Screen from Feature 008)**:
+  - **Workshop Staff** (`/staff/custom-orders`): operates post-payment stages `PAID` (`"Chuẩn bị gia công"`) $\rightarrow$ `IN_PRODUCTION` (`"Đang gia công"`) $\rightarrow$ `READY_FOR_FULFILMENT` (`"Sẵn sàng giao hàng"`, `PREPARING`) $\rightarrow$ `READY_FOR_CARRIER` (`"Chờ GHTK lấy hàng"`). Advancing to `READY_FOR_CARRIER` records `readyAt`, appends a history row, and updates `CustomOrder.status = 'READY_FOR_CARRIER'` so it moves into its own Staff tab. Staff cannot advance beyond `READY_FOR_CARRIER`.
+  - **Carrier (`CARRIER`)** (`/carrier/orders`):
+    - Queries `/api/v1/carrier/shipments` (unified GHTK queue of retail and custom shipments).
+    - `PICKED_UP`: transitions `READY_FOR_CARRIER` $\rightarrow$ `HANDED_TO_CARRIER`, sets `pickedUpAt`, appends history, and updates `CustomOrder.status = 'DELIVERING'` (Staff tab `"Đã giao GHTK"`).
+    - `DELIVERED`: transitions `HANDED_TO_CARRIER` $\rightarrow$ `DELIVERED`, sets `deliveredAt`, appends history, and updates `CustomOrder.status = 'CLOSED'` and `fulfilment_status = 'DELIVERED'` (Staff & Member label `"Hoàn thành"` and GHTK tab `"Đã giao hàng"`).
+- **Legacy Backfill**: Pre-V206 `custom_orders` already in `READY_FOR_FULFILMENT` or `CLOSED` without a shipment record are backfilled by migration so GHTK history and Staff views remain complete.
 
 ## 7. Privacy, security and retention
 
@@ -218,20 +249,22 @@ acceptance evidence for this feature.
 4. A request with more than five images or a blurry image is rejected before
    persistence and before review creation.
 5. A valid request starts at `NEED_REVIEW`.
-6. Staff/Manager decisions without an explanation are rejected.
-7. Member sees the latest decision, explanation and next action for own request.
+6. Staff decisions without an explanation (`REJECTED`, `CLARIFICATION_REQUIRED`) and Manager quote rejections without a mandatory reason are rejected (`400`).
+7. Throughout `NEED_REVIEW`, internal `QUOTE_PENDING`, and any Manager-rejection return loop, the Member unified order view shows strictly `"Đang xử lý"` (`PROCESSING`) with no draft price or internal Manager feedback; outcomes surface to the Member only upon `CLARIFICATION_REQUIRED`, `REJECTED`, or Manager-approved `FULL_PAYMENT_PENDING`.
 8. Member cannot read or revise another Member's request.
-9. Admin cannot accept, reject, clarify, quote, or pay through Feature-004.
-10. Quote payment is full amount only; expired unpaid quote cannot be paid.
-11. A Feature-012 reference is copied as an immutable snapshot and never changes
-    when the original design changes.
-12. Duplicate commands and stale versions return typed `409` responses.
-13. VNPay payment URL generation sets `vnp_ExpireDate` to exactly 10 minutes (`now + 10m`), strictly decoupled from the Manager-approved 24–72h quote validity.
-14. An abandoned or expired 10-minute VNPay attempt allows the Member to generate a fresh 10-minute payment attempt while quote validity is active.
-15. An unpaid quote reaching the 24–72h deadline transitions to `QUOTE_EXPIRED` and rejects further payment attempts with `422 QUOTE_EXPIRED`.
-16. Transitioning a custom order to `READY_FOR_FULFILMENT` creates a `custom_order_shipments` record in `PREPARING` status with a unique GHTK `S...` tracking number.
-17. Staff advances custom shipment to `READY_FOR_CARRIER`; advancing past this step by Staff is rejected.
-18. Courier with role `CARRIER` advances custom shipment from `READY_FOR_CARRIER` to `HANDED_TO_CARRIER` and then to `DELIVERED`, automatically closing the custom order (`CLOSED`).
+9. Admin cannot accept, reject, clarify, quote, approve, or pay through Feature-004; Manager cannot self-approve a self-submitted quote or bypass Staff review (`403`), and Staff cannot approve/reject own submitted quote (`403`).
+10. Selecting `ACCEPTED` + price + `quoteValidityHours` (24–72h) executes atomically; Manager quote approval sets `expiresAt = approvedAt + quoteValidityHours` and permanently locks further quoting. Manager quote rejection (`REJECTED_BY_MANAGER` + mandatory reason) preserves the order and loops the request back to Staff with all 3 options (`Accept + quote`, `Reject + reason`, `Clarify + reason`) and displays the rejection reason to Staff. Both Staff and Manager see the advisory Feature-012 formula estimate (`estimatedPrice`, `difficultyScore`) when a 3D design is attached (and `"Chưa có giá công thức (không đính kèm mẫu 3D)"` otherwise).
+11. Quote payment is full amount (`quotedAmount + shippingFee`) only via VNPay on the dedicated CO checkout page (`/account/my-custom-orders/:id/checkout`) using GHTK-only delivery; expired or cancelled orders cannot be paid and cannot request a new quote (`request-new-quote` removed).
+12. A Feature-012 reference is copied as an immutable snapshot (with formula `estimatedPrice` & `difficultyScore`) and never changes when the original design changes.
+13. Duplicate commands and stale versions return typed `409` responses.
+14. VNPay payment URL generation sets `vnp_ExpireDate` to `min(now + 10m, quote.expiresAt)`, decoupled from the Manager-approved 24–72h validity.
+15. An abandoned or expired 10-minute VNPay attempt allows the Member to re-select a shipping address, recompute GHTK shipping fee, and generate a fresh 10-minute payment attempt while `now < quote.expiresAt`.
+16. An unpaid order reaching the 24–72h deadline (via scheduled job or lazy check) or explicitly cancelled directly from the Member order list/detail/checkout transitions to terminal `CANCELLED` and rejects further payment attempts with `422`.
+17. Transitioning a custom order to `READY_FOR_FULFILMENT` creates a `custom_order_shipments` record in `PREPARING` status with a unique GHTK `S...` tracking number, the frozen Member address snapshot, actual `shippingCharge`, and `readyAt = null`.
+18. Staff advances custom shipment to `READY_FOR_CARRIER` (`"Chờ GHTK lấy hàng"`), setting `readyAt`, appending a `custom_order_shipment_status_history` entry, and moving the order to its own `READY_FOR_CARRIER` Staff tab; advancing past this step by Staff is rejected. Post-payment labels strictly match `Chuẩn bị gia công` → `Đang gia công` → `Sẵn sàng giao hàng` → `Chờ GHTK lấy hàng` → `Đã giao GHTK` → `Hoàn thành`.
+19. Courier with role `CARRIER` advances custom shipment from `READY_FOR_CARRIER` to `HANDED_TO_CARRIER` (`CustomOrder.status = 'DELIVERING'`) and then to `DELIVERED`, appending history and automatically closing the custom order (`CLOSED` / `"Hoàn thành"`) so it appears in GHTK delivered history.
+20. Dynamic GHTK shipping fee calculation fails closed when GHTK is unavailable or does not serve the selected address, blocking VNPay initiation.
+21. Pre-V206 `custom_orders` in `READY_FOR_FULFILMENT` or `CLOSED` without a shipment record are backfilled by migration.
 
 ## 10. Frontend redesign handoff — pending approval
 

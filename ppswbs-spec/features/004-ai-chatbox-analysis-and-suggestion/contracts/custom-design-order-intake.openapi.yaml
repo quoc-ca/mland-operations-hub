@@ -94,7 +94,12 @@ paths:
   /custom-design-requests/{requestId}/decisions:
     post:
       operationId: decideCustomDesignRequest
-      summary: Staff or Manager records a human review decision
+      summary: Staff records a human review decision (including atomic quote proposal on ACCEPTED)
+      description: >-
+        STAFF-only endpoint. Selecting ACCEPTED must include quotedAmount and
+        quoteValidityHours (24-72) and atomically moves the order to QUOTE_PENDING
+        for Manager review while Member continues seeing PROCESSING ("Đang xử lý").
+        MANAGER and ADMIN receive 403.
       security:
         - firebaseBearer: []
       parameters:
@@ -109,7 +114,7 @@ paths:
               $ref: '#/components/schemas/CustomDesignDecision'
       responses:
         '200':
-          description: Decision recorded
+          description: Decision (and optional quote proposal) recorded
           content:
             application/json:
               schema:
@@ -117,29 +122,68 @@ paths:
         '400': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
-  /custom-design-requests/{requestId}/quote:
+  /custom-design-requests/{requestId}/quote/approve:
     post:
-      operationId: prepareCustomDesignQuote
-      summary: Prepare a Manager-approved quote handoff
+      operationId: approveCustomDesignQuote
+      summary: Manager approves the latest pending quote on a DR, creating CustomOrder (CO) and opening FULL_PAYMENT_PENDING
+      description: >-
+        MANAGER-only endpoint. Calculates expiresAt = approvedAt + quoteValidityHours,
+        promotes DesignRequest to ACCEPTED, marks quote QUOTE_READY, creates CustomOrder
+        in FULL_PAYMENT_PENDING, and permanently locks the review/quote loop.
       security:
         - firebaseBearer: []
       parameters:
         - $ref: '#/components/parameters/RequestId'
-        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                managerReason: { type: string, maxLength: 2000 }
+      responses:
+        '200':
+          description: Quote approved and CustomOrder created in FULL_PAYMENT_PENDING
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/QuoteProjection' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /custom-design-requests/{requestId}/quote/reject:
+    post:
+      operationId: rejectCustomDesignQuote
+      summary: Manager rejects the latest pending quote on a DR with mandatory reason, looping back to Staff 3 options
+      description: >-
+        MANAGER-only endpoint. Requires non-empty managerReason, marks quote
+        REJECTED_BY_MANAGER, and returns DesignRequest to NEED_REVIEW without creating or cancelling a CustomOrder.
+      security:
+        - firebaseBearer: []
+      parameters:
+        - $ref: '#/components/parameters/RequestId'
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/QuoteCommand'
+              type: object
+              additionalProperties: false
+              required: [managerReason]
+              properties:
+                managerReason: { type: string, minLength: 1, maxLength: 2000 }
       responses:
         '200':
-          description: Quote ready for Member payment
+          description: Quote marked REJECTED_BY_MANAGER and DesignRequest returned to Staff NEED_REVIEW
           content:
             application/json:
-              schema:
-                $ref: '#/components/schemas/QuoteProjection'
+              schema: { $ref: '#/components/schemas/QuoteProjection' }
+        '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
   /members/me/custom-design-requests:
     get:
@@ -180,38 +224,149 @@ paths:
         '401': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
+  /members/me/custom-orders/{customOrderId}/shipping-quote:
+    post:
+      operationId: quoteCustomOrderGhtkShipping
+      summary: Calculate dynamic GHTK shipping fee for a selected Member address
+      parameters:
+        - { name: customOrderId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CustomOrderShippingQuoteRequest'
+      responses:
+        '200':
+          description: Dynamic GHTK shipping quote for the custom order
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CustomOrderShippingQuoteProjection' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
   /members/me/custom-orders/{customOrderId}/payment:
     post:
       operationId: startMyCustomOrderFullPayment
-      summary: Start one full payment for the active custom-order quote
+      summary: Start one full VNPay payment (quotedAmount + shippingFee) for an approved custom order
       parameters:
         - { name: customOrderId, in: path, required: true, schema: { type: string } }
         - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CustomOrderPaymentCommand'
       responses:
         '201':
-          description: Payment attempt created for the complete quote
+          description: Payment attempt created for quotedAmount + shippingFee with frozen address snapshot
           content:
             application/json:
               schema: { $ref: '#/components/schemas/PaymentAttemptProjection' }
         '401': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
         '422': { $ref: '#/components/responses/Error' }
-  /members/me/custom-orders/{customOrderId}/request-new-quote:
+  /members/me/custom-orders/{customOrderId}/cancel:
     post:
-      operationId: requestNewCustomOrderQuote
-      summary: Request a new quote after expiry where permitted
+      operationId: cancelMyCustomOrder
+      summary: Cancel an unpaid custom order explicitly before payment (terminal CANCELLED)
       parameters:
         - { name: customOrderId, in: path, required: true, schema: { type: string } }
         - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                reason: { type: string, maxLength: 500 }
       responses:
-        '202':
-          description: New quote request accepted
+        '200':
+          description: Order cancelled
           content:
             application/json:
               schema: { $ref: '#/components/schemas/CustomOrderProjection' }
         '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
-        '422': { $ref: '#/components/responses/Error' }
+  /staff/custom-orders:
+    get:
+      operationId: listStaffCustomOrders
+      summary: List custom orders for Staff/Manager operations queue
+      parameters:
+        - { name: status, in: query, required: false, schema: { type: string } }
+      responses:
+        '200':
+          description: Operational custom orders
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/CustomOrderProjection' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /staff/custom-orders/{customOrderId}:
+    get:
+      operationId: getStaffCustomOrder
+      summary: Read operational custom order detail
+      parameters:
+        - { name: customOrderId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Operational custom order detail
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CustomOrderProjection' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /staff/custom-orders/{customOrderId}/status:
+    patch:
+      operationId: updateStaffCustomOrderStatus
+      summary: Advance paid custom order production stage (PAID -> IN_PRODUCTION -> READY_FOR_FULFILMENT)
+      parameters:
+        - { name: customOrderId, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [status]
+              properties:
+                status: { type: string, enum: [IN_PRODUCTION, READY_FOR_FULFILMENT] }
+                productionStatus: { type: string }
+                fulfilmentStatus: { type: string }
+      responses:
+        '200':
+          description: Updated custom order
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CustomOrderProjection' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+  /staff/custom-orders/{customOrderId}/shipment/transitions:
+    post:
+      operationId: transitionStaffCustomOrderShipment
+      summary: Staff packs parcel and hands over custom shipment to GHTK (PREPARING -> READY_FOR_CARRIER)
+      parameters:
+        - { name: customOrderId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Custom order and shipment moved to READY_FOR_CARRIER with readyAt populated
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CustomOrderProjection' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
   # Compatibility alias implemented by the same controller as
   # /custom-design-requests. Keep both paths documented until the frontend
   # canonical route is retired.
@@ -319,39 +474,74 @@ components:
     CustomDesignDecision:
       type: object
       additionalProperties: false
-      required: [decision, explanation]
+      required: [decision]
       properties:
         decision: { type: string, enum: [CLARIFICATION_REQUIRED, ACCEPTED, REJECTED] }
-        explanation: { type: string, minLength: 1, maxLength: 2000 }
+        explanation: { type: string, maxLength: 2000, description: Mandatory when decision is REJECTED or CLARIFICATION_REQUIRED }
+        quotedAmount: { type: string, pattern: '^[0-9]+$', description: Required when decision is ACCEPTED }
+        quoteValidityHours: { type: integer, minimum: 24, maximum: 72, description: Required when decision is ACCEPTED }
+        quoteReason: { type: string, maxLength: 2000 }
     QuoteCommand:
       type: object
       additionalProperties: false
-      required: [totalAmount, currency, quoteExpiresAt]
+      required: [totalAmount, currency, quoteValidityHours]
       properties:
         totalAmount: { type: string, pattern: '^[0-9]+$' }
         currency: { type: string, enum: [VND] }
-        quoteExpiresAt: { type: string, format: date-time }
-        managerReason: { type: string, minLength: 1, maxLength: 2000 }
+        quoteValidityHours: { type: integer, minimum: 24, maximum: 72 }
+        managerReason: { type: string, maxLength: 2000 }
     CustomDesignRequestProjection:
       type: object
       required: [requestReference, status, version]
       properties:
         requestReference: { type: string }
-        status: { type: string, enum: [NEED_REVIEW, CLARIFICATION_REQUIRED, ACCEPTED, REJECTED] }
+        status: { type: string, enum: [NEED_REVIEW, CLARIFICATION_REQUIRED, QUOTE_PENDING, ACCEPTED, REJECTED] }
+        memberDisplayStatus: { type: string, enum: [PROCESSING, CLARIFICATION_REQUIRED, ACCEPTED, REJECTED] }
         version: { type: integer, minimum: 1 }
         explanation: { type: string, nullable: true }
         designSnapshot: { type: object, additionalProperties: false, nullable: true }
-        quoteReference: { type: string, nullable: true }
+        estimatedFormulaPrice: { type: integer, format: int64, nullable: true, description: Feature-012 advisory formula estimate (visible to Staff/Manager) }
+        difficultyScore: { type: number, nullable: true }
+        quoteReference: { type: string, nullable: true, description: Omitted in Member view until Manager approves }
+        latestManagerRejectionReason: { type: string, nullable: true, description: Staff/Manager internal view only }
     QuoteProjection:
       type: object
-      required: [quoteReference, status, expiresAt, totalAmount, currency, paymentMode]
+      required: [quoteReference, status, totalAmount, currency, quoteValidityHours, paymentMode]
       properties:
         quoteReference: { type: string }
-        status: { type: string, enum: [QUOTE_READY, FULL_PAYMENT_PENDING, PAID, QUOTE_EXPIRED, PAYMENT_EXPIRED, CANCELLED] }
-        expiresAt: { type: string, format: date-time }
+        quoteGeneration: { type: integer, minimum: 1 }
+        status: { type: string, enum: [QUOTE_PENDING, QUOTE_READY, REJECTED_BY_MANAGER, PAID, CANCELLED] }
+        quoteValidityHours: { type: integer, minimum: 24, maximum: 72 }
+        expiresAt: { type: string, format: date-time, nullable: true, description: Null while QUOTE_PENDING; approvedAt + quoteValidityHours once QUOTE_READY }
         totalAmount: { type: string }
         currency: { type: string, enum: [VND] }
+        managerReason: { type: string, nullable: true }
         paymentMode: { type: string, enum: [FULL_CUSTOM_ORDER_PAYMENT] }
+    CustomOrderShippingQuoteRequest:
+      type: object
+      additionalProperties: false
+      required: [addressId]
+      properties:
+        addressId: { type: integer, format: int64 }
+    CustomOrderShippingQuoteProjection:
+      type: object
+      required: [shippingQuoteId, shippingFee, quotedAmount, totalPayableAmount, currency, expiresAt, deliveryAvailable]
+      properties:
+        shippingQuoteId: { type: string, nullable: true }
+        shippingFee: { type: string }
+        quotedAmount: { type: string }
+        totalPayableAmount: { type: string }
+        currency: { type: string, enum: [VND] }
+        expiresAt: { type: string, format: date-time }
+        deliveryAvailable: { type: boolean }
+        unavailableReason: { type: string, nullable: true }
+    CustomOrderPaymentCommand:
+      type: object
+      additionalProperties: false
+      required: [addressId, shippingQuoteId]
+      properties:
+        addressId: { type: integer, format: int64 }
+        shippingQuoteId: { type: string }
     CustomRequestListProjection:
       type: object
       required: [items]
@@ -367,10 +557,22 @@ components:
       required: [customOrderReference, status, quote]
       properties:
         customOrderReference: { type: string }
-        status: { type: string, enum: [QUOTE_PENDING, FULL_PAYMENT_PENDING, PAID, IN_PRODUCTION, READY_FOR_FULFILMENT, CLOSED, QUOTE_EXPIRED, CANCELLED] }
+        designRequestReference: { type: string, nullable: true }
+        status: { type: string, enum: [FULL_PAYMENT_PENDING, PAID, IN_PRODUCTION, READY_FOR_FULFILMENT, READY_FOR_CARRIER, DELIVERING, CLOSED, CANCELLED] }
         quote: { $ref: '#/components/schemas/QuoteProjection' }
         designSnapshot: { type: object, nullable: true, additionalProperties: false }
+        estimatedFormulaPrice: { type: integer, format: int64, nullable: true, description: Staff/Manager advisory formula estimate from Feature-012 }
+        difficultyScore: { type: number, nullable: true }
         nextAction: { type: string, nullable: true }
+        shippingAddress: { type: string, nullable: true }
+        recipientName: { type: string, nullable: true }
+        recipientPhone: { type: string, nullable: true }
+        shippingFee: { type: string, nullable: true }
+        trackingNumber: { type: string, nullable: true }
+        shipmentStatus: { type: string, nullable: true }
+        shipmentReadyAt: { type: string, format: date-time, nullable: true }
+        shipmentPickedUpAt: { type: string, format: date-time, nullable: true }
+        shipmentDeliveredAt: { type: string, format: date-time, nullable: true }
     PaymentAttemptProjection:
       type: object
       required: [paymentAttemptReference, status, paymentUrl]

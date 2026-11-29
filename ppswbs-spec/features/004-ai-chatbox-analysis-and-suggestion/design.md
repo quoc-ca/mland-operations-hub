@@ -1,9 +1,11 @@
 # Feature-004 Frontend Design — Design Request and Human Review
 
+> **[SUPERSEDED ON 2026-11-29]** Tài liệu đơn lẻ này thuộc baseline cũ (2026-11-24). Thiết kế đầy đủ hiện hành (gồm CO Checkout riêng, địa chỉ & phí GHTK, hủy đơn/tự hủy 24–72h, tách tab Staff và lịch sử GHTK) đã được chuẩn hóa tại [design/architecture.md](design/architecture.md), [design/workflows.md](design/workflows.md) và [design/ui-flow.md](design/ui-flow.md).
+
 Date created: 2026-11-20
-Date updated: 2026-11-24
+Date updated: 2026-11-29
 Author: Ngô Tiến Đạt
-Last updated by: Ngô Tiến Đạt
+Last updated by: Phan Sơn
 
 ## Baseline
 
