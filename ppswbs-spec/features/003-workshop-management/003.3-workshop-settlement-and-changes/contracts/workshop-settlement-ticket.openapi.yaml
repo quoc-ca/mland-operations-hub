@@ -1753,6 +1753,8 @@ components:
         createdAt: {type: string, format: date-time}
         decisionReason: {type: string, nullable: true}
         decidedAt: {type: string, format: date-time, nullable: true}
+        deciderName: {type: string, nullable: true, description: "Full name of the deciding account; null while undecided, for an expiry, or for an account without a name (2026-11-29)."}
+        packageName: {type: string, nullable: true, description: "Package name of the ticket as booked; null when the ticket cannot be read (2026-11-29)."}
         appliedChangeReference: {type: string, nullable: true}
     CashClose:
       type: object

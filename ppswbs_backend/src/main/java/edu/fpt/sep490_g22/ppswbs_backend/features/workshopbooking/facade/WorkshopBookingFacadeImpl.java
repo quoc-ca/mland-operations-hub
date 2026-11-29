@@ -471,6 +471,15 @@ public class WorkshopBookingFacadeImpl implements WorkshopBookingFacade, Worksho
 
     @Override
     @Transactional(readOnly = true)
+    public Optional<String> findTicketPackageName(String ticketCode) {
+        if (ticketCode == null || ticketCode.isBlank()) {
+            return Optional.empty();
+        }
+        return ticketBookingRepository.findByTicketCode(ticketCode.trim()).map(TicketBooking::getPackageNameSnapshot);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Optional<TicketFolioContext> getTicketFolioContext(String ticketCode) {
         if (ticketCode == null || ticketCode.isBlank()) {
             return Optional.empty();

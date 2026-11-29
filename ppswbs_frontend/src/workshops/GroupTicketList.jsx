@@ -75,6 +75,7 @@ const pickerLabels = t => ({
   quotaLeft: count => t('ticket.picker.quotaLeft', { count }),
   full: t('ticket.picker.full'),
   needsManager: t('ticket.picker.needsManager'),
+  allNeedManager: rules => t('ticket.picker.allNeedManager', { rules }),
   priceIncrease: amount => t('ticket.picker.priceIncrease', { amount }),
   allowanceUsed: t('ticket.picker.allowanceUsed'),
   windowClosed: t('ticket.picker.windowClosed'),

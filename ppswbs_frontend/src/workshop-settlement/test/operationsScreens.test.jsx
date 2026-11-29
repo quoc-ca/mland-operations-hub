@@ -224,7 +224,7 @@ describe('Change request queue', () => {
   it('opens a detail row with both sessions, the reason and the dates', async () => {
     mockFetch({
       [PROFILE]: asRole('MANAGER'),
-      'GET /api/v1/workshop-change-requests': json(200, [{ ...request, groupCode: 'GRP-1', reason: 'Customer is sick', requesterRole: 'MEMBER', requesterName: 'Nguyen Van A', channel: 'WEB', fromSessionReferences: ['from-1'], targetSessionReferences: ['to-1'] }]),
+      'GET /api/v1/workshop-change-requests': json(200, [{ ...request, groupCode: 'GRP-1', reason: 'Customer is sick', packageName: 'Wax Casting', requesterRole: 'MEMBER', requesterName: 'Nguyen Van A', channel: 'WEB', fromSessionReferences: ['from-1'], targetSessionReferences: ['to-1'] }]),
       'GET /api/v1/workshop-sessions/from-1': json(200, { id: 'from-1', workshopDate: '2026-12-01', scheduledStartAt: '2026-12-01T02:00:00Z', scheduledEndAt: '2026-12-01T04:00:00Z', locationName: 'Mland Hà Nội' }),
       'GET /api/v1/workshop-sessions/to-1': json(200, { id: 'to-1', workshopDate: '2026-12-08', scheduledStartAt: '2026-12-08T07:00:00Z', scheduledEndAt: '2026-12-08T09:00:00Z', locationName: 'Mland TP.HCM' }),
     });
@@ -233,6 +233,7 @@ describe('Change request queue', () => {
     await user.click(await screen.findByRole('button', { name: 'Details' }));
     expect(await screen.findByText('Customer is sick')).toBeInTheDocument();
     expect(screen.getByText('Nguyen Van A')).toBeInTheDocument();
+    expect(screen.getByText('Wax Casting')).toBeInTheDocument();
     expect(screen.queryByText(/WEB/)).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Hide details' }));
     expect(screen.queryByText('Customer is sick')).not.toBeInTheDocument();
@@ -246,10 +247,43 @@ describe('Change request queue', () => {
       'GET /api/v1/workshop-sessions/to-1': json(200, { id: 'to-1', workshopDate: '2026-12-08', scheduledStartAt: '2026-12-08T07:00:00Z', scheduledEndAt: '2026-12-08T09:00:00Z', locationName: 'Mland TP.HCM' }),
     });
     renderRoutes(settlementRoutes, { language: 'en', path: '/settlement/change-requests' });
-    expect(await screen.findByText('2026-12-01')).toBeInTheDocument();
-    expect(await screen.findByText('2026-12-08')).toBeInTheDocument();
+    expect(await screen.findByText('Dec 1, 2026')).toBeInTheDocument();
+    expect(await screen.findByText('Dec 8, 2026')).toBeInTheDocument();
     expect(screen.getByText('Mland Hà Nội')).toBeInTheDocument();
     expect(screen.getByText('Mland TP.HCM')).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Details' }));
+    expect(await screen.findByText('Different branch')).toBeInTheDocument();
+    expect(screen.queryByText('Decided')).not.toBeInTheDocument();
+    expect(screen.queryByText('Reason')).not.toBeInTheDocument();
+  });
+
+  const OPTIONS = 'GET /api/v1/workshop-tickets/TK-1/change-options';
+  const pending = { ...request, fromSessionReferences: ['from-1'], targetSessionReferences: ['to-1'] };
+  const options = list => json(200, { perFromSession: [{ fromSessionReference: 'from-1', sourceChangeable: true, options: list }] });
+  const openDetails = async handlers => {
+    const calls = mockFetch({ [PROFILE]: asRole('STAFF'), 'GET /api/v1/workshop-change-requests': json(200, [pending]), ...handlers });
+    const user = userEvent.setup();
+    const { router } = renderRoutes(settlementRoutes, { language: 'en', path: '/settlement/change-requests' });
+    await user.click(await screen.findByRole('button', { name: 'Details' }));
+    return { calls, router };
+  };
+
+  it('shows the seats and reschedule quota of the requested session in the detail row', async () => {
+    const { calls } = await openDetails({ [OPTIONS]: options([{ sessionReference: 'to-1', remainingCapacity: 7, remainingRescheduleQuota: 1 }]) });
+    expect(await screen.findByText('7 seats left · 1 change left')).toBeInTheDocument();
+    expect(calls.find(call => call.path.endsWith('/change-options')).query).toMatchObject({ type: 'ADVANCE', from: 'from-1' });
+  });
+
+  it('says so when the requested session is no longer offered', async () => {
+    await openDetails({ [OPTIONS]: options([]) });
+    expect(await screen.findByText('This session no longer accepts changes')).toBeInTheDocument();
+  });
+
+  it('stays on the queue and shows no availability when the read is refused', async () => {
+    const { calls, router } = await openDetails({ [OPTIONS]: json(403, { code: 'LOCATION_SCOPE_DENIED' }) });
+    await vi.waitFor(() => expect(calls.some(call => call.path.endsWith('/change-options'))).toBe(true));
+    expect(screen.queryByText(/seats left|no longer accepts/)).not.toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/settlement/change-requests');
   });
 
   // BUG-E2E-0024: a decided request may target a session at another branch; Staff then gets 403 on that session read.
@@ -262,7 +296,7 @@ describe('Change request queue', () => {
     });
     const routes = [{ element: <SessionNavigationBoundary />, children: [...settlementRoutes, { path: '/', element: <p>HOME</p> }] }];
     const { router } = renderRoutes(routes, { language: 'en', path: '/settlement/change-requests?status=REJECTED' });
-    expect(await screen.findByText('2026-12-01')).toBeInTheDocument();
+    expect(await screen.findByText('Dec 1, 2026')).toBeInTheDocument();
     expect(await screen.findByText('Session details unavailable')).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/settlement/change-requests');
     expect(screen.queryByText('HOME')).not.toBeInTheDocument();

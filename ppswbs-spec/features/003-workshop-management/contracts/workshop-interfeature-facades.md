@@ -1,7 +1,7 @@
 # 003 Workshop Management — Internal Facade Contract
 
 **Date created**: 2026-10-25
-**Date updated**: 2026-11-27
+**Date updated**: 2026-11-29
 **Author**: Hồ Hoàng Quốc
 **Last updated by**: Hồ Hoàng Quốc
 
@@ -390,6 +390,7 @@ per person; the single direct `WorkshopBooking` flow is removed.
 | 003.1 | `ApplyVerifiedDepositPaymentEvidenceCommand` | **Kept:** `paymentintegration` delivers group VNPay evidence through it (003.1 T093 routes by the group attempt's merchant reference). Only its single-booking branch is removed; renaming is out of scope. |
 | 003.2 | `BookingSettlementReadinessQuery`, `BookingCancellationEligibilityQuery`, `ReplaceRequiredSessionsCommand`, `CancelBookingCommand` (booking-wide) | Not changed by this decision. They lose their direct subject together with the booking-wide 003.3 routes; their removal waits for the open 003.3 decision on per-ticket replacements (003.3 spec, decision 2026-11-13, "Open"). **Decided 2026-11-14:** removed after 003.3 T106. |
 | 003.2 | `TicketAttendanceFinalizedEvent` (003.2 T092, decided 2026-11-14, BE-DESIGN-0004; not yet in code on 2026-11-14) | Reference-only, no PII, no outcome: `(eventId, ticketReference, windowClosedAt)`, published once per ticket after its 24-hour correction window through a new outbox `workshop_ticket_attendance_finalization_outbox` (unique `ticket_reference, event_type`), at-least-once with consumer deduplication. `TicketAttendanceOutcome` gains `terminal` and `windowClosesAt`; no separate readiness query. |
+| 003.1 | `findTicketPackageName(ticketCode)` *(new 2026-11-29, for the 003.3 change queue)* | Read-only → the Package name kept on the ticket at booking time, or none. |
 | 003.1 | `getTicketFolioContext(ticketCode)` *(new, decided 2026-11-14, for 003.3 T106; implemented by 003.1 T107, not yet in code on 2026-11-14)* | Read-only → `TicketFolioContext(ticketCode, groupCode, lineReference, packageReference, locationReference, sessionReferences, buyerMemberAccountId or null)` or none. Replaces `confirmedProjection` for a ticket folio; no contact data, no payment data, no QR. |
 | 003.1 | `consumeBuyerProof(ConsumeBuyerProofCommand(groupCode, memberAccountId or null, buyerVerificationReference or null))` *(new, decided 2026-11-14, ~~for 003.3 T099/T106~~ for 003.3 T099, T100, T101 (changes); T106 reads only and never consumes it (Guest reads use contact proof via `POST /workshop-tickets/{ticketCode}/folio-lookups`); implemented by 003.1 T107, not yet in code on 2026-11-14)* | MANDATORY, inside the caller's transaction. A Member is accepted when they own the group; otherwise the single-use, group-scoped, 15-minute `buyerVerificationReference` of 003.1 FR-041 is consumed (`BuyerVerificationService.consume`), so a rolled-back cancellation leaves it unused. Result `ACCEPTED` or a typed refusal reusing the 003.1 codes (`BUYER_VERIFICATION_REQUIRED`, `BUYER_VERIFICATION_FAILED`, `BUYER_VERIFICATION_EXPIRED`; aligned 2026-11-14); never reveals whether the group exists to a stranger. |
 

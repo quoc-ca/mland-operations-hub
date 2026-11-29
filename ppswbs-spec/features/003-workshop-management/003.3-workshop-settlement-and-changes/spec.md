@@ -3,7 +3,7 @@
 > **OTA đã bị loại 2026-11-25** (chưa có tài khoản/sandbox đối tác): feature 003.4 và mọi hành vi OTA không còn hiệu lực. Phần còn nhắc OTA/003.4 bên dưới (Clarifications, câu "superseded", task đã đóng) chỉ là lịch sử. Xem [quyết định loại OTA](../ota-removal-2026-11-25.md).
 
 **Date created**: 2026-10-24
-**Date updated**: 2026-11-27
+**Date updated**: 2026-11-29
 **Author**: Hồ Hoàng Quốc
 **Last updated by**: Hồ Hoàng Quốc
 
@@ -635,6 +635,29 @@ self-service (FR-018 and Scope); whole-booking Mland remedy (FR-020, FR-021).
   request reference, applied change reference, session identifiers, raw channel
   or raw rule codes.
 
+- **FR-045a (requested-session availability, added 2026-11-29)**: the detail of a
+  `PENDING` request MUST show, for each requested session, the seats and the
+  reschedule quota left at the time of viewing, read through the FR-044a change
+  options. A single-session change whose target is no longer offered MUST say
+  that the session no longer accepts changes. Nothing is shown when the request
+  is decided, the read is refused or fails, the source session cannot be changed,
+  or a two-session target is not among the listed pairs. The figures are
+  informative only; the decision re-checks every rule.
+
+- **FR-045a (queue detail and wording, added 2026-11-29)**: the detail of a
+  request MUST show only the Package name as booked (`packageName`), the current
+  and requested sessions, the requester, the request reason when given and the
+  creation time; a decided request adds the
+  decision time, the decider by full name (`deciderName`) and the decision reason
+  when given. It MUST NOT repeat the ticket code, type, status, blocked rules,
+  price increase or expiry of its row, and does not show the group code. A
+  requested session at a branch none of the current sessions use is marked as a
+  branch change. Session dates use the same date style as the other dates, a zero
+  price increase reads "Không tăng" and the `ADVANCE` type reads "Đổi trước ca".
+- **FR-044a (customer picker note, added 2026-11-29)**: when every selectable
+  option of the buyer's list needs a Manager for the same rules, the buyer's
+  screen says so once above the list instead of on every option.
+
 - **FR-045a — when an online change is auto-approved** *(decided 2026-11-14 by
   Hồ Hoàng Quốc, owner Feature 003; closes the "Open before implementation"
   item below)*: an online change requested by the buyer MUST be approved by the
@@ -1010,6 +1033,13 @@ does not create sessions, perform normal check-in, provide customer self-service
 rescheduling, or serve external sales channels.
 
 ## Clarifications
+
+### Session 2026-11-29 (owner Hồ Hoàng Quốc)
+
+- Q: Does the person deciding a queued change need to see the state of the requested session? → A: Yes. The detail of a pending request shows the seats and reschedule quota left in each requested session, using the existing change-options read; no API change (FR-045a).
+- Q: Which fields does the detail keep, and is the decider shown? → A: Row fields are not repeated and empty fields are hidden; the group code is dropped; the decider is shown by full name, a new `deciderName` response field (FR-045a).
+- Q: Does the detail name the workshop Package? → A: Yes, the name kept on the ticket at booking time, a new `packageName` response field (FR-045a).
+- Q: Is the "needs Manager approval" note repeated on every option for the buyer? → A: No, once above the list when it applies to every selectable option for the same rules (FR-044a).
 
 ### Session 2026-11-27 cash-close figure (owner Hồ Hoàng Quốc)
 
