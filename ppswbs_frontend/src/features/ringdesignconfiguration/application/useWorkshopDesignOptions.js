@@ -15,11 +15,12 @@ export function useWorkshopDesignOptions(packageReference, branchReference) {
     try {
       const data = await api.getDesignOptions(packageReference, branchReference);
       if (data) {
-        const existingRefs = new Set((data.models || []).map((m) => m.modelReference));
-        const additional = SUGGESTED_RING_MODELS.filter((m) => !existingRefs.has(m.modelReference));
+        const rawModels = (data.models || []).filter((m) => m.modelReference !== 'MOD-WS-TRON-TRON-LAZER');
+        const existingRefs = new Set(rawModels.map((m) => m.modelReference));
+        const additional = SUGGESTED_RING_MODELS.filter((m) => !existingRefs.has(m.modelReference) && m.modelReference !== 'MOD-WS-TRON-TRON-LAZER');
         setOptions({
           ...data,
-          models: [...additional, ...(data.models || [])],
+          models: [...additional, ...rawModels],
         });
       } else {
         setOptions(data);

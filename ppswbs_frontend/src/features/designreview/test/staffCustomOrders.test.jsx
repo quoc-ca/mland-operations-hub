@@ -113,6 +113,25 @@ describe('Staff & Manager Custom Order Operations Page (Dev C)', () => {
     });
   });
 
+  it('keeps quote approval and customer payment states out of the production queue', async () => {
+    mockFetch({
+      'GET /api/v1/custom-orders': json(200, [
+        { customOrderReference: 'CO-QUOTE', status: 'QUOTE_PENDING' },
+        { customOrderReference: 'CO-PAYMENT', status: 'FULL_PAYMENT_PENDING' },
+        { customOrderReference: 'CO-PAID', status: 'PAID', productionStatus: 'PENDING' },
+      ]),
+    });
+
+    open('/staff/custom-orders', { session: fakeSession('signed-in', { role: 'STAFF' }) });
+
+    expect(await screen.findByText('CO-PAID')).toBeInTheDocument();
+    expect(screen.queryByText('CO-QUOTE')).not.toBeInTheDocument();
+    expect(screen.queryByText('CO-PAYMENT')).not.toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: /Quản lý duyệt/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: /Quản lý duyệt/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('radio', { name: /khách thanh toán/i })).not.toBeInTheDocument();
+  });
+
   it('allows Staff to transition IN_PRODUCTION order to READY_FOR_FULFILMENT via radio button and confirmation popup', async () => {
     const user = userEvent.setup();
     let updatedStatusBody = null;

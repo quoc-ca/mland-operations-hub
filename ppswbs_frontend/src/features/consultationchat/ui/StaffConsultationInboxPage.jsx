@@ -53,7 +53,7 @@ export function StaffConsultationInboxPage({ currentUser = {} }) {
   // The filter lives in the URL, so the rail badge can open the inbox on exactly the set it counts.
   const [searchParams, setSearchParams] = useSearchParams();
   const statusParam = searchParams.get('status');
-  let statusFilter = ['OPEN', 'CLOSED'].includes(statusParam) ? statusParam : '';
+  let statusFilter = ['OPEN', 'CLOSED'].includes(statusParam) ? statusParam : 'OPEN';
   if (searchParams.get('unclaimed') === 'true') statusFilter = 'UNCLAIMED';
   const setStatusFilter = (value) => {
     let next = value ? { status: value } : {};
@@ -557,9 +557,44 @@ export function StaffConsultationInboxPage({ currentUser = {} }) {
                     >
                       <div className="consultation-item-header">
                         <span className="consultation-item-code">{code}</span>
-                        <span className={`consultation-status-badge ${conv.status?.toLowerCase()}`}>
-                          {conv.status === 'OPEN' ? t.statusOpen : t.statusClosed}
-                        </span>
+                        <div style={{ display: 'flex', gap: '0.35rem', alignItems: 'center' }}>
+                          <span className={`consultation-status-badge ${conv.status?.toLowerCase()}`}>
+                            {conv.status === 'OPEN' ? t.statusOpen : t.statusClosed}
+                          </span>
+                          {conv.status === 'OPEN' && (
+                            <span
+                              style={{
+                                fontSize: '0.72rem',
+                                padding: '2px 6px',
+                                borderRadius: '4px',
+                                fontWeight: 600,
+                                whiteSpace: 'nowrap',
+                                backgroundColor: !conv.claimantRole && !conv.claimantUserId
+                                  ? '#fef3c7'
+                                  : conv.claimantUserId && currentUserId && Number(conv.claimantUserId) === Number(currentUserId)
+                                  ? '#d1fae5'
+                                  : '#f1f5f9',
+                                color: !conv.claimantRole && !conv.claimantUserId
+                                  ? '#d97706'
+                                  : conv.claimantUserId && currentUserId && Number(conv.claimantUserId) === Number(currentUserId)
+                                  ? '#059669'
+                                  : '#475569',
+                                border: !conv.claimantRole && !conv.claimantUserId
+                                  ? '1px solid #fde68a'
+                                  : conv.claimantUserId && currentUserId && Number(conv.claimantUserId) === Number(currentUserId)
+                                  ? '1px solid #a7f3d0'
+                                  : '1px solid #e2e8f0',
+                              }}
+                              data-testid={`claim-status-badge-${conv.conversationReference}`}
+                            >
+                              {!conv.claimantRole && !conv.claimantUserId
+                                ? 'Chờ tiếp nhận'
+                                : conv.claimantUserId && currentUserId && Number(conv.claimantUserId) === Number(currentUserId)
+                                ? 'Đang phụ trách'
+                                : 'Đã tiếp nhận'}
+                            </span>
+                          )}
+                        </div>
                       </div>
                       <div className="consultation-item-name">{name}</div>
                       <div className="consultation-item-meta">

@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { Link } from 'react-router';
 import { useHttp } from '../../../shared/api/useHttp';
-import { useRole } from '../../../shared/auth/useRole';
 import { designReviewApi } from '../api/designReviewApi';
 import {
   ORDER_STAGES,
@@ -25,7 +24,6 @@ const formatVND = (val) => {
 };
 
 const TABS = [
-  { id: 'QUOTE_PENDING', vi: 'Chờ Quản lý duyệt', en: 'Awaiting manager approval' },
   { id: 'PAID', vi: 'Chờ chế tác', en: 'Awaiting production' },
   { id: 'IN_PRODUCTION', vi: 'Đang gia công', en: 'In production' },
   { id: 'READY_FOR_FULFILMENT', vi: 'Sẵn sàng giao hàng', en: 'Ready for fulfilment' },
@@ -33,12 +31,24 @@ const TABS = [
   { id: 'ALL', vi: 'Tất cả đơn', en: 'All orders' },
 ];
 
+// Pre-payment states are handled by the design/quote flow, while DELIVERING and
+// CLOSED are advanced by the carrier callback.  This page only exposes the
+// production steps that Staff/Manager can operate.
+const STAFF_OPERATION_STAGES = ORDER_STAGES.filter((stage) => (
+  ['PAID', 'IN_PRODUCTION', 'READY_FOR_FULFILMENT'].includes(stage.key)
+));
+
+const STAFF_VISIBLE_STAGES = new Set([
+  'PAID',
+  'IN_PRODUCTION',
+  'READY_FOR_FULFILMENT',
+  'DELIVERING',
+  'CLOSED',
+]);
+
 export default function StaffCustomOrdersPage() {
   const http = useHttp();
   const api = useMemo(() => designReviewApi(http), [http]);
-  const role = useRole();
-  const isManager = role === 'MANAGER';
-
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -58,7 +68,10 @@ export default function StaffCustomOrdersPage() {
     setError(null);
     try {
       const data = await api.listOperationalCustomOrders({ status: '' });
-      setOrders(Array.isArray(data) ? data : (data?.items || []));
+      const list = Array.isArray(data) ? data : (data?.items || []);
+      // Quote approval and customer payment are handled outside this
+      // production queue. The navigation badge still counts PAID orders.
+      setOrders(list.filter((order) => STAFF_VISIBLE_STAGES.has(getOrderStage(order))));
     } catch (err) {
       setError(err.message || 'Không thể tải danh sách đơn gia công.');
     } finally {
@@ -70,30 +83,9 @@ export default function StaffCustomOrdersPage() {
     loadOrders();
   }, [loadOrders]);
 
-  // Quick Manager approve quote handler
-  const handleManagerApproveQuote = async (orderRef) => {
-    setActionBusyId(orderRef);
-    setNotification(null);
-    try {
-      await api.approveCustomOrderQuote(orderRef, { managerReason: 'Quản lý phê duyệt báo giá từ danh sách đơn hàng' });
-      setNotification({
-        type: 'success',
-        message: `Đã phê duyệt báo giá cho đơn hàng ${orderRef} thành công! Đơn hàng đã chuyển sang chờ khách hàng thanh toán 100%.`,
-      });
-      await loadOrders();
-    } catch (err) {
-      setNotification({
-        type: 'error',
-        message: err.message || `Phê duyệt báo giá cho đơn hàng ${orderRef} thất bại.`,
-      });
-    } finally {
-      setActionBusyId(null);
-    }
-  };
-
   // Accurate stage counts based on normalized order stage
   const counts = useMemo(() => {
-    const map = { QUOTE_PENDING: 0, PAID: 0, IN_PRODUCTION: 0, READY_FOR_FULFILMENT: 0, CLOSED: 0, ALL: orders.length };
+    const map = { PAID: 0, IN_PRODUCTION: 0, READY_FOR_FULFILMENT: 0, CLOSED: 0, ALL: orders.length };
     orders.forEach((o) => {
       const stage = getOrderStage(o);
       if (map[stage] !== undefined) {
@@ -246,10 +238,6 @@ export default function StaffCustomOrdersPage() {
           marginBottom: '1.5rem',
         }}
       >
-        <div style={{ background: '#fff7ed', border: '1px solid #fed7aa', borderRadius: 8, padding: '1rem' }}>
-          <span style={{ fontSize: '0.85rem', color: '#c2410c', display: 'block' }}>Chờ Quản lý duyệt</span>
-          <strong style={{ fontSize: '1.5rem', color: '#ea580c' }}>{counts.QUOTE_PENDING || 0}</strong>
-        </div>
         <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, padding: '1rem' }}>
           <span style={{ fontSize: '0.85rem', color: '#64748b', display: 'block' }}>Chờ chuẩn bị chế tác</span>
           <strong style={{ fontSize: '1.5rem', color: '#0284c7' }}>{counts.PAID || 0}</strong>
@@ -560,53 +548,6 @@ export default function StaffCustomOrdersPage() {
                     </div>
                   </div>
 
-                  {/* Manager Quote Approval banner */}
-                  {currentStageKey === 'QUOTE_PENDING' && (
-                    <div
-                      style={{
-                        marginTop: '1.25rem',
-                        padding: '1rem',
-                        background: '#fff7ed',
-                        borderRadius: 8,
-                        border: '1px solid #fed7aa',
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        alignItems: 'center',
-                        flexWrap: 'wrap',
-                        gap: '0.75rem',
-                      }}
-                    >
-                      <div>
-                        <strong style={{ color: '#c2410c', fontSize: '0.95rem', display: 'block' }}>
-                          ⏳ Đơn hàng đang chờ Quản lý (Manager) phê duyệt báo giá
-                        </strong>
-                        <span style={{ fontSize: '0.85rem', color: '#9a3412' }}>
-                          Báo giá: <strong>{formatVND(order.quote?.totalAmount)}</strong> | Mã: {order.quote?.quoteReference || 'Chưa cấp'}
-                        </span>
-                      </div>
-                      {isManager && (
-                        <button
-                          type="button"
-                          onClick={() => handleManagerApproveQuote(order.customOrderReference)}
-                          disabled={isBusy}
-                          style={{
-                            padding: '0.5rem 1.25rem',
-                            borderRadius: 6,
-                            border: 'none',
-                            background: '#16a34a',
-                            color: '#ffffff',
-                            fontSize: '0.9rem',
-                            fontWeight: 600,
-                            cursor: isBusy ? 'not-allowed' : 'pointer',
-                            boxShadow: '0 1px 2px rgba(0,0,0,0.1)',
-                          }}
-                        >
-                          {isBusy ? 'Đang duyệt...' : '✓ Phê duyệt Báo giá'}
-                        </button>
-                      )}
-                    </div>
-                  )}
-
                   {/* Interactive Radio Button Stage Switcher */}
                   <div
                     className="order-stage-switcher"
@@ -628,11 +569,8 @@ export default function StaffCustomOrdersPage() {
                     </div>
 
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '0.75rem' }}>
-                      {ORDER_STAGES.map((stage) => {
+                      {STAFF_OPERATION_STAGES.map((stage) => {
                         const isCurrent = currentStageKey === stage.key;
-                        // The server only accepts the next stage of a paid order.
-                        const isNext = ORDER_STAGES[ORDER_STAGES.findIndex((s) => s.key === currentStageKey) + 1]?.key === stage.key
-                          && ORDER_STAGES.some((s) => s.key === currentStageKey);
                         return (
                           <label
                             key={stage.key}
@@ -644,18 +582,18 @@ export default function StaffCustomOrdersPage() {
                               borderRadius: 6,
                               border: isCurrent ? `2px solid ${stage.color}` : '1px solid #cbd5e1',
                               background: isCurrent ? '#ffffff' : '#f8fafc',
-                              cursor: isNext ? 'pointer' : 'default',
+                              cursor: isCurrent ? 'default' : 'pointer',
                               boxShadow: isCurrent ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
                               transition: 'all 0.15s ease',
                             }}
-                            title={isCurrent ? 'Trạng thái hiện tại của đơn hàng' : isNext ? `Bấm để chuyển đơn sang ${stage.label}` : undefined}
+                            title={isCurrent ? 'Trạng thái hiện tại của đơn hàng' : `Bấm để chuyển đơn sang ${stage.label}`}
                           >
                             <input
                               type="radio"
                               name={`stage-${order.customOrderReference}`}
                               value={stage.key}
                               checked={isCurrent}
-                              disabled={isBusy || (!isCurrent && !isNext)}
+                              disabled={isBusy}
                               onChange={() => {
                                 if (!isCurrent) {
                                   setPendingTransition({
@@ -665,7 +603,7 @@ export default function StaffCustomOrdersPage() {
                                   });
                                 }
                               }}
-                              style={{ width: 17, height: 17, cursor: isNext ? 'pointer' : 'default', accentColor: stage.color }}
+                              style={{ width: 17, height: 17, cursor: isCurrent ? 'default' : 'pointer', accentColor: stage.color }}
                             />
                             <div>
                               <div style={{ fontSize: '0.88rem', fontWeight: isCurrent ? 700 : 500, color: isCurrent ? stage.color : '#334155' }}>

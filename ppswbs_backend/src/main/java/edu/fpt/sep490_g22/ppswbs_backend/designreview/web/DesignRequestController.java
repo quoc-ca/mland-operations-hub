@@ -166,7 +166,44 @@ public class DesignRequestController {
                 return ResponseEntity.ok(view);
         }
 
-        @PostMapping("/{designRequestId}")
+        @PostMapping(value = "/{designRequestId}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+        public ResponseEntity<DesignAnalysisService.DesignRequestViewDto> reviseDesignRequestMultipart(
+                        @PathVariable("designRequestId") String designRequestId,
+                        @RequestHeader(value = "If-Match-Version", required = false) Integer ifMatchVersionHeader,
+                        @RequestParam(value = "description", required = false) String description,
+                        @RequestParam(value = "designReference", required = false) String designReference,
+                        @RequestParam(value = "designVersion", required = false) Integer designVersion,
+                        @RequestParam(value = "clarificationResponse", required = false) String clarificationResponse,
+                        @RequestPart(value = "image", required = false) MultipartFile singleImage,
+                        @RequestPart(value = "images", required = false) List<MultipartFile> multipleImages,
+                        Authentication authentication) {
+                String callerUid = SecurityIdentityExtractor.requireUid(authentication);
+                List<MultipartFile> allFiles = new ArrayList<>();
+                if (multipleImages != null && !multipleImages.isEmpty()) {
+                        for (MultipartFile f : multipleImages) {
+                                if (f != null && !f.isEmpty()) {
+                                        allFiles.add(f);
+                                }
+                        }
+                } else if (singleImage != null && !singleImage.isEmpty()) {
+                        allFiles.add(singleImage);
+                }
+
+                DesignAnalysisService.DesignRequestViewDto revised = designAnalysisService.reviseDesignRequest(
+                                designRequestId,
+                                description,
+                                designReference,
+                                designVersion,
+                                clarificationResponse,
+                                callerUid,
+                                null,
+                                ifMatchVersionHeader,
+                                allFiles);
+
+                return ResponseEntity.ok(revised);
+        }
+
+        @PostMapping(value = "/{designRequestId}", consumes = MediaType.APPLICATION_JSON_VALUE)
         public ResponseEntity<DesignAnalysisService.DesignRequestViewDto> reviseDesignRequest(
                         @PathVariable("designRequestId") String designRequestId,
                         @RequestHeader(value = "If-Match-Version", required = false) Integer ifMatchVersionHeader,

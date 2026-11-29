@@ -42,6 +42,18 @@ customer data and full design payloads are not returned. A Member may also start
 a contextless consultation. The conversation remains independent of booking,
 payment and custom-order approval.
 
+#### Rich Contextual Ring Design Hover Preview (2026-11-28)
+
+When a staff member, manager, or customer hovers over the ring design context badge
+or icon in the consultation chat header, a rich design recap popover MUST display
+detailed technical specifications matching the Member's saved design detail view:
+- 2D Interactive SVG dual visual preview (top circular ring band view showing inner diameter,
+  wall profile, and mounted stones; side profile view showing band width, thickness, and textures).
+- Full technical parameters: Material name, Shape/profile, Finger size (Size, diameter in mm, circumference in mm),
+  Wall thickness (mm), Band width (mm), Mounted gemstones count and arrangement, Laser engraving text & placement (inner/outer band),
+  Surface attachments/finishes (Milgrain, Satin finish, Heart emboss), and Estimated valuation where present.
+- Safe read-only presentation guaranteeing that hovering never mutates design parameters or conversation state.
+
 Allowed context types are:
 
 - `WORKSHOP_RING_DESIGN` — Feature-012 configured design version.
@@ -83,6 +95,13 @@ most one current claimant; concurrent claims use optimistic version checking.
 
 - Staff inbox results are filtered by current active Workshop Location scope.
 - Manager inbox is global.
+- Default Staff/Manager inbox listing surfaces all active `OPEN` conversations (both unclaimed and claimed).
+- **Claim Visibility & Read-Only Access for Other Staff (2026-11-28)**:
+  - When a staff member claims an open conversation, that conversation remains visible in the inbox list of other staff members within scope, clearly marked with a status indicator ("Đã tiếp nhận" / "Đã có người phụ trách").
+  - Other staff members can select the claimed conversation and view the full conversation history and attached design details in read-only mode.
+  - Non-claimant staff members CANNOT send messages to a claimed conversation (`403 CHAT_NOT_CLAIMED_BY_YOU`). The UI displays an alert banner: *"Cuộc trò chuyện đang được phụ trách bởi nhân viên khác. Bạn đang ở chế độ xem."* and disables/hides the message composer.
+  - Only the assigned claimant (or a Manager) may respond to the customer.
+  - Managers retain authority to release any claimed conversation ("Gỡ tiếp nhận") directly from the conversation header to return it to `UNCLAIMED` status.
 - A context without a resolved branch is Manager-visible only.
 - Manager may assign such a conversation to a valid active branch.
 - Staff may claim only after assignment is within their scope.
