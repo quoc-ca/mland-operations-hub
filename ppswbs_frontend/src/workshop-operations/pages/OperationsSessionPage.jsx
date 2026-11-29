@@ -386,7 +386,7 @@ export default function OperationsSessionPage() {
       </ConfirmDialog>
     ))}
     {ended && <div className="notice error" role="status">{t('ses.ended', { when: fmt.dateTime(session.scheduledEndAt) })}</div>}
-    {isManager && session.missingStaff && <div className="notice error" role="alert">{t('ses.missingStaff')}</div>}
+    {isManager && session.missingStaff && <div className="notice error" role="alert">{t(ended ? 'ses.missingStaffEnded' : 'ses.missingStaff')}</div>}
     <section className="ops-detail-grid">
       <article className="wsp-panel">
         <div className="wsp-panel-head"><h2>{t('ses.desk')}</h2></div>

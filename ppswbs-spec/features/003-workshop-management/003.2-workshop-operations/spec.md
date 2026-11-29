@@ -669,6 +669,7 @@ perform refunds or connect to external sales channels.
 
 - Q: How early may a session be started by hand? → A: Not before `checkInOpensAt` (the scheduled start when none is set). A start before the scheduled start is confirmed on screen (FR-010d).
 - Q: What does the session page show after the scheduled end? → A: While the session still accepts check-in, a notice that it has ended and attendance is not finalized, appearing without a reload. Late check-in stays allowed (FR-005).
+- Q: What does the no-Staff warning say after the scheduled end? → A: That the session has ended with no Staff assigned, so Staff is assigned or a Manager finalizes the list. The flag, removal in every state and the last-assignment confirmation are unchanged.
 - Q: How far back does the Ended tab start? → A: 30 days (FR-056).
 - Q: Is a ticket code accepted for an on-site resend? → A: Yes. A booking, line or ticket code resends the whole booking (FR-003c).
 
