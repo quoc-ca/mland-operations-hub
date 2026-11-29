@@ -665,6 +665,13 @@ perform refunds or connect to external sales channels.
   member only while the session is `IN_PROGRESS` or `ATTENDANCE_FINALIZED`
   *(amended 2026-11-27; was Manager only)*. The server remains the authority.
 
+### Session 2026-11-29 customer feedback (owner Hồ Hoàng Quốc)
+
+- Q: How early may a session be started by hand? → A: Not before `checkInOpensAt` (the scheduled start when none is set). A start before the scheduled start is confirmed on screen (FR-010d).
+- Q: What does the session page show after the scheduled end? → A: While the session still accepts check-in, a notice that it has ended and attendance is not finalized, appearing without a reload. Late check-in stays allowed (FR-005).
+- Q: How far back does the Ended tab start? → A: 30 days (FR-056).
+- Q: Is a ticket code accepted for an on-site resend? → A: Yes. A booking, line or ticket code resends the whole booking (FR-003c).
+
 ### Session 2026-11-27 session board (owner Hồ Hoàng Quốc)
 
 - Q: How is the session list filtered by state? → A: By tabs with counts instead of a state select: All, In progress, Upcoming (published and sales paused), Ended (attendance finalized), Cancelled (cancellation requested and cancelled), and Drafts only when there is one (FR-056).
@@ -680,8 +687,8 @@ perform refunds or connect to external sales channels.
   purple, cancellation requested orange, cancelled red. The server's visibility
   rules are unchanged. *(Added 2026-11-27, owner Hồ Hoàng Quốc)*: Every tab,
   running sessions included, MUST list and count only the sessions inside the
-  From-To range it shows on screen: From defaults to today, 7 days back on the
-  Ended tab; a From date the user chooses applies to every tab.
+  From-To range it shows on screen: From defaults to today, ~~7~~ 30 days back
+  on the Ended tab *(2026-11-29)*; a From date the user chooses applies to every tab.
 
 *(Note 2026-11-14: every clarification below that grants Staff authority by
 location scope alone is superseded by the 2026-11-06 "Staff session-assignment
@@ -2068,7 +2075,9 @@ audit evidence. A session left running is finalized by the system (FR-059)
   restart/retry. An explicit early-start/recovery command MUST be allowed to an
   active Staff in the session location and actively assigned to it
   *(2026-11-06)* or any active Manager and MUST audit the
-  actor, timestamp and previous state. The scheduled start MUST happen within
+  actor, timestamp and previous state. *(2026-11-29, owner Hồ Hoàng Quốc)* The
+  command MUST be refused with `409 INVALID_STATE` before `checkInOpensAt`
+  (before the scheduled start when none is set). The scheduled start MUST happen within
   5 minutes of `scheduledStartAt`, including across one restart; a later start
   is logged at `ERROR` level and increments a monitoring metric (no email), and
   the scheduler still catches up *(Q7, 2026-11-15; channel decided 2026-11-16,

@@ -16,7 +16,7 @@ const TAB_OF_STATE = {
 const RANK = { live: 0, upcoming: 1, done: 2, cancelled: 3, draft: 3 };
 
 /** How far back the "ended" tab looks while the From date has not been chosen. */
-export const DONE_DAYS_BACK = 7;
+export const DONE_DAYS_BACK = 30;
 
 /** yyyy-mm-dd of today minus `daysBack`, in the browser's local calendar. */
 export const localDay = (daysBack = 0) => {

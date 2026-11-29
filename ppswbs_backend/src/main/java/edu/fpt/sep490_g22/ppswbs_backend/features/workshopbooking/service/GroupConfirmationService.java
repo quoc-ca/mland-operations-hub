@@ -357,6 +357,28 @@ public class GroupConfirmationService {
                 correlationReference);
     }
 
+    /**
+     * Same email, limited to the confirmed tickets whose Operations reference is listed (on-site resend, 003.2
+     * FR-003c). Returns false and sends nothing when none of them belongs to the group.
+     */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public boolean resendTicketsEmail(BookingGroup group, String accessLink,
+                                      java.util.Collection<String> operationsTicketReferences,
+                                      String correlationReference) {
+        List<TicketBooking> selected = tickets.findByGroupIdOrderByLineIndexAscParticipantOrdinalAsc(group.getId())
+                .stream()
+                .filter(ticket -> ticket.getTicketStatus() == BookingStatus.CONFIRMED
+                        && operationsTicketReferences.contains(ticket.getOperationsTicketReference()))
+                .toList();
+        if (selected.isEmpty()) {
+            return false;
+        }
+        queueConfirmationEmail(group, lines.findByGroupIdOrderByLineIndexAsc(group.getId()), selected,
+                "CONFIRMATION_RESEND", accessLink, GroupNotificationService.KIND_GROUP_CONFIRMATION_RESEND,
+                correlationReference);
+        return true;
+    }
+
     private void queueConfirmationEmail(BookingGroup group, List<BookingGroupLine> groupLines,
                                         List<TicketBooking> confirmedTickets, String auditAction, String accessLink,
                                         String notificationKind, String correlationReference) {

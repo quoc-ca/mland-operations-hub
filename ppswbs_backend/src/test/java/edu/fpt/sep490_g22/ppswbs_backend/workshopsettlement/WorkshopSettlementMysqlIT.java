@@ -147,6 +147,8 @@ class WorkshopSettlementMysqlIT {
 
     @BeforeEach
     void commonStubs() {
+        // A folio finalizes only once its session has started (FR-035).
+        doReturn(true).when(operationsFacade).hasBookingServiceStarted(any());
         doReturn(FinalBalanceResolutionOutcome.accepted()).when(bookingFacade).recordTicketFinalBalanceResolved(any());
         doReturn(ConsumeBuyerProofResult.accepted()).when(bookingFacade).consumeBuyerProof(any());
         when(checkout.createFinalPaymentUrl(anyString(), anyString(), org.mockito.ArgumentMatchers.anyLong(), any(), any(),

@@ -267,6 +267,12 @@ self-service (FR-018 and Scope); whole-booking Mland remedy (FR-020, FR-021).
   a later collection clears it and finalizes it; the handover exception
   releases the product only and changes neither `balanceDue` nor the
   `FINALIZED` condition.
+  *(2026-11-29, owner Hồ Hoàng Quốc; replaces "no other condition applies" for
+  this point)* A ticket folio MUST NOT be finalized, by hand or automatically,
+  until a session of its booking line is `IN_PROGRESS` or
+  `ATTENDANCE_FINALIZED`; a manual attempt is refused with
+  `SESSION_NOT_STARTED`. Collecting money before then stays allowed. A folio
+  paid in full before the start stays `OPEN` until an operator finalizes it.
 - **FR-036**: Each branch MUST close its cash book once per working day (Vietnam
   time) when closing: the system totals confirmed cash for the branch and day
   (net of change returned), the closer enters the counted amount, a difference

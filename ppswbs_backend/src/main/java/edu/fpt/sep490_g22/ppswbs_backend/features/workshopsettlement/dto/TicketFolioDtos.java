@@ -19,8 +19,16 @@ public final class TicketFolioDtos {
             String balanceDue,
             List<CollectionDto> collections,
             List<ChargeDto> charges,
-            TicketRemedyDtos.VoucherRestorationDto voucherRestoration
+            TicketRemedyDtos.VoucherRestorationDto voucherRestoration,
+            boolean sessionStarted
     ) {
+        public TicketFolioDto(String ticketCode, String status, String totalAmount, String paidAmount,
+                              String pendingAmount, String balanceDue, List<CollectionDto> collections,
+                              List<ChargeDto> charges, TicketRemedyDtos.VoucherRestorationDto voucherRestoration) {
+            this(ticketCode, status, totalAmount, paidAmount, pendingAmount, balanceDue, collections, charges,
+                    voucherRestoration, true);
+        }
+
         public TicketFolioDto(String ticketCode, String status, String totalAmount, String paidAmount,
                               String pendingAmount, String balanceDue, List<CollectionDto> collections,
                               List<ChargeDto> charges) {

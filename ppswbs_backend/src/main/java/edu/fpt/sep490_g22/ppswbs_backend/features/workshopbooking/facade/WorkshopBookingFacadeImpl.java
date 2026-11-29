@@ -39,6 +39,8 @@ import java.util.Optional;
 public class WorkshopBookingFacadeImpl implements WorkshopBookingFacade, WorkshopBookingNotificationFacade {
 
     private final WorkshopBookingRepository bookingRepository;
+    private final edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.service.GroupConfirmationService
+            groupConfirmationService;
     private final BookingInvoiceRepository invoiceRepository;
     private final BookingSessionCommitmentRepository commitmentRepository;
     private final MemberWorkshopBookingQuoteRepository memberQuoteRepository;
@@ -421,10 +423,19 @@ public class WorkshopBookingFacadeImpl implements WorkshopBookingFacade, Worksho
         log.info("WorkshopBookingFacade.requestBookingTicketRedelivery: bookingReference={}, ticketsCount={}, opRef={}",
                 command.bookingReference(), command.activeUnusedTicketReferences().size(), command.operationReference());
 
-        // Decision 2026-11-13: single direct bookings are gone, so there is no single booking
-        // to redeliver to. A group ticket is resent with PUT /workshop-tickets/{code}/recipient
-        // (same email) and the buyer confirmation with POST /workshop-booking-groups/{code}/confirmation-deliveries.
-        return TicketRedeliveryOutcome.rejected(BookingRejectionReason.NOT_READY);
+        // The tickets go to the booking contact's stored email only (003.2 FR-003c); nothing else changes.
+        BookingGroup group = bookingGroupRepository.findByGroupCode(command.bookingReference()).orElse(null);
+        if (group == null || group.getContactEmail() == null || group.getContactEmail().isBlank()) {
+            return TicketRedeliveryOutcome.rejected(BookingRejectionReason.NOT_READY);
+        }
+        if (group.getGroupStatus() != BookingStatus.CONFIRMED) {
+            return TicketRedeliveryOutcome.rejected(BookingRejectionReason.INVALID_STATE);
+        }
+        boolean queued = groupConfirmationService.resendTicketsEmail(group,
+                groupNotificationService.findActiveAccessLink(group),
+                command.activeUnusedTicketReferences(), command.correlationReference());
+        return queued ? TicketRedeliveryOutcome.accepted()
+                : TicketRedeliveryOutcome.rejected(BookingRejectionReason.NOT_READY);
     }
 
     @Override

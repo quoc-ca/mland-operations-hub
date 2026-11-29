@@ -253,6 +253,9 @@ public class TicketFolioApiService {
         if (balance.hasPendingPart()) {
             throw new WorkshopSettlementConflictException("COLLECTION_PENDING_VERIFICATION");
         }
+        if (!operations.serviceStarted(ctx.lineReference())) {
+            throw new WorkshopSettlementConflictException("SESSION_NOT_STARTED");
+        }
 
         String correlation = correlation(correlationId);
         String op = "FINALIZE:" + code + ":" + idempotencyKey.trim();
@@ -557,7 +560,8 @@ public class TicketFolioApiService {
                 String.valueOf(balanceDue),
                 collectionDtos,
                 chargeDtos,
-                voucherRestorationOf(folio.getBookingReference())
+                voucherRestorationOf(folio.getBookingReference()),
+                folioFinalizationService.serviceStarted(folio.getBookingReference())
         );
     }
 

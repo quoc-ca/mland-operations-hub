@@ -288,6 +288,12 @@ class TicketFolioApiServiceTest {
                 0L, 0L, 0L
         ));
 
+        assertThatThrownBy(() -> service.finalizeFolio("TK-1", "key-1234567890123456", "CORR-F", manager))
+                .isInstanceOf(WorkshopSettlementConflictException.class)
+                .hasMessageContaining("SESSION_NOT_STARTED");
+        assertThat(folio.getLifecycleStatus()).isEqualTo("OPEN");
+
+        when(operations.serviceStarted("LINE-1")).thenReturn(true);
         service.finalizeFolio("TK-1", "key-1234567890123456", "CORR-F", manager);
 
         assertThat(folio.getLifecycleStatus()).isEqualTo("FINALIZED");
