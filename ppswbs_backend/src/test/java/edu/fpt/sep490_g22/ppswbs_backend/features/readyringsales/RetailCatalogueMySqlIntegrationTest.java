@@ -217,6 +217,35 @@ class RetailCatalogueMySqlIntegrationTest {
     }
 
     @Test
+    void startedCheckoutWithoutVerifiedResultIsReleasedAfterGrace() {
+        var order = retailCallbackFixture(true);
+        assertThat(confirmedExpiry.expireAfterGrace(order.member(), order.checkout(), order.merchant())).isTrue();
+        assertThat(confirmedExpiry.expireAfterGrace(order.member(), order.checkout(), order.merchant())).isFalse();
+        assertThat(checkouts.findById(order.checkout()).orElseThrow().getPaymentState()).isEqualTo(PaymentState.EXPIRED);
+        assertThat(variants.findById(order.variant()).orElseThrow().getRemainingUnsold()).isEqualTo(BigInteger.valueOf(3));
+        BigInteger held = transaction.execute(status -> guard.readSnapshots(List.of(order.variant()), Instant.now()).get(order.variant()).heldQuantity());
+        assertThat(held).isZero();
+        assertThat(benefits.findBySourceKindAndSourceRef(SourceKind.RETAIL, order.checkout()).orElseThrow().getEarnState()).isEqualTo(EarnState.INELIGIBLE);
+    }
+
+    @Test
+    void startedCheckoutIsNotReleasedBeforeItsDeadline() {
+        var order = retailCallbackFixture(false);
+        assertThat(confirmedExpiry.expireAfterGrace(order.member(), order.checkout(), order.merchant())).isFalse();
+        assertThat(checkouts.findById(order.checkout()).orElseThrow().getPaymentState()).isEqualTo(PaymentState.PAYMENT_INITIATED);
+    }
+
+    @Test
+    void successArrivingAfterGraceReleaseGoesToReconciliationAndNeverMarksPaid() {
+        var order = retailCallbackFixture(true);
+        assertThat(confirmedExpiry.expireAfterGrace(order.member(), order.checkout(), order.merchant())).isTrue();
+        var late = signedRetailCallback(order.merchant(), "15000000", randomProviderTransaction());
+        assertThat(paymentIngress.receive(late).message()).isEqualTo("OK");
+        assertThat(checkouts.findById(order.checkout()).orElseThrow().getPaymentState()).isEqualTo(PaymentState.EXPIRED);
+        assertThat(paymentReconciliation.findByMerchantReference(order.merchant())).isPresent();
+    }
+
+    @Test
     void startedExpiryRacingLateSuccessRetainsEvidenceAndNeverMarksPaid() throws Exception {
         var order = retailCallbackFixture(true);
         var failure = signedRetailCallback(order.merchant(), "15000000", randomProviderTransaction());

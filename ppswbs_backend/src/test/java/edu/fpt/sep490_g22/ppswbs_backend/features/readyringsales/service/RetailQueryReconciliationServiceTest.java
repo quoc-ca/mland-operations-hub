@@ -77,6 +77,26 @@ class RetailQueryReconciliationServiceTest {
                 && payment.providerTransaction().equals("tx-1") && payment.amountVnd() == 150000L));
     }
 
+    @Test void unresolvedQueryStillAsksForGraceExpiry() {
+        when(merchant.queryTransaction(any())).thenReturn(null);
+        service.reconcile(1L, "checkout-1", deadline.plusSeconds(301));
+        verify(expiry).expireAfterGrace(1L, "checkout-1", "RETAIL-checkout-1");
+        verifyNoInteractions(evidence);
+    }
+
+    @Test void queryFailureDoesNotBlockGraceExpiry() {
+        when(merchant.queryTransaction(any())).thenThrow(new IllegalStateException("VNPay unreachable"));
+        when(expiry.expireAfterGrace(1L, "checkout-1", "RETAIL-checkout-1")).thenReturn(true);
+        assertThatCode(() -> service.reconcile(1L, "checkout-1", deadline.plusSeconds(301))).doesNotThrowAnyException();
+    }
+
+    @Test void queryFailureIsReportedWhenNothingWasReleased() {
+        when(merchant.queryTransaction(any())).thenThrow(new IllegalStateException("VNPay unreachable"));
+        assertThatThrownBy(() -> service.reconcile(1L, "checkout-1", deadline.plusSeconds(10)))
+                .isInstanceOf(IllegalStateException.class);
+        verify(expiry).expireAfterGrace(1L, "checkout-1", "RETAIL-checkout-1");
+    }
+
     private VnpayMerchantOperationResult result(String status, boolean verified) {
         return new VnpayMerchantOperationResult("op", "QUERYDR", "RECONCILED", "00", "01", status,
                 "tx-1", "RETAIL-checkout-1", 150000L, verified);
