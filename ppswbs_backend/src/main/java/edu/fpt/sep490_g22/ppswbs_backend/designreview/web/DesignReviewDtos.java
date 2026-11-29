@@ -191,6 +191,20 @@ public class DesignReviewDtos {
     @NoArgsConstructor
     @AllArgsConstructor
     @Builder
+    public static class CustomDesignRevisionItemDto {
+        private Integer revisionNumber;
+        private String description;
+        private String designReference;
+        private Integer designVersion;
+        private String clarificationResponse;
+        private List<String> imageReferences;
+        private java.time.Instant createdAt;
+    }
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @Builder
     public static class CustomDesignDecisionDto {
         @NotBlank(message = "Decision must not be blank")
         private String decision; // CLARIFICATION_REQUIRED, ACCEPTED, REJECTED

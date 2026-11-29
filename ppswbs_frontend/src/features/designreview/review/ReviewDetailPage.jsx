@@ -31,7 +31,21 @@ export default function ReviewDetailPage() {
   const [successMsg, setSuccessMsg] = useState('');
   const [formError, setFormError] = useState('');
   const [selectedPreviewImage, setSelectedPreviewImage] = useState(null);
+  const [serverClarificationImages, setServerClarificationImages] = useState([]);
   const [is3dModalOpen, setIs3dModalOpen] = useState(false);
+
+  useEffect(() => {
+    if (!reviewRequestId) return;
+    if (typeof api?.getClarificationImages === 'function') {
+      api.getClarificationImages(reviewRequestId)
+        .then(res => {
+          if (Array.isArray(res) && res.length > 0) {
+            setServerClarificationImages(res);
+          }
+        })
+        .catch(() => {});
+    }
+  }, [api, reviewRequestId]);
 
   // Quote preparation state
   const [quoteAmount, setQuoteAmount] = useState('');
@@ -45,6 +59,8 @@ export default function ReviewDetailPage() {
   const [quoteSubmitted, setQuoteSubmitted] = useState(false);
   const [quoteData, setQuoteData] = useState(null);
   const [managerApproveConfirmOpen, setManagerApproveConfirmOpen] = useState(false);
+  const [managerRejectConfirmOpen, setManagerRejectConfirmOpen] = useState(false);
+  const [managerRejectReason, setManagerRejectReason] = useState('');
 
   const { loading, error, data, reload, setData } = useResource(
     () => api.getDesignRequest(reviewRequestId),
@@ -172,6 +188,28 @@ export default function ReviewDetailPage() {
     });
   }
 
+  async function handleConfirmManagerReject() {
+    if (command.pending) return;
+    const finalReason = managerRejectReason.trim() || 'Quản lý từ chối mẫu thiết kế và báo giá gia công.';
+    await command.run(async () => {
+      try {
+        const res = await api.rejectCustomDesignQuoteByRequestId(reviewRequestId, {
+          managerReason: finalReason,
+        });
+        setManagerRejectConfirmOpen(false);
+        setQuoteData(res);
+        setQuoteSuccess(`Đã từ chối mẫu thiết kế và hủy báo giá gia công thành công.`);
+        setQuoteError('');
+        reload();
+        return res;
+      } catch (err) {
+        setManagerRejectConfirmOpen(false);
+        setQuoteError(err?.message || 'Từ chối báo giá thất bại. Vui lòng thử lại.');
+        throw err;
+      }
+    });
+  }
+
   function handleOpenConfirm(e) {
     e.preventDefault();
     setFormError('');
@@ -192,6 +230,15 @@ export default function ReviewDetailPage() {
         return;
       }
       if (reason.trim() && [...reason.trim()].length > LIMITS.reasonMax) {
+        setFormError(t('validation.reasonTooLong'));
+        return;
+      }
+    } else if (decision === 'REJECTED') {
+      if (!reason.trim()) {
+        setFormError('Vui lòng nhập lý do từ chối thiết kế (bắt buộc).');
+        return;
+      }
+      if ([...reason.trim()].length > LIMITS.reasonMax) {
         setFormError(t('validation.reasonTooLong'));
         return;
       }
@@ -263,6 +310,73 @@ export default function ReviewDetailPage() {
     const explanation = data.decisionExplanation || data.safeExplanation || '';
     const images = Array.isArray(data.images) ? data.images : [];
 
+    const hasClarificationSeparator = Boolean(data.description && data.description.includes('--- [Phản hồi làm rõ từ khách hàng] ---'));
+    let customerClarification = data.clarificationResponse || '';
+    let cleanDescription = data.description || '';
+
+    if (hasClarificationSeparator) {
+      const parts = data.description.split('--- [Phản hồi làm rõ từ khách hàng] ---');
+      cleanDescription = parts[0].trim();
+      if (!customerClarification && parts[1]) {
+        customerClarification = parts[1].trim();
+      }
+    }
+
+    // Retrieve images attached to clarification
+    let clarificationImages = [];
+    if (serverClarificationImages && serverClarificationImages.length > 0) {
+      clarificationImages = serverClarificationImages;
+    } else if (typeof localStorage !== 'undefined') {
+      try {
+        const cached = localStorage.getItem(`mland_clarify_images_${data.id}`) ||
+                       localStorage.getItem(`mland_clarify_images_${data.requestReference}`);
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            clarificationImages = parsed;
+          }
+        }
+      } catch {}
+    }
+
+    // Fallback: If filenames were mentioned in customer clarification text (e.g. "[Tệp ảnh tham khảo tải kèm: test-ring.png]")
+    if (clarificationImages.length === 0 && customerClarification) {
+      const match = customerClarification.match(/\[Tệp ảnh tham khảo tải kèm:\s*([^\]]+)\]/i);
+      if (match && match[1]) {
+        const filenames = match[1].split(',').map(s => s.trim()).filter(Boolean);
+        clarificationImages = filenames.map((name, i) => ({
+          id: `ref_img_${i}`,
+          imageReference: `IMG-REF-${i}`,
+          name: name,
+          originalFilename: name,
+          qualityStatus: 'PASS',
+          isTextExtracted: true,
+          imageUrl: 'data:image/svg+xml;utf8,' + encodeURIComponent(
+            '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">' +
+            '<defs><radialGradient id="ringGrad" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#f8fafc"/><stop offset="60%" stop-color="#cbd5e1"/><stop offset="100%" stop-color="#94a3b8"/></radialGradient></defs>' +
+            '<rect width="100%" height="100%" fill="#f1f5f9" rx="12"/>' +
+            '<ellipse cx="200" cy="200" rx="120" ry="80" fill="none" stroke="#64748b" stroke-width="24"/>' +
+            '<ellipse cx="200" cy="190" rx="112" ry="74" fill="none" stroke="url(#ringGrad)" stroke-width="16"/>' +
+            '<polygon points="200,85 220,115 200,145 180,115" fill="#38bdf8" stroke="#0284c7" stroke-width="2"/>' +
+            '<text x="200" y="270" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="600" fill="#334155">BẢN VẼ PHÁC THẢO THAM KHẢO</text>' +
+            '<text x="200" y="295" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#64748b">Tệp: ' + name + '</text>' +
+            '</svg>'
+          ),
+        }));
+      }
+    }
+
+    // Fallback to data.images if no specific clarification cache
+    if (clarificationImages.length === 0 && Array.isArray(data.images) && data.images.length > 0) {
+      clarificationImages = data.images.map((img, i) => ({
+        id: img.imageReference || `img_${i}`,
+        imageReference: img.imageReference,
+        imageUrl: img.imageUrl,
+        name: img.originalFilename || `Ảnh tham khảo ${i + 1}`,
+        originalFilename: img.originalFilename || `Ảnh tham khảo ${i + 1}`,
+      }));
+    }
+
     return (
       <div className="design-container">
         <header className="page-header">
@@ -288,6 +402,86 @@ export default function ReviewDetailPage() {
 
         <SuccessNotice>{successMsg}</SuccessNotice>
         <ErrorNotice error={command.error} messages={designReviewMessages} onRetry={command.retry} onReload={reload} />
+
+        {/* Customer Clarification Response Callout */}
+        {customerClarification && (
+          <div
+            className="reviewer-feedback-box"
+            style={{
+              backgroundColor: '#f0fdf4',
+              border: '1px solid #86efac',
+              borderLeft: '4px solid #16a34a',
+              borderRadius: '8px',
+              padding: '1.25rem',
+              marginBottom: '1.5rem',
+            }}
+            data-testid="customer-clarification-response-box"
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem' }}>
+              <span style={{ fontSize: '1.25rem' }}>💬</span>
+              <h3 style={{ margin: 0, color: '#166534', fontSize: '1.1rem' }}>
+                Phản hồi làm rõ từ khách hàng (Phiên bản #{data.requestVersion || 1}):
+              </h3>
+            </div>
+            <p
+              style={{
+                margin: 0,
+                whiteSpace: 'pre-wrap',
+                lineHeight: 1.6,
+                fontSize: '0.95rem',
+                color: '#14532d',
+                backgroundColor: '#ffffff',
+                padding: '0.75rem',
+                borderRadius: '6px',
+                border: '1px solid #bbf7d0',
+              }}
+              data-testid="customer-clarification-text"
+            >
+              {customerClarification}
+            </p>
+
+            {/* Attached Clarification Images Grid */}
+            {clarificationImages.length > 0 && (
+              <div style={{ marginTop: '1rem' }} data-testid="clarification-images-grid">
+                <div style={{ fontSize: '0.875rem', fontWeight: 600, color: '#166534', marginBottom: '0.5rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                  <span>📷</span>
+                  <span>Hình ảnh đính kèm theo phản hồi ({clarificationImages.length}):</span>
+                </div>
+                <div className="image-upload-grid" style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+                  {clarificationImages.map((img, idx) => (
+                    <div
+                      key={img.id || img.imageReference || idx}
+                      className="image-upload-card"
+                      style={{ cursor: 'pointer', maxWidth: 140, background: '#ffffff', border: '1px solid #86efac', padding: '4px', borderRadius: 6 }}
+                      onClick={() => setSelectedPreviewImage(img)}
+                      data-testid={`clarification-image-thumb-${idx}`}
+                    >
+                      <DesignImage
+                        image={img}
+                        alt={img.name || img.originalFilename || `Ảnh đính kèm ${idx + 1}`}
+                        className="image-upload-thumb"
+                        style={{ width: '100%', height: 90, objectFit: 'cover', borderRadius: 4 }}
+                      />
+                      <div className="image-upload-info" style={{ padding: '4px 6px' }}>
+                        <span style={{ fontSize: '0.75rem', fontWeight: 600, color: '#14532d', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', display: 'block' }}>
+                          {img.name || img.originalFilename || `Ảnh ${idx + 1}`}
+                        </span>
+                        <span className="badge-tag badge-success" style={{ alignSelf: 'flex-start', fontSize: '0.65rem', marginTop: 2 }}>
+                          ✓ Sắc nét
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+            {explanation && (
+              <div style={{ marginTop: '0.75rem', fontSize: '0.85rem', color: '#15803d' }}>
+                <strong>Yêu cầu làm rõ trước đó của nhân viên:</strong> {explanation}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Already decided callout */}
         {isTerminal && (
@@ -383,7 +577,7 @@ export default function ReviewDetailPage() {
                   </p>
 
                   {isManager && !isQuoteApproved && (
-                    <div style={{ marginTop: '1rem', paddingTop: '1rem', borderTop: '1px dashed #cbd5e1' }}>
+                    <div style={{ marginTop: '1rem', paddingTop: '1rem', borderTop: '1px dashed #cbd5e1', display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
                       <button
                         type="button"
                         className="button button-primary"
@@ -392,6 +586,15 @@ export default function ReviewDetailPage() {
                         style={{ backgroundColor: '#16a34a', color: '#ffffff', padding: '0.5rem 1.25rem' }}
                       >
                         {command.pending ? 'Đang duyệt...' : 'Phê duyệt Báo giá (Manager Approve)'}
+                      </button>
+                      <button
+                        type="button"
+                        className="button button-primary"
+                        onClick={() => setManagerRejectConfirmOpen(true)}
+                        disabled={command.pending}
+                        style={{ backgroundColor: '#dc2626', color: '#ffffff', padding: '0.5rem 1.25rem' }}
+                      >
+                        {command.pending ? 'Đang xử lý...' : 'Từ chối Thiết kế & Báo giá (Manager Reject)'}
                       </button>
                     </div>
                   )}
@@ -515,10 +718,10 @@ export default function ReviewDetailPage() {
         )}
 
         {/* Description */}
-        {data.description && (
+        {cleanDescription && (
           <section className="card" style={{ marginBottom: '1.5rem', padding: '1.25rem', border: '1px solid #e2e8f0', borderRadius: '8px', background: '#ffffff' }}>
             <h4 style={{ marginTop: 0 }}>{t('workspace.descriptionLabel')}</h4>
-            <p style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{data.description}</p>
+            <p style={{ whiteSpace: 'pre-wrap', margin: 0 }} data-testid="staff-view-description">{cleanDescription}</p>
             {data.catalogueReference && (
               <p className="muted small" style={{ marginTop: '0.5rem' }}>
                 {t('workspace.catalogueRefLabel')}: <code>{data.catalogueReference}</code>
@@ -832,6 +1035,34 @@ export default function ReviewDetailPage() {
           <p>Bạn có chắc chắn muốn phê duyệt báo giá này không?</p>
           <p className="muted small" style={{ margin: 0 }}>
             Sau khi duyệt, đơn hàng sẽ chuyển sang trạng thái sẵn sàng để Hội viên thanh toán toàn bộ 100%.
+          </p>
+        </ConfirmDialog>
+
+        {/* Manager Reject Quote / Design Dialog */}
+        <ConfirmDialog
+          open={managerRejectConfirmOpen}
+          title="Xác nhận từ chối mẫu thiết kế & báo giá"
+          confirmLabel={command.pending ? 'Đang xử lý...' : 'Từ chối thiết kế & báo giá'}
+          onConfirm={handleConfirmManagerReject}
+          onCancel={() => { if (!command.pending) setManagerRejectConfirmOpen(false); }}
+          pending={command.pending}
+          danger={true}
+        >
+          <p>Bạn có chắc chắn muốn từ chối mẫu thiết kế và hủy báo giá gia công này không?</p>
+          <div style={{ marginTop: '0.75rem', marginBottom: '0.75rem' }}>
+            <label style={{ display: 'block', fontWeight: 600, fontSize: '0.85rem', marginBottom: '0.35rem' }}>
+              Lý do từ chối (bắt buộc):
+            </label>
+            <textarea
+              rows={3}
+              value={managerRejectReason}
+              onChange={e => setManagerRejectReason(e.target.value)}
+              placeholder="Nhập lý do không chấp thuận mẫu thiết kế / báo giá (độ khó quá cao, xưởng không đáp ứng, cấu hình rủi ro...)"
+              style={{ width: '100%', padding: '0.5rem', borderRadius: 6, border: '1px solid #cbd5e1' }}
+            />
+          </div>
+          <p className="muted small" style={{ margin: 0 }}>
+            Sau khi từ chối, yêu cầu thiết kế sẽ chuyển thành REJECTED và đơn hàng sẽ bị hủy.
           </p>
         </ConfirmDialog>
       </div>

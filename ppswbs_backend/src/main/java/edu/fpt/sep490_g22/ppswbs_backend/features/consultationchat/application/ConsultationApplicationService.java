@@ -16,6 +16,7 @@ import org.springframework.data.domain.Sort;
 import java.text.Normalizer;
 import java.time.Instant;
 import java.util.*;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 @Service
 @RequiredArgsConstructor
@@ -33,6 +34,13 @@ public class ConsultationApplicationService {
     private final WorkshopLocationPort locationPort;
     private final AccountActorPort accountActorPort;
     private final ObjectMapper objectMapper;
+    private final ConsultationSseService sseService;
+
+    public SseEmitter createSseEmitter(String conversationReference, AccountActorPort.CallerActor caller) {
+        validateCallerNotAdmin(caller);
+        ConsultationConversation conv = findAndAuthorizeConversation(conversationReference, caller);
+        return sseService.createEmitter(conv.getConversationReference(), caller.accountId());
+    }
 
     @Transactional
     public ConversationDto createConversation(
@@ -161,18 +169,10 @@ public class ConsultationApplicationService {
                 page = conversationRepository.findByMemberUserIdAndMemberHiddenAtIsNullOrderByUpdatedAtDescConversationReferenceDesc(caller.accountId(), pageRequest);
             }
         } else if ("STAFF".equals(caller.role())) {
-            List<Long> activeLocs = caller.activeLocationIds();
-            if (activeLocs == null || activeLocs.isEmpty()) {
-                page = Page.empty(pageRequest);
-            } else if (unclaimed) {
-                page = status != null
-                        ? conversationRepository.findByAssignedLocationIdInAndStatusAndClaimedByUserIdIsNullOrderByUpdatedAtDescConversationReferenceDesc(activeLocs, status, pageRequest)
-                        : conversationRepository.findByAssignedLocationIdInAndClaimedByUserIdIsNullOrderByUpdatedAtDescConversationReferenceDesc(activeLocs, pageRequest);
-            } else if (status != null) {
-                page = conversationRepository.findByAssignedLocationIdInAndStatusOrderByUpdatedAtDescConversationReferenceDesc(activeLocs, status, pageRequest);
-            } else {
-                page = conversationRepository.findByAssignedLocationIdInOrderByUpdatedAtDescConversationReferenceDesc(activeLocs, pageRequest);
-            }
+            List<Long> activeLocs = caller.activeLocationIds() != null ? caller.activeLocationIds() : List.of();
+            boolean locsEmpty = activeLocs.isEmpty();
+            List<Long> queryLocs = locsEmpty ? List.of(-1L) : activeLocs;
+            page = conversationRepository.findForStaff(status, unclaimed, queryLocs, locsEmpty, caller.accountId(), pageRequest);
         } else if ("MANAGER".equals(caller.role())) {
             if (unclaimed) {
                 page = status != null
@@ -219,6 +219,7 @@ public class ConsultationApplicationService {
                 .contextSnapshot(basic.getContextSnapshot())
                 .assignedLocationReference(basic.getAssignedLocationReference())
                 .claimantRole(basic.getClaimantRole())
+                .claimantUserId(basic.getClaimantUserId())
                 .status(basic.getStatus())
                 .aggregateVersion(basic.getAggregateVersion())
                 .unreadCount(basic.getUnreadCount())
@@ -241,6 +242,12 @@ public class ConsultationApplicationService {
 
         if (conv.getStatus() == ConsultationStatus.CLOSED) {
             throw ConsultationException.conflict("CHAT_CONVERSATION_CLOSED", "Cuộc trò chuyện đã đóng, không thể gửi tin nhắn mới.");
+        }
+
+        if ("STAFF".equals(caller.role()) || "MANAGER".equals(caller.role())) {
+            if (conv.getClaimedByUserId() == null || !conv.getClaimedByUserId().equals(caller.accountId())) {
+                throw ConsultationException.forbidden("CHAT_NOT_CLAIMED_BY_YOU", "Chỉ nhân viên hoặc quản lý đã tiếp nhận cuộc trò chuyện mới có thể gửi tin nhắn.");
+            }
         }
 
         if ("MEMBER".equals(caller.role())) {
@@ -288,6 +295,7 @@ public class ConsultationApplicationService {
 
         MessageDto result = mapToMessageDto(saved);
         idempotencyService.record(idempotencyKey, "SEND_MESSAGE", actorScope, req, result);
+        sseService.broadcastMessage(conv.getConversationReference(), result);
         return result;
     }
 
@@ -303,8 +311,11 @@ public class ConsultationApplicationService {
         ConsultationConversation conv = findAndAuthorizeConversation(conversationReference, caller);
 
         if ("STAFF".equals(caller.role())) {
-            if (conv.getAssignedLocationId() == null || !caller.activeLocationIds().contains(conv.getAssignedLocationId())) {
+            if (conv.getAssignedLocationId() != null && !caller.activeLocationIds().contains(conv.getAssignedLocationId())) {
                 throw ConsultationException.forbidden("CHAT_ACCESS_DENIED", "Nhân viên chỉ có thể tiếp nhận cuộc trò chuyện thuộc chi nhánh của mình.");
+            }
+            if (conv.getAssignedLocationId() == null && !caller.activeLocationIds().isEmpty()) {
+                conv.setAssignedLocationId(caller.activeLocationIds().get(0));
             }
         }
 
@@ -335,7 +346,9 @@ public class ConsultationApplicationService {
                 saved.getContextType() != null ? saved.getContextType().name() : null, null, null, correlationId
         );
 
-        return mapToConversationDto(saved, caller);
+        ConversationDto result = mapToConversationDto(saved, caller);
+        sseService.broadcastConversation(saved.getConversationReference(), result);
+        return result;
     }
 
     @Transactional
@@ -378,7 +391,9 @@ public class ConsultationApplicationService {
                 saved.getContextType() != null ? saved.getContextType().name() : null, null, null, correlationId
         );
 
-        return mapToConversationDto(saved, caller);
+        ConversationDto result = mapToConversationDto(saved, caller);
+        sseService.broadcastConversation(saved.getConversationReference(), result);
+        return result;
     }
 
     @Transactional
@@ -427,7 +442,9 @@ public class ConsultationApplicationService {
                 saved.getContextType() != null ? saved.getContextType().name() : null, null, loc.code(), correlationId
         );
 
-        return mapToConversationDto(saved, caller);
+        ConversationDto result = mapToConversationDto(saved, caller);
+        sseService.broadcastConversation(saved.getConversationReference(), result);
+        return result;
     }
 
     @Transactional
@@ -454,7 +471,9 @@ public class ConsultationApplicationService {
                 saved.getContextType() != null ? saved.getContextType().name() : null, null, null, correlationId
         );
 
-        return mapToConversationDto(saved, caller);
+        ConversationDto result = mapToConversationDto(saved, caller);
+        sseService.broadcastConversation(saved.getConversationReference(), result);
+        return result;
     }
 
     @Transactional
@@ -513,7 +532,9 @@ public class ConsultationApplicationService {
                 saved.getContextType() != null ? saved.getContextType().name() : null, null, null, correlationId
         );
 
-        return mapToConversationDto(saved, caller);
+        ConversationDto result = mapToConversationDto(saved, caller);
+        sseService.broadcastConversation(saved.getConversationReference(), result);
+        return result;
     }
 
     @Transactional
@@ -566,7 +587,12 @@ public class ConsultationApplicationService {
             }
         } else if ("STAFF".equals(caller.role())) {
             List<Long> activeLocs = caller.activeLocationIds();
-            if (conv.getAssignedLocationId() == null || activeLocs == null || !activeLocs.contains(conv.getAssignedLocationId())) {
+            boolean isAssignedToOtherLocation = conv.getAssignedLocationId() != null
+                    && activeLocs != null && !activeLocs.isEmpty()
+                    && !activeLocs.contains(conv.getAssignedLocationId());
+            boolean isClaimedByMe = conv.getClaimedByUserId() != null && conv.getClaimedByUserId().equals(caller.accountId());
+
+            if (isAssignedToOtherLocation && !isClaimedByMe) {
                 throw ConsultationException.notFound("CHAT_NOT_FOUND", "Không tìm thấy cuộc trò chuyện.");
             }
         } else if ("MANAGER".equals(caller.role())) {
@@ -682,6 +708,7 @@ public class ConsultationApplicationService {
                 .contextSnapshot(snapshot)
                 .assignedLocationReference(locationRef)
                 .claimantRole(claimantRole)
+                .claimantUserId(c.getClaimedByUserId())
                 .status(c.getStatus())
                 .aggregateVersion(c.getAggregateVersion())
                 .unreadCount(unreadCount)

@@ -126,6 +126,14 @@ Member can read the safe status, explanation and next action of an own request.
 A terminal request cannot receive another decision; stale or concurrent commands
 return a conflict.
 
+### Clarification Required (CLARIFICATION_REQUIRED) and Revision Lifecycle (2026-11-28)
+
+When a reviewer returns `CLARIFICATION_REQUIRED`:
+- **Accurate Member Status**: On the Member custom order detail view (`/design-requests/:id`) and list view (`/my/designs?tab=custom` / `/account/my-custom-orders`), the status MUST clearly display as **"Cần làm rõ thêm"** (`status.CLARIFICATION_REQUIRED`) with a distinct warning badge, NOT falling back to "Đang chờ nhân viên thẩm duyệt" (`status.NEED_REVIEW`).
+- **Prominent Reviewer Guidance**: The reviewer's feedback and explanation (`decisionExplanation`) is highlighted in an informative callout box so the Member clearly understands what details or specifications must be clarified.
+- **Revision and Re-submission Action**: The Member is provided an explicit action ("Phản hồi & Chỉnh sửa yêu cầu" / "Phản hồi làm rõ") allowing them to update the description, attach clarification responses, and re-submit via `POST /api/v1/design-requests/{id}`.
+- **State Transition on Revision**: Upon successful submission, the request version is incremented (`If-Match-Version`), and the request automatically transitions from `CLARIFICATION_REQUIRED` back to `NEED_REVIEW` ("Đang chờ nhân viên thẩm duyệt") for staff/manager re-evaluation.
+
 ## 5. Member-only API baseline
 
 ```text

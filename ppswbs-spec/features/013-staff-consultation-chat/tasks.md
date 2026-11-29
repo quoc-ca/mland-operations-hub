@@ -87,3 +87,11 @@
 - [ ] T013-065 Attach screenshots and close the defect only after desktop and
   mobile visual consistency checks pass.
 
+## Version 1.4 — Rich Hover Recap & Claim Visibility (2026-11-28)
+
+- [ ] T013-070 [P] Implement rich contextual ring design popover in `AttachedRingHoverRecap.jsx` with 2D dual-view SVG (top & side profile) and technical specifications (material, shape, finger size, thickness, band width, stones, engraving, attachments, valuation).
+- [ ] T013-071 [P] Update navigation rail route to `/operations/consultations?status=OPEN` so all open consultations load by default.
+- [ ] T013-072 [P] Maintain claimed conversation visibility in Staff inbox list with clear claimant badge ("Đã tiếp nhận" / "Đang phụ trách") and read-only mode for non-claimants.
+- [ ] T013-073 [P] Enforce non-claimant read-only composer block ("Cuộc trò chuyện đang được phụ trách bởi nhân viên khác") while retaining Manager release authority.
+- [ ] T013-074 Verify component tests and Browser MCP scenarios for rich design hover and cross-staff claim visibility.
+

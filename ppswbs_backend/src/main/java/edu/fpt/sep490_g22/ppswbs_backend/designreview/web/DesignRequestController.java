@@ -166,7 +166,44 @@ public class DesignRequestController {
                 return ResponseEntity.ok(view);
         }
 
-        @PostMapping("/{designRequestId}")
+        @PostMapping(value = "/{designRequestId}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+        public ResponseEntity<DesignAnalysisService.DesignRequestViewDto> reviseDesignRequestMultipart(
+                        @PathVariable("designRequestId") String designRequestId,
+                        @RequestHeader(value = "If-Match-Version", required = false) Integer ifMatchVersionHeader,
+                        @RequestParam(value = "description", required = false) String description,
+                        @RequestParam(value = "designReference", required = false) String designReference,
+                        @RequestParam(value = "designVersion", required = false) Integer designVersion,
+                        @RequestParam(value = "clarificationResponse", required = false) String clarificationResponse,
+                        @RequestPart(value = "image", required = false) MultipartFile singleImage,
+                        @RequestPart(value = "images", required = false) List<MultipartFile> multipleImages,
+                        Authentication authentication) {
+                String callerUid = SecurityIdentityExtractor.requireUid(authentication);
+                List<MultipartFile> allFiles = new ArrayList<>();
+                if (multipleImages != null && !multipleImages.isEmpty()) {
+                        for (MultipartFile f : multipleImages) {
+                                if (f != null && !f.isEmpty()) {
+                                        allFiles.add(f);
+                                }
+                        }
+                } else if (singleImage != null && !singleImage.isEmpty()) {
+                        allFiles.add(singleImage);
+                }
+
+                DesignAnalysisService.DesignRequestViewDto revised = designAnalysisService.reviseDesignRequest(
+                                designRequestId,
+                                description,
+                                designReference,
+                                designVersion,
+                                clarificationResponse,
+                                callerUid,
+                                null,
+                                ifMatchVersionHeader,
+                                allFiles);
+
+                return ResponseEntity.ok(revised);
+        }
+
+        @PostMapping(value = "/{designRequestId}", consumes = MediaType.APPLICATION_JSON_VALUE)
         public ResponseEntity<DesignAnalysisService.DesignRequestViewDto> reviseDesignRequest(
                         @PathVariable("designRequestId") String designRequestId,
                         @RequestHeader(value = "If-Match-Version", required = false) Integer ifMatchVersionHeader,
@@ -304,6 +341,29 @@ public class DesignRequestController {
                 String reason = body != null ? body.get("managerReason")
                                 : "Phê duyệt báo giá đơn hàng gia công tùy chỉnh";
                 QuoteProjectionDto quoteDto = customOrderService.approveQuoteByDesignRequestId(
+                                designRequestId,
+                                manager.accountId(),
+                                reason);
+                return ResponseEntity.ok(quoteDto);
+        }
+
+        @PostMapping("/{designRequestId}/quote/reject")
+        public ResponseEntity<QuoteProjectionDto> rejectQuote(
+                        @PathVariable("designRequestId") String designRequestId,
+                        @RequestBody(required = false) Map<String, String> body,
+                        Authentication authentication) {
+                String callerUid = SecurityIdentityExtractor.requireUid(authentication);
+                boolean isManager = DesignReviewPermissions.isManager(authentication.getAuthorities());
+                if (!isManager) {
+                        throw DesignReviewException.forbidden("REVIEW_NOT_AUTHORIZED",
+                                        "Chỉ Quản lý (Manager) mới có thẩm quyền từ chối báo giá / thiết kế.");
+                }
+                AccountSummary manager = accountFacade.resolveAccount(callerUid)
+                                .orElseThrow(() -> DesignReviewException.unauthorized("AUTHENTICATION_REQUIRED",
+                                                "Không tìm thấy thông tin tài khoản."));
+                String reason = body != null && body.get("managerReason") != null ? body.get("managerReason")
+                                : "Quản lý từ chối mẫu thiết kế và báo giá gia công";
+                QuoteProjectionDto quoteDto = customOrderService.rejectQuoteByDesignRequestId(
                                 designRequestId,
                                 manager.accountId(),
                                 reason);

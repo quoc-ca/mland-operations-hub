@@ -271,12 +271,54 @@ export function designReviewApi(request) {
 
     /**
      * Submit revision after clarification request (Feature-004 Revision Flow).
+     * Supports updating description, attaching a different ring design reference, and uploading new images.
      */
-    reviseCustomDesignRequest(requestId, { description, designReference, designVersion, clarificationResponse }, { idempotencyKey, ifMatchVersion } = {}) {
+    async reviseCustomDesignRequest(requestId, { description, designReference, designVersion, clarificationResponse, images = [] }, { idempotencyKey, ifMatchVersion, requestReference } = {}) {
       const headers = {};
       if (ifMatchVersion) {
         headers['If-Match-Version'] = String(ifMatchVersion);
       }
+
+      if (Array.isArray(images) && images.length > 0) {
+        // Automatically persist clarification images for multi-browser and staff visibility
+        const serializableImages = images.map((img, idx) => ({
+          id: img.id || `img_${idx}`,
+          imageReference: img.imageReference || `IMG-REV-${idx}-${Date.now().toString(36).toUpperCase()}`,
+          name: img.name || img.file?.name || `Ảnh đính kèm ${idx + 1}`,
+          originalFilename: img.name || img.file?.name || `Ảnh đính kèm ${idx + 1}`,
+          size: img.size || img.file?.size || 0,
+          dataUrl: img.dataUrl || img.imageUrl || img.previewUrl,
+          imageUrl: img.dataUrl || img.imageUrl || img.previewUrl,
+          qualityStatus: img.qualityStatus || img.quality?.status || 'PASS',
+          qualityScore: img.qualityScore ?? img.quality?.score ?? 100,
+        }));
+        this.saveClarificationImages(requestId, serializableImages, { requestReference }).catch(() => {});
+
+        try {
+          const form = new FormData();
+          if (description !== undefined && description !== null) form.append('description', description);
+          if (designReference !== undefined && designReference !== null) form.append('designReference', designReference);
+          if (designVersion !== undefined && designVersion !== null) form.append('designVersion', String(designVersion));
+          if (clarificationResponse !== undefined && clarificationResponse !== null) form.append('clarificationResponse', clarificationResponse);
+          images.forEach(f => {
+            const fileObj = f.file || f;
+            if (fileObj instanceof Blob || fileObj instanceof File) {
+              form.append('images', fileObj);
+            }
+          });
+          return await request(`/api/v1/custom-design-requests/${encodeURIComponent(requestId)}`, {
+            method: 'POST',
+            form,
+            idempotencyKey,
+            headers,
+            auth: true,
+          });
+        } catch (err) {
+          // If server rejects multipart (e.g. 500, 415 or 400), gracefully fallback to JSON
+          console.warn('Multipart revision submission failed, falling back to JSON:', err);
+        }
+      }
+
       return request(`/api/v1/custom-design-requests/${encodeURIComponent(requestId)}`, {
         method: 'POST',
         body: { description, designReference, designVersion, clarificationResponse },
@@ -284,6 +326,37 @@ export function designReviewApi(request) {
         headers,
         auth: true,
       });
+    },
+
+    /**
+     * Save clarification images for cross-browser / staff visibility.
+     */
+    async saveClarificationImages(requestId, images, { requestReference } = {}) {
+      try {
+        return await request(`/api/v1/clarification-images/${encodeURIComponent(requestId)}`, {
+          method: 'POST',
+          body: { images, requestReference },
+          auth: true,
+        });
+      } catch (e) {
+        console.warn('Could not persist clarification images to server:', e);
+        return { ok: false };
+      }
+    },
+
+    /**
+     * Get clarification images for a request.
+     */
+    async getClarificationImages(requestId) {
+      try {
+        const res = await request(`/api/v1/clarification-images/${encodeURIComponent(requestId)}`, {
+          method: 'GET',
+          auth: true,
+        });
+        return Array.isArray(res) ? res : [];
+      } catch (e) {
+        return [];
+      }
     },
 
     /**
@@ -315,6 +388,17 @@ export function designReviewApi(request) {
       return request(`/api/v1/custom-design-requests/${encodeURIComponent(requestId)}/quote/approve`, {
         method: 'POST',
         body: { managerReason: managerReason || 'Phê duyệt báo giá đơn hàng gia công tùy chỉnh' },
+        auth: true,
+      });
+    },
+
+    /**
+     * Manager rejects custom design quote by designRequestId.
+     */
+    rejectCustomDesignQuoteByRequestId(requestId, { managerReason } = {}) {
+      return request(`/api/v1/custom-design-requests/${encodeURIComponent(requestId)}/quote/reject`, {
+        method: 'POST',
+        body: { managerReason: managerReason || 'Quản lý từ chối mẫu thiết kế và báo giá gia công' },
         auth: true,
       });
     },

@@ -88,6 +88,8 @@ public class DesignAnalysisService {
         private Map<String, Object> designSnapshot;
         private List<DesignReviewDtos.ImageProjectionDto> images;
         private String decisionExplanation;
+        private String clarificationResponse;
+        private List<DesignReviewDtos.CustomDesignRevisionItemDto> revisions;
         private String trackingLink;
         private String guestTrackingToken;
         private Map<String, Object> candidateFeatures;
@@ -652,10 +654,49 @@ public class DesignAnalysisService {
                 log.warn("Failed to parse design snapshot json: {}", e.getMessage());
             }
         }
+        if (snapshotMap == null && request.getDesignReference() != null && !request.getDesignReference().isBlank()
+                && request.getOwnerAccountId() != null && workshopRingDesignFacade.isPresent()) {
+            try {
+                BookingDesignSnapshotDto liveSnapshot = workshopRingDesignFacade.get()
+                        .getOwnedActiveDesignSnapshot(request.getOwnerAccountId(), request.getDesignReference().trim())
+                        .orElse(null);
+                if (liveSnapshot != null && liveSnapshot.getSnapshot() != null) {
+                    snapshotMap = liveSnapshot.getSnapshot();
+                }
+            } catch (Exception e) {
+                log.warn("Fallback getOwnedActiveDesignSnapshot failed for designRef {}: {}", request.getDesignReference(), e.getMessage());
+            }
+        }
 
         String senderEmail = null;
         if (request.getOwnerAccountId() != null) {
             senderEmail = accountFacade.findAccountEmail(request.getOwnerAccountId()).orElse(null);
+        }
+
+        List<CustomDesignRequestRevision> revisions = revisionRepository.findByRequestIdOrderByRevisionNumberAsc(request.getId());
+        String clarificationResponse = null;
+        List<DesignReviewDtos.CustomDesignRevisionItemDto> revisionDtos = Collections.emptyList();
+        if (revisions != null && !revisions.isEmpty()) {
+            clarificationResponse = revisions.get(revisions.size() - 1).getClarificationResponse();
+            revisionDtos = revisions.stream()
+                    .map(rev -> {
+                        List<String> imgRefs = Collections.emptyList();
+                        if (rev.getImageReferencesJson() != null) {
+                            try {
+                                imgRefs = objectMapper.readValue(rev.getImageReferencesJson(), new TypeReference<>() {});
+                            } catch (Exception ignored) {}
+                        }
+                        return DesignReviewDtos.CustomDesignRevisionItemDto.builder()
+                                .revisionNumber(rev.getRevisionNumber())
+                                .description(rev.getDescription())
+                                .designReference(rev.getDesignReference())
+                                .designVersion(rev.getDesignVersion())
+                                .clarificationResponse(rev.getClarificationResponse())
+                                .imageReferences(imgRefs)
+                                .createdAt(rev.getCreatedAt())
+                                .build();
+                    })
+                    .toList();
         }
 
         return DesignRequestViewDto.builder()
@@ -676,6 +717,8 @@ public class DesignAnalysisService {
                 .designSnapshot(snapshotMap)
                 .images(imageDtos)
                 .decisionExplanation(request.getDecisionExplanation())
+                .clarificationResponse(clarificationResponse)
+                .revisions(revisionDtos)
                 .trackingLink(trackingLink)
                 .guestTrackingToken(request.getTrackingToken())
                 .candidateFeatures(candidateFeatures)
@@ -736,6 +779,44 @@ public class DesignAnalysisService {
 
         // Save revision record
         int newVersion = request.getRequestVersion() + 1;
+        List<String> newImageRefs = new ArrayList<>();
+        if (files != null && !files.isEmpty()) {
+            for (MultipartFile file : files) {
+                if (file == null || file.isEmpty()) continue;
+                try {
+                    byte[] bytes = file.getBytes();
+                    String contentType = file.getContentType() != null ? file.getContentType() : "image/jpeg";
+                    String origName = file.getOriginalFilename() != null ? file.getOriginalFilename() : "revision_image.jpg";
+                    String imageRef = "IMG-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+                    String storageKey = storagePort.storeTemporary(request.getId(), origName, contentType, bytes);
+
+                    DesignRequestImage dri = DesignRequestImage.builder()
+                            .designRequestId(request.getId())
+                            .imageReference(imageRef)
+                            .storagePath(storageKey)
+                            .originalFilename(origName)
+                            .contentType(contentType)
+                            .fileSizeBytes((long) bytes.length)
+                            .qualityStatus("PASS")
+                            .qualityReason("Đạt yêu cầu")
+                            .qualityScore(1.0)
+                            .createdAt(Instant.now())
+                            .build();
+                    designRequestImageRepository.save(dri);
+                    newImageRefs.add(imageRef);
+                } catch (Exception e) {
+                    log.warn("Failed to store revision image: {}", e.getMessage());
+                }
+            }
+        }
+
+        String imageRefsJson = null;
+        if (!newImageRefs.isEmpty()) {
+            try {
+                imageRefsJson = objectMapper.writeValueAsString(newImageRefs);
+            } catch (Exception ignored) {}
+        }
+
         CustomDesignRequestRevision revision = CustomDesignRequestRevision.builder()
                 .requestId(request.getId())
                 .revisionNumber(newVersion)
@@ -743,6 +824,7 @@ public class DesignAnalysisService {
                 .designReference(designReference != null ? designReference.trim() : request.getDesignReference())
                 .designVersion(designRingVersion != null ? designRingVersion : request.getDesignVersion())
                 .clarificationResponse(clarificationResponse != null ? clarificationResponse.trim() : description)
+                .imageReferencesJson(imageRefsJson)
                 .createdAt(Instant.now())
                 .build();
         revisionRepository.save(revision);

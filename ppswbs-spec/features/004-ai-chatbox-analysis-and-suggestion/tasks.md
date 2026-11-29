@@ -92,3 +92,11 @@ Source: spec section 2.1, approved in session by Hồ Hoàng Quốc.
 - [x] T004-071 Accept only an owned, non-archived Feature-012 reference on submit and revision (`422 DESIGN_REFERENCE_INVALID`) with tests.
 - [x] T004-072 Add the daily cap for all Guest AI Support prompts with tests.
 - [x] T004-073 Lock quote commands after payment and approve only the latest quote (`409 CUSTOM_ORDER_QUOTE_LOCKED`) with tests.
+
+## Clarification Status Correction & Revision Flow — 2026-11-28
+
+- [ ] T004-080 [P] Correct customer status rendering in `DesignDetailPage.jsx` and `MemberDesignHistoryPage.jsx` when `reviewStatus === 'CLARIFICATION_REQUIRED'` to display "Cần làm rõ thêm" (`status.CLARIFICATION_REQUIRED`) instead of falling back to "Đang chờ nhân viên thẩm duyệt".
+- [ ] T004-081 [P] Render reviewer explanation and instructions box prominently on `/design-requests/:id` when in `CLARIFICATION_REQUIRED` state.
+- [ ] T004-082 [P] Implement Member revision modal/action allowing editing description and submitting clarification response via `reviseCustomDesignRequest`.
+- [ ] T004-083 [P] Verify state transition from `CLARIFICATION_REQUIRED` back to `NEED_REVIEW` after re-submission.
+- [ ] T004-084 Validate automated tests and execute E2E browser tests on Chrome.

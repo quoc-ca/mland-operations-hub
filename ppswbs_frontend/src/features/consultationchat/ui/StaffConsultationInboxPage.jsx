@@ -1,11 +1,13 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useContext } from 'react';
 import { useSearchParams } from 'react-router';
 import { useConsultationChatApi } from '../api/useConsultationChatApi';
 import { consultationMessages } from '../messages';
 import { useT, useLanguage } from '../../../shared/i18n/I18nProvider';
-import { validateMessageText, countCodePoints, MAX_MESSAGE_LENGTH, POLLING_INTERVAL_MS } from '../domain/chatRules';
+import { validateMessageText, countCodePoints, MAX_MESSAGE_LENGTH } from '../domain/chatRules';
 import { newCommandId } from '../../../shared/api/http';
 import { useRole } from '../../../shared/auth/useRole';
+import { AuthContext } from '../../../shared/auth/AuthProvider';
+import { ConfirmDialog } from '../../../shared/ui/components';
 import AttachedRingHoverRecap from './AttachedRingHoverRecap';
 import '../consultation-chat.css';
 
@@ -16,7 +18,31 @@ export function StaffConsultationInboxPage({ currentUser = {} }) {
   const t = Object.assign((k, p) => tFn(k, p), consultationMessages[lang] || consultationMessages.vi);
   const api = useConsultationChatApi();
   const userRole = useRole();
+  const auth = useContext(AuthContext);
+  const getIdToken = auth?.getIdToken;
   const isManager = (currentUser?.role || userRole) === 'MANAGER';
+  const [selfAccountId, setSelfAccountId] = useState(currentUser?.id ?? currentUser?.accountId ?? null);
+
+  useEffect(() => {
+    if (selfAccountId || !auth || auth.status !== 'signed-in' || !auth.getIdToken) return;
+    let active = true;
+    auth.getIdToken().then(token => {
+      if (!token || !active) return;
+      fetch('/api/v1/accounts/me/profile', {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+        .then(r => r.ok ? r.json() : null)
+        .then(res => {
+          if (active && (res?.id || res?.accountId)) {
+            setSelfAccountId(Number(res.id || res.accountId));
+          }
+        })
+        .catch(() => { });
+    }).catch(() => { });
+    return () => { active = false; };
+  }, [auth, selfAccountId]);
+
+  const currentUserId = currentUser?.id ?? currentUser?.accountId ?? selfAccountId;
 
   const [conversations, setConversations] = useState([]);
   const [nextCursor, setNextCursor] = useState(null);
@@ -27,7 +53,7 @@ export function StaffConsultationInboxPage({ currentUser = {} }) {
   // The filter lives in the URL, so the rail badge can open the inbox on exactly the set it counts.
   const [searchParams, setSearchParams] = useSearchParams();
   const statusParam = searchParams.get('status');
-  let statusFilter = ['OPEN', 'CLOSED'].includes(statusParam) ? statusParam : '';
+  let statusFilter = ['OPEN', 'CLOSED'].includes(statusParam) ? statusParam : 'OPEN';
   if (searchParams.get('unclaimed') === 'true') statusFilter = 'UNCLAIMED';
   const setStatusFilter = (value) => {
     let next = value ? { status: value } : {};
@@ -46,12 +72,11 @@ export function StaffConsultationInboxPage({ currentUser = {} }) {
   const [selectedBranch, setSelectedBranch] = useState('HN-HOANKIEM');
   const [assigning, setAssigning] = useState(false);
   const [incomingToast, setIncomingToast] = useState(null);
+  const [confirmReleaseOpen, setConfirmReleaseOpen] = useState(false);
 
   const messagesEndRef = useRef(null);
   const messagesContainerRef = useRef(null);
   const userJustSentRef = useRef(false);
-  const pollTimerRef = useRef(null);
-  const lastMsgRefMap = useRef({});
   const apiRef = useRef(api);
   apiRef.current = api;
   const selectedRefRef = useRef(selectedRef);
@@ -139,25 +164,29 @@ export function StaffConsultationInboxPage({ currentUser = {} }) {
     if (!silent) setLoadingDetail(true);
     try {
       const detail = await apiRef.current.getConversation(convRef);
-      setActiveConversation(detail);
+      setActiveConversation((prev) => {
+        if (prev && prev.conversationReference === convRef) {
+          const oldLen = prev.messages?.length || 0;
+          const newLen = detail?.messages?.length || 0;
+          if (newLen > oldLen) {
+            const newest = detail.messages[newLen - 1];
+            if (newest.senderRole === 'MEMBER') {
+              playNotificationChime();
+              setIncomingToast({
+                sender: 'Khách hàng',
+                text: newest.text,
+                ref: convRef,
+              });
+            }
+          }
+        }
+        return detail;
+      });
 
       const msgs = detail?.messages || [];
-      if (msgs.length > 0) {
+      if (msgs.length > 0 && detail.unreadCount > 0) {
         const lastMsg = msgs[msgs.length - 1];
-        const prevLastId = lastMsgRefMap.current[convRef];
-        if (prevLastId && prevLastId !== lastMsg.messageReference && lastMsg.senderType === 'MEMBER') {
-          playNotificationChime();
-          setIncomingToast({
-            sender: detail.memberName || 'Khách hàng',
-            text: lastMsg.messageText,
-            ref: convRef,
-          });
-        }
-        lastMsgRefMap.current[convRef] = lastMsg.messageReference;
-
-        if (detail.unreadCount > 0) {
-          apiRef.current.recordRead(convRef, { messageReference: lastMsg.messageReference }).catch(() => { });
-        }
+        apiRef.current.recordRead(convRef, { messageReference: lastMsg.messageReference }).catch(() => { });
       }
     } catch (err) {
       if (!silent) setError(err.message || t.errorGeneral);
@@ -187,25 +216,14 @@ export function StaffConsultationInboxPage({ currentUser = {} }) {
     }
   }, [activeConversation?.messages]);
 
-  // Continuous background & foreground polling: every 3s when visible, every 6s when hidden
+  // Window focus or visibility change: perform a one-off catch-up sync (no continuous polling loop)
   useEffect(() => {
-    let timerId = null;
-
-    const runPoll = () => {
-      loadConversations(true);
-      if (selectedRefRef.current) {
-        loadDetail(selectedRefRef.current, true);
-      }
-      const interval = document.visibilityState === 'visible' ? POLLING_INTERVAL_MS : 6000;
-      timerId = setTimeout(runPoll, interval);
-    };
-
-    timerId = setTimeout(runPoll, POLLING_INTERVAL_MS);
-
     const handleFocusOrVisible = () => {
       if (document.visibilityState === 'visible') {
-        if (timerId) clearTimeout(timerId);
-        runPoll();
+        loadConversations(true);
+        if (selectedRefRef.current) {
+          loadDetail(selectedRefRef.current, true);
+        }
       }
     };
 
@@ -213,11 +231,109 @@ export function StaffConsultationInboxPage({ currentUser = {} }) {
     document.addEventListener('visibilitychange', handleFocusOrVisible);
 
     return () => {
-      if (timerId) clearTimeout(timerId);
       window.removeEventListener('focus', handleFocusOrVisible);
       document.removeEventListener('visibilitychange', handleFocusOrVisible);
     };
   }, [loadConversations, loadDetail]);
+
+  // Real-time SSE streaming for instant message delivery (<100ms)
+  useEffect(() => {
+    if (!selectedRef) return;
+    let es = null;
+    let cancelled = false;
+
+    const startSse = async () => {
+      let token = '';
+      try {
+        if (typeof getIdToken === 'function') {
+          token = await getIdToken(false);
+        }
+      } catch { }
+
+      if (cancelled) return;
+      if (typeof EventSource === 'undefined') return;
+
+      const url = `/api/v1/consultations/${encodeURIComponent(selectedRef)}/stream${token ? `?token=${encodeURIComponent(token)}` : ''}`;
+      try {
+        es = new EventSource(url);
+
+        es.addEventListener('message', (event) => {
+          try {
+            const msg = JSON.parse(event.data);
+            if (msg) {
+              setActiveConversation((prev) => {
+                if (!prev || prev.conversationReference !== selectedRef) return prev;
+                const exists = prev.messages?.some((m) => m.messageReference === msg.messageReference);
+                if (exists) return prev;
+                return {
+                  ...prev,
+                  messages: [...(prev.messages || []), msg],
+                };
+              });
+
+              if (msg.senderRole === 'MEMBER') {
+                playNotificationChime();
+                setIncomingToast({
+                  sender: 'Khách hàng',
+                  text: msg.text,
+                  ref: selectedRef,
+                });
+              }
+            }
+          } catch (err) {
+            console.error('SSE message parse error:', err);
+          }
+        });
+
+        es.addEventListener('conversation', (event) => {
+          try {
+            const conv = JSON.parse(event.data);
+            if (conv) {
+              setActiveConversation((prev) => (prev?.conversationReference === conv.conversationReference ? { ...prev, ...conv } : prev));
+              setConversations((prev) => prev.map((c) => (c.conversationReference === conv.conversationReference ? { ...c, ...conv } : c)));
+            }
+          } catch (err) {
+            console.error('SSE conversation parse error:', err);
+          }
+        });
+
+        es.onerror = () => {
+          if (es) {
+            es.close();
+            es = null;
+          }
+          if (!cancelled) {
+            setTimeout(() => {
+              if (!cancelled) startSse();
+            }, 3000);
+          }
+        };
+      } catch (err) {
+        console.warn('EventSource initialization failed:', err);
+      }
+    };
+
+    startSse();
+
+    return () => {
+      cancelled = true;
+      if (es) {
+        es.close();
+      }
+    };
+  }, [selectedRef, getIdToken, playNotificationChime]);
+
+  // Periodic background fallback check to ensure 100% reliable message delivery even under strict firewalls or proxies
+  useEffect(() => {
+    if (!selectedRef) return;
+    const interval = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        loadDetail(selectedRef, true);
+        loadConversations(true);
+      }
+    }, 4000);
+    return () => clearInterval(interval);
+  }, [selectedRef, loadDetail, loadConversations]);
 
   // Send message
   const handleSendMessage = async (e) => {
@@ -336,7 +452,15 @@ export function StaffConsultationInboxPage({ currentUser = {} }) {
 
   const currentCount = countCodePoints(messageInput);
   const isClosed = activeConversation?.status === 'CLOSED';
-  const isClaimedByMe = activeConversation?.claimantRole !== null; // claimant is set
+  const isClaimed = Boolean(activeConversation?.claimantUserId || activeConversation?.claimantRole);
+  const isClaimedByMe = Boolean(
+    activeConversation?.claimantUserId &&
+    currentUserId &&
+    Number(activeConversation.claimantUserId) === Number(currentUserId)
+  );
+  const isClaimedByOther = Boolean(
+    isClaimed && !isClaimedByMe
+  );
 
   return (
     <div className="wsp-workspace">
@@ -433,9 +557,44 @@ export function StaffConsultationInboxPage({ currentUser = {} }) {
                     >
                       <div className="consultation-item-header">
                         <span className="consultation-item-code">{code}</span>
-                        <span className={`consultation-status-badge ${conv.status?.toLowerCase()}`}>
-                          {conv.status === 'OPEN' ? t.statusOpen : t.statusClosed}
-                        </span>
+                        <div style={{ display: 'flex', gap: '0.35rem', alignItems: 'center' }}>
+                          <span className={`consultation-status-badge ${conv.status?.toLowerCase()}`}>
+                            {conv.status === 'OPEN' ? t.statusOpen : t.statusClosed}
+                          </span>
+                          {conv.status === 'OPEN' && (
+                            <span
+                              style={{
+                                fontSize: '0.72rem',
+                                padding: '2px 6px',
+                                borderRadius: '4px',
+                                fontWeight: 600,
+                                whiteSpace: 'nowrap',
+                                backgroundColor: !conv.claimantRole && !conv.claimantUserId
+                                  ? '#fef3c7'
+                                  : conv.claimantUserId && currentUserId && Number(conv.claimantUserId) === Number(currentUserId)
+                                  ? '#d1fae5'
+                                  : '#f1f5f9',
+                                color: !conv.claimantRole && !conv.claimantUserId
+                                  ? '#d97706'
+                                  : conv.claimantUserId && currentUserId && Number(conv.claimantUserId) === Number(currentUserId)
+                                  ? '#059669'
+                                  : '#475569',
+                                border: !conv.claimantRole && !conv.claimantUserId
+                                  ? '1px solid #fde68a'
+                                  : conv.claimantUserId && currentUserId && Number(conv.claimantUserId) === Number(currentUserId)
+                                  ? '1px solid #a7f3d0'
+                                  : '1px solid #e2e8f0',
+                              }}
+                              data-testid={`claim-status-badge-${conv.conversationReference}`}
+                            >
+                              {!conv.claimantRole && !conv.claimantUserId
+                                ? 'Chờ tiếp nhận'
+                                : conv.claimantUserId && currentUserId && Number(conv.claimantUserId) === Number(currentUserId)
+                                ? 'Đang phụ trách'
+                                : 'Đã tiếp nhận'}
+                            </span>
+                          )}
+                        </div>
                       </div>
                       <div className="consultation-item-name">{name}</div>
                       <div className="consultation-item-meta">
@@ -526,6 +685,18 @@ export function StaffConsultationInboxPage({ currentUser = {} }) {
                       </button>
                     )}
 
+                    {isManager && activeConversation.claimantRole ? (
+                      <button
+                        type="button"
+                        className="btn-secondary-consultation"
+                        style={{ borderColor: '#f97316', color: '#c2410c', background: '#fff7ed', fontWeight: 600 }}
+                        onClick={() => setConfirmReleaseOpen(true)}
+                        data-testid="manager-release-claim-btn"
+                      >
+                        🔓 Gỡ tiếp nhận
+                      </button>
+                    ) : null}
+
                     {!activeConversation.claimantRole ? (
                       <button
                         type="button"
@@ -535,13 +706,15 @@ export function StaffConsultationInboxPage({ currentUser = {} }) {
                         {t.claim}
                       </button>
                     ) : (
-                      <button
-                        type="button"
-                        className="btn-secondary-consultation"
-                        onClick={handleRelease}
-                      >
-                        {t.release}
-                      </button>
+                      (!isManager && isClaimedByMe) && (
+                        <button
+                          type="button"
+                          className="btn-secondary-consultation"
+                          onClick={handleRelease}
+                        >
+                          {t.release}
+                        </button>
+                      )
                     )}
 
                     {activeConversation.status === 'OPEN' ? (
@@ -568,144 +741,173 @@ export function StaffConsultationInboxPage({ currentUser = {} }) {
                 {actionSuccess && <div className="consultation-alert warning">{actionSuccess}</div>}
 
                 {/* Messages Thread */}
-                  <div className="consultation-messages-thread" ref={messagesContainerRef}>
-                    {loadingDetail && !activeConversation.messages ? (
-                      <div style={{ textAlign: 'center', color: '#888', padding: '2rem' }}>
-                        Đang tải nội dung...
-                      </div>
-                    ) : activeConversation.messages?.length === 0 ? (
-                      <div style={{ textAlign: 'center', color: '#888', padding: '3rem' }}>
-                        {t.noMessagesYet}
-                      </div>
-                    ) : (
-                      activeConversation.messages?.map((msg, idx) => {
-                        const isStaffMsg = msg.senderRole === 'STAFF' || msg.senderRole === 'MANAGER';
-                        const roleClass = isStaffMsg ? 'member' : 'staff'; // Staff view: staff messages align right
-                        const roleName = msg.senderRole === 'MEMBER'
-                          ? t.senderMember
-                          : (msg.senderRole === 'MANAGER' ? t.senderManager : t.senderStaff);
-                        const timeStr = msg.createdAt
-                          ? new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-                          : '';
+                <div className="consultation-messages-thread" ref={messagesContainerRef}>
+                  {loadingDetail && !activeConversation.messages ? (
+                    <div style={{ textAlign: 'center', color: '#888', padding: '2rem' }}>
+                      Đang tải nội dung...
+                    </div>
+                  ) : activeConversation.messages?.length === 0 ? (
+                    <div style={{ textAlign: 'center', color: '#888', padding: '3rem' }}>
+                      {t.noMessagesYet}
+                    </div>
+                  ) : (
+                    activeConversation.messages?.map((msg, idx) => {
+                      const isStaffMsg = msg.senderRole === 'STAFF' || msg.senderRole === 'MANAGER';
+                      const roleClass = isStaffMsg ? 'member' : 'staff'; // Staff view: staff messages align right
+                      const roleName = msg.senderRole === 'MEMBER'
+                        ? t.senderMember
+                        : (msg.senderRole === 'MANAGER' ? t.senderManager : t.senderStaff);
+                      const timeStr = msg.createdAt
+                        ? new Date(msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+                        : '';
 
-                        return (
-                          <div key={msg.messageReference || idx} className={`consultation-bubble-group ${roleClass}`}>
-                            <div className="consultation-bubble-meta">
-                              <span className={`consultation-role-pill ${msg.senderRole?.toLowerCase()}`}>
-                                {roleName}
-                              </span>
-                              <span>{timeStr}</span>
-                            </div>
-                            <div className={`consultation-bubble ${roleClass}`}>
-                              {msg.text}
-                            </div>
+                      return (
+                        <div key={msg.messageReference || idx} className={`consultation-bubble-group ${roleClass}`}>
+                          <div className="consultation-bubble-meta">
+                            <span className={`consultation-role-pill ${msg.senderRole?.toLowerCase()}`}>
+                              {roleName}
+                            </span>
+                            <span>{timeStr}</span>
                           </div>
-                        );
-                      })
-                    )}
-                    <div ref={messagesEndRef} />
-                  </div>
+                          <div className={`consultation-bubble ${roleClass}`}>
+                            {msg.text}
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                  <div ref={messagesEndRef} />
+                </div>
 
-                  {/* Composer */}
-                  <form className="consultation-composer" onSubmit={handleSendMessage}>
-                    {isClosed ? (
-                      <div className="consultation-alert warning" style={{ margin: 0 }}>
-                        {t.chatClosedWarning}
-                      </div>
-                    ) : !isClaimedByMe && !isManager ? (
-                      <div className="consultation-alert warning" style={{ margin: 0, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                        <span>{t.mustClaimWarning}</span>
-                        <button type="button" className="btn-primary-consultation" onClick={handleClaim} style={{ fontSize: '0.8rem', padding: '0.3rem 0.7rem' }}>
-                          {t.claim}
+                {/* Composer */}
+                <form className="consultation-composer" onSubmit={handleSendMessage}>
+                  {isClosed ? (
+                    <div className="consultation-alert warning" style={{ margin: 0 }}>
+                      {t.chatClosedWarning}
+                    </div>
+                  ) : !isClaimed ? (
+                    <div className="consultation-alert warning" style={{ margin: 0, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }} data-testid="chat-must-claim-warning">
+                      <span>{t.mustClaimWarning || 'Cuộc trò chuyện chưa được tiếp nhận. Vui lòng nhận tư vấn trước khi gửi tin nhắn.'}</span>
+                      <button type="button" className="btn-primary-consultation" onClick={handleClaim} style={{ fontSize: '0.8rem', padding: '0.3rem 0.7rem' }}>
+                        {t.claim}
+                      </button>
+                    </div>
+                  ) : isClaimedByOther ? (
+                    <div className="consultation-alert warning" style={{ margin: 0, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }} data-testid="chat-claimed-by-other-warning">
+                      <span>Cuộc trò chuyện đang được phụ trách bởi nhân viên khác. Bạn đang ở chế độ xem.</span>
+                      {isManager && (
+                        <button
+                          type="button"
+                          className="btn-secondary-consultation"
+                          onClick={() => setConfirmReleaseOpen(true)}
+                          style={{ fontSize: '0.8rem', padding: '0.3rem 0.7rem', color: '#dc2626', borderColor: '#fca5a5' }}
+                        >
+                          Gỡ tiếp nhận (Release)
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <>
+                      <textarea
+                        className="consultation-textarea"
+                        placeholder={t.typeMessagePlaceholder}
+                        value={messageInput}
+                        onChange={(e) => setMessageInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && !e.shiftKey) {
+                            e.preventDefault();
+                            handleSendMessage(e);
+                          }
+                        }}
+                        disabled={sending}
+                        maxLength={MAX_MESSAGE_LENGTH}
+                      />
+                      <div className="consultation-composer-footer">
+                        <span
+                          className={`consultation-char-counter ${currentCount > 1900 ? (currentCount > 2000 ? 'limit-exceeded' : 'limit-near') : ''
+                            }`}
+                        >
+                          {t.charCount.replace('{count}', String(currentCount))}
+                        </span>
+                        <button
+                          type="submit"
+                          className="btn-primary-consultation"
+                          disabled={sending || !messageInput.trim() || currentCount > 2000}
+                        >
+                          {sending ? 'Đang gửi...' : t.send}
                         </button>
                       </div>
-                    ) : (
-                      <>
-                        <textarea
-                          className="consultation-textarea"
-                          placeholder={t.typeMessagePlaceholder}
-                          value={messageInput}
-                          onChange={(e) => setMessageInput(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' && !e.shiftKey) {
-                              e.preventDefault();
-                              handleSendMessage(e);
-                            }
-                          }}
-                          disabled={sending}
-                          maxLength={MAX_MESSAGE_LENGTH}
-                        />
-                        <div className="consultation-composer-footer">
-                          <span
-                            className={`consultation-char-counter ${currentCount > 1900 ? (currentCount > 2000 ? 'limit-exceeded' : 'limit-near') : ''
-                              }`}
-                          >
-                            {t.charCount.replace('{count}', String(currentCount))}
-                          </span>
-                          <button
-                            type="submit"
-                            className="btn-primary-consultation"
-                            disabled={sending || !messageInput.trim() || currentCount > 2000}
-                          >
-                            {sending ? 'Đang gửi...' : t.send}
-                          </button>
-                        </div>
-                      </>
-                    )}
-                  </form>
-                </>
-            )}
-              </div>
-
-            {/* Assign Branch Modal (Manager only) */}
-            {isAssignModalOpen && (
-              <div className="consultation-modal-overlay" onClick={() => setIsAssignModalOpen(false)}>
-                <div className="consultation-modal" style={{ maxWidth: '450px' }} onClick={(e) => e.stopPropagation()}>
-                  <div className="consultation-modal-header">
-                    <h3 className="consultation-modal-title">{t.assign}</h3>
-                    <button type="button" className="btn-secondary-consultation" onClick={() => setIsAssignModalOpen(false)}>
-                      ✕
-                    </button>
-                  </div>
-                  <form onSubmit={handleAssignSubmit}>
-                    <div className="consultation-modal-body">
-                      <p style={{ margin: 0, color: '#555' }}>{t.selectBranchToAssign}</p>
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-                        <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer' }}>
-                          <input
-                            type="radio"
-                            name="branch"
-                            value="HN-HOANKIEM"
-                            checked={selectedBranch === 'HN-HOANKIEM'}
-                            onChange={(e) => setSelectedBranch(e.target.value)}
-                          />
-                          <span>{t.branchHN_HOANKIEM} (HN-HOANKIEM)</span>
-                        </label>
-                        <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer' }}>
-                          <input
-                            type="radio"
-                            name="branch"
-                            value="HN-TAYHO"
-                            checked={selectedBranch === 'HN-TAYHO'}
-                            onChange={(e) => setSelectedBranch(e.target.value)}
-                          />
-                          <span>{t.branchHN_TAYHO} (HN-TAYHO)</span>
-                        </label>
-                      </div>
-                    </div>
-                    <div className="consultation-modal-footer">
-                      <button type="button" className="btn-secondary-consultation" onClick={() => setIsAssignModalOpen(false)}>
-                        {t.cancel}
-                      </button>
-                      <button type="submit" className="btn-primary-consultation" disabled={assigning}>
-                        {assigning ? 'Đang xử lý...' : t.confirm}
-                      </button>
-                    </div>
-                  </form>
-                </div>
-              </div>
+                    </>
+                  )}
+                </form>
+              </>
             )}
           </div>
+
+          {/* Manager Release Confirmation Dialog */}
+          <ConfirmDialog
+            open={confirmReleaseOpen}
+            title="Xác nhận gỡ tiếp nhận tư vấn"
+            confirmLabel="Gỡ tiếp nhận"
+            danger
+            onCancel={() => setConfirmReleaseOpen(false)}
+            onConfirm={async () => {
+              setConfirmReleaseOpen(false);
+              await handleRelease();
+            }}
+          >
+            <p>Bạn có chắc chắn muốn gỡ quyền phụ trách của nhân viên để đưa cuộc trò chuyện này về trạng thái chờ tiếp nhận không?</p>
+          </ConfirmDialog>
+
+          {/* Assign Branch Modal (Manager only) */}
+          {isAssignModalOpen && (
+            <div className="consultation-modal-overlay" onClick={() => setIsAssignModalOpen(false)}>
+              <div className="consultation-modal" style={{ maxWidth: '450px' }} onClick={(e) => e.stopPropagation()}>
+                <div className="consultation-modal-header">
+                  <h3 className="consultation-modal-title">{t.assign}</h3>
+                  <button type="button" className="btn-secondary-consultation" onClick={() => setIsAssignModalOpen(false)}>
+                    ✕
+                  </button>
+                </div>
+                <form onSubmit={handleAssignSubmit}>
+                  <div className="consultation-modal-body">
+                    <p style={{ margin: 0, color: '#555' }}>{t.selectBranchToAssign}</p>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                      <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer' }}>
+                        <input
+                          type="radio"
+                          name="branch"
+                          value="HN-HOANKIEM"
+                          checked={selectedBranch === 'HN-HOANKIEM'}
+                          onChange={(e) => setSelectedBranch(e.target.value)}
+                        />
+                        <span>{t.branchHN_HOANKIEM} (HN-HOANKIEM)</span>
+                      </label>
+                      <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer' }}>
+                        <input
+                          type="radio"
+                          name="branch"
+                          value="HN-TAYHO"
+                          checked={selectedBranch === 'HN-TAYHO'}
+                          onChange={(e) => setSelectedBranch(e.target.value)}
+                        />
+                        <span>{t.branchHN_TAYHO} (HN-TAYHO)</span>
+                      </label>
+                    </div>
+                  </div>
+                  <div className="consultation-modal-footer">
+                    <button type="button" className="btn-secondary-consultation" onClick={() => setIsAssignModalOpen(false)}>
+                      {t.cancel}
+                    </button>
+                    <button type="submit" className="btn-primary-consultation" disabled={assigning}>
+                      {assigning ? 'Đang xử lý...' : t.confirm}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          )}
+        </div>
       </main>
     </div>
   );

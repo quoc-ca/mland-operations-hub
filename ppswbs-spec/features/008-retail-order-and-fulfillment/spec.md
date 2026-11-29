@@ -517,6 +517,22 @@ configuration, accounting, or executive reporting in FE-10.
   cash table keeps both columns; with the one-step collection Staff enter no cash-received
   value, so "Khách đưa" equals the collected amount and "Tiền thối" is zero.
 
+### Session 2026-11-29
+
+- Q: A VNPay checkout was opened but the Member never paid, and VNPay answers the
+  status query with "transaction not found" instead of a failure. Should the order
+  stay "Chờ thanh toán" until the Member cancels it? → A: (Thinh, 2026-11-29) No.
+  Five minutes after the hold deadline, a `PAYMENT_INITIATED` checkout without a
+  verified success is treated as an authoritative unpaid expiry: inventory, held
+  benefits and the source cart are released as in FR-08-038. The status query
+  still runs first, so a verified failure or success is used when available.
+  A success that arrives after the deadline was already never applied to the
+  order (it goes to `LATE_OR_INVALID_STATE`); after this release it stays in the
+  Manager reconciliation queue, and the Member contacts the shop for help.
+  If a verified success already exists, even a late one parked for
+  reconciliation, the checkout is not released and stays for the Manager.
+  The 60-minute `QUERY_UNRESOLVED` record no longer applies to such checkouts.
+
 ## User Scenarios & Testing
 
 ### User Story 1 - Prepare a retail purchase (Priority: P1)
@@ -977,7 +993,11 @@ including frozen items, amounts, payment state, and fulfilment evidence.
   MUST release held benefits, mark pending point earning ineligible, release
   inventory holds, and restore the source cart. Ambiguous, late, or conflicting
   payment evidence MUST remain unresolved for reconciliation and MUST NOT
-  automatically release, consume, grant, or extend benefits.
+  automatically release, consume, grant, or extend benefits. A
+  `PAYMENT_INITIATED` checkout still unpaid five minutes after its hold
+  deadline without a verified success counts as an authoritative unpaid
+  expiry (Session 2026-11-29); payment evidence arriving afterwards goes to
+  reconciliation and the Member contacts the shop.
 - **FR-08-039**: The order-owning Member MUST be able to cancel an accepted
   unpaid checkout ("Hủy đơn") while it is `ACCEPTED_UNPAID`, and also while a
   VNPay checkout is `PAYMENT_INITIATED` because the Member opened VNPay without

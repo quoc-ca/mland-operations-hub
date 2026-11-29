@@ -636,7 +636,25 @@ export default function MemberDesignHistoryPage() {
                     )}
                   </div>
 
-                  <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', flexShrink: 0 }}>
+                  <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', flexShrink: 0, flexWrap: 'wrap' }}>
+                    {req.reviewStatus === 'CLARIFICATION_REQUIRED' && (
+                      <button
+                        type="button"
+                        className="ring-btn-primary"
+                        style={{
+                          whiteSpace: 'nowrap',
+                          flexShrink: 0,
+                          backgroundColor: '#d97706',
+                          borderColor: '#d97706',
+                          fontSize: '0.85rem',
+                          padding: '0.45rem 0.85rem',
+                        }}
+                        onClick={() => navigate(`/design-requests/${encodeURIComponent(req.id)}`)}
+                        data-testid={`clarify-req-btn-${req.id}`}
+                      >
+                        ✏️ Phản hồi làm rõ
+                      </button>
+                    )}
                     <button
                       type="button"
                       className="ring-btn-secondary"
