@@ -647,3 +647,10 @@
 .review-theme .review-file-upload-label:hover{border-color:var(--rv-gold);color:var(--rv-gold)}
 .review-theme textarea:focus,.review-theme select:focus,.review-theme input:focus{outline:none;border-color:var(--rv-gold);box-shadow:0 0 0 2px var(--rv-gold-bg)}
 .review-form-back{margin-top:16px}
+
+/* Review photo popup (ReviewCard): the photo enlarged on the page instead of a new tab, which blocks data: URLs. */
+.review-photo-preview{z-index:1000}
+.review-photo-preview-box{position:relative;max-width:min(92vw,960px);max-height:90vh;background:#fff;border-radius:12px;padding:12px;box-shadow:0 20px 45px rgba(17,24,39,.25)}
+.review-photo-preview-box img{display:block;max-width:100%;max-height:calc(90vh - 24px);object-fit:contain;border-radius:8px}
+.review-photo-preview-close{position:absolute;top:-14px;right:-14px;width:32px;height:32px;border-radius:50%;border:1px solid #e5e7eb;background:#fff;color:#1a1a1a;font-size:20px;line-height:1;cursor:pointer;box-shadow:0 2px 6px rgba(17,24,39,.15)}
+.review-photo-preview-close:hover{background:#f6f7f9}
