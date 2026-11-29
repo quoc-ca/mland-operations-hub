@@ -74,6 +74,9 @@ public interface WorkshopBookingFacade {
      */
     java.util.Optional<TicketFolioContext> getTicketFolioContext(String ticketCode);
 
+    /** The Package name kept on the ticket at booking time (for the 003.3 change queue, 2026-11-29); empty when unknown. */
+    java.util.Optional<String> findTicketPackageName(String ticketCode);
+
     /**
      * Verifies and consumes buyer proof inside the caller's transaction (003.1 T107 for 003.3 T099, T100, T101).
      * Must be called within an active transaction (MANDATORY).

@@ -13,12 +13,16 @@ export default function ModerationQueuePage() {
   const role = useRole();
   const [statusFilter, setStatusFilter] = useState('ALL');
 
-  const resource = useResource(() => api.listModeration(), []);
-  const allItems = resource.data?.items || [];
+  const [page, setPage] = useState(0);
 
-  const items = statusFilter === 'ALL'
-    ? allItems
-    : allItems.filter(item => item.status === statusFilter);
+  // The server filters and pages the queue, so reviews beyond the first 20 stay reachable.
+  const resource = useResource(
+    () => api.listModeration({ status: statusFilter === 'ALL' ? undefined : statusFilter, page }),
+    [statusFilter, page],
+  );
+  const items = resource.data?.items || [];
+  const totalElements = resource.data?.totalElements ?? items.length;
+  const totalPages = resource.data?.totalPages ?? 1;
 
   return (
     <div className="review-container">
@@ -50,7 +54,7 @@ export default function ModerationQueuePage() {
             {t('filterStatus')}
             <select
               value={statusFilter}
-              onChange={e => setStatusFilter(e.target.value)}
+              onChange={e => { setStatusFilter(e.target.value); setPage(0); }}
             >
               <option value="ALL">{t('all')}</option>
               <option value="PUBLIC">{t('status_PUBLIC')}</option>
@@ -60,7 +64,7 @@ export default function ModerationQueuePage() {
           </label>
         </div>
         <span className="muted">
-          {items.length} / {allItems.length}
+          {items.length} / {totalElements}
         </span>
       </div>
 
@@ -88,6 +92,18 @@ export default function ModerationQueuePage() {
           </div>
         ))}
       </div>
+
+      {(totalPages > 1 || page > 0) && (
+        <nav className="actions" aria-label={t('queuePages')}>
+          <button type="button" className="button outline small" disabled={resource.loading || page === 0} onClick={() => setPage(page - 1)}>
+            {t('prevPage')}
+          </button>
+          <span className="muted">{t('pageOf', { page: page + 1, total: Math.max(totalPages, 1) })}</span>
+          <button type="button" className="button outline small" disabled={resource.loading || page + 1 >= totalPages} onClick={() => setPage(page + 1)}>
+            {t('nextPage')}
+          </button>
+        </nav>
+      )}
     </div>
   );
 }

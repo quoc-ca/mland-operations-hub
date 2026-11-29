@@ -167,6 +167,8 @@ public class TicketChangeRequestService {
     private ChangeRequestDto toDto(SettlementTicketChangeRequest request) {
         String requesterName = request.getRequesterAccountId() == null ? null
                 : accounts.findAccountFullName(request.getRequesterAccountId()).orElse(null);
+        String deciderName = request.getDecidedByAccountId() == null ? null
+                : accounts.findAccountFullName(request.getDecidedByAccountId()).orElse(null);
         return new ChangeRequestDto(
                 request.getRequestReference(),
                 request.getTicketCode(),
@@ -187,6 +189,8 @@ public class TicketChangeRequestService {
                 request.getCreatedAt(),
                 request.getDecisionReason(),
                 request.getDecidedAt(),
+                deciderName,
+                booking.findTicketPackageName(request.getTicketCode()).orElse(null),
                 request.getAppliedChangeReference());
     }
 }

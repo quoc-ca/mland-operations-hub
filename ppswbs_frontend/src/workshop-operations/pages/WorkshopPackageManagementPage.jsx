@@ -57,13 +57,15 @@ function toPayload(form) {
   };
 }
 
+const isDigits = text => /^\d+$/.test(String(text).trim());
+
 function validate(form, t) {
   const errors = {};
   if (!form.name.trim()) errors.name = t('pkg.err.name');
   if (!form.description.trim()) errors.description = t('pkg.err.description');
   for (const field of ['publicPrice', 'minParticipants', 'maxParticipants', 'requiredSessionCount', 'minimumSameDaySlotGap', 'requiredFoundryWorkingDaysBetweenSessions']) {
-    const value = Number(form[field]);
-    if (!Number.isInteger(value) || value < 0) errors[field] = t('pkg.err.wholeNumber');
+    // Digits only: Number() reads "150.000" as 150.
+    if (!isDigits(form[field])) errors[field] = t('pkg.err.wholeNumber');
   }
   if (Number(form.publicPrice) <= 0) errors.publicPrice = t('pkg.err.price');
   if (Number(form.minParticipants) > Number(form.maxParticipants)) errors.maxParticipants = t('pkg.err.maxTickets');
@@ -126,40 +128,50 @@ export default function WorkshopPackageManagementPage() {
     );
   }
 
-  const startCreate = () => { setFormSession(n => n + 1); setMode('create'); setSelected(null); setForm({ ...emptyForm }); setErrors({}); setNotice(''); };
-  const startEdit = item => { setFormSession(n => n + 1); setMode('edit'); setSelected(item); setForm(toForm(item)); setErrors({}); setNotice(''); };
+  // A failed command belongs to the form it was sent from; opening another form drops it.
+  const dropFailedCommand = () => { if (!command.pending) command.reset(); };
+  const startCreate = () => { dropFailedCommand(); setFormSession(n => n + 1); setMode('create'); setSelected(null); setForm({ ...emptyForm }); setErrors({}); setNotice(''); };
+  const startEdit = item => { dropFailedCommand(); setFormSession(n => n + 1); setMode('edit'); setSelected(item); setForm(toForm(item)); setErrors({}); setNotice(''); };
   const save = async event => {
     event.preventDefault();
     const found = validate(form, t);
     setErrors(found);
     if (Object.keys(found).length) return;
-    const outcome = await command.run(key => mode === 'edit' ? api.update(selected.packageId, toPayload(form), key) : api.createDraft(toPayload(form), key));
-    if (outcome.ok) {
-      setSelected(outcome.result);
-      setForm(toForm(outcome.result));
-      setMode('edit');
-      setNotice(mode === 'edit' ? t('pkg.ok.updated') : t('pkg.ok.draftCreated'));
-      resource.reload();
-    }
+    await command.run(
+      key => mode === 'edit' ? api.update(selected.packageId, toPayload(form), key) : api.createDraft(toPayload(form), key),
+      result => {
+        setSelected(result);
+        setForm(toForm(result));
+        setMode('edit');
+        setNotice(mode === 'edit' ? t('pkg.ok.updated') : t('pkg.ok.draftCreated'));
+        resource.reload();
+      });
   };
   const transition = async (item, targetState) => {
-    const outcome = await command.run(key => api.transition(item.packageId, targetState, key));
-    if (outcome.ok) {
-      setSelected(outcome.result);
-      setForm(toForm(outcome.result));
-      setMode('edit');
-      setRetireTarget(null);
-      setNotice(targetState === 'RETIRED' ? t('pkg.ok.retired') : t('pkg.ok.published'));
+    await command.run(key => api.transition(item.packageId, targetState, key), result => {
+      if (targetState === 'RETIRED') {
+        // A retired package can no longer be saved, so its form closes; a form open on another package stays.
+        if (selected?.packageId === item.packageId) { setMode(null); setSelected(null); }
+        setRetireTarget(null);
+        setNotice(t('pkg.ok.retired'));
+      } else {
+        setSelected(result);
+        setForm(toForm(result));
+        setMode('edit');
+        setNotice(t('pkg.ok.published'));
+      }
       resource.reload();
-    }
+    });
   };
+  // Publishing sends only the state change, so unsaved edits must be saved first or they would be lost.
+  const unsaved = Boolean(selected) && JSON.stringify(toPayload(form)) !== JSON.stringify(toPayload(toForm(selected)));
 
   return <div className="wsp-workspace">
     <main className="wsp-main"><div className="wsp-topline">{t('topline.operations')} <span>● {t('authorized')}</span></div><HeaderActions><button className="button primary" type="button" onClick={startCreate}>{t('pkg.create')}</button></HeaderActions><p className="muted">{t('pkg.intro')}</p>
       <SuccessNotice>{notice}</SuccessNotice><ErrorNotice error={resource.error} onRetry={resource.reload} onReload={resource.reload} /><ErrorNotice error={command.error} messages={messages} onRetry={command.retry} />
       {resource.loading ? <Loading /> : <section className="wsp-panel"><div className="wsp-panel-head"><h2>{t('pkg.all')}</h2><span>{t('records', { count: packages.length })}</span></div>{packages.length === 0 ? <div className="empty-state"><p>{t('pkg.empty')}</p><button className="button outline" type="button" onClick={startCreate}>{t('pkg.createFirst')}</button></div> : <div className="package-admin-grid">{packages.map(item => <article className="package-admin-card" key={item.packageId}><div className="package-admin-card-head"><div><span className="ops-status">{stateLabel(item.state)}</span><h3>{item.name}</h3></div><code>#{item.packageId}</code></div><p>{item.description}</p><dl><div><dt>{t('pkg.price')}</dt><dd>{fmt.money(String(item.publicPrice))}</dd></div><div><dt>{t('pkg.tickets')}</dt><dd>{item.minParticipants}–{item.maxParticipants}</dd></div><div><dt>{t('pkg.sessions')}</dt><dd>{item.requiredSessionCount}</dd></div></dl><div className="ops-actions">{item.state !== 'RETIRED' && <button className="button outline small" type="button" onClick={() => startEdit(item)}>{t('pkg.edit')}</button>}{item.state === 'PUBLISHED' && <button className="button danger small" type="button" onClick={() => setRetireTarget(item)}>{t('pkg.retire')}</button>}</div></article>)}</div>}</section>}
       {mode && <PackageForm key={formSession} api={api} savedPackage={selected} form={form} setForm={setForm} errors={errors} pending={command.pending} onSubmit={save} onCancel={() => setMode(null)} mode={mode} />}
-      {selected?.state === 'DRAFT' && mode === 'edit' && <section className="wsp-panel draft-publish-panel"><div><h2>{t('pkg.draftReady')}</h2><p>{t('pkg.draftReadyBody')}</p></div><button className="button primary" type="button" disabled={command.pending} onClick={() => transition(selected, 'PUBLISHED')}>{t('pkg.publishDraft')}</button></section>}
+      {selected?.state === 'DRAFT' && mode === 'edit' && <section className="wsp-panel draft-publish-panel"><div><h2>{t('pkg.draftReady')}</h2><p>{t('pkg.draftReadyBody')}</p>{unsaved && <p className="muted small" role="status">{t('pkg.saveBeforePublish')}</p>}</div><button className="button primary" type="button" disabled={command.pending || unsaved} onClick={() => transition(selected, 'PUBLISHED')}>{t('pkg.publishDraft')}</button></section>}
       <ConfirmDialog open={Boolean(retireTarget)} title={t('pkg.retireTitle')} confirmLabel={t('pkg.retireConfirm')} danger pending={command.pending} onCancel={() => setRetireTarget(null)} onConfirm={() => transition(retireTarget, 'RETIRED')}><p>{t('pkg.retireBody')}</p></ConfirmDialog>
     </main></div>;
 }

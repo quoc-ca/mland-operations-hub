@@ -482,6 +482,44 @@ describe('F11-MODERATION-QUEUE Screen (/review-moderation)', () => {
   });
 });
 
+describe('F11 moderation queue paging and terminal REMOVED', () => {
+  beforeEach(() => clearRoleCache());
+
+  it('asks the server for the next page and for the chosen status', async () => {
+    const calls = mockFetch({
+      'GET /api/v1/accounts/me/profile': json(200, { role: 'MANAGER' }),
+      'GET /api/v1/review-moderation': json(200, {
+        items: [{ id: 'rev-p1', status: 'PUBLIC', rating: 5, targetType: 'RETAIL_PRODUCT', targetReference: 'P-1' }],
+        totalElements: 45, totalPages: 3,
+      }),
+    });
+    const user = userEvent.setup();
+    open('/review-moderation', { session: fakeSession('signed-in') });
+
+    await user.click(await screen.findByRole('button', { name: 'Trang sau' }));
+    expect(await screen.findByText('Trang 2/3')).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('Lọc trạng thái'), 'HIDDEN');
+    expect(await screen.findByText('Trang 1/3')).toBeInTheDocument();
+
+    await waitFor(() => {
+      const queries = calls.filter(call => call.path === '/api/v1/review-moderation').map(call => call.query);
+      expect(queries).toContainEqual({ page: '1' });
+      expect(queries).toContainEqual({ status: 'HIDDEN', page: '0' });
+    });
+  });
+
+  it('offers no visibility action on a REMOVED review', async () => {
+    mockFetch({
+      'GET /api/v1/accounts/me/profile': json(200, { role: 'MANAGER' }),
+      'GET /api/v1/reviews/rev-gone': json(200, { id: 'rev-gone', status: 'REMOVED', rating: 1, version: 2 }),
+    });
+    open('/review-moderation/rev-gone', { session: fakeSession('signed-in') });
+
+    expect(await screen.findByText(/không thể ẩn hay khôi phục/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Ẩn|Khôi phục|Gỡ/ })).not.toBeInTheDocument();
+  });
+});
+
 describe('F11-MODERATION-DETAIL Screen (/review-moderation/:id)', () => {
   it('submits hide action with reason and optimistic If-Match-Version', async () => {
     const user = userEvent.setup();

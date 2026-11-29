@@ -4,7 +4,7 @@ export const messagesPackages = {
     // Package management
     'pkg.err.name': 'Nhập tên gói.',
     'pkg.err.description': 'Nhập mô tả phù hợp để hiển thị cho khách.',
-    'pkg.err.wholeNumber': 'Dùng số nguyên không âm.',
+    'pkg.err.wholeNumber': 'Dùng số nguyên không âm, chỉ gồm chữ số (không dấu chấm hay dấu phẩy).',
     'pkg.err.price': 'Giá công khai phải lớn hơn 0.',
     'pkg.err.maxTickets': 'Số vé tối đa phải lớn hơn hoặc bằng số vé tối thiểu.',
     'pkg.err.sessions': 'Cần ít nhất một ca.',
@@ -54,12 +54,14 @@ export const messagesPackages = {
     'pkg.draftReady': 'Bản nháp đã sẵn sàng',
     'pkg.draftReadyBody': 'Kiểm tra các giá trị ở trên, rồi phát hành bản nháp này để khách có thể tìm thấy gói.',
     'pkg.publishDraft': 'Phát hành bản nháp',
+
+    'pkg.saveBeforePublish': 'Lưu thay đổi trước khi phát hành.',
     'pkg.retireTitle': 'Ngừng bán gói?',
     'pkg.retireConfirm': 'Ngừng bán gói',
     'pkg.retireBody': 'Việc này dừng nhận đặt mới. Ảnh chụp các đơn đã đặt vẫn được giữ nguyên.',
     // Package add-on catalogue
     'addon.signIn': 'Yêu cầu đăng nhập để quản lý danh mục dịch vụ thêm của gói.',
-    'addon.err.scope': 'Vui lòng chọn gói workshop, chi nhánh, nhập mô tả và đơn giá VND hợp lệ.',
+    'addon.err.scope': 'Vui lòng chọn gói workshop, chi nhánh, nhập mô tả và đơn giá VND hợp lệ (chỉ gồm chữ số, không dấu chấm hay dấu phẩy).',
     'addon.ok.updated': 'Đã cập nhật dịch vụ thêm thành công.',
     'addon.ok.created': 'Đã tạo bản nháp dịch vụ thêm. Hãy kích hoạt khi sẵn sàng.',
     'addon.ok.transition': 'Dịch vụ thêm đã chuyển sang trạng thái {state}.',
@@ -125,7 +127,7 @@ export const messagesPackages = {
   en: {
     'pkg.err.name': 'Enter a package name.',
     'pkg.err.description': 'Enter a customer-safe description.',
-    'pkg.err.wholeNumber': 'Use a non-negative whole number.',
+    'pkg.err.wholeNumber': 'Use a non-negative whole number, digits only (no dots or commas).',
     'pkg.err.price': 'Public price must be positive.',
     'pkg.err.maxTickets': 'Maximum must be at least minimum.',
     'pkg.err.sessions': 'At least one session is required.',
@@ -175,11 +177,13 @@ export const messagesPackages = {
     'pkg.draftReady': 'Draft ready',
     'pkg.draftReadyBody': 'Review the values above, then publish this draft to make it available for customer discovery.',
     'pkg.publishDraft': 'Publish draft',
+
+    'pkg.saveBeforePublish': 'Save your changes before publishing.',
     'pkg.retireTitle': 'Retire package?',
     'pkg.retireConfirm': 'Retire package',
     'pkg.retireBody': 'This stops new bookings. Existing booking snapshots are preserved.',
     'addon.signIn': 'Sign in to manage the package add-on catalogue.',
-    'addon.err.scope': 'Select a workshop package and a location, then enter a description and a valid VND price.',
+    'addon.err.scope': 'Select a workshop package and a location, then enter a description and a valid VND price (digits only, no dots or commas).',
     'addon.ok.updated': 'Add-on updated.',
     'addon.ok.created': 'Add-on draft created. Activate it when it is ready.',
     'addon.ok.transition': 'Add-on moved to {state}.',

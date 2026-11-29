@@ -3,7 +3,7 @@
 > **2026-11-25: OTA đã bị loại** (feature 003.4): rail còn 9 nhóm (bỏ `ota`), còn 5 hàng đợi có badge, read R-4 bị gỡ. ID giữ nguyên; phần còn nhắc OTA là lịch sử. Xem [quyết định loại OTA](../003-workshop-management/ota-removal-2026-11-25.md).
 
 **Date created**: 2026-11-22 (decisions); split out of `013-manager-home` on 2026-11-25
-**Date updated**: 2026-11-28
+**Date updated**: 2026-11-29
 **Author**: Hồ Hoàng Quốc
 **Last updated by**: Hồ Hoàng Quốc
 
@@ -164,6 +164,9 @@ A user collapses the rail to icons only to gain room, and the choice is remember
   | Vé và hoàn tiền (`tickets`) | Yêu cầu đổi vé `change-requests`, Hỗ trợ đổi vé và hủy `ticket-actions`, Hàng đợi hoàn tiền `refunds`, Hồ sơ quyết toán `cases` |
   | Hệ thống (`system`) | Mẫu thông báo email `email-templates`, Nhật ký gửi email `delivery-logs`, Lịch sử thao tác `audit` |
 
+  *(2026-11-29, Hồ Hoàng Quốc)* `tickets/refunds` is shown to Manager and Staff (003.3 FR-040: Staff enter refund
+  accounts at the counter). Staff open `/settlement/refunds` (their own list, no badge); the Manager link keeps
+  `?status=WAITING`.
 - **FR-003** *(rail width and collapse)*: The rail is 112 px wide (icon above a 13 px label). A toggle at the top collapses it to 60 px, icon only; labels stay available as tooltips and to screen readers, and the badge stays visible. The choice is kept per browser (`localStorage`, key `ops-rail-collapsed`). The toggle is hidden at 640 px and below, where the rail is a horizontal bar. *(decision of Hồ Hoàng Quốc, 2026-11-22)*
 - **FR-004** *(page header)*: Every operations page has a header with breadcrumb, title, action buttons and the group's tabs. The own title of about 25 pages is removed so it does not repeat the header; the content below is unchanged. A page with its own header button registers it into the header.
 - **FR-005** *(badges and count equals list)*: The rail and tabs show count badges. Hook `useNavBadges(role)` returns `{ status: 'loading' | 'ready', counts: { [groupId]: number, [`${groupId}/${tabId}`]: number } }`. A badge's number MUST equal the number of items the linked list shows when opened from the badge, and the tab opens that list filtered to exactly the counted set. A badge MUST NOT show a number it cannot back with that list.

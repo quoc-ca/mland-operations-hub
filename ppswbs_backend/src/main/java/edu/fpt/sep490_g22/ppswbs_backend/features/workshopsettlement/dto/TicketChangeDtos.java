@@ -167,6 +167,10 @@ public final class TicketChangeDtos {
             Instant createdAt,
             String decisionReason,
             Instant decidedAt,
+            // Full name of the deciding account; null while undecided, for an expiry, or for an account without a name.
+            String deciderName,
+            // Package name of the ticket as booked; null when the ticket cannot be read.
+            String packageName,
             String appliedChangeReference
     ) {
         public ChangeRequestDto {

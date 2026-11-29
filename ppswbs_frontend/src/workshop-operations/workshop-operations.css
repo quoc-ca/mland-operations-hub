@@ -120,7 +120,8 @@
 
 /* Attendance roster: the ticket code (GRP-…-L1-T1) is long, so its column is the widest and the text may break anywhere instead of running into the next column. */
 .roster-panel .roster-row{grid-template-columns:minmax(0,1.8fr) minmax(0,1.3fr) 112px minmax(0,.9fr) auto}
-.roster-folio{white-space:nowrap;font-size:12px;font-weight:600}
+.roster-folio{display:inline-flex;align-items:center;min-height:34px;padding:0 8px;white-space:nowrap;font-size:12px;font-weight:600}
+.roster-clickable .roster-actions{cursor:default}
 .roster-row>*{min-width:0}
 .roster-row strong{overflow-wrap:anywhere;word-break:break-all}
 @media(max-width:1100px){.roster-panel .roster-row{grid-template-columns:minmax(0,1fr) 112px}.roster-panel .roster-row .roster-actions{grid-column:1/-1}}

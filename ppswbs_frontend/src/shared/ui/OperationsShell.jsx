@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Link, Outlet, useLocation } from 'react-router';
+import { Link, Outlet, useLocation, useNavigate } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
 import { useRole } from '../auth/useRole';
 import { getFirebaseAuth } from '../auth/firebaseSession';
@@ -149,6 +149,25 @@ function CarrierTopRight() {
 }
 
 /**
+ * Goes to the previous page of this visit. A page opened directly (a bookmark, a pasted link) has no previous page, so
+ * a page under a tab goes to that tab, and the tab itself shows no button.
+ */
+function BackButton({ tabTo }) {
+  const t = useT(operationsShellMessages);
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  // The browser router numbers its history entries; 0 (or none) is the first page of the visit.
+  const hasPrevious = window.history.state?.idx > 0;
+  if (!hasPrevious && pathname === tabTo.split('?')[0]) return null;
+  return (
+    <button type="button" className="ops-back" onClick={() => (hasPrevious ? navigate(-1) : navigate(tabTo))}>
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 12H4M10 6l-6 6 6 6" /></svg>
+      {t('back')}
+    </button>
+  );
+}
+
+/**
  * Layout of every operations screen (spec 014, navigation decision of 2026-11-22): a rail of groups, and in the page
  * a header (breadcrumb, title, action buttons) with the tabs of the group. Navigation only; the backend decides
  * every permission.
@@ -212,6 +231,7 @@ export default function OperationsShell() {
         {here && (
           <header className="ops-header">
             {isCarrier && <CarrierTopRight />}
+            <BackButton tabTo={here.tab.to} />
             <nav className="ops-crumb" aria-label={t('breadcrumb')}>
               <span>{isCarrier ? 'GHTK × MLAND' : 'MLAND'}</span>
               <span aria-hidden="true">/</span>

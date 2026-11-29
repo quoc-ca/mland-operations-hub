@@ -36,6 +36,7 @@ public class FolioCorrectionService {
 
     private final SettlementRefundRequestRepository refundRequests;
     private final SettlementFolioCollectionRepository collections;
+    private final SettlementCashReversalRepository cashReversals;
 
     // One constructor only. Two unannotated constructors left Spring with no candidate, so it looked for a no-arg
     // one and failed the whole application context (NoSuchMethodException: <init>()); every dependency is required.
@@ -52,7 +53,8 @@ public class FolioCorrectionService {
             WorkshopRefundService refunds,
             PlatformTransactionManager transactionManager,
             SettlementRefundRequestRepository refundRequests,
-            SettlementFolioCollectionRepository collections) {
+            SettlementFolioCollectionRepository collections,
+            SettlementCashReversalRepository cashReversals) {
         this.corrections = corrections;
         this.cases = cases;
         this.allocations = allocations;
@@ -66,6 +68,7 @@ public class FolioCorrectionService {
         this.transactionManager = transactionManager;
         this.refundRequests = refundRequests;
         this.collections = collections;
+        this.cashReversals = cashReversals;
     }
 
     /**
@@ -99,9 +102,9 @@ public class FolioCorrectionService {
         String bookingRef = required(bookingReference, "bookingReference");
         String key = required(idempotencyKey, "Idempotency-Key");
         if (request == null) throw new WorkshopSettlementValidationException("request is required");
-        Long amountVnd = request.amountVnd();
+        Long amountVnd = request.overchargeAmount();
         if (amountVnd == null || amountVnd <= 0) {
-            throw new WorkshopSettlementValidationException("amountVnd must be positive");
+            throw new WorkshopSettlementValidationException("overchargeAmount must be positive");
         }
         String reason = required(request.reason(), "reason");
 
@@ -293,8 +296,8 @@ public class FolioCorrectionService {
     /**
      * T115: the money really collected for one ticket, oldest first — its share of the group's booking-time payment
      * (the folio's first collection, from 003.1's immutable snapshot) and then every CONFIRMED folio collection,
-     * whatever its method. A VNPay part counts once, through its collection (T107). These go back by bank
-     * transfer, so no provider transaction number or create date is attached.
+     * whatever its method, except cash a Manager reversed (FR-036). A VNPay part
+     * counts once, through its collection (T107). These go back by bank transfer, so no provider transaction number or create date is attached.
      */
     private List<RefundablePayment> ticketCollectedMoney(SettlementFinalBill bill) {
         List<RefundablePayment> payments = new ArrayList<>();
@@ -303,7 +306,9 @@ public class FolioCorrectionService {
                     bill.getAcceptedDepositAmountVnd(), "VND"));
         }
         for (var col : collections.findByBillReferenceOrderByIdAsc(bill.getBillReference())) {
-            if (col.getStatus() == FolioCollectionStatus.CONFIRMED && col.getAmountVnd() > 0) {
+            // FR-036: reversed cash was never collected, so there is nothing of it to give back.
+            if (col.getStatus() == FolioCollectionStatus.CONFIRMED && col.getAmountVnd() > 0
+                    && !cashReversals.existsByCollectionId(col.getId())) {
                 payments.add(new RefundablePayment("COLLECTION:" + col.getCollectionReference(), null, null,
                         col.getAmountVnd(), "VND"));
             }

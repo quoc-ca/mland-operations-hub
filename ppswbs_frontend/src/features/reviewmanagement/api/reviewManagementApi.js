@@ -35,8 +35,8 @@ export function reviewManagementApi(request) {
       editReview(key, reviewId, body, version) {
         return command(`/api/v1/reviews/${encodeURIComponent(reviewId)}`, 'PATCH', body, key, version);
       },
-      listModeration() {
-        return request('/api/v1/review-moderation', { method: 'GET', auth: true });
+      listModeration({ status, page } = {}) {
+        return request('/api/v1/review-moderation', { method: 'GET', query: { status, page }, auth: true });
       },
       changeVisibility(key, reviewId, body, version) {
         return command(`/api/v1/reviews/${encodeURIComponent(reviewId)}/visibility`, 'PATCH', body, key, version);

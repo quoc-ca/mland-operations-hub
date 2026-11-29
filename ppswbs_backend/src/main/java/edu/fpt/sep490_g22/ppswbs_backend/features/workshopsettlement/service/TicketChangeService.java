@@ -250,7 +250,7 @@ public class TicketChangeService {
                 ? UUID.randomUUID().toString()
                 : correlationId.trim();
 
-        SettlementTicketChange record = saveGrant(ticket, ctx, idempotencyKey.trim(), actor.accountId(),
+        SettlementTicketChange record = saveGrant(ticket, ctx, idempotencyKey.trim(), actor,
                 request.reason().trim(), now);
         recordAudit(ticket, "MANAGER_CHANGE_ALLOWANCE_GRANTED", correlation, actor.accountId(), "MANAGER");
 
@@ -482,9 +482,9 @@ public class TicketChangeService {
                 : changeSet(ctx, Arrays.stream(request.getFromSessionReferences().split(",")).map(UUID::fromString).toList(),
                         targets).newSessions();
 
-        saveGrant(ticket, ctx, "REQ-GRANT-" + request.getRequestReference(), manager.accountId(),
+        saveGrant(ticket, ctx, "REQ-GRANT-" + request.getRequestReference(), manager,
                 decisionReason, now);
-        recordAudit(ticket, "MANAGER_CHANGE_ALLOWANCE_GRANTED", correlation, manager.accountId(), "MANAGER");
+        recordAudit(ticket, "MANAGER_CHANGE_ALLOWANCE_GRANTED", correlation, manager.accountId(), manager.role().name());
 
         long priceIncrease = lostVoucherShare(ticket, ctx, newSessions);
         if (priceIncrease > 0 && !request.isBuyerConfirmedIncrease()) {
@@ -610,7 +610,7 @@ public class TicketChangeService {
     }
 
     private SettlementTicketChange saveGrant(String ticket, TicketFolioContext ctx, String idempotencyKey,
-                                              Long managerAccountId, String reason, Instant now) {
+                                              CurrentAccountActor approver, String reason, Instant now) {
         SettlementTicketChange grant = SettlementTicketChange.builder()
                 .changeReference("CHG-ALW-" + UUID.randomUUID())
                 .idempotencyKey(idempotencyKey)
@@ -621,8 +621,8 @@ public class TicketChangeService {
                 .applied(true)
                 .priceIncreaseAmountVnd(0L)
                 .buyerConfirmedIncrease(false)
-                .requesterAccountId(managerAccountId)
-                .requesterRole("MANAGER")
+                .requesterAccountId(approver.accountId())
+                .requesterRole(approver.role().name())
                 .channel("STAFF")
                 .reason(reason)
                 .balanceDueSnapshot(0L)

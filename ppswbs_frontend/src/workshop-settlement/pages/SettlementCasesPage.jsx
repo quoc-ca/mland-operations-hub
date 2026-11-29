@@ -33,9 +33,7 @@ export default function SettlementCasesPage() {
           <label>{t('cases.type')}
             <select value={filters.caseType} onChange={event => setFilters(v => ({ ...v, caseType: event.target.value }))}>
               <option value="">{t('cases.filterAll')}</option>
-              <option value="CUSTOMER_CANCELLATION">{typeLabel('CUSTOMER_CANCELLATION')}</option>
-              <option value="REQUIRED_SESSION_CHANGE">{typeLabel('REQUIRED_SESSION_CHANGE')}</option>
-              <option value="MLAND_CANCELLATION_REMEDY">{typeLabel('MLAND_CANCELLATION_REMEDY')}</option>
+              <option value="FOLIO_CORRECTION">{typeLabel('FOLIO_CORRECTION')}</option>
             </select>
           </label>
           <label>{t('cases.status')}

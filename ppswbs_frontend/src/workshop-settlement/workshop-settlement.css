@@ -52,6 +52,9 @@
 /* Change request detail row: label/value grid under the request. */
 .cr-actions { flex-wrap: wrap; }
 .cr-detail-row > td { background: #f9fafb; }
+.cr-availability { display: block; margin-top: 2px; color: #374151; }
+.cr-availability.closed { color: #b91c1c; }
+.cr-branch-change { display: inline-block; margin-top: 4px; padding: 2px 8px; border-radius: 4px; background: #fef3c7; color: #92400e; font-size: 12px; font-weight: 600; }
 .cr-details { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px 24px; margin: 0; padding: 8px 4px; }
 .cr-details dt { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: #6b7280; }
 .cr-details dd { margin: 2px 0 0; font-size: 13px; color: #111827; overflow-wrap: anywhere; }

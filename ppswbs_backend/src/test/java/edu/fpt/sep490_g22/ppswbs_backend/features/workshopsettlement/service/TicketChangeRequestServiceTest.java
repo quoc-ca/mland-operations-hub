@@ -156,6 +156,20 @@ class TicketChangeRequestServiceTest {
     }
 
     @Test
+    @DisplayName("decide: the answer names the account that decided and the Package of the ticket")
+    void decide_namesTheDecider() {
+        SettlementTicketChangeRequest request = pending(REQUEST_REF, 7L, Instant.now().plus(1, ChronoUnit.DAYS));
+        when(requests.findByRequestReferenceForUpdate(REQUEST_REF)).thenReturn(Optional.of(request));
+        when(accounts.findAccountFullName(300L)).thenReturn(Optional.of("Trần Thị B"));
+        when(booking.findTicketPackageName(request.getTicketCode())).thenReturn(Optional.of("Wax Casting"));
+
+        ChangeRequestDto result = service.decide(REQUEST_REF, decision(ChangeRequestDecision.REJECT), KEY, null, manager);
+
+        assertThat(result.deciderName()).isEqualTo("Trần Thị B");
+        assertThat(result.packageName()).isEqualTo("Wax Casting");
+    }
+
+    @Test
     @DisplayName("decide REJECT: nothing is applied and the request is closed with the reason")
     void reject_appliesNothing() {
         SettlementTicketChangeRequest request = pending(REQUEST_REF, 7L, Instant.now().plus(1, ChronoUnit.DAYS));

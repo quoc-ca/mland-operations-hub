@@ -114,7 +114,8 @@ public class RefundRequestController {
             String status,
             String accountNumberMasked,
             String holderName,
-            boolean receiptImageAttached
+            boolean receiptImageAttached,
+            java.time.Instant unreachableClosableAt
     ) {
         static RefundRequestResponse of(SettlementRefundRequest request) {
             return of(request, false);
@@ -132,7 +133,9 @@ public class RefundRequestController {
                     request.getStatus().name(),
                     request.getRecipientAccountMasked(),
                     request.getRecipientHolderName(),
-                    receiptImageAttached);
+                    receiptImageAttached,
+                    request.getStatus() == RefundRequestStatus.PENDING_ACCOUNT && request.getCreatedAt() != null
+                            ? request.getCreatedAt().plus(BankRefundService.UNREACHABLE_AFTER) : null);
         }
     }
 

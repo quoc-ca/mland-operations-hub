@@ -50,7 +50,7 @@ describe('session board order and tabs', () => {
     expect(screen.getByLabelText('From')).toHaveValue(localDay());
 
     await userEvent.setup().click(within(tabs).getByRole('tab', { name: 'Ended (1)' }));
-    expect(screen.getByLabelText('From')).toHaveValue(localDay(7));
+    expect(screen.getByLabelText('From')).toHaveValue(localDay(30));
     expect(screen.getAllByRole('row')).toHaveLength(2);
     expect(calls.filter(call => call.path === '/api/v1/workshop-sessions')).toHaveLength(1);
   });

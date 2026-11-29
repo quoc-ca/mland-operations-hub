@@ -1,5 +1,6 @@
 package edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.service;
 
+import com.fasterxml.jackson.core.io.JsonStringEncoder;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.AccountSummary;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.dao.OperationsAuditEventRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.dao.WorkshopSessionRepository;
@@ -48,6 +49,7 @@ public class WorkshopSessionService {
         if (!slot.getLocation().getId().equals(location.getId())) {
             throw new WorkshopValidationException("Configured slot does not belong to the target location");
         }
+        requireOpenForNewSessions(location, slot);
 
         ZonedDateTime now = Instant.now().atZone(WORKSHOP_ZONE);
         LocalDate today = now.toLocalDate();
@@ -142,6 +144,7 @@ public class WorkshopSessionService {
             if (!slot.getLocation().getId().equals(location.getId())) {
                 throw new WorkshopValidationException("Slot " + slot.getReference() + " does not belong to location " + location.getCode());
             }
+            requireOpenForNewSessions(location, slot);
         }
 
         List<String> createdSessionIds = new ArrayList<>();
@@ -194,6 +197,16 @@ public class WorkshopSessionService {
                 .createdSessionIds(createdSessionIds)
                 .skippedDuplicates(skippedDuplicates)
                 .build();
+    }
+
+    /** FR-001e, FR-012c: a stopped slot or a deactivated location takes no new session; existing ones are untouched. */
+    private static void requireOpenForNewSessions(WorkshopLocation location, WorkshopSlot slot) {
+        if (!location.isActive()) {
+            throw new WorkshopValidationException("Location " + location.getCode() + " is inactive and takes no new session");
+        }
+        if (!slot.isActive()) {
+            throw new WorkshopValidationException("Slot " + slot.getLabel() + " is inactive and takes no new session");
+        }
     }
 
     @Transactional(readOnly = true)
@@ -320,10 +333,13 @@ public class WorkshopSessionService {
             throw new WorkshopValidationException(
                     "The reschedule quota cannot be changed once the session is finalized or cancelled");
         }
+        Integer priorQuota = session.getRescheduleQuotaOverride();
         session.setRescheduleQuotaOverride(request.getQuota());
         WorkshopSession saved = sessionRepository.save(session);
         recordAudit(saved.getId(), actor.accountId(), "RESCHEDULE_QUOTA_SET", "SUCCESS",
-                "{\"quota\":" + request.getQuota() + ",\"effective\":" + saved.effectiveRescheduleQuota() + "}");
+                "{\"priorQuota\":" + priorQuota + ",\"quota\":" + request.getQuota()
+                        + ",\"effective\":" + saved.effectiveRescheduleQuota() + ",\"reason\":\""
+                        + new String(JsonStringEncoder.getInstance().quoteAsString(request.getReason().trim())) + "\"}");
         return toSessionResponse(saved);
     }
 

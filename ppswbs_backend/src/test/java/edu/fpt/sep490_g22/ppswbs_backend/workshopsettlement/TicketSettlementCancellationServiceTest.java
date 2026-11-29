@@ -160,7 +160,7 @@ class TicketSettlementCancellationServiceTest {
             assertThat(result.ticketCode()).isEqualTo(TICKET_1);
             assertThat(result.benefitOutcome()).isEqualTo("VALID_CANCELLATION");
             assertThat(result.pointsReturned()).isEqualTo(500L);
-            assertThat(result.voucherRestored()).isTrue();
+            assertThat(result.voucherRestoration().restored()).isTrue();
 
             assertThat(bill.getLifecycleStatus()).isEqualTo("CLOSED");
             verify(bills).save(bill);
@@ -215,7 +215,7 @@ class TicketSettlementCancellationServiceTest {
             assertThat(result.ticketCode()).isEqualTo(TICKET_1);
             assertThat(result.benefitOutcome()).isEqualTo("VALID_CANCELLATION");
             assertThat(result.pointsReturned()).isEqualTo(500L);
-            assertThat(result.voucherRestored()).isTrue();
+            assertThat(result.voucherRestoration().restored()).isTrue();
 
             assertThat(bill.getLifecycleStatus()).isEqualTo("FINALIZED");
             verify(bills, never()).save(bill);
@@ -227,6 +227,34 @@ class TicketSettlementCancellationServiceTest {
             ));
             verify(booking).recordBookingServiceOutcome(eq(TICKET_1), eq(BookingServiceOutcome.CANCELLED),
                     anyString(), anyString(), anyString());
+        }
+
+        @Test
+        @DisplayName("FR-042: every ticket ended validly but the voucher stays used: reason EXPIRED is reported")
+        void validCancellationOfAnExpiredVoucherReportsExpired() {
+            Instant now = Instant.now();
+            TicketFolioContext context = createContext(TICKET_1, OPS_REF_1, now.plus(48, ChronoUnit.HOURS), 0L, "L0-T1");
+            when(booking.getTicketFolioContext(TICKET_1)).thenReturn(Optional.of(context));
+            SettlementFinalBill bill = createOpenBill(TICKET_1);
+            when(bills.findByBookingReference(TICKET_1)).thenReturn(Optional.of(bill));
+            when(bills.findByBookingReferenceForUpdate(TICKET_1)).thenReturn(Optional.of(bill));
+            when(booking.consumeBuyerProof(any())).thenReturn(ConsumeBuyerProofResult.accepted());
+            when(operations.cancelTicket(eq(OPS_REF_1), anyString(), anyString(), anyString()))
+                    .thenReturn(TicketCancellationOutcome.accepted(OPS_REF_1, List.of(UUID.randomUUID())));
+            when(booking.groupLoyaltyOutcomeSource(GROUP_CODE)).thenReturn(new BookingGroupLoyaltyOutcomeSource(
+                    true, "SNAP-01", 1L, now.minus(1, ChronoUnit.DAYS),
+                    List.of(new BookingGroupLoyaltyOutcomeSource.GroupTicket(TICKET_1, OPS_REF_1.toString()))));
+            var part = new edu.fpt.sep490_g22.ppswbs_backend.features.loyaltypromotion.facade.BenefitPartRef(
+                    "L0-T1", null, null, null, null, null, null, ComponentState.NONE, EarnState.INELIGIBLE,
+                    "VALID_CANCELLATION");
+            when(loyalty.restoreCancelledWorkshopBenefits(any())).thenReturn(new BenefitResult(SourceKind.WORKSHOP,
+                    GROUP_CODE, ComponentState.NONE, ComponentState.CONSUMED, EarnState.INELIGIBLE, now, List.of(part)));
+
+            TicketCancellationDto result = service.cancelTicket(TICKET_1, new CancellationRequestDto("Plans changed", null),
+                    VALID_IDEMPOTENCY_KEY, "corr-x", memberActor(BUYER_ACCOUNT_ID));
+
+            assertThat(result.voucherRestoration().restored()).isFalse();
+            assertThat(result.voucherRestoration().reason()).isEqualTo("EXPIRED");
         }
 
         @Test
@@ -268,7 +296,7 @@ class TicketSettlementCancellationServiceTest {
             assertThat(result.ticketCode()).isEqualTo(TICKET_1);
             assertThat(result.benefitOutcome()).isEqualTo("LATE_CANCELLATION");
             assertThat(result.pointsReturned()).isEqualTo(0L);
-            assertThat(result.voucherRestored()).isFalse();
+            assertThat(result.voucherRestoration().restored()).isFalse();
 
             verify(loyalty).finishIneligibleEarn(argThat(auth ->
                     auth.outcome() == OutcomeKind.WORKSHOP_TICKET_NO_SHOW_FINAL
@@ -563,13 +591,13 @@ class TicketSettlementCancellationServiceTest {
             assertThat(t1.ticketCode()).isEqualTo(TICKET_1);
             assertThat(t1.benefitOutcome()).isEqualTo("VALID_CANCELLATION");
             assertThat(t1.pointsReturned()).isEqualTo(200L);
-            assertThat(t1.voucherRestored()).isFalse();
+            assertThat(t1.voucherRestoration().restored()).isFalse();
 
             TicketCancellationDto t2 = response.tickets().get(1);
             assertThat(t2.ticketCode()).isEqualTo(TICKET_2);
             assertThat(t2.benefitOutcome()).isEqualTo("VALID_CANCELLATION");
             assertThat(t2.pointsReturned()).isEqualTo(300L);
-            assertThat(t2.voucherRestored()).isTrue();
+            assertThat(t2.voucherRestoration().restored()).isTrue();
 
             assertThat(bill1.getLifecycleStatus()).isEqualTo("CLOSED");
             assertThat(bill2.getLifecycleStatus()).isEqualTo("CLOSED");
@@ -617,10 +645,12 @@ class TicketSettlementCancellationServiceTest {
             assertThat(response.tickets()).hasSize(2);
             assertThat(response.tickets().get(0).pointsReturned()).isEqualTo(150L);
             assertThat(response.tickets().get(1).pointsReturned()).isEqualTo(250L);
-            assertThat(response.tickets().get(1).voucherRestored()).isTrue();
+            assertThat(response.tickets().get(1).voucherRestoration().restored()).isTrue();
 
             verifyNoInteractions(operations);
-            verifyNoInteractions(loyalty);
+            // A replay only reads the group's benefit (for the voucher reason); it changes nothing.
+            verify(loyalty).findBenefitResult(SourceKind.WORKSHOP, GROUP_CODE);
+            verifyNoMoreInteractions(loyalty);
             verify(booking, never()).consumeBuyerProof(any());
         }
     }

@@ -2,6 +2,7 @@
 export const operationsShellMessages = {
   vi: {
     language: 'Ngôn ngữ',
+    back: 'Quay lại',
     profileTitle: 'Hồ sơ cá nhân',
     profile: 'Hồ sơ',
     signOutTitle: 'Đăng xuất khỏi hệ thống',
@@ -23,6 +24,7 @@ export const operationsShellMessages = {
   },
   en: {
     language: 'Language',
+    back: 'Back',
     profileTitle: 'Personal profile',
     profile: 'Profile',
     signOutTitle: 'Sign out',
