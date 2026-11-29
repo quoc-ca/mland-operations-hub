@@ -183,9 +183,13 @@ export const reviewManagementMessages = {
     orderReviewPartial: 'Một số đánh giá chưa gửi được. Các sản phẩm còn lại vẫn ở bên dưới để bạn thử lại.',
     seeMyReviews: 'Xem đánh giá của tôi',
     hiddenNotice: 'Đánh giá này đang bị ẩn khỏi trang công khai.',
+    photoPreview: 'Ảnh đánh giá {n}',
+    closePhotoPreview: 'Đóng ảnh',
   },
 
   en: {
+    photoPreview: 'Review photo {n}',
+    closePhotoPreview: 'Close photo',
     // Titles & Subtitles
     publicTitle: 'Customer reviews',
     publicSubtitle: 'Only PUBLIC reviews are shown and included in the aggregate.',
