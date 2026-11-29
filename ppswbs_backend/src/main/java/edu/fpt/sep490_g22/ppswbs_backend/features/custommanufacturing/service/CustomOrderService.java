@@ -27,11 +27,13 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.domain.Cus
 import edu.fpt.sep490_g22.ppswbs_backend.features.paymentintegration.facade.PaymentOwnerKind;
 import edu.fpt.sep490_g22.ppswbs_backend.features.paymentintegration.facade.PaymentOwnerRegistry;
 import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.facade.GhtkFeeQuotePort;
+import edu.fpt.sep490_g22.ppswbs_backend.common.notification.FrontendLinkBuilder;
 import edu.fpt.sep490_g22.ppswbs_backend.common.notification.NotificationIntentPort;
 import edu.fpt.sep490_g22.ppswbs_backend.common.payment.PaymentGatewayCheckoutPort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -39,8 +41,12 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -74,6 +80,9 @@ public class CustomOrderService {
             "IN_PRODUCTION", new Stage("PAID", "IN_PRODUCTION", null),
             "READY_FOR_FULFILMENT", new Stage("IN_PRODUCTION", "COMPLETED", "READY_FOR_FULFILMENT"));
 
+    private static final DateTimeFormatter EMAIL_EXPIRY_FORMATTER =
+            DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm '(GMT+7)'").withZone(ZoneOffset.ofHours(7));
+
     private final CustomOrderRepository customOrderRepository;
     private final CustomOrderQuoteRepository quoteRepository;
     private final CustomOrderPaymentContextRepository paymentContextRepository;
@@ -87,20 +96,21 @@ public class CustomOrderService {
     private final PaymentGatewayCheckoutPort vnpayAdapter;
     private final AccountFacade accountFacade;
     private final CustomOrderShipmentService customOrderShipmentService;
+    private final NotificationIntentPort notificationIntentPort;
     private final ObjectMapper objectMapper = new ObjectMapper();
+
+    @Value("${app.frontend-base-url:http://localhost:5173}")
+    private String frontendBaseUrl = "http://localhost:5173";
+
+    public void setFrontendBaseUrl(String frontendBaseUrl) {
+        this.frontendBaseUrl = frontendBaseUrl;
+    }
 
     private GhtkFeeQuotePort ghtkFeeQuotePort;
 
     @Autowired(required = false)
     public void setGhtkFeeQuotePort(GhtkFeeQuotePort ghtkFeeQuotePort) {
         this.ghtkFeeQuotePort = ghtkFeeQuotePort;
-    }
-
-    @Autowired(required = false)
-    private NotificationIntentPort notificationIntentPort;
-
-    public void setNotificationIntentPort(NotificationIntentPort notificationIntentPort) {
-        this.notificationIntentPort = notificationIntentPort;
     }
 
     @Transactional
@@ -174,75 +184,6 @@ public class CustomOrderService {
                     "Quản lý (Manager) không thể tự lập báo giá thay Nhân viên.");
         }
         return submitStaffQuoteProposal(designRequestId, staffAccountId, totalAmount, currency, 72);
-    }
-
-    @Transactional
-    public QuoteProjectionDto approveQuote(
-            String customOrderIdOrRef,
-            String quoteIdOrRef,
-            Long managerAccountId,
-            String managerReason) {
-        log.info("Manager approving quote: order={}, quote={}, manager={}", customOrderIdOrRef, quoteIdOrRef,
-                managerAccountId);
-
-        CustomOrder order = customOrderRepository.findById(customOrderIdOrRef)
-                .or(() -> customOrderRepository.findByCustomOrderReference(customOrderIdOrRef))
-                .orElseThrow(() -> DesignReviewException.notFound("NOT_FOUND", "Không tìm thấy đơn hàng tùy chỉnh."));
-
-        CustomOrderQuote quote = (quoteIdOrRef != null && !quoteIdOrRef.isBlank())
-                ? quoteRepository.findById(quoteIdOrRef)
-                        .or(() -> quoteRepository.findByQuoteReference(quoteIdOrRef))
-                        .orElseThrow(() -> DesignReviewException.notFound("NOT_FOUND", "Không tìm thấy báo giá."))
-                : quoteRepository.findTopByCustomOrderIdOrderByQuoteGenerationDesc(order.getId())
-                        .orElseThrow(() -> DesignReviewException.notFound("NOT_FOUND",
-                                "Không tìm thấy báo giá nào cho đơn hàng này."));
-
-        requireQuoteUnlocked(order);
-        boolean latest = quoteRepository.findTopByCustomOrderIdOrderByQuoteGenerationDesc(order.getId())
-                .map(newest -> newest.getId().equals(quote.getId()))
-                .orElse(false);
-        if (!latest) {
-            throw DesignReviewException.conflict("QUOTE_ALREADY_DECIDED",
-                    "Chỉ có thể duyệt báo giá mới nhất của đơn hàng này.");
-        }
-
-        if (!"QUOTE_PENDING".equalsIgnoreCase(quote.getStatus())) {
-            throw DesignReviewException.conflict("QUOTE_ALREADY_DECIDED",
-                    "Báo giá không ở trạng thái chờ duyệt (QUOTE_PENDING). Trạng thái hiện tại: " + quote.getStatus());
-        }
-
-        quote.setApprovedByManager(true);
-        quote.setManagerAccountId(managerAccountId);
-        quote.setManagerReason(managerReason);
-        quote.setStatus("QUOTE_READY");
-        quote.setUpdatedAt(Instant.now());
-        quoteRepository.save(quote);
-
-        order.setStatus("FULL_PAYMENT_PENDING");
-        order.setUpdatedAt(Instant.now());
-        customOrderRepository.save(order);
-
-        if (notificationIntentPort != null) {
-            try {
-                accountFacade.findAccountEmail(order.getMemberAccountId()).ifPresent(email -> {
-                    notificationIntentPort.submitIntent(
-                            "QUOTE_APPROVED_" + quote.getQuoteReference(),
-                            "CUSTOM_ORDER_QUOTE_APPROVED",
-                            email,
-                            Map.of(
-                                    "customOrderReference", order.getCustomOrderReference(),
-                                    "quoteReference", quote.getQuoteReference(),
-                                    "totalAmount", quote.getTotalAmount(),
-                                    "expiresAt", quote.getExpiresAt().toString()
-                            )
-                    );
-                });
-            } catch (Exception ex) {
-                log.warn("Failed to submit quote approval notification: {}", ex.getMessage());
-            }
-        }
-
-        return mapToQuoteDto(quote);
     }
 
     @Transactional
@@ -396,26 +337,38 @@ public class CustomOrderService {
         designRequest.setUpdatedAt(now);
         designRequestRepository.save(designRequest);
 
-        if (notificationIntentPort != null) {
-            try {
-                accountFacade.findAccountEmail(order.getMemberAccountId()).ifPresent(email ->
-                        notificationIntentPort.submitIntent(
-                                "QUOTE_APPROVED_" + quote.getQuoteReference(),
-                                "CUSTOM_ORDER_QUOTE_APPROVED",
-                                email,
-                                Map.of(
-                                        "customOrderReference", order.getCustomOrderReference(),
-                                        "quoteReference", quote.getQuoteReference(),
-                                        "totalAmount", quote.getTotalAmount(),
-                                        "expiresAt", quote.getExpiresAt().toString()
-                                )
-                        ));
-            } catch (Exception ex) {
-                log.warn("Failed to submit quote approval notification: {}", ex.getMessage());
-            }
-        }
+        submitQuoteApprovedNotificationIntent(order, quote);
 
         return mapToQuoteDto(quote);
+    }
+
+    private void submitQuoteApprovedNotificationIntent(CustomOrder order, CustomOrderQuote quote) {
+        String recipientEmail = order.getMemberAccountId() != null
+                ? accountFacade.findAccountEmail(order.getMemberAccountId()).orElse(null)
+                : null;
+
+        Map<String, Object> snapshot = new LinkedHashMap<>();
+        snapshot.put("customOrderReference", order.getCustomOrderReference());
+        snapshot.put("quotedAmountVnd", formatVndAmount(quote.getTotalAmount()));
+        if (quote.getExpiresAt() != null) {
+            snapshot.put("expiresAt", EMAIL_EXPIRY_FORMATTER.format(quote.getExpiresAt()));
+        }
+        FrontendLinkBuilder.buildUrl(frontendBaseUrl, "/account/my-custom-orders/", order.getCustomOrderReference())
+                .ifPresent(url -> snapshot.put("orderUrl", url));
+
+        notificationIntentPort.submitIntent(
+                "QUOTE_APPROVED_" + quote.getQuoteReference(),
+                "CUSTOM_ORDER_QUOTE_APPROVED",
+                recipientEmail,
+                snapshot);
+    }
+
+    private static String formatVndAmount(Long amount) {
+        long nonNegative = amount != null && amount >= 0 ? amount : 0L;
+        DecimalFormatSymbols symbols = DecimalFormatSymbols.getInstance(Locale.forLanguageTag("vi-VN"));
+        symbols.setGroupingSeparator('.');
+        DecimalFormat formatter = new DecimalFormat("#,##0", symbols);
+        return formatter.format(nonNegative);
     }
 
     @Transactional

@@ -1,5 +1,7 @@
 package edu.fpt.sep490_g22.ppswbs_backend.designreview.application;
 
+import edu.fpt.sep490_g22.ppswbs_backend.common.notification.FrontendLinkBuilder;
+import edu.fpt.sep490_g22.ppswbs_backend.common.notification.NotificationIntentPort;
 import edu.fpt.sep490_g22.ppswbs_backend.designreview.domain.DesignRequest;
 import edu.fpt.sep490_g22.ppswbs_backend.designreview.domain.HumanReviewDecision;
 import edu.fpt.sep490_g22.ppswbs_backend.designreview.domain.ReviewDecision;
@@ -9,13 +11,16 @@ import edu.fpt.sep490_g22.ppswbs_backend.designreview.infrastructure.HumanReview
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.AccountFacade;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 @Service
@@ -27,7 +32,15 @@ public class HumanReviewService {
     private final HumanReviewDecisionRepository decisionRepository;
     private final DesignAnalysisService designAnalysisService;
     private final AccountFacade accountFacade;
+    private final NotificationIntentPort notificationIntentPort;
     private final java.util.Optional<edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.service.CustomOrderService> customOrderService;
+
+    @Value("${app.frontend-base-url:http://localhost:5173}")
+    private String frontendBaseUrl = "http://localhost:5173";
+
+    public void setFrontendBaseUrl(String frontendBaseUrl) {
+        this.frontendBaseUrl = frontendBaseUrl;
+    }
 
     @Transactional(readOnly = true)
     public List<DesignAnalysisService.DesignRequestViewDto> getReviewQueue(
@@ -199,6 +212,38 @@ public class HumanReviewService {
 
         requestRepository.save(request);
 
+        if (decision == ReviewDecision.REJECTED || decision == ReviewDecision.CLARIFICATION_REQUIRED) {
+            submitDecisionNotificationIntent(request, decisionEntity, decision, finalReason);
+        }
+
         return designAnalysisService.mapToViewDto(request, false);
+    }
+
+    private void submitDecisionNotificationIntent(
+            DesignRequest request,
+            HumanReviewDecision decisionEntity,
+            ReviewDecision decision,
+            String memberVisibleReason) {
+        String templateCode = decision == ReviewDecision.REJECTED
+                ? "DESIGN_REQUEST_REJECTED"
+                : "DESIGN_REQUEST_CLARIFICATION_REQUIRED";
+        String eventReference = "DESIGN_REVIEW_" + decisionEntity.getId();
+        String recipientEmail = request.getOwnerAccountId() != null
+                ? accountFacade.findAccountEmail(request.getOwnerAccountId()).orElse(null)
+                : null;
+        String designRequestReference = (request.getRequestReference() != null && !request.getRequestReference().isBlank())
+                ? request.getRequestReference()
+                : request.getId();
+        String routeIdentifier = (request.getId() != null && !request.getId().isBlank())
+                ? request.getId()
+                : request.getRequestReference();
+
+        Map<String, Object> snapshot = new LinkedHashMap<>();
+        snapshot.put("designRequestReference", designRequestReference);
+        snapshot.put("decisionReason", memberVisibleReason);
+        FrontendLinkBuilder.buildUrl(frontendBaseUrl, "/design-requests/", routeIdentifier)
+                .ifPresent(url -> snapshot.put("requestUrl", url));
+
+        notificationIntentPort.submitIntent(eventReference, templateCode, recipientEmail, snapshot);
     }
 }

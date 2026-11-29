@@ -120,8 +120,8 @@ class CustomOrderServiceTest {
                 paymentOwnerRegistry,
                 vnpayAdapter,
                 accountFacade,
-                customOrderShipmentService);
-        customOrderService.setNotificationIntentPort(notificationIntentPort);
+                customOrderShipmentService,
+                notificationIntentPort);
 
         testOrder = CustomOrder.builder()
                 .id(orderId)
@@ -553,5 +553,96 @@ class CustomOrderServiceTest {
         var result = customOrderService.getCustomOrderForOperations(orderId);
 
         assertThat(result.getCustomOrderReference()).isEqualTo(orderRef);
+    }
+
+    @Test
+    @DisplayName("T037/T038: approveQuoteByDesignRequestId submits §7 CUSTOM_ORDER_QUOTE_APPROVED snapshot")
+    void approveQuoteByDesignRequestId_SubmitsFormattedNotificationIntent() {
+        DesignRequest dr = new DesignRequest();
+        dr.setId("dr-123");
+        dr.setRequestReference("DR-123");
+        dr.setOwnerAccountId(memberAccountId);
+        dr.setReviewStatus(ReviewStatus.QUOTE_PENDING);
+        dr.setRequestVersion(1);
+
+        CustomOrderQuote pendingQuote = CustomOrderQuote.builder()
+                .id("quote-uuid-123")
+                .designRequestId("dr-123")
+                .quoteReference("QUO-034DCFBF")
+                .quoteGeneration(1)
+                .totalAmount(15_000_000L)
+                .currency("VND")
+                .quoteValidityHours(72)
+                .status("QUOTE_PENDING")
+                .build();
+
+        when(designRequestRepository.findById("dr-123")).thenReturn(Optional.of(dr));
+        when(humanReviewDecisionRepository.findByDesignRequestIdOrderByDecidedAtDesc("dr-123")).thenReturn(List.of());
+        when(quoteRepository.findTopByDesignRequestIdOrderByQuoteGenerationDesc("dr-123"))
+                .thenReturn(Optional.of(pendingQuote));
+        when(customOrderRepository.findByDesignRequestId("dr-123")).thenReturn(Optional.of(testOrder));
+        when(accountFacade.findAccountEmail(memberAccountId)).thenReturn(Optional.of("member@example.com"));
+
+        customOrderService.setFrontendBaseUrl("https://app.mland.vn");
+        customOrderService.approveQuoteByDesignRequestId("dr-123", 999L, "Approved");
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<java.util.Map<String, Object>> snapshotCaptor = ArgumentCaptor.forClass(java.util.Map.class);
+        verify(notificationIntentPort).submitIntent(
+                eq("QUOTE_APPROVED_QUO-034DCFBF"),
+                eq("CUSTOM_ORDER_QUOTE_APPROVED"),
+                eq("member@example.com"),
+                snapshotCaptor.capture());
+
+        var snapshot = snapshotCaptor.getValue();
+        assertThat(snapshot).containsEntry("customOrderReference", orderRef);
+        assertThat(snapshot).containsEntry("quotedAmountVnd", "15.000.000");
+        assertThat(snapshot.get("expiresAt").toString()).endsWith(" (GMT+7)");
+        assertThat(snapshot).containsEntry("orderUrl", "https://app.mland.vn/account/my-custom-orders/" + orderRef);
+        assertThat(snapshot).doesNotContainKeys("totalAmount", "quoteReference", "managerReason");
+    }
+
+    @Test
+    @DisplayName("T037/T038: approveQuoteByDesignRequestId submits null email and omits invalid link without rollback")
+    void approveQuoteByDesignRequestId_MissingEmailAndInvalidOriginStillSubmitsForOperationalFailure() {
+        DesignRequest dr = new DesignRequest();
+        dr.setId("dr-123");
+        dr.setRequestReference("DR-123");
+        dr.setOwnerAccountId(memberAccountId);
+        dr.setReviewStatus(ReviewStatus.QUOTE_PENDING);
+        dr.setRequestVersion(1);
+
+        CustomOrderQuote pendingQuote = CustomOrderQuote.builder()
+                .id("quote-uuid-123")
+                .designRequestId("dr-123")
+                .quoteReference("QUO-034DCFBF")
+                .quoteGeneration(1)
+                .totalAmount(4_500_000L)
+                .currency("VND")
+                .quoteValidityHours(48)
+                .status("QUOTE_PENDING")
+                .build();
+
+        when(designRequestRepository.findById("dr-123")).thenReturn(Optional.of(dr));
+        when(humanReviewDecisionRepository.findByDesignRequestIdOrderByDecidedAtDesc("dr-123")).thenReturn(List.of());
+        when(quoteRepository.findTopByDesignRequestIdOrderByQuoteGenerationDesc("dr-123"))
+                .thenReturn(Optional.of(pendingQuote));
+        when(customOrderRepository.findByDesignRequestId("dr-123")).thenReturn(Optional.of(testOrder));
+        when(accountFacade.findAccountEmail(memberAccountId)).thenReturn(Optional.empty());
+
+        customOrderService.setFrontendBaseUrl("javascript:alert(1)");
+        QuoteProjectionDto result = customOrderService.approveQuoteByDesignRequestId("dr-123", 999L, "Approved");
+
+        assertThat(result.getStatus()).isEqualTo("QUOTE_READY");
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<java.util.Map<String, Object>> snapshotCaptor = ArgumentCaptor.forClass(java.util.Map.class);
+        verify(notificationIntentPort).submitIntent(
+                eq("QUOTE_APPROVED_QUO-034DCFBF"),
+                eq("CUSTOM_ORDER_QUOTE_APPROVED"),
+                isNull(),
+                snapshotCaptor.capture());
+
+        assertThat(snapshotCaptor.getValue()).doesNotContainKey("orderUrl");
     }
 }
