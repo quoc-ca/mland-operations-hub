@@ -1,11 +1,11 @@
 # Feature-004 — Custom Design Request and Human Review
 
 Date created: 2026-11-20
-Date updated: 2026-11-29
+Date updated: 2026-11-30
 Author: Ngô Tiến Đạt
 Last updated by: Phan Sơn
 
-Status: `APPROVED FOR IMPLEMENTATION (2026-11-29 v2 — Tech Lead: Phan Sơn; see approval.md)`
+Status: `2026-11-29 v2 baseline APPROVED FOR IMPLEMENTATION (T001–T035); 2026-11-30 email extension APPROVED FOR IMPLEMENTATION (T036–T038 — Tech Lead: Phan Sơn; see approval.md)`
 
 ## 1. Purpose and boundary
 
@@ -31,6 +31,14 @@ request review only and must not claim that an AI provider analyzes the image.
 Without consent, the image cannot be stored or submitted.
 
 ## Clarifications
+
+### Session 2026-11-30
+
+- Q: Email Manager duyệt báo giá cần hiển thị gì? → A: Gửi email cho Member có giá chế tác đã duyệt, hạn thanh toán và liên kết đến CO; phí GHTK được tính khi checkout.
+- Q: Email duyệt giá còn chờ gửi khi đơn đã hết hạn hoặc bị hủy được xử lý thế nào? → A: Không thêm xử lý gửi trễ riêng trong phạm vi này; email ghi hạn thanh toán cố định để Member nhận biết hiệu lực.
+- Q: Khi nào gửi email và email Staff từ chối/yêu cầu làm rõ có ghi lý do không? → A: Gửi cho Member khi Manager duyệt, Staff từ chối hoặc Staff yêu cầu làm rõ; hai email Staff ghi lý do đã được phép hiển thị cho Member. Một lần gửi đầu và tối đa hai lần retry khi xác định gửi thất bại.
+- Q: Có nhắc trước hạn và phiên VNPay chưa xác nhận thành công có tính là chưa thanh toán không? → A: Quyết định ban đầu là nhắc một lần lúc còn 5 giờ nếu CO chưa thanh toán hoặc hủy; **đã được thay thế bởi quyết định bỏ hẳn email nhắc dưới đây**.
+- Q: Có tiếp tục gửi email nhắc thanh toán trước hạn không? → A: Bỏ hẳn email nhắc thanh toán; chỉ giữ email Manager duyệt báo giá, Staff từ chối DR và Staff yêu cầu làm rõ DR.
 
 ### Session 2026-11-29
 
@@ -101,7 +109,10 @@ Approved in session by Hồ Hoàng Quốc and Feature owner Ngô Tiến Đạt o
   - Staff and Manager access design details via modal triggers on `/design-review-requests/:id` and `/staff/custom-orders`.
   - The modal presents the 2D visual SVG preview and full technical specifications (material, band shape, dimensions, size, gemstones, laser engraving text and images, and cost estimate) identical to the Member's saved design detail page (`DesignEvaluationPage`), without requiring 3D WebGL (out of scope).
 - **Notification alerts for Member, Staff, and Manager:**
-  - Quote Approved: Member is notified via `CUSTOM_ORDER_QUOTE_APPROVED`.
+  - Manager-approved quote: Member receives a transactional email via `CUSTOM_ORDER_QUOTE_APPROVED` only after the DR is accepted and the linked CO is created in `FULL_PAYMENT_PENDING`. The email states the approved manufacturing price, `expiresAt`, and an authenticated CO link. It must not present the price as the final payable total because GHTK shipping is calculated at checkout.
+  - Staff rejection or clarification request: Member receives a transactional email via `DESIGN_REQUEST_REJECTED` or `DESIGN_REQUEST_CLARIFICATION_REQUIRED` after the corresponding DR transition. It includes the Member-visible reason and an authenticated link to that DR. A new clarification decision in a later review cycle is a new notification event.
+  - FE-004 selects the email recorded on the owning Member account, not a shipping-address contact, and requests no more than one original email per business event and template. Email requests become deliverable only after the business transition commits. Template, recipient, or SMTP failure must not reverse a valid Staff/Manager decision; FE-007 records a safe operational failure and handles definite SMTP failures with one initial attempt plus at most two retries. No special late-delivery cancellation is introduced for an already queued approval email.
+  - Manager rejection of an internal Staff quote is not a Member email trigger. Emails must not expose a draft quote, Manager's internal rejection reason, another Member's data, a token, or a payment payload.
   - Order Paid and In-Production: Member is notified via `CUSTOM_ORDER_IN_PRODUCTION`. All active Staff and active Managers are notified via `CUSTOM_ORDER_IN_PRODUCTION_ALERT` upon order full payment and upon status advancement to `IN_PRODUCTION`.
 - **Legacy Basic AI Support:** while the legacy route remains, all Guest prompts together are capped per day (default 100, configurable) in addition to the per-session limit; exceeding it returns the existing `429` quota answer. Member limits are unchanged.
 
@@ -265,6 +276,9 @@ acceptance evidence for this feature.
 19. Courier with role `CARRIER` advances custom shipment from `READY_FOR_CARRIER` to `HANDED_TO_CARRIER` (`CustomOrder.status = 'DELIVERING'`) and then to `DELIVERED`, appending history and automatically closing the custom order (`CLOSED` / `"Hoàn thành"`) so it appears in GHTK delivered history.
 20. Dynamic GHTK shipping fee calculation fails closed when GHTK is unavailable or does not serve the selected address, blocking VNPay initiation.
 21. Pre-V206 `custom_orders` in `READY_FOR_FULFILMENT` or `CLOSED` without a shipment record are backfilled by migration.
+22. Manager approval creates the CO and, when the Member account email and active template are valid, exactly one original `CUSTOM_ORDER_QUOTE_APPROVED` email request in the same transaction, deliverable only after commit; its content includes approved manufacturing price, payment deadline, and authenticated CO link, without an uncalculated GHTK fee. An invalid email or unavailable template produces an FE-007 operational failure instead of a request. A rejected, stale, or rolled-back approval creates none.
+23. Each committed Staff `REJECTED` or `CLARIFICATION_REQUIRED` decision creates exactly one original email request when the Member account email and active template are valid, with the Member-visible reason and authenticated DR link; an invalid email or unavailable template produces an FE-007 operational failure instead. A later clarification cycle may create a new request. Manager rejection of an internal quote creates no Member email.
+24. Missing/invalid Member email, inactive or missing template, invalid link origin, rollback, duplicate event, and definite SMTP failures are testable without changing the valid DR/CO outcome. FE-007 records safe operational failure or performs one initial SMTP attempt plus at most two retries according to its general delivery rules. No payment-deadline reminder email is generated.
 
 ## 10. Frontend redesign handoff — pending approval
 

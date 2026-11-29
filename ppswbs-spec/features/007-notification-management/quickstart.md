@@ -1,7 +1,7 @@
 # Quickstart & Verification Guide: FE-007 Notification Management
 
 **Date created**: 2026-11-06
-**Date updated**: 2026-11-24
+**Date updated**: 2026-11-30
 **Author**: Phan Sơn
 **Last updated by**: Phan Sơn
 
@@ -158,4 +158,8 @@ Run this section only after FE-001 T110 and FE-007 T038–T043 are implemented w
 | Unknown outcome | Interrupt after SMTP invocation with ambiguous acceptance | No automatic repeat, rotation or manual content; provider/operator evidence and reconciliation are required. |
 | Rotation | ADMIN resends after cooldown and reconciliation | New version/new intent; old version cannot materialize or activate. Generic FE-007 resend/redeliver rejects the invitation template. |
 | Privacy/boundary | Inspect persisted request/rendition/attempt/audit/diagnostic/log and module verification | No expanded URL, secret or Firebase token; only safe sentinel/reference; ADMIN manual response is transient; one-way `notificationmanagement -> accountmanagement :: invitationdelivery` passes `ApplicationModules.verify()`. |
+
+## FE-004 decision-result emails (`approved design 2026-11-30; not executed`)
+
+After FE-007 T046–T047 and FE-004 T036–T038 are implemented, run FE-004 `quickstart.md` QS-14–QS-16 against a captured test SMTP server. Verify the three active template codes and placeholder allowlists in `contracts/notification-facade.md` §7, pinned recipient/content, HTML encoding of a Staff reason containing `<`, `>`, `&`, quotes, and a link-shaped string, and readable plain-text output. A missing template, Member email or safe frontend origin must leave a safe operational failure without altering the committed DR/CO decision. Definite SMTP failure may produce an initial send plus two retries; an uncertain outcome must not automatically resend. No payment-deadline reminder template or email is expected.
 

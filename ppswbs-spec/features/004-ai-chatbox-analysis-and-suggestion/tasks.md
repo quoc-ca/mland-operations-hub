@@ -1,14 +1,16 @@
 # Tasks: Feature-004 Custom Design Request, Custom Manufacturing & GHTK Fulfillment
 
 **Date created**: 2026-11-20
-**Date updated**: 2026-11-29
+**Date updated**: 2026-11-30
 **Author**: Ngô Tiến Đạt
 **Last updated by**: Phan Sơn
 
-**Status**: `APPROVED FOR IMPLEMENTATION (2026-11-29 v2 — Approved by Tech Lead Phan Sơn in approval.md)`
+**Status**: `T001–T035 approved for implementation (2026-11-29 v2); T036–T038 email extension approved for implementation (2026-11-30, approval.md)`
 **Inputs**: [spec.md](spec.md), [plan.md](plan.md), [research.md](research.md), [data-model.md](data-model.md), [contracts/custom-design-order-intake.openapi.yaml](contracts/custom-design-order-intake.openapi.yaml), [quickstart.md](quickstart.md), [design/architecture.md](design/architecture.md), [design/workflows.md](design/workflows.md), [design/ui-flow.md](design/ui-flow.md), [approval.md](approval.md)
 
 **Implementation Gate**: **APPROVED FOR IMPLEMENTATION (`T001`–`T035`)** — Tech Lead approval by Phan Sơn recorded on `2026-11-29` in `ppswbs-spec/features/004-ai-chatbox-analysis-and-suggestion/approval.md`. Code and testing personas may execute `T001`–`T035` in dependency order and must record verification evidence (`V211` fresh/upgrade MySQL, `ApplicationModules.verify()`, unit tests, and `QS-01`–`QS-13`).
+
+**Email extension gate:** T036–T038 have separate 2026-11-30 Tech Lead approval recorded in FE-004/FE-007 `approval.md`. The 2026-11-29 approval remains limited to T001–T035; task completion and runtime verification remain open.
 
 **Organization & Story Mapping** (`spec.md` §1–§9 & `design/workflows.md`):
 - **Phase 1 (Setup & Schema)** & **Phase 2 (Foundational)**: Shared database migration (`V211`), JPA entities/repositories, Feature-012 formula estimate facade extension (`BookingDesignSnapshotDto`), Spring Modulith port (`GhtkFeeQuotePort`), and `/api/v1/staff/custom-orders/*` route alignment (no `[USx]` label).
@@ -155,3 +157,11 @@
 | Phase 6 (`US4`): Staff Production & Handoff Separation | `T027`–`T030` | 4 | 1 | `QS-10`–`QS-11`, `staffCustomOrders.test.jsx`, `Chuẩn bị gia công` labels |
 | Phase 7 (`US5`): Carrier GHTK, History, Backfill & Verification | `T031`–`T035` | 5 | 1 | `QS-01`–`QS-13`, `./mvnw verify`, `npm test` |
 | **Total** | **`T001`–`T035`** | **35** | **14** | **Full `QS-01`–`QS-13` (incl. `QS-04b`) + `approval.md` gate** |
+
+## Approved Phase 8: Member transactional email extension (T036–T038; implementation pending)
+
+These three tasks are outside the T001–T035 total above and have separate FE-004/FE-007 Tech Lead approval dated 2026-11-30. They trace to `spec.md` §2.1 and acceptance scenarios 22–24, `design/workflows.md` WF-11, and FE-007 FR-035–FR-038.
+
+- [ ] T036 Add Member email intents for each committed Staff `REJECTED` and `CLARIFICATION_REQUIRED` decision in `ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/designreview/application/HumanReviewService.java`, using the persisted decision identity, owning Member account email, Member-visible reason, and authenticated DR destination built from `app.frontend-base-url` and an encoded DR identifier. Submit a null recipient for missing account email or omit the required URL placeholder when link construction fails so FE-007 records an operational failure without reversing the decision; repeated submission of one decision creates no duplicate original request, while a later clarification decision remains distinct. Depends on approved FE-007 template registration T046 and FE-004 T017.
+- [ ] T037 Align Manager approval in `ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/features/custommanufacturing/service/CustomOrderService.java` so the `CUSTOM_ORDER_QUOTE_APPROVED` intent is created in the DR→CO transaction with the owning Member account email, approved manufacturing price, fixed `expiresAt`, authenticated CO destination and stable quote event identity. After T011 migrates operational routes, remove the two legacy CO quote-approval routes and their old `totalAmount`/`quoteReference` payload as part of this task, leaving the canonical DR approval route as the only approval path. Build the link from `app.frontend-base-url` and the encoded CO reference, retaining Member authentication and ownership checks. Make the notification port required instead of silently skipping an absent adapter; submit null email or omit the required URL placeholder when unavailable so FE-007 records an operational failure. No intent on rejected/stale/rolled-back approval; no draft price, internal Manager note or uncalculated shipping total. Depends on T011, T018 and FE-007 T046.
+- [ ] T038 Add focused FE-004 unit/integration and cross-feature verification for all three triggers, Member recipient/visible content, repeated clarification cycles, rollback/deduplication, missing email/template, invalid link origin, SMTP retry and `UNKNOWN_OUTCOME`, plus `ApplicationModules.verify()` in `ppswbs_backend/src/test/java/edu/fpt/sep490_g22/ppswbs_backend/designreview/DesignQuoteAccessIT.java` and `ppswbs_backend/src/test/java/edu/fpt/sep490_g22/ppswbs_backend/features/custommanufacturing/service/CustomOrderServiceTest.java`. Confirm the legacy CO approval endpoints are absent after T011 and the canonical DR approval uses the §7 snapshot. Record actual test evidence only after execution. Depends on T036–T037 and FE-007 T047.

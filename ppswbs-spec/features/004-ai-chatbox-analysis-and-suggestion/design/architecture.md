@@ -1,11 +1,11 @@
 # Architecture Design: Feature-004 Custom Design Request, Custom Manufacturing & GHTK Fulfillment
 
 **Date created**: 2026-11-29
-**Date updated**: 2026-11-29
+**Date updated**: 2026-11-30
 **Author**: Phan Sơn
 **Last updated by**: Phan Sơn
 
-**Trạng thái thiết kế**: `APPROVED FOR IMPLEMENTATION (2026-11-29 v2 — Tech Lead Phan Sơn; xem approval.md)`.
+**Trạng thái thiết kế**: `2026-11-29 v2 baseline approved; email extension approved 2026-11-30 (xem approval.md); implementation pending`.
 
 ---
 
@@ -18,6 +18,7 @@
 | Trang checkout riêng cho đơn CO, chọn/tạo địa chỉ sổ FE-001, tính phí GHTK động (fail-closed) | [spec.md](../spec.md) §2.1, §6.1, §9 (10, 14, 19); [interfaces.md](../../001-account-management/contracts/interfaces.md) | `CustomOrderCheckoutPage` + `MemberCustomOrderController` + `GhtkFeeQuotePort` (trong `readyringsales.facade`) + `AccountFacade` | Đồng bộ lại ở `$speckit-tasks` | QS-05–QS-06 |
 | Thanh toán VNPay 100% (`quotedAmount + shippingFee`, cửa sổ 10 phút), hủy chủ động & tự động hủy quá hạn 24–72h | [spec.md](../spec.md) §2.1, §6.1, §9 (13–15); [data-model.md](../data-model.md) | `CustomOrderPaymentHandler`, `CustomOrderService` (cancel + lazy check), `CustomOrderExpiryScheduler` | Đồng bộ lại ở `$speckit-tasks` | QS-07–QS-09 |
 | Vòng đời Staff (`/api/v1/staff/custom-orders/*`), tách tab `READY_FOR_CARRIER`, fix `readyAt`, cổng GHTK & bảng lịch sử + backfill | [spec.md](../spec.md) §5, §6.2, §9 (16–20); [data-model.md](../data-model.md) | `CustomManufacturingController` (`/api/v1/staff/custom-orders`), `CustomOrderShipmentService`, `CustomOrderShipmentStatusHistory`, migration `V211` | Đồng bộ lại ở `$speckit-tasks` | QS-10–QS-13 |
+| Ba email giao dịch cho Member: Manager duyệt giá, Staff từ chối/làm rõ | [spec.md](../spec.md) §2.1, §9 (22–24); [FE-007 spec](../../007-notification-management/spec.md) FR-035–FR-038 | FE-004 sở hữu event/recipient; FE-007 sở hữu template, yêu cầu gửi, retry và vận hành | T036–T038; FE-007 T046–T047 (`approved 2026-11-30`) | Ba trigger, duplicate, rollback, recipient/template failure |
 
 ---
 
@@ -160,3 +161,12 @@ CarrierPages (/carrier/orders) → CarrierShipmentController.transition → Carr
 
 - **Tech Lead Approval**: Đã được Tech Lead **Phan Sơn** phê duyệt trong [approval.md](../approval.md) (`2026-11-29`) cho toàn bộ phạm vi `T001`–`T035` (`tasks.md`).
 - **Chi tiết scheduler**: `CustomOrderExpiryScheduler` chạy mặc định mỗi 1–5 phút (cấu hình được qua `app.custom-order.expiry-cron` / `fixedDelay`) kết hợp lazy expiry check khi đọc/checkout/thanh toán/hủy.
+
+## Email extension boundary (`approved 2026-11-30`)
+
+- `HumanReviewService` (`designreview`) owns Staff `REJECTED`/`CLARIFICATION_REQUIRED` decisions and the corresponding stable event identity. `CustomOrderService` (`custommanufacturing`) owns Manager quote approval/CO creation and the owning Member's account email.
+- FE-004 submits structured intents through the existing `NotificationIntentPort` boundary; FE-007 registers the three templates, pins safe snapshots, delivers after commit, and records attempts/failures. The source transaction must not be rolled back by a notification validation or SMTP failure. Any boundary change must preserve `ApplicationModules.verify()` and the constitution's one-way feature ownership.
+- Approval email uses quote reference as its stable business event; a Staff decision uses the persisted decision identity so repeated clarification cycles remain distinct. No new public REST endpoint is required.
+- T037 removes the two legacy CO quote-approval routes after T011's operational-route migration, leaving the canonical DR approval path as the single source of this event. FE-004 builds the DR/CO destination from `app.frontend-base-url` and an encoded route identifier; invalid link configuration omits the required URL placeholder so FE-007 records an operational failure without reversing the decision.
+- FE-007 [notification facade contract](../../007-notification-management/contracts/notification-facade.md) §7 defines the three template snapshots and authenticated destinations. `HumanReviewService` already depends on `AccountFacade`, while `CustomOrderService` currently invokes an optional `NotificationIntentPort` and catches exceptions; T037 must remove silent no-port behavior and keep safe enqueue failures observable without rolling back a valid business decision. Verify the module boundary and transaction behavior before changing that wiring.
+- This extension adds no new business state or schema to DR or CO. Template placeholder allowlists and implementation units have separate 2026-11-30 FE-004/FE-007 approval for T036–T038/T046–T047. Existing 2026-11-29 approval covers only T001–T035.

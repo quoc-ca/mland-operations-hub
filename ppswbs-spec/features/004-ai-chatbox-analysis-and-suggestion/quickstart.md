@@ -1,12 +1,13 @@
 # Quickstart: Feature-004 Custom Design, CO Checkout & GHTK Fulfillment Validation
 
-*(Updated 2026-11-29 by Phan Sơn; legacy provenance missing creation date/original author — retained without fabrication per metadata policy. This is a validation plan, not executed test evidence.)*
+*(Updated 2026-11-30 by Phan Sơn; legacy provenance missing creation date/original author — retained without fabrication per metadata policy. This is a validation plan, not executed test evidence.)*
 
 ## Prerequisites
 
 1. Backend started with `spring.jpa.hibernate.ddl-auto=validate`, timezone `Asia/Ho_Chi_Minh`, Flyway migrations applied through proposed `V211`, VNPay test config, and `ghtk.quote.*` configured.
 2. Frontend running (`http://localhost:5173` or supported Vercel staging) with Firebase configured.
 3. Seeded/test accounts: active `MEMBER` (with at least 1 saved address in Address Book), `STAFF`, `MANAGER`, and `CARRIER` (`ghtk.test@mland.vn`).
+4. For approved email scenarios QS-14–QS-16, activate the three FE-004 templates from FE-007 `V213` and route outbound mail to a captured test SMTP server. Do not send to real Member addresses.
 
 ## Validation Scenarios
 
@@ -26,6 +27,9 @@
 | QS-11 | Staff clicks `"Đóng gói xong & Bàn giao bưu tá GHTK"` (`POST /api/v1/staff/custom-orders/{id}/shipment/transitions`) | `readyAt` populated; `custom_order_shipment_status_history` appends `READY_FOR_CARRIER`; Staff order moves out of `"Sẵn sàng giao hàng"` into `"Chờ GHTK lấy hàng"` tab; GHTK sees it in `"Đang lấy hàng"`. Staff cannot advance past `READY_FOR_CARRIER`. |
 | QS-12 | `CARRIER` marks `PICKED_UP` then `DELIVERED` on `/carrier/orders` | `PICKED_UP` moves Staff order to `"Đã giao GHTK"` (`DELIVERING`); `DELIVERED` sets `deliveredAt`, appends history, closes CO (`CLOSED`), and displays the order in GHTK `"Đã giao hàng"` history tab. |
 | QS-13 | Legacy pre-V206 `READY_FOR_FULFILMENT`/`CLOSED` orders after `V211` migration | Backfilled `custom_order_shipments` and initial history rows appear cleanly in GHTK and Staff views. |
+| QS-14 (approved design; not executed) | Staff rejects one DR, then requests clarification on another DR; repeat an already decided command and later submit a new clarification cycle | Captured SMTP has one `DESIGN_REQUEST_REJECTED` and one `DESIGN_REQUEST_CLARIFICATION_REQUIRED` per committed Staff decision, with owning Member email, visible reason and authenticated DR link. A replay creates no second original email; a new decision cycle may create a new one. |
+| QS-15 (approved design; not executed) | Staff proposes a quote, Manager rejects it internally, then approves a later quote to create CO | Internal Manager rejection creates no Member email. Approval creates one `CUSTOM_ORDER_QUOTE_APPROVED` request and captured email with approved manufacturing price, fixed deadline and authenticated CO link; no draft price, internal note, GHTK fee or payment token appears. |
+| QS-16 (approved design; not executed) | Roll back a Staff/Manager decision; repeat an accepted event; disable a template, remove Member email or misconfigure the frontend origin; simulate definite SMTP failures and uncertain delivery | Rollback creates no deliverable request, replay creates no second original, invalid template/recipient/link records safe operational failure without changing the valid DR/CO decision, definite failure makes at most three attempts, and `UNKNOWN_OUTCOME` does not auto-retry. No email is generated solely because a quote nears expiry. |
 
 ## Verification Commands (Implementation Phase)
 

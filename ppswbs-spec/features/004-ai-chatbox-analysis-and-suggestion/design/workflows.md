@@ -1,11 +1,11 @@
 # Workflow Design: Feature-004 Custom Design Request, Custom Manufacturing & GHTK Fulfillment
 
 **Date created**: 2026-11-29
-**Date updated**: 2026-11-29
+**Date updated**: 2026-11-30
 **Author**: Phan Sơn
 **Last updated by**: Phan Sơn
 
-**Trạng thái thiết kế**: `APPROVED FOR IMPLEMENTATION (2026-11-29 v2 — Tech Lead Phan Sơn; xem approval.md)`.
+**Trạng thái thiết kế**: `WF-01–WF-10 approved 2026-11-29 v2; WF-11 email extension approved 2026-11-30 (xem approval.md); implementation pending`.
 
 ---
 
@@ -23,6 +23,7 @@
 | WF-08 | Cập nhật tiến độ chế tác (Staff) | Staff chuyển `PAID` → `IN_PRODUCTION` → `READY_FOR_FULFILMENT` | [spec.md](../spec.md) §6.2 | Architecture §Flow 3 | `existing + approved (2026-11-29 v2)` |
 | WF-09 | Đóng gói & Bàn giao bưu tá GHTK (Staff) | Staff bấm bàn giao trên `READY_FOR_FULFILMENT` | [spec.md](../spec.md) §6.2 | Architecture §Flow 3 | `existing + approved (2026-11-29)` |
 | WF-10 | Bưu tá GHTK lấy hàng & giao thành công (Carrier) | `CARRIER` thao tác trên `/carrier/orders` | [spec.md](../spec.md) §6.2 | Architecture §Flow 3 | `existing + approved (2026-11-29)` |
+| WF-11 | Email kết quả duyệt DR / báo giá cho Member | Staff `REJECTED` / `CLARIFICATION_REQUIRED`; Manager duyệt giá | [spec.md](../spec.md) §2.1, §9 (22–24) | Architecture §Email extension | `approved (2026-11-30)` |
 
 ---
 
@@ -123,3 +124,12 @@
 2. Action `PICKED_UP`: chuyển `shipment.status = HANDED_TO_CARRIER`, `pickedUpAt = now`, ghi `custom_order_shipment_status_history(HANDED_TO_CARRIER)`, cập nhật `CustomOrder.status = DELIVERING`, `fulfilmentStatus = HANDED_TO_CARRIER`.
 3. Action `DELIVERED`: chuyển `shipment.status = DELIVERED`, `deliveredAt = now`, ghi `custom_order_shipment_status_history(DELIVERED)`, cập nhật `CustomOrder.status = CLOSED`, `fulfilmentStatus = DELIVERED`.
 - **Lỗi & Khôi phục**: Stale `expectedVersion` trả `409` buộc tải lại danh sách; nhảy cóc từ `PREPARING` sang `PICKED_UP` bị từ chối `409`.
+
+---
+
+## WF-11: Email kết quả duyệt DR / báo giá (`approved 2026-11-30`)
+
+- **Trigger**: Staff chốt `REJECTED` hoặc `CLARIFICATION_REQUIRED`, hoặc Manager duyệt báo giá và tạo CO. Manager trả báo giá về Staff không kích hoạt email cho Member.
+- **Trong cùng transaction nghiệp vụ**: FE-004 lấy email tài khoản của Member sở hữu DR; tạo một intent FE-007 với event reference ổn định theo từng quyết định Staff hoặc báo giá được Manager duyệt. Snapshot Staff chỉ có lý do Member được phép xem và liên kết DR; snapshot Manager chỉ có giá chế tác đã duyệt, `expiresAt` và liên kết CO cần đăng nhập. Không dùng email địa chỉ giao hàng, giá nháp, lý do nội bộ hoặc payload thanh toán.
+- **Sau commit**: FE-007 xử lý yêu cầu bền vững bằng template tương ứng. Rollback không để lại yêu cầu gửi. Cùng một quyết định được gọi lại không tạo email gốc thứ hai; một lần yêu cầu làm rõ mới trong vòng duyệt sau có event reference mới.
+- **Lỗi/khôi phục**: Thiếu email hoặc template tạo operational failure an toàn, không đảo ngược quyết định Staff/Manager. Lỗi SMTP xác định được dùng tối đa ba lần gửi theo FE-007; kết quả không chắc chắn không tự retry. Email duyệt giá đã xếp hàng không có nhánh hủy gửi riêng nếu CO sau đó hết hạn/hủy.

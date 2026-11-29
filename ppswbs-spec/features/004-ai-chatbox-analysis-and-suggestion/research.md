@@ -1,7 +1,7 @@
 # Feature-004 Research — Custom Design, Human Review & Custom Manufacturing
 
 Date created: 2026-11-20
-Date updated: 2026-11-29
+Date updated: 2026-11-30
 Author: Ngô Tiến Đạt
 Last updated by: Phan Sơn
 
@@ -37,6 +37,11 @@ This research record consolidates the active architecture and product decisions 
 
 ### D-06: Canonical `/api/v1/staff/custom-orders/*` Contract Alignment
 - **Decision**: Enforce the Spec 004 §5 canonical `/api/v1/staff/custom-orders/*` paths (`GET /api/v1/staff/custom-orders`, `GET /api/v1/staff/custom-orders/{id}`, `PATCH /api/v1/staff/custom-orders/{id}/status`, `POST /api/v1/staff/custom-orders/{id}/shipment/transitions`) and update backend controllers, frontend API client, and tests to match spec.
+
+### D-07: Three Member Decision-Result Emails (`approved 2026-11-30`)
+- **Decision**: FE-004 submits structured FE-007 notification intents for Manager quote approval after DR→CO creation and for each Staff `REJECTED` or `CLARIFICATION_REQUIRED` decision. Use the owning Member account email, approved manufacturing price/deadline and authenticated CO link for approval, or the Member-visible reason and authenticated DR link for Staff decisions. The later 2026-11-30 clarification removes the proposed five-hour payment reminder entirely.
+- **Rationale**: The Member learns an actionable review outcome without polling the order page, while FE-007 continues to own durable delivery, versioned templates, definite-failure retries and operational diagnostics. No FE-004 scheduler, reminder claim or new DR/CO state is justified.
+- **Alternatives considered**: Direct SMTP in FE-004 duplicates FE-007 delivery controls; a payment-deadline reminder was initially proposed but explicitly removed by the requester.
 
 ## Retired Context
 

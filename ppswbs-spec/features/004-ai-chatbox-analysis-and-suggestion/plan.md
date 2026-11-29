@@ -1,16 +1,18 @@
 # Implementation Plan: Feature-004 Design Request, Custom Manufacturing & GHTK Fulfillment
 
 **Date created**: 2026-10-21
-**Date updated**: 2026-11-29
+**Date updated**: 2026-11-30
 **Author**: Ngô Tiến Đạt
 **Last updated by**: Phan Sơn
 
-**Status**: `APPROVED FOR IMPLEMENTATION (2026-11-29 v2 — Approved by Tech Lead Phan Sơn in approval.md)`
+**Status**: `2026-11-29 v2 baseline approved for T001–T035; 2026-11-30 email extension approved for T036–T038 (approval.md)`
 **Spec**: [spec.md](spec.md) | **Data Model**: [data-model.md](data-model.md) | **OpenAPI**: [contracts/custom-design-order-intake.openapi.yaml](contracts/custom-design-order-intake.openapi.yaml) | **Design Pack**: [design/architecture.md](design/architecture.md), [design/workflows.md](design/workflows.md), [design/ui-flow.md](design/ui-flow.md) | **Approval**: [approval.md](approval.md)
 
 ---
 
 ## Summary
+
+**Approved email extension (2026-11-30):** FE-004 will request transactional Member emails for Manager quote approval, Staff rejection, and Staff clarification. FE-007 will register/deliver the three types through its existing durable notification infrastructure. Payment-deadline reminders were removed by the later 2026-11-30 clarification. This scoped approval does not claim delivery is implemented.
 
 Feature-004 covers the Member-only custom ring design request intake, **atomic Staff human review & quoting loop** (`NEED_REVIEW` / `CLARIFICATION_REQUIRED` / `REJECTED` or `ACCEPTED` + price + `quoteValidityHours` 24–72h → `QUOTE_PENDING`; Manager exclusively `Approves` → `FULL_PAYMENT_PENDING` with `expiresAt = approvedAt + validityHours` or `Rejects + mandatory reason` → returns to Staff's 3 options), **unified Member single-order view** (`"Đang xử lý"` masking internal loops + Feature-012 advisory formula estimate `estimatedPrice` visible to Staff & Manager), dedicated Custom Order checkout with Member Address Book selection and dynamic GHTK shipping fee (`quotedAmount + shippingFee`), 100% VNPay online payment (10-minute payment attempt within the 24–72h quote validity), explicit Member cancellation and automatic expiry (`CANCELLED`), Workshop Staff production/packing (`PAID` `"Chuẩn bị gia công"` → `IN_PRODUCTION` `"Đang gia công"` → `READY_FOR_FULFILMENT` `"Sẵn sàng giao hàng"` → `READY_FOR_CARRIER` `"Chờ GHTK lấy hàng"`), and shared GHTK carrier delivery (`HANDED_TO_CARRIER` / `DELIVERING` `"Đã giao GHTK"` → `DELIVERED` / `CLOSED` `"Hoàn thành"`) via `CustomShipmentCarrierPort`.
 
@@ -89,3 +91,9 @@ This **2026-11-29 (v2) Revision** resolves production defects and spec-code gaps
 | D16–D17 | MET / N/A | Uses existing Bearer transport, CORS/CSRF, and `ghtk.quote.*` configuration; no new env secret contract |
 | D18–D19 | MET | `tasks.md` (`T001`–`T035`) & `quickstart.md` (`QS-01`–`QS-13`) approved for execution & `ppswbs-testing/` handoff |
 | D20 | **APPROVED (`T001`–`T035`)** | Tech Lead approval recorded in `approval.md` (Phan Sơn, `2026-11-29`) per `AGENT.md` §5 |
+
+## Approved FE-004/FE-007 email extension (2026-11-30; implementation pending)
+
+- **Source and boundary:** `HumanReviewService` owns Staff rejection/clarification event identities; `CustomOrderService` owns Manager approval/CO event identity and Member account email. After T011 migrates operational routes, T037 removes the legacy CO approval routes and aligns the canonical DR approval intent. FE-004 builds authenticated DR/CO links from `app.frontend-base-url` and encoded route identifiers. Submit structured intents through `NotificationIntentPort` to FE-007. FE-007 owns active templates, pinned snapshots, deduplication, SMTP attempts and operations. No new public REST API, DR/CO state or FE-004 schema is required.
+- **Delivery semantics:** Create the intent in the successful business transaction so rollback leaves no deliverable request. FE-007 sends after commit, with one initial attempt and at most two retries after definite failures; `UNKNOWN_OUTCOME` does not retry. Missing recipient/template records operational failure without changing the accepted decision. No deadline-driven email job is added.
+- **Compatibility and gate:** Register three templates through an append-only FE-007 migration, define safe placeholder allowlists and authenticated DR/CO links, and verify no internal note, token, draft price or other Member data leaks. FE-004 T036–T038 and FE-007 T046–T047 are approved for implementation in the 2026-11-30 approval records; the existing T001–T035 approval remains scoped to its recorded version.

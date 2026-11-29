@@ -3,7 +3,7 @@
 > **R-INV invitation extension approved for implementation (2026-11-25):** T038–T043 now have implementation markers; T045 configured delivery evidence remains open. T044 is documentation-only completion. Historical completion markers do not establish end-to-end delivery of this extension. See [approval](approval.md), [R-INV](../001-account-management/design/revision-2026-11-24.md) and [facade §6](contracts/notification-facade.md).
 
 **Date created**: 2026-11-06
-**Date updated**: 2026-11-27
+**Date updated**: 2026-11-30
 **Author**: Phan Sơn
 **Last updated by**: Phan Sơn
 
@@ -156,4 +156,11 @@
 - Backend entities & repositories (T004, T005, T006, T007) can be developed in parallel.
 - Frontend API client & hooks (T017, T018, T023) can be developed in parallel with backend controllers.
 - User Story 1 (Backend delivery engine) and User Story 2 (Template management dashboard) can be developed in parallel once Phase 2 is complete.
+
+## Approved Phase 9: FE-004 Member transactional emails (T046–T047; implementation pending)
+
+These tasks are outside the approved R-INV scope and have separate FE-004/FE-007 Tech Lead approval dated 2026-11-30 in both `approval.md` records. They trace to `spec.md` FR-035–FR-038 and FE-004 WF-11; completion and delivery verification remain open.
+
+- [ ] T046 Prepare append-only `ppswbs_backend/src/main/resources/db/migration/V213__custom_design_member_email_templates.sql` after V211/V212 to register `CUSTOM_ORDER_QUOTE_APPROVED`, `DESIGN_REQUEST_REJECTED`, and `DESIGN_REQUEST_CLARIFICATION_REQUIRED` with active subject/HTML/plain-text versions and the exact safe placeholder allowlists in `contracts/notification-facade.md` §7. Approval email shows manufacturing price and fixed deadline, not an uncalculated shipping total; Staff emails show only the Member-visible reason. Keep authenticated DR/CO links free of tokens. Verify fresh V1→V213 and upgrade V212→V213 databases. Apply V213 only in a release that also contains and verifies T047's safe renderer; do not expose active templates with the current raw renderer.
+- [ ] T047 Replace sequential raw placeholder substitution in `ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/features/notificationmanagement/service/RenditionService.java` with single-pass rendering: encode each dynamic value for HTML text or quoted URL attribute insertion, while keeping subject and plain text readable and preventing placeholder syntax inside values from being reinterpreted. Do not log the raw business snapshot on parse failure; log a safe request/correlation reference instead. Verify the three FE-004 types in `ppswbs_backend/src/test/java/edu/fpt/sep490_g22/ppswbs_backend/features/notificationmanagement/NotificationRequestServiceTest.java` and `ppswbs_backend/src/test/java/edu/fpt/sep490_g22/ppswbs_backend/features/notificationmanagement/NotificationModuleTest.java`: one original request per event/template/recipient, pinned snapshots, safe operational failure including an omitted invalid link, initial plus two definite-failure retries, and no automatic retry of `UNKNOWN_OUTCOME`. Run integration checks with FE-004 T036–T038 and regression checks for existing Booking/Retail rendition and R-INV's separate two-attempt policy. Depends on T046 and FE-004 intent producers.
 

@@ -1,7 +1,7 @@
 # Tech Lead Approval Record: Feature-004 Custom Design Request, Custom Manufacturing & GHTK Fulfillment
 
 **Date created**: 2026-11-29
-**Date updated**: 2026-11-29
+**Date updated**: 2026-11-30
 **Author**: Phan Sơn
 **Last updated by**: Phan Sơn
 
@@ -33,3 +33,16 @@ Approval grants permission for the code and testing personas to execute `T001`�
 2. Backend `./mvnw test` and `./mvnw verify` including Spring Modulith `ApplicationModules.verify()` (verifying zero cycles after `GhtkFeeQuotePort` and `BookingDesignSnapshotDto` extensions).
 3. Frontend `npm test` (Vitest) covering role isolation (`STAFF` vs `MANAGER` 403), atomic decision+quote, Manager reject loop, Feature-012 formula estimate + `Design3dDetailModal` non-zero total, unified `DR`+`CO` Member rendering (`"Đang xử lý"` masking), CO checkout GHTK fee/VNPay/cancel/expiry, and canonical post-payment labels.
 4. End-to-end verification of `QS-01`–`QS-13` (including `QS-04b`) recorded in Feature-004 & `ppswbs-testing/`.
+
+---
+
+## Revision 2026-11-30 — Member decision-result emails
+
+**Decision state:** **APPROVED FOR IMPLEMENTATION of `T036`–`T038` only**.
+**Approved by (Tech Lead):** **Phan Sơn**
+**Approval date:** `2026-11-30`
+**Authority / evidence:** In this specification session, after review of the corrected 2026-11-30 FE-004/FE-007 email proposal, the Tech Lead Phan Sơn explicitly answered “Có, phê duyệt phạm vi này” to approval of FE-004 `T036`–`T038` and FE-007 `T046`–`T047`.
+
+**Approved revision and paths:** FE-004 `spec.md` §2.1 and §9 scenarios 22–24; `plan.md` §Approved FE-004/FE-007 email extension; `research.md` D-07; `design/architecture.md` §Email extension boundary; `design/workflows.md` WF-11; `tasks.md` T036–T038; `quickstart.md` QS-14–QS-16; and FE-007 `spec.md` FR-035–FR-038, `plan.md` email addendum, `contracts/notification-facade.md` §7, `tasks.md` T046–T047, and `quickstart.md` email scenarios. The approved behavior is exactly three Member decision-result emails, with no payment-deadline reminder. The existing T001–T035 approval remains scoped to its recorded 2026-11-29 revision.
+
+**Implementation conditions:** Complete the FE-007 template seed and safe rendition work before enabling the FE-004 intents. T037 must remove the legacy CO quote-approval routes after T011, leaving the canonical DR approval path. Verify V213 on fresh and upgraded databases, recipient/snapshot/rollback/deduplication behavior, HTML safety, three-attempt general retry and `UNKNOWN_OUTCOME`, authenticated links, and `ApplicationModules.verify()`. This approval authorizes implementation; it does not claim code, migration, SMTP delivery or tests are complete.
