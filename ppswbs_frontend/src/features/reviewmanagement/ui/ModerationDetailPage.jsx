@@ -146,7 +146,9 @@ export default function ModerationDetailPage() {
         />
 
         <div className="actions">
-          {isStaff ? (
+          {review.status === 'REMOVED' ? (
+            <span className="muted">{t('removedFinal')}</span>
+          ) : isStaff ? (
             <>
               {review.status !== 'HIDDEN' ? (
                 <button
@@ -187,16 +189,14 @@ export default function ModerationDetailPage() {
                 </button>
               )}
 
-              {review.status !== 'REMOVED' && (
-                <button
-                  type="button"
-                  className="button danger"
-                  onClick={() => handleVisibility('REMOVED')}
-                  disabled={command.pending}
-                >
-                  {t('remove')}
-                </button>
-              )}
+              <button
+                type="button"
+                className="button danger"
+                onClick={() => handleVisibility('REMOVED')}
+                disabled={command.pending}
+              >
+                {t('remove')}
+              </button>
             </>
           )}
         </div>

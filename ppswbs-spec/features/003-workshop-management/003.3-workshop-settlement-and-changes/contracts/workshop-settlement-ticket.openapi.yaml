@@ -108,7 +108,8 @@ paths:
         T108 (2026-11-14): for VNPAY the server creates the merchant reference
         and the checkout URL (valid 10 minutes) and returns them as paymentUrl
         and paymentExpiresAt; any customerTransactionReference sent with VNPAY
-        is ignored.
+        is ignored. CASH for a ticket that Mland cancelled with a refund (FR-043) is
+        refused with 409 TICKET_MLAND_CANCELLED (2026-11-29).
       security: [{bearerAuth: []}]
       parameters: [{$ref: '#/components/parameters/TicketCode'}, {$ref: '#/components/parameters/IdempotencyKey'}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/CollectionRequest'}}}}
@@ -191,7 +192,9 @@ paths:
         Manager only, reason and Idempotency-Key required, audited. Allowed only
         while the folio is OPEN; a collection already counted into a closed cash
         day is refused (FR-050). The original row is kept and the balance is
-        recomputed from what remains.
+        recomputed from what remains. Refused with 409 (2026-11-29):
+        VNPAY_COLLECTION_NOT_VOIDABLE for a CONFIRMED VNPay collection,
+        COLLECTION_UNDER_REFUND when a refund request exists for the money.
       security: [{bearerAuth: []}]
       parameters:
         - {$ref: '#/components/parameters/TicketCode'}
@@ -396,7 +399,7 @@ paths:
               required: [overchargeAmount, reason]
               properties:
                 overchargeAmount: {$ref: '#/components/schemas/Vnd'}
-                reason: {type: string, minLength: 1, maxLength: 1000}
+                reason: {type: string, minLength: 1, maxLength: 255, description: "255 is the stored column size (corrected 2026-11-29)."}
       responses:
         '201': {description: Correction opened, content: {application/json: {schema: {$ref: '#/components/schemas/FolioCorrection'}}}}
         '401': {$ref: '#/components/responses/Problem'}
@@ -744,6 +747,7 @@ paths:
     post:
       summary: Approve, record the transfer, confirm REFUNDED, close or reopen a refund (FR-039)
       description: >-
+        APPROVE takes an optional reason; without one "Duyệt yêu cầu hoàn tiền" is recorded (decided 2026-11-29).
         Implemented 2026-11-13. Every transition is Manager-only in V1: the codebase has roles, not named
         permissions, so a Manager is the actor who holds workshop.refund.execute until it can be granted per
         person (owner decision 2026-11-13, needs FE-001). RECORD_TRANSFER needs both a bank reference and a

@@ -49,6 +49,8 @@ class TicketFolioApiServiceTest {
     @Mock private SettlementIdempotencyService idempotency;
     @Mock private edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementTicketMlandRemedyRepository mlandRemedies;
 
+    @Mock private edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementRefundRequestRepository refundRequests;
+
     private TicketFolioApiService service;
 
     private final CurrentAccountActor manager = new CurrentAccountActor(10L, ActorRole.MANAGER, ActorStatus.ACTIVE, true, List.of());
@@ -60,7 +62,8 @@ class TicketFolioApiServiceTest {
     void setUp() {
         service = new TicketFolioApiService(
                 authorization, booking, operations, bills, charges, collections, audits,
-                folioBalances, folioCollectionService, folioFinalizationService, cashCloses, idempotency, mlandRemedies
+                folioBalances, folioCollectionService, folioFinalizationService, cashCloses, idempotency, mlandRemedies,
+                refundRequests
         );
         when(authorization.requireManager(manager)).thenReturn(manager);
         when(authorization.requireManager(staff)).thenThrow(new WorkshopSettlementAuthorizationException("MANAGER_REQUIRED"));
@@ -376,6 +379,35 @@ class TicketFolioApiServiceTest {
         ArgumentCaptor<SettlementBusinessAudit> auditCaptor = ArgumentCaptor.forClass(SettlementBusinessAudit.class);
         verify(audits).save(auditCaptor.capture());
         assertThat(auditCaptor.getValue().getActionCode()).isEqualTo("COLLECTION_VOIDED");
+    }
+
+    @Test
+    void voidCollection_ofVerifiedVnPayMoney_isRefused() {
+        assertVoidRefused(FolioCollectionMethod.VNPAY, false, "VNPAY_COLLECTION_NOT_VOIDABLE");
+    }
+
+    @Test
+    void voidCollection_underARefundRequest_isRefused() {
+        assertVoidRefused(FolioCollectionMethod.CASH, true, "COLLECTION_UNDER_REFUND");
+    }
+
+    private void assertVoidRefused(FolioCollectionMethod method, boolean underRefund, String code) {
+        SettlementFinalBill folio = SettlementFinalBill.builder().billReference("BILL-1").bookingReference("TK-1")
+                .lifecycleStatus("OPEN").postPromotionAmountVnd(100_000L).acceptedDepositAmountVnd(0L)
+                .remainingAmountVnd(100_000L).build();
+        SettlementFolioCollection col = SettlementFolioCollection.builder().collectionReference("COL-3")
+                .billReference("BILL-1").bookingReference("TK-1").branchId(1L).method(method)
+                .status(FolioCollectionStatus.CONFIRMED).amountVnd(150_000L).build();
+        when(bills.findByBookingReferenceForUpdate("TK-1")).thenReturn(Optional.of(folio));
+        when(collections.findByCollectionReference("COL-3")).thenReturn(Optional.of(col));
+        when(refundRequests.existsBySourceReference("COL-3")).thenReturn(underRefund);
+
+        assertThatThrownBy(() -> service.voidCollection("TK-1", "COL-3", "key-1234567890123456", "CORR-3",
+                new FolioCollectionDtos.ManagerReasonRequest("Wrong entry"), manager))
+                .isInstanceOf(WorkshopSettlementConflictException.class)
+                .hasMessageContaining(code);
+        verify(collections, never()).saveAndFlush(any());
+        assertThat(col.getStatus()).isEqualTo(FolioCollectionStatus.CONFIRMED);
     }
 
     @Test

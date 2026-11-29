@@ -66,6 +66,21 @@ describe('Manager void of a folio line or collection (FR-053)', () => {
     expect(screen.getByText(/CASH_DAY_CLOSED/)).toBeInTheDocument();
   });
 
+  it('offers no void on a verified VNPay collection', async () => {
+    mockFetch({
+      [PROFILE]: asRole('MANAGER'), [`GET ${FOLIO}/add-ons`]: json(200, []),
+      [`GET ${FOLIO}`]: json(200, {
+        ticketCode: 'TK-1', status: 'OPEN', totalAmount: '200000', paidAmount: '100000', pendingAmount: '0', balanceDue: '100000',
+        collections: [{ collectionId: 'c-vnp', method: 'VNPAY', amount: '100000', status: 'CONFIRMED' }], charges: [],
+      }),
+    });
+    const user = userEvent.setup();
+    renderRoutes(settlementRoutes, { language: 'en', path: '/settlement' });
+    await openFolio(user);
+    await screen.findByText('VNPay', { selector: 'td' });
+    expect(screen.queryByRole('button', { name: 'Void' })).not.toBeInTheDocument();
+  });
+
   it('offers no void to Staff, and none once the folio is finalized', async () => {
     mockFetch({ [PROFILE]: asRole('STAFF'), [`GET ${FOLIO}`]: folio(), [`GET ${FOLIO}/add-ons`]: json(200, []) });
     const user = userEvent.setup();

@@ -50,7 +50,7 @@ export default function FolioCorrectionPanel({ api, ticketCode }) {
     {createCommand.pending && <p role="status" aria-live="polite" className="muted small">{t('folio.submitting')}</p>}
     <form className="wsp-form" onSubmit={submit}>
       <label>{t('folio.amount')}<input inputMode="numeric" value={amountVnd} onChange={event => setAmountVnd(event.target.value)} placeholder="50000" autoComplete="off" /></label>
-      <label>{t('folio.reason')}<input value={reason} onChange={event => setReason(event.target.value)} placeholder={t('folio.reasonPlaceholder')} autoComplete="off" maxLength={1000} /></label>
+      <label>{t('folio.reason')}<input value={reason} onChange={event => setReason(event.target.value)} placeholder={t('folio.reasonPlaceholder')} autoComplete="off" maxLength={255} /></label>
       <button className="button primary" type="submit" disabled={createCommand.pending || !!correction || !isValid}>{createCommand.pending ? t('folio.submittingShort') : t('folio.submit')}</button>
     </form>
     {correction && <div className="staff-addon-result folio-correction-result">

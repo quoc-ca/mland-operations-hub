@@ -57,13 +57,15 @@ function toPayload(form) {
   };
 }
 
+const isDigits = text => /^\d+$/.test(String(text).trim());
+
 function validate(form, t) {
   const errors = {};
   if (!form.name.trim()) errors.name = t('pkg.err.name');
   if (!form.description.trim()) errors.description = t('pkg.err.description');
   for (const field of ['publicPrice', 'minParticipants', 'maxParticipants', 'requiredSessionCount', 'minimumSameDaySlotGap', 'requiredFoundryWorkingDaysBetweenSessions']) {
-    const value = Number(form[field]);
-    if (!Number.isInteger(value) || value < 0) errors[field] = t('pkg.err.wholeNumber');
+    // Digits only: Number() reads "150.000" as 150.
+    if (!isDigits(form[field])) errors[field] = t('pkg.err.wholeNumber');
   }
   if (Number(form.publicPrice) <= 0) errors.publicPrice = t('pkg.err.price');
   if (Number(form.minParticipants) > Number(form.maxParticipants)) errors.maxParticipants = t('pkg.err.maxTickets');

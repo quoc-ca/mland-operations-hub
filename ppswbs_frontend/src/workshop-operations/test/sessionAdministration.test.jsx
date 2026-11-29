@@ -37,6 +37,24 @@ const openAdmin = (role, extra) => {
   return calls;
 };
 
+describe('003.2 FR-001e stopped slots', () => {
+  beforeEach(() => clearRoleCache());
+
+  it('are not offered for a new session', async () => {
+    const user = userEvent.setup();
+    openAdmin('MANAGER', {
+      'GET /api/v1/workshop-locations/4/slots': json(200, [
+        { id: SLOT_A, locationId: 4, label: 'Morning', startsAtLocal: '09:00', endsAtLocal: '12:00', active: true },
+        { id: SLOT_B, locationId: 4, label: 'Afternoon', startsAtLocal: '14:00', endsAtLocal: '17:00', active: false },
+      ]),
+    });
+    const slotSelect = await screen.findByLabelText('Slot');
+    await user.selectOptions(slotSelect.closest('form').querySelector('select'), '4');
+    expect(await within(slotSelect).findByRole('option', { name: /Morning/ })).toBeInTheDocument();
+    expect(within(slotSelect).queryByRole('option', { name: /Afternoon/ })).not.toBeInTheDocument();
+  });
+});
+
 describe('003.2 T108 Manager bulk session generation', () => {
   beforeEach(() => clearRoleCache());
 

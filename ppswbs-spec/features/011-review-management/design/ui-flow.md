@@ -102,3 +102,5 @@ and `416:24`; Member sources, create and edit use `413:302`, `413:350` and
 The branch label is not a review target, and these frames do not authorize any
 business action beyond the approved API contract. Reviewer approval revision and
 date remain required before treating this handoff as final.
+
+*(2026-11-29, bug fix)* The moderation queue is filtered by status and paged by the server (20 per page, previous/next). A `REMOVED` review offers no visibility action; the server refuses one with `409 REVIEW_STATE_CONFLICT`.

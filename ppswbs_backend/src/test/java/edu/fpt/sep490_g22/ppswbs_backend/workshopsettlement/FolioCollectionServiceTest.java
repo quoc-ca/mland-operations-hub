@@ -46,6 +46,7 @@ class FolioCollectionServiceTest {
     private FolioCollectionService service;
     private FolioFinalizationService finalization;
     private BankRefundService bankRefunds;
+    private edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementTicketMlandRemedyRepository mlandRemedies;
     private PaymentOwnerRegistrationPort paymentOwners;
     private PaymentGatewayCheckoutPort checkout;
     private SettlementBusinessAuditRepository audits;
@@ -65,6 +66,7 @@ class FolioCollectionServiceTest {
         when(booking.recordTicketFinalBalanceResolved(anyString(), anyString(), anyString(), anyString()))
                 .thenReturn(FinalBalanceResolutionOutcome.accepted());
         bankRefunds = mock(BankRefundService.class);
+        mlandRemedies = mock(edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementTicketMlandRemedyRepository.class);
         paymentOwners = mock(PaymentOwnerRegistrationPort.class);
 
         folio = SettlementFinalBill.builder().billReference(BILL).bookingReference(TICKET)
@@ -99,7 +101,7 @@ class FolioCollectionServiceTest {
                 .thenAnswer(invocation -> "https://pay.example/" + invocation.getArgument(0));
         service = new FolioCollectionService(bills, collections, cashCloses, audits, balances, finalization,
                 bankRefunds, paymentOwners, checkout, booking,
-                new MlandCancelledFolioCloser(mock(edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementTicketMlandRemedyRepository.class),
+                new MlandCancelledFolioCloser(mlandRemedies,
                         mock(edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementRefundRequestRepository.class),
                         collections, bills, audits));
     }
@@ -169,6 +171,17 @@ class FolioCollectionServiceTest {
         assertThat(rows.get(0).getCashChangeVnd()).isEqualTo(200_000);
         // FR-035: the balance is clear and nothing is pending, so the folio finalizes itself.
         assertThat(outcome.folioStatus()).isEqualTo(SettlementFinalBillLifecycleStatus.FINALIZED.name());
+    }
+
+    @Test
+    void noCashIsTakenForATicketMlandCancelled() {
+        when(mlandRemedies.findByTicketCodeOrderByCreatedAtDesc(TICKET)).thenReturn(List.of(
+                edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.entity.SettlementTicketMlandRemedy.builder()
+                        .ticketCode(TICKET).outcome("REFUND").build()));
+
+        assertThatThrownBy(() -> service.collectCash(TICKET, 100_000, 100_000, "RECEIPT-1", null, BRANCH,
+                STAFF, "corr")).hasMessageContaining("TICKET_MLAND_CANCELLED");
+        assertThat(rows).isEmpty();
     }
 
     @Test

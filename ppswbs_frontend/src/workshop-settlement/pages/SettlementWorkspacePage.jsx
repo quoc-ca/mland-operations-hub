@@ -35,7 +35,7 @@ export function simulatorLink(paymentUrl, baseUrl = SIMULATOR_BASE_URL) {
 // T145: the 409 codes of a cash reversal (FR-036/FR-053) and of an absorbed undercharge; their text is ws.problem.<CODE>.
 const WORKSPACE_PROBLEMS = [
   'FINAL_BILL_NOT_OPEN', 'COLLECTION_UNDER_REFUND', 'CASH_DAY_NOT_CLOSED', 'COLLECTION_NOT_CASH', 'COLLECTION_ALREADY_VOIDED',
-  'COLLECTION_ALREADY_REVERSED', 'COLLECTION_NOT_CONFIRMED', 'FOLIO_NOT_FINALIZED', 'UNDERCHARGE_EXCEEDS_FOLIO_TOTAL',
+  'COLLECTION_ALREADY_REVERSED', 'COLLECTION_NOT_CONFIRMED', 'VNPAY_COLLECTION_NOT_VOIDABLE', 'FOLIO_NOT_FINALIZED', 'UNDERCHARGE_EXCEEDS_FOLIO_TOTAL',
 ];
 
 /** Collections in the order VNPay, cash, bank transfer (booking-time payment first); the amounts are the server's. */
@@ -331,7 +331,7 @@ export default function SettlementWorkspacePage() {
                         {isManager && item.status === 'CONFIRMED' && item.method === 'CASH' && item.cashDayClosed && (
                           <button type="button" className="button outline" onClick={() => setReversing(item)}>{t('ws.reverseCash')}</button>
                         )}
-                        {open && isManager && item.method !== 'BOOKING_TIME' && item.status === 'CONFIRMED' && !item.cashDayClosed && (
+                        {open && isManager && item.method !== 'BOOKING_TIME' && item.method !== 'VNPAY' && item.status === 'CONFIRMED' && !item.cashDayClosed && (
                           <button type="button" className="button outline" onClick={() => setVoiding({ kind: 'collection', id: item.collectionId })}>{t('ws.void')}</button>
                         )}
                       </td>

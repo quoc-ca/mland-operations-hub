@@ -366,7 +366,8 @@ self-service (FR-018 and Scope); whole-booking Mland remedy (FR-020, FR-021).
 - **FR-039**: Refund request lifecycle: `PENDING_ACCOUNT` → `PENDING_APPROVAL` →
   `PENDING_TRANSFER` → `PENDING_RECONCILIATION` → `REFUNDED`, plus
   `CLOSED_UNREACHABLE` (reopenable). A Manager approves reason, amount and
-  recipient. An actor holding `workshop.refund.execute` transfers outside the
+  recipient. *(Decided 2026-11-29, owner Hồ Hoàng Quốc)* Approval needs no
+  typed reason; when none is sent, "Duyệt yêu cầu hoàn tiền" is recorded. An actor holding `workshop.refund.execute` transfers outside the
   system and records the bank reference (required, text) and may attach proof
   (an optional image of the transfer receipt; *decided 2026-11-15, checklist
   CHK007; ~~file type, size limit, storage location and retention of the image
@@ -896,6 +897,15 @@ them. T106 adds them to
   end: the Manager records the cash reversal entry of FR-036 on the current
   working day instead, which is the only correction path for a wrongly recorded
   cash collection of a closed day.
+  *(2026-11-29, bug fix)* A reversed cash collection also stops counting as
+  collected money for the refund cap (FR-038) and the folio correction (FR-050).
+  A new CASH collection for a ticket Mland cancelled with a refund (FR-043) is
+  refused with `409 TICKET_MLAND_CANCELLED`.
+  *(Decided 2026-11-29, owner Hồ Hoàng Quốc)* A `CONFIRMED` VNPay collection
+  cannot be voided (`409 VNPAY_COLLECTION_NOT_VOIDABLE`), and a collection with
+  a refund request for its money cannot be voided
+  (`409 COLLECTION_UNDER_REFUND`), including the excess refund opened
+  automatically for over-collected cash.
 - **FR-054 — Manager-granted extra change.** `POST /workshop-tickets/{ticketCode}/change-allowances`,
   Manager only, reason required, `Idempotency-Key` required. It grants one extra
   counted customer change for that ticket (FR-044) and never performs the change

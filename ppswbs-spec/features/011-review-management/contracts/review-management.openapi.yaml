@@ -93,7 +93,11 @@ paths:
         '409': { $ref: '#/components/responses/Conflict' }
   /review-moderation:
     get:
-      summary: Staff/Manager moderation queue
+      summary: Staff/Manager moderation queue, newest first, paged (page parameters documented 2026-11-29)
+      parameters:
+        - { name: status, in: query, required: false, schema: { type: string, enum: [PUBLIC, HIDDEN, REMOVED] } }
+        - { name: page, in: query, required: false, schema: { type: integer, minimum: 0, default: 0 } }
+        - { name: size, in: query, required: false, schema: { type: integer, minimum: 1, default: 20 } }
       responses:
         '200': { description: Moderation projection, content: { application/json: { schema: { $ref: '#/components/schemas/ModerationPage' } } } }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -218,6 +222,11 @@ components:
       type: object
       properties:
         items: { type: array, items: { $ref: '#/components/schemas/Review' } }
+        page: { type: integer }
+        size: { type: integer }
+        totalElements: { type: integer }
+        totalPages: { type: integer }
+        hasNext: { type: boolean }
     Error:
       type: object
       required: [code, message, correlationId]

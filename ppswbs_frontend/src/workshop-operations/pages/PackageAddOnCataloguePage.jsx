@@ -102,7 +102,8 @@ export default function PackageAddOnCataloguePage() {
     event.preventDefault();
     setError(null);
     setNotice('');
-    if (!packageId || !locationId || !form.description.trim() || Number(form.priceVnd) <= 0) {
+    // Digits only: Number() reads "150.000" as 150.
+    if (!packageId || !locationId || !form.description.trim() || !/^\d+$/.test(form.priceVnd.trim()) || Number(form.priceVnd) <= 0) {
       setError({ message: t('addon.err.scope') });
       return;
     }
