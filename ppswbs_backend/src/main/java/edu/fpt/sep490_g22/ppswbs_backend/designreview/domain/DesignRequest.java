@@ -3,6 +3,7 @@ package edu.fpt.sep490_g22.ppswbs_backend.designreview.domain;
 import jakarta.persistence.*;
 import lombok.*;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 
 @Entity
@@ -82,6 +83,9 @@ public class DesignRequest {
 
     @Column(name = "estimated_value")
     private Long estimatedValue;
+
+    @Column(name = "difficulty_score", precision = 18, scale = 4)
+    private BigDecimal difficultyScore;
 
     @Column(name = "next_action", nullable = false, length = 64)
     private String nextAction;

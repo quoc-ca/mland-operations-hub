@@ -24,6 +24,12 @@ public class CustomOrderPaymentContext {
     @Column(name = "quote_id", nullable = false, length = 36)
     private String quoteId;
 
+    @Column(name = "quoted_amount_vnd")
+    private Long quotedAmountVnd;
+
+    @Column(name = "shipping_fee_vnd")
+    private Long shippingFeeVnd;
+
     @Column(name = "merchant_reference", nullable = false, unique = true, length = 64)
     private String merchantReference;
 
@@ -32,6 +38,12 @@ public class CustomOrderPaymentContext {
 
     @Column(name = "amount_vnd", nullable = false)
     private Long amountVnd;
+
+    @Column(name = "shipping_quote_id")
+    private Long shippingQuoteId;
+
+    @Column(name = "address_snapshot_json", columnDefinition = "TEXT")
+    private String addressSnapshotJson;
 
     @Column(name = "currency", nullable = false, length = 3)
     @Builder.Default

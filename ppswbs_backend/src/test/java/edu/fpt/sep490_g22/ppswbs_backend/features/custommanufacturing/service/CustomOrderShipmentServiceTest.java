@@ -2,6 +2,7 @@ package edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.service;
 
 import edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.dao.CustomOrderRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.dao.CustomOrderShipmentRepository;
+import edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.dao.CustomOrderShipmentStatusHistoryRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.domain.CustomOrder;
 import edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.domain.CustomOrderShipment;
 import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.facade.CarrierShipmentDtos;
@@ -30,6 +31,9 @@ class CustomOrderShipmentServiceTest {
     @Mock
     private CustomOrderRepository customOrderRepository;
 
+    @Mock
+    private CustomOrderShipmentStatusHistoryRepository historyRepository;
+
     private CustomOrderShipmentService shipmentService;
 
     private CustomOrder testOrder;
@@ -41,7 +45,8 @@ class CustomOrderShipmentServiceTest {
     void setUp() {
         shipmentService = new CustomOrderShipmentService(
                 shipmentRepository,
-                customOrderRepository
+                customOrderRepository,
+                historyRepository
         );
 
         testOrder = CustomOrder.builder()
@@ -276,5 +281,27 @@ class CustomOrderShipmentServiceTest {
         assertThat(dto.recipientName()).isEqualTo("Nguyen Van A");
         assertThat(dto.recipientPhone()).isEqualTo("0901234567");
         assertThat(dto.shippingCharge()).isEqualTo("0");
+    }
+
+    @Test
+    @DisplayName("createShipmentForOrder keeps readyAt null and copies shippingFeeVnd from order")
+    void createShipmentForOrder_KeepsReadyAtNullAndCopiesFee() {
+        testOrder.setShippingFeeVnd(35_000L);
+        when(shipmentRepository.findTopByCustomOrderReferenceOrderByCreatedAtDesc(orderRef)).thenReturn(Optional.empty());
+        when(shipmentRepository.save(any(CustomOrderShipment.class))).thenAnswer(inv -> {
+            CustomOrderShipment s = inv.getArgument(0);
+            s.setId(5L);
+            return s;
+        });
+
+        CustomOrderShipment saved = shipmentService.createShipmentForOrder(testOrder);
+
+        assertThat(saved.getReadyAt()).isNull();
+        assertThat(saved.getShippingFeeVnd()).isEqualTo(35_000L);
+        verify(historyRepository).save(argThat(h -> "PREPARING".equals(h.getStatus())));
+
+        CarrierShipmentDtos.Shipment dto = shipmentService.toCarrierDto(saved);
+        assertThat(dto.readyAt()).isNull();
+        assertThat(dto.shippingCharge()).isEqualTo("35000");
     }
 }

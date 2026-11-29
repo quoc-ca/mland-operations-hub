@@ -99,6 +99,8 @@ public class WorkshopRingDesignFacadeImpl implements WorkshopRingDesignFacade {
                     .designReference(design.getDesignReference())
                     .designVersion(design.getDesignVersion())
                     .packageReference(design.getPackageReference())
+                    .estimatedPrice(design.getEstimatedPrice())
+                    .difficultyScore(design.getDifficultyScore())
                     .snapshot(snapshot)
                     .build();
         });

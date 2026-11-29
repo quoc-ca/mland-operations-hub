@@ -52,7 +52,7 @@ describe('Feature-004 & Custom Manufacturing Frontend (Dev C)', () => {
     expect(screen.queryByText(/số dư còn lại/i)).not.toBeInTheDocument();
   });
 
-  it('switches to Requests tab and displays clarification explanation and response action', async () => {
+  it('renders unified Member custom orders + unpromoted design requests (with clarification & Đang xử lý)', async () => {
     const user = userEvent.setup();
     mockFetch({
       'GET /api/v1/members/me/custom-orders': json(200, { items: [] }),
@@ -66,24 +66,27 @@ describe('Feature-004 & Custom Manufacturing Frontend (Dev C)', () => {
           description: 'Mẫu nhẫn hoa văn lá',
           explanation: 'Vui lòng cung cấp thêm kích thước lòng nhẫn chính xác (size mm).',
           decisionExplanation: 'Vui lòng cung cấp thêm kích thước lòng nhẫn chính xác (size mm).',
-          customOrderReference: 'CO-CREATED888',
+        },
+        {
+          id: 'req-002',
+          requestReference: 'DR-REQ002',
+          status: 'QUOTE_PENDING',
+          reviewStatus: 'QUOTE_PENDING',
+          memberDisplayStatus: 'PROCESSING',
+          requestVersion: 2,
+          description: 'Mẫu nhẫn đang duyệt giá nội bộ',
         },
       ]),
     });
 
     open('/account/my-custom-orders', { session: fakeSession('signed-in') });
 
-    // Wait for page to render
     expect(await screen.findByText('Đơn gia công của tôi')).toBeInTheDocument();
-
-    // Click Requests tab
-    const requestsTab = screen.getByRole('button', { name: /Yêu cầu thiết kế/i });
-    await user.click(requestsTab);
-
     expect(await screen.findByText('DR-REQ001')).toBeInTheDocument();
+    expect(screen.getByText('DR-REQ002')).toBeInTheDocument();
+    expect(screen.getByText('Đang xử lý')).toBeInTheDocument();
     expect(screen.getByText('Cần làm rõ thông tin')).toBeInTheDocument();
     expect(screen.getByText(/Vui lòng cung cấp thêm kích thước lòng nhẫn/i)).toBeInTheDocument();
-    expect(screen.getByText(/CO-CREATED888/)).toBeInTheDocument();
 
     const clarifyBtn = screen.getByRole('button', { name: /Phản hồi làm rõ/i });
     expect(clarifyBtn).toBeInTheDocument();
@@ -93,20 +96,20 @@ describe('Feature-004 & Custom Manufacturing Frontend (Dev C)', () => {
     expect(screen.getByText(/Phản hồi làm rõ yêu cầu \(DR-REQ001\)/i)).toBeInTheDocument();
   });
 
-  it('renders Request New Quote button when quote is expired', async () => {
+  it('renders cancelled state without Request New Quote button when quote is expired', async () => {
     mockFetch({
       'GET /api/v1/members/me/custom-orders': json(200, {
         items: [
           {
             customOrderReference: 'CO-EXPIRED01',
-            status: 'QUOTE_EXPIRED',
+            status: 'CANCELLED',
             createdAt: new Date().toISOString(),
             quote: {
               quoteReference: 'QUO-EXP001',
               quoteGeneration: 1,
               totalAmount: '12000000',
               currency: 'VND',
-              status: 'QUOTE_EXPIRED',
+              status: 'CANCELLED',
               expiresAt: new Date(Date.now() - 3600000).toISOString(), // 1 hour ago
             },
           },
@@ -117,8 +120,8 @@ describe('Feature-004 & Custom Manufacturing Frontend (Dev C)', () => {
     open('/account/my-custom-orders', { session: fakeSession('signed-in') });
 
     expect(await screen.findByText('CO-EXPIRED01')).toBeInTheDocument();
-    expect(screen.getByText('Báo giá đã hết hạn')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Yêu cầu báo giá mới/i })).toBeInTheDocument();
+    expect(screen.getByText('Đã hủy')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Yêu cầu báo giá mới/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Thanh toán toàn bộ/i })).not.toBeInTheDocument();
   });
 

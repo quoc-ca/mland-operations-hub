@@ -7,6 +7,7 @@ import DesignDetailPage from './workspace/DesignDetailPage';
 import DesignWorkspacePage from './workspace/DesignWorkspacePage';
 import MyCustomOrdersPage from './workspace/MyCustomOrdersPage';
 import CustomOrderDetailPage from './workspace/CustomOrderDetailPage';
+import CustomOrderCheckoutPage from './workspace/CustomOrderCheckoutPage';
 import StaffCustomOrdersPage from './workspace/StaffCustomOrdersPage';
 import './designreview.css';
 import { MaskAdmin, RoleArea } from '../../shared/auth/RoleArea';
@@ -37,6 +38,14 @@ export const designReviewRoutes = [
     element: (
       <RoleArea roles={['MEMBER']}>
         <CustomOrderDetailPage />
+      </RoleArea>
+    ),
+  },
+  {
+    path: '/account/my-custom-orders/:customOrderId/checkout',
+    element: (
+      <RoleArea roles={['MEMBER']}>
+        <CustomOrderCheckoutPage />
       </RoleArea>
     ),
   },

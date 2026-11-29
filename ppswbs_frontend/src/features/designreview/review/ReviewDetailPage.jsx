@@ -190,15 +190,20 @@ export default function ReviewDetailPage() {
 
   async function handleConfirmManagerReject() {
     if (command.pending) return;
-    const finalReason = managerRejectReason.trim() || 'Quản lý từ chối mẫu thiết kế và báo giá gia công.';
+    const finalReason = managerRejectReason.trim();
+    if (!finalReason) {
+      setQuoteError('Vui lòng nhập lý do từ chối báo giá để trả lại cho nhân viên.');
+      return;
+    }
     await command.run(async () => {
       try {
         const res = await api.rejectCustomDesignQuoteByRequestId(reviewRequestId, {
           managerReason: finalReason,
         });
         setManagerRejectConfirmOpen(false);
+        setManagerRejectReason('');
         setQuoteData(res);
-        setQuoteSuccess(`Đã từ chối mẫu thiết kế và hủy báo giá gia công thành công.`);
+        setQuoteSuccess('Đã trả lại yêu cầu cho Nhân viên thẩm duyệt lại kèm lý do.');
         setQuoteError('');
         reload();
         return res;
@@ -264,25 +269,19 @@ export default function ReviewDetailPage() {
         decision,
         designVersion: data?.requestVersion || 1,
         explanation: effectiveReason,
-        reason: effectiveReason,
+        reason: decision === 'ACCEPTED' ? (quoteReason.trim() || effectiveReason) : effectiveReason,
+        ...(decision === 'ACCEPTED'
+          ? {
+              quotedAmount: Number(quoteAmount),
+              quoteValidityHours: Number(quoteHours || 72),
+            }
+          : {}),
       });
 
       if (decision === 'ACCEPTED') {
-        try {
-          const expiresAt = new Date(Date.now() + Number(quoteHours || 72) * 3600 * 1000).toISOString();
-          const res = await api.prepareCustomDesignQuote(reviewRequestId, {
-            totalAmount: quoteAmount,
-            currency: 'VND',
-            quoteExpiresAt: expiresAt,
-            managerReason: quoteReason || effectiveReason,
-          });
-          setQuoteData(res);
-          setQuoteSubmitted(true);
-          setSuccessMsg(`Đã phê duyệt thiết kế và gửi báo giá cho Quản lý phê duyệt thành công! (Mã báo giá: ${res.quoteReference}, Tổng tiền: ${Number(res.totalAmount).toLocaleString('vi-VN')} đ)`);
-        } catch (quoteErr) {
-          setSuccessMsg('Đã chấp thuận yêu cầu thiết kế, nhưng gửi báo giá tự động gặp lỗi. Vui lòng kiểm tra báo giá.');
-          setQuoteError(quoteErr?.message || 'Gửi báo giá thất bại.');
-        }
+        setQuoteSubmitted(true);
+        if (result?.quote) setQuoteData(result.quote);
+        setSuccessMsg(`Đã thẩm duyệt thiết kế và gửi báo giá ${Number(quoteAmount).toLocaleString('vi-VN')} đ (${quoteHours || 72} giờ) cho Quản lý phê duyệt!`);
       } else {
         setSuccessMsg(t('reviewDetail.success'));
       }
@@ -305,8 +304,13 @@ export default function ReviewDetailPage() {
     if (!data) return null;
 
     const isTerminal = data.reviewStatus === 'ACCEPTED' || data.reviewStatus === 'REJECTED';
+    const isQuotePending = data.reviewStatus === 'QUOTE_PENDING';
+    const isClarificationRequired = data.reviewStatus === 'CLARIFICATION_REQUIRED';
     const isAccepted = data.reviewStatus === 'ACCEPTED';
     const isRejected = data.reviewStatus === 'REJECTED';
+    const formulaPrice = data.estimatedFormulaPrice ?? data.estimatedValue ?? data.designSnapshot?.estimatedPrice ?? null;
+    const difficultyScore = data.difficultyScore ?? data.designSnapshot?.difficultyScore ?? null;
+    const managerRejectionNote = data.latestManagerRejectionReason || (quoteData?.status === 'REJECTED_BY_MANAGER' ? quoteData?.managerReason : '') || '';
     const explanation = data.decisionExplanation || data.safeExplanation || '';
     const images = Array.isArray(data.images) ? data.images : [];
 
@@ -503,11 +507,13 @@ export default function ReviewDetailPage() {
           </div>
         )}
 
-        {/* Quote Preparation section for Accepted Member Requests */}
-        {isAccepted && (() => {
+        {/* Quote Preparation section for QUOTE_PENDING, Accepted, or Manager-Rejected Requests */}
+        {(isQuotePending || isAccepted || quoteSubmitted || quoteData?.status === 'REJECTED_BY_MANAGER' || Boolean(quoteSuccess)) && (() => {
           const activeQuoteRef = quoteData?.quoteReference || data.quoteReference;
-          const hasQuote = Boolean(quoteSubmitted || activeQuoteRef);
-          const isQuoteApproved = Boolean(quoteData?.approvedByManager);
+          const hasQuote = Boolean(quoteSubmitted || activeQuoteRef || isQuotePending);
+          const isQuoteApproved = quoteData ? Boolean(quoteData.approvedByManager) : Boolean(isAccepted);
+          const isQuoteRejectedByManager = quoteData?.status === 'REJECTED_BY_MANAGER';
+          const isAwaitingManagerApproval = isQuotePending && quoteData?.status === 'QUOTE_PENDING';
           const quoteGen = quoteData?.quoteGeneration;
           const displayAmount = quoteData?.totalAmount || quoteAmount;
           const displayReason = quoteData?.managerReason || quoteReason;
@@ -543,8 +549,12 @@ export default function ReviewDetailPage() {
                       {quoteGen && <span className="muted small" style={{ marginLeft: '0.5rem' }}>(Lần #{quoteGen})</span>}
                     </div>
                     <div>
-                      <span className={`badge-tag ${isQuoteApproved ? 'badge-success' : 'badge-warning'}`}>
-                        {isQuoteApproved ? '✓ Quản lý đã duyệt' : '⏳ Chờ Quản lý (Manager) duyệt'}
+                      <span className={`badge-tag ${isQuoteApproved ? 'badge-success' : isQuoteRejectedByManager ? 'badge-danger' : 'badge-warning'}`}>
+                        {isQuoteApproved
+                          ? '✓ Quản lý đã duyệt'
+                          : isQuoteRejectedByManager
+                            ? '✕ Quản lý đã từ chối (Trả lại Nhân viên)'
+                            : '⏳ Chờ Quản lý (Manager) duyệt'}
                       </span>
                     </div>
                   </div>
@@ -573,10 +583,12 @@ export default function ReviewDetailPage() {
                   <p className="muted small" style={{ marginTop: '0.75rem', marginBottom: 0 }}>
                     {isQuoteApproved
                       ? 'Báo giá đã được Quản lý phê duyệt. Hội viên có thể vào xem và thanh toán toàn bộ 100% trong mục Đơn gia công của tôi.'
-                      : 'Báo giá đã được gửi cho Quản lý phê duyệt. Nút gửi đã được ẩn để tránh gửi trùng lặp.'}
+                      : isQuoteRejectedByManager
+                        ? 'Báo giá đã bị Quản lý từ chối và trả lại cho Nhân viên thẩm duyệt lại.'
+                        : 'Báo giá đã được gửi cho Quản lý phê duyệt. Nút gửi đã được ẩn để tránh gửi trùng lặp.'}
                   </p>
 
-                  {isManager && !isQuoteApproved && (
+                  {isManager && isAwaitingManagerApproval && !isQuoteApproved && (
                     <div style={{ marginTop: '1rem', paddingTop: '1rem', borderTop: '1px dashed #cbd5e1', display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
                       <button
                         type="button"
@@ -809,8 +821,55 @@ export default function ReviewDetailPage() {
           </div>
         )}
 
-        {/* Review Decision & Quote Form (Unified when not decided yet) */}
-        {!isTerminal && (
+        {/* Feature-012 Formula Estimate & Manager Rejection Banner */}
+        <section className="card" style={{ marginBottom: '1.25rem', padding: '1rem 1.25rem', border: '1px solid #cbd5e1', borderRadius: '8px', background: '#f8fafc' }} data-testid="formula-estimate-box">
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+            <div>
+              <strong style={{ color: '#0f172a' }}>Giá ước tính công thức (Feature-012): </strong>
+              {formulaPrice !== null && formulaPrice !== undefined ? (
+                <span style={{ color: '#166534', fontWeight: 700, fontSize: '1.05rem' }}>
+                  {Number(formulaPrice).toLocaleString('vi-VN')} đ
+                </span>
+              ) : (
+                <span className="muted">Chưa có giá công thức (không đính kèm mẫu 3D)</span>
+              )}
+            </div>
+            {difficultyScore !== null && difficultyScore !== undefined && (
+              <div style={{ fontSize: '0.875rem', color: '#475569' }}>
+                <strong>Độ khó tham khảo:</strong> {difficultyScore}
+              </div>
+            )}
+          </div>
+          {!isManager && managerRejectionNote && (
+            <div style={{ marginTop: '0.75rem', padding: '0.75rem', borderRadius: 6, background: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b' }} data-testid="manager-rejection-banner">
+              <strong>Lý do Quản lý trả về:</strong> {managerRejectionNote}
+            </div>
+          )}
+        </section>
+
+        {/* Awaiting Member Clarification callout */}
+        {isClarificationRequired && (
+          <section
+            className="card"
+            data-testid="awaiting-clarification-box"
+            style={{ marginBottom: '1.5rem', padding: '1.25rem', border: '1px solid #fcd34d', borderRadius: '8px', background: '#fffbeb', color: '#92400e' }}
+          >
+            <h3 style={{ margin: '0 0 0.5rem 0', color: '#b45309', fontSize: '1.05rem' }}>
+              ⏳ Đang chờ Hội viên phản hồi bổ sung thông tin (CLARIFICATION_REQUIRED)
+            </h3>
+            <p style={{ margin: 0, fontSize: '0.9rem' }}>
+              Yêu cầu đã được gửi lại cho khách hàng. Bạn sẽ có thể thẩm định và báo giá lại sau khi khách hàng gửi phản hồi làm rõ.
+            </p>
+            {explanation && (
+              <div style={{ marginTop: '0.75rem', padding: '0.65rem 0.75rem', background: '#ffffff', borderRadius: 6, border: '1px solid #fde68a', fontSize: '0.88rem', color: '#334155' }}>
+                <strong>Nội dung đã yêu cầu khách làm rõ:</strong> {explanation}
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* Review Decision & Quote Form (Staff only, when NEED_REVIEW) */}
+        {!isManager && !isTerminal && !isQuotePending && !isClarificationRequired && !quoteSubmitted && (
           <section className="card" style={{ padding: '1.5rem', border: '1px solid #cbd5e1', borderRadius: '8px', background: '#f8fafc' }}>
             <h3 style={{ marginTop: 0, color: '#0f172a' }}>Thẩm định thiết kế & Báo giá gia công</h3>
             <p className="muted small" style={{ marginBottom: '1.25rem' }}>
@@ -1001,6 +1060,7 @@ export default function ReviewDetailPage() {
           onClose={() => setIs3dModalOpen(false)}
           designSnapshot={data.designSnapshot}
           designReference={data.designReference || data.catalogueReference || data.requestReference || data.id}
+          estimatedFormulaPrice={formulaPrice}
         />
 
         {/* Quote Preparation Confirmation Dialog */}
@@ -1041,14 +1101,14 @@ export default function ReviewDetailPage() {
         {/* Manager Reject Quote / Design Dialog */}
         <ConfirmDialog
           open={managerRejectConfirmOpen}
-          title="Xác nhận từ chối mẫu thiết kế & báo giá"
-          confirmLabel={command.pending ? 'Đang xử lý...' : 'Từ chối thiết kế & báo giá'}
+          title="Trả lại yêu cầu thiết kế & báo giá cho Nhân viên"
+          confirmLabel={command.pending ? 'Đang xử lý...' : 'Xác nhận trả lại'}
           onConfirm={handleConfirmManagerReject}
           onCancel={() => { if (!command.pending) setManagerRejectConfirmOpen(false); }}
           pending={command.pending}
           danger={true}
         >
-          <p>Bạn có chắc chắn muốn từ chối mẫu thiết kế và hủy báo giá gia công này không?</p>
+          <p>Bạn muốn trả lại báo giá này để Nhân viên thẩm duyệt và báo giá lại?</p>
           <div style={{ marginTop: '0.75rem', marginBottom: '0.75rem' }}>
             <label style={{ display: 'block', fontWeight: 600, fontSize: '0.85rem', marginBottom: '0.35rem' }}>
               Lý do từ chối (bắt buộc):
@@ -1057,12 +1117,12 @@ export default function ReviewDetailPage() {
               rows={3}
               value={managerRejectReason}
               onChange={e => setManagerRejectReason(e.target.value)}
-              placeholder="Nhập lý do không chấp thuận mẫu thiết kế / báo giá (độ khó quá cao, xưởng không đáp ứng, cấu hình rủi ro...)"
+              placeholder="Nhập lý do trả lại để nhân viên chỉnh sửa báo giá..."
               style={{ width: '100%', padding: '0.5rem', borderRadius: 6, border: '1px solid #cbd5e1' }}
             />
           </div>
           <p className="muted small" style={{ margin: 0 }}>
-            Sau khi từ chối, yêu cầu thiết kế sẽ chuyển thành REJECTED và đơn hàng sẽ bị hủy.
+            Yêu cầu sẽ quay về hàng đợi Nhân viên (không hủy đơn của Hội viên).
           </p>
         </ConfirmDialog>
       </div>

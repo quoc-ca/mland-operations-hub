@@ -50,6 +50,7 @@ public class DesignAnalysisService {
     private final Optional<WorkshopRingDesignFacade> workshopRingDesignFacade;
     private final CustomDesignReferenceSnapshotRepository snapshotRepository;
     private final CustomDesignRequestRevisionRepository revisionRepository;
+    private final Optional<edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.dao.CustomOrderQuoteRepository> customOrderQuoteRepository;
 
     private static final long MAX_FILE_SIZE = 5L * 1024 * 1024; // 5 MB
     private static final int MAX_DIMENSION = 4096;
@@ -98,6 +99,10 @@ public class DesignAnalysisService {
         private String safeExplanation;
         private Map<String, Object> safeResult;
         private String senderEmail;
+        private Long estimatedFormulaPrice;
+        private java.math.BigDecimal difficultyScore;
+        private String latestManagerRejectionReason;
+        private String memberDisplayStatus;
         private Instant createdAt;
         private Instant updatedAt;
 
@@ -337,6 +342,10 @@ public class DesignAnalysisService {
                 .catalogueReference(sanitizedCatalogueRef)
                 .designReference(hasSnapshot ? designReference.trim() : null)
                 .designVersion(hasSnapshot ? (designRingVersion != null ? designRingVersion : 1) : null)
+                .estimatedValue(designSnapshot != null && designSnapshot.getEstimatedPrice() != null
+                        ? designSnapshot.getEstimatedPrice().setScale(0, java.math.RoundingMode.HALF_UP).longValue()
+                        : null)
+                .difficultyScore(designSnapshot != null ? designSnapshot.getDifficultyScore() : null)
                 .requestVersion(version)
                 .idempotencyKey(idempotencyKey)
                 .requestStatus("ACTIVE")
@@ -463,7 +472,7 @@ public class DesignAnalysisService {
                 .orElseThrow(() -> DesignReviewException.unauthorized("AUTHENTICATION_REQUIRED",
                         "Không tìm thấy thông tin tài khoản thành viên."));
         List<DesignRequest> requests = requestRepository.findByOwnerAccountIdOrderByCreatedAtDesc(member.accountId());
-        return requests.stream().map(this::mapToViewDto).toList();
+        return requests.stream().map(req -> mapToViewDto(req, true)).toList();
     }
 
     @Transactional(readOnly = true)
@@ -482,14 +491,14 @@ public class DesignAnalysisService {
 
         // Staff / Manager / Admin
         if (authorities != null && DesignReviewPermissions.canViewDesignRequest(authorities)) {
-            return mapToViewDto(request);
+            return mapToViewDto(request, false);
         }
 
         // Authenticated Member Owner
         if (callerUid != null && !callerUid.isBlank()) {
             AccountSummary member = accountFacade.resolveAccount(callerUid).orElse(null);
             if (member != null && member.accountId().equals(request.getOwnerAccountId())) {
-                return mapToViewDto(request);
+                return mapToViewDto(request, true);
             }
         }
 
@@ -548,7 +557,17 @@ public class DesignAnalysisService {
 
     private void saveDesignSnapshot(String requestId, String designReference, BookingDesignSnapshotDto snapshotDto) {
         try {
-            String json = objectMapper.writeValueAsString(snapshotDto.getSnapshot());
+            Map<String, Object> enriched = new LinkedHashMap<>();
+            if (snapshotDto.getSnapshot() != null) {
+                enriched.putAll(snapshotDto.getSnapshot());
+            }
+            if (snapshotDto.getEstimatedPrice() != null) {
+                enriched.putIfAbsent("estimatedPrice", snapshotDto.getEstimatedPrice());
+            }
+            if (snapshotDto.getDifficultyScore() != null) {
+                enriched.putIfAbsent("difficultyScore", snapshotDto.getDifficultyScore());
+            }
+            String json = objectMapper.writeValueAsString(enriched);
             snapshotRepository.save(CustomDesignReferenceSnapshot.builder()
                     .requestId(requestId)
                     .designReference(designReference)
@@ -576,6 +595,10 @@ public class DesignAnalysisService {
     }
 
     public DesignRequestViewDto mapToViewDto(DesignRequest request) {
+        return mapToViewDto(request, false);
+    }
+
+    public DesignRequestViewDto mapToViewDto(DesignRequest request, boolean maskForMember) {
         // Query images associated with this request
         List<DesignRequestImage> images = designRequestImageRepository.findByDesignRequestId(request.getId());
         List<DesignReviewDtos.ImageProjectionDto> imageDtos = images.stream()
@@ -699,24 +722,41 @@ public class DesignAnalysisService {
                     .toList();
         }
 
+        boolean isInternalLoopMasked = maskForMember
+                && (request.getReviewStatus() == ReviewStatus.NEED_REVIEW
+                || request.getReviewStatus() == ReviewStatus.QUOTE_PENDING);
+        String exposedStatus = isInternalLoopMasked ? "PROCESSING" : statusStr;
+        String exposedQuoteRef = isInternalLoopMasked ? null : request.getQuoteReference();
+        String exposedExplanation = isInternalLoopMasked ? null : request.getDecisionExplanation();
+
+        String latestManagerRejectionReason = null;
+        if (!maskForMember && customOrderQuoteRepository != null && customOrderQuoteRepository.isPresent()) {
+            latestManagerRejectionReason = customOrderQuoteRepository.get()
+                    .findTopByDesignRequestIdOrderByQuoteGenerationDesc(request.getId())
+                    .filter(q -> "REJECTED_BY_MANAGER".equalsIgnoreCase(q.getStatus()))
+                    .map(q -> q.getManagerReason())
+                    .orElse(null);
+        }
+
         return DesignRequestViewDto.builder()
                 .id(request.getId())
                 .requestReference(request.getRequestReference())
                 .requestVersion(request.getRequestVersion())
                 .requestStatus(request.getRequestStatus())
                 .analysisStatus(request.getAnalysisStatus() != null ? request.getAnalysisStatus().name() : "SUCCEEDED")
-                .reviewStatus(statusStr)
-                .status(statusStr)
-                .nextAction(request.getNextAction())
+                .reviewStatus(exposedStatus)
+                .status(exposedStatus)
+                .memberDisplayStatus(exposedStatus)
+                .nextAction(isInternalLoopMasked ? "PROCESSING" : request.getNextAction())
                 .safeFailureCode(request.getSafeFailureCode())
                 .description(request.getDescription())
                 .catalogueReference(request.getCatalogueReference())
                 .designReference(request.getDesignReference())
                 .designVersion(request.getDesignVersion())
-                .quoteReference(request.getQuoteReference())
+                .quoteReference(exposedQuoteRef)
                 .designSnapshot(snapshotMap)
                 .images(imageDtos)
-                .decisionExplanation(request.getDecisionExplanation())
+                .decisionExplanation(exposedExplanation)
                 .clarificationResponse(clarificationResponse)
                 .revisions(revisionDtos)
                 .trackingLink(trackingLink)
@@ -727,6 +767,9 @@ public class DesignAnalysisService {
                 .safeExplanation(explanation)
                 .safeResult(safeResult)
                 .senderEmail(senderEmail)
+                .estimatedFormulaPrice(request.getEstimatedValue())
+                .difficultyScore(request.getDifficultyScore())
+                .latestManagerRejectionReason(latestManagerRejectionReason)
                 .createdAt(request.getCreatedAt())
                 .updatedAt(request.getUpdatedAt())
                 .build();
@@ -835,6 +878,12 @@ public class DesignAnalysisService {
         if (designReference != null && !designReference.isBlank()) {
             request.setDesignReference(designReference.trim());
             request.setDesignVersion(designRingVersion != null ? designRingVersion : 1);
+            if (designSnapshot != null) {
+                request.setEstimatedValue(designSnapshot.getEstimatedPrice() != null
+                        ? designSnapshot.getEstimatedPrice().setScale(0, java.math.RoundingMode.HALF_UP).longValue()
+                        : null);
+                request.setDifficultyScore(designSnapshot.getDifficultyScore());
+            }
             saveDesignSnapshot(request.getId(), designReference.trim(), designSnapshot);
         }
 

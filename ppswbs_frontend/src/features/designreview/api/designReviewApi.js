@@ -213,13 +213,28 @@ export function designReviewApi(request) {
     /**
      * Record human review decision (F04-REVIEW-DETAIL).
      * Uses requestVersion/designVersion for optimistic concurrency control.
+     * Supports atomic ACCEPTED + quotedAmount + quoteValidityHours (24..72).
      */
-    recordReviewDecision(reviewRequestId, { decision, designVersion, requestVersion, explanation, reason }) {
+    recordReviewDecision(reviewRequestId, {
+      decision,
+      designVersion,
+      requestVersion,
+      explanation,
+      reason,
+      quotedAmount,
+      quoteValidityHours,
+    }) {
       const ver = requestVersion ?? designVersion;
       const text = reason !== undefined ? reason : (explanation !== undefined ? explanation : '');
       const body = { decision, requestVersion: ver, designVersion: ver, reason: text };
       if (explanation !== undefined && explanation !== text) {
         body.explanation = explanation;
+      }
+      if (quotedAmount !== undefined && quotedAmount !== null && quotedAmount !== '') {
+        body.quotedAmount = Number(quotedAmount);
+      }
+      if (quoteValidityHours !== undefined && quoteValidityHours !== null && quoteValidityHours !== '') {
+        body.quoteValidityHours = Number(quoteValidityHours);
       }
 
       return request(`/api/v1/design-review-requests/${encodeURIComponent(reviewRequestId)}/decisions`, {
@@ -424,48 +439,50 @@ export function designReviewApi(request) {
     },
 
     /**
-     * Initiate full payment for a Custom Order quote (100% full payment, NO cart, NO deposit).
+     * Calculate dynamic GHTK shipping fee for a selected Member address.
      */
-    startCustomOrderPayment(customOrderId, { idempotencyKey } = {}) {
+    quoteCustomOrderShipping(customOrderId, { addressId }) {
+      return request(`/api/v1/members/me/custom-orders/${encodeURIComponent(customOrderId)}/shipping-quote`, {
+        method: 'POST',
+        body: { addressId },
+        auth: true,
+      });
+    },
+
+    /**
+     * Initiate full payment for a Custom Order quote (100% full payment: quotedAmount + shippingFee).
+     */
+    startCustomOrderPayment(customOrderId, { addressId, shippingQuoteId, idempotencyKey } = {}) {
+      const body = {};
+      if (addressId !== undefined && addressId !== null) body.addressId = addressId;
+      if (shippingQuoteId !== undefined && shippingQuoteId !== null) body.shippingQuoteId = shippingQuoteId;
       return request(`/api/v1/members/me/custom-orders/${encodeURIComponent(customOrderId)}/payment`, {
         method: 'POST',
+        body,
         idempotencyKey: idempotencyKey || 'cust_pay_' + Date.now(),
         auth: true,
       });
     },
 
     /**
-     * Request a new quote after previous quote has expired.
+     * Cancel an unpaid custom order explicitly before payment (terminal CANCELLED).
      */
-    requestNewCustomOrderQuote(customOrderId, { idempotencyKey } = {}) {
-      return request(`/api/v1/members/me/custom-orders/${encodeURIComponent(customOrderId)}/request-new-quote`, {
+    cancelCustomOrder(customOrderId, { reason, idempotencyKey } = {}) {
+      return request(`/api/v1/members/me/custom-orders/${encodeURIComponent(customOrderId)}/cancel`, {
         method: 'POST',
-        idempotencyKey: idempotencyKey || 'cust_req_' + Date.now(),
-        auth: true,
-      });
-    },
-
-    /**
-     * Manager approves custom order quote.
-     */
-    approveCustomOrderQuote(customOrderId, quoteId, { managerReason } = {}) {
-      const path = quoteId
-        ? `/api/v1/custom-orders/${encodeURIComponent(customOrderId)}/quotes/${encodeURIComponent(quoteId)}/approve`
-        : `/api/v1/custom-orders/${encodeURIComponent(customOrderId)}/quotes/approve`;
-      return request(path, {
-        method: 'POST',
-        body: { managerReason: managerReason || 'Phê duyệt báo giá' },
+        body: reason ? { reason } : {},
+        idempotencyKey: idempotencyKey || 'cust_cancel_' + Date.now(),
         auth: true,
       });
     },
 
     /**
      * List custom orders for staff/manager operations queue.
-     * Can be filtered by status: PAID, IN_PRODUCTION, READY_FOR_FULFILMENT, CLOSED, ALL.
+     * Can be filtered by status: PAID, IN_PRODUCTION, READY_FOR_FULFILMENT, READY_FOR_CARRIER, DELIVERING, CLOSED, CANCELLED, ALL.
      */
     async listOperationalCustomOrders({ status = '' } = {}, auth = true) {
       const query = status ? `?status=${encodeURIComponent(status)}` : '';
-      return request(`/api/v1/custom-orders${query}`, {
+      return request(`/api/v1/staff/custom-orders${query}`, {
         method: 'GET',
         auth,
       });
@@ -475,7 +492,7 @@ export function designReviewApi(request) {
      * Get operational custom order detail by ID or reference.
      */
     async getOperationalCustomOrder(customOrderId, auth = true) {
-      return request(`/api/v1/custom-orders/${encodeURIComponent(customOrderId)}`, {
+      return request(`/api/v1/staff/custom-orders/${encodeURIComponent(customOrderId)}`, {
         method: 'GET',
         auth,
       });
@@ -490,8 +507,8 @@ export function designReviewApi(request) {
      * Update custom order production and fulfilment status (Staff / Manager).
      */
     async updateCustomOrderStatus(customOrderId, { productionStatus, fulfilmentStatus, status } = {}, auth = true) {
-      return request(`/api/v1/custom-orders/${encodeURIComponent(customOrderId)}/status`, {
-        method: 'POST',
+      return request(`/api/v1/staff/custom-orders/${encodeURIComponent(customOrderId)}/status`, {
+        method: 'PATCH',
         body: {
           ...(productionStatus ? { productionStatus } : {}),
           ...(fulfilmentStatus ? { fulfilmentStatus } : {}),
@@ -505,7 +522,7 @@ export function designReviewApi(request) {
      * Advance custom order shipment to READY_FOR_CARRIER (Staff handoff).
      */
     async advanceCustomOrderShipmentToReadyForCarrier(customOrderId, auth = true) {
-      return request(`/api/v1/custom-orders/${encodeURIComponent(customOrderId)}/shipment/ready-for-carrier`, {
+      return request(`/api/v1/staff/custom-orders/${encodeURIComponent(customOrderId)}/shipment/transitions`, {
         method: 'POST',
         auth,
       });

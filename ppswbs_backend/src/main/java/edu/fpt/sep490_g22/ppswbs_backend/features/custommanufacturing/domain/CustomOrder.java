@@ -29,7 +29,7 @@ public class CustomOrder {
 
     @Column(name = "status", nullable = false, length = 32)
     @Builder.Default
-    private String status = "QUOTE_PENDING";
+    private String status = "FULL_PAYMENT_PENDING";
 
     @Column(name = "production_status", length = 32)
     private String productionStatus;
@@ -39,6 +39,30 @@ public class CustomOrder {
 
     @Column(name = "shipping_address", length = 500)
     private String shippingAddress;
+
+    @Column(name = "recipient_name", length = 120)
+    private String recipientName;
+
+    @Column(name = "recipient_phone", length = 32)
+    private String recipientPhone;
+
+    @Column(name = "province_name", length = 120)
+    private String provinceName;
+
+    @Column(name = "district_name", length = 120)
+    private String districtName;
+
+    @Column(name = "ward_name", length = 120)
+    private String wardName;
+
+    @Column(name = "shipping_fee_vnd")
+    private Long shippingFeeVnd;
+
+    @Column(name = "cancelled_at")
+    private Instant cancelledAt;
+
+    @Column(name = "cancellation_reason", length = 64)
+    private String cancellationReason;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;

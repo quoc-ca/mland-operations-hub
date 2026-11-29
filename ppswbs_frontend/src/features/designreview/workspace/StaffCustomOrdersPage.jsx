@@ -24,11 +24,14 @@ const formatVND = (val) => {
 };
 
 const TABS = [
-  { id: 'PAID', vi: 'Chờ chế tác', en: 'Awaiting production' },
+  { id: 'PAID', vi: 'Chuẩn bị gia công', en: 'Preparing production' },
   { id: 'IN_PRODUCTION', vi: 'Đang gia công', en: 'In production' },
   { id: 'READY_FOR_FULFILMENT', vi: 'Sẵn sàng giao hàng', en: 'Ready for fulfilment' },
-  { id: 'CLOSED', vi: 'Đã hoàn tất', en: 'Completed' },
-  { id: 'ALL', vi: 'Tất cả đơn', en: 'All orders' },
+  { id: 'READY_FOR_CARRIER', vi: 'Chờ GHTK lấy hàng', en: 'Ready for GHTK pickup' },
+  { id: 'DELIVERING', vi: 'Đã giao GHTK', en: 'Handed to GHTK' },
+  { id: 'CLOSED', vi: 'Hoàn thành', en: 'Completed' },
+  { id: 'CANCELLED', vi: 'Đã hủy', en: 'Cancelled' },
+  { id: 'ALL', vi: 'Tất cả', en: 'All' },
 ];
 
 // Pre-payment states are handled by the design/quote flow, while DELIVERING and
@@ -42,8 +45,10 @@ const STAFF_VISIBLE_STAGES = new Set([
   'PAID',
   'IN_PRODUCTION',
   'READY_FOR_FULFILMENT',
+  'READY_FOR_CARRIER',
   'DELIVERING',
   'CLOSED',
+  'CANCELLED',
 ]);
 
 export default function StaffCustomOrdersPage() {
@@ -85,7 +90,16 @@ export default function StaffCustomOrdersPage() {
 
   // Accurate stage counts based on normalized order stage
   const counts = useMemo(() => {
-    const map = { PAID: 0, IN_PRODUCTION: 0, READY_FOR_FULFILMENT: 0, CLOSED: 0, ALL: orders.length };
+    const map = {
+      PAID: 0,
+      IN_PRODUCTION: 0,
+      READY_FOR_FULFILMENT: 0,
+      READY_FOR_CARRIER: 0,
+      DELIVERING: 0,
+      CLOSED: 0,
+      CANCELLED: 0,
+      ALL: orders.length,
+    };
     orders.forEach((o) => {
       const stage = getOrderStage(o);
       if (map[stage] !== undefined) {
@@ -239,11 +253,11 @@ export default function StaffCustomOrdersPage() {
         }}
       >
         <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, padding: '1rem' }}>
-          <span style={{ fontSize: '0.85rem', color: '#64748b', display: 'block' }}>Chờ chuẩn bị chế tác</span>
+          <span style={{ fontSize: '0.85rem', color: '#64748b', display: 'block' }}>Chuẩn bị gia công</span>
           <strong style={{ fontSize: '1.5rem', color: '#0284c7' }}>{counts.PAID || 0}</strong>
         </div>
         <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, padding: '1rem' }}>
-          <span style={{ fontSize: '0.85rem', color: '#64748b', display: 'block' }}>Đang gia công tại xưởng</span>
+          <span style={{ fontSize: '0.85rem', color: '#64748b', display: 'block' }}>Đang gia công</span>
           <strong style={{ fontSize: '1.5rem', color: '#b45309' }}>{counts.IN_PRODUCTION || 0}</strong>
         </div>
         <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, padding: '1rem' }}>
@@ -251,7 +265,11 @@ export default function StaffCustomOrdersPage() {
           <strong style={{ fontSize: '1.5rem', color: '#15803d' }}>{counts.READY_FOR_FULFILMENT || 0}</strong>
         </div>
         <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, padding: '1rem' }}>
-          <span style={{ fontSize: '0.85rem', color: '#64748b', display: 'block' }}>Đã hoàn tất</span>
+          <span style={{ fontSize: '0.85rem', color: '#64748b', display: 'block' }}>Chờ GHTK lấy hàng</span>
+          <strong style={{ fontSize: '1.5rem', color: '#7c3aed' }}>{counts.READY_FOR_CARRIER || 0}</strong>
+        </div>
+        <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, padding: '1rem' }}>
+          <span style={{ fontSize: '0.85rem', color: '#64748b', display: 'block' }}>Hoàn thành</span>
           <strong style={{ fontSize: '1.5rem', color: '#334155' }}>{counts.CLOSED || 0}</strong>
         </div>
       </div>
@@ -283,6 +301,7 @@ export default function StaffCustomOrdersPage() {
           borderBottom: '2px solid #e2e8f0',
           marginBottom: '1.5rem',
           overflowX: 'auto',
+          overflowY: 'hidden',
         }}
       >
         {TABS.map((tab) => {
@@ -308,7 +327,6 @@ export default function StaffCustomOrdersPage() {
                 alignItems: 'center',
                 gap: '0.5rem',
                 whiteSpace: 'nowrap',
-                marginBottom: -2,
               }}
             >
               <span>{tab.vi}</span>
@@ -442,8 +460,13 @@ export default function StaffCustomOrdersPage() {
                         Thông tin khách hàng & Bàn giao
                       </h4>
                       <p style={{ margin: '0 0 0.35rem 0', fontSize: '0.95rem', color: '#1e293b' }}>
-                        <strong>Khách hàng:</strong> {order.customerName || (order.memberAccountId ? `Thành viên #${order.memberAccountId}` : 'Khách vãng lai')}
+                        <strong>Khách hàng:</strong> {order.recipientName || order.customerName || (order.memberAccountId ? `Thành viên #${order.memberAccountId}` : 'Khách vãng lai')}
                       </p>
+                      {(order.recipientPhone || order.customerPhone) && (
+                        <p style={{ margin: '0 0 0.35rem 0', fontSize: '0.9rem', color: '#475569' }}>
+                          <strong>SĐT nhận hàng:</strong> {order.recipientPhone || order.customerPhone}
+                        </p>
+                      )}
                       {order.customerEmail && (
                         <p style={{ margin: '0 0 0.35rem 0', fontSize: '0.9rem', color: '#475569' }}>
                           <strong>Email:</strong> {order.customerEmail}
@@ -452,6 +475,11 @@ export default function StaffCustomOrdersPage() {
                       {order.shippingAddress && (
                         <p style={{ margin: '0 0 0.35rem 0', fontSize: '0.9rem', color: '#475569' }}>
                           <strong>Địa chỉ nhận:</strong> {order.shippingAddress}
+                        </p>
+                      )}
+                      {(order.shippingFeeVnd != null || order.shippingFee != null) && (
+                        <p style={{ margin: '0 0 0.35rem 0', fontSize: '0.9rem', color: '#475569' }}>
+                          <strong>Phí ship GHTK:</strong> {formatVND(order.shippingFeeVnd ?? order.shippingFee)}
                         </p>
                       )}
                       {order.trackingNumber && (
@@ -548,7 +576,7 @@ export default function StaffCustomOrdersPage() {
                     </div>
                   </div>
 
-                  {/* Interactive Radio Button Stage Switcher */}
+                  {/* Operational Action Footer */}
                   <div
                     className="order-stage-switcher"
                     style={{
@@ -559,67 +587,8 @@ export default function StaffCustomOrdersPage() {
                       border: '1px solid #e2e8f0',
                     }}
                   >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem', flexWrap: 'wrap', gap: '0.5rem' }}>
-                      <span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#475569', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                        Chuyển chặng chế tác & Bàn giao (Chọn radio để đổi trạng thái):
-                      </span>
-                      <span style={{ fontSize: '0.8rem', color: '#64748b' }}>
-                        Hiện tại: <strong style={{ color: currentStageConfig.color }}>{currentStageConfig.label}</strong>
-                      </span>
-                    </div>
-
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '0.75rem' }}>
-                      {STAFF_OPERATION_STAGES.map((stage) => {
-                        const isCurrent = currentStageKey === stage.key;
-                        return (
-                          <label
-                            key={stage.key}
-                            style={{
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: '0.6rem',
-                              padding: '0.65rem 0.85rem',
-                              borderRadius: 6,
-                              border: isCurrent ? `2px solid ${stage.color}` : '1px solid #cbd5e1',
-                              background: isCurrent ? '#ffffff' : '#f8fafc',
-                              cursor: isCurrent ? 'default' : 'pointer',
-                              boxShadow: isCurrent ? '0 1px 3px rgba(0,0,0,0.08)' : 'none',
-                              transition: 'all 0.15s ease',
-                            }}
-                            title={isCurrent ? 'Trạng thái hiện tại của đơn hàng' : `Bấm để chuyển đơn sang ${stage.label}`}
-                          >
-                            <input
-                              type="radio"
-                              name={`stage-${order.customOrderReference}`}
-                              value={stage.key}
-                              checked={isCurrent}
-                              disabled={isBusy}
-                              onChange={() => {
-                                if (!isCurrent) {
-                                  setPendingTransition({
-                                    order,
-                                    targetStage: stage,
-                                    currentStageConfig,
-                                  });
-                                }
-                              }}
-                              style={{ width: 17, height: 17, cursor: isCurrent ? 'default' : 'pointer', accentColor: stage.color }}
-                            />
-                            <div>
-                              <div style={{ fontSize: '0.88rem', fontWeight: isCurrent ? 700 : 500, color: isCurrent ? stage.color : '#334155' }}>
-                                {stage.label}
-                              </div>
-                              {isCurrent && (
-                                <span style={{ fontSize: '0.72rem', color: '#16a34a', fontWeight: 600 }}>● Đang ở bước này</span>
-                              )}
-                            </div>
-                          </label>
-                        );
-                      })}
-                    </div>
-
                     {/* Operational Quick Action Buttons (One-click advance) */}
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '1rem', paddingTop: '0.75rem', borderTop: '1px solid #e2e8f0', flexWrap: 'wrap', gap: '0.5rem' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
                       <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
                         {currentStageKey === 'PAID' && (
                           <button
@@ -693,7 +662,7 @@ export default function StaffCustomOrdersPage() {
                                   await api.advanceCustomOrderShipmentToReadyForCarrier(order.customOrderReference);
                                   setNotification({
                                     type: 'success',
-                                    message: `Đơn hàng ${order.customOrderReference} đã đóng gói xong và chuyển sang "Chờ bưu tá lấy" (READY_FOR_CARRIER).`,
+                                    message: `Đơn hàng ${order.customOrderReference} đã đóng gói xong và chuyển sang "Chờ GHTK lấy hàng" (READY_FOR_CARRIER).`,
                                   });
                                   await loadOrders();
                                 } catch (err) {

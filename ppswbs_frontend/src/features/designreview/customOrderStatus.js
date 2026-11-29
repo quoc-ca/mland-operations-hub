@@ -28,8 +28,8 @@ export const ORDER_STAGES = [
   },
   {
     key: 'PAID',
-    label: 'Chờ chế tác',
-    enLabel: 'Awaiting production',
+    label: 'Chuẩn bị gia công',
+    enLabel: 'Preparing production',
     desc: 'Đã thanh toán 100%, chờ đưa vào xưởng chế tác',
     productionStatus: 'PENDING',
     fulfilmentStatus: null,
@@ -52,7 +52,7 @@ export const ORDER_STAGES = [
     key: 'READY_FOR_FULFILMENT',
     label: 'Sẵn sàng giao hàng',
     enLabel: 'Ready for fulfilment',
-    desc: 'Đã chế tác xong, sẵn sàng đóng gói và bàn giao / giao hàng',
+    desc: 'Đã chế tác xong, sẵn sàng đóng gói và bàn giao GHTK',
     productionStatus: 'COMPLETED',
     fulfilmentStatus: 'READY_FOR_FULFILMENT',
     status: 'READY_FOR_FULFILMENT',
@@ -60,10 +60,21 @@ export const ORDER_STAGES = [
     bg: '#dcfce7',
   },
   {
+    key: 'READY_FOR_CARRIER',
+    label: 'Chờ GHTK lấy hàng',
+    enLabel: 'Ready for GHTK pickup',
+    desc: 'Shop đã đóng gói xong và bàn giao cho bưu tá GHTK đến lấy',
+    productionStatus: 'COMPLETED',
+    fulfilmentStatus: 'READY_FOR_CARRIER',
+    status: 'READY_FOR_CARRIER',
+    color: '#7c3aed',
+    bg: '#f3e8ff',
+  },
+  {
     key: 'DELIVERING',
-    label: 'Đang vận chuyển',
-    enLabel: 'Delivering',
-    desc: 'Bưu tá GHTK đã lấy hàng và đang trên đường giao tới bạn',
+    label: 'Đã giao GHTK',
+    enLabel: 'Handed to GHTK',
+    desc: 'Bưu tá GHTK đã lấy hàng và đang giao tới bạn',
     productionStatus: 'COMPLETED',
     fulfilmentStatus: 'HANDED_TO_CARRIER',
     status: 'DELIVERING',
@@ -72,7 +83,7 @@ export const ORDER_STAGES = [
   },
   {
     key: 'CLOSED',
-    label: 'Đã hoàn tất',
+    label: 'Hoàn thành',
     enLabel: 'Completed',
     desc: 'Khách hàng đã nhận sản phẩm thành công / hoàn tất đơn hàng',
     productionStatus: 'COMPLETED',
@@ -80,6 +91,17 @@ export const ORDER_STAGES = [
     status: 'CLOSED',
     color: '#334155',
     bg: '#e2e8f0',
+  },
+  {
+    key: 'CANCELLED',
+    label: 'Đã hủy',
+    enLabel: 'Cancelled',
+    desc: 'Đơn hàng đã hủy hoặc quá hạn thanh toán',
+    productionStatus: null,
+    fulfilmentStatus: null,
+    status: 'CANCELLED',
+    color: '#dc2626',
+    bg: '#fee2e2',
   },
 ];
 
@@ -95,6 +117,11 @@ export function getOrderStage(order) {
   const fulfStatus = (order.fulfilmentStatus || '').toUpperCase();
   const quoteStatus = (order.quote?.status || '').toUpperCase();
 
+  // Cancelled / expired
+  if (status === 'CANCELLED' || status === 'QUOTE_EXPIRED' || quoteStatus === 'CANCELLED' || quoteStatus === 'QUOTE_EXPIRED') {
+    return 'CANCELLED';
+  }
+
   // Closed / Delivered / Completed
   if (status === 'CLOSED' || status === 'COMPLETED' || fulfStatus === 'DELIVERED') {
     return 'CLOSED';
@@ -105,8 +132,13 @@ export function getOrderStage(order) {
     return 'DELIVERING';
   }
 
-  // Ready for delivery / pickup
-  if (status === 'READY_FOR_FULFILMENT' || fulfStatus === 'READY_FOR_FULFILMENT' || fulfStatus === 'READY_FOR_CARRIER') {
+  // Ready for GHTK pickup
+  if (status === 'READY_FOR_CARRIER' || fulfStatus === 'READY_FOR_CARRIER') {
+    return 'READY_FOR_CARRIER';
+  }
+
+  // Ready for delivery / packing
+  if (status === 'READY_FOR_FULFILMENT' || fulfStatus === 'READY_FOR_FULFILMENT' || fulfStatus === 'PREPARING') {
     return 'READY_FOR_FULFILMENT';
   }
 
@@ -165,10 +197,10 @@ export function getProductionStatusLabel(prodStatus, isPaid = true) {
 export function getFulfilmentStatusLabel(fulfStatus) {
   if (!fulfStatus) return 'Chưa bàn giao';
   const s = String(fulfStatus).toUpperCase();
-  if (s === 'READY_FOR_FULFILMENT') return 'Sẵn sàng giao hàng';
-  if (s === 'READY_FOR_CARRIER') return 'Chờ bưu tá lấy';
-  if (s === 'HANDED_TO_CARRIER' || s === 'IN_TRANSIT') return 'Bưu tá đang giao';
-  if (s === 'DELIVERED') return 'Đã giao hàng thành công';
+  if (s === 'READY_FOR_FULFILMENT' || s === 'PREPARING') return 'Sẵn sàng giao hàng';
+  if (s === 'READY_FOR_CARRIER') return 'Chờ GHTK lấy hàng';
+  if (s === 'HANDED_TO_CARRIER' || s === 'IN_TRANSIT') return 'Đã giao GHTK';
+  if (s === 'DELIVERED') return 'Hoàn thành';
   return fulfStatus;
 }
 
@@ -184,23 +216,27 @@ export function getOrderBadgeInfo(order) {
 
   switch (stage) {
     case 'PAID':
-      return { text: 'Đã thanh toán (Chờ chế tác)', color: '#0284c7', bg: '#e0f2fe' };
+      return { text: 'Chuẩn bị gia công', color: '#0284c7', bg: '#e0f2fe' };
     case 'IN_PRODUCTION':
       return { text: 'Đang gia công', color: '#b45309', bg: '#fef3c7' };
     case 'READY_FOR_FULFILMENT':
       return { text: 'Sẵn sàng giao hàng', color: '#15803d', bg: '#dcfce7' };
+    case 'READY_FOR_CARRIER':
+      return { text: 'Chờ GHTK lấy hàng', color: '#7c3aed', bg: '#f3e8ff' };
     case 'DELIVERING':
-      return { text: 'Đang vận chuyển (GHTK)', color: '#0891b2', bg: '#cffafe' };
+      return { text: 'Đã giao GHTK', color: '#0891b2', bg: '#cffafe' };
     case 'CLOSED':
-      return { text: 'Đã hoàn tất', color: '#334155', bg: '#e2e8f0' };
+      return { text: 'Hoàn thành', color: '#334155', bg: '#e2e8f0' };
+    case 'CANCELLED':
+      return { text: 'Đã hủy', color: '#dc2626', bg: '#fee2e2' };
     case 'FULL_PAYMENT_PENDING':
       return expired
-        ? { text: 'Báo giá hết hạn', color: '#dc2626', bg: '#fee2e2' }
+        ? { text: 'Đã hủy (Quá hạn)', color: '#dc2626', bg: '#fee2e2' }
         : { text: 'Chờ thanh toán (100%)', color: '#d97706', bg: '#fef3c7' };
     case 'QUOTE_PENDING':
-      return { text: 'Chờ Quản lý duyệt báo giá', color: '#ea580c', bg: '#ffedd5' };
+      return { text: 'Đang xử lý', color: '#ea580c', bg: '#ffedd5' };
     case 'QUOTE_EXPIRED':
-      return { text: 'Báo giá hết hạn', color: '#dc2626', bg: '#fee2e2' };
+      return { text: 'Đã hủy (Quá hạn)', color: '#dc2626', bg: '#fee2e2' };
     default:
       return { text: stage, color: '#64748b', bg: '#f1f5f9' };
   }

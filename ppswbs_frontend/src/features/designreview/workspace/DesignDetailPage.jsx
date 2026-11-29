@@ -198,6 +198,7 @@ export default function DesignDetailPage() {
   const isAccepted = reviewStatus === 'ACCEPTED';
   const isRejected = reviewStatus === 'REJECTED';
   const isClarify = reviewStatus === 'CLARIFICATION_REQUIRED';
+  const isProcessing = data.memberDisplayStatus === 'PROCESSING' || reviewStatus === 'QUOTE_PENDING' || reviewStatus === 'NEED_REVIEW';
   const isDecided = isAccepted || isRejected;
 
   const reviewStatusBadgeClass = isAccepted
@@ -215,9 +216,9 @@ export default function DesignDetailPage() {
         ? t('status.REJECTED')
         : isClarify
           ? (t('status.CLARIFICATION_REQUIRED') || 'Cần làm rõ thêm')
-          : t('status.NEED_REVIEW');
+          : 'Đang xử lý';
 
-  const explanation = data.decisionExplanation || data.safeExplanation || '';
+  const explanation = isProcessing ? '' : (data.decisionExplanation || data.safeExplanation || '');
   const images = Array.isArray(data.images) ? data.images : [];
   const isGuestView = Boolean(tokenFromUrl) || (!isAuthenticated && data.guestSessionId);
 

@@ -8,6 +8,7 @@ import edu.fpt.sep490_g22.ppswbs_backend.designreview.domain.ReviewStatus;
 import edu.fpt.sep490_g22.ppswbs_backend.designreview.infrastructure.CustomDesignReferenceSnapshotRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.designreview.infrastructure.DesignRequestImageRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.designreview.infrastructure.DesignRequestRepository;
+import edu.fpt.sep490_g22.ppswbs_backend.designreview.infrastructure.HumanReviewDecisionRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.designreview.web.DesignReviewDtos.PaymentAttemptProjectionDto;
 import edu.fpt.sep490_g22.ppswbs_backend.designreview.web.DesignReviewDtos.QuoteProjectionDto;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.AccountFacade;
@@ -15,6 +16,7 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.dao.Custom
 import edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.dao.CustomOrderPaymentContextRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.dao.CustomOrderQuoteRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.dao.CustomOrderRepository;
+import edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.dao.CustomOrderShippingQuoteRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.domain.CustomOrder;
 import edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.domain.CustomOrderIdempotencyRecord;
 import edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.domain.CustomOrderPaymentContext;
@@ -60,6 +62,9 @@ class CustomOrderServiceTest {
     private CustomOrderIdempotencyRecordRepository idempotencyRecordRepository;
 
     @Mock
+    private CustomOrderShippingQuoteRepository shippingQuoteRepository;
+
+    @Mock
     private DesignRequestRepository designRequestRepository;
 
     @Mock
@@ -67,6 +72,9 @@ class CustomOrderServiceTest {
 
     @Mock
     private CustomDesignReferenceSnapshotRepository snapshotRepository;
+
+    @Mock
+    private HumanReviewDecisionRepository humanReviewDecisionRepository;
 
     @Mock
     private PaymentOwnerRegistry paymentOwnerRegistry;
@@ -104,9 +112,11 @@ class CustomOrderServiceTest {
                 quoteRepository,
                 paymentContextRepository,
                 idempotencyRecordRepository,
+                shippingQuoteRepository,
                 designRequestRepository,
                 designRequestImageRepository,
                 snapshotRepository,
+                humanReviewDecisionRepository,
                 paymentOwnerRegistry,
                 vnpayAdapter,
                 accountFacade,
@@ -146,9 +156,10 @@ class CustomOrderServiceTest {
         when(customOrderRepository.findById(orderId)).thenReturn(Optional.of(testOrder));
         when(quoteRepository.findTopByCustomOrderIdOrderByQuoteGenerationDesc(orderId))
                 .thenReturn(Optional.of(testQuote));
+        mockShippingQuote(30_000L);
 
         PaymentAttemptProjectionDto result = customOrderService.startFullPayment(
-                memberAccountId, orderId, "idem-key-1", "127.0.0.1");
+                memberAccountId, orderId, 10L, 99L, "idem-key-1", "127.0.0.1");
 
         assertThat(result).isNotNull();
         assertThat(result.getPaymentAttemptReference()).isNotNull();
@@ -162,7 +173,7 @@ class CustomOrderServiceTest {
                 merchantRefCaptor.capture(),
                 eq(orderRef),
                 kindCaptor.capture(),
-                eq(4_500_000L),
+                eq(4_530_000L),
                 eq("VND"));
 
         assertThat(kindCaptor.getValue()).isEqualTo(PaymentOwnerKind.CUSTOM_ORDER_FULL_PAYMENT);
@@ -171,19 +182,20 @@ class CustomOrderServiceTest {
     }
 
     @Test
-    @DisplayName("startFullPayment throws unprocessable error when quote has expired and does not register payment owner")
+    @DisplayName("startFullPayment throws unprocessable error when quote has expired and auto-cancels order")
     void startFullPayment_QuoteExpired_ThrowsExceptionAndDoesNotRegister() {
         testQuote.setExpiresAt(Instant.now().minus(Duration.ofMinutes(5)));
         when(customOrderRepository.findById(orderId)).thenReturn(Optional.of(testOrder));
         when(quoteRepository.findTopByCustomOrderIdOrderByQuoteGenerationDesc(orderId))
                 .thenReturn(Optional.of(testQuote));
 
-        assertThatThrownBy(() -> customOrderService.startFullPayment(memberAccountId, orderId, null, "127.0.0.1"))
+        assertThatThrownBy(() -> customOrderService.startFullPayment(memberAccountId, orderId, 10L, 99L, null, "127.0.0.1"))
                 .isInstanceOf(DesignReviewException.class)
-                .hasMessageContaining("hết hạn thanh toán");
+                .hasMessageContaining("quá hạn thanh toán");
 
-        assertThat(testQuote.getStatus()).isEqualTo("QUOTE_EXPIRED");
-        assertThat(testOrder.getStatus()).isEqualTo("QUOTE_EXPIRED");
+        assertThat(testQuote.getStatus()).isEqualTo("CANCELLED");
+        assertThat(testOrder.getStatus()).isEqualTo("CANCELLED");
+        assertThat(testOrder.getCancellationReason()).isEqualTo("QUOTE_EXPIRED_AUTO_CANCEL");
         verify(quoteRepository).save(testQuote);
         verify(customOrderRepository).save(testOrder);
         verifyNoInteractions(paymentOwnerRegistry);
@@ -374,8 +386,9 @@ class CustomOrderServiceTest {
         when(customOrderRepository.findById(orderId)).thenReturn(Optional.of(testOrder));
         when(quoteRepository.findTopByCustomOrderIdOrderByQuoteGenerationDesc(orderId))
                 .thenReturn(Optional.of(testQuote));
+        mockShippingQuote(30_000L);
 
-        var attempt = customOrderService.startFullPayment(memberAccountId, orderId, "idem-10m", "127.0.0.1");
+        var attempt = customOrderService.startFullPayment(memberAccountId, orderId, 10L, 99L, "idem-10m", "127.0.0.1");
 
         assertThat(attempt).isNotNull();
         ArgumentCaptor<CustomOrderPaymentContext> contextCaptor = ArgumentCaptor
@@ -409,8 +422,6 @@ class CustomOrderServiceTest {
     @DisplayName("status update to CLOSED directly is rejected because only courier delivery can close order")
     void updateStatus_DirectClosed_ThrowsConflict() {
         paidOrder("READY_FOR_FULFILMENT");
-        when(customOrderShipmentService.findByCustomOrderReference(orderRef))
-                .thenReturn(Optional.of(CustomOrderShipment.builder().status("PREPARING").build()));
 
         assertThatThrownBy(() -> customOrderService.updateProductionOrFulfilmentStatus(orderId, null, null, "CLOSED"))
                 .isInstanceOf(DesignReviewException.class)
@@ -423,20 +434,21 @@ class CustomOrderServiceTest {
     @Test
     @DisplayName("staffAdvanceShipmentToReadyForCarrier delegates to CustomOrderShipmentService and returns updated order")
     void staffAdvanceShipmentToReadyForCarrier_Delegates() {
+        testOrder.setStatus("READY_FOR_FULFILMENT");
         when(customOrderRepository.findById(orderId)).thenReturn(Optional.of(testOrder));
         when(customOrderRepository.save(testOrder)).thenReturn(testOrder);
 
         var dto = customOrderService.staffAdvanceShipmentToReadyForCarrier(orderId);
 
         assertThat(dto).isNotNull();
-        verify(customOrderShipmentService).staffAdvanceToReadyForCarrier(orderRef);
+        verify(customOrderShipmentService).staffAdvanceToReadyForCarrier(orderRef, null);
     }
 
     @Test
     @DisplayName("status update refuses skipped stages, unknown statuses and unpaid orders")
     void updateStatus_Invalid_Rejected() {
         paidOrder("PAID");
-        assertThatThrownBy(() -> customOrderService.updateProductionOrFulfilmentStatus(orderId, null, null, "CLOSED"))
+        assertThatThrownBy(() -> customOrderService.updateProductionOrFulfilmentStatus(orderId, "COMPLETED", "READY_FOR_FULFILMENT", "READY_FOR_FULFILMENT"))
                 .isInstanceOf(DesignReviewException.class).hasMessageContaining("bước kế tiếp");
         assertThatThrownBy(() -> customOrderService.updateProductionOrFulfilmentStatus(orderId, null, null, "PAID"))
                 .isInstanceOf(DesignReviewException.class).hasMessageContaining("không hợp lệ");
@@ -445,6 +457,37 @@ class CustomOrderServiceTest {
                 () -> customOrderService.updateProductionOrFulfilmentStatus(orderId, null, null, "IN_PRODUCTION"))
                 .isInstanceOf(DesignReviewException.class).hasMessageContaining("chưa được thanh toán");
         verify(customOrderRepository, never()).save(any());
+    }
+
+    private void mockShippingQuote(long feeVnd) {
+        var addr = new edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.MemberAddressSnapshot(
+                10L, "Nguyen Van A", "0901234567", "01", "Hà Nội", "00001", "Phường Hàng Bạc",
+                edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.CommuneType.WARD,
+                "12 Hàng Bạc", "VN-2026-V1",
+                null, 1L);
+        when(accountFacade.findShippingAddressById(
+                new edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.AccountId(memberAccountId), 10L))
+                .thenReturn(Optional.of(addr));
+        String raw = String.join("|", orderId, "Nguyen Van A", "0901234567", "Hà Nội", "Phường Hàng Bạc", "12 Hàng Bạc",
+                String.valueOf(testQuote.getTotalAmount()));
+        String digest;
+        try {
+            byte[] bytes = java.security.MessageDigest.getInstance("SHA-256").digest(raw.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            digest = java.util.HexFormat.of().formatHex(bytes);
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+        var sq = edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.domain.CustomOrderShippingQuote.builder()
+                .id(99L)
+                .customOrderId(orderId)
+                .memberAddressId(10L)
+                .shippingFeeVnd(feeVnd)
+                .deliveryAvailable(true)
+                .addressDigest(digest)
+                .addressSnapshotJson("{\"recipientName\":\"Nguyen Van A\",\"phoneNumber\":\"0901234567\",\"provinceName\":\"Hà Nội\",\"communeName\":\"Phường Hàng Bạc\",\"detailAddress\":\"12 Hàng Bạc\"}")
+                .expiresAt(Instant.now().plus(Duration.ofMinutes(15)))
+                .build();
+        when(shippingQuoteRepository.findByIdAndCustomOrderId(99L, orderId)).thenReturn(Optional.of(sq));
     }
 
     private void paidOrder(String status) {

@@ -17,7 +17,7 @@ import java.util.List;
 import java.util.Map;
 
 @RestController
-@RequestMapping("/api/v1/custom-orders")
+@RequestMapping("/api/v1/staff/custom-orders")
 @RequiredArgsConstructor
 @Slf4j
 public class CustomManufacturingController {
@@ -103,7 +103,7 @@ public class CustomManufacturingController {
         return ResponseEntity.ok(approvedQuote);
     }
 
-    @PostMapping("/{customOrderId}/status")
+    @RequestMapping(value = "/{customOrderId}/status", method = {RequestMethod.PATCH, RequestMethod.POST})
     public ResponseEntity<CustomOrderProjectionDto> updateStatus(
             @PathVariable("customOrderId") String customOrderId,
             @RequestBody Map<String, String> body,
@@ -120,8 +120,9 @@ public class CustomManufacturingController {
         String fulfStatus = body != null ? body.get("fulfilmentStatus") : null;
         String status = body != null ? body.get("status") : null;
 
+        Long staffAccountId = accountFacade.resolveAccount(callerUid).map(AccountSummary::accountId).orElse(null);
         if ("READY_FOR_CARRIER".equalsIgnoreCase(fulfStatus)) {
-            CustomOrderProjectionDto advanced = customOrderService.staffAdvanceShipmentToReadyForCarrier(customOrderId);
+            CustomOrderProjectionDto advanced = customOrderService.staffAdvanceShipmentToReadyForCarrier(customOrderId, staffAccountId);
             return ResponseEntity.ok(advanced);
         }
 
@@ -135,7 +136,7 @@ public class CustomManufacturingController {
         return ResponseEntity.ok(updated);
     }
 
-    @PostMapping("/{customOrderId}/shipment/ready-for-carrier")
+    @PostMapping({"/{customOrderId}/shipment/transitions", "/{customOrderId}/shipment/ready-for-carrier"})
     public ResponseEntity<CustomOrderProjectionDto> advanceShipmentToReadyForCarrier(
             @PathVariable("customOrderId") String customOrderId,
             Authentication authentication
@@ -147,7 +148,8 @@ public class CustomManufacturingController {
             throw DesignReviewException.forbidden("REVIEW_NOT_AUTHORIZED", "Bạn không có quyền bàn giao vận đơn.");
         }
 
-        CustomOrderProjectionDto updated = customOrderService.staffAdvanceShipmentToReadyForCarrier(customOrderId);
+        Long staffAccountId = accountFacade.resolveAccount(callerUid).map(AccountSummary::accountId).orElse(null);
+        CustomOrderProjectionDto updated = customOrderService.staffAdvanceShipmentToReadyForCarrier(customOrderId, staffAccountId);
         return ResponseEntity.ok(updated);
     }
 }

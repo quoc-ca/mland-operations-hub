@@ -13,6 +13,7 @@ export default function Design3dDetailModal({
   title = 'Chi tiết Bản vẽ Thiết kế & Thông số Kỹ thuật',
   reference = '',
   designReference = '',
+  estimatedFormulaPrice = null,
 }) {
   if (!isOpen) return null;
 
@@ -258,7 +259,13 @@ export default function Design3dDetailModal({
               <div style={{ textAlign: 'right' }}>
                 <span style={{ fontSize: '0.8rem', color: '#166534', display: 'block' }}>Tổng dự toán chế tác:</span>
                 <strong style={{ fontSize: '1.1rem', color: '#166534' }}>
-                  {formatVnd(previewModel.totalCost || 0)}
+                  {formatVnd(
+                    estimatedFormulaPrice ??
+                      effectiveSnapshot?.estimatedPrice ??
+                      effectiveSnapshot?.estimatedFormulaPrice ??
+                      previewModel.totalCost ??
+                      ((Number(previewModel.totalMaterialCost) || 0) + (Number(previewModel.totalEngravingCost) || 0))
+                  )}
                 </strong>
               </div>
             </div>

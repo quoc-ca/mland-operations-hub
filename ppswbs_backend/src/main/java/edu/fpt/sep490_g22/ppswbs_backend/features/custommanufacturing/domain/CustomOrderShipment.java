@@ -40,6 +40,10 @@ public class CustomOrderShipment {
     @Column(name = "recipient_phone", length = 32)
     private String recipientPhone;
 
+    @Column(name = "shipping_fee_vnd", nullable = false)
+    @Builder.Default
+    private Long shippingFeeVnd = 0L;
+
     @Column(name = "status", nullable = false, length = 32)
     @Builder.Default
     private String status = "PREPARING";
@@ -48,6 +52,9 @@ public class CustomOrderShipment {
     @Column(name = "version", nullable = false)
     @Builder.Default
     private Integer version = 1;
+
+    @Column(name = "ready_at")
+    private Instant readyAt;
 
     @Column(name = "picked_up_at")
     private Instant pickedUpAt;

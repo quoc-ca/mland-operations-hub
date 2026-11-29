@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { useParams, Link, useSearchParams } from 'react-router';
+import { useParams, Link, useNavigate, useSearchParams } from 'react-router';
 import { useDesignReviewApi } from '../api/useDesignReviewApi';
 import { useFormat, useT } from '../../../shared/i18n/I18nProvider';
+import { ConfirmDialog } from '../../../shared/ui/components';
 import { sharedMessages } from '../../../shared/ui/messages';
 import DesignImage from '../components/DesignImage';
 import RingPreview from '../../ringdesignconfiguration/ui/RingPreview';
@@ -9,12 +10,13 @@ import { derivePreviewModel } from '../../ringdesignconfiguration/domain/designP
 import { messages as ringMessages } from '../../ringdesignconfiguration/messages';
 import { designReviewMessages } from '../messages';
 import { wholeAmount } from '../format';
-import { getOrderBadgeInfo, getProductionStatusLabel, getFulfilmentStatusLabel } from '../customOrderStatus';
+import { getOrderBadgeInfo, getOrderStage, getProductionStatusLabel, getFulfilmentStatusLabel } from '../customOrderStatus';
 import '../designreview.css';
 
 export default function CustomOrderDetailPage() {
   const { customOrderId } = useParams();
   const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
   const api = useDesignReviewApi();
   const t = useT(designReviewMessages);
   const fmt = useFormat();
@@ -23,6 +25,7 @@ export default function CustomOrderDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [actionLoading, setActionLoading] = useState(false);
+  const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
   const [selectedImage, setSelectedImage] = useState(null);
   const [paymentNotice, setPaymentNotice] = useState(null);
 
@@ -113,36 +116,24 @@ export default function CustomOrderDetailPage() {
     }
   };
 
-  const handlePayFullAmount = async () => {
-    setActionLoading(true);
-    setError(null);
-    try {
-      const res = await api.startCustomOrderPayment(order.customOrderReference, {
-        idempotencyKey: `pay_${order.customOrderReference}_${Date.now()}`
-      });
-      if (res?.paymentUrl) {
-        window.location.href = res.paymentUrl;
-      } else {
-        throw new Error(t('co.paymentLinkMissing'));
-      }
-    } catch (err) {
-      console.error('Payment start failed:', err);
-      setError(err?.message || t('co.payFailedDetail'));
-      setActionLoading(false);
-    }
+  const handlePayFullAmount = () => {
+    navigate(`/account/my-custom-orders/${encodeURIComponent(order.customOrderReference || customOrderId)}/checkout`);
   };
 
-  const handleRequestNewQuote = async () => {
+  const handleConfirmCancelOrder = async () => {
+    if (actionLoading) return;
     setActionLoading(true);
     setError(null);
     try {
-      await api.requestNewCustomOrderQuote(order.customOrderReference, {
-        idempotencyKey: `reqquote_${order.customOrderReference}_${Date.now()}`
+      const updated = await api.cancelCustomOrder(order.customOrderReference || customOrderId, {
+        idempotencyKey: `cancel_${order.customOrderReference || customOrderId}_${Date.now()}`
       });
-      await loadOrder();
+      setOrder(updated);
+      setCancelConfirmOpen(false);
     } catch (err) {
-      console.error('Request new quote failed:', err);
-      setError(err?.message || t('co.requestQuoteFailed'));
+      console.error('Cancel order failed:', err);
+      setCancelConfirmOpen(false);
+      setError(err?.message || 'Không thể hủy đơn hàng lúc này.');
     } finally {
       setActionLoading(false);
     }
@@ -180,10 +171,12 @@ export default function CustomOrderDetailPage() {
 
   const quote = order.quote;
   const expired = isQuoteExpired(quote);
-  const isPaid = order.status === 'PAID' || quote?.status === 'PAID';
-  const canPay = (order.status === 'FULL_PAYMENT_PENDING' || quote?.status === 'QUOTE_READY') && !expired && !isPaid;
-  const canRequestNewQuote = expired || order.status === 'QUOTE_EXPIRED';
+  const stage = getOrderStage(order);
+  const isCancelled = stage === 'CANCELLED';
+  const isPaid = ['PAID', 'IN_PRODUCTION', 'READY_FOR_FULFILMENT', 'READY_FOR_CARRIER', 'DELIVERING', 'CLOSED'].includes(stage) || quote?.status === 'PAID';
+  const canPay = !isCancelled && (order.status === 'FULL_PAYMENT_PENDING' || quote?.status === 'QUOTE_READY') && !expired && !isPaid;
   const snapshot = order.designSnapshot;
+  const badge = getOrderBadgeInfo(order);
 
   return (
     <div className="design-container custom-order-detail-page">
@@ -226,63 +219,52 @@ export default function CustomOrderDetailPage() {
           </span>
         </div>
         <div>
-          {(() => {
-            const isClosed = order.status === 'CLOSED' || order.status === 'COMPLETED' || order.fulfilmentStatus === 'DELIVERED';
-            const isFulfilment = order.status === 'READY_FOR_FULFILMENT' || order.fulfilmentStatus === 'READY_FOR_FULFILMENT';
-            const isProduction = order.status === 'IN_PRODUCTION' || order.productionStatus === 'IN_PRODUCTION';
-
-            let badgeText = t('co.status.quotePending');
-            let badgeBg = '#f1f5f9';
-            let badgeColor = '#64748b';
-
-            if (isClosed) {
-              badgeText = t('co.status.closed');
-              badgeBg = '#e2e8f0';
-              badgeColor = '#334155';
-            } else if (isFulfilment) {
-              badgeText = t('co.status.readyForFulfilment');
-              badgeBg = '#dcfce7';
-              badgeColor = '#15803d';
-            } else if (isProduction) {
-              badgeText = t('co.status.inProduction');
-              badgeBg = '#fef3c7';
-              badgeColor = '#b45309';
-            } else if (isPaid) {
-              badgeText = t('co.status.paid');
-              badgeBg = '#dcfce7';
-              badgeColor = '#166534';
-            } else if (expired) {
-              badgeText = t('co.status.expired');
-              badgeBg = '#fee2e2';
-              badgeColor = '#991b1b';
-            } else if (order.status === 'FULL_PAYMENT_PENDING') {
-              badgeText = t('co.status.payPending100');
-              badgeBg = '#e0f2fe';
-              badgeColor = '#0369a1';
-            }
-
-            return (
-              <span style={{
-                display: 'inline-block',
-                padding: '0.45rem 1rem',
-                borderRadius: '9999px',
-                fontSize: '0.9rem',
-                fontWeight: 600,
-                backgroundColor: badgeBg,
-                color: badgeColor
-              }}>
-                {badgeText}
-              </span>
-            );
-          })()}
+          <span style={{
+            display: 'inline-block',
+            padding: '0.45rem 1rem',
+            borderRadius: '9999px',
+            fontSize: '0.9rem',
+            fontWeight: 600,
+            backgroundColor: badge.bg,
+            color: badge.color
+          }}>
+            {badge.text}
+          </span>
         </div>
       </div>
 
       {/* Production & Fulfilment Status Stepper */}
       <div style={{ background: '#f8fafc', borderRadius: 8, padding: '1.25rem', border: '1px solid #e2e8f0', marginBottom: '1.5rem' }}>
-        <h3 style={{ fontSize: '1rem', fontWeight: 600, color: '#1e293b', marginBottom: '1rem' }}>
-          {t('co.progress.title')}
-        </h3>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+          <h3 style={{ fontSize: '1rem', fontWeight: 600, color: '#1e293b', margin: 0 }}>
+            {t('co.progress.title')}
+          </h3>
+          <button
+            type="button"
+            onClick={loadOrder}
+            disabled={loading}
+            aria-label="Tải lại tiến trình"
+            title="Tải lại tiến trình"
+            data-testid="co-progress-refresh-btn"
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              width: '32px',
+              height: '32px',
+              borderRadius: '6px',
+              border: '1px solid #cbd5e1',
+              background: '#ffffff',
+              color: '#475569',
+              cursor: loading ? 'not-allowed' : 'pointer',
+              padding: 0,
+            }}
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M17.65 6.35A7.958 7.958 0 0012 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08A5.99 5.99 0 0112 18c-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z" />
+            </svg>
+          </button>
+        </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: '1rem' }}>
           <div style={{ borderLeft: '3px solid #0284c7', paddingLeft: '0.75rem' }}>
             <span style={{ fontSize: '0.8rem', color: '#64748b', display: 'block' }}>{t('co.progress.step1')}</span>
@@ -309,6 +291,38 @@ export default function CustomOrderDetailPage() {
             </strong>
           </div>
         </div>
+
+        {/* 6-Stage Post-Payment Stepper */}
+        {isPaid && (
+          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '1rem', paddingTop: '1rem', borderTop: '1px solid #e2e8f0' }} data-testid="post-payment-stepper">
+            {[
+              { key: 'PAID', label: 'Chuẩn bị gia công' },
+              { key: 'IN_PRODUCTION', label: 'Đang gia công' },
+              { key: 'READY_FOR_FULFILMENT', label: 'Sẵn sàng giao hàng' },
+              { key: 'READY_FOR_CARRIER', label: 'Chờ GHTK lấy hàng' },
+              { key: 'DELIVERING', label: 'Đã giao GHTK' },
+              { key: 'CLOSED', label: 'Hoàn thành' },
+            ].map((step, idx, arr) => {
+              const currentIdx = arr.findIndex((s) => s.key === stage);
+              const reached = currentIdx >= idx;
+              return (
+                <span
+                  key={step.key}
+                  style={{
+                    padding: '0.3rem 0.7rem',
+                    borderRadius: '9999px',
+                    fontSize: '0.8rem',
+                    fontWeight: reached ? 600 : 400,
+                    background: reached ? '#dcfce7' : '#e2e8f0',
+                    color: reached ? '#166534' : '#64748b',
+                  }}
+                >
+                  {idx + 1}. {step.label}
+                </span>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* GHTK Shipping Tracking Card */}
@@ -379,15 +393,29 @@ export default function CustomOrderDetailPage() {
         </h3>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1.25rem', marginBottom: '1.5rem' }}>
-          <div>
-            <span style={{ fontSize: '0.85rem', color: '#64748b', display: 'block' }}>{t('co.quote.total1x')}</span>
-            <strong style={{ fontSize: '1.5rem', color: '#0f172a' }}>
-              {quote?.totalAmount ? formatCurrency(quote.totalAmount) : t('co.quote.calculating')}
-            </strong>
-            <span style={{ fontSize: '0.8rem', color: '#94a3b8', display: 'block' }}>
-              {t('co.quote.onePayment')}
-            </span>
-          </div>
+          {(() => {
+            const hasShippingFee = order.shippingFeeVnd != null || order.shippingFee != null;
+            const shippingFee = hasShippingFee ? Number(order.shippingFeeVnd ?? order.shippingFee ?? 0) : 0;
+            const quotedAmount = Number(quote?.totalAmount ?? order.quotedAmountVnd ?? 0);
+            const totalDisplayed = hasShippingFee ? quotedAmount + shippingFee : quotedAmount;
+            return (
+              <div>
+                <span style={{ fontSize: '0.85rem', color: '#64748b', display: 'block' }}>{t('co.quote.total1x')}</span>
+                <strong style={{ fontSize: '1.5rem', color: '#0f172a' }}>
+                  {quote?.totalAmount || order.quotedAmountVnd ? formatCurrency(totalDisplayed) : t('co.quote.calculating')}
+                </strong>
+                {hasShippingFee ? (
+                  <span style={{ fontSize: '0.8rem', color: '#475569', display: 'block', marginTop: '0.2rem' }}>
+                    Giá chế tác: {formatCurrency(quotedAmount)} + Phí GHTK: {formatCurrency(shippingFee)}
+                  </span>
+                ) : (
+                  <span style={{ fontSize: '0.8rem', color: '#94a3b8', display: 'block' }}>
+                    {t('co.quote.onePayment')}
+                  </span>
+                )}
+              </div>
+            );
+          })()}
           <div>
             <span style={{ fontSize: '0.85rem', color: '#64748b', display: 'block' }}>{t('co.quote.reference')}</span>
             <span style={{ fontWeight: 500, color: '#334155' }}>{quote?.quoteReference || '—'}</span>
@@ -420,35 +448,46 @@ export default function CustomOrderDetailPage() {
         {/* Action CTAs */}
         <div style={{ display: 'flex', gap: '1rem', justifyContent: 'flex-end', borderTop: '1px solid #f1f5f9', paddingTop: '1rem' }}>
           {canPay && (
-            <button
-              type="button"
-              className="button button-primary"
-              disabled={actionLoading}
-              onClick={handlePayFullAmount}
-              style={{
-                backgroundColor: '#16a34a',
-                color: '#ffffff',
-                padding: '0.75rem 1.75rem',
-                fontSize: '1rem',
-                fontWeight: 600
-              }}
-            >
-              {actionLoading ? t('co.action.redirecting') : t('co.action.payFull', { amount: formatCurrency(quote?.totalAmount) })}
-            </button>
-          )}
-
-          {canRequestNewQuote && (
-            <button
-              type="button"
-              className="button button-secondary"
-              disabled={actionLoading}
-              onClick={handleRequestNewQuote}
-              style={{ padding: '0.75rem 1.5rem', fontSize: '0.95rem' }}
-            >
-              {actionLoading ? t('co.action.sending') : t('co.action.requestNewQuote')}
-            </button>
+            <>
+              <button
+                type="button"
+                className="button outline"
+                disabled={actionLoading}
+                onClick={() => setCancelConfirmOpen(true)}
+                style={{ padding: '0.75rem 1.25rem', fontSize: '0.95rem', color: '#dc2626', borderColor: '#fca5a5' }}
+              >
+                Hủy đơn
+              </button>
+              <button
+                type="button"
+                className="button button-primary"
+                disabled={actionLoading}
+                onClick={handlePayFullAmount}
+                style={{
+                  backgroundColor: '#16a34a',
+                  color: '#ffffff',
+                  padding: '0.75rem 1.75rem',
+                  fontSize: '1rem',
+                  fontWeight: 600
+                }}
+              >
+                {actionLoading ? t('co.action.redirecting') : t('co.action.payFull', { amount: formatCurrency(quote?.totalAmount) })}
+              </button>
+            </>
           )}
         </div>
+
+        <ConfirmDialog
+          open={cancelConfirmOpen}
+          title="Xác nhận hủy đơn hàng gia công"
+          confirmLabel={actionLoading ? 'Đang hủy...' : 'Xác nhận hủy đơn'}
+          onConfirm={handleConfirmCancelOrder}
+          onCancel={() => { if (!actionLoading) setCancelConfirmOpen(false); }}
+          pending={actionLoading}
+          danger={true}
+        >
+          <p>Bạn có chắc chắn muốn hủy đơn hàng <strong>#{order.customOrderReference || order.id}</strong>?</p>
+        </ConfirmDialog>
       </div>
 
       {/* Design Evidence & Linked Request */}

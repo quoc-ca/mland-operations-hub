@@ -24,6 +24,8 @@ export default function ReviewQueuePage() {
         return <span className="badge-tag badge-success">{t('status.ACCEPTED')}</span>;
       case 'REJECTED':
         return <span className="badge-tag badge-danger" style={{ background: '#fee2e2', color: '#991b1b', border: '1px solid #f87171' }}>{t('status.REJECTED')}</span>;
+      case 'QUOTE_PENDING':
+        return <span className="badge-tag badge-warning">Chờ Quản lý duyệt giá</span>;
       case 'CLARIFICATION_REQUIRED':
         return <span className="badge-tag badge-status">{t('status.CLARIFICATION_REQUIRED')}</span>;
       case 'NEED_REVIEW':
@@ -59,6 +61,7 @@ export default function ReviewQueuePage() {
             >
               <option value="">Tất cả trạng thái</option>
               <option value="NEED_REVIEW">Chờ thẩm duyệt</option>
+              <option value="QUOTE_PENDING">Chờ Quản lý duyệt giá</option>
               <option value="ACCEPTED">Đã chấp nhận thiết kế</option>
               <option value="REJECTED">Từ chối thiết kế</option>
               <option value="CLARIFICATION_REQUIRED">Cần làm rõ thêm</option>

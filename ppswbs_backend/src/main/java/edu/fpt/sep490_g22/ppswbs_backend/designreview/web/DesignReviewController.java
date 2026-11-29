@@ -73,7 +73,9 @@ public class DesignReviewController {
                 version,
                 body.getReason(),
                 callerUid,
-                authentication.getAuthorities());
+                authentication.getAuthorities(),
+                body.getQuotedAmount(),
+                body.getQuoteValidityHours());
 
         return ResponseEntity.ok(result);
     }
