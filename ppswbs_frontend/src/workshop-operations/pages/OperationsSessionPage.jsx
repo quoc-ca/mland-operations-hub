@@ -482,10 +482,14 @@ export default function OperationsSessionPage() {
                 {t('ses.lookupFound', { count: lookup.length, code: lookupBookingCode })}
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                {lookup.map((ticket, idx) => (
+                {lookup.map((ticket, idx) => {
+                  // The lookup answers with the Operations code; the roster row gives the code the customer holds.
+                  const row = rosterRows.find(item => item.ticketCode === ticket.ticketCode);
+                  const code = row ? rosterCodes(row).ticket : ticket.ticketCode;
+                  return (
                   <div key={idx} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 12px', background: '#fff', borderRadius: '6px', border: '1px solid #e5e7eb', fontSize: '13px' }}>
                     <div>
-                      <strong>{ticket.ticketCode}</strong>
+                      <strong>{code}</strong>
                       <span className={`roster-state roster-${String(ticket.attendanceState).toLowerCase()}`} style={{ marginLeft: '8px' }}>
                         {attendanceLabel(ticket.attendanceState)}
                       </span>
@@ -498,13 +502,14 @@ export default function OperationsSessionPage() {
                         type="button"
                         className="button outline"
                         style={{ padding: '3px 8px', fontSize: '11px' }}
-                        onClick={() => setTicketCode(ticket.ticketCode)}
+                        onClick={() => setTicketCode(code)}
                       >
                         {t('ses.pickTicket')}
                       </button>
                     )}
                   </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}

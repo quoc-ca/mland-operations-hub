@@ -108,25 +108,29 @@ export function LanguageSwitch() {
 /**
  * One write action. run(send) gives send a new Idempotency-Key; retry() sends the same request with the same key
  * (503 / lost response). The button is only locked while the request runs; nothing is retried automatically.
+ * The optional onSuccess of run(send, onSuccess) also runs when the retry is the attempt that succeeds.
  */
 export function useCommand() {
   const [state, setState] = useState({ pending: false, error: null });
   const last = useRef(null);
-  const execute = useCallback(async (send, key) => {
-    last.current = { send, key };
+  const execute = useCallback(async (send, key, onSuccess) => {
+    last.current = { send, key, onSuccess };
     setState({ pending: true, error: null });
+    let result;
     try {
-      const result = await send(key);
-      last.current = null;
-      setState({ pending: false, error: null });
-      return { ok: true, result };
+      result = await send(key);
     } catch (error) {
       setState({ pending: false, error });
       return { ok: false, error };
     }
+    last.current = null;
+    setState({ pending: false, error: null });
+    onSuccess?.(result);
+    return { ok: true, result };
   }, []);
-  const run = useCallback(send => execute(send, newCommandId()), [execute]);
-  const retry = useCallback(() => (last.current ? execute(last.current.send, last.current.key) : undefined), [execute]);
+  const run = useCallback((send, onSuccess) => execute(send, newCommandId(), onSuccess), [execute]);
+  const retry = useCallback(() => (last.current
+    ? execute(last.current.send, last.current.key, last.current.onSuccess) : undefined), [execute]);
   const reset = useCallback(() => { last.current = null; setState({ pending: false, error: null }); }, []);
   return { ...state, run, retry, reset };
 }

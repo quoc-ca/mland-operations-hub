@@ -62,14 +62,13 @@ export function BulkSessionForm({ api, locations, onDone }) {
     }
     setFormError('');
     const body = { ...form, locationId: Number(form.locationId), capacity };
-    const outcome = await command.run(key => api.bulkCreateSessions(body, key));
-    if (outcome.ok) {
+    await command.run(key => api.bulkCreateSessions(body, key), created => {
       setResult({
-        created: outcome.result?.createdSessionIds || [],
-        skipped: outcome.result?.skippedDuplicates || [],
+        created: created?.createdSessionIds || [],
+        skipped: created?.skippedDuplicates || [],
       });
       onDone?.();
-    }
+    });
   };
 
   return (
@@ -176,8 +175,7 @@ export function SessionEditForm({ api, session, onSaved, onReload, onClose }) {
     const body = { locationId: session.locationId, slotId: session.slotId, workshopDate: session.workshopDate, capacity: value };
     if (session.version != null) body.version = session.version;
     if (opening && opening !== originalOpening) body.checkInOpensAt = new Date(opening).toISOString();
-    const outcome = await command.run(key => api.updateSession(session.id, body, key));
-    if (outcome.ok) onSaved?.(outcome.result);
+    await command.run(key => api.updateSession(session.id, body, key), saved => onSaved?.(saved));
   };
 
   const reload = () => { command.reset(); onReload?.(); };

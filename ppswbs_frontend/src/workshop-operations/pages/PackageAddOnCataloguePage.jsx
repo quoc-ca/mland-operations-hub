@@ -51,12 +51,23 @@ export default function PackageAddOnCataloguePage() {
     });
   }, [packages]);
 
+  // An add-on being edited belongs to one package and branch, so another scope starts a new form.
+  const dropScopedWork = () => {
+    setEditing(null);
+    setForm(empty);
+    setError(null);
+    setNotice('');
+    if (!command.pending) command.reset();
+  };
+
   const handlePackageChange = id => {
+    dropScopedWork();
     setPackageId(id);
     try { sessionStorage.setItem('mland_addon_package_id', id); } catch {}
   };
 
   const handleLocationChange = id => {
+    dropScopedWork();
     setLocationId(id);
     try { sessionStorage.setItem('mland_addon_location_id', id); } catch {}
   };
@@ -108,28 +119,28 @@ export default function PackageAddOnCataloguePage() {
       return;
     }
     const body = { description: form.description.trim(), priceVnd: Number(form.priceVnd) };
-    const outcome = await command.run(key =>
-      editing
+    await command.run(
+      key => editing
         ? addOnApi.update(packageId, locationId, editing.addOnReference, body, key)
         : addOnApi.create(packageId, locationId, body, key),
+      () => {
+        setNotice(editing ? t('addon.ok.updated') : t('addon.ok.created'));
+        reset();
+        addOnsResource.reload();
+      },
     );
-    if (outcome.ok) {
-      setNotice(editing ? t('addon.ok.updated') : t('addon.ok.created'));
-      reset();
-      addOnsResource.reload();
-    }
   };
 
   const transition = async (item, targetState) => {
     setError(null);
     setNotice('');
-    const outcome = await command.run(key =>
-      addOnApi.transition(packageId, locationId, item.addOnReference, targetState, key),
+    await command.run(
+      key => addOnApi.transition(packageId, locationId, item.addOnReference, targetState, key),
+      () => {
+        setNotice(t('addon.ok.transition', { state: addOnStateLabel(targetState) }));
+        addOnsResource.reload();
+      },
     );
-    if (outcome.ok) {
-      setNotice(t('addon.ok.transition', { state: addOnStateLabel(targetState) }));
-      addOnsResource.reload();
-    }
   };
 
   const startEdit = item => {
@@ -153,13 +164,14 @@ export default function PackageAddOnCataloguePage() {
         </header>
 
         <ErrorNotice
-          error={packagesResource.error || locationsResource.error || addOnsResource.error || error || command.error}
+          error={packagesResource.error || locationsResource.error || addOnsResource.error || error}
           onRetry={() => {
             packagesResource.reload();
             locationsResource.reload();
             addOnsResource.reload();
           }}
         />
+        <ErrorNotice error={command.error} onRetry={command.retry} />
         <SuccessNotice>{notice}</SuccessNotice>
 
         {/* Scope Selection Panel */}

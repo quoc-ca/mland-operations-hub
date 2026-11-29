@@ -1063,6 +1063,8 @@ rescheduling, or serve external sales channels.
 - Q: Which fields does the detail keep, and is the decider shown? → A: Row fields are not repeated and empty fields are hidden; the group code is dropped; the decider is shown by full name, a new `deciderName` response field (FR-045a).
 - Q: Does the detail name the workshop Package? → A: Yes, the name kept on the ticket at booking time, a new `packageName` response field (FR-045a).
 - Q: Is the "needs Manager approval" note repeated on every option for the buyer? → A: No, once above the list when it applies to every selectable option for the same rules (FR-044a).
+- Defect fix (no new decision), FR-042: the customer cancellation result reports `voucherRestoration` as the contract already describes; `reason: EXPIRED` when every ticket of the group ended by valid or Mland cancellation and the used voucher stays used.
+- Defect fix (reading of FR-043 for a case it does not name): when the Mland remedy opens no request of its own because earlier requests of the ticket already cover the collected money, the folio moves to `CLOSED` once every refund request of that ticket is `REFUNDED` (at once if they already are).
 
 ### Session 2026-11-27 cash-close figure (owner Hồ Hoàng Quốc)
 

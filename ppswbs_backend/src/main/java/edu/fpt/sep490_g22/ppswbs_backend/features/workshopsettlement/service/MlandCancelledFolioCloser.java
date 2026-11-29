@@ -74,7 +74,10 @@ public class MlandCancelledFolioCloser {
             }
             refunded = remedy.getRefundRequestReference() == null
                     || refundRequests.findByRequestReference(remedy.getRefundRequestReference())
-                            .map(request -> request.getStatus() == RefundRequestStatus.REFUNDED).orElse(false);
+                            .map(request -> request.getStatus() == RefundRequestStatus.REFUNDED
+                                    && (remedy.getRemedyReference().equals(request.getSourceReference())
+                                            || everyRefundIsBack(ticketCode)))
+                            .orElse(false);
         }
         if (!refunded) {
             return false;
@@ -91,6 +94,15 @@ public class MlandCancelledFolioCloser {
         bills.save(folio);
         audit(folio.getBillReference(), "TICKET_FOLIO_CLOSED_MLAND_REMEDY", actorReference, correlation, now);
         return true;
+    }
+
+    /**
+     * The remedy opened no request of its own because earlier requests of the ticket already cover the money, so the
+     * 100% refund is settled only when each of them is {@code REFUNDED}.
+     */
+    private boolean everyRefundIsBack(String ticketCode) {
+        return refundRequests.findByBookingReferenceOrderByIdAsc(ticketCode).stream()
+                .allMatch(request -> request.getStatus() == RefundRequestStatus.REFUNDED);
     }
 
     private void audit(String billReference, String action, String actorReference, String correlation, Instant now) {

@@ -18,6 +18,7 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.Settlem
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementFinalBillRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementTicketCancellationRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dto.TicketCancellationDtos.*;
+import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dto.TicketRemedyDtos.VoucherRestorationDto;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.entity.SettlementBusinessAudit;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.entity.SettlementFinalBill;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.entity.SettlementFinalBillLifecycleStatus;
@@ -114,8 +115,12 @@ public class TicketSettlementCancellationService {
         if (priorGroupRef.isPresent()) {
             List<SettlementTicketCancellation> stored = cancellationRepository.findByGroupRequestReferenceOrderByTicketCodeAsc(priorGroupRef.get());
             if (!stored.isEmpty()) {
+                // The reason is not stored per ticket, so a replay reads it again from the group's benefit.
+                boolean expired = voucherExpiredUnrestored(findBenefitResultSafe(stored.getFirst().getGroupCode()));
                 List<TicketCancellationDto> dtoList = stored.stream()
-                        .map(c -> new TicketCancellationDto(c.getTicketCode(), c.getBenefitOutcome(), c.getPointsReturned(), c.isVoucherRestored()))
+                        .map(c -> new TicketCancellationDto(c.getTicketCode(), c.getBenefitOutcome(), c.getPointsReturned(),
+                                voucherRestoration(c.isVoucherRestored(),
+                                        expired && "VALID_CANCELLATION".equals(c.getBenefitOutcome()))))
                         .toList();
                 return new GroupCancellationResponseDto(stored.getFirst().getGroupCode(), dtoList);
             }
@@ -272,6 +277,7 @@ public class TicketSettlementCancellationService {
 
             // 4c. Loyalty benefits
             boolean voucherRestoredOnTicket = false;
+            boolean voucherExpired = false;
             if (hasLoyalty) {
                 var beforeResult = findBenefitResultSafe(group);
                 boolean voucherAlreadyRestored = beforeResult != null
@@ -320,6 +326,7 @@ public class TicketSettlementCancellationService {
                     voucherRestoredOnTicket = afterResult.voucherState() == ComponentState.RESTORED
                             || afterResult.voucherState() == ComponentState.RELEASED;
                 }
+                voucherExpired = isValid && voucherExpiredUnrestored(afterResult);
             }
 
             // 4d. Close ticket folio without debt (FR-041)
@@ -370,7 +377,8 @@ public class TicketSettlementCancellationService {
                         ticketCode, cancellationReference, ex.getClass().getSimpleName());
             }
 
-            resultDtos.add(new TicketCancellationDto(ticketCode, benefitOutcome, pointsReturned, voucherRestoredOnTicket));
+            resultDtos.add(new TicketCancellationDto(ticketCode, benefitOutcome, pointsReturned,
+                    voucherRestoration(voucherRestoredOnTicket, voucherExpired)));
         }
 
         // 5. Complete idempotency claim
@@ -380,6 +388,20 @@ public class TicketSettlementCancellationService {
                 resultDtos.size(), group, groupRequestReference);
 
         return new GroupCancellationResponseDto(group, resultDtos);
+    }
+
+    /**
+     * FR-042: every ticket of the group ended by valid or Mland cancellation, yet the used voucher stayed used. The
+     * voucher module withholds it then for one reason only: it is no longer valid.
+     */
+    private static boolean voucherExpiredUnrestored(BenefitResult result) {
+        return result != null && result.voucherState() == ComponentState.CONSUMED && !result.parts().isEmpty()
+                && result.parts().stream().allMatch(part -> "VALID_CANCELLATION".equals(part.closure())
+                        || "MLAND_CANCELLATION".equals(part.closure()));
+    }
+
+    private static VoucherRestorationDto voucherRestoration(boolean restored, boolean expired) {
+        return new VoucherRestorationDto(restored, !restored && expired ? "EXPIRED" : null);
     }
 
     private BenefitResult findBenefitResultSafe(String groupCode) {

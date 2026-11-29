@@ -54,6 +54,8 @@ export const messagesPackages = {
     'pkg.draftReady': 'Bản nháp đã sẵn sàng',
     'pkg.draftReadyBody': 'Kiểm tra các giá trị ở trên, rồi phát hành bản nháp này để khách có thể tìm thấy gói.',
     'pkg.publishDraft': 'Phát hành bản nháp',
+
+    'pkg.saveBeforePublish': 'Lưu thay đổi trước khi phát hành.',
     'pkg.retireTitle': 'Ngừng bán gói?',
     'pkg.retireConfirm': 'Ngừng bán gói',
     'pkg.retireBody': 'Việc này dừng nhận đặt mới. Ảnh chụp các đơn đã đặt vẫn được giữ nguyên.',
@@ -175,6 +177,8 @@ export const messagesPackages = {
     'pkg.draftReady': 'Draft ready',
     'pkg.draftReadyBody': 'Review the values above, then publish this draft to make it available for customer discovery.',
     'pkg.publishDraft': 'Publish draft',
+
+    'pkg.saveBeforePublish': 'Save your changes before publishing.',
     'pkg.retireTitle': 'Retire package?',
     'pkg.retireConfirm': 'Retire package',
     'pkg.retireBody': 'This stops new bookings. Existing booking snapshots are preserved.',

@@ -51,6 +51,8 @@ class TicketMlandRemedyServiceTest {
     @Mock
     private BankRefundService bankRefunds;
     @Mock
+    private edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementRefundRequestRepository refundRequests;
+    @Mock
     private LoyaltyFacade loyalty;
     @Mock
     private SettlementCustomerNotifier notifier;
@@ -87,8 +89,7 @@ class TicketMlandRemedyServiceTest {
                         audits, operations),
                 handoffCompletion,
                 new MlandCancelledFolioCloser(remedyRepository,
-                        mock(edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementRefundRequestRepository.class),
-                        collections, bills, audits)
+                        refundRequests, collections, bills, audits)
         );
         lenient().when(idempotency.findOutcomeReference(anyString(), anyString())).thenReturn(Optional.empty());
         lenient().when(idempotency.execute(anyString(), anyString(), any())).thenAnswer(invocation -> {
@@ -629,6 +630,33 @@ class TicketMlandRemedyServiceTest {
         service.onBankRefundConfirmed(new edu.fpt.sep490_g22.ppswbs_backend.common.booking.MlandBankRefundConfirmedEvent(
                 "REFUND-M-01", TICKET_CODE, remedy.getRemedyReference(), 50_000L, Instant.now()));
         verify(bills, times(1)).save(any());
+    }
+
+    @Test
+    @DisplayName("A remedy covered by earlier requests closes the folio only once all of them are REFUNDED")
+    void bankRefundConfirmed_ofAnEarlierRequestCoveringTheRemedy_closesWhenAllAreBack() {
+        SettlementTicketMlandRemedy remedy = createPendingRemedy(TICKET_CODE, Instant.now().plus(48, ChronoUnit.HOURS));
+        remedy.setOutcome("REFUND");
+        remedy.setRefundRequestReference("REFUND-OLD-2");
+        when(remedyRepository.findByRemedyReference("EVIDENCE-1")).thenReturn(Optional.empty());
+        when(remedyRepository.findByTicketCodeOrderByCreatedAtDesc(TICKET_CODE)).thenReturn(List.of(remedy));
+        SettlementRefundRequest first = SettlementRefundRequest.builder().requestReference("REFUND-OLD-1")
+                .sourceReference("EVIDENCE-1").status(RefundRequestStatus.PENDING_TRANSFER).build();
+        SettlementRefundRequest latest = SettlementRefundRequest.builder().requestReference("REFUND-OLD-2")
+                .sourceReference("EVIDENCE-2").status(RefundRequestStatus.REFUNDED).build();
+        when(refundRequests.findByRequestReference("REFUND-OLD-2")).thenReturn(Optional.of(latest));
+        when(refundRequests.findByBookingReferenceOrderByIdAsc(TICKET_CODE)).thenReturn(List.of(first, latest));
+        SettlementFinalBill bill = createBill(TICKET_CODE, 50_000L);
+        when(bills.findByBookingReferenceForUpdate(TICKET_CODE)).thenReturn(Optional.of(bill));
+        var event = new edu.fpt.sep490_g22.ppswbs_backend.common.booking.MlandBankRefundConfirmedEvent(
+                "REFUND-OLD-1", TICKET_CODE, "EVIDENCE-1", 20_000L, Instant.now());
+
+        service.onBankRefundConfirmed(event);
+        verify(bills, never()).save(any());
+
+        first.setStatus(RefundRequestStatus.REFUNDED);
+        service.onBankRefundConfirmed(event);
+        assertThat(bill.getLifecycleStatus()).isEqualTo(SettlementFinalBillLifecycleStatus.CLOSED.name());
     }
 
     @Test

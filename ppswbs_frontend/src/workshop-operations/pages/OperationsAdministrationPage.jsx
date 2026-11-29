@@ -77,7 +77,7 @@ export default function OperationsAdministrationPage() {
   }
 
   const switchTab = next => { setParams({ tab: next }); setNotice(''); setFormError(''); };
-  const run = async (action, success) => { setFormError(''); const outcome = await command.run(action); if (outcome.ok) { setNotice(success); locations.reload(); slots.reload(); sessions.reload(); } };
+  const run = (action, success) => { setFormError(''); return command.run(action, () => { setNotice(success); locations.reload(); slots.reload(); sessions.reload(); }); };
   const submitLocation = e => { e.preventDefault(); if (!locationForm.code.trim() || !locationForm.name.trim()) return setFormError(t('admin.err.locationRequired')); run(key => api.createLocation({ ...locationForm, code: locationForm.code.trim(), name: locationForm.name.trim() }, key), t('admin.ok.locationCreated')); };
   const submitSlot = e => { e.preventDefault(); if (!locationId) return setFormError(t('admin.err.chooseLocation')); if (!slotForm.label.trim()) return setFormError(t('slot.labelRequired')); run(key => api.createSlot(locationId, slotForm, key), t('admin.ok.slotCreated')); };
   const submitSession = e => { e.preventDefault(); const capacity = Number(sessionForm.capacity); if (!sessionForm.locationId || !sessionForm.slotId || !sessionForm.workshopDate || !Number.isInteger(capacity) || capacity < 1) return setFormError(t('admin.err.sessionRequired')); run(key => api.createSession({ ...sessionForm, locationId: Number(sessionForm.locationId), capacity, checkInOpensAt: sessionForm.checkInOpensAt || null }, key), t('admin.ok.sessionCreated')); };

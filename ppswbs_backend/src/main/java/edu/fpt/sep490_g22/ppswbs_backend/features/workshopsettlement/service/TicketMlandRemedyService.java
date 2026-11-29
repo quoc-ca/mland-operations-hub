@@ -687,6 +687,12 @@ public class TicketMlandRemedyService {
         offer.setUpdatedAt(now);
         remedyRepository.save(offer);
 
+        // Nothing was left to refund and the remedy points at an earlier request: it may already be REFUNDED, and then
+        // no later confirmation would close the folio.
+        if (opened != null && !offer.getRemedyReference().equals(opened.request().getSourceReference())) {
+            folioCloser.closeIfSettled(ticketCode, null, effectiveActorRef, correlation, now);
+        }
+
         audits.save(SettlementBusinessAudit.builder()
                 .auditReference("SETTLE-AUDIT-" + UUID.randomUUID())
                 .aggregateType("SETTLEMENT_TICKET_MLAND_REMEDY")
@@ -705,8 +711,8 @@ public class TicketMlandRemedyService {
 
     /**
      * T113, FR-039: a Mland-remedy refund's folio closes only when the Manager matched the bank refund against the
-     * statement (REFUNDED). Runs in the confirming transaction; a replay, or a refund of another source, changes
-     * nothing.
+     * statement (REFUNDED). Runs in the confirming transaction; a replay changes nothing. A refund of another source
+     * closes the folio only when a remedy of that ticket relies on earlier requests and all of them are back.
      */
     @org.springframework.context.event.EventListener
     @Transactional
@@ -714,12 +720,15 @@ public class TicketMlandRemedyService {
         if (event == null || event.sourceReference() == null || event.requestReference() == null) {
             return;
         }
+        Instant confirmedAt = event.confirmedAt() != null ? event.confirmedAt() : Instant.now();
         remedyRepository.findByRemedyReference(event.sourceReference())
                 .filter(remedy -> "REFUND".equals(remedy.getOutcome()))
                 .filter(remedy -> event.requestReference().equals(remedy.getRefundRequestReference()))
-                .ifPresent(remedy -> folioCloser.closeIfSettled(remedy.getTicketCode(), true,
-                        "SYSTEM:bank-refund-confirmed", "REFUND-" + event.requestReference(),
-                        event.confirmedAt() != null ? event.confirmedAt() : Instant.now()));
+                .ifPresentOrElse(
+                        remedy -> folioCloser.closeIfSettled(remedy.getTicketCode(), true,
+                                "SYSTEM:bank-refund-confirmed", "REFUND-" + event.requestReference(), confirmedAt),
+                        () -> folioCloser.closeIfSettled(event.bookingReference(), null,
+                                "SYSTEM:bank-refund-confirmed", "REFUND-" + event.requestReference(), confirmedAt));
     }
 
     /**
