@@ -3,6 +3,7 @@ import { ErrorNotice, useCommand } from '../../shared/ui/components';
 import { useEnumLabel, useFormat, useT } from '../../shared/i18n/I18nProvider';
 import { sharedMessages } from '../../shared/ui/messages';
 import { messages } from '../messages';
+import { explainLifecycle, lifecycleMessages } from '../refusals';
 
 const OPEN_STATES = ['PUBLISHED', 'SALES_PAUSED', 'IN_PROGRESS'];
 
@@ -52,7 +53,7 @@ export function RosterTicketDialog({ api, session, row, ticketCode, role, folioS
       : opensAt && opensAt > Date.now() ? t('ses.opensAt', { when: fmt.dateTime(session.checkInOpensAt) }) : null;
   const { change, expired, folioLocked } = rosterChange(role, session, row, folioStatus);
   const reasonMissing = !reasonNote.trim();
-  // Only a refused check-in has its own wording; a refused undo or correction keeps the server's reason.
+  // A refused check-in has the desk's wording; a refused undo or correction names the server's reason.
   const refusal = canCheckIn ? explain(command.error) : null;
 
   async function send(action, success) {
@@ -101,7 +102,7 @@ export function RosterTicketDialog({ api, session, row, ticketCode, role, folioS
           </div>
         )}
         {refusal ? <div className="notice error" role="alert"><p>{refusal}</p></div>
-          : <ErrorNotice error={command.error} onRetry={command.retry} />}
+          : <ErrorNotice error={explainLifecycle(command.error)} messages={lifecycleMessages} onRetry={command.retry} />}
         <div className="dialog-actions">
           <button type="button" ref={closeRef} className="button outline" onClick={onClose} disabled={command.pending}>{ts('cancel')}</button>
           {canCheckIn && !closedReason && (

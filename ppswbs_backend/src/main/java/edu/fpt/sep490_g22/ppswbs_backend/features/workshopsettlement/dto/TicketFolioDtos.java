@@ -20,8 +20,18 @@ public final class TicketFolioDtos {
             List<CollectionDto> collections,
             List<ChargeDto> charges,
             TicketRemedyDtos.VoucherRestorationDto voucherRestoration,
-            boolean sessionStarted
+            boolean sessionStarted,
+            DebtDto debt,
+            java.time.Instant handoverApprovedAt
     ) {
+        public TicketFolioDto(String ticketCode, String status, String totalAmount, String paidAmount,
+                              String pendingAmount, String balanceDue, List<CollectionDto> collections,
+                              List<ChargeDto> charges, TicketRemedyDtos.VoucherRestorationDto voucherRestoration,
+                              boolean sessionStarted) {
+            this(ticketCode, status, totalAmount, paidAmount, pendingAmount, balanceDue, collections, charges,
+                    voucherRestoration, sessionStarted, null, null);
+        }
+
         public TicketFolioDto(String ticketCode, String status, String totalAmount, String paidAmount,
                               String pendingAmount, String balanceDue, List<CollectionDto> collections,
                               List<ChargeDto> charges, TicketRemedyDtos.VoucherRestorationDto voucherRestoration) {
@@ -51,12 +61,16 @@ public final class TicketFolioDtos {
             String changeReturned,
             String paymentUrl,
             String paymentExpiresAt,
-            boolean cashDayClosed
+            boolean cashDayClosed,
+            boolean cashReversed
     ) {
         public CollectionDto(String collectionId, String method, String amount, String status, String changeReturned) {
-            this(collectionId, method, amount, status, changeReturned, null, null, false);
+            this(collectionId, method, amount, status, changeReturned, null, null, false, false);
         }
     }
+
+    /** FR-035: the recorded debt of a folio (operator view only); closedAt is null while it is open. */
+    public record DebtDto(String amount, java.time.Instant recordedAt, java.time.Instant closedAt) {}
 
     /** T144 (FR-036, FR-053): a Manager's negative cash entry that corrects a CASH collection of a closed day. */
     public record CashReversalDto(

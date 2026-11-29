@@ -3,14 +3,17 @@ import { ErrorNotice, Field, useCommand } from '../../shared/ui/components';
 import { useT } from '../../shared/i18n/I18nProvider';
 import { sharedMessages } from '../../shared/ui/messages';
 import { messages } from '../messages';
+import { adminErrorMessages } from '../refusals';
 
 /** Texts for the refusals of PATCH /workshop-slots/{id} (003.2 FR-001e); other errors use the shared texts. */
 export const slotEditMessages = {
   vi: {
+    ...adminErrorMessages.vi,
     'error.RESOURCE_NOT_FOUND': 'Không tìm thấy khung giờ này. Có thể nó đã bị xóa; hãy tải lại danh sách.',
     'error.FORBIDDEN': 'Chỉ Manager đang hoạt động mới được sửa khung giờ.',
   },
   en: {
+    ...adminErrorMessages.en,
     'error.RESOURCE_NOT_FOUND': 'This slot was not found. It may have been removed; reload the list.',
     'error.FORBIDDEN': 'Only an active Manager can edit a slot.',
   },

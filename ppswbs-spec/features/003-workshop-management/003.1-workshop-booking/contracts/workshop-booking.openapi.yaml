@@ -747,7 +747,7 @@ components:
         failedConditions:
           type: array
           items: {type: string, enum: [CAPACITY, START_TIME, AMOUNT, ARRIVAL_WINDOW, DUPLICATE_BOOKING]}
-        confirmAllowed: {type: boolean, description: True when only ARRIVAL_WINDOW and/or DUPLICATE_BOOKING failed.}
+        confirmAllowed: {type: boolean, description: 'True when only ARRIVAL_WINDOW and/or DUPLICATE_BOOKING failed on arrival; since 2026-11-29 the queue also answers false while start time, amount or capacity fails now (the same check CONFIRM repeats).'}
         earliestSessionAt: {type: string, format: date-time, nullable: true}
         resultDueAt: {type: string, format: date-time, nullable: true}
         decidedAt: {type: string, format: date-time, nullable: true}

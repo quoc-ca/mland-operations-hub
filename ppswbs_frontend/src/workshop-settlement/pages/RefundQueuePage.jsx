@@ -46,9 +46,13 @@ export default function RefundQueuePage() {
   const [closing, setClosing] = useState(false);
   const [message, setMessage] = useState('');
   const command = useCommand();
-  const queue = useResource(() => api.listRefunds(status === 'WAITING' ? { waiting: true } : status ? { status } : undefined), [status]);
+  // The waiting list is Manager-only (spec 003.3 FR-040): a Staff who arrives with that filter sees their own list.
+  const filter = isStaff && status === 'WAITING' ? '' : status;
+  const queue = useResource(() => api.listRefunds(filter === 'WAITING' ? { waiting: true } : filter ? { status: filter } : undefined), [filter]);
   const refunds = useMemo(() => asList(queue.data), [queue.data]);
   const refund = refunds.find(item => item.refundId === selected) || null;
+  const closableAt = refund?.unreachableClosableAt || null;
+  const tooEarlyToClose = Boolean(closableAt) && new Date(closableAt).getTime() > Date.now();
   const hideReceipt = () => setReceiptUrl(current => { if (current) URL.revokeObjectURL(current); return null; });
   useEffect(() => () => { hideReceipt(); }, [selected]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setReviewing(false); setConfirmed(false); setReceiptFile(null); setReceiptError(''); uploaded.current = null; }, [selected]);
@@ -126,7 +130,7 @@ export default function RefundQueuePage() {
       <section className="wsp-panel">
         <div className="wsp-inline-form">
           <label>{t('refund.status')}
-            <select value={status} onChange={event => { setStatus(event.target.value); setSelected(null); }}>
+            <select value={filter} onChange={event => { setStatus(event.target.value); setSelected(null); }}>
               <option value="">{t('refund.all')}</option>
               {!isStaff && <option value="WAITING">{t('refund.waiting')}</option>}
               {STATUSES.map(value => <option key={value} value={value}>{statusLabel(value)}</option>)}
@@ -158,7 +162,7 @@ export default function RefundQueuePage() {
           <div className="wsp-panel-head"><h2>{refund.refundId}</h2><span className="ops-status">{statusLabel(refund.status)}</span></div>
           {refund.status === 'PENDING_ACCOUNT' && (<>
             <p className="muted">{t('refund.pendingAccountNote')}</p>
-            {reviewing ? (
+            {!refund.ticketCode ? <p className="muted" role="note">{t('refund.groupNoCounter')}</p> : reviewing ? (
               <AccountReviewStep details={account} confirmed={confirmed} onConfirmedChange={setConfirmed} onEdit={() => { setReviewing(false); setConfirmed(false); }}
                 pending={command.pending} submitLabel={t('refund.saveAccount')} onSubmit={enterAccount} />
             ) : (
@@ -171,8 +175,9 @@ export default function RefundQueuePage() {
             )}
             <div className="ops-actions">
               <button className="button outline" type="button" disabled={command.pending} onClick={() => act(key => api.resendAccountLink(refund.refundId, key), t('refund.msg.linkSent'))}>{t('refund.resendLink')}</button>
-              {isManager && <button className="button danger" type="button" onClick={() => setClosing(true)}>{t('refund.closeUnreachable')}</button>}
+              {isManager && <button className="button danger" type="button" disabled={tooEarlyToClose} onClick={() => setClosing(true)}>{t('refund.closeUnreachable')}</button>}
             </div>
+            {isManager && tooEarlyToClose && <p className="muted small" role="note">{t('refund.closableFrom', { time: fmt.dateTime(closableAt) })}</p>}
           </>)}
           {refund.status !== 'PENDING_ACCOUNT' && refund.status !== 'REFUNDED' && refund.status !== 'CLOSED_UNREACHABLE' && isManager && (
             <div className="ops-actions">

@@ -209,7 +209,7 @@ describe('Change request queue', () => {
     const dialog = screen.getByRole('dialog');
     await user.type(within(dialog).getByLabelText('Reason (required)'), 'No seats');
     await user.click(within(dialog).getByRole('button', { name: 'Reject' }));
-    expect(await screen.findByText(/Reload the latest data/)).toBeInTheDocument();
+    expect(await screen.findByText(/no reschedule quota left/)).toBeInTheDocument();
   });
 
   it('gives Staff the queue with the decision buttons (owner decision 2026-11-17)', async () => {

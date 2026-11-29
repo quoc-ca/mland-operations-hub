@@ -51,6 +51,8 @@ class TicketFolioApiServiceTest {
 
     @Mock private edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementRefundRequestRepository refundRequests;
 
+    @Mock private edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementCashReversalRepository cashReversals;
+
     private TicketFolioApiService service;
 
     private final CurrentAccountActor manager = new CurrentAccountActor(10L, ActorRole.MANAGER, ActorStatus.ACTIVE, true, List.of());
@@ -62,7 +64,7 @@ class TicketFolioApiServiceTest {
     void setUp() {
         service = new TicketFolioApiService(
                 authorization, booking, operations, bills, charges, collections, audits,
-                folioBalances, folioCollectionService, folioFinalizationService, cashCloses, idempotency, mlandRemedies,
+                folioBalances, folioCollectionService, folioFinalizationService, cashCloses, cashReversals, idempotency, mlandRemedies,
                 refundRequests
         );
         when(authorization.requireManager(manager)).thenReturn(manager);
@@ -99,6 +101,27 @@ class TicketFolioApiServiceTest {
         assertThat(dto.ticketCode()).isEqualTo("TK-1");
         assertThat(dto.status()).isEqualTo("OPEN");
         assertThat(dto.balanceDue()).isEqualTo("80000");
+    }
+
+    @Test
+    void readFolio_debtAndHandoverAreShownToTheOperatorOnly() {
+        TicketFolioContext ctx = new TicketFolioContext("TK-1", "GRP-1", "LINE-1", "PKG-1", 1L, List.of("SES-1"), 30L);
+        SettlementFinalBill folio = SettlementFinalBill.builder().billReference("BILL-1").bookingReference("TK-1")
+                .lifecycleStatus("OPEN").postPromotionAmountVnd(100_000L).acceptedDepositAmountVnd(0L)
+                .remainingAmountVnd(100_000L).debtAmountVnd(100_000L).debtRecordedAt(java.time.Instant.now())
+                .handoverApprovedAt(java.time.Instant.now()).build();
+        when(booking.getTicketFolioContext("TK-1")).thenReturn(Optional.of(ctx));
+        when(bills.findByBookingReference("TK-1")).thenReturn(Optional.of(folio));
+        when(folioBalances.balanceOf(folio)).thenReturn(new FolioBalanceService.FolioBalance(100_000L, 0L, 100_000L));
+
+        TicketFolioDto operator = service.readFolio("TK-1", manager);
+        TicketFolioDto buyer = service.readFolio("TK-1", memberBuyer);
+
+        assertThat(operator.debt().amount()).isEqualTo("100000");
+        assertThat(operator.debt().closedAt()).isNull();
+        assertThat(operator.handoverApprovedAt()).isNotNull();
+        assertThat(buyer.debt()).isNull();
+        assertThat(buyer.handoverApprovedAt()).isNull();
     }
 
     @Test

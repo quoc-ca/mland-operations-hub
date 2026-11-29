@@ -3,7 +3,7 @@
 > **OTA đã bị loại 2026-11-25** (chưa có tài khoản/sandbox đối tác): feature 003.4 và mọi hành vi OTA không còn hiệu lực. Phần còn nhắc OTA/003.4 bên dưới (Clarifications, câu "superseded") chỉ là lịch sử. Xem [quyết định loại OTA](../ota-removal-2026-11-25.md).
 
 **Date created**: 2026-10-06
-**Date updated**: 2026-11-27
+**Date updated**: 2026-11-29
 **Author**: Hồ Hoàng Quốc
 **Last updated by**: Hồ Hoàng Quốc
 
@@ -346,7 +346,7 @@ are kept for history and are read through this section.
     received the verified evidence (CHK006), so condition 4 passes. A group
     that used a voucher or points still fails condition 3 (V1, decided
     2026-11-13), so its outcome is the 100% bank refund under 003.3.
-- **FR-040a** *(2026-11-12)*: A late payment waiting for a Manager MUST reach
+- **FR-040a** *(2026-11-12; 2026-11-29: the queue reports `confirmAllowed: false` also while the start time, amount or capacity fails at the time of reading, and the screen says why instead of offering confirmation)*: A late payment waiting for a Manager MUST reach
   the buyer with a result within 24 hours of the evidence, or before the
   earliest session of the group starts if that is sooner. The result is the
   confirmation email or the refund-account request email (003.3 FR-040); a

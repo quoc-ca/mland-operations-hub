@@ -1,6 +1,7 @@
 package edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.service;
 
 import edu.fpt.sep490_g22.ppswbs_backend.common.booking.BookingTicketRedeliveryPort;
+import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.AccountSummary;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.dao.AttendanceTicketRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.dao.OperationsAuditEventRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.dao.TicketResendThrottleRepository;
@@ -45,7 +46,7 @@ public class TicketResendService {
         }
         WorkshopSession session = sessionRepository.findByReference(sessionReference)
                 .orElseThrow(() -> new WorkshopNotFoundException("Workshop session not found"));
-        authorizationService.requireStaffSessionAssignment(authHeader, session.getId());
+        AccountSummary actor = authorizationService.requireStaffSessionAssignment(authHeader, session.getId());
         if (session.getState() != SessionState.PUBLISHED && session.getState() != SessionState.SALES_PAUSED
                 && session.getState() != SessionState.IN_PROGRESS) {
             throw new WorkshopLifecycleException("Ticket resend is unavailable in session state " + session.getState());
@@ -96,8 +97,8 @@ public class TicketResendService {
         throttle.setRequestCount(throttle.getRequestCount() + 1);
         throttle.setUpdatedAt(now);
         throttleRepository.save(throttle);
-        auditRepository.save(OperationsAuditEvent.builder().sessionId(session.getId())
-                .action("TICKET_REDELIVERY_REQUESTED").outcome(outcome.status().name())
+        auditRepository.save(OperationsAuditEvent.builder().sessionId(session.getId()).actorId(actor.accountId())
+                .action("TICKET_REDELIVERY_REQUESTED").outcome("SUCCESS")
                 .correlationId(correlation)
                 .metadata("{\"bookingReference\":\"" + bookingCode + "\",\"ticketCount\":" + eligibleReferences.size() + "}")
                 .occurredAt(now).build());

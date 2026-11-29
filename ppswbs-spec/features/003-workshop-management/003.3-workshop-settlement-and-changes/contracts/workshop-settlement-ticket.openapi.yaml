@@ -1438,7 +1438,7 @@ components:
     IdempotencyKey: {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 16, maxLength: 128}}
   responses:
     Problem:
-      description: Typed problem
+      description: 'Typed problem. Since 2026-11-29 a named 422 refusal answers its own code (for example CASH_DIFFERENCE_REASON_REQUIRED); SETTLEMENT_VALIDATION_ERROR remains for unnamed ones.'
       content: {application/json: {schema: {$ref: '#/components/schemas/Problem'}}}
   schemas:
     Vnd: {type: string, pattern: '^(0|[1-9][0-9]*)$'}
@@ -1462,6 +1462,7 @@ components:
         collectionId: {type: string}
         createdAt: {type: string, format: date-time}
         cashDayClosed: {type: boolean, description: 'Read-only (2026-11-15 fix A17): true when the collection is CASH and the counted amount of its working day has been submitted (both PENDING_MANAGER_CONFIRMATION and CLOSED, the FR-036 cut-off; R04, 2026-11-16), so the Manager sees "Reverse cash entry" (FR-036/FR-053, T144) instead of "Void"; false otherwise.'}
+        cashReversed: {type: boolean, description: '2026-11-29 (additive): a cash reversal entry (FR-036) already exists for this collection.'}
         method: {type: string, enum: [BOOKING_TIME, VNPAY, CASH, BANK_TRANSFER], description: 'BOOKING_TIME on a folio Collection is a per-ticket allocation of the booking-time payment, view only (R14, 2026-11-16); the ReconciliationCollection BOOKING_TIME is the whole group payment, a different meaning.'}
         amount: {$ref: '#/components/schemas/Vnd'}
         status: {type: string, enum: [PENDING_VERIFICATION, CONFIRMED, FAILED, VOIDED]}
@@ -1487,6 +1488,16 @@ components:
         balanceDue: {$ref: '#/components/schemas/Vnd'}
         collections: {type: array, items: {$ref: '#/components/schemas/Collection'}}
         voucherRestoration: {allOf: [{$ref: '#/components/schemas/VoucherRestoration'}], nullable: true, description: "T155/T163 (2026-11-16, additive): what the group voucher did when this ticket was Mland-cancelled and its refund request opened or its answer recorded; absent or null when nothing was triggered. The customer folio shows the expired-voucher notice only when reason is EXPIRED."}
+        debt:
+          type: object
+          nullable: true
+          description: "2026-11-29 (additive, FR-035): the recorded debt, operator view only; null or absent for the buyer or when none was recorded."
+          required: [amount, recordedAt]
+          properties:
+            amount: {$ref: '#/components/schemas/Vnd'}
+            recordedAt: {type: string, format: date-time}
+            closedAt: {type: string, format: date-time, nullable: true}
+        handoverApprovedAt: {type: string, format: date-time, nullable: true, description: "2026-11-29 (additive, FR-035): when a Manager approved handover before verification; operator view only."}
         sessionStarted: {type: boolean, description: "2026-11-29 (additive): a session of the booking line is IN_PROGRESS or ATTENDANCE_FINALIZED; false means the folio cannot be finalized yet (FR-035, 409 SESSION_NOT_STARTED)."}
         charges:
           type: array
@@ -1520,6 +1531,7 @@ components:
         status: {$ref: '#/components/schemas/RefundStatus'}
         accountNumberMasked: {type: string, nullable: true}
         holderName: {type: string, nullable: true}
+        unreachableClosableAt: {type: string, format: date-time, nullable: true, description: '2026-11-29 (additive, FR-040): from when CLOSE_UNREACHABLE is accepted (30 days after creation); set only while PENDING_ACCOUNT.'}
         receiptImageAttached: {type: boolean, description: 'PROPOSED 2026-11-15 (plan O-1, T154): true when the recorded transfer has a receipt image; read it through GET .../receipt-image. No URL is exposed.'}
     RefundReceiptImage:
       type: object

@@ -3,7 +3,7 @@
 > **OTA đã bị loại 2026-11-25** (chưa có tài khoản/sandbox đối tác): feature 003.4 và mọi hành vi OTA không còn hiệu lực. Phần còn nhắc OTA/003.4 bên dưới (Clarifications, câu "superseded") chỉ là lịch sử. Xem [quyết định loại OTA](../ota-removal-2026-11-25.md).
 
 **Date created**: 2026-10-24
-**Date updated**: 2026-11-27
+**Date updated**: 2026-11-29
 **Author**: Hồ Hoàng Quốc
 **Last updated by**: Hồ Hoàng Quốc
 
@@ -1943,7 +1943,9 @@ audit evidence. A session left running is finalized by the system (FR-059)
   channel and outcome. It MUST permit the request only while the session is
   `PUBLISHED`, `SALES_PAUSED` or `IN_PROGRESS`, regardless of
   `check_in_opens_at`, and reject it in `CANCELLATION_REQUESTED`, `CANCELLED`
-  or `ATTENDANCE_FINALIZED`. *(Added 2026-11-15, owner decision Hồ Hoàng Quốc,
+  or `ATTENDANCE_FINALIZED`. *(2026-11-29)* A processed resend is audited with
+  the requesting account as actor and outcome `SUCCESS` (rows written earlier
+  carry `ACCEPTED` and no actor). *(Added 2026-11-15, owner decision Hồ Hoàng Quốc,
   CHK020, T127)* A request beyond the throttle MUST be refused with `429
   REDELIVERY_THROTTLED`, send nothing, and carry a `Retry-After` header whose
   value is the whole number of seconds (rounded up, at least 1) until the

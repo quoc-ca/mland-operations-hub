@@ -100,7 +100,7 @@ export default function LatePaymentReviewsPage() {
         </button>
       </div>
       {message && <p role="status">{message}</p>}
-      <ErrorNotice error={command.error} onRetry={command.retry} onReload={load} />
+      <ErrorNotice error={command.error} messages={messages} onRetry={command.retry} onReload={load} />
       {error && <p role="alert" style={{ color: '#b00' }}>{error}</p>}
       {Array.isArray(reviews) && reviews.length === 0 && (
         <p className="muted">{t('late.empty')}</p>
@@ -114,6 +114,7 @@ export default function LatePaymentReviewsPage() {
                 {t('late.amount', { amount: fmt.money(review.amount) })} · {t('late.failedConditions', { list: (review.failedConditions || []).map(conditionLabel).join(', ') || '—' })}
                 {review.resultDueAt ? ` · ${t('late.due', { time: fmt.dateTime(review.resultDueAt) })}` : ''}
               </p>
+              {!review.confirmAllowed && <p className="muted small" role="note">{t('late.confirmBlocked')}</p>}
               <div className="ops-actions">
                 <button className="button outline" disabled={command.pending || !review.confirmAllowed || noteMissing}
                   onClick={() => decide(review, 'CONFIRM')}>{t('late.confirm')}</button>

@@ -8,6 +8,7 @@ import { useHttp } from '../../shared/api/useHttp';
 import { enumLabel, formatDateTime, translate, useEnumLabel, useFormat, useLanguage, useT } from '../../shared/i18n/I18nProvider';
 import { sharedMessages } from '../../shared/ui/messages';
 import { messages } from '../messages';
+import { explainLifecycle, lifecycleMessages } from '../refusals';
 import { ConfirmDialog, ErrorNotice, Loading, SuccessNotice, useCommand, useErrorText, useResource } from '../../shared/ui/components';
 import { OperationsAuthWorkspace } from '../../shared/ui/OperationsAuthWorkspace';
 import { createOperationsApi } from '../api/operationsApi';
@@ -31,10 +32,11 @@ const RECOVERY_REASONS = [
 // While a session is IN_PROGRESS it can only go on to finalization or cancellation (spec 003.2): it never returns to a
 // sales state. The scheduler (or an explicit early start) moves it to IN_PROGRESS; states it cannot reach are greyed out.
 const SALES_STATES = ['PUBLISHED', 'SALES_PAUSED', 'IN_PROGRESS'];
-const TRANSITION_FROM = { PUBLISHED: ['SALES_PAUSED', 'IN_PROGRESS'], SALES_PAUSED: ['PUBLISHED', 'IN_PROGRESS'] };
+const TRANSITION_FROM = { DRAFT: ['PUBLISHED'], PUBLISHED: ['SALES_PAUSED', 'IN_PROGRESS'], SALES_PAUSED: ['PUBLISHED', 'IN_PROGRESS'] };
 // The action behind each state button; the badge keeps the state's own name.
 const TRANSITION_ACTIONS = { PUBLISHED: 'ses.action.PUBLISHED', SALES_PAUSED: 'ses.action.SALES_PAUSED', IN_PROGRESS: 'ses.action.IN_PROGRESS' };
-// What each panel accepts, mirroring the server: check-in (FR-010b), Staff assignment (T130), cancellation.
+// What each panel accepts, mirroring the server: check-in (FR-010b), ticket resend (FR-003c, the same states),
+// Staff assignment (T130), cancellation.
 const CHECK_IN_STATES = ['PUBLISHED', 'SALES_PAUSED', 'IN_PROGRESS'];
 const ASSIGNABLE_STATES = ['DRAFT', 'PUBLISHED', 'SALES_PAUSED', 'IN_PROGRESS'];
 const NOT_CANCELLABLE_STATES = ['ATTENDANCE_FINALIZED', 'CANCELLATION_REQUESTED', 'CANCELLED'];
@@ -167,6 +169,7 @@ export default function OperationsSessionPage() {
   const [resendError, setResendError] = useState(null);
   // T126: the refused normal check-in (409 CHECK_IN_NOT_OPEN) and whether the exceptions panel is open.
   const [checkInNotOpen, setCheckInNotOpen] = useState(null);
+  const [deskRefusal, setDeskRefusal] = useState(null);
   const [exceptionsOpen, setExceptionsOpen] = useState(false);
   const [lookup, setLookup] = useState(null);
   const [lookupError, setLookupError] = useState('');
@@ -260,6 +263,7 @@ export default function OperationsSessionPage() {
   async function runCheckIn(body, success) {
     setMessage('');
     setCheckInNotOpen(null);
+    setDeskRefusal(null);
     const result = await command.run(key => api.checkIn(sessionId, body, key));
     if (result.ok) {
       // A repeat scan answers 200 ALREADY_CHECKED_IN: say so, with the recorded check-in time only.
@@ -267,7 +271,9 @@ export default function OperationsSessionPage() {
       setMessage(repeat ? t('ses.alreadyCheckedIn', { when: formatDateTime(result.result.checkedInAt, language) }) : success);
       resource.reload(); roster.reload(); return result;
     }
-    if (checkInNotOpenText(result.error, language)) { setCheckInNotOpen(result.error); command.reset(); }
+    if (checkInNotOpenText(result.error, language)) { setCheckInNotOpen(result.error); command.reset(); return result; }
+    const text = checkInRefusalText(result.error, language);
+    if (text) { setDeskRefusal({ error: result.error, text }); command.reset(); }
     return result;
   }
 
@@ -275,6 +281,7 @@ export default function OperationsSessionPage() {
   async function scanTicket(token) {
     const result = await runCheckIn({ qrToken: token }, t('ses.ok.qrCheckIn'));
     if (!result.ok) {
+      setDeskRefusal(null);
       const refusal = checkInRefusalText(result.error, language);
       command.reset();
       return { tone: 'error', title: t('scan.refused'), detail: refusal || errorText(result.error) };
@@ -354,7 +361,7 @@ export default function OperationsSessionPage() {
     </header>
     {/* Stays in view, so the result of an action far down the page is seen. */}
     <div className="ops-feedback">
-      <SuccessNotice>{message}</SuccessNotice><ErrorNotice error={command.error} onRetry={command.retry} onReload={resource.reload} />
+      <SuccessNotice>{message}</SuccessNotice><ErrorNotice error={explainLifecycle(command.error)} messages={lifecycleMessages} onRetry={command.retry} onReload={resource.reload} />
       <ErrorNotice error={resource.error} onRetry={resource.reload} />
     </div>
     {scanning && checkInOpen && <QrCheckInScanner onScan={scanTicket} onClose={() => setScanning(false)} />}
@@ -418,6 +425,12 @@ export default function OperationsSessionPage() {
             {t('ses.checkIn')}
           </button>
         </form>
+        {deskRefusal && (
+          <div className="notice error" role="alert">
+            <p>{deskRefusal.text}</p>
+            {deskRefusal.error.correlationId && <p className="muted small">{t('ses.correlation', { id: deskRefusal.error.correlationId })}</p>}
+          </div>
+        )}
         {checkInNotOpen && (
           <div className="notice error" role="alert">
             <p>{checkInNotOpenText(checkInNotOpen, language)}</p>
@@ -441,7 +454,7 @@ export default function OperationsSessionPage() {
                 const res = await api.lookupBooking(sessionId, lookupBookingCode.trim());
                 setLookup(res);
               } catch (err) {
-                setLookupError(err?.message || t('ses.lookupNone'));
+                setLookupError(err?.status === 404 || err?.status === 400 ? t('ses.lookupNone') : errorText(err));
               } finally {
                 setLookupLoading(false);
               }
@@ -669,12 +682,13 @@ export default function OperationsSessionPage() {
           />
           <button
             className="button outline"
-            disabled={command.pending || !resendBookingCode.trim()}
+            disabled={command.pending || !checkInOpen || !resendBookingCode.trim()}
             onClick={runResend}
           >
             {t('ses.delivery.resend')}
           </button>
         </div>
+        {!checkInOpen && <p className="muted">{t('ses.resend.closed')}</p>}
         {resendError && <div className="notice error" role="alert"><p>{resendRefusalText(resendError, t)}</p></div>}
       </article>
       {isManager && (<>

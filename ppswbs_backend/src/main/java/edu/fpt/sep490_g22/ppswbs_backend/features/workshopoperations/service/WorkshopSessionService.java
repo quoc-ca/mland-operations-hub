@@ -1,5 +1,6 @@
 package edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.service;
 
+import com.fasterxml.jackson.core.io.JsonStringEncoder;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.AccountSummary;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.dao.OperationsAuditEventRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.dao.WorkshopSessionRepository;
@@ -332,10 +333,13 @@ public class WorkshopSessionService {
             throw new WorkshopValidationException(
                     "The reschedule quota cannot be changed once the session is finalized or cancelled");
         }
+        Integer priorQuota = session.getRescheduleQuotaOverride();
         session.setRescheduleQuotaOverride(request.getQuota());
         WorkshopSession saved = sessionRepository.save(session);
         recordAudit(saved.getId(), actor.accountId(), "RESCHEDULE_QUOTA_SET", "SUCCESS",
-                "{\"quota\":" + request.getQuota() + ",\"effective\":" + saved.effectiveRescheduleQuota() + "}");
+                "{\"priorQuota\":" + priorQuota + ",\"quota\":" + request.getQuota()
+                        + ",\"effective\":" + saved.effectiveRescheduleQuota() + ",\"reason\":\""
+                        + new String(JsonStringEncoder.getInstance().quoteAsString(request.getReason().trim())) + "\"}");
         return toSessionResponse(saved);
     }
 

@@ -162,6 +162,7 @@ export const messagesSession = {
     'ses.ok.resend': 'Đã yêu cầu gửi lại vé.',
     'ses.resend.throttled': 'Đã gửi lại vé tối đa 3 lần trong 15 phút cho đơn này{wait}. Nếu khách vẫn chưa nhận được vé, tra cứu mã đặt chỗ ở bàn check-in rồi check-in bằng mã vé.',
     'ses.resend.wait': '; thử lại sau {seconds} giây',
+    'ses.resend.closed': 'Chỉ gửi lại vé được khi ca đang mở bán, tạm dừng bán hoặc đang diễn ra.',
     'ses.resend.noTicket': 'Không tìm thấy vé hợp lệ chưa sử dụng cho mã này. Kiểm tra lại mã đặt chỗ hoặc mã vé.',
     'ses.resend.rejected': 'Hệ thống đặt chỗ từ chối gửi lại vé của đơn này. Chưa có vé nào được gửi.',
     // Booking recovery
@@ -350,6 +351,7 @@ export const messagesSession = {
     'ses.ok.resend': 'Ticket resend requested.',
     'ses.resend.throttled': 'Tickets were already resent 3 times in 15 minutes for this booking{wait}. If the customer still has not received the ticket, look up the booking code at the check-in desk and check in by ticket code.',
     'ses.resend.wait': '; try again in {seconds} seconds',
+    'ses.resend.closed': 'Tickets can be resent only while the session is on sale, paused or in progress.',
     'ses.resend.noTicket': 'No valid unused ticket was found for this code. Check the booking or ticket code.',
     'ses.resend.rejected': 'The booking system refused to resend the tickets of this booking. No ticket was sent.',
     'ses.recovery.title': 'Manager booking recovery',

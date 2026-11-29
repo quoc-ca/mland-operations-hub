@@ -273,6 +273,11 @@ self-service (FR-018 and Scope); whole-booking Mland remedy (FR-020, FR-021).
   `ATTENDANCE_FINALIZED`; a manual attempt is refused with
   `SESSION_NOT_STARTED`. Collecting money before then stays allowed. A folio
   paid in full before the start stays `OPEN` until an operator finalizes it.
+  *(2026-11-29)* The operator folio view (Staff, Manager) shows the recorded
+  debt (amount, when recorded, when closed), the handover exception and
+  whether a cash entry was reversed; the buyer's view shows none of the first
+  two. The screen offers a debt, close, handover, reversal or add-on action only
+  while the server could accept it.
 - **FR-036**: Each branch MUST close its cash book once per working day (Vietnam
   time) when closing: the system totals confirmed cash for the branch and day
   (net of change returned), the closer enters the counted amount, a difference
@@ -434,7 +439,9 @@ self-service (FR-018 and Scope); whole-booking Mland remedy (FR-020, FR-021).
   account link and never at the counter; the former OTA add-on case was removed 2026-11-25)* *(decided
   2026-11-26, owner Hồ Hoàng Quốc: so that this counter entry can be used, the refund list also answers an active
   Staff member, with only the requests of tickets on sessions actively assigned to them; a group-level request is not
-  listed to Staff, and the waiting list and its count stay Manager-only)* *(decided
+  listed to Staff, and the waiting list and its count stay Manager-only)* *(2026-11-29: the refund queue tab is
+  therefore on the Staff menu too, without the waiting filter or a badge; the list gives
+  `unreachableClosableAt` so the 30-day close is offered only once allowed)* *(decided
   2026-11-15, checklist CHK005/006: the earlier rule that the transferring
   actor compares the holder name the bank shows with the name entered and stops
   on a mismatch is replaced by a confirmation at entry)* Before the customer

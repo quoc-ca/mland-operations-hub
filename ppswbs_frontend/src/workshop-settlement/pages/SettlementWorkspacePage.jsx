@@ -263,6 +263,8 @@ export default function SettlementWorkspacePage() {
       : dangerous?.kind === 'handover' ? t('ws.dlg.handoverTitle')
         : dangerous?.kind === 'debt' ? t('ws.dlg.debtTitle') : t('ws.dlg.closeDebtTitle');
   const unsettled = Number(bill?.balanceDue) > 0;
+  const debtOpen = Boolean(bill?.debt) && !bill.debt.closedAt;
+  const notStarted = bill?.sessionStarted === false;
   const addOnOptions = asList(addOns.data);
 
   return (
@@ -293,11 +295,16 @@ export default function SettlementWorkspacePage() {
             </div>
             <div className="ops-actions">
               <button className="button primary" type="button" disabled={command.pending || bill.status === 'FINALIZED' || bill.status === 'CLOSED' || bill.sessionStarted === false} onClick={() => run(key => api.finalize(ticketCode, key), t('ws.msg.finalized'))}>{t('ws.finalize')}</button>
-              {isManager && <button className="button outline" type="button" onClick={() => setDangerous({ kind: 'debt' })}>{t('ws.recordDebt')}</button>}
-              {isManager && <button className="button outline" type="button" onClick={() => setDangerous({ kind: 'closeDebt' })}>{t('ws.closeDebt')}</button>}
-              {isManager && unsettled && <button className="button outline" type="button" onClick={() => setDangerous({ kind: 'handover' })}>{t('ws.allowHandover')}</button>}
+              {isManager && unsettled && <button className="button outline" type="button" onClick={() => setDangerous({ kind: 'debt' })}>{t('ws.recordDebt')}</button>}
+              {isManager && debtOpen && <button className="button outline" type="button" onClick={() => setDangerous({ kind: 'closeDebt' })}>{t('ws.closeDebt')}</button>}
+              {isManager && unsettled && !bill.handoverApprovedAt && bill.status !== 'FINALIZED' && <button className="button outline" type="button" onClick={() => setDangerous({ kind: 'handover' })}>{t('ws.allowHandover')}</button>}
               {isManager && bill.status === 'FINALIZED' && <button className="button outline" type="button" onClick={() => setUndercharge({ amount: '', amountError: '' })}>{t('ws.recordUndercharge')}</button>}
             </div>
+            {bill.debt && (
+              <p role="status">{debtOpen ? t('ws.debtOpen', { amount: fmt.money(bill.debt.amount), time: fmt.dateTime(bill.debt.recordedAt) })
+                : t('ws.debtWasClosed', { amount: fmt.money(bill.debt.amount), time: fmt.dateTime(bill.debt.closedAt) })}</p>
+            )}
+            {bill.handoverApprovedAt && <p role="status">{t('ws.handoverApproved', { time: fmt.dateTime(bill.handoverApprovedAt) })}</p>}
             {bill.sessionStarted === false && bill.status === 'OPEN' && <p className="muted" role="note">{t('ws.finalizeNotStarted')}</p>}
           </article>
 
@@ -314,6 +321,7 @@ export default function SettlementWorkspacePage() {
                       <td>{fmt.money(item.amount)}{item.changeReturned && item.changeReturned !== '0' ? <small> ({t('ws.change', { amount: fmt.money(item.changeReturned) })})</small> : null}</td>
                       <td>
                         <span className="ops-status">{collectionStatus(item.status)}</span>
+                        {item.cashReversed ? <small className="muted"> {t('ws.cashWasReversed')}</small> : null}
                         {item.status === 'PENDING_VERIFICATION' ? <small className="muted"> {t('ws.awaitingVerification')}</small> : null}
                       </td>
                       <td>
@@ -328,7 +336,7 @@ export default function SettlementWorkspacePage() {
                           <button type="button" className="button danger" onClick={() => setFailing(item)}>{t('ws.markFailed')}</button>
                         )}
                         {item.status === 'PENDING_VERIFICATION' && !isManager && <small className="muted">{t('ws.managerVerifies')}</small>}
-                        {isManager && item.status === 'CONFIRMED' && item.method === 'CASH' && item.cashDayClosed && (
+                        {open && isManager && item.status === 'CONFIRMED' && item.method === 'CASH' && item.cashDayClosed && !item.cashReversed && (
                           <button type="button" className="button outline" onClick={() => setReversing(item)}>{t('ws.reverseCash')}</button>
                         )}
                         {open && isManager && item.method !== 'BOOKING_TIME' && item.method !== 'VNPAY' && item.status === 'CONFIRMED' && !item.cashDayClosed && (
@@ -397,6 +405,7 @@ export default function SettlementWorkspacePage() {
           {open && (
             <article className="wsp-panel settlement-addons">
               <div className="wsp-panel-head"><h2>{t('ws.addonsTitle')}</h2></div>
+              {notStarted && <p className="muted" role="note">{t('ws.addonsNotStarted')}</p>}
               <form className="wsp-form settlement-form" aria-label={t('ws.catalogueAria')} onSubmit={submitAddOn}>
                 <h3>{t('ws.catalogueTitle')}</h3>
                 {addOns.loading ? <p className="muted">{t('ws.addonsLoading')}</p>
@@ -413,7 +422,7 @@ export default function SettlementWorkspacePage() {
                       </fieldset>
                     )}
                 <label className="settlement-addon-consent"><input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)} /><span>{t('ws.consent')}</span></label>
-                <button className="button primary" type="submit" disabled={command.pending || addOn.length === 0 || !consent}>{t('ws.addSelected')}</button>
+                <button className="button primary" type="submit" disabled={command.pending || notStarted || addOn.length === 0 || !consent}>{t('ws.addSelected')}</button>
               </form>
               <form className="wsp-form settlement-form" aria-label={t('ws.chargeAria')} onSubmit={submitCharge}>
                 <h3>{t('ws.chargeTitle')}</h3>
@@ -421,7 +430,7 @@ export default function SettlementWorkspacePage() {
                 <label>{t('ws.description')}<input value={charge.description} maxLength={200} onChange={event => setCharge(v => ({ ...v, description: event.target.value }))} /></label>
                 <label>{t('ws.amountVnd')}<input inputMode="numeric" value={charge.amount} onChange={event => setCharge(v => ({ ...v, amount: event.target.value }))} /></label>
                 <label>{t('ws.reasonField')}<input value={charge.reason} maxLength={255} onChange={event => setCharge(v => ({ ...v, reason: event.target.value }))} /></label>
-                <button className="button outline" type="submit" disabled={command.pending || !charge.description.trim() || !isWholeVnd(charge.amount) || !charge.reason.trim() || !consent}>{t('ws.addCharge')}</button>
+                <button className="button outline" type="submit" disabled={command.pending || notStarted || !charge.description.trim() || !isWholeVnd(charge.amount) || !charge.reason.trim() || !consent}>{t('ws.addCharge')}</button>
               </form>
             </article>
           )}

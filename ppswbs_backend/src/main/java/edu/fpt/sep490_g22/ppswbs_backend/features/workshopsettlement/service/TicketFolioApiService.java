@@ -48,6 +48,7 @@ public class TicketFolioApiService {
     private final FolioCollectionService folioCollectionService;
     private final FolioFinalizationService folioFinalizationService;
     private final CashDayCloseService cashCloses;
+    private final edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementCashReversalRepository cashReversals;
     private final SettlementIdempotencyService idempotency;
     private final SettlementTicketMlandRemedyRepository mlandRemedies;
     private final edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementRefundRequestRepository refundRequests;
@@ -570,7 +571,11 @@ public class TicketFolioApiService {
                 collectionDtos,
                 chargeDtos,
                 voucherRestorationOf(folio.getBookingReference()),
-                folioFinalizationService.serviceStarted(folio.getBookingReference())
+                folioFinalizationService.serviceStarted(folio.getBookingReference()),
+                isOperator && folio.getDebtRecordedAt() != null
+                        ? new DebtDto(String.valueOf(folio.getDebtAmountVnd()), folio.getDebtRecordedAt(), folio.getDebtClosedAt())
+                        : null,
+                isOperator ? folio.getHandoverApprovedAt() : null
         );
     }
 
@@ -595,7 +600,8 @@ public class TicketFolioApiService {
                 c.getCashChangeVnd() == null ? null : String.valueOf(c.getCashChangeVnd()),
                 payable ? c.getPaymentUrlSnapshot() : null,
                 payable ? c.getPaymentExpiresAt().toString() : null,
-                cashDayClosed(c)
+                cashDayClosed(c),
+                c.getMethod() == FolioCollectionMethod.CASH && cashReversals.existsByCollectionId(c.getId())
         );
     }
 
