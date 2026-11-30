@@ -8,17 +8,20 @@ import {
 } from '../api/workshops';
 import { useLanguage, useT } from '../shared/i18n/I18nProvider';
 import { messages } from './messages';
+import { limitText } from './limitMessage';
 import { GroupDetailCard } from './GroupDetailCard';
 import { MyBookingGroupsList } from './MyBookingGroupsList';
 import { ReviewCta } from './ReviewCta';
-import { buildContactProof, DEFAULT_PHONE_COUNTRY } from './contactValidation';
+import {
+  buildContactProof, DEFAULT_PHONE_COUNTRY, emailError, isValidEmail, isValidPhone, phoneError,
+} from './contactValidation';
 import { PhoneInput } from './PhoneInput';
 import { useBookingIdentity } from './useBookingIdentity';
 import { useReviewManagementApi } from '../features/reviewmanagement/api/useReviewManagementApi';
 import './figmaPublicShell.css';
 
 const GROUP_POLL_MS = 20000;
-// BUG-E2E-0053: a Guest lookup counts against the backend limit (10 per group + client in 15 min), so a Guest page
+// BUG-E2E-0053: a Guest lookup counts against the backend limit (30 per group + client in 15 min, GroupRecoveryRateLimiter), so a Guest page
 // polls at most 5 times per window, leaving room for the buyer's own lookups, and pauses for a window after a 429.
 const GUEST_POLL_MS = 180000;
 const GUEST_LIMIT_WINDOW_MS = 15 * 60 * 1000;
@@ -39,6 +42,13 @@ export function WorkshopLookupPage() {
   const [contactEmail, setContactEmail] = useState('');
   const [contactPhone, setContactPhone] = useState('');
   const [phoneCountry, setPhoneCountry] = useState(DEFAULT_PHONE_COUNTRY);
+  // Clarifications 2026-12-01: a typed contact is checked when its field loses focus (as CartQuotePanel).
+  const [touched, setTouched] = useState({});
+  const touch = field => () => setTouched(current => (current[field] ? current : { ...current, [field]: true }));
+  const emailFieldError = touched.email && contactEmail.trim() && !isValidEmail(contactEmail)
+    ? emailError(language) : null;
+  const phoneFieldError = touched.phone && contactPhone.trim() && !isValidPhone(phoneCountry, contactPhone)
+    ? phoneError(phoneCountry, language) : null;
 
   const [myGroups, setMyGroups] = useState(null);
   const [myGroupsLoading, setMyGroupsLoading] = useState(false);
@@ -178,7 +188,7 @@ export function WorkshopLookupPage() {
           setError({ key: 'lookup.forbidden' });
         } else if (err.status === 429) {
           // BUG-E2E-0055: the lookup limit answer is shown in the page language, never the backend text.
-          setError({ key: 'lookup.rateLimited' });
+          setError({ text: limitText(t, err, 'lookup.rateLimited') });
         } else {
           setError(err.detail ? { text: err.detail } : { key: 'lookup.error' });
         }
@@ -261,8 +271,11 @@ export function WorkshopLookupPage() {
                         type="email"
                         value={contactEmail}
                         onChange={event => { setContactEmail(event.target.value); if (event.target.value) setContactPhone(''); }}
+                        onBlur={touch('email')}
+                        aria-invalid={emailFieldError ? 'true' : undefined}
                         disabled={loading}
                       />
+                      {emailFieldError && <small style={{ color: '#b00' }}>{emailFieldError}</small>}
                     </label>
                     {/* A div, not a label: a label around the country select would name it like the phone field. */}
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
@@ -273,8 +286,10 @@ export function WorkshopLookupPage() {
                         value={contactPhone}
                         onCountryChange={setPhoneCountry}
                         onValueChange={value => { setContactPhone(value); if (value) setContactEmail(''); }}
+                        onBlur={touch('phone')}
                         disabled={loading}
                       />
+                      {phoneFieldError && <small style={{ color: '#b00' }}>{phoneFieldError}</small>}
                     </div>
                   </div>
                 </div>

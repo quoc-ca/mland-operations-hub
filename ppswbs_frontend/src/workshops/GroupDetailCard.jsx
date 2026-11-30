@@ -6,6 +6,7 @@ import {
 } from '../api/workshops';
 import { useLanguage, useT } from '../shared/i18n/I18nProvider';
 import { messages } from './messages';
+import { limitText } from './limitMessage';
 import { GroupHoldPanel } from './GroupHoldPanel';
 import { GroupTicketList } from './GroupTicketList';
 import {
@@ -94,7 +95,7 @@ export function GroupDetailCard({
         setReleaseError(t('group.release.attemptExists'));
       } else if (error instanceof WorkshopApiError && error.status === 429) {
         // BUG-E2E-0056: the group limit answer is shown in the page language, never the backend text.
-        setReleaseError(t('group.release.rateLimited'));
+        setReleaseError(limitText(t, error, 'group.release.rateLimited'));
       } else {
         setReleaseError(error?.detail || error?.message || t('group.release.failed'));
       }
@@ -116,7 +117,7 @@ export function GroupDetailCard({
       setResendMessage(t('group.resend.accepted'));
     } catch (error) {
       if (error instanceof WorkshopApiError && error.status === 429) {
-        setResendError(t('group.resend.limit'));
+        setResendError(limitText(t, error, 'group.resend.limit'));
       } else {
         setResendError(error?.detail || error?.message || t('group.resend.failed'));
       }

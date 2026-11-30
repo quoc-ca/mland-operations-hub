@@ -29,4 +29,8 @@ public interface BookingAuditEvidenceRepository extends JpaRepository<BookingAud
 
     long countByBookingCodeAndActionAndOutcomeAndActorTypeInAndOccurredAtAfter(
             String bookingCode, String action, String outcome, Collection<String> actorTypes, Instant occurredAt);
+
+    /** The oldest matching row inside the window: when it leaves the window the next resend is accepted. */
+    java.util.Optional<BookingAuditEvidence> findFirstByBookingCodeAndActionAndOutcomeAndActorTypeInAndOccurredAtAfterOrderByOccurredAtAsc(
+            String bookingCode, String action, String outcome, Collection<String> actorTypes, Instant occurredAt);
 }

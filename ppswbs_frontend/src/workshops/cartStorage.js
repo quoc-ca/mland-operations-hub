@@ -145,3 +145,17 @@ export function cartQuoteLines(lines) {
     participantCount: line.participantCount,
   }));
 }
+
+/**
+ * Tickets per session reference over the given cart lines (Clarifications 2026-12-01): two lines of one session
+ * share its free seats, so adding and quoting count them together. The server still decides at hold.
+ */
+export function cartTicketsBySession(lines) {
+  const counts = {};
+  (Array.isArray(lines) ? lines : []).forEach(line => {
+    (line?.sessionReferences || []).forEach(reference => {
+      counts[reference] = (counts[reference] || 0) + Number(line.participantCount || 0);
+    });
+  });
+  return counts;
+}

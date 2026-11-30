@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { json, mockFetch, renderRoutes } from '../../test/render';
 import { settlementRoutes } from '../routes';
@@ -197,18 +197,26 @@ describe('Reconciliation list', () => {
     { collectionId: 'c4', createdAt: '2026-11-16T02:00:00Z', ticketCode: null, ticketCodes: [], groupCode: 'G-4', amount: '50000', method: 'BOOKING_TIME', state: 'PENDING_VERIFICATION', note: 'late payment under review', locationIds: ['3'] },
     { collectionId: null, createdAt: '2026-11-16T02:00:00Z', ticketCode: 'TK-5', ticketCodes: ['TK-5'], groupCode: 'G-5', amount: '10000', method: 'VNPAY', state: 'EXCESS', refundRequestReference: null },
   ];
+  const LOCATIONS_URL = 'GET /api/v1/workshop-locations';
+  const LOCATIONS = [{ id: 3, name: 'Mland Hà Nội – Tây Hồ' }, { id: 4, name: 'Mland Hà Nội – Hoàn Kiếm' }];
   async function show(user) {
-    await user.type(await screen.findByLabelText('Branch ID'), '3');
-    await user.type(screen.getByLabelText('Working day'), '2026-11-16');
+    const branch = await screen.findByLabelText('Branch');
+    await waitFor(() => expect(within(branch).getByRole('option', { name: 'Mland Hà Nội – Tây Hồ' })).toBeInTheDocument());
+    await user.selectOptions(branch, '3');
+    // The working day starts as today; the test asks for another day.
+    fireEvent.change(screen.getByLabelText('Working day'), { target: { value: '2026-11-16' } });
     await user.click(screen.getByRole('button', { name: 'Show collections' }));
   }
   const URL = 'GET /api/v1/workshop-reconciliation-collections';
 
   it('sends the filters, labels the two meanings of BOOKING_TIME, leaves unverified and late rows out of the confirmed total and warns about multi-branch payments', async () => {
-    const calls = mockFetch({ [PROFILE]: asRole('MANAGER'), [URL]: json(200, ROWS) });
+    const calls = mockFetch({ [PROFILE]: asRole('MANAGER'), [LOCATIONS_URL]: json(200, LOCATIONS), [URL]: json(200, ROWS) });
     const user = userEvent.setup();
     renderRoutes(settlementRoutes, { language: 'en', path: '/settlement/reconciliation' });
-    await user.selectOptions(await screen.findByLabelText('Method'), 'BOOKING_TIME');
+    const method = await screen.findByLabelText('Method');
+    // Bank transfer is no longer a filter choice (2026-12-01); its old rows still list under "All".
+    expect(within(method).queryByRole('option', { name: 'Bank transfer' })).not.toBeInTheDocument();
+    await user.selectOptions(method, 'BOOKING_TIME');
     await show(user);
     expect(await screen.findByText('G-2')).toBeInTheDocument();
     expect(calls.find(call => call.path.endsWith('/workshop-reconciliation-collections')).query).toEqual({ locationId: '3', workingDate: '2026-11-16', method: 'BOOKING_TIME' });
@@ -224,13 +232,13 @@ describe('Reconciliation list', () => {
     expect(screen.queryByRole('button', { name: /reconciled/i })).not.toBeInTheDocument();
   });
 
-  it('needs a numeric branch and a working day, shows the empty state, and hides the list from Staff', async () => {
-    mockFetch({ [PROFILE]: asRole('MANAGER'), [URL]: json(200, []) });
+  it('needs a chosen branch and a working day, shows the empty state, and hides the list from Staff', async () => {
+    mockFetch({ [PROFILE]: asRole('MANAGER'), [LOCATIONS_URL]: json(200, LOCATIONS), [URL]: json(200, []) });
     const user = userEvent.setup();
     const view = renderRoutes(settlementRoutes, { language: 'en', path: '/settlement/reconciliation' });
     expect(await screen.findByRole('button', { name: 'Show collections' })).toBeDisabled();
     await show(user);
-    expect(await screen.findByText(/No transfer, VNPay or booking-time collection/)).toBeInTheDocument();
+    expect(await screen.findByText(/No VNPay or booking-time collection/)).toBeInTheDocument();
     view.unmount();
     clearRoleCache();
 
@@ -242,7 +250,7 @@ describe('Reconciliation list', () => {
 
   it('explains 503 RECONCILIATION_SOURCE_UNAVAILABLE without a partial list, and 400 / 403', async () => {
     let attempt = 0;
-    mockFetch({ [PROFILE]: asRole('MANAGER'), [URL]: () => (++attempt === 1 ? json(503, { code: 'RECONCILIATION_SOURCE_UNAVAILABLE' }) : json(200, ROWS.slice(0, 1))) });
+    mockFetch({ [PROFILE]: asRole('MANAGER'), [LOCATIONS_URL]: json(200, LOCATIONS), [URL]: () => (++attempt === 1 ? json(503, { code: 'RECONCILIATION_SOURCE_UNAVAILABLE' }) : json(200, ROWS.slice(0, 1))) });
     const user = userEvent.setup();
     renderRoutes(settlementRoutes, { language: 'en', path: '/settlement/reconciliation' });
     await show(user);

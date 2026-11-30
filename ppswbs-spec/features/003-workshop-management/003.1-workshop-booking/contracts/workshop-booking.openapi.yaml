@@ -240,9 +240,12 @@ paths:
         the OTP always goes to the original contact email, never to a ticket
         recipient. 6 digits, valid 10 minutes, at most 5 wrong attempts; only a
         hash is stored. A new request supersedes the group's active challenge;
-        requests are at least 60 seconds apart and at most 5 per hour per group
-        (429 `BUYER_VERIFICATION_RATE_LIMITED`). The response never reveals
-        whether the contact matched; a mismatch sends nothing.
+        requests are at least 60 seconds apart and at most 15 per hour per group
+        (was 5; changed 2026-12-01) (429 `BUYER_VERIFICATION_RATE_LIMITED` with
+        `limit`, `windowSeconds`, `retryAfterSeconds`; `limit` 1 means the
+        60-second spacing). The response never reveals
+        whether the contact matched; a mismatch sends nothing, and so does a group
+        with no CONFIRMED ticket left (added 2026-12-01).
       security: [{}, {bearerAuth: []}]
       parameters: [{$ref: '#/components/parameters/GroupCode'}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/BuyerVerificationRequest'}}}}
@@ -259,10 +262,15 @@ paths:
       description: >-
         On success returns a `buyerVerificationReference` scoped to the group,
         valid 15 minutes and consumed by one recipient change. Errors: 400
-        `BUYER_VERIFICATION_FAILED` (wrong code, attempts remain), 409
+        `BUYER_VERIFICATION_FAILED` (wrong code, attempts remain; carries
+        `remainingAttempts`, added 2026-12-01), 409
         `BUYER_VERIFICATION_LOCKED` (5 wrong attempts), 409
         `BUYER_VERIFICATION_EXPIRED` (expired or superseded). An unknown
-        `verificationId` is answered like a wrong code.
+        `verificationId` or a contact mismatch is answered like a wrong code,
+        counting down and locking the same way. The OTP request is limited to
+        one send per 60 seconds and 15 per hour per group (429
+        `BUYER_VERIFICATION_RATE_LIMITED` with `limit`, `windowSeconds`,
+        `retryAfterSeconds`).
       security: [{}, {bearerAuth: []}]
       parameters:
         - {$ref: '#/components/parameters/GroupCode'}
@@ -866,6 +874,24 @@ components:
         code: {type: string}
         detail: {type: string}
         correlationId: {type: string}
+        limit:
+          type: integer
+          minimum: 1
+          description: "Added 2026-12-01. Present only on a limit refusal (429 RATE_LIMIT_EXCEEDED, BUYER_VERIFICATION_RATE_LIMITED, RESEND_RATE_LIMITED; 409 RECIPIENT_RESEND_TOO_SOON): how many of this action the window allows, from the server configuration."
+        windowSeconds:
+          type: integer
+          format: int64
+          minimum: 1
+          description: "Added 2026-12-01. Present with `limit`: the length of the window in seconds."
+        retryAfterSeconds:
+          type: integer
+          format: int64
+          minimum: 1
+          description: "Added 2026-12-01. Present with `limit`: seconds until the action is accepted again. The 429 responses also send the `Retry-After` header with the same value."
+        remainingAttempts:
+          type: integer
+          minimum: 1
+          description: "Added 2026-12-01. Present only on 400 BUYER_VERIFICATION_FAILED: wrong OTP entries still allowed before the verification is locked (FR-041a)."
     CartHoldRejection:
       allOf:
         - {$ref: '#/components/schemas/Problem'}

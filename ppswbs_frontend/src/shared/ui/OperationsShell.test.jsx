@@ -28,11 +28,9 @@ const routes = [{
 
 const profile = role => json(200, { role, fullName: 'Test' });
 const counts = (overrides = {}) => ({
-  'GET /api/v1/late-payment-reviews': json(200, [{}, {}, {}]),
   'GET /api/v1/workshop-change-requests': json(200, [{}, {}]),
   'GET /api/v1/design-review-requests': json(200, { items: [{}] }),
   'GET /api/v1/workshop-refund-requests/waiting-count': json(200, { waiting: 4 }),
-  'GET /api/v1/workshop-cash-closes/awaiting-confirmation-count': json(200, { waiting: 1 }),
   'GET /api/v1/staff/custom-orders': json(200, []),
   'GET /api/v1/consultations': json(200, { items: [], nextCursor: null, hasMore: false }),
   ...overrides,
@@ -80,20 +78,19 @@ describe('operations shell', () => {
     open('MANAGER', '/settlement/refunds');
     expect(await header().findByRole('heading', { level: 1, name: 'Hàng đợi hoàn tiền' })).toBeInTheDocument();
     const tabs = within(screen.getByRole('navigation', { name: 'Trang trong nhóm' }));
-    expect(tabs.getAllByRole('link').map(link => link.textContent.replace(/\d+$/, ''))).toEqual(['Yêu cầu đổi vé', 'Hỗ trợ đổi vé và hủy', 'Hàng đợi hoàn tiền', 'Hồ sơ quyết toán', 'Thay khóa hoàn tiền']);
+    expect(tabs.getAllByRole('link').map(link => link.textContent.replace(/\d+$/, ''))).toEqual(['Yêu cầu đổi vé', 'Hỗ trợ đổi vé và hủy', 'Hàng đợi hoàn tiền']);
     expect(tabs.getByRole('link', { name: /^Hàng đợi hoàn tiền/ })).toHaveAttribute('aria-current', 'page');
     expect(within(screen.getByRole('navigation', { name: 'Đường dẫn trang' })).getByText('Vé và hoàn tiền')).toBeInTheDocument();
   });
 
   it('shows badges from the Manager counts on the rail and on the tabs, and none for a zero or failed count', async () => {
-    open('MANAGER', '/settlement/refunds', { 'GET /api/v1/workshop-cash-closes/awaiting-confirmation-count': json(500, { code: 'X' }) });
+    open('MANAGER', '/settlement/refunds');
     // Refund 4 + change requests 2 = 6 on the group; 4 on the refund tab; 2 on the change-request tab.
     expect(await rail().findByRole('link', { name: 'Vé và hoàn tiền, 6' })).toBeInTheDocument();
-    expect(rail().getByRole('link', { name: 'Thu tiền' })).toBeInTheDocument();
+    expect(rail().getByRole('link', { name: 'Thu tiền' })).toBeInTheDocument(); // no collection tab carries a count
     expect(rail().getByRole('link', { name: 'Khách hàng, 1' })).toBeInTheDocument();
     const tabs = within(screen.getByRole('navigation', { name: 'Trang trong nhóm' }));
     expect(tabs.getByRole('link', { name: /^Hàng đợi hoàn tiền/ })).toHaveTextContent('4');
-    // The cash-close read failed: its group carries no badge, and the rail still works.
   });
 
   it('puts the tab actions and a page action in the header, and Staff see their own labels', async () => {

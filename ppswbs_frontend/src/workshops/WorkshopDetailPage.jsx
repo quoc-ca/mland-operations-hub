@@ -6,7 +6,7 @@ import { buildCheckoutPath, parseSelection, selectionProblem } from './bookingSe
 import { useFormat, useLanguage, useT } from '../shared/i18n/I18nProvider';
 import { messages } from './messages';
 import { PackageImage } from './PackageImage';
-import { addCartLine, cartLineCount, subscribeToCart } from './cartStorage';
+import { addCartLine, cartLineCount, cartTicketsBySession, readCart, subscribeToCart } from './cartStorage';
 import { formatSessionWindow } from './groupDisplay';
 import './figmaPublicShell.css';
 import PackageReviewSummary from '../features/reviewmanagement/ui/PackageReviewSummary';
@@ -279,6 +279,22 @@ export function WorkshopDetailPage({ packageId }) {
 
   const addToCart = () => {
     if (problem) { setSelectionError(problem); return; }
+    // Clarifications 2026-12-01: tickets of the same session already in the cart use the same free seats.
+    const inCart = cartTicketsBySession(readCart());
+    const heldInCart = Math.max(0, ...chosenRefs.map(ref => inCart[ref] || 0));
+    if (heldInCart > 0) {
+      const roomForCart = Math.min(...chosenRefs.map(ref => {
+        const found = sessions.find(item => item.sessionReference === ref);
+        return Number(found?.remainingCapacity ?? 0) - (inCart[ref] || 0);
+      }));
+      if (ticketCount > roomForCart) {
+        setCartMessage(null);
+        setSelectionError(roomForCart >= minParticipants
+          ? t('detail.cartRoomLeft', { inCart: heldInCart, left: roomForCart })
+          : t('detail.cartNoRoom', { inCart: heldInCart }));
+        return;
+      }
+    }
     setSelectionError(null);
     addCartLine({
       packageId: Number(pkg.packageId ?? packageId),

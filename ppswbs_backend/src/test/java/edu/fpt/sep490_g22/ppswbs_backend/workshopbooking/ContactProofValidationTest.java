@@ -25,7 +25,9 @@ class ContactProofValidationTest {
     @Test
     void theBuyerVerificationRequestRefusesBothOrNeitherContactValue() {
         BuyerVerificationService service = new BuyerVerificationService(mock(BookingGroupRepository.class),
-                mock(BookingBuyerVerificationRepository.class), mock(GroupNotificationService.class),
+                mock(BookingBuyerVerificationRepository.class),
+                mock(edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.dao.TicketBookingRepository.class),
+                mock(GroupNotificationService.class),
                 Duration.ofMinutes(10), Duration.ofMinutes(15), Duration.ofSeconds(60), 5, 5);
 
         assertThatThrownBy(() -> service.requestChallenge("GRP-X", "a@b.test", "0900000001", "corr"))

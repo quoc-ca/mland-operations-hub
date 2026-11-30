@@ -6,7 +6,7 @@ import { json, mockFetch, renderRoutes } from '../../test/render';
 import { translate } from '../../shared/i18n/I18nProvider';
 import { messages } from '../messages';
 import { settlementRoutes } from '../routes';
-import { orderedCollections, vnpayWarning } from '../pages/SettlementWorkspacePage';
+import { cashRoundNotice, orderedCollections, overBalanceNotice, remainderNotice, vnpayWarning } from '../pages/SettlementWorkspacePage';
 import { PROFILE, asRole, useFreshRole } from './helpers';
 
 vi.mock('../../shared/auth/RouteAccessGuard', () => import('../../test/passThroughGuard'));
@@ -53,6 +53,44 @@ describe('Ticket folio (Staff/Manager)', () => {
     expect(vnpayWarning('CASH', '97000', '100000', t)).toMatch(/under 5,000/);
     expect(vnpayWarning('VNPAY', '5000', '5000', t)).toBe('');
     expect(vnpayWarning('CASH', '100000', '100000', t)).toBe('');
+  });
+
+  it('blocks an odd cash amount, suggests a round cash part with at least 5,000 left for VNPay, and never touches round or VNPay amounts', () => {
+    const t = (key, params) => translate(messages, 'en', key, params);
+    const money = value => `${value} VND`;
+    // 1,746,666 cannot be cash; 1,741,000 in cash leaves 5,666 for VNPay.
+    expect(cashRoundNotice('CASH', '1746666', t, money)).toMatch(/cannot be collected in cash.*collect 1741000 VND in cash.*5666 VND by VNPay/);
+    // Under 6,000 there is no round cash part: the whole amount goes to VNPay (at least 5,000) or to a Manager.
+    expect(cashRoundNotice('CASH', '5666', t, money)).toMatch(/Collect this amount by VNPay/);
+    expect(cashRoundNotice('CASH', '4666', t, money)).toMatch(/Ask a Manager/);
+    expect(cashRoundNotice('CASH', '1746000', t, money)).toBe('');
+    expect(cashRoundNotice('VNPAY', '1746666', t, money)).toBe('');
+    expect(cashRoundNotice('CASH', '', t, money)).toBe('');
+  });
+
+  it('blocks a cash or VNPay collection that would leave a remainder nobody can collect', () => {
+    const t = (key, params) => translate(messages, 'en', key, params);
+    const money = value => `${value} VND`;
+    // 300,666 - 299,000 = 1,666: under 5,000 and not a whole thousand.
+    expect(remainderNotice('CASH', '299000', 300666, t, money)).toMatch(/1666 VND.*neither in cash nor by VNPay.*whole 300666 VND by VNPay/);
+    expect(remainderNotice('VNPAY', '298000', 300666, t, money)).toMatch(/2666 VND/);
+    // Collectable remainders: 5,666 (VNPay), 3,000 (cash, whole thousand), 0 (nothing left).
+    expect(remainderNotice('CASH', '295000', 300666, t, money)).toBe('');
+    expect(remainderNotice('CASH', '297000', 300000, t, money)).toBe('');
+    expect(remainderNotice('CASH', '300666', 300666, t, money)).toBe('');
+    expect(remainderNotice('BANK_TRANSFER', '299000', 300666, t, money)).toBe('');
+    // A balance under 5,000 offers no whole-collection suggestion.
+    expect(remainderNotice('CASH', '1000', 4666, t, money)).not.toMatch(/Collect the whole/);
+  });
+
+  it('blocks an amount above what is still unassigned and sends the extra to the cash-received box', () => {
+    const t = (key, params) => translate(messages, 'en', key, params);
+    const money = value => `${value} VND`;
+    expect(overBalanceNotice('530001', 530000, t, money)).toMatch(/cannot exceed what is still due \(530000 VND\).*Cash received/);
+    expect(overBalanceNotice('530000', 530000, t, money)).toBe('');
+    expect(overBalanceNotice('100000', 530000, t, money)).toBe('');
+    expect(overBalanceNotice('', 530000, t, money)).toBe('');
+    expect(overBalanceNotice('10000', 0, t, money)).toBe('');
   });
 
   it('renders the folio, pending verification, and the warning while typing a small VNPay part', async () => {
@@ -103,7 +141,9 @@ describe('Ticket folio (Staff/Manager)', () => {
     renderRoutes(settlementRoutes, { language: 'en', path: '/settlement' });
     await openFolio(user);
     await user.selectOptions(await screen.findByLabelText('Method'), 'VNPAY');
-    await user.type(within(screen.getByRole('form', { name: 'Record collection' })).getByLabelText('Amount (VND)'), '300000');
+    const vnpayAmount = within(screen.getByRole('form', { name: 'Record collection' })).getByLabelText('Amount (VND)');
+    await user.clear(vnpayAmount);
+    await user.type(vnpayAmount, '250000');
     await user.click(screen.getByRole('button', { name: 'Record collection' }));
     expect(await screen.findByRole('link', { name: 'Open VNPay checkout' })).toHaveAttribute('href', 'https://pay.example/checkout');
   });
@@ -151,7 +191,9 @@ describe('Ticket folio (Staff/Manager)', () => {
     const user = userEvent.setup();
     renderRoutes(settlementRoutes, { language: 'en', path: '/settlement' });
     await openFolio(user);
-    await user.type(await amountField(), '1000');
+    const smallAmount = await amountField();
+    await user.clear(smallAmount);
+    await user.type(smallAmount, '1000');
     await user.click(screen.getByRole('button', { name: 'Record collection' }));
     expect(await screen.findByText('The server refused this request.')).toBeInTheDocument();
     expect(screen.getByText(/VNPAY_MINIMUM_NOT_MET/)).toBeInTheDocument();

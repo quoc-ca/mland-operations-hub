@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useLanguage, useT } from '../shared/i18n/I18nProvider';
 import { messages } from './messages';
+import { limitText } from './limitMessage';
+import { saveGuestContact } from './guestContactSession';
 import { initiateGroupPayment } from '../api/workshops';
 import { classifyPaymentCommandError } from '../shared/payment/paymentRecoveryState';
 import {
@@ -79,7 +81,11 @@ export function GroupHoldPanel({ group, authorization, proof, onHoldEnded }) {
         contactPhone: !authorization ? proof?.contactPhone : undefined,
       });
       requestKey.current = null;
-      if (attempt?.paymentUrl) window.location.href = attempt.paymentUrl;
+      if (attempt?.paymentUrl) {
+        // Clarifications 2026-12-01: the return page reads the group with this contact, without asking again.
+        if (!authorization) saveGuestContact(group.groupCode, proof);
+        window.location.href = attempt.paymentUrl;
+      }
     } catch (error) {
       if (isEmailNotVerifiedError(error)) {
         requestKey.current = null;
@@ -89,7 +95,7 @@ export function GroupHoldPanel({ group, authorization, proof, onHoldEnded }) {
       const classified = classifyPaymentCommandError(error);
       if (classified.kind !== 'UNKNOWN') requestKey.current = null;
       // BUG-E2E-0056: a Guest at the group limit sees the page language, never the backend text.
-      setPayError(Number(error?.status) === 429 ? { kind: 'ERROR', message: t('hold.err.rateLimited') } : classified);
+      setPayError(Number(error?.status) === 429 ? { kind: 'ERROR', message: limitText(t, error, 'hold.err.rateLimited') } : classified);
     } finally {
       setIsPaying(false);
     }

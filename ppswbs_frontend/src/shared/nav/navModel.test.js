@@ -8,8 +8,8 @@ const OLD_MANAGER_LINKS = [
   '/design-review-requests', '/operations/consultations', '/review-moderation',
   '/staff/retail-orders', '/manager/retail-payment-reconciliations',
   '/operations/sessions', '/operations/admin?tab=locations', '/operations/packages', '/operations/package-availability', '/operations/package-add-ons',
-  '/settlement', '/settlement/cash-close', '/operations/late-payments', '/settlement/reconciliation', '/settlement/absorbed-undercharges',
-  '/settlement/ticket-actions', '/settlement/change-requests', '/settlement/refunds', '/settlement/cases?tab=cases',
+  '/settlement', '/settlement/reconciliation',
+  '/settlement/ticket-actions', '/settlement/change-requests', '/settlement/refunds',
   
   '/admin/notifications/templates', '/admin/notifications/requests', '/operations/audit',
 ];
@@ -22,7 +22,6 @@ const FORMER_MENU_PAGES = [
 const links = role => visibleGroups(role).flatMap(entry => entry.tabs.map(tab => tab.to));
 // The tabs that carry a waiting-work badge open the list filtered to the counted set (FR-004).
 const FILTERED = {
-  '/settlement/cash-close': '/settlement/cash-close?view=confirmation',
   '/operations/consultations': '/operations/consultations?status=OPEN',
   '/settlement/change-requests': '/settlement/change-requests?status=PENDING',
   '/settlement/refunds': '/settlement/refunds?status=WAITING',
@@ -67,7 +66,7 @@ describe('navigation model', () => {
     expect(shown).not.toContain('/home');
     expect(shown).not.toContain('/operations/sessions');
     expect(shown).not.toContain('/settlement/change-requests');
-    ['/settlement', '/settlement/cash-close?view=confirmation', '/settlement/ticket-actions', '/staff/retail-orders', '/operations/audit']
+    ['/settlement', '/settlement/ticket-actions', '/staff/retail-orders', '/operations/audit']
       .forEach(link => expect(shown).not.toContain(link));
     expect(shown).toContain('/admin/notifications/templates');
     expect(shown).toContain('/admin/notifications/requests');
