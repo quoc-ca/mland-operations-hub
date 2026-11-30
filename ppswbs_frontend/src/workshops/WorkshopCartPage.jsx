@@ -20,6 +20,7 @@ import {
   updateCartLineParticipants,
 } from './cartStorage';
 import { failingLinesOf } from './groupDisplay';
+import { useCartAvailability } from './useCartAvailability';
 import { GroupResultHeading } from './GroupResultHeading';
 import { useBookingIdentity } from './useBookingIdentity';
 import { useHttp } from '../shared/api/useHttp';
@@ -29,7 +30,7 @@ import { offersForPackage, usePublicWorkshopPrograms, WorkshopOfferBadges, Works
 import './figmaPublicShell.css';
 import './cartShopee.css';
 
-const CART_ERROR_CODES = new Set(["PACKAGE_NOT_AVAILABLE_AT_LOCATION","CART_HOLD_REJECTED","INSUFFICIENT_CAPACITY","QUOTE_EXPIRED","DEPENDENCY_UNAVAILABLE","CART_BENEFITS_NEED_A_MEMBER"]);
+const CART_ERROR_CODES = new Set(["PACKAGE_NOT_AVAILABLE_AT_LOCATION","CART_HOLD_REJECTED","CART_LINE_UNAVAILABLE","INSUFFICIENT_CAPACITY","QUOTE_EXPIRED","DEPENDENCY_UNAVAILABLE","CART_BENEFITS_NEED_A_MEMBER"]);
 
 // The message is a dictionary key (translated when shown) unless the server sent its own text.
 const describe = error => {
@@ -62,8 +63,11 @@ export function WorkshopCartPage() {
   // Shopee-style line selection: only ticked lines are quoted and booked; the rest stay in the cart.
   // Nothing is ticked when the cart opens: the customer picks the lines to book.
   const [selectedIds, setSelectedIds] = useState([]);
-  const selectedLines = lines.filter(line => selectedIds.includes(line.lineId));
-  const allSelected = lines.length > 0 && selectedLines.length === lines.length;
+  const [availabilityReload, setAvailabilityReload] = useState(0);
+  const blocked = useCartAvailability(lines, availabilityReload);
+  const selectableLines = lines.filter(line => !blocked[line.lineId]);
+  const selectedLines = selectableLines.filter(line => selectedIds.includes(line.lineId));
+  const allSelected = selectableLines.length > 0 && selectedLines.length === selectableLines.length;
   const [preview, setPreview] = useState(null);
   const [autoPicking, setAutoPicking] = useState(false);
   const previewRun = useRef(0);
@@ -229,8 +233,14 @@ export function WorkshopCartPage() {
         if (!current()) return;
         setBenefitSelection(final.selection);
         setPreview(final.result);
-      } catch {
-        if (current()) setPreview(null);
+      } catch (error) {
+        if (current()) {
+          setPreview(null);
+          if (failingLinesOf(error).length > 0) {
+            markFailingLines(error);
+            setQuoteError(describe(error));
+          }
+        }
       } finally {
         if (current()) setAutoPicking(false);
       }
@@ -271,7 +281,7 @@ export function WorkshopCartPage() {
     invalidateQuote();
   };
   const toggleAll = () => {
-    setSelectedIds(allSelected ? [] : lines.map(line => line.lineId));
+    setSelectedIds(allSelected ? [] : selectableLines.map(line => line.lineId));
     userPicked.current = false;
     setPreview(null);
     invalidateQuote();
@@ -292,6 +302,17 @@ export function WorkshopCartPage() {
     invalidateQuote();
   };
 
+  /** Marks the cart rows a refusal named (FR-031) and re-reads their remaining seats. */
+  const markFailingLines = error => {
+    const failing = failingLinesOf(error)
+      .map(position => lines.findIndex(line => line.lineId === selectedLines[position]?.lineId))
+      .filter(position => position >= 0);
+    if (failing.length === 0) return;
+    setFailingLines(failing);
+    setFailingCode(error?.code || null);
+    setAvailabilityReload(count => count + 1);
+  };
+
   const requestQuote = async (selectionOverride) => {
     if (selectedLines.length === 0) return;
     setQuoting(true);
@@ -309,6 +330,7 @@ export function WorkshopCartPage() {
     } catch (error) {
       setQuote(null);
       setQuoteError(describe(error));
+      markFailingLines(error);
     } finally {
       setQuoting(false);
     }
@@ -353,10 +375,7 @@ export function WorkshopCartPage() {
       setLines(readCart());
       setSelectedIds([]);
     } catch (error) {
-      const failing = failingLinesOf(error)
-        .map(position => lines.findIndex(line => line.lineId === selectedLines[position]?.lineId))
-        .filter(position => position >= 0);
-      if (failing.length > 0) { setFailingLines(failing); setFailingCode(error?.code || null); }
+      markFailingLines(error);
       setConfirmKey(null);
       setConfirmError(describe(error));
     } finally {
@@ -412,11 +431,12 @@ export function WorkshopCartPage() {
       ) : (
         <section className="workspace-card" aria-label={t('cart.linesAria')}>
           <div className="cart-head">
-            <input type="checkbox" aria-label={t('cart.selectAllAria')} checked={allSelected} onChange={toggleAll} disabled={quoting || confirming} />
+            <input type="checkbox" aria-label={t('cart.selectAllAria')} checked={allSelected} onChange={toggleAll} disabled={selectableLines.length === 0 || quoting || confirming} />
             <span>{t('cart.th.package')}</span><span>{t('cart.th.unit')}</span><span>{t('cart.th.qty')}</span><span>{t('cart.th.total')}</span><span>{t('cart.th.actions')}</span>
           </div>
           <ul className="cart-rows">
             {lines.map((line, index) => {
+              const problem = blocked[line.lineId];
               const failed = failingLines.includes(index);
               const offers = lineOffers(line);
               const unit = Number(offers?.finalPrice ?? line.pricePerParticipantVnd ?? 0);
@@ -424,18 +444,18 @@ export function WorkshopCartPage() {
               const shownQuote = quote || preview;
               const quotedLine = shownQuote?.lines?.find(item => item.lineIndex === selectedLines.findIndex(picked => picked.lineId === line.lineId));
               const sumOf = key => (quotedLine?.tickets || []).reduce((sum, ticket) => sum + Number(ticket[key] || 0), 0);
-              const lineQuoted = quotedLine && quotedLine.tickets?.length && selectedIds.includes(line.lineId)
+              const lineQuoted = quotedLine && quotedLine.tickets?.length && !problem && selectedIds.includes(line.lineId)
                 ? { gross: sumOf('packagePriceVnd'), final: sumOf('finalPriceVnd'), auto: sumOf('autoDiscountVnd'), voucher: sumOf('voucherDiscountVnd'), points: sumOf('pointDiscountVnd') }
                 : null;
               return (
-                <li key={line.lineId} className={`cart-row${failed ? ' failed' : ''}`}>
+                <li key={line.lineId} className={`cart-row${failed || problem ? ' failed' : ''}`}>
                   <div className="cart-cell cart-check">
                     <input
                       type="checkbox"
                       aria-label={t('cart.selectLineAria', { n: index + 1 })}
-                      checked={selectedIds.includes(line.lineId)}
+                      checked={!problem && selectedIds.includes(line.lineId)}
                       onChange={() => toggleLine(line.lineId)}
-                      disabled={quoting || confirming}
+                      disabled={Boolean(problem) || quoting || confirming}
                     />
                   </div>
                   <div className="cart-cell cart-product">
@@ -506,11 +526,15 @@ export function WorkshopCartPage() {
                       {t('cart.remove')}
                     </button>
                   </div>
-                  {failed && (
+                  {(failed || problem) && (
                     <p role="alert" className="cart-row-alert">
-                      {failingCode === 'PACKAGE_NOT_AVAILABLE_AT_LOCATION'
+                      {(problem?.code || failingCode) === 'PACKAGE_NOT_AVAILABLE_AT_LOCATION'
                         ? <>{t('cart.rowNotAvailable')} <a className="text-link" href={`/workshops/${line.packageId}`}>{t('booking.otherBranch')}</a></>
-                        : t('cart.rowNoCapacity')}
+                        : problem?.code === 'NOT_ENOUGH'
+                          ? t('cart.rowNotEnough', { left: problem.left })
+                          : problem?.code === 'CLOSED' || failingCode === 'CART_LINE_UNAVAILABLE'
+                            ? <>{t('cart.rowClosed')} <a className="text-link" href={`/workshops/${line.packageId}`}>{t('cart.rowOtherSession')}</a></>
+                            : t('cart.rowNoCapacity')}
                     </p>
                   )}
                 </li>
@@ -527,7 +551,7 @@ export function WorkshopCartPage() {
 
           <div className="cart-bar">
             <label className="cart-bar-all">
-              <input type="checkbox" checked={allSelected} onChange={toggleAll} disabled={quoting || confirming} /> {t('cart.selectAll', { count: lines.length })}
+              <input type="checkbox" checked={allSelected} onChange={toggleAll} disabled={selectableLines.length === 0 || quoting || confirming} /> {t('cart.selectAll', { count: selectableLines.length })}
             </label>
             <div className="cart-bar-total" aria-live="polite">
               {(quote || preview) ? (
