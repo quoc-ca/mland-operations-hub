@@ -186,6 +186,9 @@ describe('003.1 FR-041 sending one ticket to a recipient', () => {
     const openButtons = await screen.findAllByRole('button', { name: 'Gửi vé cho người đi cùng' });
     expect(openButtons).toHaveLength(1);
     await user.click(openButtons[0]);
+    // No recipient yet: the form says this send is free, not that changes were already available for it.
+    expect(screen.getByText(/Lần gửi này không tính lượt/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Vé đang gửi cho/i)).not.toBeInTheDocument();
 
     await user.type(screen.getByLabelText(/Email người nhận vé/i), 'friend@mland.vn');
     await user.click(screen.getByRole('button', { name: 'Gửi mã xác minh' }));
@@ -213,6 +216,10 @@ describe('003.1 FR-041 sending one ticket to a recipient', () => {
     });
     expect(change.headers['Idempotency-Key']).toMatch(/.{16,128}/);
     expect(await screen.findByText(/Đã gửi vé tới email người nhận/i)).toBeInTheDocument();
+
+    // The old success note must not look like the result of the next send.
+    await user.click(screen.getByRole('button', { name: 'Gửi mã xác minh' }));
+    expect(screen.queryByText(/Đã gửi vé tới email người nhận/i)).not.toBeInTheDocument();
   });
 });
 
