@@ -10,6 +10,9 @@ const locationKey = item => item.id || item.locationId;
 
 export const WEEKDAYS = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'];
 
+/** Decided 2026-11-30 (003 owner): a session holds 1–100 seats; the backend enforces the same range. */
+export const MAX_SESSION_CAPACITY = 100;
+
 /** Texts for the refusals these forms expect from 003.2; anything else falls back to the shared error texts. */
 export const sessionAdminMessages = {
   vi: {
@@ -52,7 +55,7 @@ export function BulkSessionForm({ api, locations, onDone }) {
       return;
     }
     const capacity = Number(form.capacity);
-    if (!Number.isInteger(capacity) || capacity < 1) {
+    if (!Number.isInteger(capacity) || capacity < 1 || capacity > MAX_SESSION_CAPACITY) {
       setFormError(t('bulk.capacity'));
       return;
     }
@@ -88,7 +91,7 @@ export function BulkSessionForm({ api, locations, onDone }) {
         </Field>
         <Field label={t('bulk.from')}><input type="date" value={form.from} onChange={e => setForm({ ...form, from: e.target.value })} /></Field>
         <Field label={t('bulk.to')}><input type="date" value={form.to} onChange={e => setForm({ ...form, to: e.target.value })} /></Field>
-        <Field label={t('bulk.capacityPer')}><input type="number" min="1" value={form.capacity} onChange={e => setForm({ ...form, capacity: e.target.value })} /></Field>
+        <Field label={t('bulk.capacityPer')}><input type="number" min="1" max={MAX_SESSION_CAPACITY} value={form.capacity} onChange={e => setForm({ ...form, capacity: e.target.value })} /></Field>
         <Field label={t('bulk.initialState')}>
           <select value={form.initialState} onChange={e => setForm({ ...form, initialState: e.target.value })}>
             <option value="DRAFT">{stateLabel('DRAFT')}</option>
@@ -163,12 +166,18 @@ export function SessionEditForm({ api, session, onSaved, onReload, onClose }) {
   const submit = async e => {
     e.preventDefault();
     const value = Number(capacity);
-    if (!Number.isInteger(value) || value < 1) {
+    if (!Number.isInteger(value) || value < 1 || value > MAX_SESSION_CAPACITY) {
       setFormError(t('bulk.capacity'));
       return;
     }
     if (opening && Number.isNaN(new Date(opening).getTime())) {
       setFormError(t('sessionEdit.invalidOpening'));
+      return;
+    }
+    // Check-in opens at or before the start (decided 2026-11-30); the backend refuses a later time.
+    if (opening && opening !== originalOpening && session.scheduledStartAt
+        && new Date(opening).getTime() > new Date(session.scheduledStartAt).getTime()) {
+      setFormError(t('sessionEdit.openingAfterStart'));
       return;
     }
     setFormError('');
@@ -182,7 +191,7 @@ export function SessionEditForm({ api, session, onSaved, onReload, onClose }) {
 
   return (
     <form className="wsp-evidence-grid" onSubmit={submit} aria-label={t('sessionEdit.aria', { id: session.id })}>
-      <Field label={t('sessionEdit.capacity')}><input type="number" min="1" value={capacity} onChange={e => setCapacity(e.target.value)} /></Field>
+      <Field label={t('sessionEdit.capacity')}><input type="number" min="1" max={MAX_SESSION_CAPACITY} value={capacity} onChange={e => setCapacity(e.target.value)} /></Field>
       <Field label={t('sessionEdit.opensAt')} hint={session.checkInOpeningSource === 'MANAGER_SET' ? t('sessionEdit.hintManager') : t('sessionEdit.hintDefault')}>
         <input type="datetime-local" value={opening} onChange={e => setOpening(e.target.value)} />
       </Field>

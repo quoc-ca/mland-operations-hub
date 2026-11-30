@@ -3,7 +3,7 @@
 > **OTA đã bị loại 2026-11-25** (chưa có tài khoản/sandbox đối tác): feature 003.4 và mọi hành vi OTA không còn hiệu lực. Phần còn nhắc OTA/003.4 bên dưới (Clarifications, câu "superseded") chỉ là lịch sử. Xem [quyết định loại OTA](../ota-removal-2026-11-25.md).
 
 **Date created**: 2026-10-24
-**Date updated**: 2026-11-29
+**Date updated**: 2026-11-30
 **Author**: Hồ Hoàng Quốc
 **Last updated by**: Hồ Hoàng Quốc
 
@@ -501,6 +501,18 @@ bookings from feature 003.1; it does not create customer bookings, collect money
 perform refunds or connect to external sales channels.
 
 ## Clarifications
+
+### Session 2026-11-30 session capacity and check-in opening limits (owner Hồ Hoàng Quốc)
+
+- Q: Is there an upper limit to a session's capacity? → A: Yes. A session holds 1 to 100 seats, on single create, bulk generation and edit. A larger value, including a number too large to read, is refused with 400 `VALIDATION_ERROR` and nothing changes (FR-005, FR-005c).
+- Q: May `check_in_opens_at` be later than the session start? → A: No. A Manager-set `check_in_opens_at` MUST be at or before the scheduled session start, on create and on edit; a later value is refused with 400 `VALIDATION_ERROR` and the stored value stays unchanged (FR-005a). The default (60 minutes before start) already satisfies this.
+
+- **FR-005c** *(session limits, 2026-11-30)*: Session capacity MUST be an integer
+  from 1 to 100. A Manager-set `check_in_opens_at` MUST NOT be after the
+  session's scheduled start. The backend MUST refuse a violating create, bulk
+  generation or edit with 400 `VALIDATION_ERROR` without changing anything; the
+  Manager screens SHOULD show the same rule before sending. Sessions created
+  before this rule keep their stored values until next edited.
 
 ### Session 2026-11-27 package cover image (owner Hồ Hoàng Quốc)
 
@@ -1835,7 +1847,7 @@ audit evidence. A session left running is finalized by the system (FR-059)
   Manager enters when creating the session (single or bulk); a later
   session-capacity change MUST NOT alter another
   session.
-  Session capacity MUST be at least one; Manager MUST use `SALES_PAUSED`, not zero capacity, to stop accepting new bookings. V1 MUST
+  Session capacity MUST be at least one and at most 100 (FR-005c, 2026-11-30); Manager MUST use `SALES_PAUSED`, not zero capacity, to stop accepting new bookings. V1 MUST
   retain each configured slot and allow only active/inactive state changes, not
   permanent deletion.
 - **FR-001f**: The system MUST allow only Manager to create a session either
@@ -1978,7 +1990,8 @@ audit evidence. A session left running is finalized by the system (FR-059)
 - **FR-005a**: The system MUST default `check_in_opens_at` to 60 minutes before
   session start and allow Manager to configure it per session only while the
   session is `DRAFT`, `PUBLISHED` or `SALES_PAUSED`; it MUST lock the value when
-  the session enters `IN_PROGRESS`. *(Note 2026-11-15: with the FR-005b slot
+  the session enters `IN_PROGRESS`. A configured value MUST be at or before the
+  session start (FR-005c, 2026-11-30). *(Note 2026-11-15: with the FR-005b slot
   change deferred in V1, recording default versus override is the only
   remaining FR-005a/FR-005b behaviour.)*
 - **FR-005b**: The system MUST record whether `check_in_opens_at` is default or

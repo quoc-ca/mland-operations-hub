@@ -17,7 +17,7 @@ import {
 import { useFormat, useLanguage, useT } from '../shared/i18n/I18nProvider';
 import { messages } from './messages';
 import { TicketSessionPicker } from '../shared/ui/TicketSessionPicker';
-import { isValidEmail, normalizeEmail } from './contactValidation';
+import { emailError, isValidEmail, normalizeEmail } from './contactValidation';
 import {
   collectionKindLabel,
   formatSessionWindow,
@@ -499,6 +499,8 @@ const isLostResponse = error => error instanceof WorkshopApiError && error.statu
  */
 function RecipientForm({ ticket, groupCode, authorization, proof, onUpdated }) {
   const t = useT(messages);
+  const { language } = useLanguage();
+  const [emailTouched, setEmailTouched] = useState(false);
   const [open, setOpen] = useState(false);
   const [recipientEmail, setRecipientEmail] = useState('');
   const [reference, setReference] = useState(null);
@@ -532,6 +534,7 @@ function RecipientForm({ ticket, groupCode, authorization, proof, onUpdated }) {
   };
 
   const check = async () => {
+    setEmailTouched(true);
     if (!isValidEmail(recipientEmail)) return;
     const email = typed;
     try {
@@ -681,6 +684,9 @@ function RecipientForm({ ticket, groupCode, authorization, proof, onUpdated }) {
             disabled={busy || limitReached}
           />
         </label>
+        {emailTouched && recipientEmail.trim() && !isValidEmail(recipientEmail) && (
+          <p role="alert" style={{ color: '#b00', margin: '6px 0 0', fontSize: '13px' }}>{emailError(language)}</p>
+        )}
         {duplicate && <p role="alert" style={{ color: '#b00', margin: '6px 0 0', fontSize: '13px' }}>{duplicateMessage(duplicate)}</p>}
         {limitReached && (
           <p role="note" style={{ color: '#874d00', margin: '6px 0 0', fontSize: '13px' }}>{t('ticket.recipient.limitReached')}</p>
