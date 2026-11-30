@@ -109,7 +109,7 @@ public class TicketMlandRemedyService {
         }
 
         SettlementFinalBill bill = bills.findByBookingReference(ticket).orElse(null);
-        if (bill == null || !SettlementFinalBillLifecycleStatus.OPEN.name().equals(bill.getLifecycleStatus())) {
+        if (bill == null || !isRemediable(bill)) {
             throw new WorkshopSettlementConflictException("FINAL_BILL_NOT_OPEN");
         }
 
@@ -197,7 +197,7 @@ public class TicketMlandRemedyService {
             return sameCancellation.get();
         }
         SettlementFinalBill bill = bills.findByBookingReference(ticket).orElse(null);
-        if (bill == null || !SettlementFinalBillLifecycleStatus.OPEN.name().equals(bill.getLifecycleStatus())) {
+        if (bill == null || !isRemediable(bill)) {
             throw new WorkshopSettlementConflictException("FINAL_BILL_NOT_OPEN");
         }
         var pending = remedyRepository.findByTicketCodeAndOutcome(ticket, "PENDING_ANSWER");
@@ -250,8 +250,14 @@ public class TicketMlandRemedyService {
             return true;
         }
         return bills.findByBookingReference(ticket)
-                .map(bill -> SettlementFinalBillLifecycleStatus.OPEN.name().equals(bill.getLifecycleStatus()))
+                .map(TicketMlandRemedyService::isRemediable)
                 .orElse(false);
+    }
+
+    /** FR-043: an OPEN or FINALIZED folio gets the Mland remedy; a CLOSED one has nothing left to remedy. */
+    private static boolean isRemediable(SettlementFinalBill bill) {
+        return SettlementFinalBillLifecycleStatus.OPEN.name().equals(bill.getLifecycleStatus())
+                || SettlementFinalBillLifecycleStatus.FINALIZED.name().equals(bill.getLifecycleStatus());
     }
 
     /** The current Mland offer of a ticket for the buyer, Staff or Manager (T112): every session and its state. */
@@ -263,6 +269,11 @@ public class TicketMlandRemedyService {
         String ticket = ticketCode.trim();
         TicketFolioContext ctx = booking.getTicketFolioContext(ticket)
                 .orElseThrow(() -> new WorkshopSettlementNotFoundException("TICKET_NOT_FOUND"));
+        // Only an anonymous caller is a Guest: Admin and Carrier have no authority over buyer operations (003.1).
+        if (actor != null && actor.role() != ActorRole.MEMBER && actor.role() != ActorRole.STAFF
+                && actor.role() != ActorRole.MANAGER) {
+            throw new WorkshopSettlementAuthorizationException("STAFF_OR_MANAGER_REQUIRED");
+        }
         if (actor != null && actor.role() == ActorRole.MEMBER) {
             if (ctx.buyerMemberAccountId() == null || !ctx.buyerMemberAccountId().equals(actor.accountId())) {
                 throw new WorkshopSettlementAuthorizationException("NOT_GROUP_OWNER");
@@ -443,6 +454,11 @@ public class TicketMlandRemedyService {
         String channel;
         String buyerProof;
 
+        // Only an anonymous caller is a Guest: Admin and Carrier have no authority over buyer operations (003.1).
+        if (actor != null && actor.role() != ActorRole.MEMBER && actor.role() != ActorRole.STAFF
+                && actor.role() != ActorRole.MANAGER) {
+            throw new WorkshopSettlementAuthorizationException("STAFF_OR_MANAGER_REQUIRED");
+        }
         if (actor != null && actor.role() == ActorRole.MEMBER) {
             if (buyerMemberAccountId == null || !buyerMemberAccountId.equals(actor.accountId())) {
                 throw new WorkshopSettlementAuthorizationException("NOT_GROUP_OWNER");
@@ -640,7 +656,9 @@ public class TicketMlandRemedyService {
         boolean hasLoyalty = loyaltySource != null && loyaltySource.memberOrigin() && loyaltySource.snapshotRef() != null;
         if (hasLoyalty) {
             VoucherRestorationOutcome restoration = loyalty.restoreVoucherForCancelledTicket(
-                    new RestoreVoucherCommand(ctx.groupCode(), ticketCode, TicketCancellationKind.MLAND_CANCELLED));
+                    new RestoreVoucherCommand(ctx.groupCode(), ticketCode,
+                            ctx.partRef() != null ? ctx.partRef() : ticketCode,
+                            TicketCancellationKind.MLAND_CANCELLED));
             voucherOutcome = restoration == null ? null : restoration.name();
             pointsReturned = ctx.pointsUsed();
             voucherRestoredOnTicket = restoration == VoucherRestorationOutcome.RESTORED;
@@ -669,6 +687,12 @@ public class TicketMlandRemedyService {
         offer.setUpdatedAt(now);
         remedyRepository.save(offer);
 
+        // Nothing was left to refund and the remedy points at an earlier request: it may already be REFUNDED, and then
+        // no later confirmation would close the folio.
+        if (opened != null && !offer.getRemedyReference().equals(opened.request().getSourceReference())) {
+            folioCloser.closeIfSettled(ticketCode, null, effectiveActorRef, correlation, now);
+        }
+
         audits.save(SettlementBusinessAudit.builder()
                 .auditReference("SETTLE-AUDIT-" + UUID.randomUUID())
                 .aggregateType("SETTLEMENT_TICKET_MLAND_REMEDY")
@@ -687,8 +711,8 @@ public class TicketMlandRemedyService {
 
     /**
      * T113, FR-039: a Mland-remedy refund's folio closes only when the Manager matched the bank refund against the
-     * statement (REFUNDED). Runs in the confirming transaction; a replay, or a refund of another source, changes
-     * nothing.
+     * statement (REFUNDED). Runs in the confirming transaction; a replay changes nothing. A refund of another source
+     * closes the folio only when a remedy of that ticket relies on earlier requests and all of them are back.
      */
     @org.springframework.context.event.EventListener
     @Transactional
@@ -696,12 +720,15 @@ public class TicketMlandRemedyService {
         if (event == null || event.sourceReference() == null || event.requestReference() == null) {
             return;
         }
+        Instant confirmedAt = event.confirmedAt() != null ? event.confirmedAt() : Instant.now();
         remedyRepository.findByRemedyReference(event.sourceReference())
                 .filter(remedy -> "REFUND".equals(remedy.getOutcome()))
                 .filter(remedy -> event.requestReference().equals(remedy.getRefundRequestReference()))
-                .ifPresent(remedy -> folioCloser.closeIfSettled(remedy.getTicketCode(), true,
-                        "SYSTEM:bank-refund-confirmed", "REFUND-" + event.requestReference(),
-                        event.confirmedAt() != null ? event.confirmedAt() : Instant.now()));
+                .ifPresentOrElse(
+                        remedy -> folioCloser.closeIfSettled(remedy.getTicketCode(), true,
+                                "SYSTEM:bank-refund-confirmed", "REFUND-" + event.requestReference(), confirmedAt),
+                        () -> folioCloser.closeIfSettled(event.bookingReference(), null,
+                                "SYSTEM:bank-refund-confirmed", "REFUND-" + event.requestReference(), confirmedAt));
     }
 
     /**

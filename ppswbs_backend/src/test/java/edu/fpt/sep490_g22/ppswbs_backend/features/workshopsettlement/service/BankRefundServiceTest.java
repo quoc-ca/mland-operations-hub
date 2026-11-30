@@ -35,6 +35,7 @@ class BankRefundServiceTest {
     private SettlementRefundAccountLinkRepository links;
     private SettlementRefundLinkSubmissionRepository linkSubmissions;
     private SettlementFolioCollectionRepository collections;
+    private SettlementCashReversalRepository cashReversals;
     private SettlementFinalBillRepository bills;
     private SettlementEvidenceConclusionRepository evidence;
     private BankRefundService service;
@@ -62,6 +63,7 @@ class BankRefundServiceTest {
         collections = mock(SettlementFolioCollectionRepository.class);
         bills = mock(SettlementFinalBillRepository.class);
         evidence = mock(SettlementEvidenceConclusionRepository.class);
+        cashReversals = mock(SettlementCashReversalRepository.class);
         audits = mock(SettlementBusinessAuditRepository.class);
         requestRows.clear();
         linkRows.clear();
@@ -118,7 +120,8 @@ class BankRefundServiceTest {
         givenCollected(500_000);
 
         service = new BankRefundService(requests, links, collections, bills, evidence, audits,
-                mock(org.springframework.context.ApplicationEventPublisher.class), notifier, linkSubmissions);
+                mock(org.springframework.context.ApplicationEventPublisher.class), notifier, linkSubmissions,
+                cashReversals);
     }
 
     // ---- opening ----
@@ -215,7 +218,7 @@ class BankRefundServiceTest {
 
     @Test
     void staffMayEnterTheAccountAtTheCounterAndThatKillsTheLink() {
-        var opened = service.open(TICKET, GROUP, RefundReason.OTA_ADDON_OVERCHARGE, "addon-1", 50_000,
+        var opened = service.open(TICKET, GROUP, RefundReason.OVERCHARGE_AFTER_FINALIZED, "correction-1", 50_000,
                 "corr");
 
         var request = service.submitAccountAtCounter(opened.request().getRequestReference(), "BIDV",
@@ -276,9 +279,8 @@ class BankRefundServiceTest {
         var request = awaitingApproval();
         String reference = request.getRequestReference();
 
-        assertThatThrownBy(() -> service.approve(reference, MANAGER, "  ", "corr"))
-                .isInstanceOf(WorkshopSettlementValidationException.class);
-        service.approve(reference, MANAGER, "Mland huy ca", "corr");
+        service.approve(reference, MANAGER, "  ", "corr");
+        assertThat(request.getApprovalReason()).isEqualTo("Duyệt yêu cầu hoàn tiền");
         assertThatThrownBy(() -> service.recordTransfer(reference, EXECUTOR, "  ", null, "corr"))
                 .isInstanceOf(WorkshopSettlementValidationException.class);
     }

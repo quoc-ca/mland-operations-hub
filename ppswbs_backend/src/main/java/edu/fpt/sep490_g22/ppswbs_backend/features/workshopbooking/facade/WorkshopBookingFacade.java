@@ -52,8 +52,6 @@ public interface WorkshopBookingFacade {
      */
     java.util.Optional<BookingEligibilitySnapshot> getBookingEligibilityForDesign(String bookingCode, Long memberAccountId);
 
-    OtaBookingOutcome createOrReturnOtaBooking(OtaBookingCommand command);
-
     /**
      * The contact email stored on the booking, for Settlement's customer notifications; null when the booking is
      * unknown or has no email. The value is for the caller's transaction only: never an event, audit or log field.
@@ -75,6 +73,9 @@ public interface WorkshopBookingFacade {
      * Empty when unknown.
      */
     java.util.Optional<TicketFolioContext> getTicketFolioContext(String ticketCode);
+
+    /** The Package name kept on the ticket at booking time (for the 003.3 change queue, 2026-11-29); empty when unknown. */
+    java.util.Optional<String> findTicketPackageName(String ticketCode);
 
     /**
      * Verifies and consumes buyer proof inside the caller's transaction (003.1 T107 for 003.3 T099, T100, T101).

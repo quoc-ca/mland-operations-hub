@@ -40,7 +40,13 @@ public class WorkshopPackageController {
 
     @GetMapping("/workshop-packages")
     public List<PackageResponse> listPublishedPackages() {
-        return packageService.listPublished();
+        return packageService.listPublished().stream().map(this::withBranchIds).toList();
+    }
+
+    /** Public surfaces price offers per branch, so every published package carries the locations it is sold at. */
+    private PackageResponse withBranchIds(PackageResponse response) {
+        response.setBranchIds(discoveryService.sellableLocationIds(response.getPackageId()));
+        return response;
     }
 
     @GetMapping("/workshop-package-management/packages")
@@ -59,13 +65,13 @@ public class WorkshopPackageController {
             @Valid @RequestBody PackageRequest request) {
         Long actorId = packageAuthorization.requireActiveManager(authorization);
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(restIdempotency.execute(idempotencyKey, "REST:POST:/api/v1/workshop-packages", "package:create:" + actorId,
+                .body(restIdempotency.execute(edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.service.OperationsRestIdempotencyService.AUTHORIZED_BY_CALLER, idempotencyKey, "REST:POST:/api/v1/workshop-packages", "package:create:" + actorId,
                         request, PackageResponse.class, () -> packageService.createDraft(request, actorId, correlationReference)));
     }
 
     @GetMapping("/workshop-packages/{packageId}")
     public PackageResponse getPublishedPackage(@PathVariable Long packageId) {
-        return packageService.getPublished(packageId);
+        return withBranchIds(packageService.getPublished(packageId));
     }
 
     @PatchMapping("/workshop-packages/{packageId}")
@@ -76,7 +82,7 @@ public class WorkshopPackageController {
             @RequestHeader(value = "Idempotency-Key", required = true) String idempotencyKey,
             @Valid @RequestBody PackageRequest request) {
         Long actorId = packageAuthorization.requireActiveManager(authorization);
-        return restIdempotency.execute(idempotencyKey, "REST:PATCH:/api/v1/workshop-packages/{packageId}", "package:update:" + packageId,
+        return restIdempotency.execute(edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.service.OperationsRestIdempotencyService.AUTHORIZED_BY_CALLER, idempotencyKey, "REST:PATCH:/api/v1/workshop-packages/{packageId}", "package:update:" + packageId,
                 request, PackageResponse.class, () -> packageService.updateProspectively(packageId, request, actorId, correlationReference));
     }
 
@@ -88,7 +94,7 @@ public class WorkshopPackageController {
             @RequestHeader(value = "Idempotency-Key", required = true) String idempotencyKey,
             @Valid @RequestBody PackageLifecycleTransitionRequest request) {
         Long actorId = packageAuthorization.requireActiveManager(authorization);
-        return restIdempotency.execute(idempotencyKey, "REST:POST:/api/v1/workshop-packages/{packageId}/lifecycle-transitions", "package:transition:" + packageId,
+        return restIdempotency.execute(edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.service.OperationsRestIdempotencyService.AUTHORIZED_BY_CALLER, idempotencyKey, "REST:POST:/api/v1/workshop-packages/{packageId}/lifecycle-transitions", "package:transition:" + packageId,
                 request, PackageResponse.class, () -> packageService.transition(packageId, request.getTargetState(), actorId, correlationReference));
     }
 

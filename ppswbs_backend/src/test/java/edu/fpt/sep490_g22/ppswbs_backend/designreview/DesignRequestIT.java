@@ -103,7 +103,7 @@ public class DesignRequestIT {
     }
 
     @Test
-    void whenUnauthenticated_thenReturns401() throws Exception {
+    void whenUnauthenticatedGuest_thenReturns401Unauthorized() throws Exception {
         MockMultipartFile file = new MockMultipartFile("image", "ring.jpg", "image/jpeg", "image-content".getBytes());
 
         mockMvc.perform(multipart("/api/v1/design-requests")
@@ -111,6 +111,12 @@ public class DesignRequestIT {
                         .param("description", "Nhẫn bạc đính đá")
                         .param("consentVersion", "v1.0.0")
                         .header("Idempotency-Key", "idemp-001"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void whenUnauthenticated_accessProtectedMyRequests_thenReturns401() throws Exception {
+        mockMvc.perform(get("/api/v1/design-requests"))
                 .andExpect(status().isUnauthorized());
     }
 
@@ -240,6 +246,44 @@ public class DesignRequestIT {
     }
 
     @Test
+    void whenDuplicateIdempotencyKeyWithDifferentPayload_thenReturns409Conflict() throws Exception {
+        MockMultipartFile file1 = new MockMultipartFile("image", "ring1.jpg", "image/jpeg", "valid-jpeg-bytes".getBytes());
+        MockMultipartFile file2 = new MockMultipartFile("image", "ring2.jpg", "image/jpeg", "valid-jpeg-bytes".getBytes());
+
+        // First call creates the request
+        mockMvc.perform(multipart("/api/v1/design-requests")
+                        .file(file1)
+                        .param("description", "Mẫu nhẫn đúc sáp ban đầu")
+                        .param("consentVersion", "v1.0.0")
+                        .param("designVersion", "1")
+                        .header("Authorization", "Bearer " + testMemberToken)
+                        .header("Idempotency-Key", "idemp-conflict-test"))
+                .andExpect(status().isAccepted());
+
+        // Second call with same idempotency key but different description -> 409 Conflict
+        mockMvc.perform(multipart("/api/v1/design-requests")
+                        .file(file1)
+                        .param("description", "Mẫu nhẫn vàng 18k khác hoàn toàn")
+                        .param("consentVersion", "v1.0.0")
+                        .param("designVersion", "1")
+                        .header("Authorization", "Bearer " + testMemberToken)
+                        .header("Idempotency-Key", "idemp-conflict-test"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("IDEMPOTENCY_KEY_CONFLICT"));
+
+        // Third call with same idempotency key but different file -> 409 Conflict
+        mockMvc.perform(multipart("/api/v1/design-requests")
+                        .file(file2)
+                        .param("description", "Mẫu nhẫn đúc sáp ban đầu")
+                        .param("consentVersion", "v1.0.0")
+                        .param("designVersion", "1")
+                        .header("Authorization", "Bearer " + testMemberToken)
+                        .header("Idempotency-Key", "idemp-conflict-test"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("IDEMPOTENCY_KEY_CONFLICT"));
+    }
+
+    @Test
     void whenImageRateLimitExceeded_thenReturns429WithRetryAfter() throws Exception {
         MockMultipartFile file = new MockMultipartFile("image", "ring.jpg", "image/jpeg", "valid-jpeg-bytes".getBytes());
 
@@ -318,5 +362,73 @@ public class DesignRequestIT {
                         .header("Idempotency-Key", "idemp-staff-01"))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("MEMBER_INACTIVE_OR_INVALID"));
+    }
+
+    @Test
+    void whenUploadExceeds5Images_thenReturns422ImageLimitExceeded() throws Exception {
+        MockMultipartFile file1 = new MockMultipartFile("images", "ring1.jpg", "image/jpeg", "image-content-1".getBytes());
+        MockMultipartFile file2 = new MockMultipartFile("images", "ring2.jpg", "image/jpeg", "image-content-2".getBytes());
+        MockMultipartFile file3 = new MockMultipartFile("images", "ring3.jpg", "image/jpeg", "image-content-3".getBytes());
+        MockMultipartFile file4 = new MockMultipartFile("images", "ring4.jpg", "image/jpeg", "image-content-4".getBytes());
+        MockMultipartFile file5 = new MockMultipartFile("images", "ring5.jpg", "image/jpeg", "image-content-5".getBytes());
+        MockMultipartFile file6 = new MockMultipartFile("images", "ring6.jpg", "image/jpeg", "image-content-6".getBytes());
+
+        mockMvc.perform(multipart("/api/v1/design-requests")
+                        .file(file1)
+                        .file(file2)
+                        .file(file3)
+                        .file(file4)
+                        .file(file5)
+                        .file(file6)
+                        .param("description", "Nhẫn thử 6 ảnh vượt giới hạn")
+                        .param("consentVersion", "v1.0.0")
+                        .param("consentPurpose", "INDEPENDENT_DESIGN_IMAGE_ANALYSIS")
+                        .header("Authorization", "Bearer " + testMemberToken)
+                        .header("Idempotency-Key", "idemp-6-images-test"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("DESIGN_REQUEST_IMAGE_LIMIT_EXCEEDED"));
+    }
+
+    @Test
+    void whenUnverifiedMemberCreatesOrRevisesDesignRequest_thenReturns403EmailNotVerifiedWhileReadsStayOpen() throws Exception {
+        String unverifiedToken = "token-member-unverified";
+        String unverifiedUid = "uid-member-unverified";
+        when(tokenVerificationService.verify(unverifiedToken)).thenReturn(
+                new VerifiedIdentity(unverifiedUid, "unverified@example.com", false, Instant.now()));
+        when(accountFacade.resolveActor(unverifiedUid, false)).thenReturn(Optional.of(
+                new CurrentAccountActor(1099L, ActorRole.MEMBER, ActorStatus.ACTIVE, false, List.of())));
+        when(accountFacade.resolveAccount(unverifiedUid)).thenReturn(Optional.of(
+                new AccountSummary(1099L, ActorRole.MEMBER, ActorStatus.ACTIVE, "unverified@example.com", Instant.now(), Instant.now())));
+
+        // Reads stay open
+        mockMvc.perform(get("/api/v1/design-requests")
+                        .header("Authorization", "Bearer " + unverifiedToken))
+                .andExpect(status().isOk());
+
+        // Multipart create rejected
+        mockMvc.perform(multipart("/api/v1/design-requests")
+                        .param("description", "Nhẫn bạc")
+                        .param("consentVersion", "v1.0.0")
+                        .header("Authorization", "Bearer " + unverifiedToken)
+                        .header("Idempotency-Key", "idemp-unverified-01"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("EMAIL_NOT_VERIFIED"));
+
+        // JSON create rejected
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/v1/custom-design-requests")
+                        .header("Authorization", "Bearer " + unverifiedToken)
+                        .header("Idempotency-Key", "idemp-unverified-02")
+                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                        .content("{\"description\":\"Nhẫn bạc\"}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("EMAIL_NOT_VERIFIED"));
+
+        // Revise rejected
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/v1/custom-design-requests/DR-ANY")
+                        .header("Authorization", "Bearer " + unverifiedToken)
+                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                        .content("{\"clarificationResponse\":\"Updated\"}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("EMAIL_NOT_VERIFIED"));
     }
 }

@@ -100,7 +100,6 @@ public class SettlementCustomerNotifier {
             case LATE_PAYMENT_NOT_RECONFIRMED -> "thanh toán đến sau thời hạn giữ chỗ và không thể xác nhận chỗ";
             case OVERCHARGE_AFTER_FINALIZED -> "điều chỉnh khoản thu sau khi chốt hóa đơn";
             case EXCESS_OR_DUPLICATE_MONEY -> "thanh toán thừa hoặc trùng";
-            case OTA_ADDON_OVERCHARGE -> "điều chỉnh khoản dịch vụ thêm";
         };
     }
 
@@ -296,6 +295,39 @@ public class SettlementCustomerNotifier {
                     subject, TICKET_LOOKUP_PATH, null);
         }
         return buyerRef;
+    }
+
+    static final String TICKET_CANCELLED = "TICKET_CANCELLED";
+    private static final java.time.format.DateTimeFormatter CANCEL_TIME =
+            java.time.format.DateTimeFormatter.ofPattern("HH:mm dd/MM/yyyy").withZone(java.time.ZoneId.of("Asia/Ho_Chi_Minh"));
+
+    /**
+     * FR-042a (2026-11-30): one email per cancelled ticket to the buyer, and a short one to the ticket's own recipient
+     * when there is one. Never throws: a failed lookup skips that email.
+     *
+     * @return the buyer notification reference, or null when the order has no contact email
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public String notifyTicketCancelled(String ticketCode, String cancellationReference,
+                                        java.time.Instant firstSessionStart, boolean validCancellation,
+                                        long pointsUsed, long pointsReturned, String correlationReference) {
+        String when = firstSessionStart == null ? "" : " (buổi đầu lúc " + CANCEL_TIME.format(firstSessionStart) + ")";
+        String head = "Vé " + ticketCode + when + " đã được hủy.";
+        String outcome;
+        if (validCancellation) {
+            outcome = " Đây là hủy hợp lệ (từ 24 giờ trở lên trước buổi đầu): chỗ đã được nhả"
+                    + (pointsReturned > 0 ? ", " + pointsReturned + " điểm đã dùng được hoàn lại." : ".");
+        } else {
+            outcome = " Đây là hủy muộn (trong vòng 24 giờ trước buổi đầu): chỗ đã được nhả"
+                    + (pointsUsed > 0 ? " nhưng " + pointsUsed + " điểm đã dùng không được hoàn lại." : ", điểm không được hoàn lại.");
+        }
+        String money = " Khoản đã thanh toán khi đặt không được hoàn lại.";
+        String buyerBody = head + outcome + money + " Bạn có thể xem lại đơn tại liên kết bên dưới.";
+        String recipientBody = "Vé " + ticketCode + when + " mà bạn được gửi đã bị người mua hủy và không còn dùng để"
+                + " check-in được nữa.";
+        String subject = "MLAND – Đã hủy vé " + ticketCode;
+        return sendTicketChangeNotices(ticketCode, cancellationReference, TICKET_CANCELLED, subject,
+                buyerBody, recipientBody, correlationReference);
     }
 
     private static String vnd(long amountVnd) {

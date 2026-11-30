@@ -2,6 +2,7 @@ import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
+import { I18nProvider } from '../../shared/i18n/I18nProvider';
 import HomePage from './HomePage';
 import { AuthProvider } from '../../shared/auth/AuthProvider';
 import * as workshopApi from '../../api/workshops';
@@ -12,6 +13,7 @@ import * as useCurrentAccountModule from '../accountmanagement/hooks/useCurrentA
 function renderHomePage({
   initialAuthState = { status: 'signed-out' },
   httpHandler = vi.fn().mockRejectedValue(new Error('no mock')),
+  language,
 } = {}) {
   const mockAuthSource = {
     watch: (listener) => {
@@ -23,12 +25,22 @@ function renderHomePage({
   };
 
   return render(
-    <AuthProvider source={mockAuthSource}>
-      <MemoryRouter>
-        <HomePage />
-      </MemoryRouter>
-    </AuthProvider>,
+    <I18nProvider initialLanguage={language}>
+      <AuthProvider source={mockAuthSource}>
+        <MemoryRouter>
+          <HomePage />
+        </MemoryRouter>
+      </AuthProvider>
+    </I18nProvider>,
   );
+}
+
+function signedInRole(role) {
+  vi.spyOn(useCurrentAccountModule, 'useCurrentAccount').mockReturnValue({
+    account: { role },
+    status: 'authenticated',
+    refetch: vi.fn(),
+  });
 }
 
 describe('Landing HomePage (Figma Page 01 · Public & Live Features Integration)', () => {
@@ -43,21 +55,23 @@ describe('Landing HomePage (Figma Page 01 · Public & Live Features Integration)
     expect(screen.queryByText(/HANDOFF ·/i)).not.toBeInTheDocument();
   });
 
-  it('renders topbar brand and 5 public navigation links', () => {
+  it('renders topbar brand and public navigation links', () => {
     renderHomePage();
     const nav = screen.getByRole('navigation', { name: 'Khám phá' });
     expect(screen.getByRole('link', { name: 'MLAND' })).toHaveAttribute('href', '/');
     expect(within(nav).getByRole('link', { name: 'Workshop' })).toHaveAttribute('href', '/workshops');
-    expect(within(nav).getByRole('link', { name: 'Cấu hình nhẫn' })).toHaveAttribute('href', '/workshops/PKG-COUPLE-SILVER/design');
-    expect(within(nav).getByRole('link', { name: 'Ready Rings' })).toHaveAttribute('href', '/products');
-    expect(within(nav).getByRole('link', { name: 'Custom' })).toHaveAttribute('href', '/design-requests/new');
+    expect(within(nav).getByRole('link', { name: 'Thiết kế nhẫn' })).toHaveAttribute('href', '/workshops/PKG-COUPLE-SILVER/design');
+    expect(within(nav).getByRole('link', { name: 'Nhẫn có sẵn' })).toHaveAttribute('href', '/products');
+    expect(within(nav).queryByRole('link', { name: 'Yêu cầu thiết kế' })).not.toBeInTheDocument();
+    expect(within(nav).queryByRole('link', { name: 'Yêu cầu chế tác' })).not.toBeInTheDocument();
     expect(within(nav).getByRole('link', { name: 'Tra cứu' })).toHaveAttribute('href', '/workshop-booking/lookup');
-    expect(within(nav).getByRole('link', { name: 'Trợ lý AI' })).toHaveAttribute('href', '/ai-support');
+    expect(within(nav).queryByRole('link', { name: 'Trợ lý AI' })).not.toBeInTheDocument();
+    expect(screen.getByTestId('floating-ai-chat-btn')).toHaveAttribute('href', '/ai-support');
   });
 
   it('renders Guest topbar CTA when unauthenticated', () => {
     renderHomePage({ initialAuthState: { status: 'signed-out' } });
-    const loginLink = screen.getByRole('link', { name: 'Đăng nhập' });
+    const loginLink = screen.getByRole('banner').querySelector('.main-topbar-login-btn');
     expect(loginLink).toBeInTheDocument();
     expect(loginLink).toHaveAttribute('href', '/login');
     expect(screen.queryByText('ACTIVE · MEMBER')).not.toBeInTheDocument();
@@ -65,6 +79,7 @@ describe('Landing HomePage (Figma Page 01 · Public & Live Features Integration)
   });
 
   it('renders Member chip and, with an upcoming ticket, its real time and a link to that booking', async () => {
+    signedInRole('MEMBER');
     const start = new Date(Date.now() + 3 * 24 * 3600 * 1000).toISOString();
     vi.spyOn(workshopApi, 'listMemberBookingGroups').mockResolvedValue([
       {
@@ -94,6 +109,7 @@ describe('Landing HomePage (Figma Page 01 · Public & Live Features Integration)
   });
 
   it('says there is no upcoming workshop and offers no QR link when the Member has no confirmed ticket', async () => {
+    signedInRole('MEMBER');
     vi.spyOn(workshopApi, 'listMemberBookingGroups').mockResolvedValue([]);
     renderHomePage({ initialAuthState: { status: 'signed-in' } });
     expect(await screen.findByText(/Bạn chưa có buổi workshop nào sắp tới/i)).toBeInTheDocument();
@@ -101,6 +117,7 @@ describe('Landing HomePage (Figma Page 01 · Public & Live Features Integration)
   });
 
   it('opens dropdown menu with account options when user chip is clicked', () => {
+    signedInRole('MEMBER');
     renderHomePage({ initialAuthState: { status: 'signed-in' } });
     const memberChip = screen.getByRole('button', { name: /Tùy chọn tài khoản/i });
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
@@ -111,8 +128,8 @@ describe('Landing HomePage (Figma Page 01 · Public & Live Features Integration)
 
     expect(within(menu).getByRole('menuitem', { name: /Hồ sơ cá nhân/i })).toHaveAttribute('href', '/profile');
     expect(within(menu).getByRole('menuitem', { name: /Đơn hàng của tôi/i })).toHaveAttribute('href', '/member/orders');
-    expect(within(menu).getByRole('menuitem', { name: /Điểm thưởng tích lũy/i })).toHaveAttribute('href', '/me/loyalty');
-    expect(within(menu).getByRole('menuitem', { name: /Tra cứu vé & Booking/i })).toHaveAttribute(
+    expect(within(menu).getByRole('menuitem', { name: /Điểm của tôi/i })).toHaveAttribute('href', '/me/loyalty');
+    expect(within(menu).getByRole('menuitem', { name: /Tra cứu vé và đặt chỗ/i })).toHaveAttribute(
       'href',
       '/workshop-booking/lookup',
     );
@@ -120,6 +137,7 @@ describe('Landing HomePage (Figma Page 01 · Public & Live Features Integration)
   });
 
   it('displays real dynamic account name and email username without hardcoding', () => {
+    signedInRole('MEMBER');
     const mockUser = {
       displayName: 'Đặng Ngọc Sơn',
       email: 'ngocson@mland.vn',
@@ -163,14 +181,14 @@ describe('Landing HomePage (Figma Page 01 · Public & Live Features Integration)
   it('renders 3 core workshop packages with correct prices and highlight tag (fallback)', () => {
     renderHomePage();
     expect(screen.getByRole('heading', { level: 4, name: 'Signature Workshop' })).toBeInTheDocument();
-    expect(screen.getByText('490,000 đ / người')).toBeInTheDocument();
+    expect(screen.getByText('490.000 ₫ / người')).toBeInTheDocument();
 
     expect(screen.getByRole('heading', { level: 4, name: 'Silver Clay Workshop' })).toBeInTheDocument();
-    expect(screen.getByText('690,000 đ / người')).toBeInTheDocument();
+    expect(screen.getByText('690.000 ₫ / người')).toBeInTheDocument();
     expect(screen.getByText('Được yêu thích nhất')).toBeInTheDocument();
 
     expect(screen.getByRole('heading', { level: 4, name: 'Wax Carving Workshop' })).toBeInTheDocument();
-    expect(screen.getByText('890,000 đ / người')).toBeInTheDocument();
+    expect(screen.getByText('890.000 ₫ / người')).toBeInTheDocument();
   });
 
   it('fetches and dynamically displays live workshop packages from Feature 003 API', async () => {
@@ -241,7 +259,7 @@ describe('Landing HomePage (Figma Page 01 · Public & Live Features Integration)
     expect(screen.getByText('Còn hàng')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Thêm Nhẫn Bạc Kim Cương Nhân Tạo vào giỏ hàng' })).toBeEnabled();
     // Shown as a sideways strip with arrows and a link to the whole catalogue.
-    expect(screen.getByRole('list', { name: 'Nhẫn Ready Rings' })).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Nhẫn có sẵn' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Sản phẩm tiếp theo' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Xem tất cả nhẫn →' })).toHaveAttribute('href', '/products');
   });
@@ -253,34 +271,37 @@ describe('Landing HomePage (Figma Page 01 · Public & Live Features Integration)
     vi.spyOn(catalogueApi, 'listPublicProducts').mockResolvedValue({ items });
     renderHomePage();
     await waitFor(() => expect(screen.getByText('Nhẫn số 6')).toBeInTheDocument());
-    expect(within(screen.getByRole('list', { name: 'Nhẫn Ready Rings' })).getAllByRole('listitem')).toHaveLength(7);
+    expect(within(screen.getByRole('list', { name: 'Nhẫn có sẵn' })).getAllByRole('listitem')).toHaveLength(7);
   });
 
-  it('renders Ecosystem Hub with 6 services and 4 internal operation portals', () => {
+  it('renders Ecosystem Hub with 6 services and no internal portal for a Guest', () => {
     renderHomePage();
     expect(screen.getByText('🔨 Đặt lịch Workshop')).toBeInTheDocument();
-    expect(screen.getByText('💍 Mua nhẫn Ready Rings')).toBeInTheDocument();
-    expect(screen.getByText('🎨 Chế tác theo yêu cầu')).toBeInTheDocument();
-    expect(screen.getByText('🤖 Trợ lý AI tư vấn')).toBeInTheDocument();
-    expect(screen.getByText('🎫 Tra cứu vé & Booking')).toBeInTheDocument();
+    expect(screen.getByText('💍 Mua nhẫn có sẵn')).toBeInTheDocument();
+    expect(screen.getByText('🎨 Yêu cầu thiết kế')).toBeInTheDocument();
+    expect(screen.getByText('🤖 Trợ lý AI')).toBeInTheDocument();
+    expect(screen.getByText('🎫 Tra cứu vé và đặt chỗ')).toBeInTheDocument();
     expect(screen.getByText('🚚 Tra cứu đơn hàng')).toBeInTheDocument();
 
-    expect(screen.getByRole('link', { name: /Staff Vận hành/i })).toHaveAttribute(
-      'href',
-      '/operations/sessions',
-    );
-    expect(screen.getByRole('link', { name: 'Quản trị Sản phẩm' })).toHaveAttribute(
-      'href',
-      '/catalogue-management/products',
-    );
-    expect(screen.getByRole('link', { name: 'Quản lý Ưu đãi' })).toHaveAttribute(
-      'href',
-      '/promotion-management/programs',
-    );
-    expect(screen.getByRole('link', { name: /Admin Tài khoản/i })).toHaveAttribute(
-      'href',
-      '/admin/accounts',
-    );
+    expect(screen.queryByRole('region', { name: /Cổng/ })).toBeNull();
+    expect(screen.queryByRole('link', { name: /Tài khoản/i })).toBeNull();
+  });
+
+  it.each([
+    ['STAFF', ['/operations/sessions', '/design-review-requests', '/catalogue-management/products']],
+    ['MANAGER', ['/operations/sessions', '/design-review-requests', '/catalogue-management/products', '/promotion-management/programs']],
+    ['ADMIN', ['/admin/accounts']],
+  ])('offers %s only its own portals', (role, expected) => {
+    signedInRole(role);
+    const { container } = renderHomePage({ initialAuthState: { status: 'signed-in' } });
+    const links = [...container.querySelectorAll('.landing-portals-bar a')].map(link => link.getAttribute('href'));
+    expect(links).toEqual(expected);
+  });
+
+  it.each(['MEMBER', 'CARRIER'])('shows no internal portal to %s', (role) => {
+    signedInRole(role);
+    const { container } = renderHomePage({ initialAuthState: { status: 'signed-in' } });
+    expect(container.querySelector('.landing-portals-bar')).toBeNull();
   });
 
   it('renders Customer Reviews with 4.9 rating and Showroom Footer', () => {
@@ -295,6 +316,29 @@ describe('Landing HomePage (Figma Page 01 · Public & Live Features Integration)
     expect(screen.getByText(/Hotline: 1900 6868/i)).toBeInTheDocument();
   });
 
+  it('shows the whole landing page in English when the language is en', async () => {
+    signedInRole('MEMBER');
+    vi.spyOn(workshopApi, 'listMemberBookingGroups').mockResolvedValue([]);
+    renderHomePage({ language: 'en', initialAuthState: { status: 'signed-in' } });
+    expect(screen.getByText('YOUR OWN CRAFTING EXPERIENCE')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /BOOK A WORKSHOP NOW/i })).toHaveAttribute('href', '/workshops');
+    expect(screen.getByText('FEATURED CRAFTING WORKSHOP PACKAGES')).toBeInTheDocument();
+    expect(screen.getByText('490,000 ₫ / person')).toBeInTheDocument();
+    expect(screen.getByText('Twilight Twist Silver Ring')).toBeInTheDocument();
+    expect(screen.getByText('🔨 Book a workshop')).toBeInTheDocument();
+    expect(screen.getByText(/Hanoi: 45 Trang Tien/i)).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Mobile navigation' })).toBeInTheDocument();
+    expect(await screen.findByText(/You have no upcoming workshops/i)).toBeInTheDocument();
+    expect(screen.queryByText(/CÁC GÓI WORKSHOP/)).not.toBeInTheDocument();
+  });
+
+  it('points the Carrier account tab at password self-service, not the profile page', () => {
+    signedInRole('CARRIER');
+    renderHomePage({ initialAuthState: { status: 'signed-in' } });
+    const links = screen.getByRole('navigation', { name: 'Điều hướng di động' }).querySelectorAll('a');
+    expect(links[4]).toHaveAttribute('href', '/security/password');
+  });
+
   it('renders mobile sticky bottom navigation with 5 targets', () => {
     renderHomePage();
     const bottomNav = screen.getByRole('navigation', { name: 'Điều hướng di động' });
@@ -305,24 +349,35 @@ describe('Landing HomePage (Figma Page 01 · Public & Live Features Integration)
     expect(links[1]).toHaveAttribute('href', '/workshops');
     expect(links[2]).toHaveAttribute('href', '/products');
     expect(links[3]).toHaveAttribute('href', '/workshop-booking/lookup');
-    expect(links[4]).toHaveAttribute('href', '/profile');
+    expect(links[3]).toHaveTextContent('Tra cứu');
+    expect(links[4]).toHaveAttribute('href', '/login');
+    expect(links[4]).toHaveTextContent('Đăng nhập');
   });
 
-  it('hides ring design, custom, and AI support links for staff and admin roles', () => {
-    vi.spyOn(useCurrentAccountModule, 'useCurrentAccount').mockReturnValue({
-      account: { role: 'STAFF' },
-      status: 'authenticated',
-      refetch: vi.fn(),
-    });
-    renderHomePage({ initialAuthState: { status: 'signed-in' } });
+  it.each(['STAFF', 'MANAGER', 'ADMIN', 'CARRIER'])('offers %s no Member journey, cart or Member menu entry', (role) => {
+    signedInRole(role);
+    const { container } = renderHomePage({ initialAuthState: { status: 'signed-in' } });
+    expect(screen.queryByText('ACTIVE · MEMBER')).not.toBeInTheDocument();
+    expect(screen.queryByText('🚚 Tra cứu đơn hàng')).not.toBeInTheDocument();
+    expect(container.querySelector('.main-topbar-cart')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Tùy chọn tài khoản/i }));
+    const targets = within(screen.getByRole('menu')).getAllByRole('menuitem').map(item => item.getAttribute('href'));
+    for (const path of ['/my/designs', '/member/orders', '/me/loyalty', '/me/saved-vouchers', '/member/consultations', '/account/my-custom-orders']) {
+      expect(targets).not.toContain(path);
+    }
     const nav = screen.getByRole('navigation', { name: 'Khám phá' });
-    expect(within(nav).queryByRole('link', { name: 'Cấu hình nhẫn' })).not.toBeInTheDocument();
+    expect(within(nav).queryByRole('link', { name: 'Thiết kế nhẫn' })).not.toBeInTheDocument();
     expect(within(nav).queryByRole('link', { name: 'Custom' })).not.toBeInTheDocument();
     expect(within(nav).queryByRole('link', { name: 'Trợ lý AI' })).not.toBeInTheDocument();
-    expect(within(nav).getByRole('link', { name: 'Workshop' })).toBeInTheDocument();
-    expect(within(nav).getByRole('link', { name: 'Ready Rings' })).toBeInTheDocument();
+    expect(screen.queryByTestId('floating-ai-chat-btn')).not.toBeInTheDocument();
+    if (role !== 'CARRIER') {
+      expect(within(nav).getByRole('link', { name: 'Workshop' })).toBeInTheDocument();
+      expect(within(nav).getByRole('link', { name: 'Nhẫn có sẵn' })).toBeInTheDocument();
+    } else {
+      expect(screen.getByRole('banner').querySelector('.main-topbar-brand')).toHaveAttribute('href', '/carrier');
+    }
 
-    expect(screen.queryByText('🎨 Chế tác theo yêu cầu')).not.toBeInTheDocument();
-    expect(screen.queryByText('🤖 Trợ lý AI tư vấn')).not.toBeInTheDocument();
+    expect(screen.queryByText('🎨 Yêu cầu thiết kế')).not.toBeInTheDocument();
+    expect(screen.queryByText('🤖 Trợ lý AI')).not.toBeInTheDocument();
   });
 });

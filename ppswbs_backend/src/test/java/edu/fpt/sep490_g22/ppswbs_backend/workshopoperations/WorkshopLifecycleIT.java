@@ -410,8 +410,9 @@ public class WorkshopLifecycleIT {
     @Test
     @DisplayName("T025-5: Staff in the session location may start only while assigned to it (owner decision 2026-11-06)")
     void shouldEnforceResponsibilityOnStart() throws Exception {
-        // Set session to PUBLISHED
+        // Set session to PUBLISHED, with check-in not open yet
         sessionA.setState(SessionState.PUBLISHED);
+        sessionA.setCheckInOpensAt(Instant.now().plusSeconds(3600));
         sessionRepository.save(sessionA);
 
         StateTransitionRequest startReq = StateTransitionRequest.builder()
@@ -430,9 +431,19 @@ public class WorkshopLifecycleIT {
                         .content(objectMapper.writeValueAsString(startReq)))
                 .andExpect(status().isForbidden());
 
-        // Once assigned, the same Staff member may start it.
+        // Once assigned, the same Staff member may start it, but not before check-in opens (FR-010d).
         staffAssignmentRepository.save(SessionStaffAssignment.builder()
                 .session(sessionA).accountId(101L).assignedById(10L).assignedAt(Instant.now()).active(true).build());
+        mockMvc.perform(post("/api/v1/workshop-sessions/" + sessionA.getReference() + "/state-transitions")
+                .header("Idempotency-Key", java.util.UUID.randomUUID().toString())
+                        .header("Authorization", STAFF_A_TOKEN)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(startReq)))
+                .andExpect(status().isConflict());
+
+        WorkshopSession open = sessionRepository.findByReference(sessionA.getReference()).orElseThrow();
+        open.setCheckInOpensAt(Instant.now().minusSeconds(60));
+        sessionRepository.save(open);
         mockMvc.perform(post("/api/v1/workshop-sessions/" + sessionA.getReference() + "/state-transitions")
                 .header("Idempotency-Key", java.util.UUID.randomUUID().toString())
                         .header("Authorization", STAFF_A_TOKEN)

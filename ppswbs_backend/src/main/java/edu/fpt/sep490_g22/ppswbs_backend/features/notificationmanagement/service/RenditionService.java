@@ -10,6 +10,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.util.HtmlUtils;
 
 import java.time.Instant;
 import java.util.*;
@@ -37,11 +38,14 @@ public class RenditionService {
         }
 
         TemplateVersion version = request.getTemplateVersion();
-        Map<String, Object> data = parseSnapshot(request.getBusinessDataSnapshot());
+        Map<String, Object> data = parseSnapshot(
+                request.getBusinessDataSnapshot(),
+                request.getId(),
+                request.getBusinessEventReference());
 
-        String renderedSubject = substitute(version.getSubjectTemplate(), data);
-        String renderedHtml = substitute(version.getHtmlTemplate(), data);
-        String renderedPlainText = substitute(version.getPlainTextTemplate(), data);
+        String renderedSubject = substitute(version.getSubjectTemplate(), data, false);
+        String renderedHtml = substitute(version.getHtmlTemplate(), data, true);
+        String renderedPlainText = substitute(version.getPlainTextTemplate(), data, false);
 
         Rendition rendition = new Rendition();
         rendition.setNotificationRequest(request);
@@ -57,16 +61,28 @@ public class RenditionService {
      * Renders templates with sample data for dashboard preview.
      */
     public RenderedOutput renderSample(String subjectTemplate, String htmlTemplate, String plainTextTemplate, Map<String, Object> sampleData) {
-        String subject = substitute(subjectTemplate, sampleData);
-        String html = substitute(htmlTemplate, sampleData);
-        String plainText = substitute(plainTextTemplate, sampleData);
+        String subject = substitute(subjectTemplate, sampleData, false);
+        String html = substitute(htmlTemplate, sampleData, true);
+        String plainText = substitute(plainTextTemplate, sampleData, false);
         return new RenderedOutput(subject, html, plainText);
     }
 
     /**
-     * Replaces {{placeholder}} tokens with values from data map.
+     * Replaces {{placeholder}} tokens in a single pass without HTML escaping (for subject and plain text).
      */
     public String substitute(String template, Map<String, Object> data) {
+        return substitute(template, data, false);
+    }
+
+    /**
+     * Replaces {{placeholder}} tokens in a single pass, HTML-escaping values when {@code escapeHtml} is true
+     * so dynamic values are safe for HTML text and quoted attribute insertion without reinterpreting nested tokens.
+     */
+    public String substituteHtml(String template, Map<String, Object> data) {
+        return substitute(template, data, true);
+    }
+
+    private String substitute(String template, Map<String, Object> data, boolean escapeHtml) {
         if (template == null) {
             return "";
         }
@@ -74,13 +90,23 @@ public class RenditionService {
             return template;
         }
 
-        String result = template;
-        for (Map.Entry<String, Object> entry : data.entrySet()) {
-            String token = "{{" + entry.getKey() + "}}";
-            String val = entry.getValue() != null ? String.valueOf(entry.getValue()) : "";
-            result = result.replace(token, val);
+        Matcher matcher = PLACEHOLDER_PATTERN.matcher(template);
+        StringBuilder sb = new StringBuilder();
+        while (matcher.find()) {
+            String key = matcher.group(1);
+            if (data.containsKey(key)) {
+                Object raw = data.get(key);
+                String val = raw != null ? String.valueOf(raw) : "";
+                if (escapeHtml) {
+                    val = HtmlUtils.htmlEscape(val);
+                }
+                matcher.appendReplacement(sb, Matcher.quoteReplacement(val));
+            } else {
+                matcher.appendReplacement(sb, Matcher.quoteReplacement(matcher.group(0)));
+            }
         }
-        return result;
+        matcher.appendTail(sb);
+        return sb.toString();
     }
 
     /**
@@ -98,14 +124,15 @@ public class RenditionService {
         return placeholders;
     }
 
-    private Map<String, Object> parseSnapshot(String json) {
+    private Map<String, Object> parseSnapshot(String json, Long requestId, String businessEventReference) {
         if (json == null || json.isBlank()) {
             return Collections.emptyMap();
         }
         try {
             return objectMapper.readValue(json, new TypeReference<Map<String, Object>>() {});
         } catch (Exception e) {
-            log.error("Failed to parse businessDataSnapshot JSON: {}", json, e);
+            log.error("Failed to parse businessDataSnapshot JSON for notificationRequestId={}, businessEventReference={}",
+                    requestId, businessEventReference, e);
             return Collections.emptyMap();
         }
     }

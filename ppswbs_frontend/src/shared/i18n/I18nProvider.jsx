@@ -44,6 +44,21 @@ export function useT(messages) {
   return useCallback((key, params) => translate(messages, language, key, params), [messages, language]);
 }
 
+/**
+ * Label for a backend enum value (status, state, category...). Looks up `${prefix}.${value}` in the feature
+ * dictionary and falls back to the raw value, so an unmapped enum never shows a "prefix.VALUE" key.
+ */
+export function enumLabel(messages, language, prefix, value) {
+  if (value === null || value === undefined || value === '') return '—';
+  const key = `${prefix}.${value}`;
+  return messages[language]?.[key] ?? messages.vi?.[key] ?? String(value);
+}
+
+export function useEnumLabel(messages, prefix) {
+  const { language } = useLanguage();
+  return useCallback(value => enumLabel(messages, language, prefix, value), [messages, language, prefix]);
+}
+
 /** Groups the digits of a decimal-string integer (optionally signed) without converting it through a JS number. */
 export function formatNumber(value, language) {
   if (value === null || value === undefined || value === '') return '—';
@@ -69,11 +84,20 @@ export function formatDateTime(value, language) {
   return new Intl.DateTimeFormat(LOCALES[language] || LOCALES.vi, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
 }
 
+/** A calendar date (yyyy-MM-dd) in the same style as the date part of formatDateTime. */
+export function formatDate(value, language) {
+  if (!value) return '—';
+  const date = new Date(`${value}T00:00:00Z`);
+  if (Number.isNaN(date.getTime())) return String(value);
+  return new Intl.DateTimeFormat(LOCALES[language] || LOCALES.vi, { dateStyle: 'medium', timeZone: 'UTC' }).format(date);
+}
+
 export function useFormat() {
   const { language } = useLanguage();
   return useMemo(() => ({
     money: amount => formatMoney(amount, language),
     number: value => formatNumber(value, language),
     dateTime: value => formatDateTime(value, language),
+    date: value => formatDate(value, language),
   }), [language]);
 }

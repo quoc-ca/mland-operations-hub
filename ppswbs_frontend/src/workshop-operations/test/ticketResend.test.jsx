@@ -1,10 +1,12 @@
 import React from 'react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { vi, beforeEach, describe, expect, it } from 'vitest';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { json, mockFetch, renderRoutes } from '../../test/render';
 import { clearRoleCache } from '../../shared/auth/useRole';
 import { operationsRoutes } from '../routes';
+
+vi.mock('../../shared/auth/RouteAccessGuard', () => import('../../test/passThroughGuard'));
 
 // 003.2 T127 (Retry-After on the 429), T139 (the two 409 INVALID_STATE reasons) and T140 (the control is locked while
 // the request is pending).
@@ -15,13 +17,13 @@ const resendCalls = calls => calls.filter(call => call.method === 'POST' && call
 beforeEach(() => clearRoleCache());
 
 async function openAndType(user) {
-  renderRoutes(operationsRoutes, { path: '/operations/sessions/session-1' });
-  await user.type(await screen.findByPlaceholderText('GRP-… (Mã đặt chỗ)'), 'BK-1');
+  renderRoutes(operationsRoutes, { language: 'en', path: '/operations/sessions/session-1' });
+  await user.type(await screen.findByPlaceholderText('GRP-… (Booking or ticket code)'), 'BK-1');
   return screen.getByRole('button', { name: 'Resend ticket' });
 }
 
 describe('Ticket resend refusals', () => {
-  it('shows the wait from Retry-After and suggests the TICKET_REDELIVERY_UNAVAILABLE override on 429', async () => {
+  it('shows the wait from Retry-After and suggests checking in by ticket code on 429', async () => {
     const calls = mockFetch({
       'GET /api/v1/workshop-sessions/session-1': session(),
       [RESEND]: json(429, { code: 'REDELIVERY_THROTTLED', detail: 'limit', correlationId: 'c-1' }, { 'Retry-After': '421' }),
@@ -29,8 +31,8 @@ describe('Ticket resend refusals', () => {
     const user = userEvent.setup();
     await user.click(await openAndType(user));
 
-    const alert = await screen.findByText(/thử lại sau 421 giây/);
-    expect(alert).toHaveTextContent('TICKET_REDELIVERY_UNAVAILABLE');
+    const alert = await screen.findByText(/try again in 421 seconds/);
+    expect(alert).toHaveTextContent('check in by ticket code');
     expect(resendCalls(calls)).toHaveLength(1);
     // The generic notice does not repeat it, and the button is usable again.
     expect(screen.getAllByRole('alert')).toHaveLength(1);
@@ -45,14 +47,14 @@ describe('Ticket resend refusals', () => {
     const user = userEvent.setup();
     await user.click(await openAndType(user));
 
-    const alert = await screen.findByText(/tối đa 3 lần trong 15 phút/);
-    expect(alert).not.toHaveTextContent('giây');
-    expect(alert).toHaveTextContent('TICKET_REDELIVERY_UNAVAILABLE');
+    const alert = await screen.findByText(/3 times in 15 minutes/);
+    expect(alert).not.toHaveTextContent('seconds');
+    expect(alert).toHaveTextContent('check in by ticket code');
   });
 
   it.each([
-    ['NO_ELIGIBLE_TICKET', /không có vé hợp lệ chưa sử dụng/],
-    ['REDELIVERY_REJECTED_BY_BOOKING', /từ chối gửi lại vé/],
+    ['NO_ELIGIBLE_TICKET', /No valid unused ticket/],
+    ['REDELIVERY_REJECTED_BY_BOOKING', /refused to resend the tickets/],
   ])('explains the 409 INVALID_STATE reason %s', async (reason, text) => {
     mockFetch({
       'GET /api/v1/workshop-sessions/session-1': session(),
@@ -76,11 +78,11 @@ describe('Ticket resend refusals', () => {
     const user = userEvent.setup();
     const button = await openAndType(user);
     await user.click(button);
-    expect(await screen.findByText(/không có vé hợp lệ chưa sử dụng/)).toBeInTheDocument();
+    expect(await screen.findByText(/No valid unused ticket/)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Resend ticket' }));
     expect(await screen.findByText('Ticket resend requested.')).toBeInTheDocument();
-    expect(screen.queryByText(/không có vé hợp lệ chưa sử dụng/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/No valid unused ticket/)).not.toBeInTheDocument();
   });
 });
 
@@ -110,19 +112,19 @@ describe('Operational commands are locked while a request is pending (T140)', ()
     const gate = new Promise(resolve => { release = resolve; });
     mockFetch({
       'GET /api/v1/workshop-sessions/session-1': json(200, { id: 'session-1', state: 'IN_PROGRESS', locationId: 4, capacity: 10 }),
+      'GET /api/v1/accounts/me/profile': json(200, { role: 'MANAGER' }),
       'POST /api/v1/workshop-sessions/session-1/attendance-finalizations': async () => { await gate; return json(200, { id: 'session-1', state: 'ATTENDANCE_FINALIZED' }); },
     });
     const user = userEvent.setup();
-    renderRoutes(operationsRoutes, { path: '/operations/sessions/session-1' });
+    renderRoutes(operationsRoutes, { language: 'en', path: '/operations/sessions/session-1' });
     await user.click(await screen.findByRole('button', { name: 'Finalize attendance' }));
+    await user.click(screen.getByRole('button', { name: 'Confirm finalization' }));
 
     await waitFor(() => expect(screen.getByRole('button', { name: 'Finalize attendance' })).toBeDisabled());
     // Typed input alone must not re-enable a command button while the request is pending.
     await user.type(screen.getAllByPlaceholderText('GRP-…-L0-T1')[0], 'TK-1');
-    for (const name of ['Override check-in', 'Mark checked-in', 'Reverse check-in']) {
-      expect(screen.getByRole('button', { name })).toBeDisabled();
-    }
-    await user.type(screen.getByPlaceholderText('GRP-… (Mã đặt chỗ)'), 'BK-1');
+    expect(screen.getByRole('button', { name: 'Check in' })).toBeDisabled();
+    await user.type(screen.getByPlaceholderText('GRP-… (Booking or ticket code)'), 'BK-1');
     expect(screen.getByRole('button', { name: 'Resend ticket' })).toBeDisabled();
     release();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Resend ticket' })).toBeEnabled());

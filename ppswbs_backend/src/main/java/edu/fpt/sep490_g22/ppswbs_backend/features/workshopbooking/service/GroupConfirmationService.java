@@ -52,6 +52,7 @@ public class GroupConfirmationService {
     private final ApplicationEventPublisher events;
     private final GroupNotificationService notifications;
     private final GroupPaymentAttemptRepository paymentAttempts;
+    private final edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.dao.TicketRecipientRepository recipients;
 
     /** How long after the last session a group's Magic Link stays usable when no session end is known. */
     private static final Duration FALLBACK_LINK_LIFETIME = Duration.ofDays(30);
@@ -329,9 +330,6 @@ public class GroupConfirmationService {
                 List.copyOf(confirmed), false);
     }
 
-    private static final java.time.format.DateTimeFormatter SCHEDULE = java.time.format.DateTimeFormatter
-            .ofPattern("dd/MM/yyyy HH:mm").withZone(java.time.ZoneId.of("Asia/Ho_Chi_Minh"));
-
     /**
      * Template 1 (approved 2026-11-12) to the buyer's contact email, with every ticket and its QR; template 6a's line
      * is added when a late payment was re-confirmed automatically. The group Magic Link (FR-042, FR-048) is carried
@@ -357,6 +355,28 @@ public class GroupConfirmationService {
                 correlationReference);
     }
 
+    /**
+     * Same email, limited to the confirmed tickets whose Operations reference is listed (on-site resend, 003.2
+     * FR-003c). Returns false and sends nothing when none of them belongs to the group.
+     */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public boolean resendTicketsEmail(BookingGroup group, String accessLink,
+                                      java.util.Collection<String> operationsTicketReferences,
+                                      String correlationReference) {
+        List<TicketBooking> selected = tickets.findByGroupIdOrderByLineIndexAscParticipantOrdinalAsc(group.getId())
+                .stream()
+                .filter(ticket -> ticket.getTicketStatus() == BookingStatus.CONFIRMED
+                        && operationsTicketReferences.contains(ticket.getOperationsTicketReference()))
+                .toList();
+        if (selected.isEmpty()) {
+            return false;
+        }
+        queueConfirmationEmail(group, lines.findByGroupIdOrderByLineIndexAsc(group.getId()), selected,
+                "CONFIRMATION_RESEND", accessLink, GroupNotificationService.KIND_GROUP_CONFIRMATION_RESEND,
+                correlationReference);
+        return true;
+    }
+
     private void queueConfirmationEmail(BookingGroup group, List<BookingGroupLine> groupLines,
                                         List<TicketBooking> confirmedTickets, String auditAction, String accessLink,
                                         String notificationKind, String correlationReference) {
@@ -369,6 +389,7 @@ public class GroupConfirmationService {
         }
         body.append("Đặt chỗ workshop của bạn đã được xác nhận.\n\nMã đặt chỗ: ").append(group.getGroupCode()).append("\n");
         List<String> artifacts = new ArrayList<>();
+        java.util.Map<Integer, java.util.Map<String, java.util.List<java.time.Instant>>> currentStartsByLine = new java.util.HashMap<>();
         long collected = 0;
         boolean deferred = false;
         long deferredAmount = 0;
@@ -376,9 +397,10 @@ public class GroupConfirmationService {
             TicketPriceSnapshot snapshot = snapshots.findByTicketId(ticket.getId()).orElse(null);
             BookingGroupLine line = groupLines.stream().filter(l -> l.getLineIndex() == ticket.getLineIndex())
                     .findFirst().orElse(null);
-            String schedule = line == null ? "" : String.join("; ", line.getSessions().stream()
-                    .sorted(java.util.Comparator.comparingInt(BookingGroupLineSession::getOrdinal))
-                    .map(s -> s.getScheduledStart() == null ? "" : SCHEDULE.format(s.getScheduledStart())).toList());
+            // FR-053 (T-B0): the current schedule in Operations, so a resend after a move shows the new time.
+            String schedule = TicketScheduleText.of(ticket, line, line == null ? java.util.Map.of()
+                    : currentStartsByLine.computeIfAbsent(line.getLineIndex(),
+                            i -> TicketScheduleText.currentStarts(operations, line)));
             long paid = snapshot == null ? 0 : snapshot.getCollectedAtBookingVnd();
             long remaining = snapshot == null ? 0 : snapshot.getRemainingVnd();
             TicketCollectionKind kind = snapshot == null ? null : snapshot.getCollectionKind();
@@ -387,10 +409,14 @@ public class GroupConfirmationService {
                 deferredAmount += snapshot.getFinalPriceVnd();
             }
             collected += paid;
+            // FR-048/FR-063 (2026-11-30, Q2): a ticket sent to a recipient shows who holds it, never its QR.
+            String sentTo = ticket.getId() == null ? null : recipients.findByTicketId(ticket.getId())
+                    .filter(edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.entity.TicketRecipient::hasRecipient)
+                    .map(r -> EmailMasking.mask(r.getRecipientEmail())).orElse(null);
             artifacts.add(ticket.getTicketCode() + " · " + ticket.getPackageNameSnapshot() + " · " + schedule
                     + " · Đã thanh toán lúc đặt: " + vnd(paid) + " (" + collectionLabel(kind) + ")"
                     + " · Còn lại khi checkout: " + vnd(remaining)
-                    + " · QR: " + ticket.getQrReference());
+                    + (sentTo == null ? " · QR: " + ticket.getQrReference() : " · Đã gửi vé cho " + sentTo));
         }
         body.append("\nTổng đã thanh toán: ").append(vnd(collected)).append(".");
         if (deferred) {

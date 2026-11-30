@@ -1,176 +1,240 @@
-### 2.3 Manage Products
+### 2.3 UC-32 Manage Products
+
+#### UC Name
+
+UC-32 Manage Products
 
 #### Primary Actors
 
-Staff, Manager with product-management permission.
+Staff, Manager
 
 #### Secondary Actors
 
-Cloud Storage Service, where product images are stored; Workshop Management, which owns the shared branch list.
+Cloud Storage Service (Cloudinary)
 
 #### Description
 
-As an authorized catalogue maintainer, I want to create draft products, keep their content, images and stock at each branch up to date, control the sale of each size and at each branch, and delete products that are no longer sold, so that the catalogue data stays valid without changing accepted orders.
-
-This use case includes the following sub-flows:
-
-- Create Draft Product
-- Create Product as Manager
-- Update Product Content and Images
-- Manage Branch Stock
-- Update Quantity and Sale Status per Size
-- Update Quantity of Several Sizes
-- Delete Product
+As a Staff member or Manager, I want to create, import and maintain products, their images, applied prices, sale status and branch stock so that the catalogue stays accurate.
 
 #### Preconditions
 
-1. The actor is signed in through the shared Account Management sign-in, the account is active, and the current role is Staff or Manager with product-management permission.
-2. For an update or delete, the product exists and has not been deleted.
-3. For a stock change, the branch is an active branch from the shared branch list maintained by Workshop Management, and a Staff account has at least one assigned branch.
+- The actor is signed in with an active Staff or Manager account.
+- A Staff member has at least one assigned active branch to create products or change stock.
+- At least one active category exists to create or import a product.
+- For a change, the product exists and is not deleted.
 
 #### Normal Flow
 
-**Create Draft Product**
+***Create Draft Product***
 
-1. The actor opens Product Management and selects New product.
-2. The actor enters the name (1–200 characters), description (1–5,000 characters), an active category, 1–25 distinct sizes from 5 to 29, and for each size a proposed price (positive whole VND). The actor selects at least one active branch and enters, for each selected branch, a quantity for every size (whole number, 0 or more; default 0). A Staff can select only assigned branches. Images are optional for a draft.
-3. The system validates all data.
-4. The system assigns a stable numeric product code and one read-only SKU per size in the format `SP{product code}-S{size}`, for example `SP000001-S09`.
-5. The system saves the product as Unpublished with a Draft review record, creates one stock row per size at each selected branch, marks each size as on sale, and records an audit entry. The product is not approved, priced or published automatically.
-6. The system shows the product code and SKUs (MSG09).
-
-**Create Product as Manager**
-
-1. A Manager opens New product. The price of each size is labelled Selling price, at least one image is required, and the Manager chooses After creation: Unpublished (default; the price is applied but customers do not see the product) or Publish now.
-2. The Manager enters the data as in Create Draft Product and saves.
-3. The system creates the product as in Create Draft Product steps 3–6.
-4. The screen then sends, one after another, the submission (UC-14), the approval with the entered prices (UC-15), the application of the price of each size (UC-16) and, if chosen, the publication (UC-17). Each step is its own command with its own record and audit entry, and the system checks every condition again.
-5. The system confirms the result of the last step. Staff do not have this option and submit the product for approval under UC-14.
-
-**Update Product Content and Images**
-
-1. The actor finds the product in the management list, searching by product code, name or SKU and filtering by category, publication status or branch, 20 products per page, newest first; deleted products are not listed. A SKU match shows the matching size. The actor opens the product.
-2. The system displays the product, its sizes and SKUs, review status, proposed, approved and applied prices, publication status, images and, for each size at each branch, the remaining, held and available quantity and the sale status at that branch.
-3. The actor changes the name, description or category, or adds, replaces, reorders or removes images (JPEG, PNG or WebP, up to 10 images, each at most 5,000,000 bytes, with alt text of 1–200 characters).
-4. The system checks that the data is still the latest version and validates the changes.
-5. The system saves the changes, records an audit entry and confirms (MSG10).
-6. If the product has never been published, the change invalidates any submitted or approved version and returns the review record to Draft; the actor must submit it again under UC-14. If the product has been published before, valid content and image changes apply directly without a new review.
-
-**Manage Branch Stock**
-
-1. The actor selects Add branch, or selects a branch the product is already sold at.
-2. To add a branch, the actor selects an active branch the product is not sold at yet and enters a quantity for every size (default 0). To change existing stock, the actor enters a new quantity for one size at that branch, or selects Stop sale at branch or Resume sale at branch.
-3. The system checks, at the time of the request, that the branch is within the actor's scope: a Manager may act at every branch; a Staff only at branches currently assigned to the account.
-4. For a quantity change, the system checks that the new quantity is not lower than the quantity held by valid holds at that branch, using the latest hold data. Stock at other branches is not affected.
-5. The system saves the change, records an audit entry and confirms (MSG10). At a branch where sale is stopped, the product keeps its quantities and history but customers cannot select that branch for it; other branches keep selling.
-
-**Update Quantity and Sale Status per Size**
-
-1. The actor selects a size of the product.
-2. The actor enters a new quantity for the size at a branch, or selects Stop sale or Resume sale for the size.
-3. The system checks that the new quantity is not lower than the quantity currently held by valid holds at that branch, using the latest hold data.
-4. For Resume sale, the system checks the size data and price; it does not publish the product.
-5. The system saves the change, records an audit entry and confirms (MSG10). A stopped size keeps its quantity at every branch, shows a label and cannot be added to a cart at any branch; other sizes are not affected.
-
-**Update Quantity of Several Sizes**
-
-1. The actor opens Edit quantities of several sizes for one branch and selects sizes one by one or as a size range.
-2. The actor enters one number and chooses Add (added to the remaining quantity, for a restock) or Set to (replaces it), then may still change any row.
-3. The system checks every changed size as in step 3 above before sending anything; only sizes whose quantity changes are saved.
-4. The system saves each size as its own change with its own audit entry; a size that fails does not affect the others. It confirms with the number of sizes saved (MSG10), or lists the sizes that failed and why.
-
-**Delete Product**
-
-1. The actor selects Delete on a product.
-2. The system asks for confirmation (MSG15).
-3. The actor confirms.
-4. The system soft-deletes the product, records the actor and time, removes it from the catalogue and the normal management list, and confirms (MSG16). SKUs and historical decisions are kept and never reused.
+1. The actor opens the Product Management List and selects New product.
+2. The system shows the product form with active categories and the branches in the actor's scope.
+3. The actor enters the name, description and category.
+4. The actor selects 1–25 sizes from 5 to 29 and enters a proposed price for each size.
+5. The actor selects the selling branches and enters the quantity of each size at each branch.
+6. The actor selects Create product.
+7. The system validates the content, sizes, prices, branches and quantities.
+8. The system assigns a product code and one read-only SKU per size.
+9. The system saves the product as unpublished with a draft review, branch stock rows and an audit entry.
+10. The system confirms that the draft product has been created (MSG09).
 
 #### Alternative Flows
 
-**All sub-flows — Actor is not authorized or the session has expired**
+***Step 1.1 Actor Finds a Product in the Management List***
 
-The system rejects the request without exposing internal product data (MSG01, MSG02) and records the rejected attempt according to the audit policy. Admin, Guest and Member cannot manage products.
+1. The actor selects a status tab and enters a keyword, category or branch filter.
+2. The system lists 20 matching non-deleted products per page with the tab counts.
+3. The system shows an empty-tab text when the tab has no product (MSG65).
+4. The system marks a product stopped at the filtered branch (MSG64).
+5. The use case ends after viewing the list.
 
-**Create Step 3 / Update Step 4 — Invalid data**
+***Step 1.2 Actor Imports Products from Excel***
 
-The system identifies each invalid field (MSG08), such as a name or description out of range, an inactive category, a duplicate or out-of-range size, a non-positive price or a negative quantity, and saves nothing.
+1. The actor selects Import from Excel and chooses active branches within the actor's scope.
+2. The actor downloads the template, fills in the rows and uploads the file.
+3. The system validates the whole file without creating any data.
+4. The system shows a preview valid for 60 minutes with counts and duplicate-name warnings (MSG31, MSG55).
+5. The actor selects Confirm import and confirms the dialog.
+6. The system revalidates the file and creates every product as a draft in one transaction.
+7. The system lists the created product codes (MSG34).
+8. The use case continues at step 1.3.
 
-**Create Step 2 — Another product already has the same name**
+***Step 1.3 Actor Attaches Images to Imported Products***
 
-The form shows "{N} products already have this name" with a link to each one (MSG56). Names are compared after trimming, collapsing extra spaces and ignoring case; Vietnamese accents still count. The warning does not block saving, and it is not shown if the check cannot be loaded.
+1. The actor picks images for the imported products and enters alt text.
+2. The actor selects Save images.
+3. The system stores the images of each product separately in Cloudinary.
+4. The system reports the products saved and the products that failed (MSG56).
+5. The use case ends.
 
-**Manager Create Step 4 — A later step fails**
+***Step 1.4 Actor Updates Content or Images***
 
-The product that was saved is kept. The detail page reports the step that failed, and Publish now continues from the missing step.
+1. The actor opens a product and edits the name, description, category or images.
+2. The system validates the change and stores new images in Cloudinary.
+3. The system saves the change and records an audit entry (MSG10).
+4. The system returns a never-published product's review to draft.
+5. The use case ends.
 
-**Create Step 2 / Branch Stock Step 3 — Branch is outside the actor's scope**
+***Step 1.5 Actor Applies an Approved Price***
 
-The system rejects the request (MSG01) and changes nothing, even when the request is sent directly to the API. A Staff with no assigned branch cannot create products or change stock. A Staff can view the products and stock of every branch, but can change content, images and proposed prices only for a product sold at one or more of the Staff's assigned branches.
+1. The actor selects Apply approved price on a size, or on several sizes.
+2. The system checks that each approved decision is still valid for that size and amount.
+3. The system sets the approved amount as the applied price and records the previous price.
+4. The system confirms that the price has been applied (MSG24).
+5. The use case ends.
 
-**Create Step 3 — No branch selected, or the branch is inactive or unknown**
+***Step 1.6 Actor Changes the Quantity of a Size***
 
-The system identifies the branch field as invalid (MSG08) and creates nothing.
+1. The actor enters a new quantity of a size at a branch, or for several sizes at one branch.
+2. The system checks that each quantity is not below the units held at that branch.
+3. The system saves each size separately with an audit entry (MSG10).
+4. The use case ends.
 
-**Branch Stock Step 2 — Branch is already added**
+***Step 1.7 Actor Stops or Resumes Sale***
 
-The system rejects the request (MSG08) and creates no duplicate stock row. A stock row is never deleted; stopping sale at the branch is used instead of removing it.
+1. The actor selects Stop or Resume sale for a size, or for the product at one branch.
+2. The system saves the sale status without changing quantity or publication (MSG10).
+3. The use case ends.
 
-**Update Step 3 — Actor tries to add or change sizes**
+***Step 1.8 Actor Adds a Selling Branch or Sizes***
 
-The system rejects the change (MSG13). Sizes are fixed after the product is saved, including drafts and hidden products.
+1. The actor selects Add a selling branch or Add sizes on a branch tab.
+2. The actor enters quantities and, for each size new to the product, a proposed price.
+3. The system saves the stock rows, new SKUs and price proposals in one transaction.
+4. The system confirms the added sizes and their price state (MSG63).
+5. The use case ends.
 
-**Update Step 3 — Image is invalid or upload fails**
+***Step 1.9 Actor Deletes a Product***
 
-The system rejects an image that breaks the type, size, count or alt-text rules (MSG11). If storage fails, the system keeps the previous images, saves no broken link and allows a retry (MSG12).
+1. The actor selects Delete product.
+2. The system asks the actor to confirm the deletion (MSG15).
+3. The actor confirms the deletion.
+4. The system soft-deletes the product, keeps its SKUs and history, and records an audit entry.
+5. The system confirms the deletion (MSG16).
+6. The use case ends.
 
-**Update Step 3 — Actor removes the last usable image of a published product**
+***Step 1.10 Manager Creates a Product Without Review***
 
-The system rejects the removal (MSG27).
+1. The Manager enters selling prices, at least one image and chooses Publish now or Not published yet.
+2. The system creates the draft product as in steps 7–9.
+3. The system sends submission, approval and price application as separate audited commands.
+4. The system publishes the product when the Manager chose Publish now (MSG26).
+5. The system confirms that the product is saved with prices applied (MSG140).
+6. The use case ends.
 
-**Update Step 4 / Quantity Step 3 / Branch Stock Step 4 — Data changed by another user**
+***Step 1.11 Import File Is Rejected***
 
-The system rejects the stale change, asks the actor to reload and review the latest data (MSG03), and overwrites nothing.
+1. The system rejects a file that is not a valid template file (MSG30).
+2. The system lists each invalid row with its column and reason (MSG32).
+3. The system disables Confirm import.
+4. The use case continues at step 1.2.2.
 
-**Quantity Step 3 / Branch Stock Step 4 — Quantity is lower than the held quantity**
+***Step 1.12 Import Preview Is Out of Date***
 
-The system rejects the new quantity and shows the quantity held at that branch (MSG14).
+1. The system rejects a preview older than 60 minutes or changed data (MSG33).
+2. The system creates no product.
+3. The use case continues at step 1.2.2.
 
-**Delete Step 3 — Actor cancels**
+***Step 1.13 Image Is Rejected or Cannot Be Stored***
 
-The system changes nothing.
+1. The system rejects an image that breaks the type, size, count or alt-text rule (MSG11).
+2. The system keeps the previous images when Cloudinary fails (MSG12).
+3. The use case continues at step 1.3.1.
 
-**Any step after delete — Request targets a deleted product**
+***Step 1.14 Existing Size Is Changed or Removed***
 
-The system rejects editing, submitting, approving, applying a price, publishing, resuming sale or adding to a cart, including through an old link or code (MSG17).
+1. The system rejects any change to a saved size or SKU (MSG13).
+2. The use case continues at step 1.4.1.
 
-**Any save — Save, audit or response failure**
+***Step 1.15 Last Image of a Published Product Is Removed***
 
-The system keeps the previous state and saves no partial product, variant, image or audit record. If the response is lost, the actor checks the saved state before retrying; a retry of the same request does not create a duplicate product or SKU (MSG04).
+1. The system rejects removing the last usable image (MSG27).
+2. The use case continues at step 1.4.1.
+
+***Step 1.16 Approved Decision Is No Longer Valid***
+
+1. The system rejects a decision that was superseded, invalidated or belongs to a deleted product (MSG23).
+2. The use case ends without changing the price.
+
+***Step 1.17 Quantity Is Below Held Units***
+
+1. The system rejects the quantity and shows the held units (MSG14).
+2. The use case continues at step 1.6.1.
+
+***Step 1.18 Some Sizes Fail in a Several-Size Change***
+
+1. The system saves the valid sizes and lists each failed size with its reason (MSG53).
+2. The use case ends.
+
+***Step 1.19 Size or Branch Already Exists***
+
+1. The system rejects a size already at the branch or a new size already on the product (MSG61).
+2. The system rejects a branch already selling the product (MSG143).
+3. The system rejects sizes at a branch where the product is not sold (MSG62).
+4. The use case continues at step 1.8.2.
+
+***Step 1.20 Price Step of a New Size Fails***
+
+1. The system keeps the added sizes and the finished steps.
+2. The system names the size whose price is not finished (MSG71).
+3. The use case ends.
+
+***Step 1.21 Actor Cancels the Deletion***
+
+1. The system closes the confirmation without changing data.
+2. The use case ends.
+
+***Step 1.22 A Later Creation Step Fails***
+
+1. The system keeps the created product and the finished steps.
+2. The system asks the Manager to carry on with Publish now (MSG144).
+3. The use case ends.
+
+***Step 1.23 Product Was Deleted or Changed Before a Change Is Saved***
+
+1. The system rejects a change to a deleted product (MSG17).
+2. The system rejects a change based on an older version and offers to reload (MSG03).
+3. The use case ends without saving the change.
+
+***Step 2.1 Staff Member Has No Assigned Branch***
+
+1. The system informs the Staff member that no branch is assigned (MSG141).
+2. The use case ends without creating a product.
+
+***Step 3.1 Another Product Has the Same Name***
+
+1. The system shows a warning with links to the products of the same name (MSG55).
+2. The use case continues at step 4.
+
+***Step 7.1 Entered Data Is Invalid***
+
+1. The system marks each invalid field, such as an empty name or a size outside 5–29 (MSG08).
+2. The system creates nothing.
+3. The use case continues at step 3.
+
+***Step 7.2 Branch Is Outside the Actor's Scope***
+
+1. The system rejects a branch that is not assigned to the Staff member (MSG01).
+2. The use case continues at step 5.
+
+***Step 7.3 Branch Is Inactive or Unknown***
+
+1. The system rejects the branch as no longer active (MSG142).
+2. The use case continues at step 5.
+
+***Step 9.1 Result Is Not Confirmed***
+
+1. The system reports that the result is unknown (MSG04).
+2. The actor retries the same request, which creates no duplicate product or SKU.
+3. The use case continues at step 9.
 
 #### Postconditions
 
-- A valid new product exists as Unpublished with a Draft review record, one SKU per size and one stock row per size at each selected branch.
-- Valid updates are saved and audited; content changes before the first publication require a new review.
-- Hiding, stopping sale, changing price or deleting does not cancel valid holds, change accepted orders or remove history.
-- Failed or unauthorized operations leave the previous state unchanged.
+- A new or imported product is unpublished with a draft review, SKUs and branch stock rows.
+- Valid changes are saved and audited; failed changes leave the previous state.
+- A deleted product keeps its SKUs and history.
+- Holds and accepted orders keep their terms.
 
-#### Business Rules
+#### Business Rule
 
-BR-12-01, BR-12-02, BR-12-03, BR-12-04, BR-12-05, BR-12-06, BR-12-07, BR-12-08, BR-12-09, BR-12-10, BR-12-11
-
-#### Business Rule Definitions
-
-| ID | Rule Definition |
-|---|---|
-| BR-12-01 | Only active Staff or Manager accounts with product-management permission may create, update or delete products; Admin manages accounts and roles but not products. |
-| BR-12-02 | Name is 1–200 characters and description 1–5,000 characters after trimming; each product has one active category; proposed prices are positive whole VND and quantities are whole numbers of 0 or more. |
-| BR-12-03 | A product has 1–25 distinct whole sizes from 5 to 29, one variant per size; sizes cannot be added or changed after the product is saved, and there are no engraving or customer-defined variants. |
-| BR-12-04 | The product code is unique, stable and padded to at least 6 digits; each SKU `SP{product code}-S{size}` is read-only, unique, never changes and is never reused after deletion. |
-| BR-12-05 | A new product is saved as Unpublished with a Draft review record and the create command never approves, prices or publishes it. A Manager's create screen may send the submission, approval, price application and publication as separate commands, each checked and audited on its own; a failure in a later step does not undo the created product. Product names do not have to be unique; a duplicate name only shows a warning. |
-| BR-12-06 | A product has at most 10 JPEG, PNG or WebP images, each at most 5,000,000 bytes, with alt text of 1–200 characters and a unique position; a failed image operation keeps the previous images. |
-| BR-12-07 | Before the first publication, any content, image or proposed-price change invalidates the submitted or approved version and returns it to Draft; after the first publication, content and image changes apply directly. |
-| BR-12-08 | Quantity is kept per size at each branch and cannot be set below the quantity held by valid holds at that branch; the total of a size is for display only. Stop and resume sale of a size apply at every branch; stop and resume sale at a branch apply to the whole product at that branch; neither changes publication. Prices are shared by all branches. Editing several sizes at once is only a way of entering values: each size is still saved and audited on its own. |
-| BR-12-09 | Delete is a confirmed soft delete; a deleted product cannot be edited, reviewed, priced, published, resumed or added to a cart, and its SKUs and history are kept. |
-| BR-12-10 | Every change checks the latest version, saves all or nothing, is idempotent on retry and is audited with actor, object, version, change, time and result for 5 years. |
-| BR-12-11 | A product is sold at one or more active branches from the shared branch list and has exactly one stock row per size at each of those branches; stock rows are never deleted. A Manager manages stock at every branch; a Staff only at branches currently assigned to the account, checked by the system at each request. A customer can buy a size only at a branch where the product and size are on sale, the branch is active and the available quantity is above 0. |
+BR-12, BR-13, BR-14, BR-21, BR-30, BR-31, BR-68, BR-69, BR-70, BR-71, BR-72, BR-73, BR-74

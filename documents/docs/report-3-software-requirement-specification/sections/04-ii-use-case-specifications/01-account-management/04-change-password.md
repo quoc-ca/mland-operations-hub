@@ -1,73 +1,75 @@
-### 1.4 Change Password
+### 1.4 UC-27 Change Password
+
+#### UC Name
+
+UC-27 Change Password
 
 #### Primary Actors
 
-Member, Staff, Manager, Admin
+Member, Staff, Manager, Admin, Carrier
 
 #### Secondary Actors
 
-Mail Gateway, SSO Provider
+SSO Provider (Firebase Authentication)
 
 #### Description
 
-As an authenticated user, I want to change my local account password so that I can maintain control of my account security.
+As a signed-in user with a password account, I want to change my password after confirming the current one so that my account stays secure.
 
 #### Preconditions
 
-1. The platform is available.
-2. The user is authenticated with an active platform account.
-3. The account uses a local password that can be changed through the platform.
-4. The user knows the current password.
+- The actor is signed in.
+- The account has the email and password sign-in method.
 
 #### Normal Flow
 
-**Change Password**
+***Change Password***
 
-1. The user opens the Change Password function.
-2. The system requests the current password, a new password, and confirmation of the new password.
-3. The user submits the password-change request.
-4. The system verifies the current password and validates the new password against the password policy.
-5. The system securely stores the new password and invalidates other active sessions where required.
-6. The system records the password change and sends an account-security notification through the Mail Gateway.
-7. The system displays a successful change message and keeps or re-establishes the current session according to the security policy.
+1. The actor opens the Change Password section.
+2. The system shows the current password, new password and confirmation fields.
+3. The actor enters the current password, the new password and its confirmation.
+4. The actor submits the change.
+5. The system checks the required fields, the new password length and the matching confirmation.
+6. The system re-authenticates the actor with the current password through Firebase Authentication.
+7. The system updates the password in Firebase Authentication.
+8. The system clears all password fields.
+9. The system confirms that the password has been changed (MSG97).
 
 #### Alternative Flows
 
-**Step 3 — Current password is incorrect**
+***Step 2.1 Account Signs In Only with Google***
 
-The system rejects the request, does not change the password, and allows the user to retry or start password recovery.
+1. The system hides the password change section and its menu entry.
+2. The use case ends without a change.
 
-**Step 4 — New password is invalid, reused, or does not match confirmation**
+***Step 5.1 Password Input Is Invalid***
 
-The system displays validation messages and does not save the new password.
+1. The system shows the validation error above the form (MSG96).
+2. The use case continues at step 3.
 
-**Step 4 — Account is managed by an SSO provider**
+***Step 6.1 Current Password Is Incorrect***
 
-The system does not change a local password and directs the user to manage credentials through the SSO provider.
+1. The system informs the actor that the current password is incorrect (MSG98).
+2. The system clears only the current password field and keeps the new values in memory.
+3. The use case continues at step 3.
 
-**Step 6 — Security notification cannot be delivered**
+***Step 7.1 Session Has Ended***
 
-The password change remains valid, the system records the notification failure, and the message is made available for retry or operational follow-up.
+1. The system discards the unsaved form values.
+2. The system informs the actor that the session has expired (MSG02).
+3. The use case ends with the actor signed out.
 
-**Step 5 — Password update fails**
+***Step 7.2 Password Update Fails***
 
-The system preserves the previous password and displays an error without partially applying the change.
+1. The system informs the actor that the password could not be changed (MSG99).
+2. The use case continues at step 3.
 
 #### Postconditions
 
-- The local password is changed only after the current password and new-password policy are verified.
-- The previous password is not recoverable through the application.
-- Other active sessions are invalidated according to the security policy.
-- An account-security notification is created even if delivery is temporarily unavailable.
+- The new password is stored only in Firebase Authentication.
+- No password value is kept by the platform or in browser storage.
+- The account role, status and email are unchanged.
 
-#### Business Rules
+#### Business Rule
 
-BR-04-01, BR-04-02, BR-04-03
-
-#### Business Rule Definitions
-
-| ID | Rule Definition |
-|---|---|
-| BR-04-01 | Only an authenticated user may change the password of the current local account. |
-| BR-04-02 | A password change requires verification of the current password and the configured password policy. |
-| BR-04-03 | SSO-managed credentials are changed through the SSO provider rather than by the platform. |
+BR-41, BR-47

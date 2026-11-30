@@ -1,3 +1,3 @@
 ## 3. Other Requirements
 
-...
+

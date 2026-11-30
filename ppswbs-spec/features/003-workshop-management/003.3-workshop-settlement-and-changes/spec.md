@@ -1,7 +1,9 @@
 # Feature Specification: Workshop Settlement and Changes
 
+> **OTA đã bị loại 2026-11-25** (chưa có tài khoản/sandbox đối tác): feature 003.4 và mọi hành vi OTA không còn hiệu lực. Phần còn nhắc OTA/003.4 bên dưới (Clarifications, câu "superseded", task đã đóng) chỉ là lịch sử. Xem [quyết định loại OTA](../ota-removal-2026-11-25.md).
+
 **Date created**: 2026-10-24
-**Date updated**: 2026-11-17
+**Date updated**: 2026-11-30
 **Author**: Hồ Hoàng Quốc
 **Last updated by**: Hồ Hoàng Quốc
 
@@ -35,7 +37,7 @@ of the shared `research.md` does not remove its behavioural decisions.
 ## Feature 003 authorization decision (2026-10-29)
 
 Every active canonical `MANAGER` has global location scope for Manager-authorized
-settlement and change actions, consistent with 003.1, 003.2 and 003.4. Manager
+settlement and change actions, consistent with 003.1 and 003.2. Manager
 authorization does not depend on `activeLocationIds`; Staff actions remain
 location-scoped, Member ownership and booking-specific safeguards remain in
 force, and explicitly Admin-only technical actions remain Admin-only. There is
@@ -75,9 +77,6 @@ session-assignment access")". A Manager remains global.
   `CUSTOMER_CONSENT_REQUIRED`). The backend generates `CONSENT-<id>` and stores
   it with the acting account and time on the charge. It evidences the
   operator's confirmation only, not the customer's own consent.
-- **OTA shop add-on bill** (003.4): the settlement bill also records the Mland
-  booking reference, and payment and refund follow the same assignment rule.
-  Legacy bills without that reference stay Manager-only for Staff.
 - Cancellation cases, remedies, required-session changes and folio corrections
   keep their previous authority (Manager, or Staff by location where already
   allowed); this amendment does not change them.
@@ -92,7 +91,6 @@ session-assignment access")". A Manager remains global.
 - No add-on mutation is allowed after finalization.
 - Ordinary cancellation/no-show closes the folio at the verified collected amount.
 - Direct deposits are non-refundable and do not call VNPay QueryDR/refund.
-- OTA base-ticket payment remains provider-owned; Mland shop add-ons use separate bills.
 
 T040 is an exceptional post-finalized correction/remedy path, not the normal add-on flow.
 
@@ -104,7 +102,6 @@ T040 is an exceptional post-finalized correction/remedy path, not the normal add
   collections` (append-only); `balanceDue = totalAmount − paidAmount`.
 - Operations (003.2) owns cancellation eligibility and no-show facts; Settlement
   owns folio closure and its financial state.
-- Free laser engraving is an OTA-only entitlement and creates no bill.
 
 Where later sections say "final bill", read the direct-booking OPEN folio. Where
 they allow a separate direct-Mland add-on bill after finalization, that is
@@ -138,11 +135,11 @@ only the exceptional correction flow (T040) applies.
 - **D11** *(superseded 2026-11-12: a refund is complete when a Manager confirms `REFUNDED` after bank reconciliation, FR-039)*: after a Mland-caused remedy refund (FR-020/FR-021) is verified by
   signed QueryDR for every allocation, the folio becomes `CLOSED`, recording
   collected and refunded amounts; a pending/unknown refund keeps it `OPEN`.
-- **D12–D16**: 003.3 owns the OTA shop add-on bill (D12); 003.1 sets booking
-  `COMPLETED`/`CANCELLED`/`NO_SHOW` on a Settlement conclusion (D13) and
-  `REFUND_PENDING`/`REFUNDED` during a Mland remedy (D14); a Mland remedy emits
-  Loyalty `VALID_WORKSHOP_CANCELLATION` (D15); OTA laser engraving is always
-  free (D16). See FR-001, FR-001a and FR-021.
+- **D13–D15**: 003.1 sets booking `COMPLETED`/`CANCELLED`/`NO_SHOW` on a
+  Settlement conclusion (D13) and `REFUND_PENDING`/`REFUNDED` during a Mland
+  remedy (D14); a Mland remedy emits Loyalty `VALID_WORKSHOP_CANCELLATION`
+  (D15). *(D12 and D16, OTA shop add-on, removed 2026-11-25.)* See FR-001a and
+  FR-021.
 - **Loyalty outcome processing (backfilled 2026-11-12, ade3df0, 4fa224e)**: the
   outcome is decided only from the authoritative attendance outcome and folio
   state: terminal `NO_SHOW` → `WORKSHOP_NO_SHOW_FINAL` whether the folio is
@@ -156,10 +153,7 @@ only the exceptional correction flow (T040) applies.
   Booking keeps the Member Loyalty source while the booking is `CONFIRMED`,
   `COMPLETED`, `NO_SHOW` or `CANCELLED`, so a completed Member booking is not
   treated as a Guest booking.
-- **D17–D18**: an OTA shop add-on bill uses the server-derived price of the
-  active 003.2 catalogue add-on (no actor-entered amount), and in-scope Staff
-  or any active Manager may quote and bill it, the same rules as direct-booking
-  add-ons (FR-004a/FR-004b).
+- **D17–D18** *(removed 2026-11-25: OTA shop add-on)*.
 - **D7–D10 (T040 post-FINALIZED correction)**: the correction flow handles
   only an overcharge; an undercharge found after `FINALIZED` is absorbed by
   Mland and never collected. Only an active Manager opens and approves a
@@ -170,6 +164,7 @@ only the exceptional correction flow (T040) applies.
   See FR-004c. *(Superseded 2026-11-12 by FR-038: bank refund. The overcharge
   is refunded by bank transfer through the Manager-approved refund lifecycle,
   not by VNPay partial refund or QueryDR; the rest of D7–D10 stands.)*
+
 
 ## Per-ticket settlement, bank refunds, counter collection and changes (decision 2026-11-12)
 
@@ -264,11 +259,25 @@ self-service (FR-018 and Scope); whole-booking Mland remedy (FR-020, FR-021).
   verification is an exception only a Manager may approve, with a reason and
   audit. Recording a real debt (`Còn nợ`) and closing it are Manager-only, with
   a reason; there is no automatic reminder, deadline or booking block.
+  *(decided 2026-11-27, Hồ Hoàng Quốc)* The debt amount is the folio's
+  `balanceDue` taken by the server when the debt is recorded; the Manager sends
+  only the reason, and a folio with `balanceDue = 0` is refused.
   *(clarified 2026-11-15, checklist CHK012)* A recorded debt (`Còn nợ`) never
   finalizes a folio: `balanceDue` stays above 0, so the folio stays `OPEN` until
   a later collection clears it and finalizes it; the handover exception
   releases the product only and changes neither `balanceDue` nor the
   `FINALIZED` condition.
+  *(2026-11-29, owner Hồ Hoàng Quốc; replaces "no other condition applies" for
+  this point)* A ticket folio MUST NOT be finalized, by hand or automatically,
+  until a session of its booking line is `IN_PROGRESS` or
+  `ATTENDANCE_FINALIZED`; a manual attempt is refused with
+  `SESSION_NOT_STARTED`. Collecting money before then stays allowed. A folio
+  paid in full before the start stays `OPEN` until an operator finalizes it.
+  *(2026-11-29)* The operator folio view (Staff, Manager) shows the recorded
+  debt (amount, when recorded, when closed), the handover exception and
+  whether a cash entry was reversed; the buyer's view shows none of the first
+  two. The screen offers a debt, close, handover, reversal or add-on action only
+  while the server could accept it.
 - **FR-036**: Each branch MUST close its cash book once per working day (Vietnam
   time) when closing: the system totals confirmed cash for the branch and day
   (net of change returned), the closer enters the counted amount, a difference
@@ -294,6 +303,27 @@ self-service (FR-018 and Scope); whole-booking Mland remedy (FR-020, FR-021).
   contains the branch; the session-assignment rule does not apply because the
   close is per branch, not per session. The closer is recorded on the close
   record, and only a Manager confirms a difference.
+- **FR-036a** *(cash-close screen, 2026-11-27)*: The screen MUST offer the branch
+  by name from the server's branch list, preselect the first, show branch names
+  in the confirmation queue, and MUST NOT keep a figure or a draft count after
+  the branch or working day changes. The server's scope check is unchanged.
+  *(Amended 2026-11-27)*: after such a change the screen drops the old figure,
+  entries, counted amount, reason and shown result, and reads the figure and
+  entries of the new branch and day at once (FR-036b). A failed read shows no
+  figure and offers a retry.
+
+- **FR-036b** *(expected cash and its entries, 2026-11-27)*: Opening the
+  cash-close screen MUST show, without a further action, the expected cash of the
+  preselected branch for today, with the list of entries that make it up: each
+  confirmed cash collection counted on that working day (ticket code, amount net
+  of change, time collected) and each cash reversal counted on that day (ticket
+  code, negative amount, time recorded), oldest first. The entries and the figure
+  MUST come from one read and their sum MUST equal the figure. Retail cash is not
+  part of it. The same authority as FR-036 applies; reading changes and audits
+  nothing. The expected figure is never typed or edited by a user: the closer
+  enters only the counted amount and, for a difference, the reason. A close still
+  records the total the server computes at submission.
+
 - **FR-037**: Add-on and variable-charge prices remain at least 5,000 VND. A
   wrongly recorded line is voided whole with history by a Manager while the
   folio is OPEN; this is not a customer's right to cancel a used service.
@@ -337,15 +367,12 @@ self-service (FR-018 and Scope); whole-booking Mland remedy (FR-020, FR-021).
   under the ticket folio lock (the lock of FR-034), so two requests opened at
   the same moment cannot together pass the cap; a request whose remainder
   would be 0 is not created and the existing request is returned.
-- **FR-038a** *(decided 2026-11-12)*: The overcharge refund of an OTA booking's
-  separate Mland shop add-on bill (D12, T092) is Mland money and also moves to
-  the bank refund flow of FR-039–FR-040 (Manager-only, no VNPay Refund). The
-  payer is usually at the counter, so Staff may enter the account there instead
-  of sending the link. OTA base-ticket refunds remain the OTA's process.
+- **FR-038a** *(removed 2026-11-25: refund of the OTA shop add-on bill)*.
 - **FR-039**: Refund request lifecycle: `PENDING_ACCOUNT` → `PENDING_APPROVAL` →
   `PENDING_TRANSFER` → `PENDING_RECONCILIATION` → `REFUNDED`, plus
   `CLOSED_UNREACHABLE` (reopenable). A Manager approves reason, amount and
-  recipient. An actor holding `workshop.refund.execute` transfers outside the
+  recipient. *(Decided 2026-11-29, owner Hồ Hoàng Quốc)* Approval needs no
+  typed reason; when none is sent, "Duyệt yêu cầu hoàn tiền" is recorded. An actor holding `workshop.refund.execute` transfers outside the
   system and records the bank reference (required, text) and may attach proof
   (an optional image of the transfer receipt; *decided 2026-11-15, checklist
   CHK007; ~~file type, size limit, storage location and retention of the image
@@ -409,8 +436,12 @@ self-service (FR-018 and Scope); whole-booking Mland remedy (FR-020, FR-021).
   same rule as FR-032, or for a Manager; a group-level request (a late
   payment that is not re-confirmed, or excess or duplicate group money,
   FR-038) has no ticket, so it is collected only by the
-  account link and never at the counter; a refund of an OTA booking's overcharge
-  follows the 2026-11-06 session-assignment rule)* *(decided
+  account link and never at the counter; the former OTA add-on case was removed 2026-11-25)* *(decided
+  2026-11-26, owner Hồ Hoàng Quốc: so that this counter entry can be used, the refund list also answers an active
+  Staff member, with only the requests of tickets on sessions actively assigned to them; a group-level request is not
+  listed to Staff, and the waiting list and its count stay Manager-only)* *(2026-11-29: the refund queue tab is
+  therefore on the Staff menu too, without the waiting filter or a badge; the list gives
+  `unreachableClosableAt` so the 30-day close is offered only once allowed)* *(decided
   2026-11-15, checklist CHK005/006: the earlier rule that the transferring
   actor compares the holder name the bank shows with the name entered and stops
   on a mismatch is replaced by a confirmation at entry)* Before the customer
@@ -429,7 +460,7 @@ self-service (FR-018 and Scope); whole-booking Mland remedy (FR-020, FR-021).
   in-system in V1 (clarified 2026-11-15): when the key is replaced, every
   request still holding an encrypted number has that ciphertext deleted
   (keeping the mask), returns to `PENDING_ACCOUNT`, and a new account link is
-  sent to the payer; this is done by an Admin-only route (`POST /workshop-refund-account-key-replacements`, reason and Idempotency-Key required, one audit record per request, never returning or logging a number; clarified 2026-11-15) called after the key variable is replaced and the service restarted. *(decided 2026-11-15, checklist CHK021)* The replacement runs in one transaction per request and a rerun is idempotent: it touches only requests that still hold ciphertext; the earlier Manager approval of such a request no longer applies, so a Manager approves again after the new account is entered. Without a reply the request stays
+  sent to the payer; this is done by a Manager-only route (`POST /workshop-refund-account-key-replacements`; moved from Admin to Manager on 2026-11-23, owner decision Hồ Hoàng Quốc, superseding A10, reason and Idempotency-Key required, one audit record per request, never returning or logging a number; clarified 2026-11-15) called after the key variable is replaced and the service restarted. *(decided 2026-11-15, checklist CHK021)* The replacement runs in one transaction per request and a rerun is idempotent: it touches only requests that still hold ciphertext; the earlier Manager approval of such a request no longer applies, so a Manager approves again after the new account is entered. Without a reply the request stays
   `PENDING_ACCOUNT` with reminders on days 3 and 7; after 30 days a Manager may
   close it as `CLOSED_UNREACHABLE` with a reason and reopen it when the customer
   returns. The customer never loses the right to the refund. *(Decided 2026-11-16, R07)* A transfer returned late after `REFUNDED` is handled outside the system; no field is added and a transition from `REFUNDED` is refused with `409`. *(Decided 2026-11-16, A10)* The Admin-only key-replacement route runs a technical operation only and decides nothing about the business; every new approval is made by a Manager. *(Decided 2026-11-16, A11)* In V1 `REFUNDED` is the final state: money the bank returns late after `REFUNDED` is handled outside the system, a Manager writes a note, and the system changes no state.
@@ -458,6 +489,9 @@ self-service (FR-018 and Scope); whole-booking Mland remedy (FR-020, FR-021).
   contact email). Settlement asks 003.1 to consume the proof inside the
   cancellation transaction, so a failed cancellation does not use it up. A
   recipient cannot cancel.
+  *(Amended 2026-11-25, owner decision Hồ Hoàng Quốc: an active Manager may also cancel at the counter on the
+  buyer's behalf, with the same reason and buyer proof as Staff, channel STAFF. A paid-up `FINALIZED` ticket
+  that is still unused may be cancelled before its first session; its folio stays `FINALIZED`.)*
 - **FR-042**: The 24-hour mark before the ticket's first session decides
   benefits: cancelling at least 24 hours before is a **valid cancellation** and
   returns the ticket's used points; cancelling later still releases capacity
@@ -482,7 +516,9 @@ self-service (FR-018 and Scope); whole-booking Mland remedy (FR-020, FR-021).
 
 ### Mland cancellation per ticket
 
-- **FR-043**: When Mland cancels or moves a session, only tickets with that
+- **FR-043**: *(Amended 2026-11-25, owner decision Hồ Hoàng Quốc: besides the buyer, an in-scope Staff member or
+  a Manager may submit the buyer's choice at the counter with the same single-use buyer proof, channel STAFF.)*
+  When Mland cancels or moves a session, only tickets with that
   session are affected; a two-session ticket losing one session is handled as a
   whole ticket. Mland first offers every valid equivalent replacement (same package and
   branch, starting after the cancellation, with capacity and quota left, package
@@ -573,11 +609,30 @@ self-service (FR-018 and Scope); whole-booking Mland remedy (FR-020, FR-021).
   extra changes with a reason and audit. The customer may act online within
   these rights or ask Staff at the shop. Only valid options are shown and they
   are rechecked on confirmation. Capacity and the reschedule quota are checked
-  per ticket in 003.2; quota never replaces the capacity check. OTA tickets
-  follow the OTA's policy. *(Amended 2026-11-17: the 7-day limit for the
+  per ticket in 003.2; quota never replaces the capacity check.  *(Amended 2026-11-17: the 7-day limit for the
   replacement is counted by `Asia/Ho_Chi_Minh` calendar date, applies to advance
   changes as well as late arrival, and exempts Mland (FR-062); a change may move
   the ticket to another location where the Package is sold, with no Manager (FR-058, FR-059).)*
+  *(Amended 2026-11-26, FR-044b: the customer's own online change is an advance change only; late-arrival support
+  is done by Staff of the ticket's location or a Manager at the shop. "The customer may act online within these
+  rights" means the advance change.)*
+- **FR-044b — who may use which change type** *(decided 2026-11-26 by Hồ Hoàng Quốc, owner Feature 003;
+  tasks T206–T210)*:
+  (1) A Member or a Guest buyer may request only `ADVANCE`. At least 24 hours before the start of the session
+  being changed (the earlier one when both move) it is auto-approved under FR-045a. Under 24 hours and not yet
+  started it waits in the Staff/Manager queue (existing mechanism, 202). A session that has already started is
+  never changed or queued as `ADVANCE`, whoever asks: the request is refused with
+  `409 ADVANCE_CHANGE_WINDOW_EXPIRED`, consumes no allowance and no buyer proof, and the screen tells the customer
+  to contact the shop (with the location name, and its phone number when the data has one).
+  (2) `LATE_ARRIVAL` is allowed only to Staff of the ticket's location (the FR-059 (a) scope and assignment rule
+  is unchanged) or a Manager. Every other caller (Member, Guest, Carrier, Admin, no account) gets
+  `403 LATE_ARRIVAL_STAFF_ONLY`, on the single-ticket change, the group change and both change-option routes,
+  the Guest lookup included. The refusal is decided before the buyer proof or contact is checked, so it reveals
+  nothing about the ticket.
+  (3) Nothing else changes: the 003.2 rules for which session may be moved, capacity, reschedule quota, the
+  allowance, price-increase confirmation and the 7-day window (FR-062) stay. No migration. A `LATE_ARRIVAL`
+  request already waiting in the queue is still decided by Staff or a Manager as before. A retry with the
+  idempotency key of an already stored change replays the stored result.
 - **FR-045**: The package price stays frozen, so a change never lowers the price
   and never creates a refund. A ticket moved outside its voucher scope loses
   its allocated voucher discount; used points stay. A ticket moved into scope
@@ -585,6 +640,37 @@ self-service (FR-018 and Scope); whole-booking Mland remedy (FR-020, FR-021).
   and confirmed by the buyer (owning a QR is not consent to a financial
   change), then added to the ticket's checkout balance; it need not be paid at
   the time of the change.
+
+- **FR-045a (queue decision and display, amended 2026-11-27)**: a decision on a
+  queued request MUST carry a reason for `REJECT` and MAY omit it for
+  `APPROVE`; the approval's allowance grant then records "Duyệt yêu cầu đổi vé".
+  The queue MUST name the requester with `requesterName` (the account's full
+  name, absent for a Guest or an account without a name) and MUST NOT show the
+  request reference, applied change reference, session identifiers, raw channel
+  or raw rule codes.
+
+- **FR-045a (requested-session availability, added 2026-11-29)**: the detail of a
+  `PENDING` request MUST show, for each requested session, the seats and the
+  reschedule quota left at the time of viewing, read through the FR-044a change
+  options. A single-session change whose target is no longer offered MUST say
+  that the session no longer accepts changes. Nothing is shown when the request
+  is decided, the read is refused or fails, the source session cannot be changed,
+  or a two-session target is not among the listed pairs. The figures are
+  informative only; the decision re-checks every rule.
+
+- **FR-045a (queue detail and wording, added 2026-11-29)**: the detail of a
+  request MUST show only the Package name as booked (`packageName`), the current
+  and requested sessions, the requester, the request reason when given and the
+  creation time; a decided request adds the
+  decision time, the decider by full name (`deciderName`) and the decision reason
+  when given. It MUST NOT repeat the ticket code, type, status, blocked rules,
+  price increase or expiry of its row, and does not show the group code. A
+  requested session at a branch none of the current sessions use is marked as a
+  branch change. Session dates use the same date style as the other dates, a zero
+  price increase reads "Không tăng" and the `ADVANCE` type reads "Đổi trước ca".
+- **FR-044a (customer picker note, added 2026-11-29)**: when every selectable
+  option of the buyer's list needs a Manager for the same rules, the buyer's
+  screen says so once above the list instead of on every option.
 
 - **FR-045a — when an online change is auto-approved** *(decided 2026-11-14 by
   Hồ Hoàng Quốc, owner Feature 003; closes the "Open before implementation"
@@ -606,6 +692,10 @@ self-service (FR-018 and Scope); whole-booking Mland remedy (FR-020, FR-021).
   reason, and a request that only a Manager could allow (quota exhausted, the
   allowance used, outside the window) goes to the Staff/Manager queue instead.
   Mland-caused changes are not customer changes and never take this path.
+  *(Amended 2026-11-26, FR-044b: an online change by the buyer is `ADVANCE` only, so the late-arrival part of
+  condition 2 now applies only to a change entered by Staff of the ticket's location or a Manager; "outside the
+  window" is queued only while the session being changed has not started, otherwise it is refused with
+  `ADVANCE_CHANGE_WINDOW_EXPIRED`.)*
   *(Queue and group change decided 2026-11-14, T117/T118)*: a request that only a
   Manager could allow is stored as `settlement_ticket_change_requests` and
   answered 202; a Manager approves (equal to an FR-054 grant followed by one
@@ -623,7 +713,9 @@ self-service (FR-018 and Scope); whole-booking Mland remedy (FR-020, FR-021).
   routes. A decision is recorded under the deciding account.)*
 
 
-- **FR-044a — listing the sessions a ticket may move to** *(decided 2026-11-16 by Hồ Hoàng Quốc, owner Feature 003; tasks T176–T181)*:
+- **FR-044a — listing the sessions a ticket may move to** *(decided 2026-11-16 by Hồ Hoàng Quốc, owner Feature 003; tasks T176–T181;
+  amended 2026-11-26, FR-044b: `type=LATE_ARRIVAL` is answered only to Staff of the ticket's location or a Manager;
+  every other caller, the Guest lookup included, gets `403 LATE_ARRIVAL_STAFF_ONLY`)*:
   the system MUST offer read-only `GET /workshop-tickets/{ticketCode}/change-options` (Member who owns the group, Staff in
   the ticket's location, Manager) and `POST /workshop-tickets/{ticketCode}/change-option-lookups` (Guest, one contact proof
   of the group; same proof, uniform 404 and rate limit as `folio-lookups`; never an OTP), so a customer or Staff picks from
@@ -633,7 +725,7 @@ self-service (FR-018 and Scope); whole-booking Mland remedy (FR-020, FR-021).
   later than the old session's end + 7 days); a candidate that breaks the package rules is not listed. A target at another
   branch is listed when the package does not require one branch, with its own price increase (006 voucher scope, read
   only). (3) A candidate that only a Manager could allow (reschedule quota full, 24 h window closed, allowance used) is
-  listed with `requiresManager=true` and the rule names; a full session, an OTA ticket or a folio that is not `OPEN` is
+  listed with `requiresManager=true` and the rule names; a full session or a folio that is not `OPEN` is
   never selectable. (4) The exact remaining seats are shown to every caller. (5) The list is advisory: `POST /changes` still
   re-checks everything. `fromSessionReferences` of `POST /changes` names only the sessions that really move (one per
   target, same order); the server builds the ticket's new session set by keeping the other session, and ignores a pair
@@ -768,12 +860,18 @@ branch (`branch_id`), while charges, add-ons, final bills and change records sto
   `workshop.settlement.change-request-expiry-interval-ms`) marks due `PENDING` requests `EXPIRED` and sends (c);
   the queue listing does the same under the row lock, so a request is expired, audited and emailed once.
 
+- **FR-065 — Where a Manager corrects a finalized folio** *(decided 2026-11-27, owner Hồ Hoàng Quốc;
+  tasks T215–T216)*: the post-`FINALIZED` correction (FR-050) is entered on the folio page of the ticket
+  (`/settlement?ticket=…`), for the ticket that is open: the Manager types no ticket code. The form is
+  offered only to a Manager and only while the folio is `FINALIZED` (an `OPEN` folio is refused
+  `FOLIO_NOT_FINALIZED`, a `CLOSED` one `FOLIO_CLOSED`). It is no longer on the session page
+  (003.2 FR-071). Amount, reason, idempotency, refusal and read-back rules are unchanged; no API change.
+
 *(Superseded 2026-11-14 by FR-045a.)* **Decided 2026-11-14 (formerly "Open before implementation"):** the exact
 auto-approval conditions for online
 changes. Customer email content was approved 2026-11-12 in
 `artifacts/workshop-email-templates-draft.md` (filename retained; the change emails are
-implemented by FR-064, 2026-11-18). Reschedule quota values were decided 2026-11-12 (003.2 FR-035)
-and the OTA add-on refund in FR-038a.
+implemented by FR-064, 2026-11-18). Reschedule quota values were decided 2026-11-12 (003.2 FR-035).
 
 **Decided 2026-11-14 (formerly "Open (owner decision needed, re-check
 2026-11-14)"; routes published by T123, screens by T125): operations required by
@@ -806,6 +904,15 @@ them. T106 adds them to
   end: the Manager records the cash reversal entry of FR-036 on the current
   working day instead, which is the only correction path for a wrongly recorded
   cash collection of a closed day.
+  *(2026-11-29, bug fix)* A reversed cash collection also stops counting as
+  collected money for the refund cap (FR-038) and the folio correction (FR-050).
+  A new CASH collection for a ticket Mland cancelled with a refund (FR-043) is
+  refused with `409 TICKET_MLAND_CANCELLED`.
+  *(Decided 2026-11-29, owner Hồ Hoàng Quốc)* A `CONFIRMED` VNPay collection
+  cannot be voided (`409 VNPAY_COLLECTION_NOT_VOIDABLE`), and a collection with
+  a refund request for its money cannot be voided
+  (`409 COLLECTION_UNDER_REFUND`), including the excess refund opened
+  automatically for over-collected cash.
 - **FR-054 — Manager-granted extra change.** `POST /workshop-tickets/{ticketCode}/change-allowances`,
   Manager only, reason required, `Idempotency-Key` required. It grants one extra
   counted customer change for that ticket (FR-044) and never performs the change
@@ -880,8 +987,7 @@ for history and read through this section.
   event. The Loyalty no-show outcome (D6, T089) is taken per ticket from the
   same per-ticket outcome, consistent with T093.
 - **Decided (formerly Open)** *(decided 2026-11-14 by Hồ Hoàng Quốc, owner Feature 003; task
-  T106; done)*: after 003.1's own FR-044–FR-051 (003.1 numbering) no direct `WorkshopBooking` remains and
-  OTA bookings have no Mland folio, so the booking-wide routes of
+  T106; done)*: after 003.1's own FR-044–FR-051 (003.1 numbering) no direct `WorkshopBooking` remains, so the booking-wide routes of
   `workshop-settlement.openapi.yaml` (`/workshop-bookings/{bookingCode}/final-bill*`,
   `…/folio-corrections*`, `…/cancellation-cases*`,
   `…/required-session-change-cases*`, `…/mland-cancellation-remedy-cases*`)
@@ -947,10 +1053,76 @@ package cancellation remedies.
 It consumes booking/deposit evidence from 003.1 and authoritative session,
 capacity, ticket, attendance, and cancellation-handoff outcomes from 003.2. It
 does not create sessions, perform normal check-in, provide customer self-service
-rescheduling, or process OTA payments/refunds. It does create and collect the
-separate Mland shop add-on bill of an OTA booking (D12).
+rescheduling, or serve external sales channels.
 
 ## Clarifications
+
+### Session 2026-11-30 cancellation notice and late-cancellation confirmation (owner Hồ Hoàng Quốc)
+
+- Q: Is the buyer told when a ticket is cancelled? → A: Yes. Every accepted ticket cancellation (customer online, Staff or Manager at the counter) sends one email per ticket to the buyer's contact email, and one to the ticket's current recipient when there is one and it differs from the buyer (FR-042a).
+- Q: Is there a warning before a cancellation within 24 hours? → A: Yes. When at least one ticket would be a late cancellation, the customer screen and the counter screen show a separate confirmation step naming the ticket and saying its seat is released and the X points it used are not returned; Cancel calls nothing (FR-042b).
+- Q: Where does the counter get the session time and points? → A: From a new read-only cancellation preview computed by the server, used by the counter and by a signed-in Member (FR-042c).
+
+- **FR-042a** *(cancellation email, 2026-11-30)*: When a ticket cancellation is
+  accepted, the system MUST hand one email per cancelled ticket to the buyer's
+  contact email, stating the ticket code, the first session time, the 24-hour
+  outcome, the points returned or not returned, and that the booking-time
+  payment is not refunded (FR-041). The ticket's current recipient, when one
+  exists and differs from the buyer, MUST get a short email saying the ticket is
+  cancelled and can no longer be used. The emails commit with the cancellation
+  and are sent after commit; a failed lookup or send never undoes the
+  cancellation. An idempotent replay sends nothing again.
+- **FR-042b** *(late-cancellation confirmation, 2026-11-30)*: Before submitting
+  a cancellation whose ticket is within 24 hours of its first session, the
+  customer screen and the Staff/Manager counter screen MUST show a separate
+  confirmation that lists each late ticket and states that its seat is released
+  and the points it used are not returned (with the number when known). Only the
+  confirm action submits; dismissing it changes nothing. The server still
+  decides the outcome at the moment of cancellation (FR-042).
+- **FR-042c** *(cancellation preview, 2026-11-30)*: `GET
+  /api/v1/workshop-ticket-cancellation-previews?ticketCodes=...` (1–200 codes)
+  returns, per ticket, the first session start, the outcome a cancellation would
+  get now (`VALID_CANCELLATION` or `LATE_CANCELLATION`), the points used,
+  returned and not returned, and whether it can be cancelled now with the
+  refusal code otherwise. It is read-only and spends no buyer proof. A Member
+  may read only tickets of their own groups; Staff only tickets of an in-scope
+  location; a Manager any ticket; a Guest is refused (a Guest booking carries no
+  points, so the Guest screen computes the 24-hour hint from the session times).
+
+### Session 2026-11-29 (owner Hồ Hoàng Quốc)
+
+- Q: Does the person deciding a queued change need to see the state of the requested session? → A: Yes. The detail of a pending request shows the seats and reschedule quota left in each requested session, using the existing change-options read; no API change (FR-045a).
+- Q: Which fields does the detail keep, and is the decider shown? → A: Row fields are not repeated and empty fields are hidden; the group code is dropped; the decider is shown by full name, a new `deciderName` response field (FR-045a).
+- Q: Does the detail name the workshop Package? → A: Yes, the name kept on the ticket at booking time, a new `packageName` response field (FR-045a).
+- Q: Is the "needs Manager approval" note repeated on every option for the buyer? → A: No, once above the list when it applies to every selectable option for the same rules (FR-044a).
+- Defect fix (no new decision), FR-042: the customer cancellation result reports `voucherRestoration` as the contract already describes; `reason: EXPIRED` when every ticket of the group ended by valid or Mland cancellation and the used voucher stays used.
+- Defect fix (reading of FR-043 for a case it does not name): when the Mland remedy opens no request of its own because earlier requests of the ticket already cover the collected money, the folio moves to `CLOSED` once every refund request of that ticket is `REFUNDED` (at once if they already are).
+
+### Session 2026-11-27 cash-close figure (owner Hồ Hoàng Quốc)
+
+- Q: Must the closer ask for the expected cash? → A: No. It is shown when the screen opens and reloads when the branch or day changes, with the cash entries that make it up; it cannot be edited (FR-036b). Retail cash is not counted.
+
+### Session 2026-11-27
+
+*(Decided by Hồ Hoàng Quốc, owner of Feature 003.)*
+
+- Q: How does the closer choose the branch of a cash close? → A: By name from the branches the signed-in Staff or Manager may see, the first one filled in; changing the branch or the working day drops the expected figure, the counted amount and the reason (FR-036a).
+- Q: Is a reason required for both decisions on a queued change request? → A: Only for `REJECT`. `APPROVE` needs a confirmation only; when no reason is sent, the allowance granted by the approval records "Duyệt yêu cầu đổi vé" (FR-045a).
+- Q: What does the queue show about the requester and the request? → A: The requester's full name (a Member by name; a Staff member or Manager who entered it as "name (Nhân viên)" or "name (Quản lý)"; a Guest without an account as "Khách vãng lai"). The request reference, applied change reference, session identifiers, raw channel and the technical frame line are not shown; blocked rules are shown as text (FR-045a).
+
+### Session 2026-11-26 — findings of the staging E2E run (owner Hồ Hoàng Quốc)
+
+- Q: May a Guest cancel or change a ticket of a booking made by a Member account? (BUG-E2E-0040) → A: Yes, unchanged: a Guest acts only with a buyer verification reference (the one-time code sent to the booking contact), for cancellation and for changes.
+- Q: Until when is check-in allowed? (BUG-E2E-0041) → A: Unchanged: 003.2 keeps finalization manual and the scheduled end informational; check-in stays possible until attendance is finalized.
+- Q: Is adding an add-on or surcharge audited? (BUG-E2E-0042) → A: Yes. Each added charge writes one settlement audit row `CHARGE_ADDED` (aggregate `SETTLEMENT_CHARGE`, actor `account:<id>`, the charge's reason).
+- Q: What does the customer see on the ticket folio? (BUG-E2E-0027, 0046) → A: Each added charge that is not voided, with its name and amount. A cancelled ticket or a `CLOSED` folio shows "nothing to collect" instead of a balance due.
+- Q: How are the replacement choices of a Mland cancellation shown? (BUG-E2E-0050) → A: The refund first; only sessions that can be chosen, narrowed by location and date.
+
+### Session 2026-11-26 — who may change which way (owner Hồ Hoàng Quốc, "phương án C")
+
+- Q: May a customer pick late-arrival support online? → A: No. Member and Guest change `ADVANCE` only; `LATE_ARRIVAL` is for Staff of the ticket's location or a Manager, everyone else gets `403 LATE_ARRIVAL_STAFF_ONLY` on the single change, the group change and both option routes (FR-044b).
+- Q: What does a customer get under 24 hours, and after the session started? → A: Under 24 hours and not started: the existing Staff/Manager queue. Started: no online change and no queue; contact the shop (FR-044b).
+- Q: Do the 003.2 rules, the data model or waiting requests change? → A: No. Source/target rules, capacity, quota, allowance, price confirmation and the 7-day window stay; no migration; a waiting `LATE_ARRIVAL` request can still be approved.
 
 ### Session 2026-11-17 — Package availability per location (open questions for the owner)
 
@@ -1016,7 +1188,7 @@ spec. **Owner/Tech Lead: Hồ Hoàng Quốc.**
 - Q (A03): Does an audited Manager decision resolve a ticket of a Mland-cancelled session, and what about a ticket with no money? → A: The "audited Manager decision" resolution is removed from FR-043 and T167. A ticket with no money collected (`FREE` or deferred) is resolved when the buyer's answer or the default is recorded and its folio closes; no refund request is needed. T167 tests a three-ticket group with one `FREE` ticket: when Mland cancels the session, 003.2 `completeCancellation` is not stuck.
 - Q (A04): Does the FR-056 list include the online booking-time VNPay money? → A: Yes (option B, extended). The list adds method `BOOKING_TIME` (VNPay money paid when booking online), read through a new read-only 003.1 facade operation "list booking-time payments by day and location" that returns stored payment data and never calls VNPay. A row with a successful IPN shows the amount actually received and counts in the total. A row not yet verified (QueryDR not run or failed) shows the requested amount with the state "unverified" (`PENDING_VERIFICATION`) and does NOT count in the confirmed total. Example: online 6,000,000 VND plus counter 1,200,000 VND = 7,200,000 VND, which matches VNPay Merchant Admin (FR-056).
 - Q (A05, A36): What happens to a folio when the buyer cancels? → A: Option A. An `OPEN` folio closes at the amount collected, without debt; a `FINALIZED` folio stays `FINALIZED` (T157). D4 and FR-035 read "(except FR-043)" (FR-041).
-- Q (A10): Is the key replacement route Admin-only? → A: Yes, it stays Admin-only. FR-040 states that the Admin only runs a technical operation and decides nothing about the business; every new approval is made by a Manager.
+- Q (A10): Is the key replacement route Admin-only? → A: *(Superseded 2026-11-23, owner decision Hồ Hoàng Quốc: the route is Manager-only; Admin and Staff get `403`; the Manager runs it after the key variable is replaced and the service restarted. The earlier answer was "Admin-only technical operation".)*
 - Q (A11): What if the bank returns money after `REFUNDED`? → A: In V1 `REFUNDED` is the final state. A late return after `REFUNDED` is handled outside the system, a Manager writes a note, and the system changes no state (FR-040).
 - Q (A12): How is `branch_id` back-filled for existing transfer/VNPAY collections? → A: A one-off Java job calls the 003.1 facade `getTicketFolioContext` for each ticket; rows it cannot resolve stay NULL and are listed in the evidence; no SQL across modules (T133).
 - Q (A15): Does 003.3 need a separate approval file or design pack? → A: No (option B). The owner approved the work already done, and there is no `approval.md` or separate design pack; this exception is recorded in `plan.md`, which also gets short step-by-step workflows for T137, T146, T167 and T170.
@@ -1056,8 +1228,7 @@ spec. **Owner/Tech Lead: Hồ Hoàng Quốc.**
   `DIRECT_DEPOSIT_FORFEITED`; no refund allocation, VNPay refund, or VNPay
   QueryDR is created. Ineligible requests remain `REJECTED`.
 - VNPay payment creation and signed payment/IPN evidence remain in scope for
-  collecting the deposit. OTA cancellation/refund evidence is owned and
-  reconciled by 003.4 outside this direct-booking policy.
+  collecting the deposit. 
 
 ### Session 2026-10-27
 
@@ -1295,10 +1466,7 @@ spec. **Owner/Tech Lead: Hồ Hoàng Quốc.**
   the workshop with customer-consent evidence. A direct booking appends the
   immutable line to its OPEN folio only; after `FINALIZED` no add-on may be
   added, changed, or removed, and a correction uses the separate exceptional
-  flow. An OTA booking always uses a separate direct-Mland
-  add-on bill isolated from OTA financial facts. Laser engraving is complimentary
-  only for OTA-origin bookings under the OTA shop add-on policy. For a direct
-  Mland booking, laser engraving is an ordinary catalogue add-on: its active
+  flow. For a direct Mland booking, laser engraving is an ordinary catalogue add-on: its active
   Operations price is snapshotted and charged like any other direct add-on.
 - Charge, payment, void, and adjustment records are immutable evidence. A
   correction is an authorized void or adjustment with audit, not an edit to
@@ -1346,9 +1514,6 @@ spec. **Owner/Tech Lead: Hồ Hoàng Quốc.**
   FR-043: a Mland cancellation of a ticket always refunds 100%; the policy, its
   snapshots and the `/workshop-refund-policies` routes are removed by T139/T140.
   Resolving individual remedy cases stands per FR-043.)*
-- OTA customer payments, refunds, commission, payout, and reconciliation are
-  outside this feature. The separate Mland shop add-on bill of an OTA booking
-  is the one OTA-related item 003.3 owns (D12); it never changes OTA facts.
 
 ## Confirmed Decisions
 
@@ -1414,8 +1579,7 @@ failed/duplicate evidence changes nothing.
 4. **Given** a permitted fixed-price catalogue add-on, **When** Staff records
    customer consent at the workshop, **Then** an eligible direct booking gets an
    immutable line in its OPEN folio (a `FINALIZED` folio rejects the add-on;
-   only the exceptional correction flow applies); an OTA booking gets only a separate direct-Mland bill and OTA facts remain
-   unchanged. A variable charge appears only after Staff/Manager confirmation.
+   only the exceptional correction flow applies). A variable charge appears only after Staff/Manager confirmation.
 
 ### User Story 2 — Customer cancels a whole booking (P1)
 
@@ -1581,6 +1745,14 @@ none, with a buyer-confirmed price effect.
    2, the session being changed, and the change is not blocked by session 1
    (when one change moves both sessions, from the earlier of them) (FR-044,
    clarified 2026-11-15; the code follows in T130).
+5. **Given** a Member or Guest buyer, **When** they ask for `LATE_ARRIVAL` (a
+   change or its option list), **Then** `403 LATE_ARRIVAL_STAFF_ONLY` and
+   nothing changes; Staff of the ticket's location or a Manager succeed as
+   before (FR-044b, added 2026-11-26).
+6. **Given** a session that has already started, **When** an `ADVANCE` change of
+   it is requested, **Then** it is refused with
+   `ADVANCE_CHANGE_WINDOW_EXPIRED`, nothing is queued or consumed, and the
+   screen tells the customer to contact the shop (FR-044b, added 2026-11-26).
 
 ### User Story 11 — A refund account is replaced or returned for re-entry (P2)
 
@@ -1664,10 +1836,7 @@ task T143, fix A19.)*
 ## Functional Requirements
 
 - **FR-001**: The system MUST apply this feature only to direct Mland workshop
-  bookings and MUST exclude OTA payment/refund/payout/reconciliation. The single
-  exception (D12) is the separate Mland shop add-on bill of an OTA booking:
-  003.3 creates it from 003.4's accepted quote and consent and collects it
-  through `SHOP_ADDON` evidence, without touching any OTA channel fact.
+  bookings. *(The former OTA exclusion and its D12 exception were removed 2026-11-25.)*
 - **FR-001a**: When a direct folio becomes `FINALIZED` or `CLOSED`, Settlement
   MUST send 003.1 one idempotent `RecordBookingServiceOutcomeCommand` (D13):
   `COMPLETED` for `FINALIZED`; `CANCELLED` for closure by customer cancellation
@@ -1708,8 +1877,7 @@ task T143, fix A19.)*
   The
   server MUST derive the price from the package/location catalogue snapshot and
   MUST NOT accept customer-supplied financial mutation. A direct booking appends
-  only to its OPEN folio and MUST reject an add-on after `FINALIZED`; an OTA
-  booking always uses a separate direct-Mland bill isolated from OTA facts.
+  only to its OPEN folio and MUST reject an add-on after `FINALIZED`.
 - **FR-004b** *(superseded 2026-11-15: the booking-scoped route this requires was removed (T106, T121, T123, T124); replaced by per-ticket `POST /workshop-tickets/{ticketCode}/folio/charges` (FR-048))*: `POST /workshop-bookings/{bookingCode}/final-bill/charges` MUST
   accept `catalogueAddOnReference` only from an active Staff scoped to the
   booking location or a global Manager, after workshop consent, and MUST derive
@@ -1717,9 +1885,7 @@ task T143, fix A19.)*
   Member/Guest access is read-only and cannot mutate charges. A direct booking
   appends to its OPEN folio; a `FINALIZED` direct folio MUST reject the add-on
   without mutation, and any later correction uses only the exceptional flow
-  (T040). An OTA booking always requires a separate
-  direct-Mland add-on bill isolated from OTA payment/payout facts; only that OTA
-  flow treats laser engraving as zero-charge. A direct Mland booking charges
+  (T040).  A direct Mland booking charges
   laser engraving from the active catalogue like any other add-on. A variable charge MUST be
   submitted only by Staff/Manager with description, amount, and reason; that
   audited command confirms it. No customer variable-charge command exists.
@@ -1737,8 +1903,7 @@ task T143, fix A19.)*
   undercharge found after `FINALIZED` MUST NOT be collected: Mland absorbs it,
   and no deferred-payment, credit or reminder is created. Commands are
   idempotent. A correction MUST NOT change the folio state, booking
-  financial status, Loyalty earn, ticket or capacity. A `CLOSED` folio and OTA
-  bookings are out of scope. A new purchase after checkout is not a
+  financial status, Loyalty earn, ticket or capacity. A `CLOSED` folio is out of scope. A new purchase after checkout is not a
   correction.
 - **FR-005** *(superseded 2026-11-12 by FR-030: the balance is calculated per
   ticket folio, base = the ticket's final price, first collection = the
@@ -1792,14 +1957,12 @@ task T143, fix A19.)*
   processing, it returns the VNPay JSON acknowledgement fields `RspCode` and
   `Message`. QueryDR is an outbound server-to-server reconciliation call and has
   no inbound public route.
-- **FR-009c**: 003.3 MUST consume redacted verified `FINAL_PAYMENT`, `REFUND`,
-  or (for an OTA booking's separate Mland shop add-on bill only) `SHOP_ADDON`
-  evidence only through `WorkshopSettlementFacade`; it MUST NOT expose or own a
+- **FR-009c**: 003.3 MUST consume redacted verified `FINAL_PAYMENT` or `REFUND` evidence *(`SHOP_ADDON`, the OTA shop add-on payment kind, removed 2026-11-25)* only through `WorkshopSettlementFacade`; it MUST NOT expose or own a
   VNPay IPN HTTP route, raw callback payload, checksum verification, or routing
   of deposit evidence. *(2026-11-15: `REFUND` evidence is legacy and no longer
   produced, because VNPay Refund and refund-QueryDR are not used and their code
-  was removed (bc39429c, FR-038); `FINAL_PAYMENT` and `SHOP_ADDON` evidence
-  still apply.)*
+  was removed (bc39429c, FR-038); `FINAL_PAYMENT` evidence
+  still applies.)*
 - **FR-010** *(superseded 2026-11-12 by FR-035)*: Settlement MUST require the final balance to be collected and
   verified before handing the workshop package output to the customer. It MUST
   NOT create credit, deferred-payment cases, reminders, or payment reissues.
@@ -1995,7 +2158,7 @@ ticket refund.)*
   business resources. Customer cancellation, required-session change, and
   Mland-caused remedy MUST each create or update an auditable case resource with
   its own reference and lifecycle; they MUST NOT be untracked action-only
-  operations. *(Superseded 2026-11-16 by FR-041–FR-045a, fix A28: customer cancellation, change and Mland remedy are now per-ticket records; the settlement case list still serves `FOLIO_CORRECTION`, Mland remedy and `ADDON_REFUND` cases.)*
+  operations. *(Superseded 2026-11-16 by FR-041–FR-045a, fix A28: customer cancellation, change and Mland remedy are now per-ticket records; the settlement case list still serves `FOLIO_CORRECTION`, Mland remedy and `ADDON_REFUND` cases; `ADDON_REFUND` removed 2026-11-25.)*
 - **FR-022b1**: Settlement cases MUST use `OPEN`, `RESOLVED`, `REJECTED`, or
   `FAILED`. Only cases that await verified refund evidence MAY use
   `PENDING_PROVIDER` *(wording changed 2026-11-15 from "awaiting gateway
@@ -2013,7 +2176,8 @@ ticket refund.)*
   `PENDING_PROVIDER` is kept, and its meaning is restated as "awaits verified
   refund evidence".** It no longer means "awaiting the gateway": since
   T098/T104 no Mland money goes to VNPay Refund (FR-038). The code creates
-  `FOLIO_CORRECTION`, `MLAND_CANCELLATION_REMEDY` and `ADDON_REFUND` cases as
+  `FOLIO_CORRECTION` and `MLAND_CANCELLATION_REMEDY` cases *(and, until
+  2026-11-25, OTA `ADDON_REFUND` cases)* as
   `PENDING_PROVIDER` and keeps them there while the allocation is
   `PENDING_BANK_REFUND`, until the Manager confirms `REFUNDED` and the case
   becomes `RESOLVED`. Retiring it was refused because
@@ -2188,15 +2352,15 @@ T103 on MySQL):
   collection failure marking, extra change, cash-close difference confirmation,
   handover exception, debt record and close, reconciliation list, absorbed
   undercharge record and its void, and the Manager cash reversal of T144) answers
-  a Staff caller with `403` and records no change; the Admin-only refund-account
-  key-replacement route (T137) answers a Manager and a Staff caller with `403`.
+  a Staff caller with `403` and records no change; the Manager-only refund-account
+  key-replacement route (T137, moved to Manager 2026-11-23) answers an Admin and a Staff caller with `403`.
 - **SC-017** *(FR-040; checklist CHK038)*: a refund request in `PENDING_ACCOUNT`
   without a reply sends exactly one reminder on day 3 and one on day 7 and none
   once the account is entered; closing it as `CLOSED_UNREACHABLE` is refused
   before day 30 and allowed from day 30 for a Manager with a reason; reopening
   returns it to `PENDING_ACCOUNT` with a fresh link and leaves the customer's
   entitlement to the refund unchanged.
-- **SC-018** *(FR-040; decided 2026-11-16, R08)*: in 100% of tests a refund-account key replacement is Admin-only (Manager and Staff get `403`), deletes the ciphertext of every request still holding one while keeping the mask, returns each to `PENDING_ACCOUNT` with a revoked old link and a new link sent, writes one audit record per request and never logs a number; a rerun touches only requests still holding ciphertext.
+- **SC-018** *(FR-040; decided 2026-11-16, R08)*: in 100% of tests a refund-account key replacement is Manager-only (Admin and Staff get `403`; moved from Admin 2026-11-23), deletes the ciphertext of every request still holding one while keeping the mask, returns each to `PENDING_ACCOUNT` with a revoked old link and a new link sent, writes one audit record per request and never logs a number; a rerun touches only requests still holding ciphertext.
 - **SC-019** *(FR-036, FR-053; decided 2026-11-16, R08)*: in 100% of tests a Manager cash reversal is dated the current working day and never edits the closed day; `cashDayClosed` is true from the submission of the counted amount (both `PENDING_MANAGER_CONFIRMATION` and `CLOSED`); cash recorded after that submission belongs to the next working day.
 - **SC-020** *(FR-034; decided 2026-11-16, R08)*: in 100% of tests a `PENDING_VERIFICATION` VNPay part older than 24 hours with no successful QueryDR becomes `FAILED` with audit by `SYSTEM`; an inconclusive QueryDR does not fail it; money signed after `FAILED` is accepted in full and routed to an excess refund.
 
@@ -2247,8 +2411,7 @@ T103 on MySQL):
 
 ## Out of Scope
 
-- OTA payment/refund, commission/payout/reconciliation, and OTA cancellation
-  events (except the separate Mland shop add-on bill of an OTA booking, D12).
+- External sales channels (OTA).
 - Session configuration, normal check-in/finalization, booking creation/deposit flow.
 - Default credit, automatic link renewal, lower-price credit/refund, customer
   self-service reschedule or partial cancellation/refund.
@@ -2278,7 +2441,7 @@ T103 on MySQL):
 | A07 | Voucher path replacement | T155 |
 | A08 | `proofReference` optional | contract and T-tasks for transfer proof |
 | A09 | 401/403 corrections | contracts (response codes) |
-| A10 | Admin key replacement | decided: Admin-only (FR-040), T137 |
+| A10 | Key replacement | decided: Manager-only (FR-040), T137; superseded 2026-11-23 (was Admin-only) |
 | A11 | `REFUNDED` final | decided: final in V1 (FR-040) |
 | A12 | Backfill | decided: one-off Java job via `getTicketFolioContext`, T133 |
 | A13 | Link idempotency table | data-model / contract |
@@ -2292,3 +2455,7 @@ T103 on MySQL):
 | A36 | D4/FR-035 exception | decided: "(except FR-043)" (FR-041) |
 
 *(Mapping recorded 2026-11-16 as a pointer only; where a row says "decided", the decision text is the Q&A above. Rows A01, A06-A09, A13, A14, A16-A18 are mapped by code from the analyze list, not new decisions.)*
+
+# Route masking synchronization (2026-11-20)
+
+The internal `/settlement*` browser workspace family allows `STAFF` and `MANAGER`; a signed-in `MEMBER`, `ADMIN`, or `CARRIER` direct navigation is replaced to `/404` before protected data requests. The public/customer routes in this feature remain governed by their existing proof/ownership flow. This browser rule does not bypass action-level Staff assignment, Manager decision, resource non-disclosure, or typed server error rules.

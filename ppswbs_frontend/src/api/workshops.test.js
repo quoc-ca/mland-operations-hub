@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import {
   WorkshopApiError,
   changeTicketRecipient,
+  checkTicketRecipient,
   createBookingGroup,
   exchangeGroupMagicLinkToken,
   getApiBaseUrl,
@@ -21,6 +22,8 @@ import {
   quoteWorkshopCart,
   releaseGroupPendingHold,
   requestGroupConfirmationDelivery,
+  resendTicketRecipient,
+  revokeTicketRecipient,
 } from './workshops.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -287,6 +290,37 @@ describe('003.1 workshop booking group client (decision 2026-11-13)', () => {
         () => changeTicketRecipient('WT-1', { recipientEmail: 'nope' }),
         { message: 'RECIPIENT_EMAIL_INVALID' },
       );
+    });
+
+    it('checks a typed email with the lookup proof and no Idempotency-Key (FR-041d)', async () => {
+      const captured = captureFetch({ body: { match: 'BUYER' } });
+      const result = await checkTicketRecipient('WT-1', { recipientEmail: ' friend@mland.vn ', contactPhone: ' +84901234567 ' });
+      assert.deepStrictEqual(result, { match: 'BUYER' });
+      assert.ok(captured.url.pathname.endsWith('/api/v1/workshop-tickets/WT-1/recipient/checks'));
+      assert.strictEqual(captured.options.method, 'POST');
+      assert.deepStrictEqual(JSON.parse(captured.options.body), { recipientEmail: 'friend@mland.vn', contactPhone: '+84901234567' });
+      assert.strictEqual(captured.options.headers['Idempotency-Key'], undefined);
+      await assert.rejects(() => checkTicketRecipient('WT-1', { recipientEmail: 'nope' }), { message: 'RECIPIENT_EMAIL_INVALID' });
+    });
+
+    it('resends and revokes with the proof only, keeping the caller key for a retry (FR-041e, FR-041f)', async () => {
+      let captured = captureFetch({ status: 202, body: { ticketCode: 'WT-1' } });
+      await resendTicketRecipient('WT-1', {
+        buyerVerificationReference: 'b2f1c0de-0000-4000-8000-000000000000',
+        idempotencyKey: 'resend-key-0123456789',
+      });
+      assert.ok(captured.url.pathname.endsWith('/api/v1/workshop-tickets/WT-1/recipient/resends'));
+      assert.strictEqual(captured.options.method, 'POST');
+      assert.strictEqual(captured.options.headers['Idempotency-Key'], 'resend-key-0123456789');
+      assert.deepStrictEqual(JSON.parse(captured.options.body), { buyerVerificationReference: 'b2f1c0de-0000-4000-8000-000000000000' });
+
+      captured = captureFetch({ body: { ticketCode: 'WT-1', recipientEmailMasked: null } });
+      await revokeTicketRecipient('WT-1', { authorization: 'Bearer member', reason: ' ', idempotencyKey: 'revoke-key-0123456789' });
+      assert.ok(captured.url.pathname.endsWith('/api/v1/workshop-tickets/WT-1/recipient/revocations'));
+      assert.strictEqual(captured.options.headers.Authorization, 'Bearer member');
+      assert.strictEqual(captured.options.headers['Idempotency-Key'], 'revoke-key-0123456789');
+      assert.deepStrictEqual(JSON.parse(captured.options.body), {});
+      await assert.rejects(() => revokeTicketRecipient(' '), { message: 'TICKET_CODE_REQUIRED' });
     });
   });
 

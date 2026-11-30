@@ -8,6 +8,9 @@ import {
   derivePreviewModel,
   findNextAvailableAngle,
   getDifficultyMeta,
+  getBaseMaterialPrice,
+  estimateExcessMaterialCost,
+  estimateTotalMaterialCost,
   MATERIAL_PALETTES,
   SHAPE_STROKES,
 } from '../domain/designPreview';
@@ -163,14 +166,138 @@ describe('Design Draft Domain Logic', () => {
     expect(preview.hasOuterEngraving).toBe(true);
     expect(preview.showSurfaceTextureWarning).toBe(true);
   });
+
+  it('validates aggregate gemstone limit (maximum 10)', () => {
+    const draftWithinLimit = {
+      packageReference: 'PKG-1',
+      materialReference: 'MAT-SILVER-925',
+      shapeReference: 'SHP-CLASSIC-ROUND',
+      ringSize: '8',
+      components: [
+        { reference: 'GEM-CZ-WHITE-2MM', quantity: 6 },
+        { reference: 'GEM-CZ-BLUE-2MM', quantity: 4 },
+      ],
+    };
+    expect(validateDraftClient(draftWithinLimit).isValid).toBe(true);
+
+    const draftExceedingLimit = {
+      ...draftWithinLimit,
+      components: [
+        { reference: 'GEM-CZ-WHITE-2MM', quantity: 6 },
+        { reference: 'GEM-CZ-BLUE-2MM', quantity: 5 },
+      ],
+    };
+    const res = validateDraftClient(draftExceedingLimit);
+    expect(res.isValid).toBe(false);
+    expect(res.errors.components).toContain('không được vượt quá 10 viên');
+  });
+
+  it('validates independent engraving quotas (TEXT <= 2, SYMBOL <= 2, CUSTOM_IMAGE <= 2)', () => {
+    const baseDraft = {
+      packageReference: 'PKG-1',
+      materialReference: 'MAT-SILVER-925',
+      shapeReference: 'SHP-CLASSIC-ROUND',
+      ringSize: '8',
+    };
+
+    // 3 TEXT items should fail
+    const draft3Text = {
+      ...baseDraft,
+      engraving: {
+        enabled: true,
+        items: [
+          { type: 'TEXT', content: 'A' },
+          { type: 'TEXT', content: 'B' },
+          { type: 'TEXT', content: 'C' },
+        ],
+      },
+    };
+    const resText = validateDraftClient(draft3Text);
+    expect(resText.isValid).toBe(false);
+    expect(resText.errors.engravingText).toContain('chữ khắc không được vượt quá 2 mục');
+
+    // 3 SYMBOL items should fail
+    const draft3Symbol = {
+      ...baseDraft,
+      engraving: {
+        enabled: true,
+        items: [
+          { type: 'SYMBOL', content: '♥' },
+          { type: 'SYMBOL', content: '★' },
+          { type: 'SYMBOL', content: '∞' },
+        ],
+      },
+    };
+    const resSymbol = validateDraftClient(draft3Symbol);
+    expect(resSymbol.isValid).toBe(false);
+    expect(resSymbol.errors.engravingSymbol).toContain('biểu tượng khắc không được vượt quá 2 mục');
+
+    // 3 custom images should fail
+    const draft3Images = {
+      ...baseDraft,
+      engraving: {
+        enabled: true,
+        text: 'Valid',
+        customImages: [
+          { imageUrl: 'data:1' },
+          { imageUrl: 'data:2' },
+          { imageUrl: 'data:3' },
+        ],
+      },
+    };
+    const resImages = validateDraftClient(draft3Images);
+    expect(resImages.isValid).toBe(false);
+    expect(resImages.errors.customImages).toContain('không được vượt quá 2 ảnh');
+  });
+
+  it('validates laser image preprocessing slider parameters (contrast and sharpness 0..100)', () => {
+    const baseDraft = {
+      packageReference: 'PKG-1',
+      materialReference: 'MAT-SILVER-925',
+      shapeReference: 'SHP-CLASSIC-ROUND',
+      ringSize: '8',
+    };
+
+    const draftInvalidSlider = {
+      ...baseDraft,
+      engraving: {
+        enabled: true,
+        text: 'Valid',
+        customImages: [
+          { imageUrl: 'data:1', contrast: 120, sharpness: 50 },
+        ],
+      },
+    };
+    const res = validateDraftClient(draftInvalidSlider);
+    expect(res.isValid).toBe(false);
+    expect(res.errors.customImages).toContain('từ 0 đến 100');
+
+    const draftValidSliders = {
+      ...baseDraft,
+      engraving: {
+        enabled: true,
+        text: 'Valid',
+        customImages: [
+          { imageUrl: 'data:1', contrast: 70, sharpness: 30, cropX: 10, cropY: 15 },
+        ],
+      },
+    };
+    expect(validateDraftClient(draftValidSliders).isValid).toBe(true);
+
+    const normalized = normalizeDraftForSave(draftValidSliders);
+    expect(normalized.engraving.customImages[0].contrast).toBe(70);
+    expect(normalized.engraving.customImages[0].sharpness).toBe(30);
+    expect(normalized.engraving.customImages[0].cropX).toBe(10);
+    expect(normalized.engraving.customImages[0].cropY).toBe(15);
+  });
 });
 
 describe('Design Preview Model Derivation', () => {
   it('returns fallback model when draft is null or undefined', () => {
     const preview = derivePreviewModel(null);
     expect(preview.isNeutral).toBe(true);
-    expect(preview.material).toEqual(MATERIAL_PALETTES['MAT-SILVER-925']);
-    expect(preview.shape).toEqual(SHAPE_STROKES['SHP-CLASSIC-ROUND']);
+    expect(preview.material).toEqual({ ...MATERIAL_PALETTES['MAT-SILVER-925'], label: 'Bạc Ý 925' });
+    expect(preview.shape).toEqual({ ...SHAPE_STROKES['SHP-CLASSIC-ROUND'], label: 'Tròn cổ điển' });
   });
 
   it('derives accurate visual tokens and gemstone glows for selected options', () => {
@@ -214,7 +341,7 @@ describe('Design Error Formatting', () => {
 
   it('falls back to error.message or default text when code is unknown', () => {
     expect(getErrorMessage({ message: 'Custom server error' })).toBe('Custom server error');
-    expect(getErrorMessage(null, 'Mặc định')).toBe('Mặc định');
+    expect(getErrorMessage(null)).toBe('Đã xảy ra lỗi không xác định.');
   });
 });
 
@@ -271,6 +398,16 @@ describe('Difficulty Score Classification & Meta', () => {
     expect(meta2.label).toBe('Rất khó');
     expect(meta2.isVeryHard).toBe(true);
   });
+
+  it('classifies > 11 as Too Risky (Quá rủi ro) without workshop recommendation', () => {
+    const meta = getDifficultyMeta(11.5);
+    expect(meta.score).toBe('11.5');
+    expect(meta.level).toBe('TOO_RISKY');
+    expect(meta.label).toBe('Quá rủi ro');
+    expect(meta.isTooRisky).toBe(true);
+    expect(meta.note).toContain('Mẫu nhẫn quá rủi ro để người dùng tự tay chế tạo');
+    expect(meta.advice).toContain('Mẫu nhẫn quá rủi ro để người dùng tự tay chế tạo');
+  });
 });
 
 describe('Gemstone Non-overlapping Angle Distribution', () => {
@@ -315,6 +452,48 @@ describe('Gemstone Non-overlapping Angle Distribution', () => {
     const angles = preview.stones.map((g) => g.angleDeg);
     const uniqueAngles = new Set(angles);
     expect(uniqueAngles.size).toBe(3);
+  });
+
+  describe('Ring Material Pricing and Excess Weight Formula', () => {
+    it('fixes base price for ring mass <= 3.0g (Silver: 900k, Copper/Steel: 750k)', () => {
+      // Silver: 900k
+      expect(getBaseMaterialPrice('MAT-SILVER-925')).toBe(900000);
+      expect(estimateExcessMaterialCost(1.0, 'MAT-SILVER-925')).toBe(0);
+      expect(estimateExcessMaterialCost(2.5, 'MAT-SILVER-925')).toBe(0);
+      expect(estimateExcessMaterialCost(3.0, 'MAT-SILVER-925')).toBe(0);
+      expect(estimateTotalMaterialCost(1.0, 'MAT-SILVER-925')).toBe(900000);
+      expect(estimateTotalMaterialCost(3.0, 'MAT-SILVER-925')).toBe(900000);
+
+      // Copper: 750k
+      expect(getBaseMaterialPrice('MAT-COPPER')).toBe(750000);
+      expect(estimateExcessMaterialCost(2.0, 'MAT-COPPER')).toBe(0);
+      expect(estimateExcessMaterialCost(3.0, 'MAT-COPPER')).toBe(0);
+      expect(estimateTotalMaterialCost(2.0, 'MAT-COPPER')).toBe(750000);
+      expect(estimateTotalMaterialCost(3.0, 'MAT-COPPER')).toBe(750000);
+
+      // Steel: 750k
+      expect(getBaseMaterialPrice('MAT-STAINLESS-STEEL')).toBe(750000);
+      expect(estimateExcessMaterialCost(3.0, 'MAT-STAINLESS-STEEL')).toBe(0);
+      expect(estimateTotalMaterialCost(3.0, 'MAT-STAINLESS-STEEL')).toBe(750000);
+    });
+
+    it('calculates excess cost as 120,000 * (totalMass - 3) when mass > 3.0g', () => {
+      // Silver: 4.0g -> excess 1.0g -> +120k -> total 1,020,000 VND
+      expect(estimateExcessMaterialCost(4.0, 'MAT-SILVER-925')).toBe(120000);
+      expect(estimateTotalMaterialCost(4.0, 'MAT-SILVER-925')).toBe(1020000);
+
+      // Silver: 3.5g -> excess 0.5g -> +60k -> total 960,000 VND
+      expect(estimateExcessMaterialCost(3.5, 'MAT-SILVER-925')).toBe(60000);
+      expect(estimateTotalMaterialCost(3.5, 'MAT-SILVER-925')).toBe(960000);
+
+      // Copper: 4.0g -> excess 1.0g -> +120k -> total 870,000 VND
+      expect(estimateExcessMaterialCost(4.0, 'MAT-COPPER')).toBe(120000);
+      expect(estimateTotalMaterialCost(4.0, 'MAT-COPPER')).toBe(870000);
+
+      // Steel: 3.5g -> excess 0.5g -> +60k -> total 810,000 VND
+      expect(estimateExcessMaterialCost(3.5, 'MAT-STAINLESS-STEEL')).toBe(60000);
+      expect(estimateTotalMaterialCost(3.5, 'MAT-STAINLESS-STEEL')).toBe(810000);
+    });
   });
 });
 

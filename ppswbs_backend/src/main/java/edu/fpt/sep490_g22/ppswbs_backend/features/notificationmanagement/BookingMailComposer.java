@@ -2,10 +2,16 @@ package edu.fpt.sep490_g22.ppswbs_backend.features.notificationmanagement;
 
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.notificationfacade.BookingNotificationDeliveryPayload;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /** Builds the booking email (Vietnamese) from the protected delivery payload. Pure: no I/O, no logging. */
 final class BookingMailComposer {
+
+    /** The QR reference as Booking writes it in a ticket artifact ("… · QR: <reference>"). */
+    private static final Pattern TICKET_QR = Pattern.compile("(?:^|· )QR: ([A-Za-z0-9._-]+)");
 
     private BookingMailComposer() {
     }
@@ -14,7 +20,7 @@ final class BookingMailComposer {
     static MailMessage compose(String kind, String bookingReference, BookingNotificationDeliveryPayload payload,
                                String frontendBaseUrl) {
         if (kind != null && kind.startsWith("GROUP_")) {
-            return composeGroup(payload);
+            return composeGroup(payload, frontendBaseUrl);
         }
         String subject = subject(kind, bookingReference);
         if (subject == null) return null;
@@ -61,24 +67,46 @@ final class BookingMailComposer {
      * Booking-group emails (003.1 FR-040/FR-041): Booking renders the approved subject and body; this only lays
      * them out. Returns null when the snapshot has no subject.
      */
-    private static MailMessage composeGroup(BookingNotificationDeliveryPayload payload) {
+    private static MailMessage composeGroup(BookingNotificationDeliveryPayload payload, String frontendBaseUrl) {
         if (payload.renderedSubject() == null || payload.renderedSubject().isBlank()) return null;
         String body = payload.renderedBookingContent() == null ? "" : payload.renderedBookingContent();
         List<String> artifacts = payload.renderedTicketArtifacts() == null ? List.of() : payload.renderedTicketArtifacts();
         StringBuilder text = new StringBuilder(body).append("\n");
         artifacts.forEach(item -> text.append("\n").append(item));
+        String link = absolute(payload.bookingAccessLink(), frontendBaseUrl);
+        if (!link.isEmpty()) {
+            text.append("\n\nXem đặt chỗ tại liên kết riêng sau (đừng chia sẻ cho người khác):\n").append(link);
+        }
         text.append("\n\nCảm ơn bạn đã chọn MLAND.\n");
         StringBuilder html = new StringBuilder("<div style=\"font-family:Arial,sans-serif;color:#1a1a1a;line-height:1.55\">");
         for (String paragraph : body.split("\n\n")) {
             html.append("<p>").append(escape(paragraph).replace("\n", "<br>")).append("</p>");
         }
+        List<MailMessage.InlineImage> images = new ArrayList<>();
         if (!artifacts.isEmpty()) {
             html.append("<ul>");
-            artifacts.forEach(item -> html.append("<li><strong>").append(escape(item)).append("</strong></li>"));
+            for (String item : artifacts) {
+                html.append("<li><strong>").append(escape(item)).append("</strong>");
+                Matcher qr = TICKET_QR.matcher(item);
+                if (qr.find()) {
+                    String contentId = "ticket-qr-" + (images.size() + 1);
+                    images.add(new MailMessage.InlineImage(contentId, TicketQrImage.png(qr.group(1))));
+                    html.append("<br><img src=\"cid:").append(contentId).append("\" width=\"")
+                            .append(TicketQrImage.SIZE).append("\" height=\"").append(TicketQrImage.SIZE)
+                            .append("\" alt=\"Mã QR check-in\" style=\"display:block;margin:8px 0 16px\">");
+                }
+                html.append("</li>");
+            }
             html.append("</ul>");
         }
+        if (!link.isEmpty()) {
+            html.append("<p><a href=\"").append(escape(link)).append("\" style=\"display:inline-block;padding:12px 20px;")
+                    .append("background:#002967;color:#fff;text-decoration:none\">Xem đặt chỗ</a></p>")
+                    .append("<p style=\"color:#666;font-size:13px\">Liên kết này là riêng của bạn, đừng chia sẻ cho người khác.</p>");
+        }
         html.append("<p>Cảm ơn bạn đã chọn MLAND.</p></div>");
-        return new MailMessage(payload.storedRecipient(), payload.renderedSubject(), text.toString(), html.toString());
+        return new MailMessage(payload.storedRecipient(), payload.renderedSubject(), text.toString(), html.toString(),
+                List.copyOf(images));
     }
 
     /**

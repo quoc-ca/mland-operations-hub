@@ -153,6 +153,29 @@ public class AiSupportIT {
     }
 
     @Test
+    void whenUnverifiedMemberSendsValidToken_thenStillReturns200() throws Exception {
+        String token = "valid-unverified-member-token-123";
+        String uid = "uid-member-unverified-456";
+        Long accountId = 457L;
+
+        when(tokenVerificationService.verify(token)).thenReturn(
+                new VerifiedIdentity(uid, "unverified@example.com", false, Instant.now()));
+        when(accountFacade.resolveActor(uid, false)).thenReturn(Optional.of(
+                new CurrentAccountActor(accountId, ActorRole.MEMBER, ActorStatus.ACTIVE, false, List.of())));
+        when(accountFacade.resolveAccount(uid)).thenReturn(Optional.of(
+                new AccountSummary(accountId, ActorRole.MEMBER, ActorStatus.ACTIVE, "unverified@example.com", Instant.now(), Instant.now())));
+
+        mockMvc.perform(post("/api/v1/ai-support/messages")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                { "message": "Workshop chế tác nhẫn bạc tổ chức vào những ngày nào?" }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.scope").value("WORKSHOP"));
+    }
+
+    @Test
     void whenGuestFirstRequest_thenReturnsSessionHeaderAndQuotaMetadata() throws Exception {
         mockMvc.perform(post("/api/v1/ai-support/messages")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -247,12 +270,12 @@ public class AiSupportIT {
     }
 
     @Test
-    void whenGuestAttemptsToUploadDesignImage_thenReturns401Unauthorized() throws Exception {
+    void whenGuestSubmitsDesignRequestWithImage_thenRefused() throws Exception {
         MockMultipartFile file = new MockMultipartFile("image", "ring.jpg", "image/jpeg", "image-content".getBytes());
 
         mockMvc.perform(multipart("/api/v1/design-requests")
                         .file(file)
-                        .param("bookingCode", "WB-TEST-01")
+                        .param("description", "Yêu cầu tư vấn mẫu nhẫn bạc")
                         .param("consentVersion", "v1.0.0")
                         .header("Idempotency-Key", "idemp-001"))
                 .andExpect(status().isUnauthorized());

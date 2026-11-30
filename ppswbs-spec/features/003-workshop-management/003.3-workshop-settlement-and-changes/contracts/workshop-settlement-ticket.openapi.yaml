@@ -43,8 +43,8 @@ info:
     object, ATTACHED image not deleted before 5 years after the request reaches
     REFUNDED or CLOSED_UNREACHABLE (delete job T166, after V1).
     Served 2026-11-16 (T154, backend): the two receipt-image routes POST /workshop-refund-requests/{refundId}/receipt-images and
-    GET /workshop-refund-requests/{refundId}/receipt-image (T154). Served 2026-11-16: the Admin-only refund-account key
-    replacement POST /workshop-refund-account-key-replacements (T137; Manager and Staff get 403), the reconciliation list (T133), the absorbed-undercharge
+    GET /workshop-refund-requests/{refundId}/receipt-image (T154). Served 2026-11-16: the Manager-only refund-account key
+    replacement POST /workshop-refund-account-key-replacements (T137; Admin and Staff get 403), the reconciliation list (T133), the absorbed-undercharge
     record, void and list (T135) and the Manager-only cash reversal
     POST /workshop-tickets/{ticketCode}/folio/collections/{collectionId}/cash-reversals
     (T144). The TicketCancellation field voucherRestored is replaced by the
@@ -108,7 +108,8 @@ paths:
         T108 (2026-11-14): for VNPAY the server creates the merchant reference
         and the checkout URL (valid 10 minutes) and returns them as paymentUrl
         and paymentExpiresAt; any customerTransactionReference sent with VNPAY
-        is ignored.
+        is ignored. CASH for a ticket that Mland cancelled with a refund (FR-043) is
+        refused with 409 TICKET_MLAND_CANCELLED (2026-11-29).
       security: [{bearerAuth: []}]
       parameters: [{$ref: '#/components/parameters/TicketCode'}, {$ref: '#/components/parameters/IdempotencyKey'}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/CollectionRequest'}}}}
@@ -191,7 +192,9 @@ paths:
         Manager only, reason and Idempotency-Key required, audited. Allowed only
         while the folio is OPEN; a collection already counted into a closed cash
         day is refused (FR-050). The original row is kept and the balance is
-        recomputed from what remains.
+        recomputed from what remains. Refused with 409 (2026-11-29):
+        VNPAY_COLLECTION_NOT_VOIDABLE for a CONFIRMED VNPay collection,
+        COLLECTION_UNDER_REFUND when a refund request exists for the money.
       security: [{bearerAuth: []}]
       parameters:
         - {$ref: '#/components/parameters/TicketCode'}
@@ -396,7 +399,7 @@ paths:
               required: [overchargeAmount, reason]
               properties:
                 overchargeAmount: {$ref: '#/components/schemas/Vnd'}
-                reason: {type: string, minLength: 1, maxLength: 1000}
+                reason: {type: string, minLength: 1, maxLength: 255, description: "255 is the stored column size (corrected 2026-11-29)."}
       responses:
         '201': {description: Correction opened, content: {application/json: {schema: {$ref: '#/components/schemas/FolioCorrection'}}}}
         '401': {$ref: '#/components/responses/Problem'}
@@ -480,10 +483,10 @@ paths:
         '409': {$ref: '#/components/responses/Problem'}
   /api/v1/workshop-refund-account-key-replacements:
     post:
-      summary: Admin replaces the refund-account encryption key operationally (FR-040)
+      summary: Manager replaces the refund-account encryption key operationally (FR-040)
       description: >-
-        FR-040, decided 2026-11-15, served 2026-11-16 (task T137). Admin only
-        (Manager and Staff are 403). Run after the environment variable
+        FR-040, decided 2026-11-15, served 2026-11-16 (task T137). Manager only
+        since 2026-11-23 (Admin and Staff are 403). Run after the environment variable
         WORKSHOP_REFUND_ACCOUNT_KEY was replaced and the service restarted: for
         every refund request still holding an encrypted account number it
         deletes the ciphertext (the mask is kept), returns the request to
@@ -576,16 +579,29 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [locationId, workingDate, expectedCashVnd]
+                required: [locationId, workingDate, expectedCashVnd, entries]
                 properties:
                   locationId: {type: integer, format: int64}
                   workingDate: {type: string, format: date}
-                  expectedCashVnd: {type: integer, format: int64}
+                  expectedCashVnd: {type: integer, format: int64, description: Always the sum of entries.amountVnd.}
+                  entries:
+                    type: array
+                    description: >-
+                      FR-036b (2026-11-27): the cash entries counted on this branch and day, oldest first, read in
+                      the same transaction as the total. Empty when there is none.
+                    items:
+                      type: object
+                      required: [type, ticketCode, amountVnd, recordedAt]
+                      properties:
+                        type: {type: string, enum: [COLLECTION, REVERSAL]}
+                        ticketCode: {type: string, description: Ticket code (or direct booking code) of the folio.}
+                        amountVnd: {type: integer, format: int64, description: Net of change; negative for a REVERSAL.}
+                        recordedAt: {type: string, format: date-time, description: 'Time the cash was confirmed, or the reversal recorded.'}
         '401': {$ref: '#/components/responses/Problem'}
         '403': {$ref: '#/components/responses/Problem'}
   /api/v1/workshop-cash-closes:
     get:
-      summary: List the cash-close differences awaiting a Manager (Manager home, 013 R-3)
+      summary: List the cash-close differences awaiting a Manager (navigation shell and dashboard, 014 R-3)
       description: >-
         With awaitingConfirmation=true: the closes in state PENDING_MANAGER_CONFIRMATION, oldest first, i.e. exactly the
         set counted by /workshop-cash-closes/awaiting-confirmation-count. Manager only; read-only; no audit row. Each
@@ -681,11 +697,12 @@ paths:
         '503': {description: 'Problem code RECONCILIATION_SOURCE_UNAVAILABLE: the filter includes BOOKING_TIME and the 003.1 facade failed or timed out; no partial list is returned (R02, 2026-11-16).', content: {application/json: {schema: {$ref: '#/components/schemas/Problem'}}}}
   /api/v1/workshop-refund-requests:
     get:
-      summary: List refund requests (Manager; transfer actors see PENDING_TRANSFER)
+      summary: List refund requests (Manager sees all; Staff see only refunds of tickets on sessions assigned to them)
+      description: 'Owner decision 2026-11-26. A refund of a whole booking group is listed for a Manager only. With waiting=true the route is Manager only (403 for Staff).'
       security: [{bearerAuth: []}]
       parameters:
         - {name: status, in: query, required: false, schema: {$ref: '#/components/schemas/RefundStatus'}}
-        - {name: waiting, in: query, required: false, schema: {type: boolean}, description: 'Manager home (013 R-2). With true the list holds exactly the requests counted by /workshop-refund-requests/waiting-count (the four PENDING_* statuses); it cannot be combined with status (422 WAITING_AND_STATUS_EXCLUSIVE).'}
+        - {name: waiting, in: query, required: false, schema: {type: boolean}, description: 'navigation shell and dashboard (014 R-2). With true the list holds exactly the requests counted by /workshop-refund-requests/waiting-count (the four PENDING_* statuses); it cannot be combined with status (422 WAITING_AND_STATUS_EXCLUSIVE).'}
       responses:
         '200': {description: Refund requests, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/RefundRequest'}}}}}
         '401': {$ref: '#/components/responses/Problem'}
@@ -706,7 +723,7 @@ paths:
         '403': {$ref: '#/components/responses/Problem'}
   /api/v1/workshop-refund-requests/waiting-count:
     get:
-      summary: Count refund requests waiting for a Manager (Manager home, 013 R-2)
+      summary: Count refund requests waiting for a Manager (navigation shell and dashboard, 014 R-2)
       description: >-
         PENDING_ACCOUNT, PENDING_APPROVAL, PENDING_TRANSFER and PENDING_RECONCILIATION; REFUNDED and CLOSED_UNREACHABLE are
         not waiting. Equals the size of GET /workshop-refund-requests?waiting=true. Manager only; read-only; no audit row.
@@ -717,7 +734,7 @@ paths:
         '403': {$ref: '#/components/responses/Problem'}
   /api/v1/workshop-cash-closes/awaiting-confirmation-count:
     get:
-      summary: Count cash-close differences awaiting a Manager (Manager home, 013 R-3)
+      summary: Count cash-close differences awaiting a Manager (navigation shell and dashboard, 014 R-3)
       description: >-
         Closes in state PENDING_MANAGER_CONFIRMATION. Count only: no list of these closes exists yet, so the Manager home
         shows no card for it. Manager only; read-only; no audit row.
@@ -730,6 +747,7 @@ paths:
     post:
       summary: Approve, record the transfer, confirm REFUNDED, close or reopen a refund (FR-039)
       description: >-
+        APPROVE takes an optional reason; without one "Duyệt yêu cầu hoàn tiền" is recorded (decided 2026-11-29).
         Implemented 2026-11-13. Every transition is Manager-only in V1: the codebase has roles, not named
         permissions, so a Manager is the actor who holds workshop.refund.execute until it can be granted per
         person (owner decision 2026-11-13, needs FE-001). RECORD_TRANSFER needs both a bank reference and a
@@ -990,6 +1008,27 @@ paths:
         '403': {$ref: '#/components/responses/Problem'}
         '404': {$ref: '#/components/responses/Problem'}
         '409': {$ref: '#/components/responses/Problem'}
+  /api/v1/workshop-ticket-cancellation-previews:
+    get:
+      summary: What a cancellation of these tickets would give now (FR-042c, 2026-11-30)
+      description: >-
+        Read-only; spends no buyer proof and changes nothing. Member own groups only, Staff in-scope locations,
+        Manager any; a call without sign-in gets 401. An unknown ticket code is 404. The outcome is a snapshot:
+        the cancellation itself decides again at its own moment.
+      security: [{bearerAuth: []}]
+      parameters:
+        - name: ticketCodes
+          in: query
+          required: true
+          style: form
+          explode: true
+          schema: {type: array, minItems: 1, maxItems: 200, items: {type: string}}
+      responses:
+        '200': {description: One preview per requested ticket in request order, content: {application/json: {schema: {$ref: '#/components/schemas/CancellationPreviewList'}}}}
+        '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
   /api/v1/workshop-booking-groups/{groupCode}/cancellations:
     post:
       summary: Buyer cancels several tickets of one group at once, all or none (FR-041, FR-042, decision 2026-11-14)
@@ -1071,6 +1110,13 @@ paths:
         7th calendar day (Asia/Ho_Chi_Minh) after the replaced session ends is 409
         LATE_ARRIVAL_WINDOW_EXPIRED; neither consumes the allowance. A move to
         another location writes the audit action TICKET_LOCATION_CHANGED.
+        Decided 2026-11-26 (spec FR-044b): a Member or Guest buyer may send only
+        type=ADVANCE; LATE_ARRIVAL from anyone who is not Staff of the ticket's
+        location or a Manager is 403 LATE_ARRIVAL_STAFF_ONLY, decided before any
+        buyer proof is checked. An ADVANCE change of a session that has already
+        started is 409 ADVANCE_CHANGE_WINDOW_EXPIRED for every caller: nothing
+        is queued or consumed. A retry with the key of a stored change or queued
+        request replays that result.
       security: [{}, {bearerAuth: []}]
       parameters: [{$ref: '#/components/parameters/TicketCode'}, {$ref: '#/components/parameters/IdempotencyKey'}]
       requestBody:
@@ -1107,8 +1153,10 @@ paths:
         from-session at a time (the other stays where it is); `pairs` is returned only when two `from` values are given
         (both sessions move together). An option the system could only auto-approve with a Manager
         (RESCHEDULE_QUOTA_EXHAUSTED, ADVANCE_CHANGE_WINDOW_EXPIRED, CHANGE_ALLOWANCE_EXHAUSTED) is listed with
-        requiresManager=true and the rule names; a full session, a package-rule break, an OTA ticket or a folio that
+        requiresManager=true and the rule names; a full session, a package-rule break or a folio that
         is not OPEN is never selectable. remainingCapacity is exact for every caller. Served Cache-Control no-store.
+        Decided 2026-11-26 (spec FR-044b): type=LATE_ARRIVAL is answered only to Staff of the ticket's location or a
+        Manager; anyone else gets 403 LATE_ARRIVAL_STAFF_ONLY.
       security: [{bearerAuth: []}]
       parameters:
         - $ref: '#/components/parameters/TicketCode'
@@ -1120,7 +1168,7 @@ paths:
         '401': {$ref: '#/components/responses/Problem'}
         '403': {$ref: '#/components/responses/Problem'}
         '404': {$ref: '#/components/responses/Problem'}
-        '409': {description: 'TICKET_FOLIO_NOT_OPEN, or OTA_TICKET_NOT_SUPPORTED', content: {application/json: {schema: {$ref: '#/components/schemas/Problem'}}}}
+        '409': {description: 'TICKET_FOLIO_NOT_OPEN', content: {application/json: {schema: {$ref: '#/components/schemas/Problem'}}}}
         '422': {description: FROM_SESSION_NOT_OF_TICKET, content: {application/json: {schema: {$ref: '#/components/schemas/Problem'}}}}
   /api/v1/workshop-tickets/{ticketCode}/change-option-lookups:
     post:
@@ -1130,6 +1178,8 @@ paths:
         contactEmail or contactPhone of the group; a wrong ticket code or proof answers the same 404. Read only,
         never consumes a buyerVerificationReference. The answer is the ChangeOptions of GET /change-options.
         Served Cache-Control no-store.
+        Decided 2026-11-26 (spec FR-044b): type=LATE_ARRIVAL is 403 LATE_ARRIVAL_STAFF_ONLY on this route, whatever
+        the proof (it is not checked).
       security: [{}]
       parameters: [{$ref: '#/components/parameters/TicketCode'}]
       requestBody:
@@ -1150,8 +1200,9 @@ paths:
       responses:
         '200': {description: Options of the ticket, content: {application/json: {schema: {$ref: '#/components/schemas/ChangeOptions'}}}}
         '400': {$ref: '#/components/responses/Problem'}
+        '403': {description: 'LATE_ARRIVAL_STAFF_ONLY (FR-044b)', content: {application/json: {schema: {$ref: '#/components/schemas/Problem'}}}}
         '404': {$ref: '#/components/responses/Problem'}
-        '409': {description: 'TICKET_FOLIO_NOT_OPEN, or OTA_TICKET_NOT_SUPPORTED', content: {application/json: {schema: {$ref: '#/components/schemas/Problem'}}}}
+        '409': {description: 'TICKET_FOLIO_NOT_OPEN', content: {application/json: {schema: {$ref: '#/components/schemas/Problem'}}}}
         '422': {description: FROM_SESSION_NOT_OF_TICKET, content: {application/json: {schema: {$ref: '#/components/schemas/Problem'}}}}
         '429': {description: 'Rate limit of the 003.1 group lookup reached; retry later', content: {application/json: {schema: {$ref: '#/components/schemas/Problem'}}}}
   /api/v1/workshop-booking-groups/{groupCode}/ticket-changes:
@@ -1175,6 +1226,10 @@ paths:
         the 24 h window of each ticket is measured from the start of the session
         being changed (the earlier of the two when both move), not from the
         ticket's first session; the code follows in T130.
+        Decided 2026-11-26 (spec FR-044b): LATE_ARRIVAL from anyone who is not
+        Staff of the tickets' location or a Manager is 403
+        LATE_ARRIVAL_STAFF_ONLY; an ADVANCE ticket whose session has started
+        fails the whole change with 409 ADVANCE_CHANGE_WINDOW_EXPIRED.
       security: [{}, {bearerAuth: []}]
       parameters: [{$ref: '#/components/parameters/GroupCode'}, {$ref: '#/components/parameters/IdempotencyKey'}]
       requestBody:
@@ -1246,7 +1301,8 @@ paths:
       summary: A Staff member or a Manager approves or rejects a queued change (FR-045a, T117; decided 2026-11-17)
       description: >-
         Manager, or a Staff member for a request of a location in their scope (LOCATION_SCOPE_DENIED otherwise); an
-        Admin gets 403 STAFF_OR_MANAGER_REQUIRED. Reason and Idempotency-Key required, audited. APPROVE is
+        Admin gets 403 STAFF_OR_MANAGER_REQUIRED. Idempotency-Key required, audited; reason required for REJECT only
+        (422 REASON_REQUIRED), optional for APPROVE (decided 2026-11-27). APPROVE is
         equivalent to a Manager-granted allowance (FR-054) followed by one
         counted change applied now; 003.2 still checks capacity, the package
         rules and a quota that is still full (409, request stays PENDING), so a
@@ -1263,10 +1319,10 @@ paths:
           application/json:
             schema:
               type: object
-              required: [decision, reason]
+              required: [decision]
               properties:
                 decision: {type: string, enum: [APPROVE, REJECT]}
-                reason: {type: string, minLength: 1, maxLength: 1000}
+                reason: {type: string, maxLength: 1000, nullable: true, description: "Required and non-blank for REJECT."}
       responses:
         '200': {description: Decision recorded, content: {application/json: {schema: {$ref: '#/components/schemas/ChangeRequest'}}}}
         '401': {$ref: '#/components/responses/Problem'}
@@ -1403,7 +1459,7 @@ components:
     IdempotencyKey: {name: Idempotency-Key, in: header, required: true, schema: {type: string, minLength: 16, maxLength: 128}}
   responses:
     Problem:
-      description: Typed problem
+      description: 'Typed problem. Since 2026-11-29 a named 422 refusal answers its own code (for example CASH_DIFFERENCE_REASON_REQUIRED); SETTLEMENT_VALIDATION_ERROR remains for unnamed ones.'
       content: {application/json: {schema: {$ref: '#/components/schemas/Problem'}}}
   schemas:
     Vnd: {type: string, pattern: '^(0|[1-9][0-9]*)$'}
@@ -1427,6 +1483,7 @@ components:
         collectionId: {type: string}
         createdAt: {type: string, format: date-time}
         cashDayClosed: {type: boolean, description: 'Read-only (2026-11-15 fix A17): true when the collection is CASH and the counted amount of its working day has been submitted (both PENDING_MANAGER_CONFIRMATION and CLOSED, the FR-036 cut-off; R04, 2026-11-16), so the Manager sees "Reverse cash entry" (FR-036/FR-053, T144) instead of "Void"; false otherwise.'}
+        cashReversed: {type: boolean, description: '2026-11-29 (additive): a cash reversal entry (FR-036) already exists for this collection.'}
         method: {type: string, enum: [BOOKING_TIME, VNPAY, CASH, BANK_TRANSFER], description: 'BOOKING_TIME on a folio Collection is a per-ticket allocation of the booking-time payment, view only (R14, 2026-11-16); the ReconciliationCollection BOOKING_TIME is the whole group payment, a different meaning.'}
         amount: {$ref: '#/components/schemas/Vnd'}
         status: {type: string, enum: [PENDING_VERIFICATION, CONFIRMED, FAILED, VOIDED]}
@@ -1452,6 +1509,17 @@ components:
         balanceDue: {$ref: '#/components/schemas/Vnd'}
         collections: {type: array, items: {$ref: '#/components/schemas/Collection'}}
         voucherRestoration: {allOf: [{$ref: '#/components/schemas/VoucherRestoration'}], nullable: true, description: "T155/T163 (2026-11-16, additive): what the group voucher did when this ticket was Mland-cancelled and its refund request opened or its answer recorded; absent or null when nothing was triggered. The customer folio shows the expired-voucher notice only when reason is EXPIRED."}
+        debt:
+          type: object
+          nullable: true
+          description: "2026-11-29 (additive, FR-035): the recorded debt, operator view only; null or absent for the buyer or when none was recorded."
+          required: [amount, recordedAt]
+          properties:
+            amount: {$ref: '#/components/schemas/Vnd'}
+            recordedAt: {type: string, format: date-time}
+            closedAt: {type: string, format: date-time, nullable: true}
+        handoverApprovedAt: {type: string, format: date-time, nullable: true, description: "2026-11-29 (additive, FR-035): when a Manager approved handover before verification; operator view only."}
+        sessionStarted: {type: boolean, description: "2026-11-29 (additive): a session of the booking line is IN_PROGRESS or ATTENDANCE_FINALIZED; false means the folio cannot be finalized yet (FR-035, 409 SESSION_NOT_STARTED)."}
         charges:
           type: array
           description: Add-on and variable lines of the folio (as TicketFolioDtos.ChargeDto serves them); chargeReference is the lineId of the line void route (FR-053).
@@ -1478,12 +1546,13 @@ components:
         groupCode: {type: string, nullable: true}
         source:
           type: string
-          description: The stored refund reason (decision 2026-11-13; the five values the backend persists).
-          enum: [MLAND_CANCELLATION, LATE_PAYMENT_NOT_RECONFIRMED, OVERCHARGE_AFTER_FINALIZED, EXCESS_OR_DUPLICATE_MONEY, OTA_ADDON_OVERCHARGE]
+          description: The stored refund reason (decision 2026-11-13; the four values the backend persists).
+          enum: [MLAND_CANCELLATION, LATE_PAYMENT_NOT_RECONFIRMED, OVERCHARGE_AFTER_FINALIZED, EXCESS_OR_DUPLICATE_MONEY]
         amount: {$ref: '#/components/schemas/Vnd'}
         status: {$ref: '#/components/schemas/RefundStatus'}
         accountNumberMasked: {type: string, nullable: true}
         holderName: {type: string, nullable: true}
+        unreachableClosableAt: {type: string, format: date-time, nullable: true, description: '2026-11-29 (additive, FR-040): from when CLOSE_UNREACHABLE is accepted (30 days after creation); set only while PENDING_ACCOUNT.'}
         receiptImageAttached: {type: boolean, description: 'PROPOSED 2026-11-15 (plan O-1, T154): true when the recorded transfer has a receipt image; read it through GET .../receipt-image. No URL is exposed.'}
     RefundReceiptImage:
       type: object
@@ -1502,6 +1571,27 @@ components:
         code: {type: string}
         correlationId: {type: string}
         message: {type: string}
+    CancellationPreviewList:
+      type: object
+      required: [tickets]
+      properties:
+        tickets: {type: array, items: {$ref: '#/components/schemas/CancellationPreview'}}
+    CancellationPreview:
+      type: object
+      description: FR-042c (2026-11-30).
+      required: [ticketCode, cancellable, benefitOutcome, pointsUsed, pointsReturned, pointsForfeited]
+      properties:
+        ticketCode: {type: string}
+        firstSessionStart: {type: string, format: date-time, nullable: true}
+        cancellable: {type: boolean}
+        refusalCode:
+          type: string
+          nullable: true
+          enum: [TICKET_ALREADY_CANCELLED, FINAL_BILL_NOT_OPEN, SESSION_ALREADY_STARTED]
+        benefitOutcome: {type: string, enum: [VALID_CANCELLATION, LATE_CANCELLATION]}
+        pointsUsed: {type: integer, format: int64, minimum: 0}
+        pointsReturned: {type: integer, format: int64, minimum: 0}
+        pointsForfeited: {type: integer, format: int64, minimum: 0}
     TicketCancellation:
       type: object
       description: >-
@@ -1694,7 +1784,7 @@ components:
         locationName: {type: string, nullable: true, description: 'Display name of the location (003.2 FR-044). A change to another location where the package is ACTIVE needs no Manager (FR-059); the client shows the name next to every row (FR-058, FR-063).'}
         remainingCapacity: {type: integer, minimum: 1, description: 'Exact seats left, shown to every caller (decision 2026-11-16). A session with no free seat is not listed.'}
         remainingRescheduleQuota: {type: integer, minimum: 1, description: 'Customer-change quota left on the target session (003.2 FR-035). A session whose quota is used up is not listed (user decision 2026-11-16); the quota is still rechecked on confirm, so RESCHEDULE_QUOTA_EXHAUSTED can only come from a race.'}
-        selectable: {type: boolean, description: 'False for a full session; never lifted by a Manager. A target outside the package rules or past the LATE_ARRIVAL 7-day window is not listed at all; an OTA ticket or a folio that is not OPEN answers 409 for the whole request.'}
+        selectable: {type: boolean, description: 'False for a full session; never lifted by a Manager. A target outside the package rules or past the LATE_ARRIVAL 7-day window is not listed at all; a folio that is not OPEN answers 409 for the whole request.'}
         reasonCode: {type: string, nullable: true, description: 'Set when selectable is false: INSUFFICIENT_CAPACITY.'}
         requiresManager: {type: boolean, description: 'True when only a Manager could allow it (the change is then queued, 202).'}
         managerRules: {type: array, items: {type: string, enum: [CHANGE_ALLOWANCE_EXHAUSTED, ADVANCE_CHANGE_WINDOW_EXPIRED, RESCHEDULE_QUOTA_EXHAUSTED]}}
@@ -1715,12 +1805,15 @@ components:
         priceIncreaseAmount: {$ref: '#/components/schemas/Vnd'}
         buyerConfirmedIncrease: {type: boolean}
         requesterRole: {type: string}
+        requesterName: {type: string, nullable: true, description: "Full name of the requesting account; null for a Guest or an account without a name (2026-11-27)."}
         channel: {type: string}
         reason: {type: string, nullable: true}
         expiresAt: {type: string, format: date-time}
         createdAt: {type: string, format: date-time}
         decisionReason: {type: string, nullable: true}
         decidedAt: {type: string, format: date-time, nullable: true}
+        deciderName: {type: string, nullable: true, description: "Full name of the deciding account; null while undecided, for an expiry, or for an account without a name (2026-11-29)."}
+        packageName: {type: string, nullable: true, description: "Package name of the ticket as booked; null when the ticket cannot be read (2026-11-29)."}
         appliedChangeReference: {type: string, nullable: true}
     CashClose:
       type: object

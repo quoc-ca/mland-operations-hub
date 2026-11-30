@@ -1,220 +1,298 @@
-# Feature Specification: AI Chatbox Analysis and Suggestion
+# Feature-004 — Custom Design Request and Human Review
 
-**Date created**: 2026-10-21
-**Date updated**: 2026-11-16
-**Author**: Ngô Tiến Đạt
-**Last updated by**: Phan Sơn
+Date created: 2026-11-20
+Date updated: 2026-11-30
+Author: Ngô Tiến Đạt
+Last updated by: Phan Sơn
 
-**Feature**: `004-ai-chatbox-analysis-and-suggestion`
-**Status**: Independent frontend behavior synchronized (updated 2026-11-16 for Section 3.1 Unauthenticated Access & Session Guard at /design-requests/new); backend/API integration gates remain open
-**Source alignment**: Feature-004 design, current React/Vite slice, Report 1 FE-04/FE-05 and Report 3
+Status: `2026-11-29 v2 baseline APPROVED FOR IMPLEMENTATION (T001–T035); 2026-11-30 email extension APPROVED FOR IMPLEMENTATION (T036–T038 — Tech Lead: Phan Sơn; see approval.md)`
 
-## 1. Scope and independent boundary
+## 1. Purpose and boundary
 
-Feature-004 owns:
+Feature-004 lets an authenticated, active Member submit and follow a custom
+manufacturing design request. The request may contain a text description, up to
+five reference images, and/or an immutable snapshot of a Member-owned
+Feature-012 configured design.
 
-1. Basic AI Support for approved public information.
-2. Independent Design Request creation with optional description and/or reference image.
-3. AI image analysis and safe result display.
-4. Staff/Manager human review integration when the backend returns a review state.
-5. Manager-only advisory price suggestion for new workshop packages or retail products.
+Guest users may see the feature entry point, its explanation and a sign-in CTA.
+They must not create, upload, track, revise, or read a private design request.
+When a Guest attempts a protected action, the frontend shows the sign-in flow
+and preserves a safe return route; the backend remains the final authority.
 
-The Design Request is independent from Workshop Booking. It MUST NOT require or
-mutate package, location, session, booking, payment, deposit, ticket, capacity,
-settlement or custom-manufacturing state. An opaque catalogue reference may be sent
-only when the backend contract explicitly permits it.
+Feature-004 performs human review and quote handoff. It does not use AI to
+assess images, decide feasibility, set a price, approve a request, or reject a
+request. It does not own Feature-012 validation, workshop booking, payment
+settlement, production, or fulfilment.
+
+Before a Member uploads or submits any reference image, the system must record
+affirmative, versioned consent for temporary storage and sharing the image with
+authorized Staff/Manager reviewers. The consent message describes human design-
+request review only and must not claim that an AI provider analyzes the image.
+Without consent, the image cannot be stored or submitted.
+
+## Clarifications
+
+### Session 2026-11-30
+
+- Q: Email Manager duyệt báo giá cần hiển thị gì? → A: Gửi email cho Member có giá chế tác đã duyệt, hạn thanh toán và liên kết đến CO; phí GHTK được tính khi checkout.
+- Q: Email duyệt giá còn chờ gửi khi đơn đã hết hạn hoặc bị hủy được xử lý thế nào? → A: Không thêm xử lý gửi trễ riêng trong phạm vi này; email ghi hạn thanh toán cố định để Member nhận biết hiệu lực.
+- Q: Khi nào gửi email và email Staff từ chối/yêu cầu làm rõ có ghi lý do không? → A: Gửi cho Member khi Manager duyệt, Staff từ chối hoặc Staff yêu cầu làm rõ; hai email Staff ghi lý do đã được phép hiển thị cho Member. Một lần gửi đầu và tối đa hai lần retry khi xác định gửi thất bại.
+- Q: Có nhắc trước hạn và phiên VNPay chưa xác nhận thành công có tính là chưa thanh toán không? → A: Quyết định ban đầu là nhắc một lần lúc còn 5 giờ nếu CO chưa thanh toán hoặc hủy; **đã được thay thế bởi quyết định bỏ hẳn email nhắc dưới đây**.
+- Q: Có tiếp tục gửi email nhắc thanh toán trước hạn không? → A: Bỏ hẳn email nhắc thanh toán; chỉ giữ email Manager duyệt báo giá, Staff từ chối DR và Staff yêu cầu làm rõ DR.
+
+### Session 2026-11-29
+
+- Q: Quy trình báo giá, hủy đơn và quá hạn 24–72h hoạt động thế nào? *(Ghi chú: phần 1 lần đã được cập nhật lại bởi Session 2026-11-29 v2 bên dưới)* → A: Bỏ hoàn toàn chức năng yêu cầu báo giá mới (`request-new-quote`) từ phía Member. Quá hạn 24–72h (`expiresAt`), hệ thống tự động hủy sang `CANCELLED` (terminal) bằng cả scheduled job định kỳ lẫn kiểm tra lazy khi xem/checkout/thanh toán/hủy.
+- Q: Trang thanh toán, địa chỉ nhận hàng, phương thức nhận và phí vận chuyển của đơn CO được xử lý ra sao? → A: Đơn CO có trang checkout riêng (không gộp vào `/member/checkout` của Feature 008), chỉ giao qua GHTK và chỉ thanh toán VNPay online 100% (không nhận tại shop, không tiền mặt tại quầy). Giao diện chọn/tạo địa chỉ theo mẫu Feature 008 (Sổ địa chỉ FE-001), mặc định chọn sẵn địa chỉ `default`; tái sử dụng GHTK fee adapter của Feature 008 (xuất phát từ xưởng trung tâm HN `ghtk.quote.*`, 50g/nhẫn, giá trị đơn = `quotedAmount`, fail-closed); tổng VNPay = `quotedAmount + shippingFee`. Snapshot địa chỉ và phí ship đóng băng khi tạo payment attempt; retry attempt trong hạn 24–72h được chọn lại địa chỉ, sau khi thanh toán thành công không thể sửa.
+- Q: GHTK nhìn thấy đơn CO lúc nào và luồng trạng thái phía Staff tách ra sao? *(Ghi chú: nhãn `PAID` đã được chuẩn hóa thành `Chuẩn bị gia công` ở Session 2026-11-29 v2 bên dưới)* → A: Giữ 2 màn hình Staff riêng (`/staff/custom-orders` và `/staff/retail-orders`), dùng chung cổng GHTK (`/carrier/orders`). GHTK thấy đơn ngay khi Staff chuyển sang `READY_FOR_FULFILMENT` ở tab `Đã tiếp nhận` (`PREPARING`), nhưng `readyAt` chỉ ghi nhận khi Staff bấm bàn giao `READY_FOR_CARRIER` (bỏ gán cứng `readyAt = createdAt`). Bổ sung bảng lịch sử append-only `custom_order_shipment_status_history` và backfill cho đơn cũ trước `V206`.
+- Q: Đường dẫn API quản lý đơn CO của Staff theo chuẩn nào? → A: Giữ chuẩn Spec 004 (`/api/v1/staff/custom-orders/*`); code BE/FE/tests sẽ được cập nhật đổi theo spec.
+
+### Session 2026-11-29 (v2 — Vòng lặp Thẩm duyệt/Báo giá, DR→CO lúc Manager duyệt, Giá công thức, Góc nhìn 1 đơn Member & Nhãn hậu thanh toán)
+
+- Q: Khi Staff Accept + báo giá và Manager Reject báo giá thì quy trình và trạng thái phía Member hoạt động thế nào? → A: Hợp nhất Staff `Accept + nhập giá + thời lượng hiệu lực (24–72h)` thành 1 lệnh nguyên tử chuyển `DR` sang nội bộ `QUOTE_PENDING` (chưa thành `ACCEPTED` và **chưa tạo `CO`**). Manager **chỉ** phê duyệt (`Approve` tại `/custom-design-requests/{id}/quote/approve`, lúc này mới tạo mới **`CustomOrder` (`CO-xxxx`, `FULL_PAYMENT_PENDING`)**, tính `expiresAt = approvedAt + quoteValidityHours` và chốt `DR = ACCEPTED`) hoặc **Reject (+ lý do bắt buộc)** để xoay vòng `DR` về lại cho Staff đủ **3 options** (`Accept + giá`, `Reject + lý do`, `Yêu cầu làm rõ + lý do`). Trong toàn bộ thời gian `DR` còn ở `NEED_REVIEW` / `QUOTE_PENDING` / xoay vòng nội bộ, **Member luôn chỉ thấy `"Đang xử lý"`** (ẩn giá nháp và lý do trả về nội bộ).
+- Q: Có thống nhất `DR` và `CO` phía Member như thế nào để không phát sinh `CO` ma? → A: Trước khi Manager duyệt giá, mọi thứ chỉ tồn tại dưới dạng `DR` (`CustomOrderQuote` gắn theo `design_request_id`, `custom_order_id = null`). Chỉ khi Manager Approve mới chuyển `DR` thành `CO` mới. Phía Member trên `/account/my-custom-orders` gọi cả danh sách `DR` và `CO` gộp vào **1 màn hình thống nhất** (tự ẩn `DR` đã lên `CO` để không trùng dòng).
+- Q: Giá ước tính công thức gợi ý lấy từ đâu và hiển thị cho ai? → A: Cả **Staff và Manager** đều phải thấy giá ước tính công thức tham khảo từ Feature-012 (`RingDesign.estimatedPrice` & `difficultyScore` snapshot qua facade, đồng thời sửa bug `0 đ` trong modal chi tiết 3D). Đơn chỉ có text/ảnh tự do (không đính kèm mẫu 3D) hiển thị `"Chưa có giá công thức (không đính kèm mẫu 3D)"`.
+- Q: Phân quyền Staff vs. Manager và giao diện phía Member? → A: Tách bạch vai trò: chỉ `STAFF` thực hiện 3 options thẩm duyệt/gửi báo giá; chỉ `MANAGER` thực hiện `Approve` hoặc `Reject` báo giá (bỏ cơ chế Manager tự duyệt báo giá mình nhập). Phía Member hợp nhất thành **1 danh sách & 1 vòng đời đơn thống nhất** (bỏ chia 2 tab rời rạc *Yêu cầu thiết kế* vs. *Đơn gia công*): trả lời làm rõ ngay tại đơn khi `Cần làm rõ hơn`; hủy trực tiếp hoặc vào trang checkout GHTK+VNPay riêng khi đã được duyệt giá.
+- Q: Nhãn 6 trạng thái sau thanh toán? → A: **`Chuẩn bị gia công`** (`PAID`) → **`Đang gia công`** (`IN_PRODUCTION`) → **`Sẵn sàng giao hàng`** (`READY_FOR_FULFILMENT`) → **`Chờ GHTK lấy hàng`** (`READY_FOR_CARRIER`) → **`Đã giao GHTK`** (`DELIVERING`) → **`Hoàn thành`** (`CLOSED`).
 
 ## 2. Actors and permissions
 
-| Actor | Allowed capability |
-| --- | --- |
-| Guest | Basic AI Support in public scope only (Tối đa 3 prompt/ngày lịch Việt Nam `Asia/Ho_Chi_Minh`, reset lúc 00:00; quản lý qua `X-Guest-AI-Session`). Không được sử dụng dữ liệu Member hoặc operational data. Cannot create or upload a Design Request. |
-| Member | Basic AI Support in public scope (Tối đa 10 prompt/ngày lịch Việt Nam `Asia/Ho_Chi_Minh`, reset lúc 00:00; gắn với active Firebase Member account); create and view own Independent Design Requests. |
-| Staff | Review requests only within server-authorized scope. Không thuộc nhóm sử dụng Basic AI Support (trả `403 AI_ACTOR_NOT_ALLOWED`). |
-| Manager | Review requests requiring Manager authority; request and decide advisory catalogue price suggestions. Không thuộc nhóm sử dụng Basic AI Support (trả `403 AI_ACTOR_NOT_ALLOWED`). |
-| Admin | Technical configuration and approved technical/audit projection only; no business review or price decision. Không thuộc nhóm sử dụng Basic AI Support (trả `403 AI_ACTOR_NOT_ALLOWED`). |
-| AI provider | Returns validated safe output only; cannot mutate Mland state. |
-| Cloud storage | Temporary image storage/deletion only. |
+| Capability | Guest | Member | Staff | Manager | Admin | Carrier |
+|---|---|---|---|---|---|---|
+| See feature entry/description | Allow | Allow | Allow | Allow | Allow | Deny |
+| Start custom request | Deny; prompt sign-in | Allow for own account | Deny as customer | Deny as customer | Deny | Deny |
+| Upload/read request images | Deny | Own request only | Authorized review projection | Authorized review projection | Technical projection only | Deny |
+| View own request/status/feedback | Deny | Own requests only | Review scope | Review scope | Full view (Admin oversight) | Deny |
+| Submit revision after clarification | Deny | Own request only | Deny | Deny | Deny | Deny |
+| Review request (3 options: Accept+quote, Reject, Clarify) | Deny | Deny | Allow (only STAFF) | Deny (reviews submitted quote only) | Deny | Deny |
+| Write decision explanation | Deny | Deny | Mandatory for REJECTED & CLARIFICATION_REQUIRED; optional note on ACCEPTED+quote | Mandatory for Quote REJECT (loops back to Staff) | Deny | Deny |
+| Prepare/approve/reject quote | Deny | View `"Đang xử lý"` while pending; view approved price & pay/cancel only after Manager approval | Prepare quote atomically on Accept (`24–72h` validity duration); resubmit if Manager rejects | Approve business quote (`QUOTE_READY`) or Reject + mandatory reason (loops back to Staff) | Deny | Deny |
+| View Feature-012 advisory formula estimate | Deny | Optional at submission | Allow (`estimatedPrice` & `difficultyScore` when 3D attached) | Allow (`estimatedPrice` & `difficultyScore` when 3D attached) | Technical view | Deny |
+| Pay or cancel approved custom order | Deny | Own order: select/add GHTK address, pay 100% via VNPay (10-min attempt within 24–72h) or cancel (`CANCELLED`) | Deny | Deny | Deny | Deny |
+| Pack & advance custom shipment | Deny | Deny | Advance to `READY_FOR_CARRIER` | Advance to `READY_FOR_CARRIER` | Deny | Deny |
+| Courier pickup & delivery (GHTK) | Deny | Deny | Deny | Deny | Deny | Advance `HANDED_TO_CARRIER` & `DELIVERED` |
 
-The frontend route guard is a navigation aid. Firebase identity, Mland role/status,
-ownership, reviewer authority and resource scope are enforced by the backend.
-Client-provided role, owner, reviewer, price, status or decision is untrusted.
+All Member actions require Firebase identity, an active Mland Member account,
+**verified email (`emailVerified == true` — server returns `403 EMAIL_NOT_VERIFIED` when unverified; FE keeps pages viewable and blocks action initiation with a verification-required notification)**,
+resource ownership and current request/version state. Carrier actions require an
+active account with role `CARRIER`. Client-supplied role, owner, status, quote, or
+reviewer fields are ignored.
 
-### 2.1 Demo AI Chat Quota and Session Rules
-1. **Quota Boundary**:
-   - Guest: 3 prompts per calendar day (`Asia/Ho_Chi_Minh`), reset at 00:00.
-   - Active Member: 10 prompts per calendar day (`Asia/Ho_Chi_Minh`), reset at 00:00.
-   - Staff/Manager/Admin: Gated with HTTP 403 `AI_ACTOR_NOT_ALLOWED`.
-2. **Session and Accounting Lifecycle**:
-   - Guest requests use an opaque session token sent via `X-Guest-AI-Session`. If absent, backend generates a new 24h TTL session and returns it in `X-Guest-AI-Session` header.
-   - If `X-Guest-AI-Session` is expired or invalid, backend returns HTTP 401 `AI_GUEST_SESSION_INVALID`.
-   - Quota usage is consumed atomically by backend authority upon passing initial length/non-empty validation. The quota write commits independently before downstream screening/provider work, so prompt injection, forbidden context, unsafe output and provider errors consume quota once validated and cannot roll it back.
-   - Quota metadata is returned in response headers (`X-AI-Quota-Limit`, `X-AI-Quota-Remaining`, `X-AI-Quota-Reset-At`) and response body (`quota` object).
-   - When quota is exhausted, backend returns HTTP 429 `AI_DAILY_QUOTA_EXCEEDED` with `Retry-After: <seconds-to-midnight>` and quota metadata.
+### 2.1 Access and state rules (2026-11-26)
 
-## 3. Independent Design Request behavior
+Approved in session by Hồ Hoàng Quốc and Feature owner Ngô Tiến Đạt on 2026-11-26 for implementation:
 
-The Member opens `/design-requests/new` and may submit:
+- **Quote read:** only the request owner, Staff and Manager may read a request's quote. Everyone else, Admin included, receives `404`, whether or not a quote exists. The owner receives `204` while no quote exists.
+- **Feature-012 reference:** submission and clarification revision accept a design reference only when the design belongs to the current Member and its latest version is not `ARCHIVED`. A missing, foreign, legacy Guest or archived design is refused with `422 DESIGN_REFERENCE_INVALID`, the same answer for each case, and nothing is saved.
+- **Quote lock & Internal Review–Quote Loop Rule (Updated 2026-11-29 v2):**
+  - Quoting follows a **two-role internal control loop prior to Member release**: only `STAFF` executes the 3 review choices (`ACCEPTED` + `quotedAmount` + `quoteValidityHours` 24–72h in one atomic command → `QUOTE_PENDING`, or `REJECTED + reason`, or `CLARIFICATION_REQUIRED + reason`). `MANAGER` never self-quotes/self-approves and exclusively either **Approves** or **Rejects (with mandatory reason)** Staff's submitted quote.
+  - While `MANAGER` rejects a quote (`CustomOrderQuote.status = REJECTED_BY_MANAGER`), **no `CustomOrder` exists yet**; `DesignRequest` returns to Staff `NEED_REVIEW` (with the Manager's rejection reason visible to Staff) and all 3 Staff options become available again (`quoteGeneration` increments `1 -> 2 -> ...`).
+  - Only when `MANAGER` **Approves** does `DesignRequest.reviewStatus` become `ACCEPTED`, **`CustomOrder` (`CO-xxxx`, `FULL_PAYMENT_PENDING`) is newly created** and linked to that quote, and `quote.expiresAt = approvedAt + quoteValidityHours` (`24–72h`). From that approval onward (or once `PAID`, `IN_PRODUCTION`, `READY_FOR_FULFILMENT`, `READY_FOR_CARRIER`, `DELIVERING`, `CLOSED`, `REJECTED`, or `CANCELLED`), creating, updating, approving, or re-requesting a quote is permanently locked (`409 CUSTOM_ORDER_QUOTE_LOCKED`). Approval/rejection applies only to the latest pending quote of that request; an older or non-pending quote returns `409 QUOTE_ALREADY_DECIDED`.
+- **Member Unified View & Information Hiding ("Đang xử lý") (Updated 2026-11-29 v2):**
+  - The Member tracks requests and orders seamlessly on **one unified view** at `/account/my-custom-orders` (removing the split `Đơn hàng` / `Yêu cầu thiết kế` tabs). Frontend queries both `DR` (`GET /api/v1/design-requests`) and `CO` (`GET /api/v1/members/me/custom-orders`), suppressing any `DR` that has converted into a `CO` so the Member sees 1 continuous item per submission.
+  - Throughout `NEED_REVIEW`, internal `QUOTE_PENDING`, and any `REJECTED_BY_MANAGER` return loops, the Member `DR` projection exposes **only `"Đang xử lý"` (`PROCESSING`)** — omitting `quotedAmount`, `quoteReference`, and internal Manager rejection notes. The Member only sees outcome states: `"Cần làm rõ hơn"` (`CLARIFICATION_REQUIRED`, with inline reply + resubmit on the same `DR`), `"Bị từ chối"` (`REJECTED` by Staff on `DR`), or `"Chờ thanh toán"` (`FULL_PAYMENT_PENDING` on the newly created `CO`, displaying the approved price and 24–72h payment deadline with direct `"Hủy đơn"` and `"Thanh toán"` actions).
+- **Advisory Feature-012 Formula Estimate for Staff & Manager (Added 2026-11-29 v2):**
+  - When a submission attaches a Feature-012 3D design, the Feature-012 facade propagates `estimatedPrice` and `difficultyScore` into the immutable snapshot and request view so both `STAFF` and `MANAGER` see the formula reference price directly in the review/quote workspace and 3D modal (`totalCost` calculation fixed). Text/image-only submissions without a 3D model clearly display `"Chưa có giá công thức (không đính kèm mẫu 3D)"`; Feature-004 never uses AI to generate prices.
+- **Dedicated CO Checkout, GHTK Address & Shipping Fee, Cancellation & 24–72h Auto-Expiry (Updated 2026-11-29):**
+  - After Manager approves the quote (`FULL_PAYMENT_PENDING`), the Member order detail view shows the approved quote and a CTA leading to a **dedicated Custom Order checkout page** (`/account/my-custom-orders/:id/checkout`), separate from Feature 008's `/member/checkout`.
+  - Custom orders support **GHTK home delivery only** (no store pickup) and **100% VNPay online payment only** (no cash at counter, no deposit).
+  - On the checkout page, the Member selects an address from their FE-001 Address Book (pre-selecting their `default` address) or adds a new address in-flow (matching Feature 008 UX). The system calculates the dynamic GHTK shipping fee via the shared GHTK fee adapter (origin: Mland Central Workshop `ghtk.quote.*`, default weight 50g/ring, declared value = `quotedAmount`; fails closed if GHTK is unavailable or does not cover the destination). Total VNPay payable amount is `quotedAmount + shippingFee`.
+  - Selecting payment locks an immutable recipient snapshot (`recipientName`, `recipientPhone`, 4-level administrative division, `shippingAddress`) and `shippingFee` onto that payment attempt; once paid, shipping details cannot be edited.
+  - **VNPay 10-Minute Gateway Session vs. 24–72h Window**: Manager-approved quote validity lasts **24 to 72 hours** (`quote.expiresAt`). Each VNPay payment attempt URL (`vnp_ExpireDate`) is capped at $\min(\text{now} + 10\text{ minutes}, \text{quote.expiresAt})$. If an attempt is abandoned or expires after 10 minutes while `now < quote.expiresAt`, the order stays `FULL_PAYMENT_PENDING` and the Member may choose a different address (recomputing `shippingFee`) and initiate a new 10-minute attempt.
+  - **Explicit Cancellation & Automatic Expiry (`CANCELLED`)**: Before payment, the Member may explicitly cancel the order (`CANCELLED`, terminal). When `now >= quote.expiresAt` without verified payment, both a periodic scheduled job and lazy validation on read/checkout/payment/cancel automatically transition the quote and order to terminal `CANCELLED`. Payment attempts against a `CANCELLED`/expired order are rejected with `422`. There is **no** `request-new-quote` or price-update action.
+- **Mock GHTK Carrier Handoff (Method 1B — Updated 2026-11-29):**
+  - Managed via dedicated `custom_order_shipments` and append-only `custom_order_shipment_status_history` records, exposed through `CarrierFacade` (`CustomShipmentCarrierPort`) without mutating Feature 008 tables.
+  - Upon Staff moving an order from `IN_PRODUCTION` to `READY_FOR_FULFILMENT` ("Sẵn sàng giao hàng / Chuẩn bị hàng gửi"), a `custom_order_shipments` record is created in `PREPARING` status with a unique GHTK tracking code `S...`, the frozen Member recipient snapshot, actual `shippingCharge` (`shippingFee`), and `readyAt = null`. GHTK sees the shipment in its `"Đã tiếp nhận"` (`PREPARING`) tab (with no pickup action yet).
+  - Workshop Staff packs the parcel and advances the shipment to `READY_FOR_CARRIER` ("Chờ GHTK lấy hàng"), which sets `readyAt` and synchronizes `CustomOrder.status = 'READY_FOR_CARRIER'` and `fulfilment_status = 'READY_FOR_CARRIER'`. On `/staff/custom-orders`, `READY_FOR_CARRIER` is a distinct tab/stage separate from `READY_FOR_FULFILMENT`. Staff cannot advance beyond `READY_FOR_CARRIER`.
+  - Couriers with role `CARRIER` access `/api/v1/carrier/shipments` to execute `PICKED_UP` ($\rightarrow$ `HANDED_TO_CARRIER`, synchronizing `CustomOrder.status = 'DELIVERING'` / Staff tab `"Đã giao GHTK"`) and `DELIVERED` ($\rightarrow$ `DELIVERED`, synchronizing `CustomOrder.status = 'CLOSED'` and `fulfilment_status = 'DELIVERED'`).
+  - Legacy pre-V206 orders already in `READY_FOR_FULFILMENT` or `CLOSED` without a `custom_order_shipments` row are backfilled by migration so GHTK and Staff history remain consistent.
+- **Design Detail Inspection for Staff and Manager:**
+  - Staff and Manager access design details via modal triggers on `/design-review-requests/:id` and `/staff/custom-orders`.
+  - The modal presents the 2D visual SVG preview and full technical specifications (material, band shape, dimensions, size, gemstones, laser engraving text and images, and cost estimate) identical to the Member's saved design detail page (`DesignEvaluationPage`), without requiring 3D WebGL (out of scope).
+- **Notification alerts for Member, Staff, and Manager:**
+  - Manager-approved quote: Member receives a transactional email via `CUSTOM_ORDER_QUOTE_APPROVED` only after the DR is accepted and the linked CO is created in `FULL_PAYMENT_PENDING`. The email states the approved manufacturing price, `expiresAt`, and an authenticated CO link. It must not present the price as the final payable total because GHTK shipping is calculated at checkout.
+  - Staff rejection or clarification request: Member receives a transactional email via `DESIGN_REQUEST_REJECTED` or `DESIGN_REQUEST_CLARIFICATION_REQUIRED` after the corresponding DR transition. It includes the Member-visible reason and an authenticated link to that DR. A new clarification decision in a later review cycle is a new notification event.
+  - FE-004 selects the email recorded on the owning Member account, not a shipping-address contact, and requests no more than one original email per business event and template. Email requests become deliverable only after the business transition commits. Template, recipient, or SMTP failure must not reverse a valid Staff/Manager decision; FE-007 records a safe operational failure and handles definite SMTP failures with one initial attempt plus at most two retries. No special late-delivery cancellation is introduced for an already queued approval email.
+  - Manager rejection of an internal Staff quote is not a Member email trigger. Emails must not expose a draft quote, Manager's internal rejection reason, another Member's data, a token, or a payment payload.
+  - Order Paid and In-Production: Member is notified via `CUSTOM_ORDER_IN_PRODUCTION`. All active Staff and active Managers are notified via `CUSTOM_ORDER_IN_PRODUCTION_ALERT` upon order full payment and upon status advancement to `IN_PRODUCTION`.
+- **Legacy Basic AI Support:** while the legacy route `/ai-support` remains, all Guest prompts together are capped per day (default 100, configurable) in addition to the per-session limit; exceeding it returns the existing `429` quota answer. Member limits are unchanged. Basic AI Support remains exempt from the Member email-verification gate so Guests and unverified Members can still ask public questions.
 
-- description only;
-- reference image only; or
-- description and reference image together.
+> [!NOTE]
+> **Legacy Route Removal (26/11/2026):** Tuyến đường riêng lẻ `/price-proposals/:proposalId/ai-suggestions` là dead route/thử nghiệm prototype cũ không có liên kết từ giao diện người dùng và đã được loại bỏ hoàn toàn. Toàn bộ thao tác soạn và duyệt báo giá được tích hợp trực tiếp trên trang quản lý yêu cầu thiết kế (`/design-review-requests/:id`) và danh sách đơn chế tác (`/staff/custom-orders`, `/manager/custom-orders`).
 
-Description is limited to 4,000 characters. An image requires purpose-specific
-consent before storage or provider processing. The image is validated for supported
-MIME/signature, size, dimensions, malware policy and the Member image rate limit.
-The request contains no booking fields.
-
-When an image is supplied, the Member must submit the current consent version and
-purpose. When no image is supplied, image consent fields are omitted and no image
-storage/provider image call occurs.
-
-### 3.1 Unauthenticated access and session guard
-When an unauthenticated guest or user with expired session accesses `/design-requests/new`:
-1. The route MUST NOT render a blank/empty container or hang silently.
-2. It MUST render an inline empty-state notice (`<RequireSession requiredText="...">`) stating: "Vui lòng đăng nhập để tạo yêu cầu thiết kế tùy chỉnh".
-3. It MUST provide an accessible "Đăng nhập" action button (`<SignInLink>`) directly routing to `/login`.
-
-### 3.2 Removal of catalogue reference field
-To streamline customer workflow, the input field for catalogue reference (`catalogueReference`) has been removed from the Custom Design screen (`/design-requests/new`). Independent custom designs focus purely on customer descriptions and reference imagery without requiring pre-association with catalogue products.
-
-### 3.3 Pre-submission image validation and error clarity
-Before dispatching a design request:
-1. The client performs strict pre-submission image validation:
-   - File format check: allowed MIME types `image/jpeg`, `image/png`, `image/webp`. Rejects invalid formats with explicit notice.
-   - Non-empty check: rejects 0-byte or corrupted image files.
-   - Size limit: enforces maximum 10 MB limit with human-readable file size reporting.
-   - Resolution check: validates that dimensions do not exceed 4096×4096px.
-2. Clear error messaging: All client validation and server error codes (e.g. rate limit `429 IMAGE_RATE_LIMITED`, consent requirement, descriptive limits) are translated into explicit Vietnamese messages detailing the specific issue and recovery steps.
-
-### 3.4 Submission feedback
-Upon successful submission, the system returns and displays the confirmation notice:
-> *"Yêu cầu đã được gửi thành công, đang đợi phản hồi của nhân viên"*
-The customer is transitioned to the Design Request detail view (`/design-requests/:designRequestId`) with the active success banner.
-
-### 3.5 Guest and Member request tracking
-1. **Member Tracking**: Authenticated Members can view the full history and real-time status of their custom design requests via `/my/designs?tab=custom`, displaying request references, dates, AI analysis status, and staff review decisions (`NEED_REVIEW`, `ACCEPTED`, `REJECTED`, `CLARIFICATION_REQUIRED`).
-2. **Guest Lookup & Review Visibility**: Guests possessing their opaque request reference or direct link can view their design request details and staff review feedback directly at `/design-requests/:designRequestId` without session gating.
-3. **Staff & Manager Review**: Staff and Manager actors review custom design requests through the standard review queue (`/design-review-requests`) and detail decision screen (`/design-review-requests/:reviewRequestId`), mirroring the evaluation workflow of blank ring designs.
-
-## 4. Basic AI Support
+## 3. Customer flow
 
 ```text
-Receive request
-→ Resolve Firebase Member or Guest AI session
-→ Validate actor/status (Staff/Manager/Admin -> 403 AI_ACTOR_NOT_ALLOWED)
-→ Normalize prompt
-→ Validate non-empty and max 2,000 characters (invalid -> 400 AI_INPUT_INVALID)
-→ Atomically consume daily quota (exceeded -> 429 AI_DAILY_QUOTA_EXCEEDED with Retry-After)
-→ Screen scope and prompt injection (violation -> 422 AI_PROMPT_INJECTION_DETECTED / AI_CONTEXT_NOT_ALLOWED)
-→ Build fixed system prompt with allowlisted public context
-→ Call Gemini adapter
-→ Validate provider output
-→ Persist safe interaction/audit with 30-day retention
-→ Return response and quota metadata
+Guest sees feature entry
+  → selects protected action
+  → sign-in prompt
+  → Member authentication
+  → request form
+  → optional description and/or up to five images
+  → immediate image-quality feedback
+  → submit with Idempotency-Key
+  → server validation and persistence
+  → NEED_REVIEW
+  → Member views status and staff/manager explanation
 ```
 
-The assistant may answer catalogue, workshop package/session, store-information and
-approved FAQ questions. It cannot confirm booking/payment, publish a price, decide
-feasibility, accept/reject a custom order or expose private/operational data.
+Submission requires at least one of: text description, attached 3D ring design from Feature-012, or reference images (1 to 5). If any of these three is provided, submission is valid. Each image is validated in the
+browser for type, size and readable quality, then revalidated by the backend.
+`TOO_BLURRY` blocks submission. The backend owns all quality thresholds.
 
-Error codes and status mapping:
-- `AI_INPUT_INVALID`: 400 (Bad Request - empty prompt or > 2,000 chars)
-- `AI_GUEST_SESSION_INVALID`: 401 (Unauthorized - missing/expired/revoked session)
-- `AI_ACTOR_NOT_ALLOWED`: 403 (Forbidden - internal staff/manager/admin roles)
-- `AI_PROMPT_INJECTION_DETECTED`: 422 (Unprocessable - prompt injection)
-- `AI_CONTEXT_NOT_ALLOWED`: 422 (Unprocessable - forbidden private/payment contexts)
-- `AI_OUTPUT_POLICY_VIOLATION`: 422 (Unprocessable - unsafe provider output)
-- `AI_DAILY_QUOTA_EXCEEDED`: 429 (Too Many Requests - daily quota exhausted, includes `Retry-After`)
-- `AI_UNAVAILABLE`: 503 (Service Unavailable - provider timeout or offline)
+Feature-012 design attachment is optional. If supplied, it must belong to the
+current Member and be in any non-`ARCHIVED` state. Feature-004 stores its own
+immutable snapshot at submission time; later edits to the source design do not
+alter the request. An archived design cannot be attached.
 
-## 5. Analysis and review states
-
-Technical analysis and business review are separate:
+## 4. Human review lifecycle
 
 ```text
-analysis: PENDING → PROCESSING → SUCCEEDED / FAILED
-review:   NEED_REVIEW → ACCEPTED / REJECTED / CLARIFICATION_REQUIRED
+NEED_REVIEW ──(Staff: Clarify + reason)──────────────▶ CLARIFICATION_REQUIRED ──(Member revises on same order)──▶ NEED_REVIEW
+NEED_REVIEW ──(Staff: Reject + reason)───────────────▶ REJECTED (terminal)
+NEED_REVIEW ──(Staff: Accept + price + validityHours)▶ QUOTE_PENDING [Member still sees: "Đang xử lý"]
+QUOTE_PENDING ──(Manager: Reject + mandatory reason)──▶ NEED_REVIEW (loops back to Staff 3 options; quote = REJECTED_BY_MANAGER)
+QUOTE_PENDING ──(Manager: Approve)────────────────────▶ ACCEPTED / FULL_PAYMENT_PENDING (expiresAt = approvedAt + validityHours)
 ```
 
-The frontend displays the actual backend state returned by the response. It does not
-assume polling, asynchronous processing or automatic acceptance. Safe results may
-contain candidate features, image quality, confidence/uncertainty and explanation;
-raw provider payload and raw temporary image data are never displayed.
+Staff review and quote proposal are executed atomically in a single command (only `STAFF` may perform the 3 review options; self-approval by `MANAGER` is disabled).
+Selecting `ACCEPTED` requires a positive price and a `quoteValidityHours` duration (24 to 72 hours), moving the internal state to `QUOTE_PENDING` without transitioning the public Member view to `ACCEPTED`.
+`MANAGER` reviews the submitted quote alongside the advisory Feature-012 formula estimate (when attached) and either:
+- **Approves** the quote → locks the loop permanently, calculates `expiresAt = now + quoteValidityHours`, and opens the order (`FULL_PAYMENT_PENDING`) for Member payment or direct cancellation; or
+- **Rejects** with a mandatory non-empty reason → preserves the order/request without cancellation and returns it to `NEED_REVIEW` so Staff can re-evaluate all 3 options.
+Only Staff/Manager see internal `QUOTE_PENDING` and `REJECTED_BY_MANAGER` details; the Member always sees `"Đang xử lý"` until an external outcome arrives (`ACCEPTED`/`FULL_PAYMENT_PENDING`, `CLARIFICATION_REQUIRED`, or `REJECTED`).
+Admin has technical/audit access only and cannot make a business decision.
 
-Every valid image request follows the backend review policy. AI cannot create a
-terminal review decision. A stale version or conflict requires reload/reconciliation;
-the frontend must not retry with a new command key automatically.
+Member reads unified status, explanation, and next action directly on the same order.
+A terminal request (`ACCEPTED` after Manager approval, `REJECTED`, or `CANCELLED`) cannot receive another review/quote decision; stale or concurrent commands return `409`.
 
-## 6. Price suggestion
+### Clarification Required (CLARIFICATION_REQUIRED) and Revision Lifecycle (2026-11-28)
 
-Only Manager-authorized users may view commercial price suggestions and record a
-decision. Admin may receive a technical/audit projection without commercial detail.
-Guest, Member and Staff do not see internal price suggestions.
+When a reviewer returns `CLARIFICATION_REQUIRED`:
+- **Accurate Member Status**: On the Member custom order detail view (`/design-requests/:id`) and list view (`/my/designs?tab=custom` / `/account/my-custom-orders`), the status MUST clearly display as **"Cần làm rõ thêm"** (`status.CLARIFICATION_REQUIRED`) with a distinct warning badge, NOT falling back to "Đang chờ nhân viên thẩm duyệt" (`status.NEED_REVIEW`).
+- **Prominent Reviewer Guidance**: The reviewer's feedback and explanation (`decisionExplanation`) is highlighted in an informative callout box so the Member clearly understands what details or specifications must be clarified.
+- **Revision and Re-submission Action**: The Member is provided an explicit action ("Phản hồi & Chỉnh sửa yêu cầu" / "Phản hồi làm rõ") allowing them to update the description, attach clarification responses, and re-submit via `POST /api/v1/design-requests/{id}`.
+- **State Transition on Revision**: Upon successful submission, the request version is incremented (`If-Match-Version`), and the request automatically transitions from `CLARIFICATION_REQUIRED` back to `NEED_REVIEW` ("Đang chờ nhân viên thẩm duyệt") for staff/manager re-evaluation.
 
-The suggestion is advisory and applies only to a new workshop package or retail
-product proposal. It cannot automatically update or publish a catalogue price,
-change a payment amount, price an individual Member quotation or price a
-custom-manufacturing order.
-
-## 7. Security, validation and retention invariants
-
-- Validate transport, Firebase identity, Mland role/status, ownership/scope, rate limit/idempotency and input schema before provider calls.
-- Prompt input is untrusted data; system policy and user content are separated.
-- Reject prompt injection before provider invocation with `AI_PROMPT_INJECTION_DETECTED`.
-- Do not send tokens, credentials, payment data, raw operational data, unnecessary PII or unnormalized request bodies to the provider.
-- Member image submissions are limited to three attempts in a rolling five-minute window. The fourth attempt returns `429 IMAGE_RATE_LIMITED` and `Retry-After`.
-- Duplicate retries with the same idempotency key do not consume another image quota slot.
-- Temporary images are deleted after processing on success and failure. The current frontend never caches raw image data beyond the active form interaction.
-- Text prompt/response retention is at most 30 days according to the shared retention policy.
-- Frontend must preserve recoverable form data on validation, network, `409`, `429` and `503` failures.
-
-## 8. Frontend routes and API baseline
+## 5. Member-only API baseline
 
 ```text
-/ai-support
-/design-requests/new
-/design-requests/:designRequestId
-/design-review-requests
-/design-review-requests/:reviewRequestId
-/price-proposals/:proposalId/ai-suggestions
-```
-
-The current backend compatibility shape is:
-
-```text
-POST /api/v1/ai-support/messages
 POST /api/v1/design-requests
-GET  /api/v1/design-requests/{id}
+GET  /api/v1/design-requests
+GET  /api/v1/design-requests/{designRequestId}
+POST /api/v1/custom-design-requests/{id}
 GET  /api/v1/design-review-requests
-POST /api/v1/design-review-requests/{id}/decisions
-POST /api/v1/price-proposals/{id}/ai-suggestions
-GET  /api/v1/price-proposals/{id}/ai-suggestions
-POST /api/v1/price-proposals/{id}/ai-suggestions/decisions
+GET  /api/v1/design-review-requests/{reviewRequestId}
+POST /api/v1/design-review-requests/{reviewRequestId}/decisions
+POST /api/v1/custom-design-requests/{id}/quote/approve
+POST /api/v1/custom-design-requests/{id}/quote/reject
+GET  /api/v1/members/me/custom-orders
+GET  /api/v1/members/me/custom-orders/{customOrderId}
+POST /api/v1/members/me/custom-orders/{customOrderId}/shipping-quote
+POST /api/v1/members/me/custom-orders/{customOrderId}/payment
+POST /api/v1/members/me/custom-orders/{customOrderId}/cancel
+GET  /api/v1/staff/custom-orders
+GET  /api/v1/staff/custom-orders/{customOrderId}
+PATCH /api/v1/staff/custom-orders/{customOrderId}/status
+POST /api/v1/staff/custom-orders/{customOrderId}/shipment/transitions
+GET  /api/v1/carrier/shipments
+POST /api/v1/carrier/shipments/{shipmentId}/transitions
 ```
 
-The current implementation returns `message` rather than the drafted `answer`,
-uses `designVersion` for review commands, accepts price `bodyContext` as raw body
-with `targetType` query parameter, and returns `200` for price suggestion. These
-are documented compatibility facts; they must be synchronized with OpenAPI before
-the integration contract is called final.
+`POST`, `PATCH` and other mutations require `Idempotency-Key`; versioned
+commands require `If-Match-Version`. No Guest token, Guest design session,
+tracking link, or Guest daily quota is part of the current contract. Any legacy
+tracking endpoint must be removed or return a documented authentication error;
+it must not reveal old request data.
 
-## 9. Non-goals
+The old Basic AI Support, AI image analysis and AI price-suggestion routes are
+not Feature-004 capabilities. If legacy routes remain in the repository, they
+must be explicitly deprecated or separately protected and cannot be used as
+acceptance evidence for this feature.
 
-- Workshop booking, package/location/session selection, payment, ticketing or settlement.
-- Catalogue price publication from an AI response.
-- Final design, feasibility, custom-manufacturing acceptance or final custom-order price.
-- Guest Design Request creation or Guest image upload.
-- Raw provider/image exposure.
-- New global frontend state, UI kit or form library.
+## 6. Quote, payment and custom-order fulfillment handoff
 
-## 10. Acceptance criteria
+### 6.1 Full Payment, Dedicated CO Checkout, GHTK Shipping Fee & 10-Minute VNPay Session Lifecycle
+- `STAFF` proposes `quotedAmount` and `quoteValidityHours` (24 to 72 hours) atomically on `ACCEPTED`. `quote.expiresAt` is computed as `approvedAt + quoteValidityHours` **only when `MANAGER` approves the quote**, moving the order to `FULL_PAYMENT_PENDING`. Until Manager approval, the Member sees `"Đang xử lý"` and cannot pay or view draft prices.
+- From the unified order list/detail (`/account/my-custom-orders` or `/account/my-custom-orders/:id`), the Member may either cancel the order directly (`POST /api/v1/members/me/custom-orders/{id}/cancel`) or navigate to the dedicated CO checkout page (`/account/my-custom-orders/:id/checkout`), separate from Feature 008 retail checkout. Delivery is **GHTK-only** and payment is **100% VNPay online only** (no store pickup, no cash at counter, no deposit, no cart line).
+- **Shipping Address & Dynamic GHTK Fee**: The Member selects an address from their FE-001 Address Book (pre-selecting `default`) or creates a new address in-flow. `POST /api/v1/members/me/custom-orders/{id}/shipping-quote` calls the shared GHTK fee adapter (origin: `ghtk.quote.*`, 50g/ring, value = `quotedAmount`; fails closed if GHTK is unavailable or destination unsupported). The payable total is `quotedAmount + shippingFee`.
+- **VNPay 10-Minute Attempt Window**: When the Member initiates payment (`POST /api/v1/members/me/custom-orders/{id}/payment` with `addressId` and `shippingQuoteId`), the system freezes the recipient snapshot and `shippingFee` on the payment attempt and generates a VNPay URL with:
+  $$\text{vnp\_ExpireDate} = \min(\text{now} + 10\text{ minutes}, \text{quote.expiresAt})$$
+- **Payment Abort & Re-Attempt**: If the Member abandons the payment gateway or the 10-minute window elapses while `now < quote.expiresAt`, the attempt transitions to `EXPIRED` while the order stays `FULL_PAYMENT_PENDING`. The Member can revisit the CO checkout page, optionally pick another address (recalculating `shippingFee`), and start a new 10-minute VNPay attempt. Once payment is verified (`PAID`), the shipping address and fee are permanently frozen.
+- **Explicit Cancellation & Terminal Auto-Expiry (`CANCELLED`)**: While unpaid in `FULL_PAYMENT_PENDING`, the Member may explicitly cancel (`POST /api/v1/members/me/custom-orders/{id}/cancel` $\rightarrow$ `CANCELLED`). If the 24–72h validity elapses without verified payment, both a periodic scheduled job and lazy checks on read/checkout/payment/cancel automatically transition the quote and order to terminal `CANCELLED`. Payment attempts after cancellation/expiry are rejected with `422`. There is no re-quote or price-update action.
 
-- Guest can use Basic AI Support but receives no Design Request mutation path.
-- Member can submit description-only, image-only or combined requests.
-- Image consent and validation happen before image submission.
-- Invalid image, prompt injection, rate limit and forbidden responses do not call the provider or mutate business state.
-- Owner result screens display only safe backend projections.
-- Staff/Manager/Admin screens respect backend authorization and projection boundaries.
-- No frontend route or API call introduces booking/payment prerequisites.
-- UI tests cover loading, empty, validation, success, forbidden, failure, retry, rate-limit and conflict states.
+### 6.2 Mock GHTK Fulfillment & Carrier Lifecycle (Method 1B)
+- **Bounded Context & Schema Isolation**: Custom manufacturing fulfillment uses independent entities `custom_order_shipments` and append-only `custom_order_shipment_status_history`, integrating into the courier portal via `CarrierFacade` (`CustomShipmentCarrierPort`) without mutating Feature 008 tables.
+- **Shipment Creation at Completion of Production**:
+  - When Staff moves a paid order from `IN_PRODUCTION` to `READY_FOR_FULFILMENT` ("Sẵn sàng giao hàng / Chuẩn bị hàng gửi"), the system generates a GHTK tracking number (`S` + 10 digits) and stores the shipment in `PREPARING` status with the Member's frozen recipient snapshot (`recipientName`, `recipientPhone`, `shippingAddress`, `province`, `district`, `ward`), actual `shippingCharge` (`shippingFee`), and `readyAt = null`. GHTK sees it under `"Đã tiếp nhận"` (`PREPARING`) with no ready timestamp or pickup button yet.
+- **Role-Gated Transitions & Staff Tab Lifecycle (Separate Screen from Feature 008)**:
+  - **Workshop Staff** (`/staff/custom-orders`): operates post-payment stages `PAID` (`"Chuẩn bị gia công"`) $\rightarrow$ `IN_PRODUCTION` (`"Đang gia công"`) $\rightarrow$ `READY_FOR_FULFILMENT` (`"Sẵn sàng giao hàng"`, `PREPARING`) $\rightarrow$ `READY_FOR_CARRIER` (`"Chờ GHTK lấy hàng"`). Advancing to `READY_FOR_CARRIER` records `readyAt`, appends a history row, and updates `CustomOrder.status = 'READY_FOR_CARRIER'` so it moves into its own Staff tab. Staff cannot advance beyond `READY_FOR_CARRIER`.
+  - **Carrier (`CARRIER`)** (`/carrier/orders`):
+    - Queries `/api/v1/carrier/shipments` (unified GHTK queue of retail and custom shipments).
+    - `PICKED_UP`: transitions `READY_FOR_CARRIER` $\rightarrow$ `HANDED_TO_CARRIER`, sets `pickedUpAt`, appends history, and updates `CustomOrder.status = 'DELIVERING'` (Staff tab `"Đã giao GHTK"`).
+    - `DELIVERED`: transitions `HANDED_TO_CARRIER` $\rightarrow$ `DELIVERED`, sets `deliveredAt`, appends history, and updates `CustomOrder.status = 'CLOSED'` and `fulfilment_status = 'DELIVERED'` (Staff & Member label `"Hoàn thành"` and GHTK tab `"Đã giao hàng"`).
+- **Legacy Backfill**: Pre-V206 `custom_orders` already in `READY_FOR_FULFILMENT` or `CLOSED` without a shipment record are backfilled by migration so GHTK history and Staff views remain complete.
+
+## 7. Privacy, security and retention
+
+- Public/Member/reviewer/audit projections are separate DTOs.
+- No raw image, storage key, Firebase token, private contact data or internal
+  database ID is returned to a Guest or another Member.
+- Images are retained according to the approved manufacturing-history policy.
+- Request, revision, decision and quote audit records are append-only.
+- Feature-004 never directly accesses Feature-012 repositories.
+- All authorization is enforced server-side; frontend gating is only UX.
+
+## 8. Explicit non-goals
+
+- Guest request creation or private request tracking.
+- AI analysis, AI pricing or automated approval/rejection.
+- Workshop booking or ticket mutation.
+- Catalogue pricing publication.
+- Deposit or cart support for custom orders.
+- Direct access to Feature-012 persistence.
+
+## 9. Acceptance scenarios
+
+1. Guest can see the feature entry and sign-in CTA but cannot submit a request.
+2. Guest interaction with the form/upload/status action opens sign-in and sends
+   no protected request API call.
+3. Active Member submits description-only, image-only, or mixed input.
+4. A request with more than five images or a blurry image is rejected before
+   persistence and before review creation.
+5. A valid request starts at `NEED_REVIEW`.
+6. Staff decisions without an explanation (`REJECTED`, `CLARIFICATION_REQUIRED`) and Manager quote rejections without a mandatory reason are rejected (`400`).
+7. Throughout `NEED_REVIEW`, internal `QUOTE_PENDING`, and any Manager-rejection return loop, the Member unified order view shows strictly `"Đang xử lý"` (`PROCESSING`) with no draft price or internal Manager feedback; outcomes surface to the Member only upon `CLARIFICATION_REQUIRED`, `REJECTED`, or Manager-approved `FULL_PAYMENT_PENDING`.
+8. Member cannot read or revise another Member's request.
+9. Admin cannot accept, reject, clarify, quote, approve, or pay through Feature-004; Manager cannot self-approve a self-submitted quote or bypass Staff review (`403`), and Staff cannot approve/reject own submitted quote (`403`).
+10. Selecting `ACCEPTED` + price + `quoteValidityHours` (24–72h) executes atomically; Manager quote approval sets `expiresAt = approvedAt + quoteValidityHours` and permanently locks further quoting. Manager quote rejection (`REJECTED_BY_MANAGER` + mandatory reason) preserves the order and loops the request back to Staff with all 3 options (`Accept + quote`, `Reject + reason`, `Clarify + reason`) and displays the rejection reason to Staff. Both Staff and Manager see the advisory Feature-012 formula estimate (`estimatedPrice`, `difficultyScore`) when a 3D design is attached (and `"Chưa có giá công thức (không đính kèm mẫu 3D)"` otherwise).
+11. Quote payment is full amount (`quotedAmount + shippingFee`) only via VNPay on the dedicated CO checkout page (`/account/my-custom-orders/:id/checkout`) using GHTK-only delivery; expired or cancelled orders cannot be paid and cannot request a new quote (`request-new-quote` removed).
+12. A Feature-012 reference is copied as an immutable snapshot (with formula `estimatedPrice` & `difficultyScore`) and never changes when the original design changes.
+13. Duplicate commands and stale versions return typed `409` responses.
+14. VNPay payment URL generation sets `vnp_ExpireDate` to `min(now + 10m, quote.expiresAt)`, decoupled from the Manager-approved 24–72h validity.
+15. An abandoned or expired 10-minute VNPay attempt allows the Member to re-select a shipping address, recompute GHTK shipping fee, and generate a fresh 10-minute payment attempt while `now < quote.expiresAt`.
+16. An unpaid order reaching the 24–72h deadline (via scheduled job or lazy check) or explicitly cancelled directly from the Member order list/detail/checkout transitions to terminal `CANCELLED` and rejects further payment attempts with `422`.
+17. Transitioning a custom order to `READY_FOR_FULFILMENT` creates a `custom_order_shipments` record in `PREPARING` status with a unique GHTK `S...` tracking number, the frozen Member address snapshot, actual `shippingCharge`, and `readyAt = null`.
+18. Staff advances custom shipment to `READY_FOR_CARRIER` (`"Chờ GHTK lấy hàng"`), setting `readyAt`, appending a `custom_order_shipment_status_history` entry, and moving the order to its own `READY_FOR_CARRIER` Staff tab; advancing past this step by Staff is rejected. Post-payment labels strictly match `Chuẩn bị gia công` → `Đang gia công` → `Sẵn sàng giao hàng` → `Chờ GHTK lấy hàng` → `Đã giao GHTK` → `Hoàn thành`.
+19. Courier with role `CARRIER` advances custom shipment from `READY_FOR_CARRIER` to `HANDED_TO_CARRIER` (`CustomOrder.status = 'DELIVERING'`) and then to `DELIVERED`, appending history and automatically closing the custom order (`CLOSED` / `"Hoàn thành"`) so it appears in GHTK delivered history.
+20. Dynamic GHTK shipping fee calculation fails closed when GHTK is unavailable or does not serve the selected address, blocking VNPay initiation.
+21. Pre-V206 `custom_orders` in `READY_FOR_FULFILMENT` or `CLOSED` without a shipment record are backfilled by migration.
+22. Manager approval creates the CO and, when the Member account email and active template are valid, exactly one original `CUSTOM_ORDER_QUOTE_APPROVED` email request in the same transaction, deliverable only after commit; its content includes approved manufacturing price, payment deadline, and authenticated CO link, without an uncalculated GHTK fee. An invalid email or unavailable template produces an FE-007 operational failure instead of a request. A rejected, stale, or rolled-back approval creates none.
+23. Each committed Staff `REJECTED` or `CLARIFICATION_REQUIRED` decision creates exactly one original email request when the Member account email and active template are valid, with the Member-visible reason and authenticated DR link; an invalid email or unavailable template produces an FE-007 operational failure instead. A later clarification cycle may create a new request. Manager rejection of an internal quote creates no Member email.
+24. Missing/invalid Member email, inactive or missing template, invalid link origin, rollback, duplicate event, and definite SMTP failures are testable without changing the valid DR/CO outcome. FE-007 records safe operational failure or performs one initial SMTP attempt plus at most two retries according to its general delivery rules. No payment-deadline reminder email is generated.
+
+## 10. Frontend redesign handoff — pending approval
+
+The custom-design request page must use the existing Mland shell, typography,
+paper/white/gold palette, cards, field styling and bilingual copy patterns.
+The contextual consultation entry point must use the same outer chat width,
+spacing and responsive breakpoint as the general consultation chat. Context
+attachment may change header content, not chat geometry.
+
+The draft Figma frames are pending user approval, not an approved baseline:
+
+- F04 desktop: 588:43
+- F04 mobile: 590:43
+
+The draft preserves the current Member-only submission, optional Feature-012
+reference, five-image limit, immediate quality feedback and human-review flow.

@@ -14,8 +14,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.List;
+import java.time.Instant;
 import java.util.UUID;
+import java.util.List;
 
 /**
  * T022: Service managing Workshop Session lifecycle state transitions.
@@ -33,7 +34,19 @@ public class WorkshopLifecycleService {
     private final WorkshopSessionRepository sessionRepository;
     private final WorkshopResponsibilityService responsibilityService;
     private final OperationsAuditEventRepository auditEventRepository;
-    private final WorkshopOtaSnapshotService otaSnapshotService;
+
+    /**
+     * Who may send this transition, checked before an idempotent replay: publishing and pausing sales are for a Manager,
+     * the rest for a Manager or the Staff assigned to the session. {@link #transitionState} still applies every rule.
+     */
+    public void requireTransitionAuthority(String authHeader, String sessionReference, SessionState targetState) {
+        if (targetState == SessionState.PUBLISHED || targetState == SessionState.SALES_PAUSED) {
+            authorizationService.requireGlobalManager(authHeader);
+            return;
+        }
+        WorkshopSession session = requireSessionEntity(sessionReference);
+        authorizationService.requireManagerOrAssignedStaff(authHeader, session.getId(), session.getLocation().getId());
+    }
 
     @Transactional
     public SessionResponse transitionState(String authHeader, String correlationId, String sessionReference, StateTransitionRequest request) {
@@ -93,15 +106,6 @@ public class WorkshopLifecycleService {
         session.setState(targetState);
         sessionRepository.save(session);
 
-        if (targetState == SessionState.PUBLISHED
-                || targetState == SessionState.SALES_PAUSED
-                || targetState == SessionState.IN_PROGRESS
-                || targetState == SessionState.ATTENDANCE_FINALIZED
-                || targetState == SessionState.CANCELLATION_REQUESTED
-                || targetState == SessionState.CANCELLED) {
-            otaSnapshotService.publishForObservableChange(session, UUID.randomUUID().toString(), java.time.Instant.now());
-        }
-
         // 6. Record immutable audit event
         String effectiveCorrelationId = (correlationId != null && !correlationId.isBlank()) ? correlationId : UUID.randomUUID().toString();
         String metadata = String.format("{\"fromState\":\"%s\",\"toState\":\"%s\"}", currentState, targetState);
@@ -147,6 +151,13 @@ public class WorkshopLifecycleService {
         if (!authorizationService.isGlobalWorkshopActor(actor)
                 && !authorizationService.isStaff(actor)) {
             throw new WorkshopForbiddenException("Only an active Staff member in the session location or an active Manager may start session operation");
+        }
+
+        // FR-010d: an early start opens add-ons, bill finalization and attendance finalization, so it waits for the
+        // first guests: not before check-in opens.
+        Instant earliestStart = session.getCheckInOpensAt() != null ? session.getCheckInOpensAt() : session.getScheduledStartAt();
+        if (earliestStart != null && Instant.now().isBefore(earliestStart)) {
+            throw new WorkshopLifecycleException("A session cannot be started before check-in opens at " + earliestStart);
         }
     }
 

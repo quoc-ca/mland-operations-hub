@@ -6,9 +6,15 @@ import { messages } from '../messages';
 const today = () => new Date().toISOString().slice(0, 10);
 const asList = value => (Array.isArray(value) ? value : []);
 
-/** Session option text: date, slot and branch name, so a Manager never has to remember a UUID. */
+const clock = value => {
+  const date = value ? new Date(value) : null;
+  return date && !Number.isNaN(date.getTime()) ? date.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit', hour12: false }) : '';
+};
+const timeRange = session => [clock(session.scheduledStartAt), clock(session.scheduledEndAt)].filter(Boolean).join(' – ');
+
+/** Session option text: date, hours and branch name, so a Manager never has to remember a UUID (slotId is one too). */
 export const sessionLabel = (session, branchNames) =>
-  [session.workshopDate, session.slotId, branchNames[String(session.locationId)]].filter(Boolean).join(' · ') || String(session.id);
+  [session.workshopDate, timeRange(session), branchNames[String(session.locationId)]].filter(Boolean).join(' · ') || String(session.id);
 
 /**
  * Workshop-scope target picker of the create form: package, branch and session are chosen from 003's lists, each with

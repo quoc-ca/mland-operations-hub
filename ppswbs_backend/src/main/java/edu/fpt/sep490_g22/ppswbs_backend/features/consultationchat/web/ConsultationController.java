@@ -10,8 +10,10 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.util.List;
 
@@ -38,7 +40,11 @@ public class ConsultationController {
         }
 
         List<ContextOptionDto> items = contextService.getMemberContextOptions(caller.accountId());
-        return ResponseEntity.ok(ContextOptionListDto.builder().items(items).build());
+        return ResponseEntity.ok()
+                .header("Cache-Control", "no-cache, no-store, max-age=0, must-revalidate")
+                .header("Pragma", "no-cache")
+                .header("Expires", "0")
+                .body(ContextOptionListDto.builder().items(items).build());
     }
 
     @PostMapping
@@ -55,12 +61,17 @@ public class ConsultationController {
     @GetMapping
     public ResponseEntity<ConversationListDto> listConversations(
             @RequestParam(value = "status", required = false) ConsultationStatus status,
+            @RequestParam(value = "unclaimed", defaultValue = "false") boolean unclaimed,
             @RequestParam(value = "cursor", required = false) String cursor,
             @RequestParam(value = "limit", required = false) Integer limit
     ) {
         AccountActorPort.CallerActor caller = requireCaller();
-        ConversationListDto result = applicationService.listConversations(status, cursor, limit, caller);
-        return ResponseEntity.ok(result);
+        ConversationListDto result = applicationService.listConversations(status, unclaimed, cursor, limit, caller);
+        return ResponseEntity.ok()
+                .header("Cache-Control", "no-cache, no-store, max-age=0, must-revalidate")
+                .header("Pragma", "no-cache")
+                .header("Expires", "0")
+                .body(result);
     }
 
     @GetMapping("/{conversationReference}")
@@ -69,7 +80,24 @@ public class ConsultationController {
     ) {
         AccountActorPort.CallerActor caller = requireCaller();
         ConversationDetailDto result = applicationService.getConversationDetail(conversationReference, caller);
-        return ResponseEntity.ok(result);
+        return ResponseEntity.ok()
+                .header("Cache-Control", "no-cache, no-store, max-age=0, must-revalidate")
+                .header("Pragma", "no-cache")
+                .header("Expires", "0")
+                .body(result);
+    }
+
+    @GetMapping(value = "/{conversationReference}/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter streamEvents(
+            @PathVariable("conversationReference") String conversationReference,
+            @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
+            jakarta.servlet.http.HttpServletResponse response
+    ) {
+        response.setHeader("X-Accel-Buffering", "no");
+        response.setHeader("Cache-Control", "no-cache, no-transform");
+        response.setHeader("Connection", "keep-alive");
+        AccountActorPort.CallerActor caller = requireCaller();
+        return applicationService.createSseEmitter(conversationReference, caller);
     }
 
     @PostMapping("/{conversationReference}/messages")

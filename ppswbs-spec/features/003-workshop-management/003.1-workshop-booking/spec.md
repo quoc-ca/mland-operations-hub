@@ -1,9 +1,11 @@
 # Feature Specification: Customer Workshop Booking Core
 
+> **OTA đã bị loại 2026-11-25** (chưa có tài khoản/sandbox đối tác): feature 003.4 và mọi hành vi OTA không còn hiệu lực. Phần còn nhắc OTA/003.4 bên dưới (Clarifications, câu "superseded") chỉ là lịch sử. Xem [quyết định loại OTA](../ota-removal-2026-11-25.md).
+
 **Date created**: 2026-10-06
-**Date updated**: 2026-11-19
+**Date updated**: 2026-11-30
 **Author**: Hồ Hoàng Quốc
-**Last updated by**: Hồ Hoàng Quốc
+**Last updated by**: Phan Sơn
 
 **Feature Branch**: `003.1-workshop-booking`
 **Status**: Approved 2026-11-15 by Hồ Hoàng Quốc (owner Feature 003) for the
@@ -25,7 +27,7 @@ the Java backend does not render application UI.
 
 Every active canonical `MANAGER` has global location scope for Manager-authorized
 actions throughout Feature 003, including booking support, operations,
-settlement/changes and OTA connectivity. Manager authorization does not depend
+settlement/changes. Manager authorization does not depend
 on `activeLocationIds`. Staff actions that are assigned to Staff remain scoped
 to their active locations; Member ownership checks and explicitly Admin-only
 technical actions remain unchanged. There is no Central Manager tier.
@@ -80,7 +82,7 @@ evidence; the Member quote itself is superseded for direct bookings by FR-044)*.
 ## Direct-booking payment and folio policy (2026-11-05)
 
 The owner-approved policy is
-[Direct Booking Open Folio and OTA Financial Separation](../direct-booking-open-folio-policy.md).
+[Direct Booking Open Folio](../direct-booking-open-folio-policy.md).
 
 For direct Guest and Member bookings, the booking owns the deposit and its
 verified payment evidence:
@@ -99,10 +101,7 @@ verified payment evidence:
 - Direct deposits are non-refundable and ordinary closure does not call VNPay
   QueryDR/refund.
 - Exceptional Mland-caused/provider refunds remain a separate audited flow.
-- OTA bookings: the OTA collects 100% of the ticket price; they do not use the
-  direct Mland folio or VNPay collection. Mland shop add-ons for an OTA booking
-  use a separate Mland bill. Free laser engraving is an OTA-only entitlement and
-  creates no bill.
+
 - Loyalty contract: a verified deposit continues to emit
   `WORKSHOP_DEPOSIT_ACCEPTED` (the event is not renamed).
 
@@ -347,7 +346,7 @@ are kept for history and are read through this section.
     received the verified evidence (CHK006), so condition 4 passes. A group
     that used a voucher or points still fails condition 3 (V1, decided
     2026-11-13), so its outcome is the 100% bank refund under 003.3.
-- **FR-040a** *(2026-11-12)*: A late payment waiting for a Manager MUST reach
+- **FR-040a** *(2026-11-12; 2026-11-29: the queue reports `confirmAllowed: false` also while the start time, amount or capacity fails at the time of reading, and the screen says why instead of offering confirmation)*: A late payment waiting for a Manager MUST reach
   the buyer with a result within 24 hours of the evidence, or before the
   earliest session of the group starts if that is sooner. The result is the
   confirmation email or the refund-account request email (003.3 FR-040); a
@@ -400,11 +399,21 @@ are kept for history and are read through this section.
   email; this is optional and never required to finish the cart. By default
   the buyer's confirmation email carries every ticket. Changing a ticket's
   recipient email revokes its old QR immediately and issues a new QR to the new
-  email; resending to the same email keeps the QR. A recipient cannot be changed
-  after check-in, and at most 3 recipient changes per ticket are allowed online;
+  email; ~~resending to the same email keeps the QR~~. A recipient cannot be changed
+  after check-in, and at most 3 ~~recipient changes~~ online deliveries per ticket are allowed online;
   more need Staff at the shop. Only the buyer, or Staff or a Manager after verifying the buyer (`buyerVerificationReference`), may change a recipient. A recipient gets ticket access only, not the
   buyer's management rights; a change requested by a recipient goes through the
   buyer or the shop. Audit masks the old and new emails.
+  *(Partly superseded 2026-11-30 by FR-041b–FR-041h, decision of Hồ Hoàng Quốc,
+  owner Feature 003. Replaced parts of the 2026-11-13 rule: (1) "the first send
+  keeps the QR and is not counted" (contract text and code since 2026-11-13) —
+  the first send to someone else now counts and rotates the QR; (2) "resending
+  to the same email keeps the QR" through `PUT …/recipient` — the same email is
+  now refused and a resend is its own command; (3) the 3-change limit now
+  counts every online delivery to a new person, the first send included. Still
+  valid: optional, no change after check-in, buyer/Staff/Manager authority,
+  recipient has no management right, masked audit, Staff/Manager at the shop
+  not counted.)*
 - **FR-041a** *(clarified 2026-11-15)*: A Guest buyer proves they are the buyer
   for a recipient change by a one-time code (OTP) sent to the group's original
   contact email. The code MUST be valid for 10 minutes, allow at most 5 wrong
@@ -414,6 +423,79 @@ are kept for history and are read through this section.
   `buyerVerificationReference` valid for 15 minutes; it is consumed by the
   change it authorizes. A Member buyer needs no OTP (bearer plus ownership).
   The limits are configurable; these are the V1 defaults.
+  *(Extended 2026-11-30)* The same single-use reference also authorizes a
+  Guest buyer's resend (FR-041e) and revoke (FR-041f); each command consumes
+  its own reference. The duplicate check (FR-041d) needs no OTP.
+
+#### Ticket transfer rules (decision 2026-11-30, owner Hồ Hoàng Quốc)
+
+*Source: in-session decisions of Hồ Hoàng Quốc, owner Feature 003, 2026-11-30
+(items 1–5 and Q1–Q8, Staff/Manager rule and buyer-email rule recorded in
+`approval.md`). Model: sending a ticket transfers it; the buyer no longer holds
+a usable QR for a sent ticket (as in common transfer models, e.g. Ticketmaster:
+a cancelled transfer returns the ticket to the sender's account; that source
+was checked 2026-11-30 and only supports the general model, not every rule
+below).*
+
+- **FR-041b — holder and delivery count.** The *holder* of a confirmed ticket
+  is its recipient when one is set, otherwise the buyer. The *buyer email* is
+  the group's stored contact email (where the confirmation email goes). Every
+  online send to a person other than the holder — the first send included —
+  revokes the ticket's current QR (the QR in the buyer confirmation email after
+  a first send), issues a new QR through 003.2 for the same entitlements, emails
+  the new recipient and counts as **one online delivery**. A ticket allows at
+  most 3 online deliveries (remaining 3 → 2 after the first send). A revoke
+  (FR-041f) and a resend (FR-041e) never count. Sending again to the person who
+  was just revoked is a new delivery and counts. Counts are per ticket; a
+  refused or failed command counts nothing and changes nothing. Tickets sent
+  before this decision keep their stored count (only dev/test data exists).
+- **FR-041c — same holder refused.** `PUT …/recipient` with an email equal
+  (trimmed, case-insensitive) to the current holder's email answers 409
+  `RECIPIENT_UNCHANGED` and changes nothing; `PUT` is no longer a resend. The
+  buyer email is always refused: with no recipient it is the holder (409
+  `RECIPIENT_UNCHANGED`, "the ticket is already yours"); with a recipient set it
+  answers 409 `RECIPIENT_IS_BUYER` and the client points to the revoke action.
+- **FR-041d — duplicate check while typing.** When the email field loses focus
+  the client calls `POST …/recipient/checks` with the typed email. The answer is
+  only `match` = `NONE`, `CURRENT_RECIPIENT` or `BUYER`; it never returns an
+  email, masked or not. Proof is the lookup proof: owning Member bearer, a Guest
+  with exactly one stored contact value (no OTP), or Staff/Manager per the FR-048
+  scope (no OTP, no reason). A wrong proof or unknown ticket answers 404
+  (FR-017). The route uses the Guest lookup rate limiter and its numbers
+  (FR-016/FR-017, 10 per 900 seconds per action + group + client, plan.md
+  State) with the same 429 code. It changes nothing and takes no
+  Idempotency-Key. The server still enforces FR-041c on `PUT`.
+- **FR-041e — resend.** `POST …/recipient/resends` (no email in the body)
+  sends the ticket again, with the same QR, to the current recipient only. Not
+  counted; allowed when no online delivery remains. Proof as `PUT`: Member bearer
+  + ownership, Guest `buyerVerificationReference` (OTP), Staff/Manager bearer +
+  `buyerVerificationReference` + `reason`. At most one resend per ticket per 60
+  seconds, measured from the ticket's latest recipient notification intent
+  (send, change, resend), for every actor including Staff and Manager; earlier
+  answers 409 `RECIPIENT_RESEND_TOO_SOON`. No recipient set answers 409
+  `TICKET_RECIPIENT_NOT_SET`; checked-in answers 409 `TICKET_ALREADY_CHECKED_IN`.
+- **FR-041f — revoke.** `POST …/recipient/revocations` is offered only while a
+  recipient is set and the ticket is confirmed and not checked in. After the
+  buyer confirms ("the recipient's QR (a***@…) will stop working"), the server
+  revokes the recipient's QR, issues a new QR, clears the recipient (the holder
+  is the buyer again: "Người đặt (bạn)") and emails the revoked person with the
+  approved "your old QR is void" content (template of 2026-11-12). Not counted;
+  allowed when no online delivery remains, but with none left the ticket can
+  then be sent to someone again only at the shop. The buyer gets no email: the
+  new QR shows in the buyer projection (FR-049), reachable through the Magic Link
+  of the original confirmation email, and the confirmation resend carries it.
+  Proof as `PUT`. No recipient set answers 409 `TICKET_RECIPIENT_NOT_SET`.
+- **FR-041g — Staff/Manager at the shop.** Send, change, resend and revoke at
+  the shop use the proof of `PUT`: bearer within the FR-048 Staff scope (Manager
+  global), the buyer's `buyerVerificationReference` (OTP) and a `reason`. Shop
+  actions are never counted and are allowed after the online limit is reached;
+  the 60-second resend limit still applies. FR-017b7 rechecks and the denied
+  attempt audit apply to all four.
+- **FR-041h — audit and errors.** Every send, change, resend and revoke is
+  audited with masked old/new email (a revoke has no new email), actor,
+  channel, counted-or-not, reason (shop), correlation and idempotency key.
+  New error codes: 409 `RECIPIENT_UNCHANGED`, 409 `RECIPIENT_IS_BUYER`, 409
+  `RECIPIENT_RESEND_TOO_SOON`, 409 `TICKET_RECIPIENT_NOT_SET`.
 - **FR-042**: The Member booking list (FR-021a), Guest lookup and Magic Link
   show the group with its tickets; each ticket shows its own status, recipient
   (masked), attendance and payment kind.
@@ -451,8 +533,7 @@ FR-007–FR-007d, FR-008/FR-009, FR-010–FR-013d, FR-014h, FR-016–FR-017k,
 FR-020, FR-021a–c, FR-022a, FR-024, user stories US2–US4, the Scope paragraph
 below and the Key Entities "Workshop Booking"/"Booking Ticket" as applied to
 direct bookings. Each still-wanted behaviour is restated for groups in
-FR-030–FR-043 or below. **Not changed:** OTA bookings (003.4) keep
-`WorkshopBooking`, have no Mland folio and no customer lookup.
+FR-030–FR-043 or below. *(The former OTA exception on `WorkshopBooking` was removed 2026-11-25.)*
 
 - **FR-044**: A booking group (FR-030) MUST be the only way to create a direct
   booking; one person is a group with one ticket (FR-043). The system MUST NOT
@@ -475,8 +556,7 @@ FR-030–FR-043 or below. **Not changed:** OTA bookings (003.4) keep
   `GET /api/v1/members/me/workshop-bookings` and
   `GET /api/v1/members/me/workshop-bookings/{bookingCode}`. *Decided 2026-11-13:*
   `POST /api/v1/booking-lookups` and `POST /api/v1/booking-magic-links/exchanges`
-  are removed too, because they project only a direct `WorkshopBooking` and an
-  OTA booking has no customer lookup.
+  are removed too, because they project only a direct `WorkshopBooking`.
   *State 2026-11-14:* every route above, its controller, its services and their
   tests are removed (T100, T104), and no frontend file calls them (T103).
   **Updated 2026-11-15: no longer pending.** T100 removed the five booking-wide
@@ -584,13 +664,29 @@ FR-030–FR-043 or below. **Not changed:** OTA bookings (003.4) keep
     the stored contact email only; Guest proof, Member ownership, scoped Staff
     or any Manager; limits as FR-014e (3 accepted self-service resends per
     group per hour, 5 accepted internal resends per group per 15 minutes;
-    FR-014h is the single-booking route and is superseded). One ticket to its recipient is resent by
-    `PUT /workshop-tickets/{ticketCode}/recipient` with the same email.
+    FR-014h is the single-booking route and is superseded). ~~One ticket to its recipient is resent by
+    `PUT /workshop-tickets/{ticketCode}/recipient` with the same email.~~
+    *(Superseded 2026-11-30, FR-041e)* One ticket is resent to its recipient by
+    `POST /workshop-tickets/{ticketCode}/recipient/resends`. *(Added
+    2026-11-30, FR-049 decision Q2)* In the confirmation email and its resend, a
+    ticket that has a recipient shows "Đã gửi vé cho a***@…" instead of its QR
+    image and reference; a ticket without a recipient shows its current QR.
+  - Recipient commands *(2026-11-30, FR-041b–FR-041g)*: duplicate check =
+    lookup proof (owning Member, Guest with one contact value, Staff per scope,
+    any Manager); send/change, resend and revoke = owning Member, Guest with
+    `buyerVerificationReference`, Staff per scope or any Manager with
+    `buyerVerificationReference` and reason. Admin has no authority.
   - Magic-Link incident: any active Manager revokes or rotates the group link.
 - **FR-049 — group projection.** The buyer projection MUST give, per ticket:
   package name, session schedule, final price, collected amount, collection
   kind, remaining balance, status, attendance, masked recipient and, for the
-  buyer only (the Magic-Link holder counts as the buyer, Session 2026-11-15), the QR reference. The owning Member's projection also carries
+  buyer only (the Magic-Link holder counts as the buyer, Session 2026-11-15), the QR reference.
+  *(Amended 2026-11-30, Q2, owner Hồ Hoàng Quốc — transfer model)* The QR
+  reference is returned only while the ticket has no recipient. While a
+  recipient is set the buyer projection returns `qrReference = null`, the masked
+  recipient ("Đã gửi vé cho a***@…") and the revoke action; after a revoke
+  (FR-041f) the new QR is returned again. This applies to the Member
+  projection, Guest lookup and Magic Link alike. The owning Member's projection also carries
   each ticket's opaque `ticketReference` so Feature 011 keeps matching one
   review source to one ticket (FR-021c carried over).
 - **FR-050 — attendance per ticket.** 003.2 publishes
@@ -618,9 +714,7 @@ FR-030–FR-043 or below. **Not changed:** OTA bookings (003.4) keep
   `WorkshopBooking` rows and their dependent rows (dev/test only, FR-043), then
   drops tables used only by the removed flow. Candidates: Member quotes,
   single-booking deposit attempts and reconciliation, single-booking Magic
-  Links; the backend step confirms each against code still used by groups and
-  OTA and lists the result in `data-model.md`. Applied migrations are not edited.
-  Tables still used by OTA bookings stay. Environments are reseeded.
+  Links; the backend step confirms each against code still used by groups and lists the result in `data-model.md`. Applied migrations are not edited. Environments are reseeded.
 
 ## Public package price shows the automatic discount (decision 2026-11-14)
 
@@ -810,15 +904,14 @@ other Operations rejection to `PACKAGE_SELECTION_INVALID`.
 **Edge cases:** a cart line whose Package is deactivated between quote and
 confirmation fails only that confirmation (all or none, FR-031); an existing
 confirmed group, ticket, hold or payment is untouched when a pair is set
-`INACTIVE` (003.2 FR-040), so 003.1 never cancels or hides them; an OTA booking
-is not affected (003.2 FR-039, 003.4). A ticket whose sessions all moved to
+`INACTIVE` (003.2 FR-040), so 003.1 never cancels or hides them. A ticket whose sessions all moved to
 location B is read as B at once, with no job and no data backfill.
 
 ## Scope and source alignment
 
 > **Superseded 2026-11-13** for direct bookings by FR-044–FR-051: a direct
 > booking is a booking group; the "one booking, no cart" scope below now
-> applies only to OTA bookings received through 003.4.
+> no longer applies to any live booking.
 
 This feature defines the first customer-facing Workshop Booking slice for Guests
 and Members. It owns one booking for one selected workshop package/course,
@@ -848,8 +941,7 @@ The source use cases are:
 
 Workshop schedule configuration, slot capacity configuration, staff assignment,
 participant check-in, attendance finalization/no-show processing, post-session
-settlement, customer cancellation/refund, manual rescheduling, and external OTA
-synchronization are explicitly deferred to later features. This feature consumes
+settlement, customer cancellation/refund, and manual rescheduling are explicitly deferred to later features. This feature consumes
 published package, session, capacity, and supported-material information; it
 does not own their operational configuration workflows.
 
@@ -859,6 +951,43 @@ or acceptance path for 003.1 V1. A later feature may reference a booking only
 through an approved boundary.
 
 ## Clarifications
+
+### Session 2026-11-30 ticket quantity limit shown to the customer (owner Hồ Hoàng Quốc)
+
+- Q: Does the ticket limit follow session capacity only? → A: No. `effectiveMax = min(package.maxParticipants, min(selectedSession.remainingCapacity))` stays. The customer screen MUST say why the limit is what it is: "at most N tickets per booking for this package" when the package bound decides, or "only N seats left in the chosen session(s)" when capacity decides.
+- Q: May the customer type a quantity above the limit? → A: No. The package page and the cart MUST block it as it is typed: the value is held at the limit and the reason is shown next to the field. The cart limits the quantity to the package bound and does not trust a larger stored value. The server still rechecks at quote and booking.
+
+### Session 2026-11-27 ticket QR (owner Hồ Hoàng Quốc)
+
+- Q: How does the customer get a scannable ticket? → A: Each ticket shows a real QR image on the booking pages, which can be enlarged, and the buyer confirmation and ticket recipient emails carry the same image (FR-063).
+- Q: Must the QR token be signed, as FR-014b says? → A: No. A random, unguessable opaque token that the server looks up is accepted; it is not signed (FR-014b amended).
+
+- **FR-063** *(ticket QR image, 2026-11-27)*: Wherever the booking projection
+  carries a ticket's QR reference, the web MUST show it as a QR image that can be
+  enlarged, instead of the raw text. The buyer confirmation email (and its resend)
+  MUST show one QR image per ticket next to that ticket, and the ticket recipient
+  email MUST show the recipient's ticket QR. The image is part of the email itself
+  (no external image address). The QR image holds exactly the ticket's current QR
+  reference and nothing else (FR-014b). The text of the email keeps the reference
+  for mail clients that show no images. Who receives which ticket is unchanged
+  (FR-041).
+  *(Amended 2026-11-30, FR-049 Q2)* "Wherever the projection carries a QR
+  reference" now excludes a ticket that has a recipient: the web and the
+  confirmation resend show "Đã gửi vé cho a***@…" for it instead of a QR. The
+  recipient email (send, change, resend) carries the recipient's current QR.
+
+### Session 2026-11-30 — Member Email Verification Gate (`APPROVED 2026-11-30 — Tech Lead: Phan Sơn`)
+
+- Q: Tài khoản `MEMBER` chưa verify email có được phép tạo/thanh toán booking group dưới phiên đăng nhập Member không? → A: Không. Khi người dùng đăng nhập với tư cách `MEMBER` (`CurrentAccountActor`), các thao tác ghi/khởi tạo đặt lịch và thanh toán dưới phiên Member yêu cầu `emailVerified == true` (`403 EMAIL_NOT_VERIFIED` phía BE; FE giữ trang xem được nhưng chặn khi khởi tạo hành động và hiện notification yêu cầu verify email). Luồng Guest booking độc lập (không đăng nhập, dùng contact-proof/Magic-Link) giữ nguyên.
+
+- **FR-064** *(Member email verification gate, approved 2026-11-30)*: When a booking
+  cart quote, booking group creation, or payment initiation is invoked by an
+  authenticated `MEMBER`, the backend MUST require `CurrentAccountActor.emailVerified() == true`
+  and reject unverified Members with `403 EMAIL_NOT_VERIFIED` without holding
+  capacity or benefits. On the frontend, booking pages remain viewable for an
+  unverified Member, while attempting to initiate booking/payment actions is
+  blocked with a clear verification-required notification. The unauthenticated
+  Guest contact-proof / Magic-Link flow remains exempt.
 
 ### Session 2026-11-15
 
@@ -1340,7 +1469,7 @@ package, and see enough information to decide whether to continue to booking.
 
 ### User Story 2 - Create a pending workshop booking (Priority: P1)
 
-*(Superseded for direct bookings 2026-11-13 by FR-030/FR-032/FR-044 and User Stories 5-6: one cart creates a booking group with a 12-minute hold and per-ticket collection, not one booking with a 10-minute hold and a deposit. Kept as history and for OTA.)*
+*(Superseded for direct bookings 2026-11-13 by FR-030/FR-032/FR-044 and User Stories 5-6: one cart creates a booking group with a 12-minute hold and per-ticket collection, not one booking with a 10-minute hold and a deposit. Kept as history.)*
 
 As a Guest or Member, I want to select a package/course and participant count
 so that the system can prepare my deposit payment and reserve every session
@@ -1377,7 +1506,7 @@ required session.
 
 ### User Story 3 - Pay the workshop deposit (Priority: P1)
 
-*(Superseded for direct bookings 2026-11-12/13 by FR-032, FR-035, FR-036, FR-040 and FR-044 and User Story 6: the booking-time amount is the per-ticket collection of the group, not `ceil(post/2)`, and a late payment is reviewed per FR-040. Kept as history and for OTA.)*
+*(Superseded for direct bookings 2026-11-12/13 by FR-032, FR-035, FR-036, FR-040 and FR-044 and User Story 6: the booking-time amount is the per-ticket collection of the group, not `ceil(post/2)`, and a late payment is reviewed per FR-040. Kept as history.)*
 
 As a Guest or Member, I want to pay the required workshop deposit so that my
 booking is confirmed and I receive a booking reference and check-in ticket.
@@ -1419,7 +1548,7 @@ payment confirmation is received.
 
 ### User Story 4 - Look up a booking (Priority: P2)
 
-*(Superseded for direct bookings 2026-11-13 by FR-044 and FR-047–FR-049 and User Story 7: lookup is by booking group code. Kept as history and for OTA.)*
+*(Superseded for direct bookings 2026-11-13 by FR-044 and FR-047–FR-049 and User Story 7: lookup is by booking group code. Kept as history.)*
 
 As a Guest or Member, I want to look up my booking so that I can review its
 status, workshop information, payment state, and check-in ticket.
@@ -1592,11 +1721,17 @@ issues a new one; a non-buyer cannot change it.
 1. **Given** a confirmed ticket, **When** the buyer sets a new recipient email,
    **Then** the old QR is revoked immediately and a new QR is sent to the new
    email; the audit masks both emails.
-2. **Given** the same recipient email, **When** the buyer resends, **Then** the
-   QR is kept.
+2. ~~**Given** the same recipient email, **When** the buyer resends, **Then** the
+   QR is kept.~~ *(Superseded 2026-11-30, FR-041e)* **Given** a ticket sent to a
+   recipient, **When** the buyer presses "Gửi lại" (Guest after OTP), **Then**
+   the same QR is sent again to the current recipient, nothing is counted, and
+   a second resend within 60 seconds is refused with
+   `RECIPIENT_RESEND_TOO_SOON`.
 3. **Given** a ticket that is checked in, or that already had 3 online
-   recipient changes, **When** a further online change is requested, **Then** it
-   is refused; more changes need Staff at the shop.
+   ~~recipient changes~~ deliveries (the first send counts since 2026-11-30),
+   **When** a further online send to a new person is requested, **Then** it
+   is refused; more changes need Staff at the shop. Resend and revoke stay
+   available.
 4. **Given** a recipient (not the buyer), **When** the recipient asks to change
    the ticket, **Then** the change is refused online and must go through the
    buyer or the shop; only the buyer, or Staff or a Manager after verifying the
@@ -1604,6 +1739,31 @@ issues a new one; a non-buyer cannot change it.
    globally, FR-041, FR-048), may change it. *(Manager added 2026-11-15,
    CHK028; the earlier "only the buyer, or Staff after verifying the buyer" is
    superseded.)*
+
+*Scenarios 5–9 added 2026-11-30 (FR-041b–FR-041g, FR-049 Q2):*
+
+5. **Given** a confirmed ticket with no recipient, **When** the buyer sends it
+   to another email, **Then** the QR of the buyer confirmation email stops
+   working, the recipient gets a new QR, one online delivery is counted
+   (2 remain) and the buyer's view shows "Đã gửi vé cho a***@…" with no QR.
+6. **Given** the email field, **When** the buyer leaves it with the current
+   recipient's email or the buyer email, **Then** "Gửi vé" and "Gửi mã xác
+   minh" are disabled with a message (the current holder; or "vé đang là của
+   bạn" when unsent; or "dùng Thu hồi vé" when sent), and a `PUT` sent anyway is
+   refused with `RECIPIENT_UNCHANGED` or `RECIPIENT_IS_BUYER`.
+7. **Given** a ticket sent to a recipient and not checked in, **When** the
+   buyer confirms "Thu hồi vé" (Guest after OTP), **Then** the recipient's QR
+   stops working, the revoked person is emailed, the ticket returns to
+   "Người đặt (bạn)" with a new QR shown to the buyer, and the count is
+   unchanged.
+8. **Given** a ticket with no online delivery left, **When** the buyer revokes
+   it, **Then** the revoke succeeds, and a later online send to anyone
+   (including the revoked person) is refused with
+   `RECIPIENT_CHANGE_LIMIT_REACHED`; only the shop can send it.
+9. **Given** Staff in scope or a Manager with the buyer's OTP reference and a
+   reason, **When** they send, change, resend or revoke at the shop, **Then**
+   nothing is counted, it works after the online limit, and a resend within 60
+   seconds is still refused.
 
 ---
 
@@ -1689,6 +1849,10 @@ deadline.
   display a QR ticket.
 - Staff/POS in-store QR scanning, phone/name fallback lookup, identity-document
   checking, and `CHECKED_IN` state transitions are deferred to a later feature.
+- *(2026-11-25, FR-059–FR-062)* A MEMBER starts creating a booking group at the moment FE-001 marks the account as
+  retiring: the group-creation lock makes exactly one of two outcomes true: the group exists before the mark and shows
+  as a blocker in the inventory, or the creation is refused. A Guest booking with the same email is never part of the
+  Member's inventory.
 
 ### Session 2026-11-02
 
@@ -1718,7 +1882,7 @@ deadline.
 > direct booking is only a booking group, so for direct bookings:
 >
 > - **Superseded for direct bookings** (exactly the list of the FR-044
->   section, kept for history and for OTA `WorkshopBooking`): FR-003 ("no
+>   section, kept for history): FR-003 ("no
 >   generic cart"), FR-004, FR-006, FR-006a/b, FR-007–FR-007d (incl. FR-007a
 >   and FR-007a1), FR-008/FR-009, FR-010–FR-013d (incl. QueryDR at minutes 8/9
 >   → FR-032, late payment → FR-040/FR-040a), FR-014h, FR-016–FR-017k, FR-020
@@ -1904,10 +2068,7 @@ deadline.
   (003.2) owns cancellation eligibility and no-show determination; Settlement
   (003.3) owns folio closure and financial state. A booking is a no-show only
   when every ticket on every required session has a final `NO_SHOW`; partial
-  attendance proceeds to normal checkout. OTA bookings are separate: the
-  OTA collects 100% of the ticket price, they do not use the direct Mland folio
-  or VNPay collection, Mland shop add-ons use a separate Mland bill, and free
-  laser engraving is an OTA-only entitlement that creates no bill.
+  attendance proceeds to normal checkout.
 - **FR-008**: The system MUST hold the requested capacity temporarily in every
   required session for a pending booking, for no longer than 10 minutes.
 - **FR-009**: The system MUST release the temporary capacity hold when valid
@@ -1918,7 +2079,7 @@ deadline.
 - **FR-010a**: The Payment Gateway MUST own payment authorization steps such as
   QR scanning or OTP entry; the Workshop Booking system MUST NOT capture, store,
   or independently validate gateway OTP values.
-- **FR-010b** *(superseded for direct bookings by FR-032/FR-044, 2026-11-12/13; applies to OTA only)*: While the payment hold remains active, the system MUST run
+- **FR-010b** *(superseded for direct bookings by FR-032/FR-044, 2026-11-12/13; its remaining OTA use removed 2026-11-25)*: While the payment hold remains active, the system MUST run
   bounded automatic signed QueryDR recovery only for a payment attempt with no
   terminal IPN outcome. A QueryDR result MUST pass the same signature, booking
   reference, amount, currency, status, idempotency and capacity-commit
@@ -2079,7 +2240,7 @@ deadline.
   `GroupConfirmationService` currently accept and ignore such a payment on a
   confirmed group (replay path), so the money is neither recorded nor refunded
   (task T124).
-- **FR-013b** *(superseded for direct bookings by FR-040/FR-040a, 2026-11-12: a late signed success is re-confirmed or reviewed per group, not rejected outright; applies to OTA only)*: A signed success result received after the related hold has
+- **FR-013b** *(superseded for direct bookings by FR-040/FR-040a, 2026-11-12: a late signed success is re-confirmed or reviewed per group, not rejected outright; its remaining OTA use removed 2026-11-25)*: A signed success result received after the related hold has
   expired MUST NOT confirm or reactivate the booking, restore capacity, issue a
   ticket, or start a new payment link. The system MUST retain only safe
   reconciliation evidence. Any active Manager globally
@@ -2115,9 +2276,11 @@ deadline.
   booking contact in V1 and include the complete QR ticket set directly and a
   protected Magic Link to the read-only booking details. The contact may share
   tickets independently; no participant-specific delivery is performed.
-- **FR-014b**: The QR Check-in ticket MUST contain only a signed opaque
+- **FR-014b**: The QR Check-in ticket MUST contain only a ~~signed~~ opaque
   token/reference and MUST NOT contain PII, payment data, raw Magic Link tokens,
-  or secrets.
+  or secrets. *(Amended 2026-11-27, owner Hồ Hoàng Quốc: the token is a random,
+  unguessable value that Operations looks up; it is not signed. Revocation is the
+  server no longer accepting the value.)*
 - **FR-014c**: Each QR Check-in ticket MUST remain valid until the associated
   workshop ends and MUST support revocation without changing the booking's
   historical payment evidence.
@@ -2218,7 +2381,7 @@ deadline.
   contact email, Guest lookup using the booking code and stored contact phone
   MUST provide the same read-only booking and ticket view. V1 MUST NOT
   automatically change the contact email or send a Magic Link to a new email.
-- **FR-017b4** *(superseded for groups 2026-11-15: the group Magic Link gives the buyer's full group view of FR-049, see Session 2026-11-15; kept for OTA/history)*: A valid Magic Link projection MUST contain only booking code,
+- **FR-017b4** *(superseded for groups 2026-11-15: the group Magic Link gives the buyer's full group view of FR-049, see Session 2026-11-15; kept for history)*: A valid Magic Link projection MUST contain only booking code,
   booking/deposit status, package, branch, required-session schedule,
   participant count, and ticket codes with the opaque Operations-issued
   `qrReference` needed to render each ticket QR. That reference is a bearer
@@ -2428,7 +2591,9 @@ deadline.
   `ACCESS_LINK_UNAVAILABLE` (confirmation resend with no active Magic Link,
   FR-048), the recipient/ticket codes `BUYER_VERIFICATION_REQUIRED`,
   `RECIPIENT_CHANGE_FORBIDDEN`, `TICKET_NOT_FOUND`, `TICKET_NOT_CONFIRMED`,
-  `TICKET_ALREADY_CHECKED_IN`, `TICKET_QR_REVOKED` (FR-041, FR-041a) and the
+  `TICKET_ALREADY_CHECKED_IN`, `TICKET_QR_REVOKED` (FR-041, FR-041a), *(added
+  2026-11-30, FR-041h)* `RECIPIENT_UNCHANGED`, `RECIPIENT_IS_BUYER`,
+  `RECIPIENT_RESEND_TOO_SOON`, `TICKET_RECIPIENT_NOT_SET` (all 409) and the
   `BUYER_VERIFICATION_*` and `LATE_PAYMENT_*` codes (FR-040a, FR-041a). The
   429 of lookup, release and resend is raised by `BookingRateLimitException`;
   its `code` value is confirmed against the handler by T139 and written into
@@ -2437,7 +2602,11 @@ deadline.
   route that does not require a bearer is the intended exception of SC-008;
   `RECIPIENT_CHANGE_FORBIDDEN` (403) is only for an authenticated Staff or
   Manager known to lack authority; a non-owner Member or a wrong reference
-  answers 404 (FR-017). T139 checks this.
+  answers 404 (FR-017). T139 checks this. *(2026-11-30)* The same holds for
+  `…/recipient/resends` and `…/recipient/revocations`; `…/recipient/checks`
+  takes the lookup proof, so a wrong proof answers 404 and a rate limit 429,
+  neither with booking data (SC-008). The four new 409 codes are only returned
+  after the proof passed.
 - **Magic-Link incident** is a state-changing command of FR-013 (Idempotency-Key
   required, as T138 and the contract already say). The buyer-verification POSTs
   take no Idempotency-Key: they only send an OTP or consume one, are limited by
@@ -2491,6 +2660,38 @@ reached; none changes a price, a quota, a status or a permission. Code: `ppswbs_
   with From = today and has a "Xóa lọc" button. The Manager dashboard branch table says "Chưa có buổi đã chốt điểm
   danh" when a branch has no finalized session, because fill rate counts finalized sessions only.
 
+### FE-001 MEMBER replacement — Booking data and new-booking block (decision 2026-11-25, Hồ Hoàng Quốc)
+
+*(Source: FE-001 request "feat-031-member-replacement-inventory", owner Phan Sơn. FE-001 owns the consumer contract
+`WorkshopMemberReplacementReader.readForMemberReplacement(AccountId)` returning `WorkshopReplacementInventory`; 003.1
+supplies the live provider that replaces `MockMemberReplacementBookingReader`. Defined by Account ID only: Guests are
+never matched by email.)*
+
+- **FR-059 (Booking inventory of one MEMBER)**: For an Account ID the provider MUST return every booking group whose
+  buyer is that Member, with per ticket: group code, ticket code, accepted time, package and session summary, service
+  status, financial status and outcome time. It MUST NOT return a QR, a Magic Link, contact proofs or payment gateway
+  data.
+- **FR-060 (Open obligation)**: Each of the Member's tickets is judged by its own `ticket_status`, then by money. The
+  inventory is **BLOCKED** when any of these holds: a group in `PENDING_PAYMENT` (hold running, or a live attempt
+  `INITIATED`/`PENDING`); a `group_confirmation_retries` row `WAITING` or an unresolved `booking_deposit_reconciliations`
+  row; a `late_payment_reviews` row in `PENDING_MANAGER` or `REFUND_REQUESTED` not completed; a `group_excess_payments`
+  refund not completed; a ticket still `CONFIRMED` (attendance or cancellation not yet concluded by 003.2/003.3); a
+  ticket with `financial_status = REFUND_PENDING`; or a ticket whose state matches no CLEAR rule below. It is **CLEAR**
+  only when no blocker exists and every ticket is terminal: `COMPLETED`, `NO_SHOW`, `CANCELLED` or `EXPIRED`, with
+  `financial_status` anything except `REFUND_PENDING` (003.3 keeps `DEPOSIT_PAID` on a `NO_SHOW` or `CANCELLED` ticket,
+  so the money status alone never blocks a terminal ticket), and a `COMPLETED` ticket also `FULLY_PAID` (a `COMPLETED`
+  ticket not yet `FULLY_PAID` is BLOCKED until 003.3 records the final balance). It is **UNAVAILABLE** when Operations
+  or Settlement cannot be read; the provider never infers CLEAR from a failed read. Each blocker carries the
+  group/ticket reference and a stable reason code.
+  *Decided 2026-11-25 (Hồ Hoàng Quốc):* a `NO_SHOW` ticket is terminal and never blocks, even if its deposit is not settled (the folio closes at the collected amount, the deposit is forfeited and nothing more is collected); it blocks only when 003.3 reports `REFUND_PENDING`.
+- **FR-061 (Version and live origin)**: A LIVE result carries a `sourceVersion` derived from the versions of the groups
+  read, so FE-001 can re-check it when it commits the replacement. A result is never DEMO in production.
+- **FR-062 (No new booking during retirement)**: While FE-001 marks the MEMBER account as retiring, creating a booking
+  group for that buyer (hold, cart booking, direct booking) MUST be refused, checked under the same group-creation lock
+  that guards the other creation rules, so a booking cannot start between the inventory read and the retirement. The
+  refusal is a typed error that exposes no other account data. Existing groups continue unchanged. The FE-001 signal
+  (a status read on `AccountFacade`) is proposed and agreed with FE-001's owner before implementation.
+
 ### Key Entities
 
 - **Excess Payment** (`group_excess_payments`, FR-013a): verified money
@@ -2528,7 +2729,7 @@ reached; none changes a price, a quota, a status or a permission. Code: `ppswbs_
 
 *(Entities added 2026-11-15 for the group model of FR-030–FR-044; the Workshop
 Booking, Package Invoice and Booking Ticket entries above describe the
-superseded single-booking design and survive only for OTA bookings. Full
+superseded single-booking design (history only). Full
 definitions are in [data-model.md](data-model.md).)*
 
 - **Booking Group** *(FR-030, FR-044)*: The one direct booking created by
@@ -2547,7 +2748,9 @@ definitions are in [data-model.md](data-model.md).)*
   outcome (automatic re-confirmation, Manager queue, refund requested).
 - **Ticket Recipient** *(FR-041)*: The optional recipient email of a ticket;
   a changed recipient revokes the old QR and issues a new one (at most 3 online
-  changes), with masked audit.
+  changes), with masked audit. *(2026-11-30, FR-041b–FR-041h)* The first send
+  counts and rotates the QR; a recipient can be revoked (recipient cleared,
+  count kept, new QR) and resent; while set, the buyer sees no QR.
 - **Booking Group Line** *(FR-030, FR-031)*: One package, its complete
   required-session set (each with its hold reference) and a participant count
   inside a group; the unit that fails or succeeds together at the hold.
@@ -2693,6 +2896,13 @@ definitions are in [data-model.md](data-model.md).)*
   name. Counted by the tests of T154–T164 (MySQL integration for (a) and (b),
   component tests for (c) and (d)); 100%, no tolerance.
 
+- **SC-010** *(added 2026-11-25, FR-059–FR-062)*: (a) For every Account ID the provider returns BLOCKED when any
+  FR-060 blocker exists and CLEAR only in the terminal states listed there, 100% in the table-driven tests, including a
+  `NO_SHOW` + `DEPOSIT_PAID` ticket (CLEAR) and a `COMPLETED` + `DEPOSIT_PAID` ticket (BLOCKED); (b) a failed read of
+  Operations or Settlement returns UNAVAILABLE, never CLEAR; (c) no result contains a QR, Magic Link, contact proof or
+  gateway data; (d) with a retirement mark set, 100% of booking-group creations for that Member are refused and
+  none for another Member or a Guest is.
+
 ## Assumptions
 
 - Existing authentication and Member profile capabilities are reused; this
@@ -2717,7 +2927,7 @@ definitions are in [data-model.md](data-model.md).)*
   folio at the verified collected amount.
 - Exceptional Mland-caused or provider-driven refunds are a separate audited
   flow and are not part of ordinary cancellation/no-show.
-- OTA payment and provider facts are never mutated by the direct-booking flow.
+
 - The exact database baseline and provider-specific contract details are selected
   in the implementation plan, not invented in this specification.
 
@@ -2770,6 +2980,9 @@ definitions are in [data-model.md](data-model.md).)*
   `AccountFacade.listActiveManagerEmails()`: `AccountManagerAlertRecipientSource`
   is wired, the Manager alert email is sent to every active Manager and T094 is
   done `[x]`, see tasks.md T094. The Manager queue stays the in-app path.)*
+  *(Added 2026-11-25, owner decision Hồ Hoàng Quốc, FR-059–FR-062)* 003.1 supplies the live provider of FE-001's
+  `WorkshopMemberReplacementReader` (ADMIN MEMBER-collision review) and reads from FE-001 whether a MEMBER is retiring
+  so it can refuse a new booking group (task T174 agrees the signal with FE-001's owner Phan Sơn; T175–T177 follow).
 - **Feature 007 Notifications** — pulls group notification snapshots through
   `WorkshopBookingNotificationFacade`.
 - **VNPay** — environment-approved configuration (tasks T005/T046).

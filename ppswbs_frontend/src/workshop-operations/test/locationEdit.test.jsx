@@ -1,10 +1,12 @@
 import React from 'react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { vi, beforeEach, describe, expect, it } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { json, mockFetch, renderRoutes } from '../../test/render';
 import { clearRoleCache } from '../../shared/auth/useRole';
 import { operationsRoutes } from '../routes';
+
+vi.mock('../../shared/auth/RouteAccessGuard', () => import('../../test/passThroughGuard'));
 
 const LOCATION = { id: 4, code: 'Q1', name: 'MLAND Quận 1', address: '1 Lê Lợi', active: true };
 const problem = (status, code, detail = '') => new Response(JSON.stringify({ type: 'about:blank', title: code, status, code, detail }), { status, headers: { 'Content-Type': 'application/problem+json' } });
@@ -17,7 +19,7 @@ function openLocations(role, extra = {}) {
     'GET /api/v1/workshop-sessions': json(200, []),
     ...extra,
   });
-  renderRoutes(operationsRoutes, { path: '/operations/admin?tab=locations' });
+  renderRoutes(operationsRoutes, { language: 'en', path: '/operations/admin?tab=locations' });
   return calls;
 }
 
@@ -80,7 +82,7 @@ describe('003.2 T136 Manager location edit', () => {
     const form = await openEditor(user);
     await user.click(within(form).getByLabelText('Active'));
     await user.click(within(form).getByRole('button', { name: 'Save location' }));
-    expect(await screen.findByText(/vẫn còn buổi workshop chưa kết thúc/)).toBeInTheDocument();
+    expect(await screen.findByText(/while a session that has not ended/)).toBeInTheDocument();
     expect(screen.getByRole('form', { name: 'Edit location Q1' })).toBeInTheDocument();
     expect(within(form).getByLabelText('Active')).not.toBeChecked();
   });
@@ -96,10 +98,10 @@ describe('003.2 T136 Manager location edit', () => {
     await user.clear(name);
     await user.type(name, 'Renamed');
     await user.click(within(form).getByRole('button', { name: 'Save location' }));
-    expect(await screen.findByText('Không tìm thấy địa điểm này. Có thể nó đã bị xóa; hãy tải lại danh sách.')).toBeInTheDocument();
+    expect(await screen.findByText('This location was not found. It may have been removed; reload the list.')).toBeInTheDocument();
     status = 403;
     await user.click(within(form).getByRole('button', { name: 'Save location' }));
-    expect(await screen.findByText('Chỉ Manager đang hoạt động mới được sửa địa điểm.')).toBeInTheDocument();
+    expect(await screen.findByText('Only an active Manager can edit a location.')).toBeInTheDocument();
   });
 
   it('offers a retry after a lost answer and repeats the same Idempotency-Key', async () => {
@@ -113,7 +115,7 @@ describe('003.2 T136 Manager location edit', () => {
     await user.clear(name);
     await user.type(name, 'Retried');
     await user.click(within(form).getByRole('button', { name: 'Save location' }));
-    await user.click(await screen.findByRole('button', { name: 'Thử lại' }));
+    await user.click(await screen.findByRole('button', { name: 'Try again' }));
     expect(await screen.findByText('Location updated.')).toBeInTheDocument();
     const patches = calls.filter(call => call.method === 'PATCH');
     expect(patches).toHaveLength(2);
@@ -141,9 +143,9 @@ describe('003.2 FR-012c inactive locations', () => {
       'GET /api/v1/workshop-sessions': json(200, []),
       'PATCH /api/v1/workshop-locations/5': json(200, { ...inactive, active: true }),
     });
-    renderRoutes(operationsRoutes, { path: '/operations/admin?tab=locations' });
+    renderRoutes(operationsRoutes, { language: 'en', path: '/operations/admin?tab=locations' });
     expect(await screen.findByText('MLAND Quận 2')).toBeInTheDocument();
-    expect(screen.getByText('INACTIVE')).toBeInTheDocument();
+    expect(screen.getByText('Inactive')).toBeInTheDocument();
     const row = screen.getByText('MLAND Quận 2').closest('tr');
     await user.click(within(row).getByRole('button', { name: 'Edit' }));
     const form = await screen.findByRole('form', { name: 'Edit location Q2' });
@@ -169,7 +171,7 @@ describe('003.2 FR-001e/FR-001f slot and session forms are Manager-only', () => 
     await user.click(screen.getByRole('button', { name: 'Slots' }));
     await screen.findByLabelText('Location');
     expect(screen.queryByRole('button', { name: 'Create slot' })).not.toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Sessions' }));
+    await user.click(screen.getByRole('button', { name: 'Session schedule' }));
     await screen.findByText('No sessions match the current scope.');
     expect(screen.queryByRole('button', { name: 'New session' })).not.toBeInTheDocument();
   });
@@ -180,7 +182,7 @@ describe('003.2 FR-001e/FR-001f slot and session forms are Manager-only', () => 
     await screen.findByText('MLAND Quận 1');
     await user.click(screen.getByRole('button', { name: 'Slots' }));
     expect(await screen.findByRole('button', { name: 'Create slot' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Sessions' }));
+    await user.click(screen.getByRole('button', { name: 'Session schedule' }));
     expect(await screen.findByRole('button', { name: 'New session' })).toBeInTheDocument();
   });
 });

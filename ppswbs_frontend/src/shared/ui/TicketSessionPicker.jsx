@@ -101,6 +101,14 @@ export function TicketSessionPicker({ ticketCode, type, loadOptions, onSelect, l
     }
   };
 
+  // A ticket with a single changeable session has nothing to choose between: select it so the picker
+  // goes straight to the new-session list.
+  const onlySession = state.status === 'ready' && state.data?.perFromSession?.length === 1
+    && state.data.perFromSession[0].sourceChangeable ? state.data.perFromSession[0] : null;
+  useEffect(() => {
+    if (onlySession && scope === null) pickScope(onlySession.fromSessionReference);
+  }, [onlySession, scope]); // eslint-disable-line react-hooks/exhaustive-deps
+
   if (state.status === 'loading') return <p className="muted" role="status">{text.loading}</p>;
   if (state.status === 'error') {
     return (
@@ -116,22 +124,35 @@ export function TicketSessionPicker({ ticketCode, type, loadOptions, onSelect, l
   const both = sessions.length === 2 && sessions.every(item => item.sourceChangeable);
   const managerNote = rules => (rules || []).map(rule => text.rule[rule] || rule).join('; ');
 
+  // With labels.allNeedManager, a list whose every selectable row needs a Manager for the same reasons says so once.
+  const sharedManagerRules = rows => {
+    const open = (rows || []).filter(row => row.selectable !== false);
+    if (!text.allNeedManager || open.length < 2 || !open.every(row => row.requiresManager)) return null;
+    const notes = new Set(open.map(row => managerNote(row.managerRules)));
+    return notes.size === 1 ? [...notes][0] : null;
+  };
+  const managerBanner = shared => shared !== null && (
+    <p role="note" style={{ margin: '0 0 6px', fontSize: '13px', color: '#874d00' }}>{text.allNeedManager(shared)}</p>
+  );
+
   // <option> holds text only, so the label is built as a string here.
-  const optionText = option => [
+  const optionText = (option, merged) => [
     [locationText(option, text), formatWindow(option.start, option.end)].filter(Boolean).join(' – '),
     option.selectable === false && option.remainingCapacity <= 0 ? text.full : text.seatsLeft(option.remainingCapacity),
     Number.isFinite(option.remainingRescheduleQuota) ? text.quotaLeft(option.remainingRescheduleQuota) : null,
-    option.requiresManager ? `${text.needsManager}${option.managerRules?.length ? ` (${managerNote(option.managerRules)})` : ''}` : null,
+    option.requiresManager && !merged ? `${text.needsManager}${option.managerRules?.length ? ` (${managerNote(option.managerRules)})` : ''}` : null,
     Number(option.priceIncreaseAmountVnd) > 0 ? text.priceIncrease(formatMoney(option.priceIncreaseAmountVnd)) : null,
   ].filter(Boolean).join(' · ');
 
   const selected = scope && scope !== BOTH ? sessions.find(item => item.fromSessionReference === scope) : null;
+  const sharedSingle = sharedManagerRules(selected?.options);
+  const sharedPair = sharedManagerRules(pairData?.pairs);
 
   return (
     <div className="ticket-session-picker">
       {data.allowance?.exhausted && <p role="note" className="muted" style={{ fontSize: '13px' }}>{text.allowanceUsed}</p>}
       {data.windowOpen === false && type === 'ADVANCE' && <p role="note" className="muted" style={{ fontSize: '13px' }}>{text.windowClosed}</p>}
-      <fieldset style={{ border: 'none', padding: 0, margin: '8px 0' }}>
+      {!onlySession && <fieldset style={{ border: 'none', padding: 0, margin: '8px 0' }}>
         <legend style={{ fontSize: '13px', fontWeight: 600 }}>{text.sessionToChange}</legend>
         {sessions.map((item, index) => (
           <label key={item.fromSessionReference} style={{ display: 'block', fontSize: '13px', margin: '4px 0' }}>
@@ -152,12 +173,13 @@ export function TicketSessionPicker({ ticketCode, type, loadOptions, onSelect, l
             {' '}{text.bothSessions}
           </label>
         )}
-      </fieldset>
+      </fieldset>}
 
       {selected && (
         <fieldset style={{ border: 'none', padding: 0, margin: '8px 0' }}>
           <legend style={{ fontSize: '13px', fontWeight: 600 }}>{text.choose}</legend>
           {selected.options.length === 0 && <p className="muted" style={{ fontSize: '13px' }}>{text.noOptions}</p>}
+          {managerBanner(sharedSingle)}
           {selected.options.length > 0 && (
             <select
               aria-label={text.choose}
@@ -180,7 +202,7 @@ export function TicketSessionPicker({ ticketCode, type, loadOptions, onSelect, l
               <option value="" disabled>{text.pickPlaceholder}</option>
               {selected.options.map(option => (
                 <option key={option.sessionReference} value={option.sessionReference} disabled={!option.selectable}>
-                  {optionText(option)}
+                  {optionText(option, sharedSingle !== null)}
                 </option>
               ))}
             </select>
@@ -193,6 +215,7 @@ export function TicketSessionPicker({ ticketCode, type, loadOptions, onSelect, l
           <legend style={{ fontSize: '13px', fontWeight: 600 }}>{text.choose}</legend>
           {!pairData && <p className="muted" role="status" style={{ fontSize: '13px' }}>{text.loading}</p>}
           {pairData && (pairData.pairs || []).length === 0 && <p className="muted" style={{ fontSize: '13px' }}>{text.noPairs}</p>}
+          {managerBanner(sharedPair)}
           {pairData && (pairData.pairs || []).length > 0 && (
             <select
               aria-label={text.choose}
@@ -217,7 +240,7 @@ export function TicketSessionPicker({ ticketCode, type, loadOptions, onSelect, l
                 const [firstWindow, secondWindow] = (pair.sessions || []).map(item => `${[locationText(item, text), formatWindow(item.start, item.end)].filter(Boolean).join(' – ')} (${[text.seatsLeft(item.remainingCapacity), Number.isFinite(item.remainingRescheduleQuota) ? text.quotaLeft(item.remainingRescheduleQuota) : null].filter(Boolean).join(', ')})`);
                 const notes = [
                   !pair.selectable ? text.full : null,
-                  pair.requiresManager ? text.needsManager : null,
+                  pair.requiresManager && sharedPair === null ? text.needsManager : null,
                   Number(pair.priceIncreaseAmountVnd) > 0 ? text.priceIncrease(formatMoney(pair.priceIncreaseAmountVnd)) : null,
                 ].filter(Boolean);
                 return (

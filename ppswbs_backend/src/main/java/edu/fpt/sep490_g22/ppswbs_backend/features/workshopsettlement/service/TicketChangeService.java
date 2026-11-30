@@ -124,6 +124,7 @@ public class TicketChangeService {
         if (request.targetSessionReferences() == null || request.targetSessionReferences().isEmpty()) {
             throw new WorkshopSettlementValidationException("TARGET_SESSIONS_REQUIRED");
         }
+        WorkshopSettlementAuthorizationService.requireLateArrivalStaff(request.type(), actor);
 
         String correlation = correlationId == null || correlationId.isBlank()
                 ? UUID.randomUUID().toString()
@@ -149,9 +150,14 @@ public class TicketChangeService {
         // 4. Buyer verification authorization check (FR-041 / FR-055)
         Requester requester = authorizeRequester(actor, ctx, request.reason(), request.buyerVerificationReference());
 
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        // FR-044b: a started session is never changed or queued as ADVANCE, whoever asks (the buyer goes to the shop).
+        if (request.type() == TicketChangeType.ADVANCE && !earliestStart(fromSessions).isAfter(now)) {
+            throw new WorkshopSettlementConflictException(RULE_WINDOW);
+        }
+
         // 5. Rules a Manager may lift (FR-044, FR-045a): allowance and window. Collected, not thrown, so that a
         // request that fails only on them can wait in the queue (T117).
-        Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
         List<String> blocked = new ArrayList<>();
         long countedUsed = changeRepository.countByTicketCodeAndCountedTrueAndAppliedTrue(ticket);
         long managerGranted = changeRepository.countByTicketCodeAndChangeTypeAndAppliedTrue(ticket, "MANAGER_GRANTED");
@@ -244,7 +250,7 @@ public class TicketChangeService {
                 ? UUID.randomUUID().toString()
                 : correlationId.trim();
 
-        SettlementTicketChange record = saveGrant(ticket, ctx, idempotencyKey.trim(), actor.accountId(),
+        SettlementTicketChange record = saveGrant(ticket, ctx, idempotencyKey.trim(), actor,
                 request.reason().trim(), now);
         recordAudit(ticket, "MANAGER_CHANGE_ALLOWANCE_GRANTED", correlation, actor.accountId(), "MANAGER");
 
@@ -476,9 +482,9 @@ public class TicketChangeService {
                 : changeSet(ctx, Arrays.stream(request.getFromSessionReferences().split(",")).map(UUID::fromString).toList(),
                         targets).newSessions();
 
-        saveGrant(ticket, ctx, "REQ-GRANT-" + request.getRequestReference(), manager.accountId(),
+        saveGrant(ticket, ctx, "REQ-GRANT-" + request.getRequestReference(), manager,
                 decisionReason, now);
-        recordAudit(ticket, "MANAGER_CHANGE_ALLOWANCE_GRANTED", correlation, manager.accountId(), "MANAGER");
+        recordAudit(ticket, "MANAGER_CHANGE_ALLOWANCE_GRANTED", correlation, manager.accountId(), manager.role().name());
 
         long priceIncrease = lostVoucherShare(ticket, ctx, newSessions);
         if (priceIncrease > 0 && !request.isBuyerConfirmedIncrease()) {
@@ -506,6 +512,11 @@ public class TicketChangeService {
     /** Step 4: who is asking and how the buyer's authority is shown. */
     Requester authorizeRequester(CurrentAccountActor actor, TicketFolioContext ctx, String reason,
                                  String buyerVerificationReference) {
+        // Only an anonymous caller is a Guest: Admin and Carrier have no authority over buyer operations (003.1).
+        if (actor != null && actor.role() != ActorRole.MEMBER && actor.role() != ActorRole.STAFF
+                && actor.role() != ActorRole.MANAGER) {
+            throw new WorkshopSettlementAuthorizationException("STAFF_OR_MANAGER_REQUIRED");
+        }
         if (actor != null && actor.role() == ActorRole.MEMBER) {
             if (ctx.buyerMemberAccountId() == null || !ctx.buyerMemberAccountId().equals(actor.accountId())) {
                 throw new WorkshopSettlementAuthorizationException("NOT_BUYER");
@@ -599,7 +610,7 @@ public class TicketChangeService {
     }
 
     private SettlementTicketChange saveGrant(String ticket, TicketFolioContext ctx, String idempotencyKey,
-                                              Long managerAccountId, String reason, Instant now) {
+                                              CurrentAccountActor approver, String reason, Instant now) {
         SettlementTicketChange grant = SettlementTicketChange.builder()
                 .changeReference("CHG-ALW-" + UUID.randomUUID())
                 .idempotencyKey(idempotencyKey)
@@ -610,8 +621,8 @@ public class TicketChangeService {
                 .applied(true)
                 .priceIncreaseAmountVnd(0L)
                 .buyerConfirmedIncrease(false)
-                .requesterAccountId(managerAccountId)
-                .requesterRole("MANAGER")
+                .requesterAccountId(approver.accountId())
+                .requesterRole(approver.role().name())
                 .channel("STAFF")
                 .reason(reason)
                 .balanceDueSnapshot(0L)
@@ -641,7 +652,7 @@ public class TicketChangeService {
                 .aggregateType("TICKET_CHANGE")
                 .aggregateReference(ticketCode)
                 .actionCode(action)
-                .actorReference(actorId != null ? String.valueOf(actorId) : role)
+                .actorReference(actorId != null ? "account:" + actorId : role)
                 .correlationReference(correlation)
                 .reasonReference(reason)
                 .build());

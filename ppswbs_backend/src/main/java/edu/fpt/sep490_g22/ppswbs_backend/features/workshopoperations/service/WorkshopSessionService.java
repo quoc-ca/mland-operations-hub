@@ -1,5 +1,6 @@
 package edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.service;
 
+import com.fasterxml.jackson.core.io.JsonStringEncoder;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.AccountSummary;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.dao.OperationsAuditEventRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.dao.WorkshopSessionRepository;
@@ -10,13 +11,13 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.UUID;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
 
 /**
  * Scoped Workshop Session management service adapting to canonical WorkshopLocation.
@@ -27,6 +28,8 @@ import java.util.UUID;
 public class WorkshopSessionService {
 
     private static final ZoneId WORKSHOP_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
+    /** Decided 2026-11-30 (003 owner): a session holds 1–100 seats. */
+    public static final int MAX_SESSION_CAPACITY = 100;
 
     private final WorkshopSessionRepository sessionRepository;
     private final WorkshopLocationService locationService;
@@ -34,7 +37,6 @@ public class WorkshopSessionService {
     private final WorkshopOperationsAuthorizationService authorizationService;
     private final OperationsAuditEventRepository auditEventRepository;
     private final CapacityHoldService capacityHoldService;
-    private final WorkshopOtaSnapshotService otaSnapshotService;
     private final StaffAutoAssignmentService staffAutoAssignmentService;
     private final edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.dao.SessionStaffAssignmentRepository staffAssignmentRepository;
 
@@ -49,6 +51,7 @@ public class WorkshopSessionService {
         if (!slot.getLocation().getId().equals(location.getId())) {
             throw new WorkshopValidationException("Configured slot does not belong to the target location");
         }
+        requireOpenForNewSessions(location, slot);
 
         ZonedDateTime now = Instant.now().atZone(WORKSHOP_ZONE);
         LocalDate today = now.toLocalDate();
@@ -73,13 +76,12 @@ public class WorkshopSessionService {
         Instant scheduledEndAt = workshopDate.atTime(slot.getEndTime()).atZone(WORKSHOP_ZONE).toInstant();
 
         int capacity = request.getCapacity() == null ? 0 : request.getCapacity();
-        if (capacity < 1) {
-            throw new WorkshopValidationException("Session capacity must be at least 1");
-        }
+        requireCapacityInRange(capacity);
 
         Instant checkInOpensAt;
         CheckInOpeningSource openingSource;
         if (request.getCheckInOpensAt() != null) {
+            requireCheckInNotAfterStart(request.getCheckInOpensAt(), scheduledStartAt);
             checkInOpensAt = request.getCheckInOpensAt();
             openingSource = CheckInOpeningSource.MANAGER_SET;
         } else {
@@ -115,11 +117,6 @@ public class WorkshopSessionService {
             recordAudit(saved.getId(), actor.accountId(), "CHECK_IN_OVERRIDE_CONFIGURED", "SUCCESS",
                     "{\"checkInOpensAt\":\"" + checkInOpensAt + "\"}");
         }
-        if (saved.getState() == SessionState.PUBLISHED) {
-            // Same observable change as publishing through bulk generation.
-            otaSnapshotService.publishForObservableChange(saved, "SESSION_PUBLISHED", Instant.now());
-        }
-
         return toSessionResponse(saved);
     }
 
@@ -148,6 +145,7 @@ public class WorkshopSessionService {
             if (!slot.getLocation().getId().equals(location.getId())) {
                 throw new WorkshopValidationException("Slot " + slot.getReference() + " does not belong to location " + location.getCode());
             }
+            requireOpenForNewSessions(location, slot);
         }
 
         List<String> createdSessionIds = new ArrayList<>();
@@ -186,9 +184,6 @@ public class WorkshopSessionService {
                         WorkshopSession saved = sessionRepository.save(session);
                         recordSessionCreated(saved, actor.accountId());
                         staffAutoAssignmentService.assignRosterToNewSession(saved, actor.accountId());
-                        if (saved.getState() == SessionState.PUBLISHED) {
-                            otaSnapshotService.publishForObservableChange(saved, "SESSION_PUBLISHED", Instant.now());
-                        }
                         createdSessionIds.add(saved.getReference());
                     }
                 }
@@ -203,6 +198,16 @@ public class WorkshopSessionService {
                 .createdSessionIds(createdSessionIds)
                 .skippedDuplicates(skippedDuplicates)
                 .build();
+    }
+
+    /** FR-001e, FR-012c: a stopped slot or a deactivated location takes no new session; existing ones are untouched. */
+    private static void requireOpenForNewSessions(WorkshopLocation location, WorkshopSlot slot) {
+        if (!location.isActive()) {
+            throw new WorkshopValidationException("Location " + location.getCode() + " is inactive and takes no new session");
+        }
+        if (!slot.isActive()) {
+            throw new WorkshopValidationException("Slot " + slot.getLabel() + " is inactive and takes no new session");
+        }
     }
 
     @Transactional(readOnly = true)
@@ -277,9 +282,7 @@ public class WorkshopSessionService {
         }
 
         if (request.getCapacity() != null) {
-            if (request.getCapacity() < 1) {
-                throw new WorkshopValidationException("Capacity must be at least 1");
-            }
+            requireCapacityInRange(request.getCapacity());
             capacityHoldService.validateCapacityReduction(session.getId(), request.getCapacity());
             int priorCapacity = session.getCapacity();
             session.setCapacity(request.getCapacity());
@@ -295,6 +298,7 @@ public class WorkshopSessionService {
                 session.getState() == SessionState.CANCELLED) {
                 throw new WorkshopValidationException("check_in_opens_at cannot be modified once session is IN_PROGRESS or finalized");
             }
+            requireCheckInNotAfterStart(request.getCheckInOpensAt(), session.getScheduledStartAt());
             session.setCheckInOpensAt(request.getCheckInOpensAt());
             session.setCheckInOpeningSource(CheckInOpeningSource.MANAGER_SET);
 
@@ -303,9 +307,6 @@ public class WorkshopSessionService {
         }
 
         WorkshopSession updated = sessionRepository.saveAndFlush(session);
-        if (updated.getState() != SessionState.DRAFT) {
-            otaSnapshotService.publishForObservableChange(updated, "SESSION_UPDATED", Instant.now());
-        }
         return toSessionResponse(updated);
     }
 
@@ -332,10 +333,13 @@ public class WorkshopSessionService {
             throw new WorkshopValidationException(
                     "The reschedule quota cannot be changed once the session is finalized or cancelled");
         }
+        Integer priorQuota = session.getRescheduleQuotaOverride();
         session.setRescheduleQuotaOverride(request.getQuota());
         WorkshopSession saved = sessionRepository.save(session);
         recordAudit(saved.getId(), actor.accountId(), "RESCHEDULE_QUOTA_SET", "SUCCESS",
-                "{\"quota\":" + request.getQuota() + ",\"effective\":" + saved.effectiveRescheduleQuota() + "}");
+                "{\"priorQuota\":" + priorQuota + ",\"quota\":" + request.getQuota()
+                        + ",\"effective\":" + saved.effectiveRescheduleQuota() + ",\"reason\":\""
+                        + new String(JsonStringEncoder.getInstance().quoteAsString(request.getReason().trim())) + "\"}");
         return toSessionResponse(saved);
     }
 
@@ -366,8 +370,24 @@ public class WorkshopSessionService {
         if (request.getWorkshopDate() == null) {
             throw new WorkshopValidationException("Workshop date is required");
         }
-        if (request.getCapacity() != null && request.getCapacity() < 1) {
-            throw new WorkshopValidationException("Capacity must be at least 1");
+        if (request.getCapacity() != null) {
+            requireCapacityInRange(request.getCapacity());
+        }
+    }
+
+    private static void requireCapacityInRange(int capacity) {
+        if (capacity < 1) {
+            throw new WorkshopValidationException("Session capacity must be at least 1");
+        }
+        if (capacity > MAX_SESSION_CAPACITY) {
+            throw new WorkshopValidationException("Session capacity must be at most " + MAX_SESSION_CAPACITY);
+        }
+    }
+
+    /** Decided 2026-11-30 (003 owner): check-in opens at or before the scheduled start, never later. */
+    private static void requireCheckInNotAfterStart(Instant checkInOpensAt, Instant scheduledStartAt) {
+        if (scheduledStartAt != null && checkInOpensAt.isAfter(scheduledStartAt)) {
+            throw new WorkshopValidationException("check_in_opens_at must be at or before the session start");
         }
     }
 
@@ -390,9 +410,7 @@ public class WorkshopSessionService {
         if (request.getWeekdays() == null || request.getWeekdays().isEmpty()) {
             throw new WorkshopValidationException("At least one weekday must be specified");
         }
-        if (request.getCapacity() == null || request.getCapacity() < 1) {
-            throw new WorkshopValidationException("Session capacity must be at least 1");
-        }
+        requireCapacityInRange(request.getCapacity() == null ? 0 : request.getCapacity());
     }
 
     /** FR-007c: one audit event per created session (single or bulk), with the values it was created with. */

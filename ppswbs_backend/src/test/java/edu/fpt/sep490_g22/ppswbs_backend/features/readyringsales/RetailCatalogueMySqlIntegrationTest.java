@@ -217,6 +217,35 @@ class RetailCatalogueMySqlIntegrationTest {
     }
 
     @Test
+    void startedCheckoutWithoutVerifiedResultIsReleasedAfterGrace() {
+        var order = retailCallbackFixture(true);
+        assertThat(confirmedExpiry.expireAfterGrace(order.member(), order.checkout(), order.merchant())).isTrue();
+        assertThat(confirmedExpiry.expireAfterGrace(order.member(), order.checkout(), order.merchant())).isFalse();
+        assertThat(checkouts.findById(order.checkout()).orElseThrow().getPaymentState()).isEqualTo(PaymentState.EXPIRED);
+        assertThat(variants.findById(order.variant()).orElseThrow().getRemainingUnsold()).isEqualTo(BigInteger.valueOf(3));
+        BigInteger held = transaction.execute(status -> guard.readSnapshots(List.of(order.variant()), Instant.now()).get(order.variant()).heldQuantity());
+        assertThat(held).isZero();
+        assertThat(benefits.findBySourceKindAndSourceRef(SourceKind.RETAIL, order.checkout()).orElseThrow().getEarnState()).isEqualTo(EarnState.INELIGIBLE);
+    }
+
+    @Test
+    void startedCheckoutIsNotReleasedBeforeItsDeadline() {
+        var order = retailCallbackFixture(false);
+        assertThat(confirmedExpiry.expireAfterGrace(order.member(), order.checkout(), order.merchant())).isFalse();
+        assertThat(checkouts.findById(order.checkout()).orElseThrow().getPaymentState()).isEqualTo(PaymentState.PAYMENT_INITIATED);
+    }
+
+    @Test
+    void successArrivingAfterGraceReleaseGoesToReconciliationAndNeverMarksPaid() {
+        var order = retailCallbackFixture(true);
+        assertThat(confirmedExpiry.expireAfterGrace(order.member(), order.checkout(), order.merchant())).isTrue();
+        var late = signedRetailCallback(order.merchant(), "15000000", randomProviderTransaction());
+        assertThat(paymentIngress.receive(late).message()).isEqualTo("OK");
+        assertThat(checkouts.findById(order.checkout()).orElseThrow().getPaymentState()).isEqualTo(PaymentState.EXPIRED);
+        assertThat(paymentReconciliation.findByMerchantReference(order.merchant())).isPresent();
+    }
+
+    @Test
     void startedExpiryRacingLateSuccessRetainsEvidenceAndNeverMarksPaid() throws Exception {
         var order = retailCallbackFixture(true);
         var failure = signedRetailCallback(order.merchant(), "15000000", randomProviderTransaction());
@@ -348,7 +377,7 @@ class RetailCatalogueMySqlIntegrationTest {
         if (expired) jdbc.update("update retail_variant_holds set expires_at = ? where grouped_checkout_id = ?",
                 java.sql.Timestamp.valueOf("2020-01-01 00:00:00"), checkout.id());
         String merchant = deterministicMerchant ? "RETAIL-" + checkout.id() : "retail-" + random;
-        paymentOwners.register(merchant, checkout.id(), edu.fpt.sep490_g22.ppswbs_backend.features.paymentintegration.entity.PaymentOwnerKind.RETAIL, 150000L, "VND", "20261104170000");
+        paymentOwners.register(merchant, checkout.id(), edu.fpt.sep490_g22.ppswbs_backend.features.paymentintegration.facade.PaymentOwnerKind.RETAIL, 150000L, "VND", "20261104170000");
         return new CallbackFixture(checkout.id(), merchant, variant, member);
     }
 
@@ -466,7 +495,7 @@ class RetailCatalogueMySqlIntegrationTest {
         long amount = checkout.getPayableAmount().longValueExact();
         String reference = "RETAIL-" + order.checkout();
         transaction.executeWithoutResult(status -> checkouts.lockOwned(order.checkout(), order.member()).orElseThrow().beginPayment());
-        paymentOwners.register(reference, order.checkout(), edu.fpt.sep490_g22.ppswbs_backend.features.paymentintegration.entity.PaymentOwnerKind.RETAIL, amount, "VND");
+        paymentOwners.register(reference, order.checkout(), edu.fpt.sep490_g22.ppswbs_backend.features.paymentintegration.facade.PaymentOwnerKind.RETAIL, amount, "VND");
         var failure = signedRetailCallback(reference, Long.toString(amount * 100), randomProviderTransaction());
         failure.remove("vnp_SecureHash");
         failure.put("vnp_ResponseCode", "24");
@@ -587,7 +616,7 @@ class RetailCatalogueMySqlIntegrationTest {
         var choices = List.of(new CheckoutDtos.BranchOrderCheckoutInput(branch(), "PICKUP", null));
         var preview = quotePreview.preview(member, new CheckoutDtos.BenefitPreviewRequest(selection, choices));
         var actor = mock(RetailActorResolver.class);
-        when(actor.requireActiveMember(any(HttpServletRequest.class))).thenReturn(new RetailMemberActor(member));
+        when(actor.requireVerifiedMember(any(HttpServletRequest.class))).thenReturn(new RetailMemberActor(member));
         @SuppressWarnings("unchecked") ObjectProvider<RetailCheckoutAcceptanceService> acceptanceProvider = mock(ObjectProvider.class);
         when(acceptanceProvider.getIfAvailable()).thenReturn(acceptance);
         @SuppressWarnings("unchecked") ObjectProvider<RetailCheckoutQuotePreviewService> previewProvider = mock(ObjectProvider.class);
@@ -915,8 +944,12 @@ class RetailCatalogueMySqlIntegrationTest {
         assertThat(remainingHold).isEqualTo(BigInteger.ZERO);
     }
 
+    /**
+     * Spec 008, Session 2026-11-18: "Hủy đơn" still works after the Member opened VNPay without paying. It releases the
+     * hold and returns the products to the cart; a payment that arrives afterwards goes to Manager reconciliation.
+     */
     @Test
-    void cancellationAfterPaymentInitiationKeepsInventoryHeld() {
+    void cancellationAfterOpeningVnpayReleasesHoldAndRestoresCart() {
         long product = fixture.publishedProduct(CatalogueTestSupport.STAFF, CatalogueTestSupport.MANAGER);
         long variant = variants.findByProductIdOrderByRingSizeAsc(product).getFirst().getId();
         String random = UUID.randomUUID().toString();
@@ -929,10 +962,12 @@ class RetailCatalogueMySqlIntegrationTest {
         var accepted = acceptance.accept(member, "started-" + random,
             new CheckoutDtos.CreateGroupedCheckoutRequest(choices, preview.previewId(), selection, true));
         transaction.executeWithoutResult(status -> checkouts.lockOwned(accepted.id(), member).orElseThrow().beginPayment());
-        assertThatThrownBy(() -> cancellation.cancel(member, accepted.id())).isInstanceOf(RetailConflictException.class);
+        var cancelled = cancellation.cancel(member, accepted.id());
+        assertThat(cancelled.checkout().paymentState()).isEqualTo("CANCELLED");
+        assertThat(cancelled.unrestoredQuantity()).isZero();
         BigInteger held = transaction.execute(status -> guard.readSnapshots(List.of(variant), Instant.now()).get(variant).heldQuantity());
-        assertThat(held).isEqualTo(BigInteger.ONE);
-        assertThat(cart.getCart(member).lines()).isEmpty();
+        assertThat(held).isEqualTo(BigInteger.ZERO);
+        assertThat(cart.getCart(member).lines()).singleElement().satisfies(line -> assertThat(line.quantity()).isEqualTo(1));
     }
 
     @Test

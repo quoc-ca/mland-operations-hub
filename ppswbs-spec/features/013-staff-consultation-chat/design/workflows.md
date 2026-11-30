@@ -1,9 +1,9 @@
 # Feature-013 Workflows
 
 **Date created**: 2026-11-18  
-**Date updated**: 2026-11-18  
+**Date updated**: 2026-11-30
 **Author**: Ngô Tiến Đạt  
-**Last updated by**: Ngô Tiến Đạt
+**Last updated by**: Phan Sơn
 
 ## W1 — Create conversation
 
@@ -11,7 +11,7 @@
 2. Context adapter returns only owned valid projections.
 3. Member selects one option; UI shows code/name/version/preview together.
 4. Member submits context type/reference/version and optional initial text.
-5. Backend authenticates Member, validates context ownership/version/status, normalizes text and validates length.
+5. Backend authenticates Member, enforces `emailVerified == true` (`403 EMAIL_NOT_VERIFIED` when unverified), validates context ownership/version/status, normalizes text and validates length.
 6. Service creates conversation, immutable context snapshot, optional first message, idempotency record and audit in one transaction.
 7. Response returns safe conversation projection.
 
@@ -21,7 +21,7 @@ Duplicate command returns the original projection; changed payload returns confl
 ## W2 — Send message
 
 1. Actor submits text with `Idempotency-Key`.
-2. Backend checks identity, role/status, conversation visibility, `OPEN` state, length and rate limit.
+2. Backend checks identity, role/status, Member `emailVerified == true` (`403 EMAIL_NOT_VERIFIED` when unverified), conversation visibility, `OPEN` state, length and rate limit.
 3. NFC-normalized text is appended atomically with idempotency record and audit metadata.
 4. Client keeps the message on success and polling observes the other participant's message.
 

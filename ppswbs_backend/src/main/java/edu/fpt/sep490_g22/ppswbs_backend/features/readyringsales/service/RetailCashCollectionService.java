@@ -48,7 +48,7 @@ import java.util.UUID;
  */
 @Service
 @RequiredArgsConstructor
-public class RetailCashCollectionService {
+public class RetailCashCollectionService implements edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.facade.RetailCounterCashFacade {
     static final ZoneId VIETNAM = ZoneId.of("Asia/Ho_Chi_Minh");
 
     private final GroupedCheckoutRepository checkouts;
@@ -61,10 +61,33 @@ public class RetailCashCollectionService {
     private final LoyaltyFacade loyalty;
     private final RetailBranchPartService branchParts;
 
+    /** Staff confirms the exact amount due was paid (Session 2026-11-20); see {@link #confirm}. */
+    @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public CashCollected collectExactAmount(CurrentAccountActor actor, String orderId, String idempotencyKey) {
+        try {
+            RetailOrder order = orders.findById(orderId)
+                .orElseThrow(() -> new RetailNotFoundException("Retail order does not exist"));
+            String due = order.getPayableAmount().stripTrailingZeros().toPlainString();
+            CheckoutDtos.CashCollectionView view = confirm(actor, orderId, due, idempotencyKey);
+            return new CashCollected(orderId, view.appliedAmount());
+        } catch (RetailUnauthorizedException ex) {
+            throw new Refused(401, ex.getMessage());
+        } catch (RetailAccessDeniedException ex) {
+            throw new Refused(403, ex.getMessage());
+        } catch (RetailNotFoundException ex) {
+            throw new Refused(404, ex.getMessage());
+        } catch (RetailConflictException ex) {
+            throw new Refused(409, ex.getMessage());
+        } catch (RetailIntegrationUnavailableException ex) {
+            throw new Refused(503, ex.getMessage());
+        }
+    }
+
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public CheckoutDtos.CashCollectionView confirm(CurrentAccountActor actor, String orderId, String amountReceived,
                                                    String idempotencyKey) {
-        requireActiveStaffOrManager(actor);
+        requireActiveStaff(actor);
         if (idempotencyKey == null || idempotencyKey.isBlank() || idempotencyKey.length() > 128) {
             throw new RetailConflictException("A valid Idempotency-Key is required");
         }
@@ -172,10 +195,19 @@ public class RetailCashCollectionService {
         return new BigDecimal(raw);
     }
 
+    /** Only branch Staff confirm counter cash; a Manager may not, the counter handover stays with Staff (FR-08-045, T089). */
+    static void requireActiveStaff(CurrentAccountActor actor) {
+        if (actor == null || actor.accountId() == null) throw new RetailUnauthorizedException("An authenticated staff actor is required");
+        if (actor.status() != ActorStatus.ACTIVE || actor.role() != ActorRole.STAFF) {
+            throw new RetailAccessDeniedException("Only active Staff can confirm counter cash");
+        }
+        if (actor.activeLocationIds().isEmpty()) throw new RetailAccessDeniedException("No assigned branch location for this actor");
+    }
+
     static void requireActiveStaffOrManager(CurrentAccountActor actor) {
         if (actor == null || actor.accountId() == null) throw new RetailUnauthorizedException("An authenticated staff actor is required");
         if (actor.status() != ActorStatus.ACTIVE || (actor.role() != ActorRole.STAFF && actor.role() != ActorRole.MANAGER)) {
-            throw new RetailAccessDeniedException("Only active Staff or Manager can confirm counter cash");
+            throw new RetailAccessDeniedException("Only active Staff or Manager can use the pickup desk");
         }
         if (actor.activeLocationIds().isEmpty()) throw new RetailAccessDeniedException("No assigned branch location for this actor");
     }

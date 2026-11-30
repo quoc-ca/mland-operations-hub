@@ -5,9 +5,9 @@ description: "Dependency-ordered implementation tasks for FE-08"
 # Tasks: Retail Order and Fulfillment
 
 **Date created**: 2026-10-24
-**Date updated**: 2026-11-13
+**Date updated**: 2026-11-30
 **Author**: thinh
-**Last updated by**: Thinh
+**Last updated by**: Phan Sơn
 
 **Input**: Design documents in ppswbs-spec/features/008-retail-order-and-fulfillment/
 
@@ -153,7 +153,9 @@ callbacks, secrets, and expired recipient PII are absent.
 - A voucher widget does not prove points/quota atomicity.
 - A mock GHTK label does not prove custody.
 - A browser VNPay return does not prove payment.
-- A timer cannot release benefits while payment is unresolved.
+- A timer cannot release benefits while payment is unresolved, except the
+  five-minute grace expiry of a started checkout without a verified success
+  (Session 2026-11-29, FR-08-038).
 
 ## Phase 9: Convergence
 
@@ -183,6 +185,21 @@ callbacks, secrets, and expired recipient PII are absent.
 - [x] T076 Staff stages: shipment `READY_FOR_CARRIER` in ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/features/readyringsales/entity/RetailShipmentStatus.java and RetailOrder.syncShipmentFulfilmentState; Staff tabs in ppswbs_frontend/src/features/retail-order/ui/manager/StaffRetailOrdersPage.jsx (StaffRetailShipmentServiceTest walks PREPARING → READY_FOR_CARRIER → HANDED_TO_CARRIER → DELIVERED).
 - [x] T077 Cart opens with nothing ticked; "Mua lại" ticks only the rings it added back and lists the skipped ones; pages open at the top (`ScrollRestoration` in ppswbs_frontend/src/app/AppLayout.jsx).
 - [x] T078 Received time: ppswbs_backend/src/main/resources/db/migration/V189__retail_order_completed_at.sql and `RetailOrder.completedAt` set by the counter handover and the GHTK delivery; `paidAt` and `completedAt` in dto/RetailOrderHistoryView.java, shown in Đơn mua and the Staff history.
-- [ ] T079 **Ready locally, kept off `develop` until FE-01 adds the role (T080)**: GHTK partner portal: ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/features/readyringsales/controller/CarrierShipmentController.java, service/CarrierShipmentService.java and dto/CarrierShipmentDtos.java (`/api/v1/carrier/shipments`, CarrierShipmentServiceTest); ppswbs_frontend/src/features/retail-order/ui/carrier/CarrierPages.jsx with `/carrier` and `/carrier/stats` (carrier.test.jsx).
-- [ ] T080 **Blocked on FE-01**: role `CARRIER` in AccountRole (with migration) and ActorRole, admin account creation and login redirect to `/carrier`; then remove the Staff simulated courier buttons.
+- [x] T079 GHTK partner portal (`/carrier/orders`, `/carrier/stats`, linked from the FE-01 partner home `/carrier`): ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/features/readyringsales/controller/CarrierShipmentController.java, service/CarrierShipmentService.java and dto/CarrierShipmentDtos.java (`/api/v1/carrier/shipments`, CarrierShipmentServiceTest); ppswbs_frontend/src/features/retail-order/ui/carrier/CarrierPages.jsx with `/carrier` and `/carrier/stats` (carrier.test.jsx).
+- [x] T080 FE-01 role `CARRIER` (Sơn, V190__carrier_role.sql, admin account creation, login redirect to `/carrier`); the Staff simulated courier buttons are removed and ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/features/readyringsales/service/StaffRetailShipmentService.java refuses courier steps (StaffRetailShipmentServiceTest).
+- [x] T083 Cash at the counter in one step: ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/features/fulfilment/service/PickupOperationsService.java `collectCashAndHandOver` with the readyringsales facade RetailCounterCashFacade (PickupCounterCashTest); the Staff page has only "Xác nhận đã thu <amount>".
+- [x] T082 Duplicate migration version 188 on `develop`: V188 stays FE-08 `retail_checkout_payment_link`; `carrier_role` renumbered to V190 and `design_request_human_review` to V191.
 - [ ] T081 **Open**: deployed server sets `VNPAY_RETURN_URL` and `VNPAY_IPN_URL` to its own domain.
+- [x] T084 VNPay hold 10 minutes (Session 2026-11-22): ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/features/readyringsales/service/RetailPaymentMethods.java `VNPAY_HOLD`, LocalRetailPaymentAdapter.java uses the same hold (RetailPaymentMethodsTest); Đơn mua countdown starts at 10:00 (ppswbs_frontend/src/features/retail-order/ui/orders/MemberOrdersPage.jsx).
+- [x] T085 FR-08-039 restated: cancelling after opening VNPay releases the hold and restores the cart (RetailCatalogueMySqlIntegrationTest `cancellationAfterOpeningVnpayReleasesHoldAndRestoresCart`).
+- [x] T087 Stacked automatic discount + voucher from FE-06 (V195): ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/features/readyringsales/service/RetailCheckoutQuotePreviewService.java allocates by `lineDiscounts`, returns `autoDiscountAmount`/`voucherDiscountAmount` (dto/CheckoutDtos.java, RetailStackedDiscountTest); checkout shows Ưu đãi sản phẩm / Voucher giảm giá / Tiết kiệm and translates `VOUCHER_NOT_SAVED`, `VOUCHER_NO_EXTRA_DISCOUNT` (MemberCheckoutPage.jsx, RetailBenefitPanel.jsx, voucherOptions.js; stackedDiscount.test.js).
+- [x] T086 Staff home `/staff/home` with Workshop and Đơn hàng cards (ppswbs_frontend/src/features/operatorhome/StaffHome.jsx, staffWork.js; ppswbs_frontend/src/features/retail-order/ui/manager/staffTabs.js; operatorHome.test.jsx).
+- [x] T088 **Closed by decision** (Thinh, 2026-11-25): the order code given to Staff is enough; FR-08-017 is amended. Original note (from the Report 3 handover of 2026-11-25): FR-08-017 requires the signed-in owning Member to be verified at the counter before pickup is recorded. `PickupOperationsService.handOver` and `collectCashAndHandOver` only require an active Staff of the branch, so an order code read out loud is enough. Not changed; the verification mechanism (for example the Member confirming on their own signed-in device) needs a decision from the FE-08 owner. Report 3 UC 7.9 and FR-08-017 keep the requirement.
+- [x] T089 Decision 2026-11-25 (Thịnh): for retail the Manager acts only within the delegated branches and the counter handover stays with Staff, as in spec 008 and the code; the cross-feature permission-matrix footnote 1 ("global Manager scope") does not apply to retail, and Quốc's footnote 9 records the exception. Code (2026-11-25): `RetailCashCollectionService.confirm` now requires an active Staff (`requireActiveStaff`), a Manager gets 403; the Manager daily cash view (FR-08-047, `RetailCounterCashQueryService.daily`) is unchanged (RetailCashCollectionAuthorizationTest).
+- [x] T090 Route access and counter buttons, handover from Quốc 2026-11-26 (R1, U4, C2). R1: `/carrier/orders` and `/carrier/stats` use `RoleArea roles={['CARRIER']}` (another role or a suspended account is replaced to /404 before any API call). C2 decided (Thinh, 2026-11-26): STAFF and MANAGER open `/staff/retail-*`; U4: "Xác nhận đã thu" and "Giao cho khách" show only for STAFF (`RetailCashCollectionService.requireActiveStaff`, `PickupOperationsService.handOver`); "Đã chuẩn bị xong" (GHTK parcel and pickup order) shows for STAFF and MANAGER. Backend: `PickupOperationsService.prepare` now accepts an active Manager of the branch (PickupPreparationAuthorizationTest). Spec 008 clarification and route allowlist, route-access-matrix.md updated. Guard `RoleArea` taken from Quốc's branch (0700ef41, 14d67ed4). Code: ppswbs_backend/.../features/fulfilment/service/PickupOperationsService.java, ppswbs_frontend/src/features/retail-order/routes/routes.jsx, ui/manager/StaffRetailOrdersPage.jsx; tests retailRouteAccess.test.jsx, staffCounterButtons.test.jsx. R3c (2026-11-26): `/member/cart`, `/member/checkout`, `/member/orders` use `MemberOnly` (ppswbs_frontend/src/shared/auth/RoleArea.jsx); a signed-in STAFF, MANAGER, ADMIN or CARRIER is replaced to /404 before any API call, a guest keeps the page's sign-in prompt (retailRouteAccess.test.jsx). `/carrier` (GHTK home) is guarded by FE-01 (`accountmanagement/routes.tsx`).
+
+## Phase 12: Session 2026-11-30 — Email Verification Gate (`APPROVED FOR IMPLEMENTATION T091–T092 — Tech Lead: Phan Sơn`)
+
+- [ ] T091 Enforce `emailVerified == true` (`403 EMAIL_NOT_VERIFIED` — updating `RetailAuthorization` and `RetailExceptionHandler` so unverified Members return `code: "EMAIL_NOT_VERIFIED"` rather than hardcoded `"FORBIDDEN"`) on Member retail write endpoints in `readyringsales` (cart line add/update/delete, shipping quote, grouped checkout creation, VNPay payment initiation, unpaid checkout/order cancellation) and add backend unit/integration tests.
+- [ ] T092 Keep `/member/cart`, `/member/checkout`, `/member/orders` viewable for unverified Members, block action initiation (add to cart, checkout/place order, pay, cancel) with a verification-required notification, and handle `403 EMAIL_NOT_VERIFIED` in `ppswbs_frontend/src/features/retail-order/`.
+

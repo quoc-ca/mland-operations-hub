@@ -1,10 +1,12 @@
 import React from 'react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { vi, beforeEach, describe, expect, it } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { json, mockFetch, renderRoutes } from '../../test/render';
 import { clearRoleCache } from '../../shared/auth/useRole';
 import { operationsRoutes } from '../routes';
+
+vi.mock('../../shared/auth/RouteAccessGuard', () => import('../../test/passThroughGuard'));
 
 const SLOT_A = '11111111-1111-1111-1111-111111111111';
 const SLOT_B = '22222222-2222-2222-2222-222222222222';
@@ -31,9 +33,27 @@ function adminHandlers(role, extra = {}) {
 
 const openAdmin = (role, extra) => {
   const calls = mockFetch(adminHandlers(role, extra));
-  renderRoutes(operationsRoutes, { path: '/operations/admin?tab=sessions' });
+  renderRoutes(operationsRoutes, { language: 'en', path: '/operations/admin?tab=sessions' });
   return calls;
 };
+
+describe('003.2 FR-001e stopped slots', () => {
+  beforeEach(() => clearRoleCache());
+
+  it('are not offered for a new session', async () => {
+    const user = userEvent.setup();
+    openAdmin('MANAGER', {
+      'GET /api/v1/workshop-locations/4/slots': json(200, [
+        { id: SLOT_A, locationId: 4, label: 'Morning', startsAtLocal: '09:00', endsAtLocal: '12:00', active: true },
+        { id: SLOT_B, locationId: 4, label: 'Afternoon', startsAtLocal: '14:00', endsAtLocal: '17:00', active: false },
+      ]),
+    });
+    const slotSelect = await screen.findByLabelText('Slot');
+    await user.selectOptions(slotSelect.closest('form').querySelector('select'), '4');
+    expect(await within(slotSelect).findByRole('option', { name: /Morning/ })).toBeInTheDocument();
+    expect(within(slotSelect).queryByRole('option', { name: /Afternoon/ })).not.toBeInTheDocument();
+  });
+});
 
 describe('003.2 T108 Manager bulk session generation', () => {
   beforeEach(() => clearRoleCache());
@@ -136,7 +156,7 @@ describe('003.2 T112 Manager session edit (capacity and check-in opening)', () =
     await user.type(within(form).getByLabelText('Capacity'), '2');
     await user.click(within(form).getByRole('button', { name: 'Save session' }));
 
-    expect(await within(form).findByText(/thấp hơn số vé đã xác nhận/)).toBeInTheDocument();
+    expect(await within(form).findByText(/below the tickets and payment holds already committed/)).toBeInTheDocument();
     expect(within(form).getByLabelText('Capacity')).toHaveValue(2);
   });
 
@@ -149,9 +169,9 @@ describe('003.2 T112 Manager session edit (capacity and check-in opening)', () =
     const form = screen.getByRole('form', { name: 'Edit session session-1' });
     await user.click(within(form).getByRole('button', { name: 'Save session' }));
 
-    expect(await within(form).findByText(/Dữ liệu đã thay đổi/)).toBeInTheDocument();
+    expect(await within(form).findByText(/The data changed since you opened it/)).toBeInTheDocument();
     const reads = calls.filter(call => call.method === 'GET' && call.path === '/api/v1/workshop-sessions').length;
-    await user.click(within(form).getByRole('button', { name: 'Tải bản mới nhất' }));
+    await user.click(within(form).getByRole('button', { name: 'Load latest' }));
     await waitFor(() => expect(calls.filter(call => call.method === 'GET' && call.path === '/api/v1/workshop-sessions').length).toBe(reads + 1));
   });
 });
@@ -165,7 +185,7 @@ describe('003.2 T113 Manager reschedule quota on the session page', () => {
       'GET /api/v1/workshop-sessions/session-1': json(200, session),
       ...extra,
     });
-    renderRoutes(operationsRoutes, { path: '/operations/sessions/session-1' });
+    renderRoutes(operationsRoutes, { language: 'en', path: '/operations/sessions/session-1' });
     return calls;
   };
 
@@ -275,7 +295,7 @@ describe('003.2 Session queue filters and columns', () => {
     const listCalls = () => calls.filter(call => call.method === 'GET' && call.path === '/api/v1/workshop-sessions');
     await waitFor(() => expect(listCalls().pop().query).toEqual({ state: 'DRAFT', locationId: '4', from: '2026-12-01', to: '2026-12-31' }));
 
-    await user.click(within(filter).getByRole('button', { name: 'Xóa lọc' }));
+    await user.click(within(filter).getByRole('button', { name: 'Clear filters' }));
     expect(within(filter).getByLabelText('State')).toHaveValue('');
     expect(within(filter).getByLabelText('Location')).toHaveValue('');
     expect(within(filter).getByLabelText('From')).toHaveValue('');

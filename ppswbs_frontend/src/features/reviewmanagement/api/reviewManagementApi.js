@@ -18,6 +18,9 @@ export function reviewManagementApi(request) {
     listEligibleSources() {
       return request('/api/v1/reviews/eligible-sources', { method: 'GET', auth: true });
     },
+    getMemberEligibleSources() {
+      return this.listEligibleSources();
+    },
     createReview(key, body, auth = false) {
       return request('/api/v1/reviews', { method: 'POST', body, idempotencyKey: key, auth });
     },
@@ -32,8 +35,8 @@ export function reviewManagementApi(request) {
       editReview(key, reviewId, body, version) {
         return command(`/api/v1/reviews/${encodeURIComponent(reviewId)}`, 'PATCH', body, key, version);
       },
-      listModeration() {
-        return request('/api/v1/review-moderation', { method: 'GET', auth: true });
+      listModeration({ status, page } = {}) {
+        return request('/api/v1/review-moderation', { method: 'GET', query: { status, page }, auth: true });
       },
       changeVisibility(key, reviewId, body, version) {
         return command(`/api/v1/reviews/${encodeURIComponent(reviewId)}/visibility`, 'PATCH', body, key, version);

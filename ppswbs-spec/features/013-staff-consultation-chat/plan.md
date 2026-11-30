@@ -1,9 +1,9 @@
 # Feature-013 Implementation Plan
 
 **Date created**: 2026-11-18  
-**Date updated**: 2026-11-18  
+**Date updated**: 2026-11-30  
 **Author**: Ngô Tiến Đạt  
-**Last updated by**: Ngô Tiến Đạt
+**Last updated by**: Phan Sơn
 
 Status: documentation baseline only; implementation is blocked by facade and migration approval.
 
@@ -44,4 +44,25 @@ Status: documentation baseline only; implementation is blocked by facade and mig
 4. Run Browser MCP E2E scenarios with screenshots and cleanup.
 5. Resolve all authorization, context-integrity, encoding and audit defects before
    marking the feature implementation-ready.
+
+## Frontend consistency and Smart Auto-Scroll plan — updated 2026-11-30
+
+1. Reuse the existing Mland layout and create one shared width/spacing contract
+   for general and design-context chat surfaces.
+2. Keep sidebar width identical for loaded, loading, empty and error states.
+3. Implement **Smart Auto-Scroll** inside the inner message-thread container (never
+   scrolling `window`): scroll to bottom on conversation open/switch and explicit
+   send (restoring composer focus for continuous chatting), auto-scroll on
+   inbound SSE/polling messages only when the reader is near the bottom, and show
+   a visible icon-only jump button using the Google Icons (Material Symbols)
+   `arrow_downward` (↓) icon (with accessible `aria-label`/`title`) when scrolled
+   up reading history.
+4. Enforce `emailVerified == true` on Member conversation creation and message send
+   (`403 EMAIL_NOT_VERIFIED` on BE; keep page viewable on FE and show a
+   verification-required notification when initiating the action).
+5. Verify Member, Staff and Manager responsive screens, role-safe context
+   projection and Vietnamese UTF-8 rendering.
+6. Execute E2E for geometry parity, Smart Auto-Scroll (open/send/near-bottom/scrolled-up
+   affordance), continuous composer focus, `EMAIL_NOT_VERIFIED` notification,
+   send/retry, closed state, permissions, pagination and empty/loading states.
 

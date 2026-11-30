@@ -10,16 +10,17 @@ import { consultationRoutes } from '../features/consultationchat/routes';
 import { loyaltyPromotionRoutes } from '../features/loyalty-promotion';
 import { productManagementRoutes } from '../features/product-management';
 import { workshopRoutes } from '../workshops/routes';
-import { otaConnectivityRoutes } from '../ota-connectivity/routes';
 import { operationsRoutes } from '../workshop-operations/routes';
 import { settlementRoutes } from '../workshop-settlement/routes';
 import { operatorHomeRoutes } from '../features/operatorhome/routes';
-import { managerHomeRoutes } from '../features/managerhome/routes';
+import { managerHomeRoutes } from '../features/manager-dashboard/operations/routes';
 import { managerDashboardRoutes } from '../features/manager-dashboard';
 import { notificationRoutes } from '../features/notification-management';
+import { adminRingDifficultyRoutes } from '../features/admin-ring-difficulty';
 import HomePage from '../features/landing/HomePage';
 import AppLayout from './AppLayout';
 import NotImplementedPage from './NotImplementedPage';
+import NotFoundPage from './NotFoundPage';
 
 export const routes = [
   {
@@ -33,7 +34,6 @@ export const routes = [
           ...accountManagementRoutes,
           ...readyRingSalesRoutes,
           ...workshopRoutes,
-          ...otaConnectivityRoutes,
           ...operationsRoutes,
           ...settlementRoutes,
           ...operatorHomeRoutes,
@@ -46,7 +46,9 @@ export const routes = [
           ...productManagementRoutes,
           ...loyaltyPromotionRoutes,
           ...notificationRoutes,
-          { path: '*', element: <NotImplementedPage /> },
+          ...adminRingDifficultyRoutes,
+          { path: '/404', element: <NotFoundPage /> },
+          { path: '*', element: <NotFoundPage /> },
         ],
       },
     ],

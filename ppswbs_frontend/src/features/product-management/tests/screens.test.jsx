@@ -5,6 +5,11 @@ import { clearRoleCache } from '../../../shared/auth/useRole';
 import { fakeSession, json, mockFetch, renderRoutes } from '../../../test/render';
 import { productManagementRoutes } from '../routes/productManagementRoutes';
 import { actionResult, categoryPage, managementProduct, publicProduct } from './fixtures';
+import { beforeEach as beforeEachSignIn } from 'vitest';
+import { signInAs } from './fixtures';
+
+// RouteAccessGuard (T219) reads the 001 Account bootstrap: an active Staff unless a test says otherwise.
+beforeEachSignIn(() => { signInAs('STAFF'); });
 
 const M = '/api/v1/catalogue-management';
 // US10: one branch in the account's list is chosen by default on the create form.
@@ -39,19 +44,20 @@ describe('management shell', () => {
 describe('T028 product list and create', () => {
   it('lists products with the filters taken from the URL', async () => {
     const calls = mockFetch({
-      [`GET ${M}/products`]: json(200, { items: [managementProduct()], page: 0, pageSize: 20, totalElements: '1' }),
+      'GET /api/v1/accounts/me/profile': json(200, { role: 'STAFF' }), [`GET ${M}/products`]: json(200, { items: [managementProduct()], page: 0, pageSize: 20, totalElements: '1' }),
       [`GET ${M}/categories`]: json(200, categoryPage),
     });
-    open('/catalogue-management/products?q=b%E1%BA%A1c&published=false');
+    // FR-064 (Session 2026-11-22): the state comes from the tab, no longer from a publication filter.
+    open('/catalogue-management/products?q=b%E1%BA%A1c&tab=DRAFT');
     expect(await screen.findByRole('link', { name: 'Nhẫn bạc' })).toHaveAttribute('href', '/catalogue-management/products/42');
     const list = calls.find(call => call.path === `${M}/products`);
-    expect(list.query).toEqual({ q: 'bạc', published: 'false' });
+    expect(list.query).toEqual({ q: 'bạc', tab: 'DRAFT' });
     expect(list.headers.Authorization).toBe('Bearer test-token');
   });
 
   it('shows an empty state different from an error', async () => {
-    mockFetch({ [`GET ${M}/products`]: json(200, { items: [], page: 0, pageSize: 20, totalElements: '0' }), [`GET ${M}/categories`]: json(200, categoryPage) });
-    open('/catalogue-management/products');
+    mockFetch({ 'GET /api/v1/accounts/me/profile': json(200, { role: 'STAFF' }), [`GET ${M}/products`]: json(200, { items: [], page: 0, pageSize: 20, totalElements: '0' }), [`GET ${M}/categories`]: json(200, categoryPage) });
+    open('/catalogue-management/products?q=kh%C3%B4ng-c%C3%B3');
     expect(await screen.findByText('Chưa có sản phẩm nào khớp với bộ lọc.')).toBeInTheDocument();
   });
 
@@ -77,6 +83,27 @@ describe('T028 product list and create', () => {
     expect(create.headers['Idempotency-Key']).toMatch(/^[0-9a-f-]{36}$/);
     expect(create.body).toEqual({ name: 'Nhẫn mới', description: 'Mô tả', categoryId: '7', variants: [{ size: 12, proposedPrice: '1250000', quantity: '0' }], images: [],
       branches: [{ locationId: '1', quantities: [{ size: 12, quantity: '0' }] }] });
+  });
+
+  it('checks while typing: a wrong value shows its hint at once, only on fields already typed (request 2026-11-26)', async () => {
+    const user = userEvent.setup();
+    const calls = mockFetch({ ...BRANCHES, [`GET ${M}/categories`]: json(200, categoryPage) });
+    open('/catalogue-management/products/new');
+    const name = await screen.findByLabelText('Tên sản phẩm');
+    await user.type(name, 'N');
+    await user.clear(name);
+    expect(screen.getByText('Bắt buộc nhập.')).toBeInTheDocument(); // the name was typed, then emptied
+    await user.click(screen.getByRole('button', { name: '12' }));
+    const price = screen.getByLabelText('Giá đề xuất size 12');
+    expect(screen.queryByText(/Số tiền là số nguyên dương/)).toBeNull(); // a new size's empty price is not flagged yet
+    await user.type(price, '-5');
+    expect(screen.getByText(/Số tiền là số nguyên dương/)).toBeInTheDocument();
+    await user.clear(price);
+    await user.type(price, '1250000');
+    expect(screen.queryByText(/Số tiền là số nguyên dương/)).toBeNull();
+    await user.type(name, 'Nhẫn mới');
+    expect(screen.queryByText('Bắt buộc nhập.')).toBeNull(); // description and category were never typed
+    expect(calls.some(call => call.method === 'POST')).toBe(false);
   });
 
   it('warns when other products already have the typed name, without blocking the save', async () => {
@@ -172,9 +199,11 @@ describe('T028 product list and create', () => {
 });
 
 describe('T050 product detail edits', () => {
-  it('after publication a new price, next to the applied one, goes draft → submit → Manager decision → apply, with a hint at each step', async () => {
+  // FR-066 (Session 2026-11-22): a Manager no longer walks their own draft through submit; a submitted proposal (from Staff)
+  // still waits for the Manager's decision, then apply.
+  it('after publication a submitted price, next to the applied one, goes Manager decision → apply, with a hint at each step', async () => {
     const user = userEvent.setup();
-    const stage = { value: 'DRAFT' };
+    const stage = { value: 'PENDING' };
     const proposal = () => ({
       id: '601', variantId: '101', revision: 2, version: 1, effective: true, baseAppliedSequence: 1, proposedPrice: '1350000',
       state: stage.value, approvedPrice: stage.value === 'APPROVED' ? '1300000' : null, applied: false,
@@ -190,14 +219,12 @@ describe('T050 product detail edits', () => {
     const calls = mockFetch({ ...AS_MANAGER,
       [`GET ${M}/products/42`]: () => json(200, product()),
       [`GET ${M}/categories`]: json(200, categoryPage),
-      [`POST ${M}/price-proposals/601/submissions`]: () => { stage.value = 'PENDING'; return json(200, actionResult('601', 'SUBMIT_PRICE')); },
       [`POST ${M}/price-proposals/601/decisions`]: () => { stage.value = 'APPROVED'; return json(200, actionResult('601', 'DECIDE_PRICE')); },
     });
     open('/catalogue-management/products/42');
-    expect(await screen.findByText(/Đề xuất đang là nháp, Manager chưa thấy/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Gửi duyệt giá' }));
-
     expect(await screen.findByText(/Đang chờ Manager duyệt/)).toBeInTheDocument();
+    // While a submission waits, the Manager decides it: no one-step "Đổi giá" that would withdraw it.
+    expect(screen.queryByRole('button', { name: 'Đổi giá' })).not.toBeInTheDocument();
     const prices = screen.getByRole('heading', { name: 'Đề xuất giá' }).closest('section');
     await user.click(within(prices).getByRole('button', { name: 'Duyệt' }));
     const amount = within(prices).getByLabelText('Giá duyệt (₫)');
@@ -812,12 +839,16 @@ describe('T071 public catalogue', () => {
       'GET /api/v1/products/42': json(200, publicProduct()),
     });
     open('/products');
-    expect(await screen.findByText('1.125.000 ₫ – 1.170.000 ₫')).toBeInTheDocument();
+    // 006 FR-048 (Session 2026-11-22): size 12 is 1.250.000 ₫ − 10% = 1.125.000 ₫, which reaches the voucher's
+    // 1.000.000 ₫ minimum, so MLAND20 also comes off (1.105.000 ₫); the other size only gets the automatic discount.
+    expect(await screen.findByText('1.105.000 ₫ – 1.170.000 ₫')).toBeInTheDocument();
     expect(screen.getByText('1.250.000 ₫ – 1.300.000 ₫').tagName).toBe('S');
+    expect(screen.getByText('Giá sau voucher MLAND20')).toBeInTheDocument();
     expect(screen.getByText('Giảm 10%')).toBeInTheDocument();
     // The voucher covers only size 12 of the two sizes: the badge says so.
     expect(screen.getByText('Mã giảm 20.000 ₫ · size 12')).toBeInTheDocument();
-    expect(calls.find(call => call.path === '/api/v1/promotions').query).toEqual({ scope: 'PRODUCT', limit: '100' });
+    // Spec 006 FR-046: the page reads PUBLIC and CLAIM_REQUIRED vouchers both (distribution=ALL), so a saved one can set the price.
+    expect(calls.find(call => call.path === '/api/v1/promotions').query).toEqual({ scope: 'PRODUCT', limit: '100', distribution: 'ALL' });
   });
 
   it('detail lists each offer and says which sizes a partial one covers', async () => {
@@ -967,8 +998,9 @@ describe('T085 remaining management journeys', () => {
   it('publishing shows missing prerequisites and hiding sends published=false', async () => {
     const user = userEvent.setup();
     let attempt = 0;
-    const calls = mockFetch({
-      [`GET ${M}/products/42`]: () => json(200, attempt === 0 ? managementProduct() : published()),
+    const calls = mockFetch({ ...AS_MANAGER,
+      // A hidden product (published once): a Manager shows it again with the publication button.
+      [`GET ${M}/products/42`]: () => json(200, attempt === 0 ? managementProduct({ firstPublishedAt: '2026-10-30T00:00:00Z' }) : published()),
       [`GET ${M}/categories`]: json(200, categoryPage),
       [`PUT ${M}/products/42/publication`]: call => (++attempt === 1
         ? json(409, { code: 'PUBLICATION_PREREQUISITES_MISSING', message: 'Missing.' })
@@ -979,6 +1011,18 @@ describe('T085 remaining management journeys', () => {
     await user.click(within(section).getByRole('button', { name: 'Công khai sản phẩm' }));
     expect(await within(section).findByText(/Chưa đủ điều kiện công khai/)).toBeInTheDocument();
     expect(calls.filter(call => call.method === 'PUT')[0].body).toEqual({ expectedVersion: 3, published: true });
+  });
+
+  it('gives Staff no publication button on the details page (Session 2026-11-23)', async () => {
+    mockFetch({ 'GET /api/v1/accounts/me/profile': json(200, { role: 'STAFF' }),
+      [`GET ${M}/products/42`]: json(200, published()),
+      [`GET ${M}/categories`]: json(200, categoryPage),
+    });
+    open('/catalogue-management/products/42');
+    const section = (await screen.findByRole('heading', { name: 'Công khai' })).closest('section');
+    expect(within(section).getByText(/do Manager thực hiện/)).toBeInTheDocument();
+    expect(within(section).queryByRole('button', { name: 'Ẩn sản phẩm' })).toBeNull();
+    expect(within(section).queryByRole('button', { name: 'Công khai sản phẩm' })).toBeNull();
   });
 
   it('names and descriptions are shown as text, never as markup', async () => {
@@ -994,11 +1038,37 @@ describe('T085 remaining management journeys', () => {
 describe('T072 hand-off to the FE-08 cart', () => {
   const locations = { items: [{ id: '3', name: 'MLAND Quận 1', address: '12 Lê Lợi' }, { id: '9', name: 'MLAND Thủ Đức', address: '' }] };
 
+  it.each(['STAFF', 'MANAGER', 'ADMIN', 'CARRIER'])('%s sees the sizes and branches but no add or buy button (Session 2026-11-26)', async role => {
+    const calls = mockFetch({
+      'GET /api/v1/accounts/me/profile': json(200, { role }),
+      'GET /api/v1/products/42': json(200, publicProduct()),
+      'GET /api/v1/product-selling-locations': json(200, locations),
+    });
+    renderRoutes(productManagementRoutes, { path: '/products/42' });
+    await screen.findByRole('option', { name: /MLAND Thủ Đức/ });
+    await waitFor(() => expect(calls.some(call => call.path === '/api/v1/accounts/me/profile')).toBe(true));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Thêm Vào Giỏ Hàng' })).toBeNull());
+    expect(screen.queryByRole('button', { name: 'Mua Ngay' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Size 12' })).toBeInTheDocument();
+  });
+
+  it('a Guest still sees both buttons and is sent to sign-in', async () => {
+    mockFetch({
+      'GET /api/v1/products/42': json(200, publicProduct()),
+      'GET /api/v1/product-selling-locations': json(200, locations),
+    });
+    renderRoutes(productManagementRoutes, { path: '/products/42', session: fakeSession('signed-out') });
+    await screen.findByRole('option', { name: /MLAND Thủ Đức/ });
+    expect(screen.getByRole('button', { name: 'Thêm Vào Giỏ Hàng' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Mua Ngay' })).toBeEnabled();
+  });
+
   it('a Member adds the chosen size, branch and quantity and goes to /member/cart', async () => {
     const user = userEvent.setup();
     const calls = mockFetch({
       'GET /api/v1/products/42': json(200, publicProduct()),
       'GET /api/v1/product-selling-locations': json(200, locations),
+      'GET /api/v1/accounts/me/profile': json(200, { role: 'MEMBER' }),
       'POST /api/v1/members/me/ready-ring-cart/lines': json(201, { id: 'cart' }),
     });
     // FE-08 owns /member/cart; a stand-in route shows that the page navigates there.
@@ -1026,6 +1096,7 @@ describe('T072 hand-off to the FE-08 cart', () => {
     const calls = mockFetch({
       'GET /api/v1/products/42': json(200, publicProduct()),
       'GET /api/v1/product-selling-locations': json(200, locations),
+      'GET /api/v1/accounts/me/profile': json(200, { role: 'MEMBER' }),
     });
     open('/products/42');
     await screen.findByRole('option', { name: /MLAND Thủ Đức/ });
@@ -1042,6 +1113,7 @@ describe('T072 hand-off to the FE-08 cart', () => {
     mockFetch({
       'GET /api/v1/products/42': json(200, publicProduct()),
       'GET /api/v1/product-selling-locations': json(200, locations),
+      'GET /api/v1/accounts/me/profile': json(200, { role: 'MEMBER' }),
     });
     open('/products/42');
     await screen.findByRole('option', { name: /MLAND Thủ Đức/ });
@@ -1062,6 +1134,7 @@ describe('T072 hand-off to the FE-08 cart', () => {
     mockFetch({
       'GET /api/v1/products/42': json(200, bothOnSale),
       'GET /api/v1/product-selling-locations': json(200, locations),
+      'GET /api/v1/accounts/me/profile': json(200, { role: 'MEMBER' }),
     });
     open('/products/42');
     // Before a size is chosen no stock figure is shown (a total over sizes read as one size's stock) and the
@@ -1090,6 +1163,7 @@ describe('T072 hand-off to the FE-08 cart', () => {
     const calls = mockFetch({
       'GET /api/v1/products/42': json(200, publicProduct()),
       'GET /api/v1/product-selling-locations': json(200, locations),
+      'GET /api/v1/accounts/me/profile': json(200, { role: 'MEMBER' }),
       'POST /api/v1/members/me/ready-ring-cart/lines': json(201, { version: 3, lines: [
         { id: '70', variantId: 555, locationId: 9, quantity: 1 }, { id: '77', variantId: 101, locationId: 9, quantity: 1 }] }),
     });
@@ -1103,11 +1177,31 @@ describe('T072 hand-off to the FE-08 cart', () => {
     expect(calls.find(call => call.method === 'POST').body).toEqual({ variantId: 101, locationId: 9, quantity: 1 });
   });
 
+  it('"Mua Ngay" for a size the cart already holds up to the stock opens checkout with that line (Shopee, 2026-11-23)', async () => {
+    const user = userEvent.setup();
+    mockFetch({
+      'GET /api/v1/products/42': json(200, publicProduct()),
+      'GET /api/v1/product-selling-locations': json(200, locations),
+      'GET /api/v1/accounts/me/profile': json(200, { role: 'MEMBER' }),
+      'POST /api/v1/members/me/ready-ring-cart/lines': json(409, { code: 'RETAIL_CART_QUANTITY_LIMIT', message: 'Bạn đã có 2 sản phẩm này trong giỏ hàng.' }),
+      'GET /api/v1/members/me/ready-ring-cart': json(200, { version: 3, lines: [{ id: '77', variantId: 101, locationId: 9, quantity: 2 }] }),
+    });
+    const { router } = renderRoutes([...productManagementRoutes, { path: '/member/checkout', element: <p>FE-08 checkout</p> }], { path: '/products/42' });
+    await screen.findByRole('option', { name: /MLAND Thủ Đức/ });
+    await user.click(screen.getByRole('button', { name: 'Size 12' }));
+    await user.selectOptions(screen.getByLabelText('Chi nhánh'), '9');
+    await user.click(screen.getByRole('button', { name: 'Mua Ngay' }));
+    expect(await screen.findByText('FE-08 checkout')).toBeInTheDocument();
+    expect(router.state.location.state).toEqual({ cartLineIds: ['77'] });
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+  });
+
   it('"Mua Ngay" opens the FE-08 cart when the added line is not in the reply (FR-059(4))', async () => {
     const user = userEvent.setup();
     mockFetch({
       'GET /api/v1/products/42': json(200, publicProduct()),
       'GET /api/v1/product-selling-locations': json(200, locations),
+      'GET /api/v1/accounts/me/profile': json(200, { role: 'MEMBER' }),
       'POST /api/v1/members/me/ready-ring-cart/lines': json(201, { version: 3, lines: [
         { id: '70', variantId: 555, locationId: 9, quantity: 1 }] }),
     });
@@ -1123,12 +1217,13 @@ describe('T072 hand-off to the FE-08 cart', () => {
     expect(router.state.location.pathname).toBe('/member/cart');
   });
 
-  it('the quick add shows the chosen size price after the automatic discount (FR-059(2), FR-057)', async () => {
+  it('the quick add shows the chosen size price after the automatic discount as its big price (FR-059(2), FR-057; request 2026-11-26)', async () => {
     const user = userEvent.setup();
     mockFetch({
       'GET /api/v1/products': json(200, { items: [publicProduct()], page: 0, pageSize: 20, totalElements: '1' }),
       'GET /api/v1/product-categories': json(200, categoryPage),
       'GET /api/v1/product-selling-locations': json(200, locations),
+      'GET /api/v1/accounts/me/profile': json(200, { role: 'MEMBER' }),
       'GET /api/v1/promotions': json(200, { items: [
         { id: '1', kind: 'AUTO_DISCOUNT', scope: 'PRODUCT', code: null, name: 'Giảm 11.11', minimumEligibleAmount: '0',
           discount: { kind: 'PERCENT', percentage: '10', maxDiscountAmount: '500000' }, targets: { productIds: ['42'] } },
@@ -1137,9 +1232,37 @@ describe('T072 hand-off to the FE-08 cart', () => {
     open('/products');
     await user.click(await screen.findByRole('button', { name: 'Thêm Nhẫn bạc vào giỏ hàng' }));
     const dialog = await screen.findByRole('dialog', { name: 'Thêm vào giỏ: Nhẫn bạc' });
-    expect(dialog.querySelector('.buy-sizes-price')).toBeNull();
+    const head = dialog.querySelector('.quick-add-head');
+    expect(within(head).queryByText('1.125.000 ₫')).toBeNull();
     await user.click(within(dialog).getByRole('button', { name: 'Size 12' }));
-    expect(within(dialog).getByText('1.125.000 ₫', { selector: '.buy-sizes-price *' })).toBeInTheDocument();
+    expect(within(head).getByText('1.125.000 ₫')).toBeInTheDocument();
+    expect(dialog.querySelector('.buy-sizes-price')).toBeNull(); // no second, small price under the sizes
+  });
+
+  it('the quick add prices offers for the chosen branch like the product page (006 FR-048; request 2026-11-26)', async () => {
+    const user = userEvent.setup();
+    mockFetch({
+      'GET /api/v1/products': json(200, { items: [publicProduct()], page: 0, pageSize: 20, totalElements: '1' }),
+      'GET /api/v1/product-categories': json(200, categoryPage),
+      'GET /api/v1/product-selling-locations': json(200, locations),
+      'GET /api/v1/accounts/me/profile': json(200, { role: 'MEMBER' }),
+      'GET /api/v1/promotions': json(200, { items: [
+        { id: '5', kind: 'VOUCHER', scope: 'PRODUCT', code: 'Q1100K', name: 'Mã Quận 1', minimumEligibleAmount: '0',
+          discount: { kind: 'FIXED', amount: '100000', maxDiscountAmount: '100000' }, targets: { productIds: ['42'], branchIds: ['3'] } },
+      ], nextCursor: null }),
+    });
+    open('/products');
+    await user.click(await screen.findByRole('button', { name: 'Thêm Nhẫn bạc vào giỏ hàng' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Thêm vào giỏ: Nhẫn bạc' });
+    const head = dialog.querySelector('.quick-add-head');
+    await user.click(within(dialog).getByRole('button', { name: 'Size 12' }));
+    // No branch yet: the Quận 1 voucher may still apply, so size 12 shows 1.250.000 − 100.000.
+    expect(within(head).getByText('1.150.000 ₫')).toBeInTheDocument();
+    await user.selectOptions(within(dialog).getByLabelText('Chi nhánh'), '9');
+    expect(within(head).queryByText('1.150.000 ₫')).toBeNull();
+    expect(within(head).getByText('1.250.000 ₫')).toBeInTheDocument();
+    await user.selectOptions(within(dialog).getByLabelText('Chi nhánh'), '3');
+    expect(within(head).getByText('1.150.000 ₫')).toBeInTheDocument();
   });
 
   it('the cart button of a list card adds without leaving the list', async () => {
@@ -1148,6 +1271,7 @@ describe('T072 hand-off to the FE-08 cart', () => {
       'GET /api/v1/products': json(200, { items: [publicProduct()], page: 0, pageSize: 20, totalElements: '1' }),
       'GET /api/v1/product-categories': json(200, categoryPage),
       'GET /api/v1/product-selling-locations': json(200, locations),
+      'GET /api/v1/accounts/me/profile': json(200, { role: 'MEMBER' }),
       'POST /api/v1/members/me/ready-ring-cart/lines': json(201, { id: 'cart' }),
     });
     const { router } = open('/products');
@@ -1170,6 +1294,7 @@ describe('T072 hand-off to the FE-08 cart', () => {
       'GET /api/v1/products': json(200, { items: [publicProduct()], page: 0, pageSize: 20, totalElements: '1' }),
       'GET /api/v1/product-categories': json(200, categoryPage),
       'GET /api/v1/product-selling-locations': json(200, locations),
+      'GET /api/v1/accounts/me/profile': json(200, { role: 'MEMBER' }),
     });
     const { router } = open('/products', { session: fakeSession('signed-out') });
     await user.click(await screen.findByRole('button', { name: 'Thêm Nhẫn bạc vào giỏ hàng' }));
@@ -1187,6 +1312,7 @@ describe('T072 hand-off to the FE-08 cart', () => {
     const calls = mockFetch({
       'GET /api/v1/products/42': json(200, publicProduct()),
       'GET /api/v1/product-selling-locations': json(200, locations),
+      'GET /api/v1/accounts/me/profile': json(200, { role: 'MEMBER' }),
     });
     const { router } = open('/products/42?variantId=101&locationId=3&quantity=4', { session: fakeSession('signed-out') });
     await waitFor(() => expect(screen.getByLabelText('Chi nhánh')).toHaveValue('3'));
@@ -1203,6 +1329,7 @@ describe('T072 hand-off to the FE-08 cart', () => {
     let locationReads = 0;
     mockFetch({
       'GET /api/v1/products/42': json(200, publicProduct()),
+      'GET /api/v1/accounts/me/profile': json(200, { role: 'MEMBER' }),
       'GET /api/v1/product-selling-locations': () => (++locationReads === 1
         ? json(503, { code: 'LOCATION_DEPENDENCY_UNAVAILABLE', message: 'Down.' })
         : json(200, locations)),
@@ -1217,8 +1344,11 @@ describe('T072 hand-off to the FE-08 cart', () => {
     await user.click(screen.getByRole('button', { name: 'Size 12' }));
     await user.selectOptions(screen.getByRole('combobox', { name: 'Chi nhánh' }), '3');
     await user.click(screen.getByRole('button', { name: 'Thêm Vào Giỏ Hàng' }));
-    expect(await screen.findByText('Giỏ hàng đã đủ 50 dòng.')).toBeInTheDocument();
-    expect(screen.getByText('Mã tra cứu: c-9')).toBeInTheDocument();
+    const popup = await screen.findByRole('alertdialog');
+    expect(popup).toHaveTextContent('Giỏ hàng đã đủ 50 dòng.');
+    expect(popup).not.toHaveTextContent('c-9');
+    await user.click(screen.getByRole('button', { name: 'Đồng ý' }));
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
   });
 });
 
@@ -1226,7 +1356,7 @@ describe('T090 session end on 401 (identity mocked: 001 has no Firebase sign-in 
   it('a token still refused after one refresh ends the session and shows the sign-in notice', async () => {
     const session = fakeSession();
     const calls = mockFetch({
-      [`GET ${M}/products`]: json(401, { code: 'AUTHENTICATION_REQUIRED', message: 'Session expired.' }),
+      'GET /api/v1/accounts/me/profile': json(200, { role: 'STAFF' }), [`GET ${M}/products`]: json(401, { code: 'AUTHENTICATION_REQUIRED', message: 'Session expired.' }),
       [`GET ${M}/categories`]: json(200, categoryPage),
     });
     open('/catalogue-management/products', { session });

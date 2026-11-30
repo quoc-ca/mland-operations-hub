@@ -1,7 +1,7 @@
 # Tasks: Account Management (FE-001)
 
 **Date created**: 2026-11-01
-**Date updated**: 2026-11-20
+**Date updated**: 2026-11-30
 **Author**: Phan Sơn
 **Last updated by**: Phan Sơn
 
@@ -100,7 +100,7 @@
 - [x] T017 [US1] Implement `useCurrentAccount.ts` in `ppswbs_frontend/src/features/accountmanagement/hooks/useCurrentAccount.ts`:
   - On Firebase auth state change: calls `POST /accounts/me` with current bearer
   - Active account → navigate to Home
-  - Historical error-state note superseded for shared recovery by R-SL: `401` → shared Home session-loss flow; `403` → retain session and safe Home notice; `503` → explicit retry; never infer old role/scope
+  - Historical error-state note superseded for shared recovery by R-SL and then by route masking: `401` → shared Home session-loss flow; role-denied internal route → `/404` before mount/request; post-entry API `403` → feature-owned safe recovery with retained session; `503` → explicit retry; never infer old role/scope
 - [x] T018 [US1] Implement `AuthPage.tsx` in `ppswbs_frontend/src/features/accountmanagement/components/AuthPage.tsx`:
   - Email/password registration and sign-in forms; show configured provider buttons only when available
   - Duplicate-submit pending state; do not expose Account existence in error messages
@@ -341,7 +341,7 @@
 
 ---
 
-## Phase 10: Revision R-SL — Shared session lifecycle & Google redirect-only handoff (COMPLETED — FRONTEND ONLY)
+## Phase 10: Revision R-SL / R-404 — Shared session lifecycle, Google redirect-only and route masking handoff
 
 **Scope guard**: These tasks implement FR-041 and the shared contract in `spec-general.md`. They must not change REST/OpenAPI, database schema, Firebase project, emulator/Hosting setup, or backend role/scope authorization. Existing `[x]` tasks do not evidence this phase.
 
@@ -350,9 +350,9 @@
 - [x] T071 [R-SL] Revise `RequireSession` and route configuration: neutral non-PII `loading`, non-redirecting `unconfigured`, guest private-route `replace('/login')`, `/sign-in` compatibility `replace('/login')`, and login success `replace('/')` without `returnTo`.
 - [x] T072 [R-SL] Classify/apply guards to every Account/Profile/Address/Security canonical URL and alias, `/design-requests/new`, representative internal routes, while preserving public browsing, Basic AI, public review, and Feature-003.1 booking/lookup/access/payment-return routes.
 - [x] T073 [P] [R-SL] Replace page-owned logout/session navigation in Topbar, Sidebar, Profile and feature hooks with the shared action/outcome boundary; add Home transient localized notice UI. Do not use browser storage for notices/drafts or retain passwords/tokens.
-- [x] T074 [R-SL] Retain valid session for `403`, route Home with safe generic notice, and ensure no role/lifecycle/scope detail is rendered from the shared recovery path.
+- [x] T074 [R-404] Implement `RouteAccessGuard`, exact FE-001 route allowlists and `/404` handling. It uses only existing Account bootstrap; technical resolution failure keeps the URL and offers retry; `SUSPENDED`, `PENDING_SETUP` or a role outside the allowlist replaces to `/404` before protected DOM/API work; `/404` has generic copy and only Home navigation. Do not alter post-entry API `403` recovery. (FR-046)
 - [x] T075 [P] [R-SL] Remove Google popup helper/handler/UI/test coverage from supported code; retain and test only redirect initiation/result, collision password guidance, and generic redirect retry/Email-Password alternative.
-- [x] T076 [R-SL] Add Router integration tests: every Account/Address/Security alias, representative public/Member/internal routes, direct guest/private access, sign-in Home destination, `replace` history, loading/no-PII, unconfigured/no-redirect, `403`, duplicate `401`, cleanup, Topbar/Sidebar logout pending/double-click/failure-retry.
+- [x] T076 [R-404] Add router/component/E2E coverage for the FE-001 role × route matrix: allowed self-service for MEMBER/STAFF/MANAGER/ADMIN, CARRIER password-only, Admin routes, inactive Account `/404`, unavailable bootstrap retry, `/404` replace/no protected DOM or request/no disclosure, Guest `/login`, and post-entry API `403` recovery. Keep existing `401`, cleanup and logout coverage. (FR-046, V-15)
 - [x] T077 [R-SL] Record manual local Firebase evidence in `verification.md`: browser/origin/outcome for real logout and Google redirect; collision only if a suitable test identity exists. Do not record token, secret, action code, or password.
 
 **Checkpoint**: V-13 passes automated Router coverage and the required local Firebase evidence is recorded. Production Firebase Hosting/domain/`authDomain` remains a release decision and is not claimed by this checkpoint.
@@ -506,5 +506,73 @@ After Phase 2 completes:
 - [x] T084 Add `CARRIER` to the fixed role enum/catalogue and append-only Flyway role constraint migration; do not add a CARRIER enrollment table. (FR-009, FR-010)
 - [x] T085 Extend the existing idempotent provisioning/reconciliation mechanism and Admin creation service to provision Firebase email/password then persist an ACTIVE CARRIER with its UID. Enforce write-only password handling, no location/invitation, duplicate-email rejection, and recovery from partial failure. (FR-011–014, FR-022)
 - [x] T086 Extend Admin create/list/detail/profile/status contracts and UI: CARRIER requires immutable email, password, display name and phone; ADMIN may maintain only name/phone and suspend/restore it; CARRIER cannot transition roles or have a location. Covered by [E2E-001-025](test-results/E2E-001-025--admin-carrier-provisioning-and-form-guard.md) and [E2E-001-028](test-results/E2E-001-028--admin-carrier-lifecycle-governance-and-suspension.md). (FR-011–012, FR-016–019)
-- [x] T087 Update shared session routing and role guards so a resolved CARRIER redirects to FE-08 `/carrier`, sees neither Member nor internal navigation, retains only eligible `/security/password` self-service, and unknown-role handling fails safely. Covered by [E2E-001-026](test-results/E2E-001-026--carrier-signin-direct-routing-and-ui-isolation.md) and [E2E-001-027](test-results/E2E-001-027--carrier-authorization-guard-and-route-boundaries.md). (FR-003, FR-013, FR-017, FR-025–027)
+- [x] T087 Update shared session routing and role guards so a resolved CARRIER redirects to FE-08 `/carrier`, sees neither Member nor internal navigation, retains only eligible `/security/password` self-service, and unknown-role handling fails safely. Historical CARRIER routing evidence remains [E2E-001-026](test-results/E2E-001-026--carrier-signin-direct-routing-and-ui-isolation.md); the removed pre-R-404 route-denial evidence is replaced by V-15/T076. (FR-003, FR-013, FR-017, FR-025–027)
 - [x] T088 Add migration, service, API and UI tests for V-14, including retries, duplicate/collision handling, no credential retention, provisioning reconciliation, direct CARRIER sign-in/routing, suspension and restoration; create the R-CAR demo/test fixture `ghtk.test@mland.vn` / `CarrierTest@123456` after Firebase issues its UID, then seed its Account/Profile without a location. (V-14, CarrierAccountIT, E2E-001-025..028)
+
+## Phase 15: R-INV Staff/Manager provisioning and activation (2026-11-24)
+
+**Status:** Scoped R-INV design approved 2026-11-25 for T106–T116. T106–T115 have historical completion markers; the 2026-11-27 happy-case correction is T120–T123. Configured end-to-end verification T116/T124 remains open. T117 MEMBER retirement still needs live source facts, an approved acceptance fence and separate approval; local demo inventory is preview/JSON only. The superseded T089–T104 proposal was removed from this task queue on 2026-11-24. T105 is earlier documentation-only completion. Source: [R-INV](design/revision-2026-11-24.md), FR-048–052 and FE-007 FR-030–034. Historical `[x]` tasks are not fresh end-to-end evidence.
+
+- [x] T105 [US3] Reconcile FE-001/FE-007 requirements, design and OpenAPI/notification contracts for mandatory email invitation, MEMBER collision review and deferred retirement, optional JSON export, one-UID password/Google setup, creation-based 48-hour expiry, two SMTP attempts, ADMIN manual email-content retrieval, ADMIN isolation and catalogue removal. Documentation completion alone was not implementation evidence; scoped approval is recorded in both `approval.md` files on 2026-11-25.
+- [x] T106 [US3] Design and append migrations for invitation secret digest/key version, `createdAt`/`expiresAt`/use state, provisioning reconciliation and review version; preserve old business/audit foreign keys and avoid modifying applied migrations. Quarantine pre-existing synthetic `internal-*` pending rows for ADMIN reconciliation, never auto-bind by email. Retirement schema/state belongs to deferred T117.
+- [x] T107 [US3] Define FE-001 `RetailMemberReplacementReader` and `WorkshopMemberReplacementReader` interfaces/DTOs in `accountmanagement.facade`. Add local-only demo implementations in `readyringsales/facade/MockMemberReplacementRetailReader` and `workshopbooking/facade/MockMemberReplacementBookingReader`, each with a purpose comment before the class/method. For only a configured demo Account ID, return safe sample cart/orders or bookings labelled `dataOrigin=DEMO`, `status=UNAVAILABLE`, `sourceVersion=null`; all other IDs fail closed without sample data. FE-001 assembles ADMIN-only review/optional no-store JSON, visibly marks sample data, audits access, and imports no source-module Java types. This task does not authorize MEMBER retirement or claim FE-08/FE-003.1 live integration.
+- [x] T108 [US3] Add ADMIN-only collision lookup and role-specific handling: STAFF/MANAGER maintenance, ADMIN/CARRIER rejection, Firebase-only deletion with separate confirmation, and MEMBER review/JSON. While either source is DEMO/UNAVAILABLE or the acceptance fence is absent, reject MEMBER retirement with safe 409 and never release its email or create a replacement STAFF/MANAGER. ADMIN receives no proxy payment/cancellation/fulfilment action. The live MEMBER retirement and reconciliation command is deferred to T117.
+- [x] T109 [US3] Implement server-side normalized email/phone/name/role/Location validation, authoritative active Location checks, full-payload idempotency digest and real Firebase UID provisioning. CARRIER remains on its existing separate flow. Enforce no Member fallback for a reserved pending email.
+- [x] T110 [US3] Implement one-time invitation issuance and resend (48 hours from creation, five-minute resend cooldown, previous link invalidated) with only secret digest/key version persisted. Persist the FE-001 invitation outbox event in the Account transaction, publish/replay it after commit, and expose FE-001 `accountmanagement :: invitationdelivery` materialization/status facade for FE-007. Distinguish queued, SMTP accepted, two-attempt FAILED and UNKNOWN_OUTCOME; reconcile provider/DB/mail partial outcomes. Do not import FE-007 Java types into FE-001.
+- [x] T111 [US3] Implement authenticated setup exchange: valid invite produces short-lived custom-token sign-in for the bound Firebase UID; link either password or Google redirect to that UID; verify intended provider email, active scope and single-use state before PENDING_SETUP → ACTIVE. Wrong provider/UID, interrupted redirect and expired/used link remain pending with safe recovery. Direct `/login` or `/register` for a reserved pending identity is denied before Member bootstrap. Route successful setup to role home.
+- [x] T112 [US3] Update ADMIN create/collision/review/export/confirm/setup/resend screens and API client. Remove notification opt-out and false sent copy; offer JSON only; display server-based creation/expiry countdown and safe error/retry states. After two definite SMTP failures, show ADMIN-only manual email-content copy action and the remaining link time; do not present outside delivery as SENT. Preserve safe form inputs on errors and use accessible confirmation/field errors.
+- [x] T113 [US5] Remove role-catalogue page, menu, route and backend endpoint; remove its standalone spec acceptance and keep only short role guidance in create/edit controls. Make ADMIN navigation Account/eligible owner-only; add explicit pre-mount role guards to business routes and remove ADMIN-as-MANAGER UI predicates. Keep backend authorization checks.
+- [x] T114 [US3] Add focused server/contract tests for collision role matrix, local demo Account-ID isolation, DEMO/UNAVAILABLE marker in review/JSON, refusal of MEMBER retirement/email release from mock data, Firebase-only handling, idempotency, Location validation, creation-based secret rotation/expiry, two-attempt mail states, manual-content authorization/no-store/audit, one UID across both setup choices, direct login/register denial and no Member fallback. Live source state/race/retirement cases belong to T117.
+- [x] T115 [US3] Add frontend tests for form fields, collision review/JSON/confirmation, server-time expiry countdown, manual-content eligibility/copy, truthful delivery states, setup/password/Google redirect recovery, role routing and ADMIN navigation/route isolation. Include FE-007 worker tests proving transient link handling and no raw token in persistence/logs.
+- [ ] T116 [US3] After scoped approval and implementation, run the invitation/ADMIN journey with configured Firebase test project and captured mail adapter; record revision/environment, demo-labelled review/JSON with MEMBER retirement denied, creation-based 48-hour/resend behavior, two failed sends followed by manual-content retrieval, both setup choices on the same UID for noncolliding email, delivery outcome and negative paths in `verification.md`. No live MEMBER-retirement claim or reused historical evidence.
+
+- [ ] T117 [US3] **Deferred live MEMBER replacement:** After FE-08/FE-003.1 owners publish authoritative Account-ID-scoped providers, decide terminal obligations and agree on an acceptance/retirement fence, replace demo-only dependency for this path; implement staged old-MEMBER revocation, Firebase deletion, de-identification, email release, version/race checks, reconciliation and history preservation. Obtain scoped approval and fresh source/race/integration evidence before enabling this command. Local demo records can never satisfy this task.
+
+**Order:** FE-001/FE-007 scoped approval → T106–T108 preview/collision gates and T109–T113 independent invitation/ADMIN work → T114–T116 scoped verification. FE-007 T038–T043 depend on T110/T115. T117 is a separate future gate requiring live FE-08/FE-003.1 providers, an agreed acceptance fence and new approval. Shared service/schema edits must be serialized; local mock code is not proof that T107 or T117 is complete.
+
+## Phase 16: R-ACL access correction (2026-11-26)
+
+Source: spec "R-ACL access correction", approved in session by Hồ Hoàng Quốc.
+
+- [x] T118 [US4] Refuse `PENDING_SETUP` in the shared identity gate with `403 ACCOUNT_PENDING_SETUP`, keeping the four allowed routes; add gate tests. (FR-053)
+- [x] T119 [US3] Limit the Manager Account list to `ACTIVE` `STAFF` without email or revocation status, update the Workshop Staff picker labels, and add API and UI tests. (FR-054)
+
+## Phase 17: Invitation happy-case and shared navigation correction (2026-11-27)
+
+The checked T110–T115 markers remain historical. This correction implements their missed URL, exchange, and setup details; the duplicate-email case, account deletion, and live MEMBER retirement remain outside scope. FE-001 T116 and FE-007 T045 still require configured end-to-end evidence.
+
+- [x] T120 [US3] Build the transient setup URL from the configured frontend origin and canonical `/invitations/setup` route; align FE-007 test fixture with that route.
+- [x] T121 [US3] Align the browser exchange/completion DTOs and public exchange request with `contracts/r-inv.openapi.yaml`; reject unavailable Firebase custom-token issuance instead of returning a placeholder.
+- [x] T122 [US3] Keep password and Google setup on the bound UID, require method-specific Firebase proof before activation, and route the successful setup using `homeRoute`; cover public exchange, redirect resume, and provider-unavailable cases with focused tests.
+- [x] T123 [US2] Route the CARRIER password-page heading to `/carrier`, send the mobile Guest Account entry directly to `/login`, and label the existing workshop lookup entry “Tra cứu” rather than “Vé QR”; cover the navigation changes with frontend tests.
+- [ ] T124 [US3] Run configured Firebase/mail-adapter invitation journeys for STAFF and MANAGER with actual email links, password and Google setup on the same UID, and record results in FE-001 `verification.md` and FE-007 delivery evidence. This is part of T116/T045, not a separate acceptance claim.
+
+---
+
+## Phase 18: Revision 2026-11-29 (R-GRD) — Google Redirect-Only, Handled Collision Cleanup, Error Taxonomy & Vercel Proxy (`APPROVED FOR IMPLEMENTATION`)
+
+**Goal**: Fix Google Sign-In redirect/COOP failures, spurious `"Phiên đã kết thúc"` redirects on password-account collision or `getIdToken()` errors, generic 401 error masking, and Vercel preview/staging `authDomain` proxy support (`spec.md` `FR-002`, `FR-046`, `FR-047`, Session `2026-11-29`; `spec-general.md` §2). No backend REST route, OpenAPI, or schema change is included.
+
+**Implementation Gate**: **APPROVED FOR IMPLEMENTATION (`R-GRD`)** — Tech Lead approval by Phan Sơn recorded on `2026-11-29` in `ppswbs-spec/features/001-account-management/approval.md` for `T125`–`T130`.
+
+- [ ] T125 [P] [US1] Remove `signInWithGooglePopup()` completely (redirect-only `signInWithRedirect` + `getRedirectResult`) and update `getIdToken()` to throw a typed `TOKEN_RETRIEVAL_FAILED` error instead of catching exceptions with silent `this.signOut()` + `return null` in `ppswbs_frontend/src/features/accountmanagement/auth/FirebaseAuthClient.ts`
+- [ ] T126 [P] [US1] Keep browser session state in `loading` until `PUT /api/v1/accounts/me` resolves (`FR-047`) and expose `clearTransientAuthSession()` so transient Firebase collision/cleanup sign-out suppresses `SESSION_LOST` and Home redirect in `ppswbs_frontend/src/shared/auth/AuthProvider.jsx`
+- [ ] T127 [US1] Wire Google sign-in strictly to redirect flow in `ppswbs_frontend/src/features/accountmanagement/components/AuthPage.tsx`, route `auth/account-exists-with-different-credential` and `providerData` containing `'password'` through `AuthProvider.clearTransientAuthSession()`, and keep the user on `/login` with the distinct collision message (no auto-merge/link; depends on T125, T126)
+- [ ] T128 [P] [US1] Map backend/Firebase auth and bootstrap failures into cause-specific localized messages (`collision`, `TOKEN_EXPIRED`/`TOKEN_REVOKED`, `TOKEN_RETRIEVAL_FAILED`, `ACCOUNT_NOT_FOUND`, `403 SUSPENDED`/`PENDING_SETUP`, network/5xx) including `correlationId` in `ppswbs_frontend/src/features/accountmanagement/api/AccountManagementApiClient.ts` and `ppswbs_frontend/src/features/accountmanagement/messages.auth.js`
+- [ ] T129 [P] [US1] Resolve `authDomain` to `window.location.host` on non-localhost browser origins when proxy/rewrite is enabled in `ppswbs_frontend/src/shared/auth/firebaseConfig.js`, and add `/__/auth/:path*` and `/__/firebase/:path*` rewrites before `/(.*)` (preserving `/api/:path*` and `/payment/:path*` for `ppswbs_frontend/scripts/inject-vercel-proxy.cjs`) in `ppswbs_frontend/vercel.json`
+- [ ] T130 [US1] Add/update Vitest unit and router tests for redirect-only Google flow, `FR-047` loading gate through `PUT /api/v1/accounts/me`, `clearTransientAuthSession()` (`SESSION_LOST` suppression), `TOKEN_RETRIEVAL_FAILED` handling, distinct `correlationId` error taxonomy, and `firebaseConfig.js` `authDomain` resolution under `ppswbs_frontend/src/`; record automated and manual localhost + Vercel preview/staging Google Sign-In verification evidence in `ppswbs-spec/features/001-account-management/verification.md` (depends on T127, T128, T129)
+
+---
+
+## Phase 19: Revision 2026-11-30 (R-EVG) — Verification Gate Expansion & Registration Reminder (`APPROVED FOR IMPLEMENTATION`)
+
+**Implementation Gate**: **APPROVED FOR IMPLEMENTATION (`R-EVG`, `T131`–`T134`)** — Tech Lead approval by Phan Sơn recorded on `2026-11-30` in `ppswbs-spec/features/001-account-management/approval.md`.
+
+**Goal**: Enforce `emailVerified == true` (`403 EMAIL_NOT_VERIFIED`) on Member Address Book mutations (`FR-036`) and expose reusable frontend verification-required notification handling for consuming features (`003.1`, `004` custom, `008`, `012`, `013`), while removing silent swallowing of `sendEmailVerification` failures at registration and adding a non-blocking Global Unverified Reminder (`spec.md` `FR-004`, `FR-006`, Session `2026-11-30`).
+
+- [ ] T131 [US2] Enforce `emailVerified == true` (`EmailNotVerifiedException` → `403 EMAIL_NOT_VERIFIED`) on `AccountAddressController` write endpoints (`POST`, `PUT`, `DELETE`, `PATCH .../default`) and add unit/integration tests verifying `403 EMAIL_NOT_VERIFIED` for unverified Members.
+- [ ] T132 [US1] [US2] Stop swallowing `sendVerificationEmail()` errors in `ppswbs_frontend/src/features/accountmanagement/components/AuthPage.tsx`, pass explicit dispatch outcome (`verification.sent` / `verification.failed`) to Home, and render a non-blocking Global Unverified Reminder banner for signed-in unverified Members (`emailVerified === false`) with action to verify/resend in Profile.
+- [ ] T133 [P] [US2] Provide a reusable frontend verification gate & notification helper in `accountmanagement` (or shared UI boundary) for `EMAIL_NOT_VERIFIED` action gating: when local `emailVerified === false` on action initiation, auto-recheck once (`reloadCurrentUser` + `getFreshIdToken` + `PUT /api/v1/accounts/me/email`) and proceed immediately if verified; if still unverified, keep pages viewable, block initiation, and show a verification-required notification with an inline "Gửi lại email xác thực" button (sharing the 90s `localStorage` cooldown) and a "Mở Hồ sơ" (`/profile`) link.
+- [ ] T134 [US1] [US2] Verify Firebase Console Authorized Domains (matching `firebaseConfig.js` `resolveAuthDomain` proxy hosts) and record automated + manual verification evidence for registration mail dispatch, Global Unverified Reminder, and Address Book `403 EMAIL_NOT_VERIFIED` in `verification.md`.
+
+

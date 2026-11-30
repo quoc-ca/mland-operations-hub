@@ -136,7 +136,8 @@ public final class TicketChangeDtos {
 
     public record ChangeRequestDecisionDto(
             @NotNull ChangeRequestDecision decision,
-            @NotBlank @Size(min = 1, max = 1000) String reason
+            // Required for REJECT only; the service enforces it (FR-045a, amended 2026-11-27).
+            @Size(max = 1000) String reason
     ) {}
 
     /** What the buyer sees of the latest change request of a ticket: its state and the Manager's reason, nothing else. */
@@ -159,12 +160,17 @@ public final class TicketChangeDtos {
             String priceIncreaseAmount,
             boolean buyerConfirmedIncrease,
             String requesterRole,
+            String requesterName,
             String channel,
             String reason,
             Instant expiresAt,
             Instant createdAt,
             String decisionReason,
             Instant decidedAt,
+            // Full name of the deciding account; null while undecided, for an expiry, or for an account without a name.
+            String deciderName,
+            // Package name of the ticket as booked; null when the ticket cannot be read.
+            String packageName,
             String appliedChangeReference
     ) {
         public ChangeRequestDto {

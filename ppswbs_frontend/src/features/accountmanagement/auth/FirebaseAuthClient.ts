@@ -3,6 +3,7 @@ import {
   getAuth,
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
+  signInWithCustomToken as fbSignInWithCustomToken,
   signOut as fbSignOut,
   sendEmailVerification,
   sendPasswordResetEmail,
@@ -11,8 +12,8 @@ import {
   verifyBeforeUpdateEmail as fbVerifyBeforeUpdateEmail,
   GoogleAuthProvider,
   signInWithRedirect as fbSignInWithRedirect,
+  linkWithRedirect as fbLinkWithRedirect,
   getRedirectResult as fbGetRedirectResult,
-  signInWithPopup as fbSignInWithPopup,
   EmailAuthProvider,
   reauthenticateWithCredential as fbReauthenticateWithCredential,
   User,
@@ -66,13 +67,11 @@ class FirebaseAuthClient {
     try {
       return await user.getIdToken(forceRefresh);
     } catch (err: any) {
-      console.warn('Firebase getIdToken failed, clearing session:', err?.message || err);
-      try {
-        await this.signOut();
-      } catch {
-        // ignore sign out error
-      }
-      return null;
+      console.warn('Firebase getIdToken failed:', err?.message || err);
+      const tokenErr: any = new Error(err?.message || 'Failed to retrieve Firebase ID token');
+      tokenErr.code = 'TOKEN_RETRIEVAL_FAILED';
+      tokenErr.cause = err;
+      throw tokenErr;
     }
   }
 
@@ -85,6 +84,12 @@ class FirebaseAuthClient {
   public async signIn(email: string, password: string): Promise<User> {
     const auth = this.requireAuth();
     const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+    return cred.user;
+  }
+
+  public async signInWithCustomToken(customToken: string): Promise<User> {
+    const auth = this.requireAuth();
+    const cred = await fbSignInWithCustomToken(auth, customToken);
     return cred.user;
   }
 
@@ -156,20 +161,24 @@ class FirebaseAuthClient {
   }
 
 
-  public async signInWithGooglePopup(): Promise<User> {
-    const auth = this.requireAuth();
-    const provider = new GoogleAuthProvider();
-    provider.setCustomParameters({ prompt: 'select_account' });
-    const cred = await fbSignInWithPopup(auth, provider);
-    return cred.user;
-  }
-
   public async signInWithGoogleRedirect(): Promise<void> {
     const auth = this.requireAuth();
     this.redirectPromise = null;
     this.lastRedirectError = null;
     const provider = new GoogleAuthProvider();
     await fbSignInWithRedirect(auth, provider);
+  }
+
+  public async linkGoogleWithRedirect(): Promise<void> {
+    const user = this.getCurrentUser();
+    if (!user) {
+      throw new Error('No authenticated invitation user to link');
+    }
+    this.redirectPromise = null;
+    this.lastRedirectError = null;
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+    await fbLinkWithRedirect(user, provider);
   }
 
   public async getRedirectAuthResult(): Promise<User | null> {

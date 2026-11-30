@@ -59,6 +59,14 @@ public class AccountFacadeImpl implements AccountFacade {
 
     @Override
     @Transactional(readOnly = true)
+    public Optional<String> findAccountEmail(Long accountId) {
+        if (accountId == null) return Optional.empty();
+        return accountRepository.findById(accountId)
+            .map(Account::getLoginEmail);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<Long> getLocationScope(Long accountId) {
         return locationAssignmentRepository.findByAccountIdAndActiveTrue(accountId).stream()
             .map(AccountLocationAssignment::getLocationId)
@@ -217,6 +225,21 @@ public class AccountFacadeImpl implements AccountFacade {
     @Transactional(readOnly = true)
     public List<String> listActiveManagerEmails() {
         List<String> emails = accountRepository.findLoginEmailsByRoleAndStatus(AccountRole.MANAGER, AccountStatus.ACTIVE);
+        if (emails == null || emails.isEmpty()) {
+            return List.of();
+        }
+        return emails.stream()
+            .filter(e -> e != null && !e.isBlank())
+            .map(String::trim)
+            .distinct()
+            .sorted()
+            .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<String> listActiveStaffEmails() {
+        List<String> emails = accountRepository.findLoginEmailsByRoleAndStatus(AccountRole.STAFF, AccountStatus.ACTIVE);
         if (emails == null || emails.isEmpty()) {
             return List.of();
         }

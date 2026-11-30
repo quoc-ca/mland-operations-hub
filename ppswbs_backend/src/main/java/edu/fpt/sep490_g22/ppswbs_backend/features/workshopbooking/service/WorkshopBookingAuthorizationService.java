@@ -6,11 +6,13 @@ import com.google.firebase.auth.FirebaseAuthException;
 import com.google.firebase.auth.FirebaseToken;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.AccountFacade;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.AccountSummary;
+import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.ActorContext;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.ActorRole;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.ActorStatus;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.dao.BookingAuditEvidenceRepository;
@@ -44,11 +46,19 @@ public class WorkshopBookingAuthorizationService {
     @Value("${workshop.booking.auth.allow-test-tokens:false}")
     private boolean allowTestTokens;
 
-    public AccountSummary authenticate(String authHeader) {
-        String token = extractBearerToken(authHeader);
-        String firebaseUid = verifyTokenAndGetUid(token);
+    private record VerifiedToken(String uid, boolean emailVerified) {}
 
-        AccountSummary account = accountFacade.resolveAccount(firebaseUid)
+    private record AuthenticatedAccount(AccountSummary account, boolean emailVerified) {}
+
+    public AccountSummary authenticate(String authHeader) {
+        return authenticateWithVerification(authHeader).account();
+    }
+
+    private AuthenticatedAccount authenticateWithVerification(String authHeader) {
+        String token = extractBearerToken(authHeader);
+        VerifiedToken verifiedToken = verifyToken(token);
+
+        AccountSummary account = accountFacade.resolveAccount(verifiedToken.uid())
                 .orElseThrow(() -> new WorkshopBookingForbiddenException("No registered Mland account found for verified identity"));
 
         if (account.status() == null || account.status() != ActorStatus.ACTIVE) {
@@ -56,7 +66,27 @@ public class WorkshopBookingAuthorizationService {
             throw new WorkshopBookingForbiddenException("Account status is " + account.status() + ", ACTIVE status required");
         }
 
-        return account;
+        boolean emailVerified = ActorContext.getCurrentActor()
+                .filter(actor -> actor.accountId() != null && actor.accountId().equals(account.accountId()))
+                .map(actor -> actor.emailVerified())
+                .orElse(verifiedToken.emailVerified());
+
+        return new AuthenticatedAccount(account, emailVerified);
+    }
+
+    /**
+     * FR-064: Authenticates a caller for booking payment initiation and rejects unverified MEMBER accounts
+     * with 403 EMAIL_NOT_VERIFIED.
+     */
+    public AccountSummary authenticateVerifiedMemberForPayment(String authHeader) {
+        AuthenticatedAccount auth = authenticateWithVerification(authHeader);
+        if (isMember(auth.account()) && !auth.emailVerified()) {
+            throw new WorkshopBookingProblemException(
+                    HttpStatus.FORBIDDEN,
+                    "EMAIL_NOT_VERIFIED",
+                    "Email must be verified before initiating workshop booking payment");
+        }
+        return auth.account();
     }
 
     /**
@@ -215,6 +245,29 @@ public class WorkshopBookingAuthorizationService {
         return account;
     }
 
+    public AccountSummary requireVerifiedMemberOwnership(String authHeader, Long bookingOwnerAccountId) {
+        AuthenticatedAccount auth = authenticateWithVerification(authHeader);
+        AccountSummary account = auth.account();
+        if (!isMember(account)) {
+            log.warn("Access denied for accountId={}, role={}: access requires MEMBER role",
+                    account.accountId(), account.role());
+            throw new WorkshopBookingForbiddenException("Access requires MEMBER role");
+        }
+        if (!auth.emailVerified()) {
+            throw new WorkshopBookingProblemException(
+                    HttpStatus.FORBIDDEN,
+                    "EMAIL_NOT_VERIFIED",
+                    "Email must be verified before performing this booking action");
+        }
+        if (bookingOwnerAccountId != null && !account.accountId().equals(bookingOwnerAccountId)) {
+            log.warn("Ownership check failed: accountId={} does not match bookingOwnerAccountId={}",
+                    account.accountId(), bookingOwnerAccountId);
+            throw new WorkshopBookingForbiddenException(
+                    "Account ID " + account.accountId() + " does not own booking belonging to account ID " + bookingOwnerAccountId);
+        }
+        return account;
+    }
+
     public AccountSummary requireMemberOwnership(String authHeader, Long bookingOwnerAccountId) {
         return requireMemberOwnership(authHeader, bookingOwnerAccountId, null, null, null);
     }
@@ -327,13 +380,17 @@ public class WorkshopBookingAuthorizationService {
         return token;
     }
 
-    private String verifyTokenAndGetUid(String token) {
+    private VerifiedToken verifyToken(String token) {
         if (token.startsWith("test-uid:")) {
             if (!allowTestTokens) {
                 log.warn("Rejecting test-uid token: test tokens are disabled in current environment");
                 throw new WorkshopBookingUnauthorizedException("Test tokens are disabled in this environment");
             }
-            return token.substring("test-uid:".length());
+            String raw = token.substring("test-uid:".length());
+            if (raw.endsWith(":unverified")) {
+                return new VerifiedToken(raw.substring(0, raw.length() - ":unverified".length()), false);
+            }
+            return new VerifiedToken(raw, true);
         }
 
         try {
@@ -355,7 +412,7 @@ public class WorkshopBookingAuthorizationService {
                 log.warn("Firebase checkRevoked encountered exception: {}. Falling back to cryptographic verification.", e.getMessage());
                 decodedToken = auth.verifyIdToken(token, false);
             }
-            return decodedToken.getUid();
+            return new VerifiedToken(decodedToken.getUid(), decodedToken.isEmailVerified());
         } catch (Exception e) {
             log.warn("Firebase token verification failed");
             throw new WorkshopBookingUnauthorizedException("Invalid, expired or revoked identity token", e);

@@ -147,6 +147,8 @@ class WorkshopSettlementMysqlIT {
 
     @BeforeEach
     void commonStubs() {
+        // A folio finalizes only once its session has started (FR-035).
+        doReturn(true).when(operationsFacade).hasBookingServiceStarted(any());
         doReturn(FinalBalanceResolutionOutcome.accepted()).when(bookingFacade).recordTicketFinalBalanceResolved(any());
         doReturn(ConsumeBuyerProofResult.accepted()).when(bookingFacade).consumeBuyerProof(any());
         when(checkout.createFinalPaymentUrl(anyString(), anyString(), org.mockito.ArgumentMatchers.anyLong(), any(), any(),
@@ -375,10 +377,10 @@ class WorkshopSettlementMysqlIT {
         TicketCancellationDto second = cancellations.cancelTicket(late, new CancellationRequestDto("Plans changed", null), key(), "CORR", buyer);
 
         assertThat(first.benefitOutcome()).isEqualTo("VALID_CANCELLATION");
-        assertThat(first.voucherRestored()).isTrue();
+        assertThat(first.voucherRestoration().restored()).isTrue();
         assertThat(second.benefitOutcome()).isEqualTo("LATE_CANCELLATION");
         assertThat(second.pointsReturned()).isZero();
-        assertThat(second.voucherRestored()).as("the group's voucher was already restored").isFalse();
+        assertThat(second.voucherRestoration().restored()).as("the group's voucher was already restored").isFalse();
         assertThat(status(valid)).isEqualTo("CLOSED");
         assertThatThrownBy(() -> cancellations.cancelTicket(valid, new CancellationRequestDto("again", null), key(), "CORR", buyer))
                 .isInstanceOf(WorkshopSettlementConflictException.class);

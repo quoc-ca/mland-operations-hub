@@ -1,10 +1,13 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useContext } from 'react';
 import { Link, useNavigate, useLocation, useSearchParams } from 'react-router';
 import type { User } from 'firebase/auth';
 import { afterSignInPath } from '../../../shared/auth/roleHome';
+import { AuthContext } from '../../../shared/auth/AuthProvider';
 import { firebaseAuthClient } from '../auth/FirebaseAuthClient';
-import { accountManagementApiClient } from '../api/AccountManagementApiClient';
+import { accountManagementApiClient, mapAccountAuthError } from '../api/AccountManagementApiClient';
 import { ApiError } from '../../../shared/api/http';
+import { useT } from '../../../shared/i18n/I18nProvider';
+import { accountMessages } from '../messages';
 import '../accountmanagement.css';
 
 export interface AuthPageProps {
@@ -45,7 +48,9 @@ const clearGoogleRedirectPending = (): void => {
   } catch {}
 };
 
-function mapFirebaseError(error: any): string {
+type Translate = (key: string) => string;
+
+function mapFirebaseError(error: any, t: Translate): string {
   const code = error?.code || '';
   const msg = error?.message || '';
 
@@ -59,33 +64,33 @@ function mapFirebaseError(error: any): string {
     msg.includes('provider-already-linked') ||
     msg.includes('EMAIL_EXISTS')
   ) {
-    return 'Email này đã được đăng ký bằng Mật khẩu. Vui lòng đăng nhập bằng Email và Mật khẩu gốc.';
+    return t('auth.err.collision');
   }
 
   switch (code) {
     case 'auth/popup-closed-by-user':
     case 'auth/cancelled-popup-request':
-      return 'Cửa sổ đăng nhập đã bị đóng trước khi hoàn tất xác thực. Vui lòng thử lại.';
+      return t('auth.err.popupClosed');
     case 'auth/popup-blocked':
-      return 'Trình duyệt đã chặn cửa sổ đăng nhập (popup). Vui lòng cấp quyền mở popup trên trình duyệt.';
+      return t('auth.err.popupBlocked');
     case 'auth/unauthorized-domain':
-      return 'Tên miền hiện tại chưa được cấp quyền trong Firebase (yêu cầu truy cập qua http://localhost:5173).';
+      return t('auth.err.unauthorizedDomain');
     case 'auth/invalid-credential':
     case 'auth/user-not-found':
     case 'auth/wrong-password':
-      return 'Email hoặc mật khẩu không chính xác.';
+      return t('auth.err.badCredential');
     case 'auth/weak-password':
-      return 'Mật khẩu quá yếu. Vui lòng sử dụng ít nhất 6 ký tự.';
+      return t('auth.err.weakPassword');
     case 'auth/invalid-email':
-      return 'Định dạng email không hợp lệ.';
+      return t('auth.err.invalidEmailFormat');
     case 'auth/too-many-requests':
-      return 'Quá nhiều yêu cầu không hợp lệ. Vui lòng thử lại sau giây lát.';
+      return t('auth.err.tooMany');
     case 'auth/network-request-failed':
-      return 'Lỗi mạng khi kết nối đến dịch vụ xác thực. Vui lòng thử lại.';
+      return t('auth.err.network');
     case 'CONFIGURATION_REQUIRED':
-      return 'Cấu hình xác thực hệ thống chưa sẵn sàng.';
+      return t('auth.err.config');
     default:
-      return 'Không thể hoàn tất xác thực. Vui lòng thử lại hoặc đăng nhập bằng Email và Mật khẩu.';
+      return t('auth.err.default');
   }
 }
 
@@ -99,6 +104,8 @@ const GoogleIcon: React.FC = () => (
 );
 
 export const AuthPage: React.FC<AuthPageProps> = ({ mode = 'signin' }) => {
+  const t = useT(accountMessages);
+  const authContext = useContext(AuthContext) as any;
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
@@ -160,8 +167,12 @@ export const AuthPage: React.FC<AuthPageProps> = ({ mode = 'signin' }) => {
             if (typeof window !== 'undefined') {
               window.dispatchEvent(new CustomEvent('mland:auth-bootstrap-complete'));
             }
-            await firebaseAuthClient.signOut();
-            setGeneralError('Email này đã được đăng ký bằng Mật khẩu. Vui lòng đăng nhập bằng Email và Mật khẩu gốc.');
+            if (authContext?.clearTransientAuthSession) {
+              await authContext.clearTransientAuthSession();
+            } else {
+              await firebaseAuthClient.signOut();
+            }
+            setGeneralError(t('auth.err.collision'));
             return;
           }
 
@@ -169,7 +180,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ mode = 'signin' }) => {
           const account = await accountManagementApiClient.bootstrapOwnAccount();
           clearGoogleRedirectPending();
           if (typeof window !== 'undefined') {
-            window.dispatchEvent(new CustomEvent('mland:auth-bootstrap-complete', { detail: { userId: user.uid } }));
+            window.dispatchEvent(new CustomEvent('mland:auth-bootstrap-complete', { detail: { userId: user.uid, account } }));
           }
           const returnParam =
             searchParams.get('returnTo') ||
@@ -203,20 +214,18 @@ export const AuthPage: React.FC<AuthPageProps> = ({ mode = 'signin' }) => {
           err?.message?.includes('EMAIL_EXISTS');
 
         if (isCollision) {
-          setGeneralError('Email này đã được đăng ký bằng Mật khẩu. Vui lòng đăng nhập bằng Email và Mật khẩu gốc.');
-        } else if (err instanceof ApiError) {
-          if (err.status === 401) {
-            setGeneralError('Thông tin đăng nhập không hợp lệ hoặc phiên đã hết hạn.');
-          } else if (err.status === 403) {
-            setGeneralError('Tài khoản của bạn hiện đang bị tạm khóa hoặc không đủ điều kiện.');
-          } else if (err.retryable) {
-            setGeneralError('Dịch vụ tài khoản tạm thời gián đoạn. Vui lòng bấm thử lại.');
-            setRetryableError(true);
-          } else {
-            setGeneralError(err.message || 'Lỗi khởi tạo tài khoản hệ thống.');
+          if (authContext?.clearTransientAuthSession) {
+            await authContext.clearTransientAuthSession();
+          } else if (firebaseAuthClient.getCurrentUser()) {
+            await firebaseAuthClient.signOut().catch(() => {});
           }
+          setGeneralError(t('auth.err.collision'));
+        } else if (err instanceof ApiError || err?.code === 'TOKEN_RETRIEVAL_FAILED') {
+          const mapped = mapAccountAuthError(err, t);
+          setGeneralError(mapped.message);
+          if (mapped.retryable) setRetryableError(true);
         } else {
-          setGeneralError(mapFirebaseError(err));
+          setGeneralError(mapFirebaseError(err, t));
         }
       } finally {
         if (isMounted) {
@@ -232,21 +241,21 @@ export const AuthPage: React.FC<AuthPageProps> = ({ mode = 'signin' }) => {
   }, [navigate]);
 
   const getHeading = () => {
-    if (isForgot) return 'Khôi phục mật khẩu';
-    if (isRegister) return 'Đăng ký tài khoản';
-    return 'Đăng nhập hệ thống';
+    if (isForgot) return t('auth.headingForgot');
+    if (isRegister) return t('auth.headingRegister');
+    return t('auth.headingSignIn');
   };
 
   const getFigmaTitle = () => {
-    if (isForgot) return 'Quên mật khẩu?';
-    if (isRegister) return 'Tạo tài khoản M.land';
-    return 'Chào mừng trở lại';
+    if (isForgot) return t('auth.titleForgot');
+    if (isRegister) return t('auth.titleRegister');
+    return t('auth.titleSignIn');
   };
 
   const getFigmaDescription = () => {
-    if (isForgot) return 'Nhập email của bạn. Nếu có thể xử lý yêu cầu, chúng tôi sẽ gửi hướng dẫn khôi phục. Thông báo không xác nhận email có tài khoản hay không.';
-    if (isRegister) return 'Đăng ký để bắt đầu hành trình thiết kế của bạn.';
-    return 'Đăng nhập để tiếp tục hành trình của bạn.';
+    if (isForgot) return t('auth.descForgot');
+    if (isRegister) return t('auth.descRegister');
+    return t('auth.descSignIn');
   };
 
   const validate = () => {
@@ -254,22 +263,22 @@ export const AuthPage: React.FC<AuthPageProps> = ({ mode = 'signin' }) => {
     const trimmedEmail = email.trim();
 
     if (!trimmedEmail) {
-      errors.email = 'Vui lòng nhập địa chỉ email.';
+      errors.email = t('auth.val.emailRequired');
     } else if (!EMAIL_PATTERN.test(trimmedEmail)) {
-      errors.email = 'Địa chỉ email không đúng định dạng.';
+      errors.email = t('auth.val.emailFormat');
     }
 
     if (!isForgot) {
       if (!password) {
-        errors.password = 'Vui lòng nhập mật khẩu.';
+        errors.password = t('auth.val.passwordRequired');
       } else if (password.length < 6) {
-        errors.password = 'Mật khẩu phải chứa ít nhất 6 ký tự.';
+        errors.password = t('auth.val.passwordLength');
       }
     }
 
     if (isRegister) {
       if (password !== confirmPassword) {
-        errors.confirmPassword = 'Mật khẩu xác nhận không khớp.';
+        errors.confirmPassword = t('auth.val.confirmMismatch');
       }
     }
 
@@ -291,51 +300,13 @@ export const AuthPage: React.FC<AuthPageProps> = ({ mode = 'signin' }) => {
 
       if (firebaseAuthClient.getCurrentUser()) {
         try {
-          await firebaseAuthClient.signOut();
+          if (authContext?.clearTransientAuthSession) {
+            await authContext.clearTransientAuthSession();
+          } else {
+            await firebaseAuthClient.signOut();
+          }
         } catch {
           // ignore
-        }
-      }
-
-      // In browser runtime on localhost, try signInWithGooglePopup first to avoid Chrome 115+ storage partitioning failure.
-      // If popup is blocked or closed by user, seamlessly fallback to signInWithGoogleRedirect.
-      const isTestEnv = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
-      if (!isTestEnv && typeof window !== 'undefined') {
-        try {
-          const user = await firebaseAuthClient.signInWithGooglePopup();
-          if (user) {
-            const hasPassword =
-              Array.isArray(user.providerData) &&
-              user.providerData.some(p => p.providerId === 'password');
-
-            if (hasPassword) {
-              await firebaseAuthClient.signOut();
-              setGeneralError('Email này đã được đăng ký bằng Mật khẩu. Vui lòng đăng nhập bằng Email và Mật khẩu gốc.');
-              setPending(false);
-              return;
-            }
-
-            const account = await accountManagementApiClient.bootstrapOwnAccount();
-            const returnParam =
-              searchParams.get('returnTo') ||
-              searchParams.get('redirect') ||
-              new URLSearchParams(window.location.search).get('returnTo') ||
-              new URLSearchParams(window.location.search).get('redirect');
-            const target = afterSignInPath(account?.role, returnParam);
-            navigate(target, { replace: true });
-            return;
-          }
-        } catch (popupErr: any) {
-          const code = popupErr?.code || '';
-          if (
-            code === 'auth/popup-blocked' ||
-            code === 'auth/cancelled-popup-request' ||
-            code === 'auth/popup-closed-by-user'
-          ) {
-            console.warn('Popup closed or blocked, falling back to redirect:', code);
-          } else {
-            throw popupErr;
-          }
         }
       }
 
@@ -356,20 +327,16 @@ export const AuthPage: React.FC<AuthPageProps> = ({ mode = 'signin' }) => {
         err?.message?.includes('EMAIL_EXISTS');
 
       if (isCollision) {
-        setGeneralError('Email này đã được đăng ký bằng Mật khẩu. Vui lòng đăng nhập bằng Email và Mật khẩu gốc.');
-      } else if (err instanceof ApiError) {
-        if (err.status === 401) {
-          setGeneralError('Thông tin đăng nhập không hợp lệ hoặc phiên đã hết hạn.');
-        } else if (err.status === 403) {
-          setGeneralError('Tài khoản của bạn hiện đang bị tạm khóa hoặc không đủ điều kiện.');
-        } else if (err.retryable) {
-          setGeneralError('Dịch vụ tài khoản tạm thời gián đoạn. Vui lòng bấm thử lại.');
-          setRetryableError(true);
-        } else {
-          setGeneralError(err.message || 'Lỗi khởi tạo tài khoản hệ thống.');
+        if (authContext?.clearTransientAuthSession) {
+          await authContext.clearTransientAuthSession();
         }
+        setGeneralError(t('auth.err.collision'));
+      } else if (err instanceof ApiError || err?.code === 'TOKEN_RETRIEVAL_FAILED') {
+        const mapped = mapAccountAuthError(err, t);
+        setGeneralError(mapped.message);
+        if (mapped.retryable) setRetryableError(true);
       } else {
-        setGeneralError(mapFirebaseError(err));
+        setGeneralError(mapFirebaseError(err, t));
       }
     }
   };
@@ -390,22 +357,28 @@ export const AuthPage: React.FC<AuthPageProps> = ({ mode = 'signin' }) => {
           await firebaseAuthClient.sendPasswordReset(email);
         } catch (err: any) {
           if (err?.code === 'auth/invalid-email') {
-            setFieldErrors({ email: 'Địa chỉ email không hợp lệ.' });
+            setFieldErrors({ email: t('auth.val.emailInvalid') });
             setPending(false);
             return;
           }
         }
-        setSuccessNotice('Nếu email tồn tại trên hệ thống, thư hướng dẫn đặt lại mật khẩu đã được gửi.');
+        setSuccessNotice(t('auth.resetSent'));
         setPending(false);
         return;
       }
 
+      let verificationDispatch: 'sent' | 'failed' | null = null;
       if (isRegister) {
         await firebaseAuthClient.register(email, password);
         try {
           await firebaseAuthClient.sendVerificationEmail();
-        } catch {
-          // Best effort for verification email dispatch
+          verificationDispatch = 'sent';
+        } catch (verifyErr: any) {
+          verificationDispatch = 'failed';
+          console.warn(
+            '[AuthPage] Initial verification email dispatch failed:',
+            verifyErr?.code || verifyErr?.message || 'unknown'
+          );
         }
       } else {
         await firebaseAuthClient.signIn(email, password);
@@ -418,21 +391,29 @@ export const AuthPage: React.FC<AuthPageProps> = ({ mode = 'signin' }) => {
         searchParams.get('redirect') ||
         new URLSearchParams(window.location.search).get('returnTo') ||
         new URLSearchParams(window.location.search).get('redirect');
-      navigate(afterSignInPath(account?.role, returnParam), { replace: true });
-    } catch (err: any) {
-      if (err instanceof ApiError) {
-        if (err.status === 401) {
-          setGeneralError('Thông tin đăng nhập không hợp lệ hoặc phiên đã hết hạn.');
-        } else if (err.status === 403) {
-          setGeneralError('Tài khoản của bạn hiện đang bị tạm khóa hoặc không đủ điều kiện.');
-        } else if (err.retryable) {
-          setGeneralError('Dịch vụ tài khoản tạm thời gián đoạn. Vui lòng bấm thử lại.');
-          setRetryableError(true);
-        } else {
-          setGeneralError(err.message || 'Lỗi khởi tạo tài khoản hệ thống.');
+      const target = afterSignInPath(account?.role, returnParam);
+      if (isRegister && verificationDispatch) {
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(
+            new CustomEvent('mland:verification-dispatch', {
+              detail: { outcome: verificationDispatch },
+            })
+          );
         }
+        navigate(target, {
+          replace: true,
+          state: { verificationDispatch },
+        });
       } else {
-        setGeneralError(mapFirebaseError(err));
+        navigate(target, { replace: true });
+      }
+    } catch (err: any) {
+      if (err instanceof ApiError || err?.code === 'TOKEN_RETRIEVAL_FAILED') {
+        const mapped = mapAccountAuthError(err, t);
+        setGeneralError(mapped.message);
+        if (mapped.retryable) setRetryableError(true);
+      } else {
+        setGeneralError(mapFirebaseError(err, t));
       }
     } finally {
       setPending(false);
@@ -448,10 +429,10 @@ export const AuthPage: React.FC<AuthPageProps> = ({ mode = 'signin' }) => {
       navigate(afterSignInPath(account?.role, searchParams.get('returnTo')), { replace: true });
     } catch (err: any) {
       if (err instanceof ApiError && err.retryable) {
-        setGeneralError('Dịch vụ tài khoản vẫn chưa phản hồi. Vui lòng thử lại.');
+        setGeneralError(t('auth.err.stillDown'));
         setRetryableError(true);
       } else {
-        setGeneralError(err?.message || 'Không thể kết nối đến máy chủ.');
+        setGeneralError(err?.message || t('auth.err.server'));
       }
     } finally {
       setPending(false);
@@ -463,12 +444,19 @@ export const AuthPage: React.FC<AuthPageProps> = ({ mode = 'signin' }) => {
       {/* Back button matching Figma 342:13 / 342:32 / 383:21361 */}
       <div>
         <Link to={isForgot ? '/sign-in' : '/'} className="account-back-btn">
-          ← Quay lại
+          {t('auth.back')}
         </Link>
       </div>
 
       <div className="account-card" style={{ marginTop: '0.5rem' }}>
         <header className="account-page-header" style={{ marginBottom: '1.25rem' }}>
+          <img
+            className="account-auth-brand-logo"
+            src="/brand-logo.png"
+            alt="Mland"
+            width={72}
+            height={72}
+          />
           <h1 className="account-page-title" style={{ fontSize: '1.35rem' }}>{getHeading()}</h1>
           <h2 style={{ fontSize: '1.15rem', fontWeight: 600, margin: '0.25rem 0', color: '#1a1a1a' }}>
             {getFigmaTitle()}
@@ -496,7 +484,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ mode = 'signin' }) => {
               onClick={handleRetry}
               disabled={pending}
             >
-              Thử lại kết nối
+              {t('auth.retryConnection')}
             </button>
           </div>
         )}
@@ -510,10 +498,10 @@ export const AuthPage: React.FC<AuthPageProps> = ({ mode = 'signin' }) => {
               disabled={pending}
             >
               <GoogleIcon />
-              <span>Đăng nhập với Google</span>
+              <span>{t('auth.google')}</span>
             </button>
             <div className="account-divider">
-              <span>hoặc</span>
+              <span>{t('auth.or')}</span>
             </div>
           </div>
         )}
@@ -521,7 +509,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ mode = 'signin' }) => {
         <form className="account-form" onSubmit={handleSubmit} noValidate>
           <div className="account-field">
             <label className="account-label account-label-required" htmlFor="auth-email">
-              Địa chỉ email
+              {t('auth.email')}
             </label>
             <input
               id="auth-email"
@@ -543,14 +531,14 @@ export const AuthPage: React.FC<AuthPageProps> = ({ mode = 'signin' }) => {
             <div className="account-field">
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <label className="account-label account-label-required" htmlFor="auth-password">
-                  Mật khẩu
+                  {t('auth.password')}
                 </label>
                 {mode === 'signin' && (
                   <Link
                     to="/forgot-password"
                     style={{ fontSize: '0.8125rem', color: '#2462eb', textDecoration: 'none' }}
                   >
-                    Quên mật khẩu?
+                    {t('auth.forgotLink')}
                   </Link>
                 )}
               </div>
@@ -573,7 +561,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ mode = 'signin' }) => {
           {isRegister && (
             <div className="account-field">
               <label className="account-label account-label-required" htmlFor="auth-confirm-password">
-                Xác nhận mật khẩu
+                {t('auth.confirmPassword')}
               </label>
               <input
                 id="auth-confirm-password"
@@ -593,7 +581,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ mode = 'signin' }) => {
 
           {isRegister && (
             <p style={{ fontSize: '0.8125rem', color: '#6b717f', margin: '0.25rem 0' }}>
-              Bằng việc đăng ký, bạn đồng ý với điều khoản sử dụng.
+              {t('auth.terms')}
             </p>
           )}
 
@@ -603,19 +591,20 @@ export const AuthPage: React.FC<AuthPageProps> = ({ mode = 'signin' }) => {
             style={{ width: '100%', marginTop: '0.5rem' }}
             disabled={pending}
           >
-            {pending ? 'Đang xử lý…' : isForgot ? 'Gửi liên kết đặt lại' : isRegister ? 'Đăng ký' : 'Đăng nhập'}
+            {pending ? t('auth.submitting') : isForgot ? t('auth.submitForgot') : isRegister ? t('auth.submitRegister') : t('auth.submitSignIn')}
           </button>
         </form>
 
-        <footer style={{ marginTop: '1.5rem', fontSize: '0.875rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+        {/* Not a <footer>: the global footer style paints it navy and hides these links (BUG-E2E-0031). */}
+        <div style={{ marginTop: '1.5rem', fontSize: '0.875rem', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
           {!isForgot && (
             <div>
-              {isRegister ? 'Đã có tài khoản?' : 'Chưa có tài khoản?'}{' '}
+              {isRegister ? t('auth.haveAccount') : t('auth.noAccount')}{' '}
               <Link
                 to={isRegister ? '/sign-in' : '/register'}
                 style={{ color: '#2462eb', fontWeight: 600, textDecoration: 'none' }}
               >
-                {isRegister ? 'Đăng nhập ngay' : 'Đăng ký ngay'}
+                {isRegister ? t('auth.signInNow') : t('auth.registerNow')}
               </Link>
             </div>
           )}
@@ -623,11 +612,11 @@ export const AuthPage: React.FC<AuthPageProps> = ({ mode = 'signin' }) => {
           {isForgot && (
             <div>
               <Link to="/sign-in" className="account-btn account-btn-secondary account-btn-sm" style={{ width: '100%' }}>
-                Về đăng nhập
+                {t('auth.toSignIn')}
               </Link>
             </div>
           )}
-        </footer>
+        </div>
       </div>
     </div>
   );

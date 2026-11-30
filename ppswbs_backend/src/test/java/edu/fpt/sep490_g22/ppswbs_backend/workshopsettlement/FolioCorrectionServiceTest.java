@@ -44,6 +44,7 @@ class FolioCorrectionServiceTest {
     @Mock private WorkshopRefundService refunds;
     @Mock private SettlementRefundRequestRepository refundRequests;
     @Mock private SettlementFolioCollectionRepository collections;
+    @Mock private SettlementCashReversalRepository cashReversals;
 
     private FolioCorrectionService service;
 
@@ -57,7 +58,7 @@ class FolioCorrectionServiceTest {
                 corrections, cases, allocations, bills, evidence, audits,
                 idempotency, authorization, booking, refunds,
                 mock(org.springframework.transaction.PlatformTransactionManager.class),
-                refundRequests, collections);
+                refundRequests, collections, cashReversals);
 
         when(authorization.requireManager(manager)).thenReturn(manager);
         when(authorization.requireManager(staff))
@@ -132,14 +133,6 @@ class FolioCorrectionServiceTest {
                 new FolioCorrectionDtos.CreateRequest(10000L, "reason"), manager))
                 .isInstanceOf(WorkshopSettlementConflictException.class)
                 .hasMessageContaining("FOLIO_CLOSED");
-    }
-
-    @Test
-    void otaBookingIsRejected() {
-        assertThatThrownBy(() -> service.create("OTA-BK-999", "key-1", null,
-                new FolioCorrectionDtos.CreateRequest(10000L, "reason"), manager))
-                .isInstanceOf(WorkshopSettlementConflictException.class)
-                .hasMessageContaining("OTA_BOOKING_NOT_SUPPORTED");
     }
 
     @Test
@@ -263,6 +256,34 @@ class FolioCorrectionServiceTest {
         });
         // The ticket path never reads gateway evidence, so a VNPay part is not counted twice.
         verify(evidence, never()).findByBookingReferenceAndConclusion(any(), any());
+    }
+
+    @Test
+    void ticketCorrectionNeverGivesBackReversedCash() {
+        when(booking.getTicketFolioContext(TICKET)).thenReturn(Optional.of(ticketContext()));
+        when(bills.findByBookingReferenceForUpdate(TICKET)).thenReturn(Optional.of(SettlementFinalBill.builder()
+                .billReference("BILL-T").bookingReference(TICKET).lifecycleStatus("FINALIZED")
+                .acceptedDepositAmountVnd(30_000L).remainingAmountVnd(0L).build()));
+        when(collections.findByBillReferenceOrderByIdAsc("BILL-T")).thenReturn(List.of(
+                SettlementFolioCollection.builder().id(7L).collectionReference("C-REV")
+                        .method(FolioCollectionMethod.CASH).amountVnd(20_000L)
+                        .status(FolioCollectionStatus.CONFIRMED).build()));
+        when(cashReversals.existsByCollectionId(7L)).thenReturn(true);
+        when(allocations.findAllByOriginalPaymentReference(any())).thenReturn(List.of());
+        stubCorrectionPersistence(TICKET);
+
+        assertThatThrownBy(() -> service.create(TICKET, "key-rev", null,
+                new FolioCorrectionDtos.CreateRequest(30_001L, "Overcharged"), manager))
+                .hasMessageContaining("OVERCHARGE_EXCEEDS_UNREFUNDED_COLLECTIONS");
+    }
+
+    @Test
+    void theCreateRequestReadsTheContractFieldOverchargeAmount() throws Exception {
+        var request = new com.fasterxml.jackson.databind.ObjectMapper().readValue(
+                "{\"overchargeAmount\":\"50000\",\"reason\":\"Counter overcharge\"}",
+                FolioCorrectionDtos.CreateRequest.class);
+
+        assertThat(request.overchargeAmount()).isEqualTo(50_000L);
     }
 
     /** An UNKNOWN refund request may already have moved money, so its amount stays reserved (no double refund). */

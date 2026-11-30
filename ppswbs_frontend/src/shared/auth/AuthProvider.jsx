@@ -132,6 +132,22 @@ export function AuthProvider({ children, source = firebaseSource }) {
     }
   };
 
+  const clearTransientAuthSession = async () => {
+    isUserSigningOutRef.current = true;
+    pendingGoogleUserIdRef.current = null;
+    try {
+      await source.signOut?.();
+    } catch {
+      // ignore cleanup sign-out errors
+    } finally {
+      setStatus('signed-out');
+      setUserId(null);
+      prevStatusRef.current = 'signed-out';
+      sessionLostReportedRef.current = false;
+      isUserSigningOutRef.current = false;
+    }
+  };
+
   const reportSessionLost = (outcomeInfo = {}) => {
     if (isUserSigningOutRef.current) return;
     if (sessionLostReportedRef.current) return;
@@ -159,6 +175,7 @@ export function AuthProvider({ children, source = firebaseSource }) {
     isTerminalSession: terminalOutcomeRef.current,
     getIdToken: source.getIdToken,
     signOut,
+    clearTransientAuthSession,
     reportSessionLost,
     reportAccessDenied,
     subscribeOutcome,

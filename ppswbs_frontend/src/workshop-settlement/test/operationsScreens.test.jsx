@@ -1,10 +1,13 @@
 import React from 'react';
-import { describe, expect, it } from 'vitest';
+import { vi, describe, expect, it } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { json, mockFetch, renderRoutes } from '../../test/render';
 import { settlementRoutes } from '../routes';
 import { PROFILE, asRole, useFreshRole } from './helpers';
+import { SessionNavigationBoundary } from '../../shared/auth/SessionNavigationBoundary';
+
+vi.mock('../../shared/auth/RouteAccessGuard', () => import('../../test/passThroughGuard'));
 
 useFreshRole();
 
@@ -12,22 +15,22 @@ describe('Cash close', () => {
   const CLOSE = { closeReference: 'CLOSE-1', locationId: 3, workingDate: '2026-11-14', expectedCashVnd: 1000000, countedCashVnd: 990000, differenceVnd: -10000, differenceReason: 'miscount', status: 'PENDING_MANAGER_CONFIRMATION' };
   const handlers = {
     [PROFILE]: asRole('MANAGER'),
-    'GET /api/v1/workshop-cash-closes/expected-cash': json(200, { locationId: 3, workingDate: '2026-11-14', expectedCashVnd: 1000000 }),
+    'GET /api/v1/workshop-cash-closes/expected-cash': json(200, { locationId: 3, workingDate: '2026-11-14', expectedCashVnd: 1000000, entries: [] }),
     'POST /api/v1/workshop-cash-closes': json(201, CLOSE),
+    'GET /api/v1/workshop-locations': json(200, [{ id: 3, name: 'MLAND Tây Hồ' }, { id: 4, name: 'MLAND Hoàn Kiếm' }]),
     'POST /api/v1/workshop-cash-closes/CLOSE-1/difference-confirmations': json(200, { ...CLOSE, status: 'CLOSED' }),
   };
 
   it('closes the book with the counted cash as text, then a Manager confirms the difference with a reason and a key', async () => {
     const calls = mockFetch(handlers);
     const user = userEvent.setup();
-    renderRoutes(settlementRoutes, { path: '/settlement/cash-close' });
-    await user.type(await screen.findByLabelText('Branch ID'), '3');
-    await user.click(screen.getByRole('button', { name: 'Show expected cash' }));
-    expect(await screen.findByText('1.000.000 VND')).toBeInTheDocument();
+    renderRoutes(settlementRoutes, { language: 'en', path: '/settlement/cash-close' });
+    await screen.findByRole('option', { name: 'MLAND Tây Hồ' });
+    expect(await screen.findByText('1,000,000 ₫')).toBeInTheDocument();
     await user.type(screen.getByLabelText('Counted cash (VND)'), '990000');
     await user.type(screen.getByLabelText(/Difference reason/), 'miscount');
     await user.click(screen.getByRole('button', { name: 'Close cash book' }));
-    expect(await screen.findByText('PENDING_MANAGER_CONFIRMATION')).toBeInTheDocument();
+    expect(await screen.findByText('Awaiting Manager confirmation')).toBeInTheDocument();
     const close = calls.find(call => call.method === 'POST');
     expect(close.body).toEqual({ locationId: 3, workingDate: '2026-11-14', countedAmount: '990000', differenceReason: 'miscount' });
     expect(close.headers['Idempotency-Key']).toBeTruthy();
@@ -53,9 +56,8 @@ describe('Cash close', () => {
   it('does not offer the confirmation to Staff', async () => {
     mockFetch({ ...handlers, [PROFILE]: asRole('STAFF') });
     const user = userEvent.setup();
-    renderRoutes(settlementRoutes, { path: '/settlement/cash-close' });
-    await user.type(await screen.findByLabelText('Branch ID'), '3');
-    await user.click(screen.getByRole('button', { name: 'Show expected cash' }));
+    renderRoutes(settlementRoutes, { language: 'en', path: '/settlement/cash-close' });
+    await screen.findByRole('option', { name: 'MLAND Tây Hồ' });
     await user.type(await screen.findByLabelText('Counted cash (VND)'), '990000');
     await user.click(screen.getByRole('button', { name: 'Close cash book' }));
     expect(await screen.findByText(/A Manager must confirm/)).toBeInTheDocument();
@@ -65,9 +67,8 @@ describe('Cash close', () => {
   it('explains a changed reuse of the Idempotency-Key (409)', async () => {
     mockFetch({ ...handlers, 'POST /api/v1/workshop-cash-closes': json(409, { code: 'IDEMPOTENCY_CONFLICT', correlationId: 'c-1' }) });
     const user = userEvent.setup();
-    renderRoutes(settlementRoutes, { path: '/settlement/cash-close' });
-    await user.type(await screen.findByLabelText('Branch ID'), '3');
-    await user.click(screen.getByRole('button', { name: 'Show expected cash' }));
+    renderRoutes(settlementRoutes, { language: 'en', path: '/settlement/cash-close' });
+    await screen.findByRole('option', { name: 'MLAND Tây Hồ' });
     await user.type(await screen.findByLabelText('Counted cash (VND)'), '1000000');
     await user.click(screen.getByRole('button', { name: 'Close cash book' }));
     expect(await screen.findByText(/Reload the latest data/)).toBeInTheDocument();
@@ -85,10 +86,10 @@ describe('Refund queue', () => {
       'POST /api/v1/workshop-refund-requests/R-1/transitions': json(200, refund({ status: 'PENDING_TRANSFER' })),
     });
     const user = userEvent.setup();
-    renderRoutes(settlementRoutes, { path: '/settlement/refunds' });
+    renderRoutes(settlementRoutes, { language: 'en', path: '/settlement/refunds' });
     await user.click(await screen.findByText('R-1'));
     expect(screen.getByText(/\*\*\*\*1234/)).toBeInTheDocument();
-    expect(screen.getAllByText('200.000 VND').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('200,000 ₫').length).toBeGreaterThan(0);
     await user.click(await screen.findByRole('button', { name: 'Approve' }));
     expect(await screen.findByText('Refund approved.')).toBeInTheDocument();
     const post = calls.find(call => call.method === 'POST');
@@ -103,7 +104,7 @@ describe('Refund queue', () => {
       'GET /api/v1/workshop-refund-requests/R-1/account-number': json(200, { refundId: 'R-1', bankCode: 'VCB', accountNumber: '0123456789', holderName: 'NGUYEN VAN A' }),
     });
     const user = userEvent.setup();
-    renderRoutes(settlementRoutes, { path: '/settlement/refunds' });
+    renderRoutes(settlementRoutes, { language: 'en', path: '/settlement/refunds' });
     await user.click(await screen.findByText('R-1'));
     expect(screen.queryByText('0123456789')).not.toBeInTheDocument();
     await user.click(await screen.findByRole('button', { name: 'Show full account number' }));
@@ -119,7 +120,7 @@ describe('Refund queue', () => {
       'POST /api/v1/workshop-refund-requests/R-1/transitions': json(200, refund({ status: 'PENDING_RECONCILIATION' })),
     });
     const user = userEvent.setup();
-    renderRoutes(settlementRoutes, { path: '/settlement/refunds' });
+    renderRoutes(settlementRoutes, { language: 'en', path: '/settlement/refunds' });
     await user.click(await screen.findByText('R-1'));
     const submit = await screen.findByRole('button', { name: 'Record transfer' });
     expect(submit).toBeDisabled();
@@ -137,7 +138,7 @@ describe('Refund queue', () => {
       'POST /api/v1/workshop-refund-requests/R-1/transitions': json(409, { code: 'REFUND_NOT_YET_CLOSABLE', correlationId: 'c-2' }),
     });
     const user = userEvent.setup();
-    renderRoutes(settlementRoutes, { path: '/settlement/refunds' });
+    renderRoutes(settlementRoutes, { language: 'en', path: '/settlement/refunds' });
     await user.click(await screen.findByText('R-1'));
     await user.click(await screen.findByRole('button', { name: 'Close as unreachable' }));
     const dialog = screen.getByRole('dialog');
@@ -156,7 +157,7 @@ describe('Refund queue', () => {
       'PUT /api/v1/workshop-refund-requests/R-1/account': json(200, refund({ status: 'PENDING_APPROVAL' })),
     });
     const user = userEvent.setup();
-    renderRoutes(settlementRoutes, { path: '/settlement/refunds' });
+    renderRoutes(settlementRoutes, { language: 'en', path: '/settlement/refunds' });
     await user.click(await screen.findByText('R-1'));
     await user.type(await screen.findByLabelText('Bank code'), 'VCB');
     await user.type(screen.getByLabelText('Account number'), '0123456789');
@@ -177,22 +178,22 @@ describe('Refund queue', () => {
 describe('Change request queue', () => {
   const request = { requestReference: 'CR-1', ticketCode: 'TK-1', type: 'ADVANCE', targetSessionReferences: ['s1'], blockedRules: ['RESCHEDULE_QUOTA_EXHAUSTED'], status: 'PENDING', priceIncreaseAmount: '30000', buyerConfirmedIncrease: true, expiresAt: '2026-11-20T00:00:00Z' };
 
-  it('lists pending requests and approves one with a reason and an Idempotency-Key', async () => {
+  it('lists pending requests and approves one without a reason, with an Idempotency-Key', async () => {
     const calls = mockFetch({
       [PROFILE]: asRole('MANAGER'),
       'GET /api/v1/workshop-change-requests': json(200, [request]),
       'POST /api/v1/workshop-change-requests/CR-1/decisions': json(200, { ...request, status: 'APPROVED' }),
     });
     const user = userEvent.setup();
-    renderRoutes(settlementRoutes, { path: '/settlement/change-requests' });
-    expect(await screen.findByText('RESCHEDULE_QUOTA_EXHAUSTED')).toBeInTheDocument();
+    renderRoutes(settlementRoutes, { language: 'en', path: '/settlement/change-requests' });
+    expect(await screen.findByText('the session’s reschedule quota is full')).toBeInTheDocument();
     await user.click(await screen.findByRole('button', { name: 'Approve' }));
     const dialog = screen.getByRole('dialog');
-    await user.type(within(dialog).getByLabelText('Reason (required)'), 'Quota raised in 003.2');
+    expect(within(dialog).queryByRole('textbox')).not.toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Approve' }));
     expect(await screen.findByText('Change approved and applied.')).toBeInTheDocument();
     const post = calls.find(call => call.method === 'POST');
-    expect(post.body).toEqual({ decision: 'APPROVE', reason: 'Quota raised in 003.2' });
+    expect(post.body).toEqual({ decision: 'APPROVE' });
     expect(post.headers['Idempotency-Key']).toBeTruthy();
   });
 
@@ -203,18 +204,19 @@ describe('Change request queue', () => {
       'POST /api/v1/workshop-change-requests/CR-1/decisions': json(409, { code: 'RESCHEDULE_QUOTA_EXHAUSTED', correlationId: 'c-3' }),
     });
     const user = userEvent.setup();
-    renderRoutes(settlementRoutes, { path: '/settlement/change-requests' });
+    renderRoutes(settlementRoutes, { language: 'en', path: '/settlement/change-requests' });
     await user.click(await screen.findByRole('button', { name: 'Reject' }));
     const dialog = screen.getByRole('dialog');
     await user.type(within(dialog).getByLabelText('Reason (required)'), 'No seats');
     await user.click(within(dialog).getByRole('button', { name: 'Reject' }));
-    expect(await screen.findByText(/Reload the latest data/)).toBeInTheDocument();
+    expect(await screen.findByText(/no reschedule quota left/)).toBeInTheDocument();
   });
 
   it('gives Staff the queue with the decision buttons (owner decision 2026-11-17)', async () => {
     mockFetch({ [PROFILE]: asRole('STAFF'), 'GET /api/v1/workshop-change-requests': json(200, [request]) });
-    renderRoutes(settlementRoutes, { path: '/settlement/change-requests' });
-    expect(await screen.findByText('CR-1')).toBeInTheDocument();
+    renderRoutes(settlementRoutes, { language: 'en', path: '/settlement/change-requests' });
+    expect(await screen.findByText('TK-1')).toBeInTheDocument();
+    expect(screen.queryByText('CR-1')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Approve' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Reject' })).toBeInTheDocument();
   });
@@ -222,15 +224,17 @@ describe('Change request queue', () => {
   it('opens a detail row with both sessions, the reason and the dates', async () => {
     mockFetch({
       [PROFILE]: asRole('MANAGER'),
-      'GET /api/v1/workshop-change-requests': json(200, [{ ...request, groupCode: 'GRP-1', reason: 'Customer is sick', requesterRole: 'MEMBER', channel: 'WEB', fromSessionReferences: ['from-1'], targetSessionReferences: ['to-1'] }]),
+      'GET /api/v1/workshop-change-requests': json(200, [{ ...request, groupCode: 'GRP-1', reason: 'Customer is sick', packageName: 'Wax Casting', requesterRole: 'MEMBER', requesterName: 'Nguyen Van A', channel: 'WEB', fromSessionReferences: ['from-1'], targetSessionReferences: ['to-1'] }]),
       'GET /api/v1/workshop-sessions/from-1': json(200, { id: 'from-1', workshopDate: '2026-12-01', scheduledStartAt: '2026-12-01T02:00:00Z', scheduledEndAt: '2026-12-01T04:00:00Z', locationName: 'Mland Hà Nội' }),
       'GET /api/v1/workshop-sessions/to-1': json(200, { id: 'to-1', workshopDate: '2026-12-08', scheduledStartAt: '2026-12-08T07:00:00Z', scheduledEndAt: '2026-12-08T09:00:00Z', locationName: 'Mland TP.HCM' }),
     });
     const user = userEvent.setup();
-    renderRoutes(settlementRoutes, { path: '/settlement/change-requests' });
+    renderRoutes(settlementRoutes, { language: 'en', path: '/settlement/change-requests' });
     await user.click(await screen.findByRole('button', { name: 'Details' }));
     expect(await screen.findByText('Customer is sick')).toBeInTheDocument();
-    expect(screen.getByText('MEMBER · WEB')).toBeInTheDocument();
+    expect(screen.getByText('Nguyen Van A')).toBeInTheDocument();
+    expect(screen.getByText('Wax Casting')).toBeInTheDocument();
+    expect(screen.queryByText(/WEB/)).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Hide details' }));
     expect(screen.queryByText('Customer is sick')).not.toBeInTheDocument();
   });
@@ -242,19 +246,71 @@ describe('Change request queue', () => {
       'GET /api/v1/workshop-sessions/from-1': json(200, { id: 'from-1', workshopDate: '2026-12-01', scheduledStartAt: '2026-12-01T02:00:00Z', scheduledEndAt: '2026-12-01T04:00:00Z', locationName: 'Mland Hà Nội' }),
       'GET /api/v1/workshop-sessions/to-1': json(200, { id: 'to-1', workshopDate: '2026-12-08', scheduledStartAt: '2026-12-08T07:00:00Z', scheduledEndAt: '2026-12-08T09:00:00Z', locationName: 'Mland TP.HCM' }),
     });
-    renderRoutes(settlementRoutes, { path: '/settlement/change-requests' });
-    expect(await screen.findByText('2026-12-01')).toBeInTheDocument();
-    expect(await screen.findByText('2026-12-08')).toBeInTheDocument();
+    renderRoutes(settlementRoutes, { language: 'en', path: '/settlement/change-requests' });
+    expect(await screen.findByText('Dec 1, 2026')).toBeInTheDocument();
+    expect(await screen.findByText('Dec 8, 2026')).toBeInTheDocument();
     expect(screen.getByText('Mland Hà Nội')).toBeInTheDocument();
     expect(screen.getByText('Mland TP.HCM')).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Details' }));
+    expect(await screen.findByText('Different branch')).toBeInTheDocument();
+    expect(screen.queryByText('Decided')).not.toBeInTheDocument();
+    expect(screen.queryByText('Reason')).not.toBeInTheDocument();
   });
 
-  it('gives an Admin no queue and no decision buttons, and reads nothing', async () => {
-    const calls = mockFetch({ [PROFILE]: asRole('ADMIN'), 'GET /api/v1/workshop-change-requests': json(200, [request]) });
-    renderRoutes(settlementRoutes, { path: '/settlement/change-requests' });
-    expect(await screen.findByText(/Admin accounts have no part in ticket changes/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
-    expect(screen.queryByText('CR-1')).not.toBeInTheDocument();
-    expect(calls.filter(call => call.path === '/api/v1/workshop-change-requests')).toHaveLength(0);
+  const OPTIONS = 'GET /api/v1/workshop-tickets/TK-1/change-options';
+  const pending = { ...request, fromSessionReferences: ['from-1'], targetSessionReferences: ['to-1'] };
+  const options = list => json(200, { perFromSession: [{ fromSessionReference: 'from-1', sourceChangeable: true, options: list }] });
+  const openDetails = async handlers => {
+    const calls = mockFetch({ [PROFILE]: asRole('STAFF'), 'GET /api/v1/workshop-change-requests': json(200, [pending]), ...handlers });
+    const user = userEvent.setup();
+    const { router } = renderRoutes(settlementRoutes, { language: 'en', path: '/settlement/change-requests' });
+    await user.click(await screen.findByRole('button', { name: 'Details' }));
+    return { calls, router };
+  };
+
+  it('shows the seats and reschedule quota of the requested session in the detail row', async () => {
+    const { calls } = await openDetails({ [OPTIONS]: options([{ sessionReference: 'to-1', remainingCapacity: 7, remainingRescheduleQuota: 1 }]) });
+    expect(await screen.findByText('7 seats left · 1 change left')).toBeInTheDocument();
+    expect(calls.find(call => call.path.endsWith('/change-options')).query).toMatchObject({ type: 'ADVANCE', from: 'from-1' });
   });
+
+  it('says so when the requested session is no longer offered', async () => {
+    await openDetails({ [OPTIONS]: options([]) });
+    expect(await screen.findByText('This session no longer accepts changes')).toBeInTheDocument();
+  });
+
+  it('stays on the queue and shows no availability when the read is refused', async () => {
+    const { calls, router } = await openDetails({ [OPTIONS]: json(403, { code: 'LOCATION_SCOPE_DENIED' }) });
+    await vi.waitFor(() => expect(calls.some(call => call.path.endsWith('/change-options'))).toBe(true));
+    expect(screen.queryByText(/seats left|no longer accepts/)).not.toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/settlement/change-requests');
+  });
+
+  // BUG-E2E-0024: a decided request may target a session at another branch; Staff then gets 403 on that session read.
+  it('keeps Staff on the queue when a session of another branch answers 403', async () => {
+    mockFetch({
+      [PROFILE]: asRole('STAFF'),
+      'GET /api/v1/workshop-change-requests': json(200, [{ ...request, status: 'REJECTED', fromSessionReferences: ['from-1'], targetSessionReferences: ['other-branch'] }]),
+      'GET /api/v1/workshop-sessions/from-1': json(200, { id: 'from-1', workshopDate: '2026-12-01', scheduledStartAt: '2026-12-01T02:00:00Z', scheduledEndAt: '2026-12-01T04:00:00Z', locationName: 'Mland Hà Nội' }),
+      'GET /api/v1/workshop-sessions/other-branch': json(403, { code: 'LOCATION_SCOPE_DENIED' }),
+    });
+    const routes = [{ element: <SessionNavigationBoundary />, children: [...settlementRoutes, { path: '/', element: <p>HOME</p> }] }];
+    const { router } = renderRoutes(routes, { language: 'en', path: '/settlement/change-requests?status=REJECTED' });
+    expect(await screen.findByText('Dec 1, 2026')).toBeInTheDocument();
+    expect(await screen.findByText('Session details unavailable')).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/settlement/change-requests');
+    expect(screen.queryByText('HOME')).not.toBeInTheDocument();
+  });
+
+  // BUG-E2E-0026: the reject dialog must not describe what approving does.
+  it('describes rejecting, not approving, in the reject dialog', async () => {
+    mockFetch({ [PROFILE]: asRole('STAFF'), 'GET /api/v1/workshop-change-requests': json(200, [request]) });
+    const user = userEvent.setup();
+    renderRoutes(settlementRoutes, { language: 'en', path: '/settlement/change-requests' });
+    await user.click(await screen.findByRole('button', { name: 'Reject' }));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText('Ticket TK-1. Rejecting keeps the ticket on its current schedule.')).toBeInTheDocument();
+    expect(within(dialog).queryByText(/Approving applies/)).not.toBeInTheDocument();
+  });
+
 });

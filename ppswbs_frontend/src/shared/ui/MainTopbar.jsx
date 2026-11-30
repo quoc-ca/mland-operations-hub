@@ -5,8 +5,11 @@ import { useHttp } from '../api/useHttp';
 import { useCurrentAccount } from '../../features/accountmanagement/hooks/useCurrentAccount';
 import { firebaseAuthClient } from '../../features/accountmanagement/auth/FirebaseAuthClient';
 import { LanguageSwitch } from './components';
+import { useT } from '../i18n/I18nProvider';
+import { topbarMessages } from './topbarMessages';
 import { useCartCounts } from './useCartCounts';
 import { PendingPaymentNotice } from '../../workshops/PendingPaymentNotice';
+import FloatingAiChatButton from '../../features/designreview/public/FloatingAiChatButton';
 import './topbar.css';
 
 /**
@@ -15,6 +18,7 @@ import './topbar.css';
  * Reusable across Landing Page and all application feature pages.
  */
 export default function MainTopbar() {
+  const t = useT(topbarMessages);
   const { status, signOut, getIdToken } = useAuth();
   const http = useHttp();
   const location = useLocation();
@@ -26,6 +30,14 @@ export default function MainTopbar() {
   const [fbUser, setFbUser] = useState(() => firebaseAuthClient.getCurrentUser());
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState(null);
+  const [emailVerifiedOverride, setEmailVerifiedOverride] = useState(null);
+  const [dispatchOutcome, setDispatchOutcome] = useState(
+    () => location.state?.verificationDispatch || null
+  );
+  const [floaterPhase, setFloaterPhase] = useState('hidden');
+  const [floaterDismissed, setFloaterDismissed] = useState(false);
+  const floaterTimersRef = useRef([]);
+  const floaterRafRef = useRef([]);
   const dropdownRef = useRef(null);
   const cartCounts = useCartCounts();
 
@@ -38,7 +50,7 @@ export default function MainTopbar() {
       setIsDropdownOpen(false);
       // Navigation to Home with transient flash notice is handled solely by SessionNavigationBoundary
     } catch (err) {
-      setSignOutError('Đăng xuất thất bại. Vui lòng thử lại.');
+      setSignOutError(t('menu.signOutFailed'));
     } finally {
       setIsSigningOut(false);
     }
@@ -98,9 +110,9 @@ export default function MainTopbar() {
               setLoyaltyPoints(pts);
             }
           })
-          .catch(() => {});
+          .catch(() => { });
       })
-      .catch(() => {});
+      .catch(() => { });
 
     return () => {
       active = false;
@@ -127,12 +139,124 @@ export default function MainTopbar() {
 
   const resolvedName =
     resolvedFullName ||
-    (userEmail ? userEmail.split('@')[0] : 'Tài khoản');
+    (userEmail ? userEmail.split('@')[0] : t('account.fallbackName'));
 
-  const userRole = profileData?.role || account?.role || 'MEMBER';
+  // Unknown while a signed-in profile loads: neither Member nor internal entries show until the role is known.
+  const userRole = isAuthenticated ? profileData?.role || account?.role || null : null;
+  const isMember = userRole === 'MEMBER';
+  // Member journeys that a Guest may also start (route-access-matrix.md).
+  const isCustomerView = !isAuthenticated || isMember;
   const isCarrier = userRole === 'CARRIER';
   const isInternal = ['STAFF', 'MANAGER', 'ADMIN'].includes(userRole);
-  const isStaffOrAdmin = isAuthenticated && (userRole === 'STAFF' || userRole === 'ADMIN');
+
+  useEffect(() => {
+    if (location.state?.verificationDispatch) {
+      setDispatchOutcome(location.state.verificationDispatch);
+      setFloaterDismissed(false);
+    }
+  }, [location.state?.verificationDispatch]);
+
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setEmailVerifiedOverride(null);
+      setDispatchOutcome(null);
+      setFloaterDismissed(false);
+      setFloaterPhase('hidden');
+      return;
+    }
+    const id = profileData?.id ?? account?.id ?? null;
+    const verified =
+      profileData?.emailVerified ??
+      account?.emailVerified ??
+      (currentUser ? currentUser.emailVerified : undefined);
+    if (typeof window !== 'undefined' && (id != null || userRole || verified !== undefined)) {
+      window.dispatchEvent(
+        new CustomEvent('mland:account-snapshot', {
+          detail: { id, role: userRole, emailVerified: verified },
+        })
+      );
+    }
+  }, [isAuthenticated, profileData, account, userRole, currentUser]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const onVerified = (e) => {
+      if (e?.detail?.emailVerified) {
+        setEmailVerifiedOverride(true);
+        setFloaterPhase('hidden');
+      }
+    };
+    const onDispatch = (e) => {
+      if (e?.detail?.outcome) {
+        setDispatchOutcome(e.detail.outcome);
+      }
+    };
+    window.addEventListener('mland:email-verification-updated', onVerified);
+    window.addEventListener('mland:verification-dispatch', onDispatch);
+    return () => {
+      window.removeEventListener('mland:email-verification-updated', onVerified);
+      window.removeEventListener('mland:verification-dispatch', onDispatch);
+    };
+  }, []);
+
+  const isMemberUnverified = Boolean(
+    isAuthenticated &&
+      isMember &&
+      (emailVerifiedOverride === null
+        ? profileData?.emailVerified === false ||
+          account?.emailVerified === false ||
+          currentUser?.emailVerified === false
+        : !emailVerifiedOverride)
+  );
+
+  const isOnProfilePage =
+    location.pathname === '/profile' || location.pathname.startsWith('/profile/');
+
+  const shouldShowFloater = isMemberUnverified && !isOnProfilePage && !floaterDismissed;
+
+  const clearFloaterTimers = () => {
+    floaterTimersRef.current.forEach((id) => clearTimeout(id));
+    floaterTimersRef.current = [];
+    if (typeof window !== 'undefined' && typeof window.cancelAnimationFrame === 'function') {
+      floaterRafRef.current.forEach((id) => window.cancelAnimationFrame(id));
+    }
+    floaterRafRef.current = [];
+  };
+
+  useEffect(() => {
+    clearFloaterTimers();
+    if (!shouldShowFloater) {
+      setFloaterPhase('hidden');
+      return undefined;
+    }
+    setFloaterPhase('entering');
+    if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+      const raf1 = window.requestAnimationFrame(() => {
+        const raf2 = window.requestAnimationFrame(() => {
+          setFloaterPhase('visible');
+        });
+        floaterRafRef.current.push(raf2);
+      });
+      floaterRafRef.current.push(raf1);
+    } else {
+      const enterTimer = setTimeout(() => setFloaterPhase('visible'), 16);
+      floaterTimersRef.current.push(enterTimer);
+    }
+    const leaveTimer = setTimeout(() => setFloaterPhase('leaving'), 90_000);
+    const hideTimer = setTimeout(() => setFloaterPhase('hidden'), 90_450);
+    floaterTimersRef.current.push(leaveTimer, hideTimer);
+    return clearFloaterTimers;
+  }, [shouldShowFloater]);
+
+  const handleDismissFloater = () => {
+    clearFloaterTimers();
+    setFloaterPhase('leaving');
+    const hideTimer = setTimeout(() => {
+      setFloaterDismissed(true);
+      setFloaterPhase('hidden');
+    }, 450);
+    floaterTimersRef.current = [hideTimer];
+  };
 
   const isRingDesignActive =
     (location.pathname.includes('/design') &&
@@ -148,17 +272,17 @@ export default function MainTopbar() {
   return (
     <div className="main-topbar-wrapper">
       <header className="main-topbar" role="banner">
-        <Link to="/" className="main-topbar-brand">
+        <Link to={isCarrier ? '/carrier' : '/'} className="main-topbar-brand">
           MLAND
         </Link>
 
-        <nav className="main-topbar-nav" aria-label="Khám phá">
+        <nav className="main-topbar-nav" aria-label={t('nav.explore')}>
           {isCarrier ? (
             <Link
               to="/carrier"
               className={`main-topbar-link ${location.pathname.startsWith('/carrier') ? 'active' : ''}`}
             >
-              Cổng vận chuyển
+              {t('nav.carrier')}
             </Link>
           ) : (
             <>
@@ -168,61 +292,46 @@ export default function MainTopbar() {
               >
                 Workshop
               </Link>
-              {!isStaffOrAdmin && (
+              {isCustomerView && (
                 <Link
                   to="/workshops/PKG-COUPLE-SILVER/design"
                   className={`main-topbar-link ${isRingDesignActive ? 'active' : ''}`}
-                  title="Tự tay phối dáng nhẫn, chất liệu, kích thước và khắc chữ"
+                  title={t('nav.ringConfigHint')}
                 >
-                  Cấu hình nhẫn
+                  {t('nav.ringConfig')}
                 </Link>
               )}
               <Link
                 to="/products"
                 className={`main-topbar-link ${location.pathname.startsWith('/products') ? 'active' : ''}`}
               >
-                Ready Rings
+                {t('nav.readyRings')}
               </Link>
-              {!isStaffOrAdmin && (
-                <Link
-                  to="/design-requests/new"
-                  className={`main-topbar-link ${location.pathname.startsWith('/design-requests') ? 'active' : ''}`}
-                >
-                  Custom
-                </Link>
-              )}
               <Link
                 to="/promotions"
                 className={`main-topbar-link ${location.pathname.startsWith('/promotions') ? 'active' : ''}`}
               >
-                Kho Voucher
+                {t('nav.vouchers')}
               </Link>
               <Link
                 to="/workshop-booking/lookup"
                 className={`main-topbar-link ${location.pathname.startsWith('/workshop-booking') && location.pathname !== '/workshop-booking/cart' ? 'active' : ''}`}
               >
-                Tra cứu
+                {t('nav.lookup')}
               </Link>
-              {!isStaffOrAdmin && (
-                <Link
-                  to="/ai-support"
-                  className={`main-topbar-link ${location.pathname.startsWith('/ai-support') ? 'active' : ''}`}
-                >
-                  Trợ lý AI
-                </Link>
-              )}
+
               <Link
                 to="/reviews"
                 className={`main-topbar-link ${location.pathname.startsWith('/reviews') ? 'active' : ''}`}
               >
-                Đánh giá
+                {t('nav.reviews')}
               </Link>
-              {userRole === 'MEMBER' && (
+              {isMember && (
                 <Link
                   to="/member/consultations"
                   className={`main-topbar-link ${location.pathname.startsWith('/member/consultations') ? 'active' : ''}`}
                 >
-                  Tư vấn
+                  {t('nav.consult')}
                 </Link>
               )}
             </>
@@ -230,12 +339,12 @@ export default function MainTopbar() {
         </nav>
 
         <div className="main-topbar-tools">
-          {!isCarrier && (
+          {isCustomerView && (
             <Link
               to="/cart"
               className="main-topbar-cart"
-              aria-label={`Giỏ hàng (${cartCounts.product} sản phẩm, ${cartCounts.workshop} workshop)`}
-              title={`Giỏ hàng: ${cartCounts.product} sản phẩm · ${cartCounts.workshop} workshop`}
+              aria-label={t('cart.label', cartCounts)}
+              title={t('cart.title', cartCounts)}
             >
               <span aria-hidden="true">🛒</span>
               {cartCounts.total > 0 && <span className="main-topbar-cart-badge">{cartCounts.total}</span>}
@@ -251,8 +360,8 @@ export default function MainTopbar() {
                 onClick={() => setIsDropdownOpen((prev) => !prev)}
                 aria-expanded={isDropdownOpen}
                 aria-haspopup="true"
-                aria-label={`Tùy chọn tài khoản: ${resolvedName}`}
-                title="Tùy chọn tài khoản"
+                aria-label={t('account.optionsFor', { name: resolvedName })}
+                title={t('account.options')}
               >
                 <span>👤</span>
                 <span className="main-topbar-chip-name">{resolvedName}</span>
@@ -279,50 +388,49 @@ export default function MainTopbar() {
                   {isCarrier ? (
                     <>
                       <Link to="/carrier" className="main-topbar-dropdown-item" role="menuitem">
-                        <span>🚚</span> Cổng đối tác vận chuyển
+                        <span>🚚</span> {t('menu.carrierPortal')}
                       </Link>
                       <Link to="/security/password" className="main-topbar-dropdown-item" role="menuitem">
-                        <span>🔑</span> Đổi mật khẩu
+                        <span>🔑</span> {t('menu.changePassword')}
                       </Link>
                     </>
                   ) : (
                     <>
                       <Link to="/profile" className="main-topbar-dropdown-item" role="menuitem">
-                        <span>👤</span> Hồ sơ cá nhân
+                        <span>👤</span> {t('menu.profile')}
                       </Link>
-                      {!isStaffOrAdmin && (
+                      {isMember && (
                         <Link to="/my/designs" className="main-topbar-dropdown-item" role="menuitem">
-                          <span>💍</span> Mẫu nhẫn đã lưu
+                          <span>💍</span> {t('menu.savedDesigns')}
                         </Link>
                       )}
-                      {userRole === 'MEMBER' && (
-                        <Link to="/member/consultations" className="main-topbar-dropdown-item" role="menuitem">
-                          <span>💬</span> Tư vấn thiết kế
+                      {isMember && (
+                        <Link to="/account/my-custom-orders" className="main-topbar-dropdown-item" role="menuitem">
+                          <span>🔨</span> {t('menu.customOrders')}
                         </Link>
                       )}
-                      <Link to="/member/orders" className="main-topbar-dropdown-item" role="menuitem">
-                        <span>📦</span> Đơn hàng của tôi
-                      </Link>
-                      <Link to="/me/loyalty" className="main-topbar-dropdown-item" role="menuitem">
-                        <span>💎</span> Điểm thưởng tích lũy
-                      </Link>
-                      <Link to="/me/saved-vouchers" className="main-topbar-dropdown-item" role="menuitem">
-                        <span>🎟️</span> Voucher của tôi
-                      </Link>
-                      <Link
-                        to="/workshop-booking/lookup"
-                        className="main-topbar-dropdown-item"
-                        role="menuitem"
-                      >
-                        <span>🎫</span> Tra cứu vé & Booking
-                      </Link>
+                      {isMember && (
+                        <Link to="/member/orders" className="main-topbar-dropdown-item" role="menuitem">
+                          <span>📦</span> {t('menu.myOrders')}
+                        </Link>
+                      )}
+                      {isMember && (
+                        <Link to="/me/loyalty" className="main-topbar-dropdown-item" role="menuitem">
+                          <span>💎</span> {t('menu.loyalty')}
+                        </Link>
+                      )}
+                      {isMember && (
+                        <Link to="/me/saved-vouchers" className="main-topbar-dropdown-item" role="menuitem">
+                          <span>🎟️</span> {t('menu.myVouchers')}
+                        </Link>
+                      )}
 
                       {/* Lối tắt quản trị cho nhân sự nội bộ */}
                       {isInternal && (
                         <>
                           <div className="main-topbar-dropdown-divider" />
                           <span className="main-topbar-dropdown-section-title">
-                            Cổng công việc
+                            {t('menu.workPortal')}
                           </span>
                           {userRole === 'STAFF' && (
                             <>
@@ -331,51 +439,71 @@ export default function MainTopbar() {
                                 className="main-topbar-dropdown-item"
                                 role="menuitem"
                               >
-                                <span>🏢</span> Staff Vận hành
+                                <span>🏢</span> {t('menu.staffOps')}
                               </Link>
                               <Link
                                 to="/staff/retail-orders"
                                 className="main-topbar-dropdown-item"
                                 role="menuitem"
                               >
-                                <span>🏪</span> Đơn bán lẻ chi nhánh
+                                <span>🏪</span> {t('menu.branchRetail')}
                               </Link>
                             </>
                           )}
-                          {(userRole === 'MANAGER' || userRole === 'ADMIN') && (
+                          {userRole === 'MANAGER' && (
                             <>
                               <Link
                                 to="/catalogue-management/products"
                                 className="main-topbar-dropdown-item"
                                 role="menuitem"
                               >
-                                <span>🛍️</span> Quản trị Sản phẩm
+                                <span>🛍️</span> {t('menu.productAdmin')}
                               </Link>
-                              <Link
-                                to="/promotion-management/programs"
-                                className="main-topbar-dropdown-item"
-                                role="menuitem"
-                              >
-                                <span>🏷️</span> Quản lý Ưu đãi
-                              </Link>
+                              {userRole === 'MANAGER' && (
+                                <Link
+                                  to="/promotion-management/programs"
+                                  className="main-topbar-dropdown-item"
+                                  role="menuitem"
+                                >
+                                  <span>🏷️</span> {t('menu.promotionAdmin')}
+                                </Link>
+                              )}
                               {userRole === 'MANAGER' && (
                                 <Link
                                   to="/manager/retail-payment-reconciliations"
                                   className="main-topbar-dropdown-item"
                                   role="menuitem"
                                 >
-                                  <span>💳</span> Đối soát thanh toán
+                                  <span>💳</span> {t('menu.reconciliation')}
                                 </Link>
                               )}
                             </>
                           )}
-                          {(userRole === 'STAFF' || userRole === 'MANAGER' || userRole === 'ADMIN') && (
+                          {(userRole === 'STAFF' || userRole === 'MANAGER') && (
+                            <>
+                              <Link
+                                to="/design-review-requests"
+                                className="main-topbar-dropdown-item"
+                                role="menuitem"
+                              >
+                                <span>🔨</span> {t('menu.designReviewQuote')}
+                              </Link>
+                              <Link
+                                to="/staff/custom-orders"
+                                className="main-topbar-dropdown-item"
+                                role="menuitem"
+                              >
+                                <span>⚙️</span> {t('menu.customOrdersOps')}
+                              </Link>
+                            </>
+                          )}
+                          {(userRole === 'STAFF' || userRole === 'MANAGER') && (
                             <Link
                               to="/review-moderation"
                               className="main-topbar-dropdown-item"
                               role="menuitem"
                             >
-                              <span>⭐</span> Kiểm duyệt Đánh giá
+                              <span>⭐</span> {t('menu.reviewModeration')}
                             </Link>
                           )}
                           {userRole === 'ADMIN' && (
@@ -384,7 +512,7 @@ export default function MainTopbar() {
                               className="main-topbar-dropdown-item"
                               role="menuitem"
                             >
-                              <span>👥</span> Admin Tài khoản
+                              <span>👥</span> {t('menu.adminAccounts')}
                             </Link>
                           )}
                         </>
@@ -401,7 +529,7 @@ export default function MainTopbar() {
                     aria-busy={isSigningOut}
                     role="menuitem"
                   >
-                    <span>🚪</span> {isSigningOut ? 'Đang đăng xuất…' : 'Đăng xuất'}
+                    <span>🚪</span> {isSigningOut ? t('menu.signingOut') : t('menu.signOut')}
                   </button>
                   {signOutError && (
                     <div style={{ color: '#dc2626', fontSize: '0.75rem', padding: '0.25rem 1rem' }} role="alert">
@@ -413,12 +541,45 @@ export default function MainTopbar() {
             </div>
           ) : (
             <Link to="/login" className="main-topbar-login-btn">
-              Đăng nhập
+              {t('menu.signIn')}
             </Link>
           )}
         </div>
       </header>
       <PendingPaymentNotice enabled={isAuthenticated && account?.role === 'MEMBER'} userKey={currentUser?.uid || null} getIdToken={getIdToken} />
+      {shouldShowFloater && floaterPhase !== 'hidden' && (
+        <aside
+          className={`unverified-email-floater unverified-email-floater--${floaterPhase}`}
+          role="status"
+          aria-live="polite"
+          data-testid="global-unverified-email-floater"
+        >
+          <div className="unverified-email-floater-header">
+            <p className="unverified-email-floater-title">{t('verifyFloater.title')}</p>
+            <button
+              type="button"
+              className="unverified-email-floater-close"
+              onClick={handleDismissFloater}
+              aria-label={t('verifyFloater.close')}
+              data-testid="global-unverified-email-floater-close"
+            >
+              <span className="material-symbols-outlined" aria-hidden="true">close</span>
+            </button>
+          </div>
+          {dispatchOutcome === 'sent' && (
+            <p className="unverified-email-floater-note">{t('verifyFloater.sentNote')}</p>
+          )}
+          {dispatchOutcome === 'failed' && (
+            <p className="unverified-email-floater-note unverified-email-floater-note--error">
+              {t('verifyFloater.failedNote')}
+            </p>
+          )}
+          <Link to="/profile" className="unverified-email-floater-link">
+            {t('verifyFloater.openProfile')}
+          </Link>
+        </aside>
+      )}
+      <FloatingAiChatButton />
     </div>
   );
 }

@@ -57,6 +57,46 @@ Recorded from commits made without a spec update (see `artifacts/003-spec-code-g
 | Magic Link | Anyone holding the link | `POST /api/v1/booking-magic-links/exchanges` | Opens the read-only booking without signing in, using the token carried by the confirmation email (881fd93). |
 | Payment return (Staff) | Staff who opened a counter VNPay return page | 003.3 final bill | A Staff is told to go back to the booking's final bill instead of the customer view (34012cf). |
 
+### Ticket transfer per ticket (decision 2026-11-30, spec FR-041b–FR-041h, FR-049 Q2)
+
+Screen: the ticket row of `GroupTicketList.jsx` (Member list, Guest lookup,
+Magic Link). Copy below is proposed wording in Vietnamese; English in
+`messages.group.js` follows it.
+
+| Ticket state | Shown | Actions |
+| --- | --- | --- |
+| No recipient (holder = buyer) | "Người đặt (bạn)", the QR image (FR-063), "Còn N lần gửi online" | Email field + "Gửi vé" (Guest: "Gửi mã xác minh" first). Wording must say the send moves the ticket: "Gửi vé sẽ chuyển vé cho người nhận; QR hiện tại của bạn sẽ hết hiệu lực và tính 1 lượt." The old copy "Lần gửi này không tính lượt" and "Gửi lại cùng email không bị trừ" is removed. |
+| Recipient set, not checked in | "Đã gửi vé cho a***@…", **no QR**, "Còn N lần gửi online" | "Gửi lại" (same QR to the same person, not counted); "Thu hồi vé"; change section (email field + "Đổi người nhận", counted). |
+| Recipient set, N = 0 | as above | "Gửi lại" and "Thu hồi vé" stay enabled; only the change section is disabled with "Đã hết lượt gửi online; vui lòng ra cửa hàng". The whole form is no longer disabled (known bug). |
+| No recipient, N = 0 (after a revoke) | "Người đặt (bạn)", QR | Send section disabled with the same shop message. |
+| Checked in, or not confirmed | status only | No transfer actions. |
+
+Interactions:
+
+- **Blur check.** When the email field loses focus with a syntactically valid
+  email, call `POST …/recipient/checks` (Guest sends the contact value already
+  proven on the lookup). `CURRENT_RECIPIENT` → "Vé đang được gửi cho email
+  này"; `BUYER` with no recipient → "Vé đang là của bạn"; `BUYER` with a
+  recipient → "Đây là email của bạn. Muốn lấy lại vé, hãy bấm Thu hồi vé."
+  In all three cases "Gửi vé"/"Đổi người nhận" and "Gửi mã xác minh" are
+  disabled until the email changes. A 429 or network error does not block: the
+  server rechecks on `PUT` (409 `RECIPIENT_UNCHANGED`/`RECIPIENT_IS_BUYER` show
+  the same messages).
+- **Revoke.** "Thu hồi vé" opens a confirm dialog: "QR của người nhận
+  (a***@…) sẽ hết hiệu lực. Vé trở về bạn và không bị trừ lượt." Guest then
+  passes the OTP step. On 200 the row shows "Người đặt (bạn)" with the new QR
+  and a success notice; no email is sent to the buyer.
+- **Resend.** "Gửi lại" (Guest after OTP) shows "Đã gửi lại vé cho a***@…" on
+  202. On 409 `RECIPIENT_RESEND_TOO_SOON` show "Vừa gửi xong, thử lại sau ít
+  phút" and keep the button enabled; no automatic retry.
+- **OTP.** One OTP reference authorizes one command (send, change, resend or
+  revoke); a second command needs a new code (FR-041a).
+- **Errors.** `TICKET_RECIPIENT_NOT_SET` → re-read the group and redraw the row;
+  `TICKET_ALREADY_CHECKED_IN` → "Vé đã check-in, không thể thao tác". Any
+  refused command keeps the typed email.
+- **Labels.** The outer toggle button names its function: "Gửi vé" with no
+  recipient, "Quản lý vé đã gửi" with one.
+
 ## Payment recovery guardrails for regeneration
 
 These states apply to the booking lookup and browser-return views as well as

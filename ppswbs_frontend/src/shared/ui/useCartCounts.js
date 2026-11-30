@@ -27,7 +27,8 @@ export function useCartCounts() {
     if (!signedIn) { setProduct(0); return () => {}; }
     let live = true;
     retailApi(http).getCart()
-      .then(cart => { if (live) setProduct(Array.isArray(cart?.lines) ? cart.lines.length : 0); })
+      // Lines no longer for sale are hidden in the cart (FE-08), so they are not counted either.
+      .then(cart => { if (live) setProduct(Array.isArray(cart?.lines) ? cart.lines.filter(line => line.saleEligible).length : 0); })
       .catch(() => { if (live) setProduct(0); });
     return () => { live = false; };
   }, [signedIn, http]);

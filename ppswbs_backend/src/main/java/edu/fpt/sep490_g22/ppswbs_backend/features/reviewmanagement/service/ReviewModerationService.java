@@ -95,6 +95,10 @@ public class ReviewModerationService {
         Optional<ModerationItemDto> cached = idempotencyService != null ? idempotencyService.findCompletedResponse(
                 idempotencyKey, actorScope, requestHash, ModerationItemDto.class) : Optional.empty();
         if (cached.isPresent()) return cached.get();
+        // 011 §4: REMOVED is terminal; it can never be hidden or restored.
+        if (previousStatus == ReviewStatus.REMOVED && targetStatus != ReviewStatus.REMOVED) {
+            throw ReviewManagementException.conflict("REVIEW_STATE_CONFLICT", "Đánh giá đã gỡ bỏ, không thể ẩn hoặc khôi phục.");
+        }
         if (idempotencyService != null) idempotencyService.recordPending(idempotencyKey, "REVIEW_VISIBILITY", actorScope, requestHash);
 
         if (previousStatus == targetStatus) {

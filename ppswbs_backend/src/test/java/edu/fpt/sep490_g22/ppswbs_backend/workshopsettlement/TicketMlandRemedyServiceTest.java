@@ -15,6 +15,8 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.service.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
@@ -48,6 +50,8 @@ class TicketMlandRemedyServiceTest {
     private WorkshopOperationsSettlementAdapter operations;
     @Mock
     private BankRefundService bankRefunds;
+    @Mock
+    private edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementRefundRequestRepository refundRequests;
     @Mock
     private LoyaltyFacade loyalty;
     @Mock
@@ -85,8 +89,7 @@ class TicketMlandRemedyServiceTest {
                         audits, operations),
                 handoffCompletion,
                 new MlandCancelledFolioCloser(remedyRepository,
-                        mock(edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementRefundRequestRepository.class),
-                        collections, bills, audits)
+                        refundRequests, collections, bills, audits)
         );
         lenient().when(idempotency.findOutcomeReference(anyString(), anyString())).thenReturn(Optional.empty());
         lenient().when(idempotency.execute(anyString(), anyString(), any())).thenAnswer(invocation -> {
@@ -181,17 +184,31 @@ class TicketMlandRemedyServiceTest {
     }
 
     @Test
-    @DisplayName("createOffer: throws CONFLICT when final bill is not OPEN")
+    @DisplayName("createOffer: throws CONFLICT when the final bill is CLOSED")
     void createOffer_billNotOpen() {
         TicketFolioContext ctx = createContext(TICKET_CODE, OPS_TICKET_REF, 0L, "L1-T1");
         when(booking.getTicketFolioContext(TICKET_CODE)).thenReturn(Optional.of(ctx));
         SettlementFinalBill bill = createBill(TICKET_CODE, 100_000L);
-        bill.setLifecycleStatus("FINALIZED");
+        bill.setLifecycleStatus("CLOSED");
         lenient().when(bills.findByBookingReference(TICKET_CODE)).thenReturn(Optional.of(bill));
 
         assertThatThrownBy(() -> service.createOffer(TICKET_CODE, "S1", List.of("S2"), Instant.now().plus(48, ChronoUnit.HOURS), "CORR"))
                 .isInstanceOf(WorkshopSettlementConflictException.class)
                 .hasMessageContaining("FINAL_BILL_NOT_OPEN");
+    }
+
+    @Test
+    @DisplayName("FR-043: a FINALIZED or OPEN folio gets a remedy, a CLOSED one does not")
+    void canOpenRemedy_includesFinalizedFolio() {
+        SettlementFinalBill bill = createBill(TICKET_CODE, 100_000L);
+        lenient().when(bills.findByBookingReference(TICKET_CODE)).thenReturn(Optional.of(bill));
+
+        bill.setLifecycleStatus("FINALIZED");
+        assertThat(service.canOpenRemedy(TICKET_CODE, "S1")).isTrue();
+        bill.setLifecycleStatus("OPEN");
+        assertThat(service.canOpenRemedy(TICKET_CODE, "S1")).isTrue();
+        bill.setLifecycleStatus("CLOSED");
+        assertThat(service.canOpenRemedy(TICKET_CODE, "S1")).isFalse();
     }
 
     @Test
@@ -293,7 +310,7 @@ class TicketMlandRemedyServiceTest {
 
         verify(bankRefunds).openRemainder(eq(TICKET_CODE), eq(GROUP_CODE), eq(RefundReason.MLAND_CANCELLATION), anyString(), anyString());
         verify(operations).cancelTicket(eq(OPS_TICKET_REF), anyString(), anyString(), anyString());
-        verify(loyalty).restoreVoucherForCancelledTicket(new RestoreVoucherCommand(GROUP_CODE, TICKET_CODE,
+        verify(loyalty).restoreVoucherForCancelledTicket(new RestoreVoucherCommand(GROUP_CODE, TICKET_CODE, "L1-T1",
                 TicketCancellationKind.MLAND_CANCELLED));
         assertThat(response.voucherRestoration()).isEqualTo(new VoucherRestorationDto(true, null));
         verify(handoffCompletion).completeIfResolved(eq(offer.getCancelledSessionReference()), any());
@@ -408,6 +425,24 @@ class TicketMlandRemedyServiceTest {
         assertThatThrownBy(() -> service.answerOffer(TICKET_CODE, request, IDEMPOTENCY_KEY, "CORR", strangerMember))
                 .isInstanceOf(WorkshopSettlementAuthorizationException.class)
                 .hasMessageContaining("NOT_GROUP_OWNER");
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = ActorRole.class, names = {"ADMIN", "CARRIER"})
+    @DisplayName("Admin or Carrier may neither read nor answer a remedy offer, even with a buyer proof")
+    void adminOrCarrierIsRefusedForReadAndAnswer(ActorRole role) {
+        TicketFolioContext ctx = createContext(TICKET_CODE, OPS_TICKET_REF, 0L, "L1-T1");
+        when(booking.getTicketFolioContext(TICKET_CODE)).thenReturn(Optional.of(ctx));
+        SettlementTicketMlandRemedy offer = createPendingRemedy(TICKET_CODE, Instant.now().plus(48, ChronoUnit.HOURS));
+        when(remedyRepository.findByTicketCodeAndOutcome(TICKET_CODE, "PENDING_ANSWER")).thenReturn(Optional.of(offer));
+        CurrentAccountActor admin = new CurrentAccountActor(77L, role, ActorStatus.ACTIVE, false, List.of());
+        TicketRemedyAnswerRequestDto request = new TicketRemedyAnswerRequestDto(TicketRemedyAnswer.REFUND, "bvr-" + "a".repeat(20));
+
+        assertThatThrownBy(() -> service.getOffer(TICKET_CODE, admin))
+                .isInstanceOf(WorkshopSettlementAuthorizationException.class);
+        assertThatThrownBy(() -> service.answerOffer(TICKET_CODE, request, IDEMPOTENCY_KEY, "CORR", admin))
+                .isInstanceOf(WorkshopSettlementAuthorizationException.class)
+                .hasMessageContaining("STAFF_OR_MANAGER_REQUIRED");
     }
 
     @Test
@@ -532,7 +567,7 @@ class TicketMlandRemedyServiceTest {
 
         verify(bankRefunds).openRemainder(eq(TICKET_CODE), eq(GROUP_CODE), eq(RefundReason.MLAND_CANCELLATION), anyString(), anyString());
         verify(operations).cancelTicket(eq(OPS_TICKET_REF), anyString(), anyString(), anyString());
-        verify(loyalty).restoreVoucherForCancelledTicket(new RestoreVoucherCommand(GROUP_CODE, TICKET_CODE,
+        verify(loyalty).restoreVoucherForCancelledTicket(new RestoreVoucherCommand(GROUP_CODE, TICKET_CODE, "L1-T1",
                 TicketCancellationKind.MLAND_CANCELLED));
         verify(handoffCompletion).completeIfResolved(eq(offer.getCancelledSessionReference()), any());
         // T113: money goes back, so the folio stays open until the bank refund is REFUNDED.
@@ -595,6 +630,33 @@ class TicketMlandRemedyServiceTest {
         service.onBankRefundConfirmed(new edu.fpt.sep490_g22.ppswbs_backend.common.booking.MlandBankRefundConfirmedEvent(
                 "REFUND-M-01", TICKET_CODE, remedy.getRemedyReference(), 50_000L, Instant.now()));
         verify(bills, times(1)).save(any());
+    }
+
+    @Test
+    @DisplayName("A remedy covered by earlier requests closes the folio only once all of them are REFUNDED")
+    void bankRefundConfirmed_ofAnEarlierRequestCoveringTheRemedy_closesWhenAllAreBack() {
+        SettlementTicketMlandRemedy remedy = createPendingRemedy(TICKET_CODE, Instant.now().plus(48, ChronoUnit.HOURS));
+        remedy.setOutcome("REFUND");
+        remedy.setRefundRequestReference("REFUND-OLD-2");
+        when(remedyRepository.findByRemedyReference("EVIDENCE-1")).thenReturn(Optional.empty());
+        when(remedyRepository.findByTicketCodeOrderByCreatedAtDesc(TICKET_CODE)).thenReturn(List.of(remedy));
+        SettlementRefundRequest first = SettlementRefundRequest.builder().requestReference("REFUND-OLD-1")
+                .sourceReference("EVIDENCE-1").status(RefundRequestStatus.PENDING_TRANSFER).build();
+        SettlementRefundRequest latest = SettlementRefundRequest.builder().requestReference("REFUND-OLD-2")
+                .sourceReference("EVIDENCE-2").status(RefundRequestStatus.REFUNDED).build();
+        when(refundRequests.findByRequestReference("REFUND-OLD-2")).thenReturn(Optional.of(latest));
+        when(refundRequests.findByBookingReferenceOrderByIdAsc(TICKET_CODE)).thenReturn(List.of(first, latest));
+        SettlementFinalBill bill = createBill(TICKET_CODE, 50_000L);
+        when(bills.findByBookingReferenceForUpdate(TICKET_CODE)).thenReturn(Optional.of(bill));
+        var event = new edu.fpt.sep490_g22.ppswbs_backend.common.booking.MlandBankRefundConfirmedEvent(
+                "REFUND-OLD-1", TICKET_CODE, "EVIDENCE-1", 20_000L, Instant.now());
+
+        service.onBankRefundConfirmed(event);
+        verify(bills, never()).save(any());
+
+        first.setStatus(RefundRequestStatus.REFUNDED);
+        service.onBankRefundConfirmed(event);
+        assertThat(bill.getLifecycleStatus()).isEqualTo(SettlementFinalBillLifecycleStatus.CLOSED.name());
     }
 
     @Test
@@ -869,7 +931,7 @@ class TicketMlandRemedyServiceTest {
                 .thenReturn(TicketCancellationOutcome.accepted(opsRef, List.of()));
         when(booking.groupLoyaltyOutcomeSource(GROUP_CODE)).thenReturn(new BookingGroupLoyaltyOutcomeSource(
                 true, "SNAP-1", 1, Instant.now().plus(7, ChronoUnit.DAYS), List.of()));
-        when(loyalty.restoreVoucherForCancelledTicket(new RestoreVoucherCommand(GROUP_CODE, ticketCode,
+        when(loyalty.restoreVoucherForCancelledTicket(new RestoreVoucherCommand(GROUP_CODE, ticketCode, "L1-" + ticketCode,
                 TicketCancellationKind.MLAND_CANCELLED))).thenReturn(facadeOutcome);
         when(remedyRepository.save(any())).thenAnswer(i -> i.getArgument(0));
         return offer;
@@ -909,8 +971,8 @@ class TicketMlandRemedyServiceTest {
         assertThat(response.voucherRestoration()).isEqualTo(new VoucherRestorationDto(false, null));
         assertThat(response.refundRequestReference()).isEqualTo("REFUND-TK-B");
         assertThat(second.getVoucherRestorationOutcome()).isEqualTo("ALREADY_RESTORED");
-        verify(loyalty).restoreVoucherForCancelledTicket(new RestoreVoucherCommand(GROUP_CODE, "TK-A", TicketCancellationKind.MLAND_CANCELLED));
-        verify(loyalty).restoreVoucherForCancelledTicket(new RestoreVoucherCommand(GROUP_CODE, "TK-B", TicketCancellationKind.MLAND_CANCELLED));
+        verify(loyalty).restoreVoucherForCancelledTicket(new RestoreVoucherCommand(GROUP_CODE, "TK-A", "L1-TK-A", TicketCancellationKind.MLAND_CANCELLED));
+        verify(loyalty).restoreVoucherForCancelledTicket(new RestoreVoucherCommand(GROUP_CODE, "TK-B", "L1-TK-B", TicketCancellationKind.MLAND_CANCELLED));
         verify(loyalty, never()).restoreCancelledWorkshopBenefits(any());
     }
 

@@ -1,6 +1,6 @@
 import React from 'react';
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { json, mockFetch } from '../test/render';
 import { GroupDetailCard } from './GroupDetailCard';
@@ -48,7 +48,7 @@ const guestHandlers = {
 
 async function pickFirstOption(user) {
   await user.click(await screen.findByRole('button', { name: 'Đổi lịch' }));
-  await user.click((await screen.findAllByRole('radio'))[0]);
+  await waitFor(() => expect(document.querySelector('select[name^="to-"]')).toBeTruthy());
   const select = (await screen.findAllByRole('combobox')).find(item => item.getAttribute('name') === `to-${TICKET}`);
   await user.selectOptions(select, Array.from(select.options).find(option => option.value && !option.disabled).value);
 }
@@ -72,7 +72,7 @@ describe('003.3 FR-044a customer ticket change', () => {
     render(<GroupDetailCard group={confirmedGroup()} proof={{ contactEmail: 'guest@mland.vn' }} onTicketUpdated={() => {}} />);
 
     await user.click(await screen.findByRole('button', { name: 'Đổi lịch' }));
-    await user.click((await screen.findAllByRole('radio'))[0]);
+    await waitFor(() => expect(document.querySelector('select[name^="to-"]')).toBeTruthy());
     expect(await screen.findByText(/còn 4 chỗ/)).toBeInTheDocument();
     const select = (await screen.findAllByRole('combobox')).find(item => item.getAttribute('name') === `to-${TICKET}`);
     expect(Array.from(select.options).find(option => option.value && option.disabled)).toBeTruthy();
@@ -216,6 +216,64 @@ describe('003.3 FR-044a customer ticket change', () => {
   });
 });
 
+describe('003.3 FR-044b the customer changes ADVANCE only', () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  const withSessions = (...sessions) => {
+    const group = confirmedGroup();
+    group.tickets[0].sessions = sessions.map(([hours, locationName], index) => ({
+      sessionReference: index ? FULL : FROM, ordinal: index + 1,
+      scheduledStart: day(hours), scheduledEnd: day(hours + 2), locationName,
+    }));
+    return group;
+  };
+  const card = group => render(<GroupDetailCard group={group} authorization="Bearer member-token" onTicketUpdated={() => {}} />);
+
+  it('offers no change type and always asks for ADVANCE', async () => {
+    const calls = mockFetch({ [`GET /api/v1/workshop-tickets/${TICKET}/change-options`]: options() });
+    const user = userEvent.setup();
+    card(confirmedGroup());
+    await pickFirstOption(user);
+    expect(screen.queryByText('Loại đổi lịch')).toBeNull();
+    expect(screen.queryByRole('option', { name: /đến muộn/ })).toBeNull();
+    const reads = calls.filter(call => call.path.endsWith('/change-options'));
+    expect(reads.length).toBeGreaterThan(0);
+    expect(reads.every(call => call.query.type === 'ADVANCE')).toBe(true);
+  });
+
+  it('tells the customer to contact the named shop once the session has started, with nothing to submit', async () => {
+    mockFetch({});
+    card(withSessions([-1, 'Mland Hà Nội']));
+    expect(await screen.findByText(/Buổi 1 đã bắt đầu .* liên hệ cửa hàng Mland Hà Nội/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Đổi lịch' })).toBeNull();
+  });
+
+  it('leaves out the shop name when the data has none', async () => {
+    mockFetch({});
+    card(withSessions([-1, null]));
+    expect(await screen.findByText(/liên hệ cửa hàng để được hỗ trợ/)).toBeInTheDocument();
+  });
+
+  it('keeps the change of a later session open when only the first one has started', async () => {
+    mockFetch({});
+    card(withSessions([-30, 'Mland Hà Nội'], [72, 'Mland Hà Nội']));
+    expect(await screen.findByText(/Buổi 1 đã bắt đầu/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Đổi lịch' })).toBeInTheDocument();
+  });
+
+  it('shows the shop message when the session started before the change was confirmed (409)', async () => {
+    mockFetch({
+      [`GET /api/v1/workshop-tickets/${TICKET}/change-options`]: options(),
+      [`POST /api/v1/workshop-tickets/${TICKET}/changes`]: json(409, { code: 'ADVANCE_CHANGE_WINDOW_EXPIRED' }),
+    });
+    const user = userEvent.setup();
+    card(confirmedGroup());
+    await pickFirstOption(user);
+    await user.click(screen.getByRole('button', { name: 'Xác nhận đổi lịch' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('liên hệ cửa hàng');
+  });
+});
+
 describe('003.3 Phase 14 (T189) customer change across locations', () => {
   afterEach(() => { vi.unstubAllGlobals(); });
 
@@ -224,7 +282,7 @@ describe('003.3 Phase 14 (T189) customer change across locations', () => {
     const user = userEvent.setup();
     render(<GroupDetailCard group={confirmedGroup()} authorization="Bearer member-token" onTicketUpdated={() => {}} />);
     await user.click(await screen.findByRole('button', { name: 'Đổi lịch' }));
-    await user.click((await screen.findAllByRole('radio'))[0]);
+    await waitFor(() => expect(document.querySelector('select[name^="to-"]')).toBeTruthy());
     const select = (await screen.findAllByRole('combobox')).find(item => item.getAttribute('name') === `to-${TICKET}`);
     const text = Array.from(select.options).find(option => option.value && !option.disabled).textContent;
     expect(text).toMatch(/^Mland Hà Nội – .* · còn 4 chỗ · còn 2 lượt đổi$/);
@@ -245,7 +303,7 @@ describe('003.3 Phase 14 (T189) customer change across locations', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(text);
     if (code === 'PACKAGE_NOT_AVAILABLE_AT_LOCATION') {
       // The list is re-read and the choice cleared.
-      await screen.findAllByRole('radio');
+      await waitFor(() => expect(document.querySelector('select[name^="to-"]')).toBeTruthy());
       expect(calls.filter(call => call.method === 'GET' && call.path.endsWith('/change-options')).length).toBeGreaterThan(1);
     }
   });

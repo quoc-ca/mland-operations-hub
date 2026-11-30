@@ -271,6 +271,43 @@ public class WorkshopSessionManagementIT {
     }
 
     @Test
+    @DisplayName("2026-11-30: capacity above 100, an oversized number, or check-in after the start is a 400 VALIDATION_ERROR")
+    void capacityAndCheckInLimitsRejected() throws Exception {
+        LocalDate sessionDate = LocalDate.now().plusDays(12);
+        Instant start = sessionDate.atTime(slotMorning.getStartTime()).atZone(ZoneId.of("Asia/Ho_Chi_Minh")).toInstant();
+
+        SessionRequest tooMany = SessionRequest.builder().locationId(locationA.getId()).slotId(slotMorning.getReference())
+                .workshopDate(sessionDate).capacity(101).build();
+        mockMvc.perform(post("/api/v1/workshop-sessions")
+                        .header("Idempotency-Key", java.util.UUID.randomUUID().toString())
+                        .header("Authorization", MGR_A_TOKEN)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(tooMany)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+
+        String oversized = "{\"locationId\":" + locationA.getId() + ",\"slotId\":\"" + slotMorning.getReference()
+                + "\",\"workshopDate\":\"" + sessionDate + "\",\"capacity\":100000000000000000000}";
+        mockMvc.perform(post("/api/v1/workshop-sessions")
+                        .header("Idempotency-Key", java.util.UUID.randomUUID().toString())
+                        .header("Authorization", MGR_A_TOKEN)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(oversized))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+
+        SessionRequest lateCheckIn = SessionRequest.builder().locationId(locationA.getId()).slotId(slotMorning.getReference())
+                .workshopDate(sessionDate).capacity(100).checkInOpensAt(start.plusSeconds(60)).build();
+        mockMvc.perform(post("/api/v1/workshop-sessions")
+                        .header("Idempotency-Key", java.util.UUID.randomUUID().toString())
+                        .header("Authorization", MGR_A_TOKEN)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(lateCheckIn)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+    }
+
+    @Test
     @DisplayName("Creating session with past date or start time is rejected with 400 VALIDATION_ERROR")
     void sessionInPastRejected() throws Exception {
         LocalDate yesterday = LocalDate.now().minusDays(1);

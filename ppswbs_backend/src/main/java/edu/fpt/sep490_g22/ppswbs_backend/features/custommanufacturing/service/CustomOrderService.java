@@ -1,0 +1,1191 @@
+package edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.service;
+
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import edu.fpt.sep490_g22.ppswbs_backend.designreview.application.DesignReviewException;
+import edu.fpt.sep490_g22.ppswbs_backend.designreview.domain.CustomDesignReferenceSnapshot;
+import edu.fpt.sep490_g22.ppswbs_backend.designreview.domain.DesignRequest;
+import edu.fpt.sep490_g22.ppswbs_backend.designreview.domain.DesignRequestImage;
+import edu.fpt.sep490_g22.ppswbs_backend.designreview.domain.ReviewStatus;
+import edu.fpt.sep490_g22.ppswbs_backend.designreview.infrastructure.CustomDesignReferenceSnapshotRepository;
+import edu.fpt.sep490_g22.ppswbs_backend.designreview.infrastructure.DesignRequestImageRepository;
+import edu.fpt.sep490_g22.ppswbs_backend.designreview.infrastructure.DesignRequestRepository;
+import edu.fpt.sep490_g22.ppswbs_backend.designreview.infrastructure.HumanReviewDecisionRepository;
+import edu.fpt.sep490_g22.ppswbs_backend.designreview.web.DesignReviewDtos.*;
+import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.AccountFacade;
+import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.AccountId;
+import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.MemberAddressSnapshot;
+import edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.dao.CustomOrderIdempotencyRecordRepository;
+import edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.dao.CustomOrderPaymentContextRepository;
+import edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.dao.CustomOrderQuoteRepository;
+import edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.dao.CustomOrderRepository;
+import edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.dao.CustomOrderShippingQuoteRepository;
+import edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.domain.CustomOrder;
+import edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.domain.CustomOrderPaymentContext;
+import edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.domain.CustomOrderQuote;
+import edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.domain.CustomOrderShippingQuote;
+import edu.fpt.sep490_g22.ppswbs_backend.features.paymentintegration.facade.PaymentOwnerKind;
+import edu.fpt.sep490_g22.ppswbs_backend.features.paymentintegration.facade.PaymentOwnerRegistry;
+import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.facade.GhtkFeeQuotePort;
+import edu.fpt.sep490_g22.ppswbs_backend.common.notification.FrontendLinkBuilder;
+import edu.fpt.sep490_g22.ppswbs_backend.common.notification.NotificationIntentPort;
+import edu.fpt.sep490_g22.ppswbs_backend.common.payment.PaymentGatewayCheckoutPort;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
+import java.util.*;
+import java.util.stream.Collectors;
+
+@Service
+@RequiredArgsConstructor
+@Slf4j
+public class CustomOrderService {
+
+    private static final String PAYMENT_PAID = "PAID";
+    private static final String PAYMENT_REVIEW_REQUIRED = "REVIEW_REQUIRED";
+
+    private record Stage(String previous, String productionStatus, String fulfilmentStatus) {
+    }
+
+    /**
+     * Order statuses after full payment: no quote command may touch the order any
+     * more (spec 004 2.1).
+     */
+    private static final Set<String> QUOTE_LOCKED_STATUSES = Set.of(
+            "PAID", "IN_PRODUCTION", "READY_FOR_FULFILMENT", "READY_FOR_CARRIER", "DELIVERING", "CLOSED");
+
+    private static void requireQuoteUnlocked(CustomOrder order) {
+        if (QUOTE_LOCKED_STATUSES.contains(order.getStatus())) {
+            throw DesignReviewException.conflict("CUSTOM_ORDER_QUOTE_LOCKED",
+                    "Đơn hàng đã thanh toán, không thể thay đổi báo giá.");
+        }
+    }
+
+    private static final Map<String, Stage> STAGES = Map.of(
+            "IN_PRODUCTION", new Stage("PAID", "IN_PRODUCTION", null),
+            "READY_FOR_FULFILMENT", new Stage("IN_PRODUCTION", "COMPLETED", "READY_FOR_FULFILMENT"));
+
+    private static final DateTimeFormatter EMAIL_EXPIRY_FORMATTER =
+            DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm '(GMT+7)'").withZone(ZoneOffset.ofHours(7));
+
+    private final CustomOrderRepository customOrderRepository;
+    private final CustomOrderQuoteRepository quoteRepository;
+    private final CustomOrderPaymentContextRepository paymentContextRepository;
+    private final CustomOrderIdempotencyRecordRepository idempotencyRecordRepository;
+    private final CustomOrderShippingQuoteRepository shippingQuoteRepository;
+    private final DesignRequestRepository designRequestRepository;
+    private final DesignRequestImageRepository designRequestImageRepository;
+    private final CustomDesignReferenceSnapshotRepository snapshotRepository;
+    private final HumanReviewDecisionRepository humanReviewDecisionRepository;
+    private final PaymentOwnerRegistry paymentOwnerRegistry;
+    private final PaymentGatewayCheckoutPort vnpayAdapter;
+    private final AccountFacade accountFacade;
+    private final CustomOrderShipmentService customOrderShipmentService;
+    private final NotificationIntentPort notificationIntentPort;
+    private final ObjectMapper objectMapper = new ObjectMapper();
+
+    @Value("${app.frontend-base-url:http://localhost:5173}")
+    private String frontendBaseUrl = "http://localhost:5173";
+
+    public void setFrontendBaseUrl(String frontendBaseUrl) {
+        this.frontendBaseUrl = frontendBaseUrl;
+    }
+
+    private GhtkFeeQuotePort ghtkFeeQuotePort;
+
+    @Autowired(required = false)
+    public void setGhtkFeeQuotePort(GhtkFeeQuotePort ghtkFeeQuotePort) {
+        this.ghtkFeeQuotePort = ghtkFeeQuotePort;
+    }
+
+    @Transactional
+    public QuoteProjectionDto submitStaffQuoteProposal(
+            String designRequestId,
+            Long staffAccountId,
+            Long totalAmount,
+            String currency,
+            Integer quoteValidityHours) {
+        DesignRequest designRequest = designRequestRepository.findById(designRequestId)
+                .or(() -> designRequestRepository.findByRequestReference(designRequestId))
+                .orElseThrow(() -> DesignReviewException.notFound("NOT_FOUND", "Không tìm thấy yêu cầu thiết kế."));
+
+        if (!"MEMBER".equalsIgnoreCase(designRequest.getOwnershipType()) || designRequest.getOwnerAccountId() == null) {
+            throw DesignReviewException.forbidden("MEMBER_REQUIRED_FOR_CUSTOM_ORDER",
+                    "Chỉ thành viên (Member) đã đăng nhập mới có thể tạo báo giá đơn hàng gia công.");
+        }
+        if (totalAmount == null || totalAmount <= 0) {
+            throw DesignReviewException.badRequest("QUOTE_AMOUNT_INVALID", "Tổng số tiền báo giá phải lớn hơn 0.");
+        }
+        int validityHours = quoteValidityHours != null ? quoteValidityHours : 72;
+        if (validityHours < 24 || validityHours > 72) {
+            throw DesignReviewException.badRequest("QUOTE_VALIDITY_INVALID",
+                    "Thời hạn hiệu lực báo giá phải từ 24 đến 72 giờ.");
+        }
+
+        customOrderRepository.findByDesignRequestId(designRequest.getId())
+                .ifPresent(CustomOrderService::requireQuoteUnlocked);
+
+        int nextGen = (int) quoteRepository.countByDesignRequestId(designRequest.getId()) + 1;
+        String quoteId = UUID.randomUUID().toString();
+        String quoteRef = "QUO-" + quoteId.substring(0, 8).toUpperCase();
+
+        CustomOrderQuote quote = CustomOrderQuote.builder()
+                .id(quoteId)
+                .designRequestId(designRequest.getId())
+                .customOrderId(null)
+                .quoteReference(quoteRef)
+                .quoteGeneration(nextGen)
+                .totalAmount(totalAmount)
+                .currency(currency != null && !currency.isBlank() ? currency.trim().toUpperCase() : "VND")
+                .quoteValidityHours(validityHours)
+                .expiresAt(null)
+                .status("QUOTE_PENDING")
+                .approvedByManager(false)
+                .paymentStatus("UNPAID")
+                .paymentMode("FULL_CUSTOM_ORDER_PAYMENT")
+                .createdAt(Instant.now())
+                .updatedAt(Instant.now())
+                .build();
+        quoteRepository.save(quote);
+
+        designRequest.setQuoteReference(quoteRef);
+        designRequest.setUpdatedAt(Instant.now());
+        designRequestRepository.save(designRequest);
+
+        return mapToQuoteDto(quote);
+    }
+
+    @Transactional
+    public QuoteProjectionDto prepareOrUpdateQuote(
+            String designRequestId,
+            Long staffAccountId,
+            boolean isManager,
+            Long totalAmount,
+            String currency,
+            Instant expiresAt,
+            String managerReason) {
+        if (isManager) {
+            throw DesignReviewException.forbidden("REVIEW_NOT_AUTHORIZED",
+                    "Quản lý (Manager) không thể tự lập báo giá thay Nhân viên.");
+        }
+        return submitStaffQuoteProposal(designRequestId, staffAccountId, totalAmount, currency, 72);
+    }
+
+    @Transactional
+    public QuoteProjectionDto rejectQuoteByDesignRequestId(
+            String designRequestId,
+            Long managerAccountId,
+            String managerReason) {
+        if (managerReason == null || managerReason.trim().isEmpty()) {
+            throw DesignReviewException.badRequest("DESIGN_REVIEW_REASON_REQUIRED",
+                    "Bắt buộc phải nhập lý do từ chối báo giá.");
+        }
+        String trimmedReason = managerReason.trim();
+        if (trimmedReason.length() > 2000) {
+            throw DesignReviewException.badRequest("DESIGN_REQUEST_INVALID",
+                    "Lý do từ chối không được vượt quá 2000 ký tự.");
+        }
+
+        DesignRequest designRequest = designRequestRepository.findById(designRequestId)
+                .or(() -> designRequestRepository.findByRequestReference(designRequestId))
+                .orElseThrow(() -> DesignReviewException.notFound("NOT_FOUND", "Không tìm thấy yêu cầu thiết kế."));
+
+        if (managerAccountId != null && managerAccountId.equals(designRequest.getOwnerAccountId())) {
+            throw DesignReviewException.forbidden("REVIEW_NOT_AUTHORIZED",
+                    "Không thể tự từ chối báo giá của chính bạn.");
+        }
+
+        if (designRequest.getReviewStatus() == ReviewStatus.ACCEPTED) {
+            throw DesignReviewException.conflict("CUSTOM_ORDER_QUOTE_LOCKED",
+                    "Yêu cầu đã được phê duyệt và tạo đơn hàng, không thể từ chối lại.");
+        }
+        if (designRequest.getReviewStatus() != ReviewStatus.QUOTE_PENDING) {
+            throw DesignReviewException.conflict("QUOTE_ALREADY_DECIDED",
+                    "Yêu cầu hiện không có báo giá đang chờ Quản lý duyệt.");
+        }
+
+        CustomOrderQuote quote = quoteRepository.findTopByDesignRequestIdOrderByQuoteGenerationDesc(designRequest.getId())
+                .orElseThrow(() -> DesignReviewException.notFound("NOT_FOUND", "Không tìm thấy báo giá cho yêu cầu này."));
+
+        if (!"QUOTE_PENDING".equalsIgnoreCase(quote.getStatus())) {
+            throw DesignReviewException.conflict("QUOTE_ALREADY_DECIDED",
+                    "Báo giá không ở trạng thái chờ duyệt (QUOTE_PENDING). Trạng thái hiện tại: " + quote.getStatus());
+        }
+
+        Instant now = Instant.now();
+        quote.setApprovedByManager(false);
+        quote.setManagerAccountId(managerAccountId);
+        quote.setManagerReason(trimmedReason);
+        quote.setStatus("REJECTED_BY_MANAGER");
+        quote.setUpdatedAt(now);
+        quoteRepository.save(quote);
+
+        designRequest.setReviewStatus(ReviewStatus.NEED_REVIEW);
+        designRequest.setNextAction("AWAITING_HUMAN_REVIEW");
+        designRequest.setRequestVersion(designRequest.getRequestVersion() + 1);
+        designRequest.setUpdatedAt(now);
+        designRequestRepository.save(designRequest);
+
+        return mapToQuoteDto(quote);
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<QuoteProjectionDto> findLatestQuoteByDesignRequestId(String designRequestId) {
+        return designRequestRepository.findById(designRequestId)
+                .or(() -> designRequestRepository.findByRequestReference(designRequestId))
+                .flatMap(dr -> quoteRepository.findTopByDesignRequestIdOrderByQuoteGenerationDesc(dr.getId()))
+                .or(() -> customOrderRepository.findByDesignRequestId(designRequestId)
+                        .flatMap(order -> quoteRepository.findTopByCustomOrderIdOrderByQuoteGenerationDesc(order.getId())))
+                .map(this::mapToQuoteDto);
+    }
+
+    @Transactional
+    public QuoteProjectionDto approveQuoteByDesignRequestId(
+            String designRequestId,
+            Long managerAccountId,
+            String managerReason) {
+        DesignRequest designRequest = designRequestRepository.findById(designRequestId)
+                .or(() -> designRequestRepository.findByRequestReference(designRequestId))
+                .orElseThrow(() -> DesignReviewException.notFound("NOT_FOUND", "Không tìm thấy yêu cầu thiết kế."));
+
+        if (managerAccountId != null && managerAccountId.equals(designRequest.getOwnerAccountId())) {
+            throw DesignReviewException.forbidden("REVIEW_NOT_AUTHORIZED",
+                    "Không thể tự phê duyệt báo giá cho yêu cầu của chính bạn.");
+        }
+
+        if (designRequest.getReviewStatus() == ReviewStatus.ACCEPTED) {
+            throw DesignReviewException.conflict("CUSTOM_ORDER_QUOTE_LOCKED",
+                    "Báo giá đã được phê duyệt trước đó.");
+        }
+        if (designRequest.getReviewStatus() != ReviewStatus.QUOTE_PENDING) {
+            throw DesignReviewException.conflict("QUOTE_ALREADY_DECIDED",
+                    "Yêu cầu hiện không có báo giá đang chờ Quản lý duyệt.");
+        }
+
+        // Four-eyes check: Manager cannot approve a quote they submitted themselves
+        humanReviewDecisionRepository.findByDesignRequestIdOrderByDecidedAtDesc(designRequest.getId())
+                .stream()
+                .findFirst()
+                .ifPresent(lastDecision -> {
+                    accountFacade.resolveAccount(lastDecision.getReviewerUserId()).ifPresent(staffAcc -> {
+                        if (staffAcc.accountId().equals(managerAccountId)) {
+                            throw DesignReviewException.forbidden("REVIEW_NOT_AUTHORIZED",
+                                    "Quản lý không thể tự phê duyệt báo giá do chính mình đề xuất.");
+                        }
+                    });
+                });
+
+        CustomOrderQuote quote = quoteRepository.findTopByDesignRequestIdOrderByQuoteGenerationDesc(designRequest.getId())
+                .orElseThrow(() -> DesignReviewException.notFound("NOT_FOUND", "Không tìm thấy báo giá cho yêu cầu này."));
+
+        if (!"QUOTE_PENDING".equalsIgnoreCase(quote.getStatus())) {
+            throw DesignReviewException.conflict("QUOTE_ALREADY_DECIDED",
+                    "Báo giá không ở trạng thái chờ duyệt (QUOTE_PENDING). Trạng thái hiện tại: " + quote.getStatus());
+        }
+
+        Instant now = Instant.now();
+        int validityHours = quote.getQuoteValidityHours() != null ? quote.getQuoteValidityHours() : 72;
+        Instant expiresAt = now.plus(Duration.ofHours(validityHours));
+
+        CustomOrder order = customOrderRepository.findByDesignRequestId(designRequest.getId())
+                .orElseGet(() -> {
+                    String orderId = UUID.randomUUID().toString();
+                    String orderRef = "CO-" + orderId.substring(0, 8).toUpperCase();
+                    return CustomOrder.builder()
+                            .id(orderId)
+                            .customOrderReference(orderRef)
+                            .memberAccountId(designRequest.getOwnerAccountId())
+                            .designRequestId(designRequest.getId())
+                            .status("FULL_PAYMENT_PENDING")
+                            .createdAt(now)
+                            .updatedAt(now)
+                            .build();
+                });
+        order.setStatus("FULL_PAYMENT_PENDING");
+        order.setUpdatedAt(now);
+        customOrderRepository.save(order);
+
+        quote.setCustomOrderId(order.getId());
+        quote.setApprovedByManager(true);
+        quote.setManagerAccountId(managerAccountId);
+        quote.setManagerReason(managerReason != null && !managerReason.isBlank()
+                ? managerReason.trim()
+                : "Phê duyệt báo giá đơn hàng gia công tùy chỉnh");
+        quote.setStatus("QUOTE_READY");
+        quote.setExpiresAt(expiresAt);
+        quote.setUpdatedAt(now);
+        quoteRepository.save(quote);
+
+        designRequest.setReviewStatus(ReviewStatus.ACCEPTED);
+        designRequest.setNextAction("FULL_PAYMENT_PENDING");
+        designRequest.setRequestVersion(designRequest.getRequestVersion() + 1);
+        designRequest.setUpdatedAt(now);
+        designRequestRepository.save(designRequest);
+
+        submitQuoteApprovedNotificationIntent(order, quote);
+
+        return mapToQuoteDto(quote);
+    }
+
+    private void submitQuoteApprovedNotificationIntent(CustomOrder order, CustomOrderQuote quote) {
+        String recipientEmail = order.getMemberAccountId() != null
+                ? accountFacade.findAccountEmail(order.getMemberAccountId()).orElse(null)
+                : null;
+
+        Map<String, Object> snapshot = new LinkedHashMap<>();
+        snapshot.put("customOrderReference", order.getCustomOrderReference());
+        snapshot.put("quotedAmountVnd", formatVndAmount(quote.getTotalAmount()));
+        if (quote.getExpiresAt() != null) {
+            snapshot.put("expiresAt", EMAIL_EXPIRY_FORMATTER.format(quote.getExpiresAt()));
+        }
+        FrontendLinkBuilder.buildUrl(frontendBaseUrl, "/account/my-custom-orders/", order.getCustomOrderReference())
+                .ifPresent(url -> snapshot.put("orderUrl", url));
+
+        notificationIntentPort.submitIntent(
+                "QUOTE_APPROVED_" + quote.getQuoteReference(),
+                "CUSTOM_ORDER_QUOTE_APPROVED",
+                recipientEmail,
+                snapshot);
+    }
+
+    private static String formatVndAmount(Long amount) {
+        long nonNegative = amount != null && amount >= 0 ? amount : 0L;
+        DecimalFormatSymbols symbols = DecimalFormatSymbols.getInstance(Locale.forLanguageTag("vi-VN"));
+        symbols.setGroupingSeparator('.');
+        DecimalFormat formatter = new DecimalFormat("#,##0", symbols);
+        return formatter.format(nonNegative);
+    }
+
+    @Transactional
+    public List<CustomOrderProjectionDto> listMyCustomOrders(Long memberAccountId) {
+        List<CustomOrder> orders = customOrderRepository.findByMemberAccountIdOrderByCreatedAtDesc(memberAccountId);
+        orders.forEach(this::applyLazyExpiryIfOverdue);
+        return orders.stream()
+                .map(this::mapToOrderDto)
+                .collect(Collectors.toList());
+    }
+
+    @Transactional(readOnly = true)
+    public List<CustomOrderProjectionDto> listAllCustomOrdersForOperations(String status) {
+        List<CustomOrder> orders;
+        if (status != null && !status.isBlank() && !"ALL".equalsIgnoreCase(status.trim())) {
+            String targetStatus = status.trim().toUpperCase();
+            orders = customOrderRepository.findByStatusOrderByCreatedAtDesc(targetStatus);
+        } else {
+            orders = customOrderRepository.findAllByOrderByCreatedAtDesc();
+        }
+        return orders.stream()
+                .map(this::mapToOrderDto)
+                .collect(Collectors.toList());
+    }
+
+    @Transactional(readOnly = true)
+    public CustomOrderProjectionDto getCustomOrderForOperations(String customOrderIdOrRef) {
+        CustomOrder order = customOrderRepository.findById(customOrderIdOrRef)
+                .or(() -> customOrderRepository.findByCustomOrderReference(customOrderIdOrRef))
+                .orElseThrow(() -> DesignReviewException.notFound("NOT_FOUND",
+                        "Không tìm thấy đơn hàng gia công tùy chỉnh."));
+        return mapToOrderDto(order);
+    }
+
+    @Transactional
+    public CustomOrderProjectionDto getMyCustomOrder(Long memberAccountId, String customOrderIdOrRef) {
+        CustomOrder order = customOrderRepository.findById(customOrderIdOrRef)
+                .or(() -> customOrderRepository.findByCustomOrderReference(customOrderIdOrRef))
+                .orElseThrow(() -> DesignReviewException.notFound("NOT_FOUND",
+                        "Không tìm thấy đơn hàng gia công tùy chỉnh."));
+
+        if (!order.getMemberAccountId().equals(memberAccountId)) {
+            throw DesignReviewException.forbidden("ACCESS_DENIED", "Bạn không có quyền truy cập đơn hàng này.");
+        }
+
+        applyLazyExpiryIfOverdue(order);
+        return mapToOrderDto(order);
+    }
+
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    public CustomOrderShippingQuoteProjectionDto calculateShippingQuote(
+            Long memberAccountId,
+            String customOrderIdOrRef,
+            Long addressId) {
+        if (addressId == null) {
+            throw DesignReviewException.badRequest("ADDRESS_ID_REQUIRED", "Vui lòng chọn địa chỉ giao hàng.");
+        }
+
+        CustomOrder order = customOrderRepository.findById(customOrderIdOrRef)
+                .or(() -> customOrderRepository.findByCustomOrderReference(customOrderIdOrRef))
+                .orElseThrow(() -> DesignReviewException.notFound("NOT_FOUND", "Không tìm thấy đơn hàng tùy chỉnh."));
+
+        if (!order.getMemberAccountId().equals(memberAccountId)) {
+            throw DesignReviewException.forbidden("ACCESS_DENIED", "Bạn không có quyền xem phí vận chuyển cho đơn hàng này.");
+        }
+
+        CustomOrderQuote quote = quoteRepository.findTopByCustomOrderIdOrderByQuoteGenerationDesc(order.getId())
+                .orElseThrow(() -> DesignReviewException.unprocessable("NO_QUOTE_FOUND",
+                        "Đơn hàng chưa có báo giá."));
+
+        if (isQuoteOverdue(order, quote)) {
+            markOrderExpired(order, quote);
+            throw DesignReviewException.unprocessable("QUOTE_EXPIRED",
+                    "Đơn hàng đã quá hạn thanh toán và tự động hủy.");
+        }
+        if ("CANCELLED".equalsIgnoreCase(order.getStatus())) {
+            throw DesignReviewException.unprocessable("ORDER_CANCELLED", "Đơn hàng đã bị hủy.");
+        }
+        if (!"FULL_PAYMENT_PENDING".equalsIgnoreCase(order.getStatus())) {
+            throw DesignReviewException.conflict("ORDER_NOT_PAYABLE",
+                    "Chỉ có thể tính phí vận chuyển cho đơn hàng đang chờ thanh toán.");
+        }
+
+        MemberAddressSnapshot address = accountFacade.findShippingAddressById(new AccountId(memberAccountId), addressId)
+                .orElseThrow(() -> DesignReviewException.notFound("ADDRESS_NOT_FOUND",
+                        "Không tìm thấy địa chỉ giao hàng trong sổ địa chỉ của bạn."));
+
+        if (ghtkFeeQuotePort == null) {
+            throw new DesignReviewException("GHTK_UNAVAILABLE",
+                    "Dịch vụ tính phí vận chuyển GHTK hiện không khả dụng.", HttpStatus.SERVICE_UNAVAILABLE);
+        }
+
+        GhtkFeeQuotePort.FeeQuoteResult feeResult;
+        try {
+            feeResult = ghtkFeeQuotePort.calculateFee(new GhtkFeeQuotePort.FeeQuoteInput(
+                    address.detailAddress(),
+                    address.provinceName(),
+                    null,
+                    address.communeName(),
+                    50,
+                    quote.getTotalAmount()
+            ));
+        } catch (RuntimeException ex) {
+            log.warn("GHTK shipping quote failed for customOrder={}: {}", order.getCustomOrderReference(), ex.getMessage());
+            throw new DesignReviewException("GHTK_UNAVAILABLE",
+                    "Không thể tính phí vận chuyển GHTK lúc này. Vui lòng thử lại hoặc chọn địa chỉ khác.",
+                    HttpStatus.SERVICE_UNAVAILABLE);
+        }
+
+        if (!feeResult.deliveryAvailable()) {
+            throw DesignReviewException.unprocessable("DELIVERY_UNAVAILABLE",
+                    feeResult.message() != null ? feeResult.message()
+                            : "GHTK hiện chưa hỗ trợ giao hàng đến địa chỉ này.");
+        }
+
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        Instant expiresAt = now.plus(15, ChronoUnit.MINUTES);
+        String snapshotJson = serializeAddressSnapshot(address);
+        String digest = computeAddressDigest(order.getId(), address, quote.getTotalAmount());
+
+        CustomOrderShippingQuote saved = shippingQuoteRepository.save(CustomOrderShippingQuote.builder()
+                .customOrderId(order.getId())
+                .memberAddressId(address.id())
+                .shippingFeeVnd(feeResult.shippingFeeVnd())
+                .carrierCode("GHTK")
+                .weightGrams(50)
+                .declaredValueVnd(quote.getTotalAmount())
+                .deliveryAvailable(true)
+                .addressSnapshotJson(snapshotJson)
+                .addressDigest(digest)
+                .createdAt(now)
+                .expiresAt(expiresAt)
+                .build());
+
+        return CustomOrderShippingQuoteProjectionDto.builder()
+                .shippingQuoteId(saved.getId())
+                .addressId(address.id())
+                .shippingFeeVnd(saved.getShippingFeeVnd())
+                .carrierCode(saved.getCarrierCode())
+                .deliveryAvailable(true)
+                .message("OK")
+                .expiresAt(saved.getExpiresAt().toString())
+                .build();
+    }
+
+    @Transactional
+    public PaymentAttemptProjectionDto startFullPayment(
+            Long memberAccountId,
+            String customOrderIdOrRef,
+            String idempotencyKey,
+            String clientIp) {
+        return startFullPayment(memberAccountId, customOrderIdOrRef, null, null, idempotencyKey, clientIp);
+    }
+
+    @Transactional
+    public PaymentAttemptProjectionDto startFullPayment(
+            Long memberAccountId,
+            String customOrderIdOrRef,
+            Long addressId,
+            Long shippingQuoteId,
+            String idempotencyKey,
+            String clientIp) {
+        log.info("Starting full payment for custom order: ref={}, member={}, shippingQuoteId={}",
+                customOrderIdOrRef, memberAccountId, shippingQuoteId);
+
+        CustomOrder order = customOrderRepository.findById(customOrderIdOrRef)
+                .or(() -> customOrderRepository.findByCustomOrderReference(customOrderIdOrRef))
+                .orElseThrow(() -> DesignReviewException.notFound("NOT_FOUND", "Không tìm thấy đơn hàng tùy chỉnh."));
+
+        if (!order.getMemberAccountId().equals(memberAccountId)) {
+            throw DesignReviewException.forbidden("ACCESS_DENIED", "Bạn không có quyền thanh toán cho đơn hàng này.");
+        }
+
+        CustomOrderQuote quote = quoteRepository.findTopByCustomOrderIdOrderByQuoteGenerationDesc(order.getId())
+                .orElseThrow(() -> DesignReviewException.unprocessable("NO_QUOTE_FOUND",
+                        "Đơn hàng chưa có báo giá để thanh toán."));
+
+        if (isQuoteOverdue(order, quote)) {
+            markOrderExpired(order, quote);
+            throw DesignReviewException.unprocessable("QUOTE_EXPIRED",
+                    "Đơn hàng đã quá hạn thanh toán và tự động hủy.");
+        }
+
+        if ("CANCELLED".equalsIgnoreCase(order.getStatus())) {
+            throw DesignReviewException.unprocessable("ORDER_CANCELLED",
+                    "Đơn hàng đã bị hủy, không thể thanh toán.");
+        }
+
+        if ("PAID".equalsIgnoreCase(quote.getStatus()) || "PAID".equalsIgnoreCase(order.getStatus())) {
+            throw DesignReviewException.conflict("ORDER_ALREADY_PAID",
+                    "Đơn hàng này đã được thanh toán toàn bộ trước đó.");
+        }
+
+        if (!"QUOTE_READY".equalsIgnoreCase(quote.getStatus())
+                || !"FULL_PAYMENT_PENDING".equalsIgnoreCase(order.getStatus())) {
+            throw DesignReviewException.conflict("QUOTE_NOT_PAYABLE",
+                    "Báo giá chưa sẵn sàng để thanh toán (cần sự phê duyệt của Manager).");
+        }
+
+        if (shippingQuoteId == null || addressId == null) {
+            throw DesignReviewException.unprocessable("SHIPPING_QUOTE_REQUIRED",
+                    "Vui lòng chọn địa chỉ và tính phí vận chuyển GHTK trước khi thanh toán.");
+        }
+
+        CustomOrderShippingQuote shippingQuote = shippingQuoteRepository
+                .findByIdAndCustomOrderId(shippingQuoteId, order.getId())
+                .orElseThrow(() -> DesignReviewException.unprocessable("SHIPPING_QUOTE_INVALID",
+                        "Báo giá vận chuyển không hợp lệ hoặc không thuộc đơn hàng này."));
+
+        if (!Boolean.TRUE.equals(shippingQuote.getDeliveryAvailable())
+                || Instant.now().isAfter(shippingQuote.getExpiresAt())) {
+            throw DesignReviewException.unprocessable("SHIPPING_QUOTE_EXPIRED",
+                    "Báo giá vận chuyển đã hết hạn. Vui lòng tính lại phí vận chuyển.");
+        }
+
+        MemberAddressSnapshot address = accountFacade.findShippingAddressById(new AccountId(memberAccountId), addressId)
+                .orElseThrow(() -> DesignReviewException.unprocessable("ADDRESS_NOT_FOUND",
+                        "Địa chỉ giao hàng không tồn tại."));
+
+        String expectedDigest = computeAddressDigest(order.getId(), address, quote.getTotalAmount());
+        if (!Objects.equals(expectedDigest, shippingQuote.getAddressDigest())) {
+            throw DesignReviewException.unprocessable("SHIPPING_QUOTE_MISMATCH",
+                    "Địa chỉ giao hàng hoặc số tiền báo giá đã thay đổi. Vui lòng tính lại phí vận chuyển.");
+        }
+
+        long quotedAmount = quote.getTotalAmount();
+        long shippingFee = shippingQuote.getShippingFeeVnd();
+        long totalChargeVnd = Math.addExact(quotedAmount, shippingFee);
+
+        String merchantRef = "CUST-" + order.getCustomOrderReference().replace("CO-", "") + "-"
+                + System.currentTimeMillis();
+
+        paymentOwnerRegistry.register(
+                merchantRef,
+                order.getCustomOrderReference(),
+                PaymentOwnerKind.CUSTOM_ORDER_FULL_PAYMENT,
+                totalChargeVnd,
+                quote.getCurrency());
+
+        Instant now = Instant.now();
+        Instant attemptExpiry = now.plus(Duration.ofMinutes(10));
+        if (quote.getExpiresAt() != null && quote.getExpiresAt().isBefore(attemptExpiry)) {
+            attemptExpiry = quote.getExpiresAt();
+        }
+
+        String paymentUrl = vnpayAdapter.createRetailPaymentUrl(
+                merchantRef,
+                order.getCustomOrderReference(),
+                totalChargeVnd,
+                now,
+                attemptExpiry,
+                clientIp);
+
+        CustomOrderPaymentContext paymentContext = CustomOrderPaymentContext.builder()
+                .customOrderId(order.getId())
+                .quoteId(quote.getId())
+                .quotedAmountVnd(quotedAmount)
+                .shippingFeeVnd(shippingFee)
+                .merchantReference(merchantRef)
+                .paymentAttemptReference(merchantRef)
+                .amountVnd(totalChargeVnd)
+                .shippingQuoteId(shippingQuote.getId())
+                .addressSnapshotJson(shippingQuote.getAddressSnapshotJson())
+                .currency(quote.getCurrency())
+                .status("INITIATED")
+                .paymentUrl(paymentUrl)
+                .expiresAt(attemptExpiry)
+                .createdAt(now)
+                .updatedAt(now)
+                .build();
+        paymentContextRepository.save(paymentContext);
+
+        return PaymentAttemptProjectionDto.builder()
+                .paymentAttemptReference(merchantRef)
+                .status("INITIATED")
+                .paymentUrl(paymentUrl)
+                .build();
+    }
+
+    @Transactional
+    public CustomOrderProjectionDto cancelOrder(Long memberAccountId, String customOrderIdOrRef) {
+        CustomOrder order = customOrderRepository.findById(customOrderIdOrRef)
+                .or(() -> customOrderRepository.findByCustomOrderReference(customOrderIdOrRef))
+                .orElseThrow(() -> DesignReviewException.notFound("NOT_FOUND", "Không tìm thấy đơn hàng tùy chỉnh."));
+
+        if (!order.getMemberAccountId().equals(memberAccountId)) {
+            throw DesignReviewException.forbidden("ACCESS_DENIED", "Bạn không có quyền hủy đơn hàng này.");
+        }
+
+        if ("CANCELLED".equalsIgnoreCase(order.getStatus())) {
+            return mapToOrderDto(order);
+        }
+
+        if (QUOTE_LOCKED_STATUSES.contains(order.getStatus())) {
+            throw DesignReviewException.conflict("ORDER_ALREADY_PAID",
+                    "Đơn hàng đã thanh toán, không thể hủy.");
+        }
+
+        Instant now = Instant.now();
+        order.setStatus("CANCELLED");
+        order.setCancelledAt(now);
+        order.setCancellationReason("MEMBER_CANCELLED");
+        order.setUpdatedAt(now);
+        customOrderRepository.save(order);
+
+        quoteRepository.findTopByCustomOrderIdOrderByQuoteGenerationDesc(order.getId()).ifPresent(quote -> {
+            if (!"PAID".equalsIgnoreCase(quote.getStatus())) {
+                quote.setStatus("CANCELLED");
+                quote.setUpdatedAt(now);
+                quoteRepository.save(quote);
+            }
+        });
+
+        return mapToOrderDto(order);
+    }
+
+    @Transactional
+    public int expireOverduePendingOrders() {
+        List<CustomOrder> pending = customOrderRepository.findByStatusOrderByCreatedAtDesc("FULL_PAYMENT_PENDING");
+        int count = 0;
+        for (CustomOrder order : pending) {
+            if (applyLazyExpiryIfOverdue(order)) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    private boolean applyLazyExpiryIfOverdue(CustomOrder order) {
+        if (!"FULL_PAYMENT_PENDING".equalsIgnoreCase(order.getStatus())) {
+            return false;
+        }
+        Optional<CustomOrderQuote> quoteOpt = quoteRepository.findTopByCustomOrderIdOrderByQuoteGenerationDesc(order.getId());
+        if (quoteOpt.isPresent() && isQuoteOverdue(order, quoteOpt.get())) {
+            markOrderExpired(order, quoteOpt.get());
+            return true;
+        }
+        return false;
+    }
+
+    private boolean isQuoteOverdue(CustomOrder order, CustomOrderQuote quote) {
+        return "FULL_PAYMENT_PENDING".equalsIgnoreCase(order.getStatus())
+                && quote.getExpiresAt() != null
+                && !Instant.now().isBefore(quote.getExpiresAt());
+    }
+
+    private void markOrderExpired(CustomOrder order, CustomOrderQuote quote) {
+        Instant now = Instant.now();
+        order.setStatus("CANCELLED");
+        order.setCancelledAt(now);
+        order.setCancellationReason("QUOTE_EXPIRED_AUTO_CANCEL");
+        order.setUpdatedAt(now);
+        customOrderRepository.save(order);
+
+        if (!"PAID".equalsIgnoreCase(quote.getStatus())) {
+            quote.setStatus("CANCELLED");
+            quote.setUpdatedAt(now);
+            quoteRepository.save(quote);
+        }
+    }
+
+    /**
+     * Applies a verified VNPay success only to the quote the payment was started
+     * for, while that quote is still the
+     * latest one, payable and unexpired. Any other evidence (late, replaced quote,
+     * already paid order, different
+     * amount) is kept on the payment context as {@code REVIEW_REQUIRED} for manual
+     * handling; the order is not paid.
+     */
+    @Transactional
+    public void applyVerifiedFullPayment(
+            String customOrderReference,
+            String merchantReference,
+            String providerTransactionNumber,
+            long amountVnd,
+            String currencyCode) {
+        log.info("Applying verified full payment: orderRef={}, merchantRef={}, amount={}",
+                customOrderReference, merchantReference, amountVnd);
+
+        CustomOrder order = customOrderRepository.findByCustomOrderReference(customOrderReference)
+                .orElseThrow(() -> new IllegalStateException("Custom order not found: " + customOrderReference));
+
+        CustomOrderPaymentContext context = paymentContextRepository.findByMerchantReference(merchantReference)
+                .filter(ctx -> ctx.getCustomOrderId().equals(order.getId()))
+                .orElseThrow(() -> new IllegalStateException("Payment context not found: " + merchantReference));
+
+        if (PAYMENT_PAID.equals(context.getStatus()) || PAYMENT_REVIEW_REQUIRED.equals(context.getStatus())) {
+            return;
+        }
+
+        CustomOrderQuote quote = quoteRepository.findTopByCustomOrderIdOrderByQuoteGenerationDesc(order.getId())
+                .orElseThrow(
+                        () -> new IllegalStateException("No quote found for custom order: " + customOrderReference));
+
+        long expectedAmount = context.getAmountVnd() != null ? context.getAmountVnd() : quote.getTotalAmount();
+        boolean applicable = quote.getId().equals(context.getQuoteId())
+                && "FULL_PAYMENT_PENDING".equals(order.getStatus())
+                && "QUOTE_READY".equals(quote.getStatus())
+                && quote.getExpiresAt() != null
+                && Instant.now().isBefore(quote.getExpiresAt())
+                && amountVnd == expectedAmount
+                && quote.getCurrency().equalsIgnoreCase(currencyCode);
+
+        context.setStatus(applicable ? PAYMENT_PAID : PAYMENT_REVIEW_REQUIRED);
+        context.setVnpayTransactionNo(providerTransactionNumber);
+        context.setUpdatedAt(Instant.now());
+        paymentContextRepository.save(context);
+
+        if (!applicable) {
+            log.warn("Custom order payment needs manual review: orderRef={}, merchantRef={}, orderStatus={}",
+                    customOrderReference, merchantReference, order.getStatus());
+            return;
+        }
+
+        quote.setStatus("PAID");
+        quote.setPaymentStatus("PAID");
+        quote.setUpdatedAt(Instant.now());
+        quoteRepository.save(quote);
+
+        freezeAddressFromContext(order, context);
+        order.setStatus("PAID");
+        order.setProductionStatus("PENDING");
+        order.setUpdatedAt(Instant.now());
+        customOrderRepository.save(order);
+
+        log.info("Custom order {} successfully marked PAID and queued for production", customOrderReference);
+
+        if (notificationIntentPort != null) {
+            try {
+                // 1. Notify member
+                accountFacade.findAccountEmail(order.getMemberAccountId()).ifPresent(email -> {
+                    notificationIntentPort.submitIntent(
+                            "ORDER_PAID_" + order.getCustomOrderReference(),
+                            "CUSTOM_ORDER_IN_PRODUCTION",
+                            email,
+                            Map.of(
+                                    "customOrderReference", order.getCustomOrderReference(),
+                                    "status", "PAID"
+                            )
+                    );
+                });
+
+                // 2. Alert active Staff and Managers
+                List<String> staffEmails = accountFacade.listActiveStaffEmails();
+                if (staffEmails != null) {
+                    for (String staffEmail : staffEmails) {
+                        notificationIntentPort.submitIntent(
+                                "ORDER_PAID_STAFF_" + order.getCustomOrderReference() + "_" + staffEmail,
+                                "CUSTOM_ORDER_IN_PRODUCTION_ALERT",
+                                staffEmail,
+                                Map.of(
+                                        "customOrderReference", order.getCustomOrderReference(),
+                                        "status", "PAID",
+                                        "recipientRole", "STAFF"
+                                )
+                        );
+                    }
+                }
+
+                List<String> managerEmails = accountFacade.listActiveManagerEmails();
+                if (managerEmails != null) {
+                    for (String managerEmail : managerEmails) {
+                        notificationIntentPort.submitIntent(
+                                "ORDER_PAID_MGR_" + order.getCustomOrderReference() + "_" + managerEmail,
+                                "CUSTOM_ORDER_IN_PRODUCTION_ALERT",
+                                managerEmail,
+                                Map.of(
+                                        "customOrderReference", order.getCustomOrderReference(),
+                                        "status", "PAID",
+                                        "recipientRole", "MANAGER"
+                                )
+                        );
+                    }
+                }
+            } catch (Exception ex) {
+                log.warn("Failed to submit order paid notification: {}", ex.getMessage());
+            }
+        }
+    }
+
+    /**
+     * Moves a fully paid order one stage forward: PAID, IN_PRODUCTION,
+     * READY_FOR_FULFILMENT, CLOSED. Production and
+     * fulfilment statuses follow from the stage. Repeating the current stage
+     * changes nothing.
+     */
+    @Transactional
+    public CustomOrderProjectionDto updateProductionOrFulfilmentStatus(
+            String customOrderIdOrRef,
+            String productionStatus,
+            String fulfilmentStatus,
+            String overallStatus) {
+        CustomOrder order = customOrderRepository.findById(customOrderIdOrRef)
+                .or(() -> customOrderRepository.findByCustomOrderReference(customOrderIdOrRef))
+                .orElseThrow(() -> DesignReviewException.notFound("NOT_FOUND", "Không tìm thấy đơn hàng tùy chỉnh."));
+
+        String target = overallStatus == null ? "" : overallStatus.trim();
+        if ("DELIVERING".equalsIgnoreCase(target) || "CLOSED".equalsIgnoreCase(target)) {
+            throw DesignReviewException.conflict("CUSTOM_ORDER_STATUS_CONFLICT",
+                    "Đơn hàng chỉ được đóng (CLOSED) khi bưu tá đã giao hàng thành công (DELIVERED).");
+        }
+        Stage stage = STAGES.get(target);
+        if (stage == null
+                || !matches(productionStatus, stage.productionStatus())
+                || !matches(fulfilmentStatus, stage.fulfilmentStatus())) {
+            throw DesignReviewException.badRequest("CUSTOM_ORDER_STATUS_INVALID",
+                    "Trạng thái đơn gia công không hợp lệ.");
+        }
+
+        boolean paid = quoteRepository.findTopByCustomOrderIdOrderByQuoteGenerationDesc(order.getId())
+                .map(quote -> "PAID".equals(quote.getPaymentStatus()))
+                .orElse(false);
+        if (!paid) {
+            throw DesignReviewException.conflict("CUSTOM_ORDER_NOT_PAID",
+                    "Đơn hàng chưa được thanh toán toàn bộ.");
+        }
+        if (target.equals(order.getStatus())) {
+            return mapToOrderDto(order);
+        }
+        if (!stage.previous().equals(order.getStatus())) {
+            throw DesignReviewException.conflict("CUSTOM_ORDER_STATUS_CONFLICT",
+                    "Chỉ có thể chuyển đơn sang bước kế tiếp.");
+        }
+
+        if ("CLOSED".equals(target) && customOrderShipmentService != null) {
+            var shipmentOpt = customOrderShipmentService.findByCustomOrderReference(order.getCustomOrderReference());
+            if (shipmentOpt.isEmpty() || !"DELIVERED".equalsIgnoreCase(shipmentOpt.get().getStatus())) {
+                throw DesignReviewException.conflict("CUSTOM_ORDER_STATUS_CONFLICT",
+                        "Đơn hàng chỉ được đóng (CLOSED) khi bưu tá đã giao hàng thành công (DELIVERED).");
+            }
+        }
+
+        order.setStatus(target);
+        order.setProductionStatus(stage.productionStatus());
+        order.setFulfilmentStatus(stage.fulfilmentStatus());
+        order.setUpdatedAt(Instant.now());
+        customOrderRepository.save(order);
+
+        if ("IN_PRODUCTION".equals(target) && notificationIntentPort != null) {
+            try {
+                // 1. Notify member
+                accountFacade.findAccountEmail(order.getMemberAccountId()).ifPresent(email -> {
+                    notificationIntentPort.submitIntent(
+                            "ORDER_IN_PRODUCTION_" + order.getCustomOrderReference(),
+                            "CUSTOM_ORDER_IN_PRODUCTION",
+                            email,
+                            Map.of(
+                                    "customOrderReference", order.getCustomOrderReference(),
+                                    "status", "IN_PRODUCTION"
+                            )
+                    );
+                });
+
+                // 2. Alert active Staff and Managers
+                List<String> staffEmails = accountFacade.listActiveStaffEmails();
+                if (staffEmails != null) {
+                    for (String staffEmail : staffEmails) {
+                        notificationIntentPort.submitIntent(
+                                "ORDER_IN_PROD_STAFF_" + order.getCustomOrderReference() + "_" + staffEmail,
+                                "CUSTOM_ORDER_IN_PRODUCTION_ALERT",
+                                staffEmail,
+                                Map.of(
+                                        "customOrderReference", order.getCustomOrderReference(),
+                                        "status", "IN_PRODUCTION",
+                                        "recipientRole", "STAFF"
+                                )
+                        );
+                    }
+                }
+
+                List<String> managerEmails = accountFacade.listActiveManagerEmails();
+                if (managerEmails != null) {
+                    for (String managerEmail : managerEmails) {
+                        notificationIntentPort.submitIntent(
+                                "ORDER_IN_PROD_MGR_" + order.getCustomOrderReference() + "_" + managerEmail,
+                                "CUSTOM_ORDER_IN_PRODUCTION_ALERT",
+                                managerEmail,
+                                Map.of(
+                                        "customOrderReference", order.getCustomOrderReference(),
+                                        "status", "IN_PRODUCTION",
+                                        "recipientRole", "MANAGER"
+                                )
+                        );
+                    }
+                }
+            } catch (Exception ex) {
+                log.warn("Failed to submit in-production notification: {}", ex.getMessage());
+            }
+        }
+
+        if ("READY_FOR_FULFILMENT".equals(target) && customOrderShipmentService != null) {
+            customOrderShipmentService.createShipmentForOrder(order);
+        }
+
+        return mapToOrderDto(order);
+    }
+
+    private static boolean matches(String requested, String expected) {
+        return requested == null || requested.isBlank() || requested.trim().equals(expected);
+    }
+
+    public QuoteProjectionDto mapToQuoteDto(CustomOrderQuote quote) {
+        if (quote == null)
+            return null;
+        return QuoteProjectionDto.builder()
+                .quoteReference(quote.getQuoteReference())
+                .status(quote.getStatus())
+                .expiresAt(quote.getExpiresAt() != null ? quote.getExpiresAt().toString() : null)
+                .totalAmount(String.valueOf(quote.getTotalAmount()))
+                .currency(quote.getCurrency())
+                .paymentMode(quote.getPaymentMode())
+                .quoteGeneration(quote.getQuoteGeneration())
+                .approvedByManager(quote.getApprovedByManager())
+                .managerReason(quote.getManagerReason())
+                .build();
+    }
+
+    public CustomOrderProjectionDto mapToOrderDto(CustomOrder order) {
+        if (order == null)
+            return null;
+
+        Optional<CustomOrderQuote> quoteOpt = quoteRepository
+                .findTopByCustomOrderIdOrderByQuoteGenerationDesc(order.getId());
+        QuoteProjectionDto quoteDto = quoteOpt.map(this::mapToQuoteDto).orElse(null);
+
+        Object snapshot = null;
+        Optional<CustomDesignReferenceSnapshot> snapshotOpt = snapshotRepository
+                .findTopByRequestIdOrderByCreatedAtDesc(order.getDesignRequestId());
+        if (snapshotOpt.isPresent()) {
+            try {
+                snapshot = objectMapper.readValue(snapshotOpt.get().getSnapshotJson(),
+                        new TypeReference<Map<String, Object>>() {
+                        });
+            } catch (Exception e) {
+                log.warn("Failed to parse design snapshot json: {}", e.getMessage());
+            }
+        }
+
+        String nextAction = switch (order.getStatus()) {
+            case "QUOTE_PENDING" -> "AWAITING_MANAGER_QUOTE_APPROVAL";
+            case "FULL_PAYMENT_PENDING" -> "PAY_FULL_AMOUNT";
+            case "PAID" -> "PREPARING_PRODUCTION";
+            case "IN_PRODUCTION" -> "PRODUCTION_IN_PROGRESS";
+            case "READY_FOR_FULFILMENT" -> "AWAITING_CARRIER_HANDOFF";
+            case "READY_FOR_CARRIER" -> "AWAITING_CARRIER_PICKUP";
+            case "DELIVERING" -> "DELIVERY_IN_PROGRESS";
+            case "CLOSED" -> "ORDER_COMPLETED";
+            case "CANCELLED" -> "ORDER_CANCELLED";
+            default -> null;
+        };
+
+        CustomOrderProjectionDto.CustomOrderProjectionDtoBuilder builder = CustomOrderProjectionDto.builder()
+                .customOrderReference(order.getCustomOrderReference())
+                .status(order.getStatus())
+                .quote(quoteDto)
+                .designSnapshot(snapshot)
+                .nextAction(nextAction)
+                .productionStatus(order.getProductionStatus())
+                .fulfilmentStatus(order.getFulfilmentStatus())
+                .createdAt(order.getCreatedAt().toString())
+                .updatedAt(order.getUpdatedAt().toString())
+                .memberAccountId(order.getMemberAccountId())
+                .shippingAddress(order.getShippingAddress())
+                .recipientName(order.getRecipientName())
+                .recipientPhone(order.getRecipientPhone())
+                .provinceName(order.getProvinceName())
+                .districtName(order.getDistrictName())
+                .wardName(order.getWardName())
+                .shippingFeeVnd(order.getShippingFeeVnd())
+                .cancelledAt(order.getCancelledAt() != null ? order.getCancelledAt().toString() : null)
+                .cancellationReason(order.getCancellationReason());
+
+        if (order.getMemberAccountId() != null && accountFacade != null) {
+            try {
+                accountFacade.findAccountFullName(order.getMemberAccountId()).ifPresent(builder::customerName);
+                accountFacade.findAccountEmail(order.getMemberAccountId()).ifPresent(builder::customerEmail);
+            } catch (Exception e) {
+                log.debug("Could not resolve account info for memberAccountId {}: {}", order.getMemberAccountId(),
+                        e.getMessage());
+            }
+        }
+
+        if (order.getDesignRequestId() != null) {
+            builder.designRequestId(order.getDesignRequestId());
+            designRequestRepository.findById(order.getDesignRequestId()).ifPresent(dr -> {
+                builder.designRequestReference(dr.getRequestReference());
+                builder.designOriginalDescription(dr.getDescription());
+                builder.designRef(dr.getDesignReference());
+                builder.staffExplanation(dr.getDecisionExplanation());
+                builder.estimatedFormulaPrice(dr.getEstimatedValue());
+                builder.difficultyScore(dr.getDifficultyScore());
+            });
+
+            List<DesignRequestImage> images = designRequestImageRepository
+                    .findByDesignRequestId(order.getDesignRequestId());
+            if (images != null && !images.isEmpty()) {
+                List<ImageProjectionDto> imageDtos = images.stream().map(img -> ImageProjectionDto.builder()
+                        .imageReference(img.getImageReference())
+                        .qualityStatus(img.getQualityStatus())
+                        .qualityReason(img.getQualityReason())
+                        .originalFilename(img.getOriginalFilename())
+                        .fileSizeBytes(img.getFileSizeBytes())
+                        .build()).collect(Collectors.toList());
+                builder.designImages(imageDtos);
+            }
+        }
+
+        if (customOrderShipmentService != null) {
+            customOrderShipmentService.findByCustomOrderReference(order.getCustomOrderReference())
+                    .ifPresent(shipment -> {
+                        builder.trackingNumber(shipment.getTrackingNumber());
+                        builder.shipmentStatus(shipment.getStatus());
+                        builder.carrierService(shipment.getCarrierService());
+                        if (shipment.getReadyAt() != null) {
+                            builder.shipmentReadyAt(shipment.getReadyAt().toString());
+                        }
+                        if (shipment.getPickedUpAt() != null) {
+                            builder.shipmentPickedUpAt(shipment.getPickedUpAt().toString());
+                        }
+                        if (shipment.getDeliveredAt() != null) {
+                            builder.shipmentDeliveredAt(shipment.getDeliveredAt().toString());
+                        }
+                    });
+        }
+
+        return builder.build();
+    }
+
+    @Transactional
+    public CustomOrderProjectionDto staffAdvanceShipmentToReadyForCarrier(String customOrderIdOrRef) {
+        return staffAdvanceShipmentToReadyForCarrier(customOrderIdOrRef, null);
+    }
+
+    @Transactional
+    public CustomOrderProjectionDto staffAdvanceShipmentToReadyForCarrier(String customOrderIdOrRef, Long staffAccountId) {
+        CustomOrder order = customOrderRepository.findById(customOrderIdOrRef)
+                .or(() -> customOrderRepository.findByCustomOrderReference(customOrderIdOrRef))
+                .orElseThrow(() -> DesignReviewException.notFound("NOT_FOUND", "Không tìm thấy đơn hàng tùy chỉnh."));
+
+        if (!"READY_FOR_FULFILMENT".equalsIgnoreCase(order.getStatus())) {
+            throw DesignReviewException.conflict("CUSTOM_ORDER_STATUS_CONFLICT",
+                    "Chỉ có thể bàn giao GHTK khi đơn hàng đang ở trạng thái Sẵn sàng giao hàng (READY_FOR_FULFILMENT).");
+        }
+
+        if (customOrderShipmentService != null) {
+            customOrderShipmentService.staffAdvanceToReadyForCarrier(order.getCustomOrderReference(), staffAccountId);
+        }
+        order.setStatus("READY_FOR_CARRIER");
+        order.setFulfilmentStatus("READY_FOR_CARRIER");
+        order.setUpdatedAt(Instant.now());
+        CustomOrder saved = customOrderRepository.save(order);
+        return mapToOrderDto(saved);
+    }
+
+    private void freezeAddressFromContext(CustomOrder order, CustomOrderPaymentContext context) {
+        if (context.getShippingFeeVnd() != null) {
+            order.setShippingFeeVnd(context.getShippingFeeVnd());
+        }
+        if (context.getAddressSnapshotJson() == null || context.getAddressSnapshotJson().isBlank()) {
+            return;
+        }
+        try {
+            Map<String, Object> snap = objectMapper.readValue(context.getAddressSnapshotJson(), new TypeReference<>() {});
+            order.setRecipientName(asText(snap.get("recipientName")));
+            order.setRecipientPhone(asText(snap.get("phoneNumber")));
+            order.setProvinceName(asText(snap.get("provinceName")));
+            order.setDistrictName(asText(snap.get("districtName")));
+            order.setWardName(asText(snap.get("communeName")));
+            String detail = asText(snap.get("detailAddress"));
+            String full = java.util.stream.Stream.of(detail, order.getWardName(), order.getDistrictName(), order.getProvinceName())
+                    .filter(s -> s != null && !s.isBlank())
+                    .collect(Collectors.joining(", "));
+            order.setShippingAddress(full.isBlank() ? detail : full);
+        } catch (Exception ex) {
+            log.warn("Failed to freeze address snapshot for order {}: {}", order.getCustomOrderReference(), ex.getMessage());
+        }
+    }
+
+    private String serializeAddressSnapshot(MemberAddressSnapshot address) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("addressId", address.id());
+        map.put("recipientName", address.recipientName());
+        map.put("phoneNumber", address.phoneNumber());
+        map.put("provinceName", address.provinceName());
+        map.put("districtName", "");
+        map.put("communeName", address.communeName());
+        map.put("detailAddress", address.detailAddress());
+        try {
+            return objectMapper.writeValueAsString(map);
+        } catch (Exception ex) {
+            throw new IllegalStateException("Cannot serialize address snapshot", ex);
+        }
+    }
+
+    private String computeAddressDigest(String customOrderId, MemberAddressSnapshot address, long quotedAmount) {
+        String raw = String.join("|",
+                nullToEmpty(customOrderId),
+                nullToEmpty(address.recipientName()),
+                nullToEmpty(address.phoneNumber()),
+                nullToEmpty(address.provinceName()),
+                nullToEmpty(address.communeName()),
+                nullToEmpty(address.detailAddress()),
+                String.valueOf(quotedAmount));
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            byte[] digest = md.digest(raw.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest);
+        } catch (Exception ex) {
+            throw new IllegalStateException("Cannot compute SHA-256 address digest", ex);
+        }
+    }
+
+    private static String nullToEmpty(String s) {
+        return s == null ? "" : s.trim();
+    }
+
+    private static String asText(Object val) {
+        return val == null ? null : String.valueOf(val);
+    }
+}

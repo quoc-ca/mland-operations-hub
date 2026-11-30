@@ -171,7 +171,7 @@ paths:
         - { name: aggregateReference, in: query, required: false, schema: { type: string, maxLength: 128 } }
         - { name: from, in: query, required: false, schema: { type: string, format: date-time } }
         - { name: to, in: query, required: false, schema: { type: string, format: date-time } }
-        - { name: denied, in: query, required: false, schema: { type: boolean }, description: 'Manager home (013 R-5). With true only denied attempts are returned (action code starting with DENIED_); false or absent changes nothing; any other value is 400 VALIDATION_ERROR.' }
+        - { name: denied, in: query, required: false, schema: { type: boolean }, description: 'navigation shell and dashboard (014 R-5). With true only denied attempts are returned (action code starting with DENIED_); false or absent changes nothing; any other value is 400 VALIDATION_ERROR.' }
         - { $ref: '#/components/parameters/AuditCursor' }
         - { $ref: '#/components/parameters/AuditLimit' }
       responses:
@@ -179,6 +179,29 @@ paths:
         '400': { $ref: '#/components/responses/Problem' }
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /workshop-packages/{packageId}/image:
+    parameters: [ { $ref: '#/components/parameters/PackageId' } ]
+    get:
+      summary: Cover image of one published Workshop Package (spec FR-073)
+      description: >-
+        Bytes of the current cover image, streamed by the backend with Cache-Control no-store; never a provider
+        URL or redirect. 404 WORKSHOP_PACKAGE_IMAGE_NOT_FOUND when the Package is not PUBLISHED, has no image
+        or the image is no longer readable.
+      security: []
+      responses:
+        '200': { $ref: '#/components/responses/PackageImage' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /workshop-package-management/packages/{packageId}/image:
+    parameters: [ { $ref: '#/components/parameters/PackageId' } ]
+    get:
+      summary: Manager preview of a Workshop Package cover image in any lifecycle state (spec FR-073)
+      responses:
+        '200': { $ref: '#/components/responses/PackageImage' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
         '503': { $ref: '#/components/responses/Problem' }
   /workshop-packages/{packageId}/locations:
     parameters: [ { $ref: '#/components/parameters/PackageId' } ]
@@ -373,7 +396,7 @@ paths:
         '503': { $ref: '#/components/responses/Problem' }
   /workshop-day-summaries:
     get:
-      summary: Sessions and check-in progress of one Vietnam day (Manager home, 013 R-1)
+      summary: Sessions and check-in progress of one Vietnam day (navigation shell and dashboard, 014 R-1)
       description: >-
         Manager only. date defaults to today in Vietnam time. sessions includes cancelled sessions; checkedIn and expected
         count people holding a valid (ACTIVE) ticket for the sessions that are not cancelled, not the capacity of the sessions.
@@ -456,6 +479,21 @@ paths:
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+  /workshop-sessions/{sessionId}/assignable-staff:
+    parameters: [ { $ref: '#/components/parameters/SessionId' } ]
+    get:
+      summary: List the Staff of the session location for the assignment picker (FR-069)
+      description: >-
+        Manager only. ACTIVE STAFF accounts whose location scope contains the session location,
+        ordered by full name; no login email or contact data. Answered in every session state.
+      responses:
+        '200':
+          description: Assignable Staff
+          content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/AssignableStaff' } } } }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
         '503': { $ref: '#/components/responses/Problem' }
   /workshop-sessions/{sessionId}/staff-assignments:
@@ -642,8 +680,11 @@ paths:
   /workshop-sessions/{sessionId}/attendance-corrections:
     parameters: [ { $ref: '#/components/parameters/SessionId' } ]
     post:
-      summary: Manager-only post-finalisation attendance correction
+      summary: Post-finalisation attendance correction (Manager, or Staff assigned to the session)
       description: >-
+        Allowed until 24 hours after the latest finalization among the ticket's sessions (spec FR-002b,
+        FR-008, FR-032; Staff added 2026-11-27); afterwards 409 INVALID_STATE. Changing to NO_SHOW is also 409
+        INVALID_STATE while the ticket folio is finalized (FR-062).
         No Idempotency-Key (spec FR-010kh, CHK015, T140). A correction that sets the value the ticket already
         has returns 200 with the unchanged ticket and writes no second audit event.
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/AttendanceCorrectionRequest' } } } }
@@ -657,8 +698,11 @@ paths:
   /workshop-sessions/{sessionId}/check-in-reversals:
     parameters: [ { $ref: '#/components/parameters/SessionId' } ]
     post:
-      summary: Manager-only reversal of an erroneous check-in before attendance finalization
+      summary: Reversal of an erroneous check-in before attendance finalization (Manager, or Staff assigned to the session)
       description: >-
+        Staff (added 2026-11-27) may reverse only while the session is IN_PROGRESS, otherwise 409
+        INVALID_STATE; a Manager in any state before finalization (spec FR-002b). 409 INVALID_STATE for anyone
+        while the ticket folio is finalized (FR-062).
         No Idempotency-Key (spec FR-010kh, CHK015, T140). A repeat after success finds the ticket no longer
         checked in and is refused 409 INVALID_STATE; the original scan is never deleted.
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CheckInReversalRequest' } } } }
@@ -701,6 +745,12 @@ components:
     Package: { description: Workshop Package, content: { application/json: { schema: { $ref: '#/components/schemas/Package' } } } }
     PackageList: { description: Published Workshop Packages, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Package' } } } } }
     PackageManagementList: { description: Workshop Packages across lifecycle states for Manager package management, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/Package' } } } } }
+    PackageImage:
+      description: Image bytes
+      content:
+        image/jpeg: { schema: { type: string, format: binary } }
+        image/png: { schema: { type: string, format: binary } }
+        image/webp: { schema: { type: string, format: binary } }
     AddOn: { description: Fixed workshop add-on, content: { application/json: { schema: { $ref: '#/components/schemas/AddOn' } } } }
     AddOnList: { description: Active fixed workshop add-ons, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/AddOn' } } } } }
     CustomerSessionAvailabilityList: { description: Customer-selectable Package sessions; remaining capacity is a non-guaranteed selection snapshot, content: { application/json: { schema: { type: array, items: { $ref: '#/components/schemas/CustomerSessionAvailability' } } } } }
@@ -727,6 +777,12 @@ components:
       description: Whole seconds (rounded up, at least 1) until the 15-minute resend window counted from its first request ends.
       schema: { type: integer, minimum: 1 }
   schemas:
+    AssignableStaff:
+      type: object
+      required: [accountId]
+      properties:
+        accountId: { type: integer, format: int64 }
+        fullName: { type: string, nullable: true }
     AuditActor:
       type: object
       required: [accountId]
@@ -787,6 +843,15 @@ components:
         sameLocationRequired: { type: boolean }
         minimumSameDaySlotGap: { type: integer, minimum: 0, description: Required number of configured slots between selected sessions on the same local date; 0 disables this rule. }
         requiredFoundryWorkingDaysBetweenSessions: { type: integer, minimum: 0, description: Minimum number of Monday-Friday local dates strictly between chronological selected sessions; Saturday and Sunday are excluded. Use 0 when no foundry-working-date rule applies. }
+        imageMediaId:
+          type: string
+          format: uuid
+          nullable: true
+          description: >-
+            Cover image (spec FR-073), uploaded first through POST /catalogue-management/media-uploads (feature
+            002, MEDIA_MANAGE). Omitted or null means no image, also on PATCH. A new value must be a READY image
+            uploaded by the acting Manager, else 400 PACKAGE_IMAGE_INVALID and nothing changes; the current value
+            is accepted as is. The image is read from the .../image routes.
     Package:
       allOf:
         - { $ref: '#/components/schemas/PackageWrite' }
@@ -795,6 +860,12 @@ components:
           properties:
             packageId: { type: integer, format: int64 }
             state: { $ref: '#/components/schemas/PackageState' }
+            branchIds:
+              type: array
+              items: { type: integer, format: int64 }
+              description: >-
+                Only on the public list GET /workshop-packages: ids of the locations where the package is
+                sellable (FR-039), so public offers can be priced per branch (003.1 / 006 FE-03). Absent elsewhere.
     PackageLifecycleTransitionRequest:
       type: object
       required: [targetState]
@@ -834,7 +905,7 @@ components:
         locationName: { type: string, description: 'Location display name (spec FR-044, proposed 2026-11-17).' }
         scheduledStart: { type: string, format: date-time }
         scheduledEnd: { type: string, format: date-time }
-        saleState: { type: string, description: "Customer discovery returns only future PUBLISHED sessions; this is not the OTA saleState enum (see 003.4)" }
+        saleState: { type: string, description: "Customer discovery returns only future PUBLISHED sessions" }
         customerSelectable: { type: boolean }
         remainingCapacity: { type: integer, minimum: 0, description: Exact current availability snapshot; reserve remains authoritative. }
     PackageAvailabilityState:
@@ -898,8 +969,12 @@ components:
         locationId: { type: integer, format: int64 }
         slotId: { type: string, format: uuid }
         workshopDate: { type: string, format: date }
-        capacity: { type: integer, minimum: 1 }
-        checkInOpensAt: { type: string, format: date-time, nullable: true }
+        capacity: { type: integer, minimum: 1, maximum: 100, description: "1 to 100 seats (spec FR-005c, 2026-11-30)." }
+        checkInOpensAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Must be at or before the session start, else 400 VALIDATION_ERROR (spec FR-005c, 2026-11-30).
         version:
           type: integer
           format: int64
@@ -961,13 +1036,20 @@ components:
         ticketSequence: { type: integer }
         attendanceState: { type: string, enum: [NOT_CHECKED_IN, CHECKED_IN, NO_SHOW] }
         checkedInAt: { type: string, format: date-time, nullable: true }
+        correctionClosesAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: >-
+            Finalized session only: the instant the ticket's attendance correction window closes (spec
+            FR-060); null otherwise, or while another session of the ticket is not finalized.
     BulkSessionRequest:
       type: object
       required: [locationId, slotIds, from, to, weekdays, capacity]
       properties:
         locationId: { type: integer, format: int64 }
         slotIds: { type: array, minItems: 1, items: { type: string, format: uuid } }
-        capacity: { type: integer, minimum: 1, description: "Capacity given to every generated session (2026-11-17)." }
+        capacity: { type: integer, minimum: 1, maximum: 100, description: "Capacity given to every generated session (2026-11-17); at most 100 (FR-005c, 2026-11-30)." }
         from: { type: string, format: date }
         to: { type: string, format: date }
         weekdays: { type: array, minItems: 1, items: { type: string, enum: [MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY, SUNDAY] } }
@@ -1075,6 +1157,8 @@ components:
             - TICKET_QR_REVOKED
             - INSUFFICIENT_CAPACITY
             - PACKAGE_NOT_AVAILABLE_AT_LOCATION   # proposed 2026-11-17, spec FR-039 (409 on discovery at an inactive pair)
+            - PACKAGE_IMAGE_INVALID   # spec FR-073 (400 on package create/update)
+            - WORKSHOP_PACKAGE_IMAGE_NOT_FOUND   # spec FR-073 (404 on the image routes)
             - SLOT_OVERLAP_CONFLICT
             - DUPLICATE_SESSION
             - OPTIMISTIC_LOCK_CONFLICT

@@ -16,10 +16,19 @@
 .button:disabled{opacity:.55;cursor:not-allowed}
 .button.danger{background:#a1260d;border-color:#a1260d;color:#fff}
 .button.small{min-height:34px;padding:0 12px;font-size:13px}
-.dialog-backdrop{position:fixed;inset:0;background:rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;padding:16px;z-index:20}
-.dialog{background:#fff;max-width:560px;width:100%;padding:24px;border:1px solid #e3e3e3;max-height:90vh;overflow:auto}
-.dialog h2{margin:0 0 14px;font-size:20px}
-.dialog-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:20px}
+.dialog-backdrop{position:fixed;inset:0;background:rgba(17,24,39,.45);display:flex;align-items:center;justify-content:center;padding:16px;z-index:20}
+/* Dialog matches the operator workspace panels: rounded white card, soft border and shadow, brand-yellow confirm. */
+.dialog{background:#fff;max-width:560px;width:100%;padding:24px 26px;border:1px solid #e5e7eb;border-radius:12px;box-shadow:0 20px 45px rgba(17,24,39,.18);max-height:90vh;overflow:auto;color:#1a1a1a}
+.dialog h2{margin:0 0 14px;font-size:19px;color:#1a1a1a}
+.dialog-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:20px;padding-top:16px;border-top:1px solid #f0f1f3}
+.dialog .dialog-actions .button{min-height:40px;padding:0 18px;border-radius:8px;font-weight:700}
+.dialog .dialog-actions .button.outline{background:#fff;border:1px solid #d5d7dc;color:#1a1a1a}
+.dialog .dialog-actions .button.outline:hover:not(:disabled){background:#f6f7f9}
+.dialog .dialog-actions .button.primary{background:#eedc35;border:1px solid #eedc35;color:#1a1a1a}
+.dialog .dialog-actions .button.primary:hover:not(:disabled){background:#e2cf26;border-color:#e2cf26}
+.dialog .dialog-actions .button.primary.danger{background:#a1260d;border-color:#a1260d;color:#fff}
+.dialog .dialog-actions .button.primary.danger:hover:not(:disabled){background:#8a200b;border-color:#8a200b}
+.dialog .dialog-actions .button:focus-visible{outline:2px solid #1a1a1a;outline-offset:2px}
 .language-switch select{padding:6px 8px;border:1px solid #b8b8b8;background:#fff;border-radius:0}
 .app-header{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;padding:16px 32px;background:#fff;border-bottom:1px solid #e3e3e3}
 .app-header nav{display:flex;gap:20px;flex-wrap:wrap;font-size:14px}

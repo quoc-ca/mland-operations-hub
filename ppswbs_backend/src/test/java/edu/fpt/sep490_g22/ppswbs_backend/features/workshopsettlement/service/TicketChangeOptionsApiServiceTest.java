@@ -239,7 +239,7 @@ class TicketChangeOptionsApiServiceTest {
     }
 
     @Test
-    @DisplayName("a folio that is not OPEN is 409, an OTA ticket is 409, a from session of another ticket is 422")
+    @DisplayName("a folio that is not OPEN is 409, an inactive ticket is 409, a from session of another ticket is 422")
     void conflictsAndValidation() {
         when(finalBills.findByBookingReference(TICKET))
                 .thenReturn(Optional.of(folio(SettlementFinalBillLifecycleStatus.FINALIZED)));
@@ -249,10 +249,10 @@ class TicketChangeOptionsApiServiceTest {
 
         when(finalBills.findByBookingReference(TICKET)).thenReturn(Optional.of(folio(SettlementFinalBillLifecycleStatus.OPEN)));
         when(operations.ticketChangeOptions(eq(opsTicket), any(), any()))
-                .thenReturn(TicketChangeOptions.refused(TicketChangeOptions.Status.OTA_TICKET_NOT_SUPPORTED));
+                .thenReturn(TicketChangeOptions.refused(TicketChangeOptions.Status.TICKET_NOT_ACTIVE));
         assertThatThrownBy(() -> service.forActor(TICKET, TicketChangeType.ADVANCE, null,
                 actor(BUYER, ActorRole.MEMBER, 10L)))
-                .isInstanceOf(WorkshopSettlementConflictException.class).hasMessageContaining("OTA_TICKET_NOT_SUPPORTED");
+                .isInstanceOf(WorkshopSettlementConflictException.class).hasMessageContaining("TICKET_NOT_ACTIVE");
 
         assertThatThrownBy(() -> service.forActor(TICKET, TicketChangeType.ADVANCE, List.of(UUID.randomUUID()),
                 actor(BUYER, ActorRole.MEMBER, 10L)))
@@ -281,6 +281,40 @@ class TicketChangeOptionsApiServiceTest {
         assertThatThrownBy(() -> service.forGuest(TICKET, new GuestChangeOptionLookupRequest(
                 "buyer@example.com", "0900000000", TicketChangeType.ADVANCE, null)))
                 .isInstanceOf(WorkshopSettlementValidationException.class);
+    }
+
+    @Test
+    @DisplayName("FR-044b: LATE_ARRIVAL is 403 LATE_ARRIVAL_STAFF_ONLY for anyone but Staff and Manager, Guest included")
+    void lateArrivalIsForStaffAndManagerOnly() {
+        for (ActorRole role : ActorRole.values()) {
+            if (role == ActorRole.STAFF || role == ActorRole.MANAGER) {
+                continue;
+            }
+            assertThatThrownBy(() -> service.forActor(TICKET, TicketChangeType.LATE_ARRIVAL, List.of(first),
+                    actor(BUYER, role, 10L)))
+                    .isInstanceOf(WorkshopSettlementAuthorizationException.class)
+                    .hasMessageContaining("LATE_ARRIVAL_STAFF_ONLY");
+        }
+        assertThatThrownBy(() -> service.forGuest(TICKET, new GuestChangeOptionLookupRequest(
+                "buyer@example.com", null, TicketChangeType.LATE_ARRIVAL, null)))
+                .isInstanceOf(WorkshopSettlementAuthorizationException.class)
+                .hasMessageContaining("LATE_ARRIVAL_STAFF_ONLY");
+        // Refused before the contact is checked and before anything is read.
+        verify(access, never()).verifyCustomerAccess(any(), any(), any(), any());
+        verify(operations, never()).ticketChangeOptions(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("FR-044b: assigned Staff and a Manager still read the LATE_ARRIVAL list; other Staff are refused as before")
+    void lateArrivalForStaffAndManager() {
+        when(operations.staffAssignedToBooking(200L, "L1")).thenReturn(true);
+
+        assertThat(service.forActor(TICKET, TicketChangeType.LATE_ARRIVAL, null, actor(200L, ActorRole.STAFF, 10L)))
+                .isNotNull();
+        assertThat(service.forActor(TICKET, TicketChangeType.LATE_ARRIVAL, null, actor(300L, ActorRole.MANAGER)))
+                .isNotNull();
+        assertThatThrownBy(() -> service.forActor(TICKET, TicketChangeType.LATE_ARRIVAL, null,
+                actor(201L, ActorRole.STAFF, 99L))).hasMessageContaining("LOCATION_SCOPE_DENIED");
     }
 
     @Test

@@ -48,4 +48,25 @@ class SettlementCustomerNotifierTest {
         assertThat(notifier.notifyVerified("BK-1", "FINAL_PAYMENT_VERIFIED", 1L, "BILL-1", "CORR-1")).isNull();
         verify(handoffs, never()).create(any(), any(), any(), any(), any());
     }
+@Test
+    void lateCancellationTellsTheBuyerThePointsLostAndTheRecipientTheTicketIsVoid() {
+        when(booking.notificationRecipient("WT-7")).thenReturn("buyer@example.test");
+        when(booking.ticketRecipientEmail("WT-7")).thenReturn("friend@example.test");
+        when(handoffs.create(anyString(), anyString(), anyString(), anyString(), anyString(), anyString(), any(), any()))
+                .thenReturn("SETTLE-NOTIF-9");
+
+        String reference = notifier.notifyTicketCancelled("WT-7", "TCAN-1",
+                java.time.Instant.parse("2026-12-01T02:00:00Z"), false, 300L, 0L, "CORR-1");
+
+        assertThat(reference).isEqualTo("SETTLE-NOTIF-9");
+        ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
+        verify(handoffs).create(org.mockito.ArgumentMatchers.eq("TCAN-1"), org.mockito.ArgumentMatchers.eq("TICKET_CANCELLED"),
+                org.mockito.ArgumentMatchers.eq("CORR-1"), org.mockito.ArgumentMatchers.eq("buyer@example.test"), body.capture(),
+                anyString(), any(), any());
+        assertThat(body.getValue()).contains("WT-7").contains("09:00 01/12/2026").contains("hủy muộn")
+                .contains("300 điểm đã dùng không được hoàn lại");
+        verify(handoffs).create(org.mockito.ArgumentMatchers.eq("TCAN-1"), org.mockito.ArgumentMatchers.eq("TICKET_CANCELLED_RECIPIENT"),
+                anyString(), org.mockito.ArgumentMatchers.eq("friend@example.test"), anyString(), anyString(), any(), any());
+    }
 }
+

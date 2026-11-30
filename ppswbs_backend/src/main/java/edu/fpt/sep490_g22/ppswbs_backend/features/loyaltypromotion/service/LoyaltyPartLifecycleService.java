@@ -46,15 +46,17 @@ public class LoyaltyPartLifecycleService {
     private final PointLedgerRepository ledger;
     private final LoyaltyLockCoordinator locks;
     private final LoyaltyAuditService audit;
+    private final VoucherValidity validity;
 
     public LoyaltyPartLifecycleService(BenefitEffectSupport effects, BenefitPartSupport partSupport,
                                        PointLedgerRepository ledger, LoyaltyLockCoordinator locks,
-                                       LoyaltyAuditService audit) {
+                                       LoyaltyAuditService audit, VoucherValidity validity) {
         this.effects = effects;
         this.partSupport = partSupport;
         this.ledger = ledger;
         this.locks = locks;
         this.audit = audit;
+        this.validity = validity;
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -171,14 +173,15 @@ public class LoyaltyPartLifecycleService {
      * A ticket validly cancelled (>= 24 h before its first session) or cancelled by Mland: the ticket's used points
      * come back (held → released, consumed → restored in the original amount) and its earn closes. The group's voucher
      * use comes back once: on a Mland cancellation at once, on a valid cancellation when every ticket ended by a valid
-     * or Mland cancellation.
+     * or Mland cancellation; in both cases only while the voucher is still valid at that decision (FR-035, T118).
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public BenefitResult cancelTicket(AuthoritativeOutcome outcome) {
         boolean mland = outcome.outcome() == OutcomeKind.WORKSHOP_TICKET_MLAND_CANCELLATION;
         require(outcome, mland || outcome.outcome() == OutcomeKind.WORKSHOP_TICKET_VALID_CANCELLATION,
                 "This outcome does not cancel a ticket.");
-        return cancelTicket(outcome, effects.lockFor(outcome), true);
+        BenefitEffectSupport.Locked locked = effects.lockFor(outcome);
+        return cancelTicket(outcome, locked, !validity.consumedAndEnded(locked.benefit(), outcome.decisionAt()));
     }
 
     /** The group voucher states around one Mland ticket cancellation (006 T110). */
@@ -192,12 +195,13 @@ public class LoyaltyPartLifecycleService {
      * given back, a held one is always released.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public TicketRestoration cancelTicketByMland(String groupCode, String ticketCode, java.time.Instant now,
+    public TicketRestoration cancelTicketByMland(String groupCode, String ticketCode, String partRef,
+                                                 java.time.Instant now,
                                                  java.util.function.Predicate<AcceptedBenefit> voucherExpired) {
-        AuthoritativeOutcome probe = ticketMlandOutcome(groupCode, ticketCode, now, 0, "restore");
+        AuthoritativeOutcome probe = ticketMlandOutcome(groupCode, ticketCode, partRef, now, 0, "restore");
         BenefitEffectSupport.Locked locked = effects.lockFor(probe);
         AcceptedBenefit benefit = locked.benefit();
-        AuthoritativeOutcome outcome = ticketMlandOutcome(groupCode, ticketCode, now,
+        AuthoritativeOutcome outcome = ticketMlandOutcome(groupCode, ticketCode, partRef, now,
                 benefit.getSourceOutcomeVersion(), benefit.getAcceptedTermsDigest());
         ComponentState before = benefit.getVoucherState();
         boolean expired = before == ComponentState.CONSUMED && voucherExpired.test(benefit);
@@ -205,13 +209,13 @@ public class LoyaltyPartLifecycleService {
         return new TicketRestoration(before, benefit.getVoucherState(), expired);
     }
 
-    private static AuthoritativeOutcome ticketMlandOutcome(String groupCode, String ticketCode, java.time.Instant now,
-                                                           long version, String snapshotRef) {
+    private static AuthoritativeOutcome ticketMlandOutcome(String groupCode, String ticketCode, String partRef,
+                                                           java.time.Instant now, long version, String snapshotRef) {
         return new AuthoritativeOutcome(edu.fpt.sep490_g22.ppswbs_backend.features.loyaltypromotion.facade.SourceKind.WORKSHOP,
                 groupCode, "workshopsettlement", "mland-cancel-" + ticketCode, version,
                 OutcomeKind.WORKSHOP_TICKET_MLAND_CANCELLATION, now, null,
                 snapshotRef == null || snapshotRef.isBlank() ? "restore" : snapshotRef, true,
-                "cancellation:" + ticketCode, ticketCode);
+                "cancellation:" + ticketCode, partRef);
     }
 
     private BenefitResult cancelTicket(AuthoritativeOutcome outcome, BenefitEffectSupport.Locked locked,
@@ -288,10 +292,13 @@ public class LoyaltyPartLifecycleService {
         return parts;
     }
 
-    /** A part carries the voucher when it has a share of the programme discount, or when no part has one. */
+    /**
+     * A part carries the voucher when it has a share of the voucher discount, or when no part has one. Since
+     * Session 2026-11-22 the automatic share does not count (FR-047).
+     */
     static boolean isVoucherPart(AcceptedBenefitPart part, List<AcceptedBenefitPart> parts) {
-        boolean anyShare = parts.stream().anyMatch(p -> p.getProgramDiscount().signum() > 0);
-        return !anyShare || part.getProgramDiscount().signum() > 0;
+        boolean anyShare = parts.stream().anyMatch(p -> p.getVoucherDiscount().signum() > 0);
+        return !anyShare || part.getVoucherDiscount().signum() > 0;
     }
 
     private List<AcceptedBenefitPart> partsFor(AcceptedBenefit benefit) {

@@ -6,6 +6,14 @@ export interface LocationRef {
   name: string;
 }
 
+export interface WorkshopLocation {
+  id: number;
+  code: string;
+  name: string;
+  address?: string | null;
+  active: boolean;
+}
+
 export interface AccountResponse {
   id: string;
   email: string;
@@ -91,20 +99,175 @@ export interface InternalAccountSummaryResponse {
   invitationLastSentAt: string | null;
 }
 
-export interface RoleCatalogueEntry {
-  code?: 'MEMBER' | 'STAFF' | 'MANAGER' | 'CARRIER' | 'ADMIN';
-  displayName?: string;
-  role?: 'MEMBER' | 'STAFF' | 'MANAGER' | 'CARRIER' | 'ADMIN';
-  description?: string;
+// R-INV Data Types per r-inv.openapi.yaml
+export interface EmailCollisionResponse {
+  normalizedEmail: string;
+  outcome: 'NONE' | 'MEMBER_REVIEW' | 'STAFF_MANAGER_MAINTENANCE' | 'FIREBASE_ONLY' | 'BLOCKED_ROLE';
+  accountId?: number;
 }
 
-export interface RoleCatalogueResponse {
-  roles: RoleCatalogueEntry[];
+export interface ObligationBlocker {
+  reference: string;
+  reasonCode: string;
+  message: string;
+}
+
+export interface RetailCartLine {
+  productReference: string;
+  variantReference: string;
+  displayName: string;
+  quantity: number;
+  updatedAt: string;
+}
+
+export interface RetailOrderSummary {
+  orderId: string;
+  displayCode: string;
+  acceptedAt: string;
+  paymentState: string;
+  fulfilmentState: string;
+  itemSummary: string;
+}
+
+export interface WorkshopBookingSummary {
+  bookingId: string;
+  displayCode: string;
+  workshopDate: string;
+  sessionTime: string;
+  locationName: string;
+  status: string;
+  seatCount: number;
+}
+
+export interface ReplacementReviewResponse {
+  accountId: number;
+  loginEmail: string;
+  fullName: string;
+  phone?: string | null;
+  status: string;
+  dataOrigin: 'LIVE' | 'DEMO';
+  obligationStatus: 'CLEAR' | 'BLOCKED' | 'UNAVAILABLE';
+  reviewVersion: number;
+  sourceVersion: string | null;
+  generatedAt: string;
+  addresses: Array<{
+    id: number;
+    receiverName: string;
+    phone: string;
+    detailAddress: string;
+    isDefault: boolean;
+  }>;
+  serverStoredRetailCart: RetailCartLine[];
+  retailPurchaseHistory: RetailOrderSummary[];
+  workshopBookingHistory: WorkshopBookingSummary[];
+  obligationBlockers?: ObligationBlocker[];
+}
+
+export interface RetirementCommand {
+  reviewVersion: number;
+  sourceVersion?: string | null;
+  normalizedEmail: string;
+  confirmedTargetAccountId: number;
+}
+
+export interface RetirementResultResponse {
+  retiredAccountId: number;
+  stage: string;
+  message: string;
+}
+
+export interface FirebaseOnlyDeleteCommand {
+  normalizedEmail: string;
+  confirmation: boolean;
+}
+
+export interface FirebaseOnlyDeleteResultResponse {
+  normalizedEmail: string;
+  deleted: boolean;
+  message: string;
+}
+
+export interface InvitationStatusResponse {
+  invitationId: number;
+  version: number;
+  createdAt: string;
+  expiresAt: string;
+  serverNow: string;
+  deliveryState: 'QUEUED' | 'PROCESSING' | 'SENT' | 'FAILED' | 'UNKNOWN_OUTCOME';
+  attempts: number;
+  manualContentAvailable: boolean;
+  requestId?: number;
+}
+
+export interface ManualInvitationResponse {
+  requestId: number;
+  invitationVersion: number;
+  subject: string;
+  html: string;
+  plainText: string;
+  expiresAt: string;
+  serverNow: string;
+}
+
+export interface InvitationExchangeCommand {
+  secret: string;
+}
+
+export interface InvitationExchangeResultResponse {
+  firebaseCustomToken: string;
+  setupSession: string;
+  expiresAt: string;
+}
+
+export interface InvitationCompletionCommand {
+  setupSession: string;
+  method: 'PASSWORD' | 'GOOGLE';
+}
+
+export interface InvitationCompletionResultResponse {
+  accountId: number;
+  role: 'STAFF' | 'MANAGER';
+  homeRoute: string;
+  status: 'ACTIVE';
+}
+
+export function mapAccountAuthError(err: any, t: (key: string) => string): { message: string; retryable: boolean } {
+  const code = String(err?.code || '').toUpperCase();
+  const status = Number(err?.status ?? 0);
+  const correlationId = err?.correlationId ? String(err.correlationId) : '';
+  const suffix = correlationId ? ` (${t('auth.err.correlationPrefix')} ${correlationId})` : '';
+
+  if (code === 'TOKEN_RETRIEVAL_FAILED') {
+    return { message: `${t('auth.err.tokenRetrievalFailed')}${suffix}`, retryable: true };
+  }
+  if (code === 'TOKEN_EXPIRED' || code === 'TOKEN_REVOKED') {
+    return { message: `${t('auth.err.tokenExpired')}${suffix}`, retryable: false };
+  }
+  if (code === 'ACCOUNT_NOT_FOUND') {
+    return { message: `${t('auth.err.accountNotFound')}${suffix}`, retryable: false };
+  }
+  if (status === 403) {
+    if (code.includes('SUSPENDED')) {
+      return { message: `${t('auth.err.403Suspended')}${suffix}`, retryable: false };
+    }
+    if (code.includes('PENDING_SETUP')) {
+      return { message: `${t('auth.err.403PendingSetup')}${suffix}`, retryable: false };
+    }
+    return { message: `${t('auth.err.403')}${suffix}`, retryable: false };
+  }
+  if (status === 401) {
+    return { message: `${t('auth.err.401')}${suffix}`, retryable: false };
+  }
+  if (status === 0 || code === 'NETWORK_ERROR' || status >= 500 || err?.retryable) {
+    return { message: `${t('auth.err.retryable')}${suffix}`, retryable: true };
+  }
+  return { message: `${err?.message || t('auth.err.bootstrap')}${suffix}`, retryable: false };
 }
 
 export class AccountManagementApiClient {
   private baseUrl: string;
   private getToken: () => Promise<string | null>;
+  private inFlightBootstrap: Promise<AccountResponse> | null = null;
   public onSessionExpired?: () => void;
   public onAccessDenied?: () => void;
 
@@ -125,6 +288,7 @@ export class AccountManagementApiClient {
       idempotencyKey?: string;
       correlationId?: string;
       forceFreshToken?: boolean;
+      publicRequest?: boolean;
     } = {}
   ): Promise<T> {
     const {
@@ -134,6 +298,7 @@ export class AccountManagementApiClient {
       idempotencyKey,
       correlationId = newCommandId(),
       forceFreshToken = false,
+      publicRequest = false,
     } = options;
 
     const origin = this.baseUrl || (typeof window !== 'undefined' ? window.location.origin : 'http://localhost:8080');
@@ -152,13 +317,24 @@ export class AccountManagementApiClient {
       'X-Correlation-Id': correlationId,
     };
 
-    const token = await (forceFreshToken
-      ? firebaseAuthClient.getIdToken(true)
-      : this.getToken());
+    let token: string | null = null;
+    if (!publicRequest) {
+      try {
+        token = await (forceFreshToken ? firebaseAuthClient.getIdToken(true) : this.getToken());
+      } catch (tokenError: any) {
+        throw new ApiError({
+          status: 401,
+          code: tokenError?.code || 'TOKEN_RETRIEVAL_FAILED',
+          message: tokenError?.message || 'Không thể lấy mã xác thực từ phiên hiện tại.',
+          correlationId,
+          method,
+        });
+      }
+    }
 
     if (token) {
       headers.Authorization = `Bearer ${token}`;
-    } else {
+    } else if (!publicRequest) {
       throw new ApiError({
         status: 401,
         code: 'UNAUTHENTICATED',
@@ -194,12 +370,12 @@ export class AccountManagementApiClient {
     }
 
     if (!response.ok) {
+      const payload = await response.json().catch(() => ({}));
       if (response.status === 401) {
         this.onSessionExpired?.();
-      } else if (response.status === 403) {
+      } else if (response.status === 403 && payload?.code !== 'EMAIL_NOT_VERIFIED') {
         this.onAccessDenied?.();
       }
-      const payload = await response.json().catch(() => ({}));
       throw new ApiError({
         status: response.status,
         code: payload.code || `HTTP_${response.status}`,
@@ -220,10 +396,19 @@ export class AccountManagementApiClient {
 
   // Self-Service & Bootstrap routes
   public async bootstrapOwnAccount(correlationId?: string): Promise<AccountResponse> {
-    return this.request<AccountResponse>('/api/v1/accounts/me', {
+    if (this.inFlightBootstrap) {
+      return this.inFlightBootstrap;
+    }
+    const pending = this.request<AccountResponse>('/api/v1/accounts/me', {
       method: 'PUT',
       correlationId,
+    }).finally(() => {
+      if (this.inFlightBootstrap === pending) {
+        this.inFlightBootstrap = null;
+      }
     });
+    this.inFlightBootstrap = pending;
+    return pending;
   }
 
   public async getOwnAccount(correlationId?: string): Promise<AccountResponse> {
@@ -367,11 +552,97 @@ export class AccountManagementApiClient {
     });
   }
 
-  // Role Catalogue
-  public async listRoles(correlationId?: string): Promise<RoleCatalogueResponse> {
-    return this.request<RoleCatalogueResponse>('/api/v1/roles', {
+  // Workshop locations (003.2, read-only for Admin) used to assign Staff/Manager
+  public async listWorkshopLocations(correlationId?: string): Promise<WorkshopLocation[]> {
+    return this.request<WorkshopLocation[]>('/api/v1/workshop-locations', {
       method: 'GET',
       correlationId,
+    });
+  }
+
+  // R-INV Admin Email Collision & Repair endpoints
+  public async resolveEmailCollision(email: string, correlationId?: string): Promise<EmailCollisionResponse> {
+    return this.request<EmailCollisionResponse>('/api/v1/admin/accounts/email-collisions', {
+      method: 'GET',
+      query: { email },
+      correlationId,
+    });
+  }
+
+  public async reviewMemberReplacement(accountId: number | string, correlationId?: string): Promise<ReplacementReviewResponse> {
+    return this.request<ReplacementReviewResponse>(`/api/v1/admin/accounts/${accountId}/replacement-review`, {
+      method: 'GET',
+      correlationId,
+    });
+  }
+
+  public async exportMemberReplacement(accountId: number | string, correlationId?: string): Promise<ReplacementReviewResponse> {
+    return this.request<ReplacementReviewResponse>(`/api/v1/admin/accounts/${accountId}/replacement-export`, {
+      method: 'GET',
+      correlationId,
+    });
+  }
+
+  public async retireMemberForReplacement(
+    accountId: number | string,
+    payload: RetirementCommand,
+    idempotencyKey: string = newCommandId(),
+    correlationId?: string
+  ): Promise<RetirementResultResponse> {
+    return this.request<RetirementResultResponse>(`/api/v1/admin/accounts/${accountId}/retire-for-replacement`, {
+      method: 'POST',
+      body: payload,
+      idempotencyKey,
+      correlationId,
+    });
+  }
+
+  public async deleteFirebaseOnlyCollision(
+    payload: FirebaseOnlyDeleteCommand,
+    idempotencyKey: string = newCommandId(),
+    correlationId?: string
+  ): Promise<FirebaseOnlyDeleteResultResponse> {
+    return this.request<FirebaseOnlyDeleteResultResponse>('/api/v1/admin/firebase-identities/email-collisions/delete', {
+      method: 'POST',
+      body: payload,
+      idempotencyKey,
+      correlationId,
+    });
+  }
+
+  public async getCurrentInvitationStatus(accountId: number | string, correlationId?: string): Promise<InvitationStatusResponse> {
+    return this.request<InvitationStatusResponse>(`/api/v1/admin/accounts/${accountId}/setup-invitations/current`, {
+      method: 'GET',
+      correlationId,
+    });
+  }
+
+  public async getManualInvitation(requestId: number | string, correlationId?: string): Promise<ManualInvitationResponse> {
+    return this.request<ManualInvitationResponse>(`/api/v1/admin/notification-requests/${requestId}/manual-invitation`, {
+      method: 'GET',
+      correlationId,
+    });
+  }
+
+  // Public setup exchange (no bearer required)
+  public async exchangeInternalInvitation(payload: InvitationExchangeCommand): Promise<InvitationExchangeResultResponse> {
+    return this.request<InvitationExchangeResultResponse>('/api/v1/internal-account-invitations/exchanges', {
+      method: 'POST',
+      body: payload,
+      publicRequest: true,
+    });
+  }
+
+  // Authenticated setup completion (requires bearer from setup session)
+  public async completeInternalInvitation(
+    payload: InvitationCompletionCommand,
+    correlationId?: string
+  ): Promise<InvitationCompletionResultResponse> {
+    return this.request<InvitationCompletionResultResponse>('/api/v1/internal-account-invitations/completions', {
+      method: 'POST',
+      body: payload,
+      correlationId,
+      forceFreshToken: true,
     });
   }
 }

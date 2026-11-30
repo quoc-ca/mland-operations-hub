@@ -1,6 +1,6 @@
 # Implementation Plan: Retail Order and Fulfillment
 
-**Branch**: `008-retail-order-and-fulfillment` | **Date**: 2026-10-23 | **Updated**: 2026-10-24 | **Spec**: [spec.md](spec.md)
+**Branch**: `008-retail-order-and-fulfillment` | **Date**: 2026-10-23 | **Updated**: 2026-11-30 | **Spec**: [spec.md](spec.md)
 
 **Input**: Feature specification from `features/008-retail-order-and-fulfillment/spec.md`
 
@@ -16,6 +16,10 @@ in development and automated tests while production fails closed to pickup
 until partner access, callback security, and prepaid/no-COD service are approved.
 The 2026-10-24 clarification makes automatic GHTK integration official V1
 scope and defines pickup-only recovery when production carrier access is absent.
+Per the 2026-11-30 clarification, all Member write/transaction actions in
+`readyringsales` enforce `emailVerified == true` (`403 EMAIL_NOT_VERIFIED`),
+while frontend cart/checkout/order pages remain viewable and block action
+initiation with a verification-required notification.
 
 ## Technical Context
 

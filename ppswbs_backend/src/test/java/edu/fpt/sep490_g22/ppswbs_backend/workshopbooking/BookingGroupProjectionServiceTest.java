@@ -22,6 +22,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import edu.fpt.sep490_g22.ppswbs_backend.common.settlement.TicketBalancePort;
 import edu.fpt.sep490_g22.ppswbs_backend.common.settlement.TicketRemedyPendingPort;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
@@ -40,6 +41,7 @@ class BookingGroupProjectionServiceTest {
     private TicketRecipientRepository recipients;
     private WorkshopOperationsAdapter operations;
     private TicketRemedyPendingPort remedyPending;
+    private TicketBalancePort balancePort;
     private edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.dao.GroupPaymentAttemptRepository attempts;
     private BookingGroupProjectionService service;
     private BookingGroup group;
@@ -55,7 +57,10 @@ class BookingGroupProjectionServiceTest {
         remedyPending = mock(TicketRemedyPendingPort.class);
         attempts = mock(edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.dao.GroupPaymentAttemptRepository.class);
         when(remedyPending.pendingTicketCodes(any())).thenReturn(java.util.Set.of());
-        service = new BookingGroupProjectionService(lines, tickets, snapshots, recipients, operations, remedyPending, attempts);
+        balancePort = mock(TicketBalancePort.class);
+        when(balancePort.balancesOf(any())).thenReturn(java.util.Map.of());
+        service = new BookingGroupProjectionService(lines, tickets, snapshots, recipients, operations, remedyPending,
+                balancePort, attempts);
 
         group = BookingGroup.builder().id(1L).groupCode("GRP-P1").groupStatus(BookingStatus.CONFIRMED)
                 .paymentMode(GroupPaymentMode.VNPAY).groupCollectionVnd(200_000).build();
@@ -83,7 +88,7 @@ class BookingGroupProjectionServiceTest {
     }
 
     @Test
-    void theOwningMemberSeesPricesRecipientAttendanceQrAndTicketReference() {
+    void theOwningMemberSeesPricesRecipientAttendanceAndTicketReferenceButNoQrOfASentTicket() {
         BookingGroupView.TicketView view = service.project(group, true).tickets().get(0);
 
         assertThat(view.collectionKind()).isEqualTo("DEPOSIT");
@@ -92,8 +97,68 @@ class BookingGroupProjectionServiceTest {
         assertThat(view.recipientEmailMasked()).isNotEqualTo("friend@example.com").contains("@");
         assertThat(view.onlineRecipientChangesRemaining()).isEqualTo(2);
         assertThat(view.attendanceStatus()).isEqualTo("ATTENDED");
-        assertThat(view.qrReference()).isEqualTo("QR-1");
+        // FR-049 Q2 (2026-11-30): the ticket was transferred, so the buyer holds no usable QR for it.
+        assertThat(view.qrReference()).isNull();
         assertThat(view.ticketReference()).isEqualTo(TICKET_REF.toString());
+    }
+
+    @Test
+    void aTicketWithoutRecipientShowsItsQrInEveryBuyerView() {
+        when(recipients.findByTicketId(100L)).thenReturn(Optional.empty());
+
+        assertThat(service.project(group, true).tickets().get(0).qrReference()).isEqualTo("QR-1");
+        assertThat(service.project(group, false).tickets().get(0).qrReference()).isEqualTo("QR-1");
+        assertThat(service.project(group, false).tickets().get(0).recipientEmailMasked()).isNull();
+    }
+
+    @Test
+    void aRevokedRecipientIsNoRecipientTheQrIsBackAndTheCountIsKept() {
+        // V214 / FR-041f: the row stays with a NULL email and the online deliveries already used.
+        when(recipients.findByTicketId(100L)).thenReturn(Optional.of(TicketRecipient.builder()
+                .recipientEmail(null).changeCount(2).build()));
+
+        BookingGroupView.TicketView view = service.project(group, false).tickets().get(0);
+
+        assertThat(view.recipientEmailMasked()).isNull();
+        assertThat(view.qrReference()).isEqualTo("QR-1");
+        assertThat(view.onlineRecipientChangesRemaining()).isEqualTo(1);
+    }
+
+    @Test
+    void theViewCarriesTheFolioMoneyPositionAfterAnAddOnAndALaterPayment() {
+        when(balancePort.balancesOf(any())).thenReturn(java.util.Map.of(
+                "TK-1", new TicketBalancePort.TicketBalance(600_000, 100_000, 600_000, 0)));
+
+        BookingGroupView.TicketView view = service.project(group, true).tickets().get(0);
+
+        assertThat(view.currentTotalVnd()).isEqualTo(600_000);
+        assertThat(view.currentAddOnVnd()).isEqualTo(100_000);
+        assertThat(view.currentPaidVnd()).isEqualTo(600_000);
+        assertThat(view.currentBalanceDueVnd()).isZero();
+        assertThat(view.remainingVnd()).isEqualTo(300_000); // the booking-time figure is left as it was
+    }
+
+    @Test
+    void theCurrentMoneyPositionIsAbsentWhenSettlementHasNoFolioOrCannotAnswer() {
+        assertThat(service.project(group, true).tickets().get(0).currentBalanceDueVnd()).isNull();
+
+        when(balancePort.balancesOf(any())).thenThrow(new IllegalStateException("down"));
+        assertThat(service.project(group, true).tickets().get(0).currentBalanceDueVnd()).isNull();
+    }
+
+    /** BUG-E2E-0045: a rescheduled then cancelled ticket shows the session it gave back, not the booked one. */
+    @Test
+    void aCancelledTicketShowsTheSessionsItHeldWhenCancelled() {
+        ticket.setTicketStatus(BookingStatus.CANCELLED);
+        when(operations.getCancelledTicketSessions(TICKET_REF.toString())).thenReturn(List.of(new SessionEntitlementProjection(
+                REPLACED_SESSION, 4L, START.plusSeconds(86_400), START.plusSeconds(90_000), "MLAND Tây Hồ")));
+
+        BookingGroupView.TicketView view = service.project(group, true).tickets().get(0);
+
+        assertThat(view.sessions()).singleElement().satisfies(session -> {
+            assertThat(session.sessionReference()).isEqualTo(REPLACED_SESSION);
+            assertThat(session.locationName()).isEqualTo("MLAND Tây Hồ");
+        });
     }
 
     @Test

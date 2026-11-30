@@ -9,7 +9,7 @@ import { loyaltyApi } from '../infrastructure/loyaltyApi';
 import { BenefitSelector } from '../ui/checkout/BenefitSelector';
 import { loyaltyPromotionRoutes } from '../routes/loyaltyPromotionRoutes';
 import { serverFieldErrors } from '../domain/promotionRules';
-import { account, policy, program, publicPromotion, transaction, voucherUsage } from './fixtures';
+import { account, policy, program, publicPromotion, signInAs, transaction, voucherUsage } from './fixtures';
 
 const P = '/api/v1/promotion-programs';
 const C = '/api/v1/catalogue-management/products';
@@ -23,7 +23,47 @@ const catalogue = {
 const open = (path, options) => renderRoutes(loyaltyPromotionRoutes, { path, ...options });
 // Only a Member has a voucher wallet (T115); the role is read from the profile and remembered per page, so forget it.
 const MEMBER_PROFILE = { 'GET /api/v1/accounts/me/profile': json(200, { role: 'MEMBER' }) };
-beforeEach(() => clearRoleCache());
+beforeEach(() => {
+  clearRoleCache();
+  signInAs('MANAGER');
+});
+
+describe('T117 route masking of /promotion-management/*', () => {
+  const withNotFound = [...loyaltyPromotionRoutes, { path: '/404', element: <p>Không tìm thấy trang</p> }];
+
+  it.each(['MEMBER', 'STAFF', 'ADMIN', 'CARRIER'])('%s is replaced to /404 before render and before any API call', async role => {
+    signInAs(role);
+    const calls = mockFetch({ [`GET ${P}`]: json(200, { items: [program()], nextCursor: null }) });
+    const { router } = renderRoutes(withNotFound, { path: '/promotion-management/programs' });
+    expect(await screen.findByText('Không tìm thấy trang')).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/404');
+    expect(screen.queryByText('Giảm 10%')).toBeNull();
+    expect(calls.filter(call => call.path.startsWith(P))).toEqual([]);
+  });
+
+  it('a Manager sees the programme list', async () => {
+    mockFetch({ [`GET ${P}`]: json(200, { items: [program()], nextCursor: null }) });
+    const { router } = renderRoutes(withNotFound, { path: '/promotion-management/programs' });
+    expect(await screen.findByRole('link', { name: 'Giảm 10%' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/promotion-management/programs');
+  });
+});
+
+describe('R3b /me/loyalty and /me/saved-vouchers are Member-only (Session 2026-11-26)', () => {
+  const withNotFound = [...loyaltyPromotionRoutes, { path: '/404', element: <p>Không tìm thấy trang</p> }];
+
+  it.each([
+    ['STAFF', '/me/loyalty'], ['MANAGER', '/me/loyalty'], ['ADMIN', '/me/loyalty'], ['CARRIER', '/me/loyalty'],
+    ['STAFF', '/me/saved-vouchers'], ['MANAGER', '/me/saved-vouchers'], ['ADMIN', '/me/saved-vouchers'], ['CARRIER', '/me/saved-vouchers'],
+  ])('%s opening %s is replaced to /404 before any Member API call', async (role, path) => {
+    signInAs(role);
+    const calls = mockFetch({});
+    const { router } = renderRoutes(withNotFound, { path });
+    expect(await screen.findByText('Không tìm thấy trang')).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/404');
+    expect(calls.filter(call => call.path.startsWith('/api/v1/members/'))).toEqual([]);
+  });
+});
 
 describe('006 REST operations', () => {
   const request = vi.fn(async () => ({}));
@@ -131,6 +171,27 @@ describe('T030 programmes', () => {
     expect(posts[2].body.code).toMatch(/^ML[A-HJKMNP-Z2-9]{8}$/);
     expect(posts[2].headers['Idempotency-Key']).not.toBe(posts[1].headers['Idempotency-Key']);
   }, 20000); // three submissions with many typed fields: give a loaded machine time
+});
+
+describe('create form validates while typing (request 2026-11-26)', () => {
+  it('shows a hint as soon as a typed value is wrong, only on fields already typed, and drops it once fixed', async () => {
+    const user = userEvent.setup();
+    mockFetch({ [`GET ${C}`]: json(200, catalogue) });
+    open('/promotion-management/programs/new');
+    await screen.findByLabelText('Mã voucher');
+    const positive = 'Là số nguyên dương, không dấu chấm/phẩy, không bắt đầu bằng 0.';
+    await user.type(screen.getByLabelText('Phần trăm giảm (%)'), '4r');
+    expect(screen.getByText(/Phần trăm từ lớn hơn 0 đến 100/)).toBeInTheDocument();
+    expect(screen.queryByText(positive)).toBeNull(); // the cap was not typed yet
+    await user.type(screen.getByLabelText('Giảm tối đa (₫)'), '-30000');
+    expect(screen.getByText(positive)).toBeInTheDocument();
+    await user.clear(screen.getByLabelText('Phần trăm giảm (%)'));
+    await user.type(screen.getByLabelText('Phần trăm giảm (%)'), '10');
+    expect(screen.queryByText(/Phần trăm từ lớn hơn 0 đến 100/)).toBeNull();
+    await user.clear(screen.getByLabelText('Giảm tối đa (₫)'));
+    await user.type(screen.getByLabelText('Giảm tối đa (₫)'), '30000');
+    expect(screen.queryByText(positive)).toBeNull();
+  }, 20000);
 });
 
 describe('field errors clear once the value is fixed (review 2026-11-10)', () => {
@@ -366,6 +427,39 @@ describe('product voucher branches (Session 2026-11-09, T086)', () => {
   });
 });
 
+describe('edit and point policy forms validate while typing (request 2026-11-26)', () => {
+  it('edit form: a wrong value shows its hint at once and nothing is sent', async () => {
+    const user = userEvent.setup();
+    const calls = mockFetch({
+      [`GET ${P}/5`]: json(200, program({ version: '2' })),
+      [`GET ${P}/5/usage`]: json(200, voucherUsage),
+    });
+    open('/promotion-management/programs/5');
+    await user.click(await screen.findByRole('button', { name: 'Sửa' }));
+    const form = screen.getByRole('heading', { name: 'Sửa chương trình' }).closest('form');
+    const name = within(form).getByLabelText('Tên chương trình');
+    await user.clear(name);
+    expect(within(form).getByText('Bắt buộc nhập.')).toBeInTheDocument();
+    await user.type(name, 'Giảm 12%');
+    expect(within(form).queryByText('Bắt buộc nhập.')).toBeNull();
+    expect(calls.some(call => call.method === 'PATCH')).toBe(false);
+  });
+
+  it('point policy: a hint shows while typing a wrong value', async () => {
+    const user = userEvent.setup();
+    mockFetch({ 'GET /api/v1/loyalty-policies/current': json(200, policy) });
+    open('/promotion-management/point-policy');
+    await user.click(await screen.findByRole('button', { name: 'Sửa' }));
+    const percent = screen.getByLabelText('Tối đa % giá trị được trả bằng điểm');
+    await user.clear(percent);
+    await user.type(percent, '120');
+    expect(screen.getByText(/Phần trăm từ lớn hơn 0 đến 100/)).toBeInTheDocument();
+    await user.clear(percent);
+    await user.type(percent, '50');
+    expect(screen.queryByText(/Phần trăm từ lớn hơn 0 đến 100/)).toBeNull();
+  });
+});
+
 describe('T047 edit / pause / resume', () => {
   it('sends only the changed fields; on 409 loads the latest and keeps the edit', async () => {
     const user = userEvent.setup();
@@ -462,6 +556,7 @@ describe('T034 point policy', () => {
 
 describe('T040 My Loyalty', () => {
   it('shows balance, held, available, rules and history with paging', async () => {
+    signInAs('MEMBER');
     const user = userEvent.setup();
     mockFetch({
       'GET /api/v1/members/me/loyalty-accounts/current': json(200, account),
@@ -480,6 +575,7 @@ describe('T040 My Loyalty', () => {
   });
 
   it('a failed read shows the error, not numbers; an empty history has its own text', async () => {
+    signInAs('MEMBER');
     mockFetch({
       'GET /api/v1/members/me/loyalty-accounts/current': json(503, { code: 'DEPENDENCY_UNAVAILABLE', message: 'Down.' }),
       'GET /api/v1/members/me/loyalty-transactions': json(200, { items: [], nextCursor: null }),
@@ -553,12 +649,14 @@ describe('T070 public offers and voucher wallet', () => {
   });
 
   it('the wallet labels availability and has an empty state', async () => {
+    signInAs('MEMBER');
     mockFetch({ 'GET /api/v1/members/me/saved-vouchers': json(200, { items: [{ promotion: publicPromotion(), savedAt: '2026-11-01T00:00:00Z', availability: 'PAUSED' }], nextCursor: null }) });
     open('/me/saved-vouchers');
     expect(await screen.findByText('Đang tạm dừng')).toBeInTheDocument();
   });
 
   it('the wallet says when no use is left, in total or for this Member (US3.5, review 2026-11-10)', async () => {
+    signInAs('MEMBER');
     mockFetch({ 'GET /api/v1/members/me/saved-vouchers': json(200, { items: [
       { promotion: publicPromotion({ id: '5' }), savedAt: '2026-11-01T00:00:00Z', availability: 'NO_USES_LEFT' },
       { promotion: publicPromotion({ id: '6', code: 'MLAND20' }), savedAt: '2026-11-02T00:00:00Z', availability: 'MEMBER_LIMIT_REACHED' },
@@ -644,7 +742,7 @@ describe('T055 offer picker for checkout', () => {
     const onConfirm = vi.fn();
     render(<I18nProvider initialLanguage="vi"><Host quote={quote} onRecalculate={onRecalculate} onConfirm={onConfirm} /></I18nProvider>);
 
-    await user.click(screen.getByLabelText('Dùng voucher'));
+    await user.click(screen.getByLabelText('Dùng voucher (cộng thêm giảm tự động nếu có)'));
     expect(screen.getAllByRole('option').map(option => option.textContent)).toEqual(['Chọn voucher đã lưu', 'Giảm 10% (MLAND10)']);
     await user.selectOptions(screen.getByLabelText('Chọn từ Voucher của tôi'), 'MLAND10');
     expect(screen.getByLabelText('Mã voucher')).toHaveValue('MLAND10');
@@ -680,6 +778,7 @@ describe('T078 session end and escaping (identity mocked: 001 has no Firebase si
   });
 
   it('a 401 on My Loyalty ends the Member session', async () => {
+    signInAs('MEMBER');
     const session = fakeSession();
     mockFetch({
       'GET /api/v1/members/me/loyalty-accounts/current': json(401, { code: 'AUTHENTICATION_REQUIRED', message: 'x' }),
@@ -822,8 +921,8 @@ describe('workshop target picker', () => {
     [`GET ${PKG}`]: json(200, [{ packageId: 7, name: 'Silverclay 2 phiên' }, { packageId: 8, name: 'Ring Basic' }]),
     [`GET ${LOC}`]: json(200, [{ id: 1, name: 'Chi nhánh Hà Nội' }, { id: 2, name: 'Chi nhánh Đà Nẵng' }]),
     [`GET ${SES}`]: json(200, [
-      { id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', locationId: 1, slotId: 'Sáng', workshopDate: '2026-12-01' },
-      { id: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', locationId: 2, slotId: 'Chiều', workshopDate: '2026-12-02' },
+      { id: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', locationId: 1, slotId: 's-1', workshopDate: '2026-12-01', scheduledStartAt: '2026-12-01T09:00:00', scheduledEndAt: '2026-12-01T12:00:00' },
+      { id: 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb', locationId: 2, slotId: 's-2', workshopDate: '2026-12-02' },
     ]),
   };
   const fillBasics = async user => {
@@ -855,7 +954,7 @@ describe('workshop target picker', () => {
     await user.selectOptions(screen.getByLabelText('Gói workshop'), '8');
     await user.selectOptions(screen.getByLabelText('Chi nhánh'), '2');
     expect(screen.queryByRole('option', { name: /Hà Nội/ })).not.toBeNull(); // branch option itself
-    expect(screen.queryByRole('option', { name: '2026-12-01 · Sáng · Chi nhánh Hà Nội' })).toBeNull();
+    expect(screen.queryByRole('option', { name: '2026-12-01 · 09:00 – 12:00 · Chi nhánh Hà Nội' })).toBeNull();
     await user.selectOptions(screen.getByLabelText('Phiên workshop'), 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb');
     await user.click(screen.getByRole('button', { name: 'Tạo chương trình' }));
     expect(await screen.findByText('Đã tạo chương trình.')).toBeInTheDocument();
@@ -913,7 +1012,8 @@ describe('Kho Voucher and Voucher của tôi: saved state and tabs', () => {
     const calls = mockFetch({
       'GET /api/v1/accounts/me/profile': json(200, { role: 'MANAGER' }),
       'GET /api/v1/promotions': json(200, { items: [publicPromotion()], nextCursor: null }),
-      'GET /api/v1/promotions/5': json(200, publicPromotion()),
+      // A voucher that must be saved, so the page would offer Lưu to a Member (Session 2026-11-23).
+      'GET /api/v1/promotions/5': json(200, publicPromotion({ distribution: 'CLAIM_REQUIRED' })),
     });
     const { router } = open('/promotions');
     expect(await screen.findByText('Chỉ thành viên lưu được voucher.')).toBeInTheDocument();
@@ -926,6 +1026,7 @@ describe('Kho Voucher and Voucher của tôi: saved state and tabs', () => {
   });
 
   it('the wallet splits valid from expired or unusable vouchers, with counts', async () => {
+    signInAs('MEMBER');
     const user = userEvent.setup();
     mockFetch({ 'GET /api/v1/members/me/saved-vouchers': json(200, { items: [
       { promotion: publicPromotion({ id: '5', name: 'Còn dùng' }), savedAt: '2026-11-01T00:00:00Z', availability: 'ACTIVE' },
@@ -1004,6 +1105,7 @@ describe('Kho Voucher and Voucher của tôi: saved state and tabs', () => {
   });
 
   it('the saved-voucher page is titled Voucher của tôi', async () => {
+    signInAs('MEMBER');
     mockFetch({ 'GET /api/v1/members/me/saved-vouchers': json(200, { items: [], nextCursor: null }) });
     open('/me/saved-vouchers');
     expect(await screen.findByRole('heading', { name: 'Voucher của tôi' })).toBeInTheDocument();

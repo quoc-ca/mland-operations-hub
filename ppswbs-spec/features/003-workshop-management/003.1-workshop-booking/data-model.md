@@ -1,7 +1,9 @@
 # Data Model: Workshop Booking Core
 
+> **OTA đã bị loại 2026-11-25** (chưa có tài khoản/sandbox đối tác): feature 003.4 và mọi hành vi OTA không còn hiệu lực. Phần còn nhắc OTA/003.4 bên dưới (Clarifications, câu "superseded") chỉ là lịch sử. Xem [quyết định loại OTA](../ota-removal-2026-11-25.md).
+
 **Date created**: 2026-10-07
-**Date updated**: 2026-11-19
+**Date updated**: 2026-11-25
 **Author**: Hồ Hoàng Quốc
 **Last updated by**: Hồ Hoàng Quốc
 
@@ -9,14 +11,13 @@
 V113–V133); approved by Hồ Hoàng Quốc 2026-11-15 together with spec.md. *(Previous status: "Draft design — schema
 names and migrations require approval before implementation".)* The current
 direct-booking model is the section "Booking group and ticket bookings" below;
-the single-`WorkshopBooking` sections that follow it here are history for direct
-bookings and still describe OTA bookings (003.4).
+the single-`WorkshopBooking` sections that follow it here are history. *(Their last user, OTA bookings, was removed 2026-11-25.)*
 
-## Ownership and aggregate *(single `WorkshopBooking`: superseded for direct bookings by FR-044, 2026-11-13; still the OTA model)*
+## Ownership and aggregate *(single `WorkshopBooking`: superseded for direct bookings by FR-044, 2026-11-13; history only)*
 
 `WorkshopBooking` is one direct-Mland commercial aggregate for one package. It
 is not a cart and does not own session configuration, check-in, attendance,
-settlement, refund, reschedule, or OTA facts.
+settlement, refund, or reschedule facts.
 
 ```text
 WorkshopBooking (1) ── (1) BookingInvoice
@@ -148,7 +149,7 @@ BookingGroup (1) ── (1..N) TicketBooking ── (1..2) TicketSessionEntitlem
 | BookingGroup | group code; buyer (Member account or Guest contact); shared contact snapshot; group status (`PENDING_PAYMENT`, `CONFIRMED`, `EXPIRED`, `CANCELLED`); one `holdExpiresAt` (12 min); payment link expiry (`holdExpiresAt − 2 min`); group collection amount and mode (`VNPAY`, `INTERNAL_FREE`, `INTERNAL_DEFERRED`); voucher use reference | All tickets are held, confirmed, expired or released together until confirmation; afterwards each ticket has its own lifecycle. One voucher use per group. Group collection = sum of ticket collections; VNPay only when ≥ 5,000 VND. |
 | TicketBooking | ticket booking code; group; package and session-set snapshot; service/financial status; QR/Magic Link reference; one-change counter used by 003.3 | One person per ticket. A multi-session package is one ticket. Cancel/change/refund of one ticket never changes another ticket implicitly. |
 | TicketPriceSnapshot | package price; voucher allocation; allocated points and point discount; final price; collected at booking; collection kind (`FREE`, `FULL`, `DEPOSIT`, `DEFERRED_BELOW_VNPAY_MINIMUM`); remaining; disclosed non-refundable condition; recorded Loyalty policy revision | Immutable after confirmation. Allocations use largest remainder in whole VND / whole points (ties: higher price, then cart order); voucher allocation ≤ ticket price; ticket at 0 after voucher gets no points. Collection: 0 → 0; 1–200,000 → full; > 200,000 → 200,000; whole group 1–4,999 → all deferred to checkout. |
-| TicketRecipient | ticket; recipient email (encrypted or masked in reads); active QR generation; change count; change history (old/new masked email, actor, channel, time) | Optional. A recipient change revokes the old QR and issues a new one; same-email resend keeps the QR. No change after check-in; at most 3 online changes per ticket. Only the buyer or Staff after verifying the buyer may change it. |
+| TicketRecipient | ticket; recipient email (encrypted or masked in reads); active QR generation; change count; change history (old/new masked email, actor, channel, time) | Optional. A recipient change revokes the old QR and issues a new one; ~~same-email resend keeps the QR~~. No change after check-in; at most 3 online changes per ticket. Only the buyer or Staff after verifying the buyer may change it. *(2026-11-30, spec FR-041b–FR-041h)* Holder = recipient if set, else buyer (group contact email). Every online send to a new person, the first included, rotates the QR and counts (max 3); the holder's email is refused. Resend (same QR, not counted, ≥ 60 s apart per ticket) and revoke (QR rotated, recipient cleared, count kept, not counted) are separate commands; Staff/Manager at the shop are never counted. A revoked recipient is "no recipient" for every reader; the buyer projection shows the QR only while there is no recipient. |
 | LatePaymentReview | group; verified evidence reference; arrival time; evaluated conditions (capacity, start ≥ 2 h, recomputed amount, ≤ 60 min, no duplicate booking: same Member account or normalized email with a `CONFIRMED` or `PENDING_PAYMENT` booking whose hold still runs, FR-040 condition 5); outcome (`AUTO_RECONFIRMED`, `PENDING_MANAGER`, `MANAGER_CONFIRMED`, `REFUND_REQUESTED`) | One review per verified evidence. Auto re-confirmation is atomic for the whole group and idempotent across IPN/QueryDR. Manager confirmation is allowed only when only the 60-minute or duplicate-booking condition failed. |
 
 `BookingInvoice` keeps its meaning for single-ticket history; for new bookings
@@ -165,8 +166,8 @@ the per-ticket `TicketPriceSnapshot` and the 003.3 folio replace the group-level
 | `workshop_cart_quotes` (V114, V118) | `quote_ref` (unique), `buyer_member_account_id`, `lines_json`, `gross_vnd`, `voucher_discount_vnd`, `points_used`, `point_discount_vnd`, `final_total_vnd`, `group_collection_vnd`, `payment_mode`, `quote_state` (`OPEN`/`ACCEPTED`), `accepted_group_code`, `expires_at`; V118 adds `benefit_selection_json`, `eligible_ticket_indexes_json`, `point_value_vnd`, `terms_digest`, `loyalty_policy_revision` | `ck_wcq_amounts` (final = gross − voucher − points discount; collection ≤ final), same VNPay floor/internal-zero checks as groups, `ck_wcq_point_value` (points used ⇒ point value > 0). Holds no capacity. |
 | `ticket_bookings` (V113, V115) | `ticket_code` (unique), `group_id`, `line_index`, `participant_ordinal`, `package_id`, `package_name_snapshot`, `ticket_status`, `financial_status`, `customer_changes_used`; V115 adds `operations_ticket_reference`, `qr_reference` (both unique), `confirmed_at` | `ticket_status` ENUM `PENDING_PAYMENT`, `CONFIRMED`, `EXPIRED`, `CANCELLED`, `COMPLETED`, `NO_SHOW`; `financial_status` ENUM `UNPAID`, `DEPOSIT_PAID`, `FULLY_PAID`, `REFUND_PENDING`, `REFUNDED`; `ck_tb_qr_pairing` (Operations reference and QR set together). |
 | `ticket_price_snapshots` (V113) | `ticket_id` (unique), `package_price_vnd`, `voucher_discount_vnd`, `points_used`, `point_discount_vnd`, `final_price_vnd`, `collected_at_booking_vnd`, `collection_kind`, `remaining_vnd`, `non_refundable_disclosed`, `loyalty_policy_revision` | `collection_kind` ENUM `FREE`, `FULL`, `DEPOSIT`, `DEFERRED_BELOW_VNPAY_MINIMUM`; `ck_tps_amounts` (final = price − discounts; collected + remaining = final) and `ck_tps_kind` (FR-035 bands: FREE 0; FULL 1–200,000 collects all; DEPOSIT ≥ 200,001 collects 200,000; DEFERRED collects 0). |
-| `ticket_recipients` (V113) | `ticket_id` (unique), `recipient_email`, `change_count`, `qr_generation` | `change_count ≥ 0`, `qr_generation ≥ 1`. |
-| `ticket_recipient_changes` (V113, V127) | `ticket_id`, `old_email_masked`, `new_email_masked`, `actor_type`, `actor_reference`, `channel`, `changed_at`; V127 adds `change_kind`, `qr_rotated`, `counted_online`, `reason`, `correlation_reference`, `idempotency_key` (unique) | `change_kind` `FIRST_SEND`/`CHANGE`; `actor_type` `MEMBER`/`GUEST`/`STAFF`/`MANAGER`; `channel` `ONLINE`/`SHOP`. Emails stored masked. |
+| `ticket_recipients` (V113) | `ticket_id` (unique), `recipient_email`, `change_count`, `qr_generation` | `change_count ≥ 0`, `qr_generation ≥ 1`. *(V214, proposed 2026-11-30)* `recipient_email` becomes NULL-able: NULL = revoked, the row keeps `change_count` (online deliveries used) and `qr_generation`. |
+| `ticket_recipient_changes` (V113, V127) | `ticket_id`, `old_email_masked`, `new_email_masked`, `actor_type`, `actor_reference`, `channel`, `changed_at`; V127 adds `change_kind`, `qr_rotated`, `counted_online`, `reason`, `correlation_reference`, `idempotency_key` (unique) | `change_kind` `FIRST_SEND`/`CHANGE`; `actor_type` `MEMBER`/`GUEST`/`STAFF`/`MANAGER`; `channel` `ONLINE`/`SHOP`. Emails stored masked. *(V214, proposed 2026-11-30)* `ck_trc_kind` re-added with `FIRST_SEND`/`CHANGE`/`RESEND`/`REVOKE`; `new_email_masked` NULL-able, NULL exactly for `REVOKE` (new check); `FIRST_SEND` and `CHANGE` online rows have `counted_online = 1` and `qr_rotated = 1`; `RESEND` and `REVOKE` rows `counted_online = 0`. Existing rows unchanged. |
 | `booking_buyer_verifications` (V127) | `verification_reference` (unique), `group_id`, `status`, `otp_hash`, `otp_salt`, `failed_attempts`, `otp_expires_at`, `buyer_verification_reference` (unique), `reference_expires_at`, `consumed_at` | `status` `PROOF_MISMATCH`, `PENDING`, `VERIFIED`, `CONSUMED`, `LOCKED`, `SUPERSEDED`; `failed_attempts` 0–5; only a salted OTP hash is stored. Limits (FR-041a): OTP 10 min, 5 wrong entries then `LOCKED`, resend ≥60 s apart and ≤5 per hour per group, reference single-use 15 min. |
 | `group_payment_attempts` (V113) | `group_id`, `attempt_reference`, `merchant_reference` (both unique), `amount_vnd`, `provider_create_date`, `payment_url_snapshot`, `attempt_status`, `expires_at` | `attempt_status` ENUM `INITIATED` *(in code; added to this list 2026-11-15)*, `PENDING`, `SUCCESS`, `FAILED`, `EXPIRED` (there is no `UNKNOWN` attempt status; FR-012a); at most one live (`INITIATED`/`PENDING`) attempt per group, enforced under the group lock; `FAILED` is set only by a signature- and amount-verified IPN with `vnp_ResponseCode` in {`09`,`10`,`11`,`12`,`13`,`24`,`51`,`65`,`79`} or `vnp_TransactionStatus=02` (explicit list, FR-032; decided 2026-11-19, Hồ Hoàng Quốc); a new attempt needs every earlier attempt `FAILED`/`EXPIRED`; hold expiry sets unfinished attempts to `EXPIRED` (FR-032) and a verified late payment may still move `EXPIRED` to `SUCCESS` (FR-040), no attempt-count limit; `ck_gpa_amount` (≥ 5,000). |
 | `booking_group_magic_links` (V115) | `group_id`, `token_hash` (unique), `lifecycle_status`, `expires_at`, `revoked_at` | `lifecycle_status` ENUM `ACTIVE`, `REVOKED`, `EXPIRED`; one group link, expiring with the last session. |
@@ -280,6 +281,10 @@ evidence goes to the late-payment review. How it is stored is decided:
 - **V158 `group_confirmation_retries`.** Columns as in the Table bullet: `id`, `group_id` (FK, cascade), `attempt_id` (FK, cascade), `verified_evidence_reference` (unique), `merchant_reference`, `provider_transaction_reference`, `amount_vnd` (> 0), `received_at`, `retry_status` (`VARCHAR(24)`, checked to `WAITING`/`CONFIRMED`/`HANDED_TO_LATE_REVIEW`), `retries_made` (>= 0), `next_retry_at`, `last_failure_code` (`DEPENDENCY_UNAVAILABLE:OPERATIONS` or `:LOYALTY`), `late_payment_review_reference`, `correlation_reference`, `version`, `created_at`, `updated_at`. "At most one `WAITING` row per group" is enforced by the service, not by a unique key. Retry every 1 minute, at most 10 retries; the hand-over to the late review keeps `received_at` as the arrival time.
 - **V156, V157 (earlier, recorded here for completeness).** V156 `group_excess_payments` (second verified payment on a `CONFIRMED` group, refunded 100%); V157 adds `late_payment_reviews.result_delivery_state` (`PENDING`, `RESEND_SCHEDULED`, `MANUAL_CONTACT_REQUIRED`).
 
+## FE-001 MEMBER replacement inventory (decision 2026-11-25)
+
+No table, column or migration is added. The inventory is a read-only projection of existing rows by `buyer_member_account_id` (spec FR-059–FR-061); `sourceVersion` is derived from the `version` of the groups read.
+
 ## Migration boundary
 
 **Update 2026-11-12:** only dev/test data exists, so the group/ticket model is
@@ -305,8 +310,10 @@ append-only migrations:
   until the open 003.3 decision of 2026-11-13; `booking_audit_evidence` and
   `booking_idempotency_records`, shared with the group flow.
 
-An OTA booking has no invoice, ticket row, folio, Magic Link or notification
-intent, so dropping those tables does not touch it.
+*(2026-11-25: OTA bookings are removed. Flyway V203 deletes no `workshop_bookings`
+row and keeps these tables, which the 003.3 booking-wide settlement, the Loyalty
+single-booking source, reporting and reviews still read; it refuses to run while an
+`OTA-` booking row exists.)*
 
 ~~This document does not authorize a migration.~~ *(updated 2026-11-14: the group
 migrations V113–V128 and V132/V133 are already applied in dev/test, FR-043/FR-051;

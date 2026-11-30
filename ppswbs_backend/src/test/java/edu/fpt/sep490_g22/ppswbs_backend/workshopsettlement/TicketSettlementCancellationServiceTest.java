@@ -20,6 +20,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
@@ -51,6 +53,8 @@ class TicketSettlementCancellationServiceTest {
     private LoyaltyFacade loyalty;
     @Mock
     private SettlementIdempotencyService idempotency;
+    @Mock
+    private edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.service.SettlementCustomerNotifier notifier;
 
     private TicketSettlementCancellationService service;
 
@@ -68,7 +72,8 @@ class TicketSettlementCancellationServiceTest {
                 cancellationRepository, bills, audits, booking, operations, loyalty, idempotency,
                 new WorkshopSettlementAuthorizationService(
                         mock(edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.AccountFacade.class),
-                        audits, operations)
+                        audits, operations),
+                notifier
         );
         lenient().when(idempotency.findOutcomeReference(anyString(), anyString())).thenReturn(Optional.empty());
         lenient().when(idempotency.execute(anyString(), anyString(), any())).thenAnswer(invocation -> {
@@ -158,7 +163,7 @@ class TicketSettlementCancellationServiceTest {
             assertThat(result.ticketCode()).isEqualTo(TICKET_1);
             assertThat(result.benefitOutcome()).isEqualTo("VALID_CANCELLATION");
             assertThat(result.pointsReturned()).isEqualTo(500L);
-            assertThat(result.voucherRestored()).isTrue();
+            assertThat(result.voucherRestoration().restored()).isTrue();
 
             assertThat(bill.getLifecycleStatus()).isEqualTo("CLOSED");
             verify(bills).save(bill);
@@ -170,6 +175,92 @@ class TicketSettlementCancellationServiceTest {
             ));
             verify(booking).recordBookingServiceOutcome(eq(TICKET_1), eq(BookingServiceOutcome.CANCELLED),
                     anyString(), anyString(), anyString());
+            // FR-042a: the buyer and recipient are told, with the valid outcome and the returned points.
+            verify(notifier).notifyTicketCancelled(eq(TICKET_1), anyString(), eq(firstSessionStart), eq(true),
+                    eq(500L), eq(500L), anyString());
+        }
+
+        @Test
+        @DisplayName("FR-041: a FINALIZED ticket folio can be cancelled before the session and is left unchanged")
+        void finalizedFolioCanStillBeCancelledAndStaysFinalized() {
+            // First session is exactly 24 hours from now (or later)
+            Instant now = Instant.now();
+            Instant firstSessionStart = now.plus(24, ChronoUnit.HOURS).plusSeconds(60);
+
+            TicketFolioContext context = createContext(TICKET_1, OPS_REF_1, firstSessionStart, 500L, "L0-T1");
+            when(booking.getTicketFolioContext(TICKET_1)).thenReturn(Optional.of(context));
+            when(cancellationRepository.existsByTicketCode(TICKET_1)).thenReturn(false);
+
+            SettlementFinalBill bill = createOpenBill(TICKET_1);
+            bill.setLifecycleStatus(SettlementFinalBillLifecycleStatus.FINALIZED.name());
+            when(bills.findByBookingReference(TICKET_1)).thenReturn(Optional.of(bill));
+            when(bills.findByBookingReferenceForUpdate(TICKET_1)).thenReturn(Optional.of(bill));
+
+            // Member owner authenticated
+            CurrentAccountActor actor = memberActor(BUYER_ACCOUNT_ID);
+            when(booking.consumeBuyerProof(any())).thenReturn(ConsumeBuyerProofResult.accepted());
+
+            when(operations.cancelTicket(eq(OPS_REF_1), anyString(), anyString(), anyString()))
+                    .thenReturn(TicketCancellationOutcome.accepted(OPS_REF_1, List.of(UUID.randomUUID())));
+
+            BookingGroupLoyaltyOutcomeSource loyaltySource = new BookingGroupLoyaltyOutcomeSource(
+                    true, "SNAP-01", 1L, now.plus(7, ChronoUnit.DAYS),
+                    List.of(new BookingGroupLoyaltyOutcomeSource.GroupTicket(TICKET_1, OPS_REF_1.toString()))
+            );
+            when(booking.groupLoyaltyOutcomeSource(GROUP_CODE)).thenReturn(loyaltySource);
+
+            BenefitResult loyaltyResult = new BenefitResult(
+                    SourceKind.WORKSHOP, GROUP_CODE, ComponentState.RELEASED, ComponentState.RESTORED,
+                    EarnState.INELIGIBLE, now
+            );
+            when(loyalty.restoreCancelledWorkshopBenefits(any())).thenReturn(loyaltyResult);
+
+            CancellationRequestDto request = new CancellationRequestDto("Change of plans", null);
+            TicketCancellationDto result = service.cancelTicket(TICKET_1, request, VALID_IDEMPOTENCY_KEY, "corr-1", actor);
+
+            assertThat(result.ticketCode()).isEqualTo(TICKET_1);
+            assertThat(result.benefitOutcome()).isEqualTo("VALID_CANCELLATION");
+            assertThat(result.pointsReturned()).isEqualTo(500L);
+            assertThat(result.voucherRestoration().restored()).isTrue();
+
+            assertThat(bill.getLifecycleStatus()).isEqualTo("FINALIZED");
+            verify(bills, never()).save(bill);
+            verify(cancellationRepository).save(argThat(c ->
+                    c.getTicketCode().equals(TICKET_1)
+                            && "VALID_CANCELLATION".equals(c.getBenefitOutcome())
+                            && c.getPointsReturned() == 500L
+                            && c.isVoucherRestored()
+            ));
+            verify(booking).recordBookingServiceOutcome(eq(TICKET_1), eq(BookingServiceOutcome.CANCELLED),
+                    anyString(), anyString(), anyString());
+        }
+
+        @Test
+        @DisplayName("FR-042: every ticket ended validly but the voucher stays used: reason EXPIRED is reported")
+        void validCancellationOfAnExpiredVoucherReportsExpired() {
+            Instant now = Instant.now();
+            TicketFolioContext context = createContext(TICKET_1, OPS_REF_1, now.plus(48, ChronoUnit.HOURS), 0L, "L0-T1");
+            when(booking.getTicketFolioContext(TICKET_1)).thenReturn(Optional.of(context));
+            SettlementFinalBill bill = createOpenBill(TICKET_1);
+            when(bills.findByBookingReference(TICKET_1)).thenReturn(Optional.of(bill));
+            when(bills.findByBookingReferenceForUpdate(TICKET_1)).thenReturn(Optional.of(bill));
+            when(booking.consumeBuyerProof(any())).thenReturn(ConsumeBuyerProofResult.accepted());
+            when(operations.cancelTicket(eq(OPS_REF_1), anyString(), anyString(), anyString()))
+                    .thenReturn(TicketCancellationOutcome.accepted(OPS_REF_1, List.of(UUID.randomUUID())));
+            when(booking.groupLoyaltyOutcomeSource(GROUP_CODE)).thenReturn(new BookingGroupLoyaltyOutcomeSource(
+                    true, "SNAP-01", 1L, now.minus(1, ChronoUnit.DAYS),
+                    List.of(new BookingGroupLoyaltyOutcomeSource.GroupTicket(TICKET_1, OPS_REF_1.toString()))));
+            var part = new edu.fpt.sep490_g22.ppswbs_backend.features.loyaltypromotion.facade.BenefitPartRef(
+                    "L0-T1", null, null, null, null, null, null, ComponentState.NONE, EarnState.INELIGIBLE,
+                    "VALID_CANCELLATION");
+            when(loyalty.restoreCancelledWorkshopBenefits(any())).thenReturn(new BenefitResult(SourceKind.WORKSHOP,
+                    GROUP_CODE, ComponentState.NONE, ComponentState.CONSUMED, EarnState.INELIGIBLE, now, List.of(part)));
+
+            TicketCancellationDto result = service.cancelTicket(TICKET_1, new CancellationRequestDto("Plans changed", null),
+                    VALID_IDEMPOTENCY_KEY, "corr-x", memberActor(BUYER_ACCOUNT_ID));
+
+            assertThat(result.voucherRestoration().restored()).isFalse();
+            assertThat(result.voucherRestoration().reason()).isEqualTo("EXPIRED");
         }
 
         @Test
@@ -211,7 +302,7 @@ class TicketSettlementCancellationServiceTest {
             assertThat(result.ticketCode()).isEqualTo(TICKET_1);
             assertThat(result.benefitOutcome()).isEqualTo("LATE_CANCELLATION");
             assertThat(result.pointsReturned()).isEqualTo(0L);
-            assertThat(result.voucherRestored()).isFalse();
+            assertThat(result.voucherRestoration().restored()).isFalse();
 
             verify(loyalty).finishIneligibleEarn(argThat(auth ->
                     auth.outcome() == OutcomeKind.WORKSHOP_TICKET_NO_SHOW_FINAL
@@ -274,6 +365,24 @@ class TicketSettlementCancellationServiceTest {
             assertThatThrownBy(() -> service.cancelTicket(TICKET_1, request, VALID_IDEMPOTENCY_KEY, "corr-5", stranger))
                     .isInstanceOf(WorkshopSettlementAuthorizationException.class)
                     .hasMessage("NOT_GROUP_OWNER");
+        }
+
+        @ParameterizedTest
+        @EnumSource(value = ActorRole.class, names = {"ADMIN", "CARRIER"})
+        @DisplayName("Admin or Carrier holding a buyer proof is refused and never treated as a Guest")
+        void adminOrCarrierWithProofThrowsForbidden(ActorRole role) {
+            TicketFolioContext context = createContext(TICKET_1, OPS_REF_1, Instant.now().plus(48, ChronoUnit.HOURS), 0L, "L0-T1");
+            when(booking.getTicketFolioContext(TICKET_1)).thenReturn(Optional.of(context));
+            when(cancellationRepository.existsByTicketCode(TICKET_1)).thenReturn(false);
+            when(bills.findByBookingReference(TICKET_1)).thenReturn(Optional.of(createOpenBill(TICKET_1)));
+            CurrentAccountActor admin = new CurrentAccountActor(77L, role, ActorStatus.ACTIVE, false, List.of());
+
+            CancellationRequestDto request = new CancellationRequestDto("Admin cancel", "OTP-REF-123");
+
+            assertThatThrownBy(() -> service.cancelTicket(TICKET_1, request, VALID_IDEMPOTENCY_KEY, "corr-admin", admin))
+                    .isInstanceOf(WorkshopSettlementAuthorizationException.class)
+                    .hasMessage("STAFF_OR_MANAGER_REQUIRED");
+            verify(booking, never()).consumeBuyerProof(any());
         }
 
         @Test
@@ -488,13 +597,13 @@ class TicketSettlementCancellationServiceTest {
             assertThat(t1.ticketCode()).isEqualTo(TICKET_1);
             assertThat(t1.benefitOutcome()).isEqualTo("VALID_CANCELLATION");
             assertThat(t1.pointsReturned()).isEqualTo(200L);
-            assertThat(t1.voucherRestored()).isFalse();
+            assertThat(t1.voucherRestoration().restored()).isFalse();
 
             TicketCancellationDto t2 = response.tickets().get(1);
             assertThat(t2.ticketCode()).isEqualTo(TICKET_2);
             assertThat(t2.benefitOutcome()).isEqualTo("VALID_CANCELLATION");
             assertThat(t2.pointsReturned()).isEqualTo(300L);
-            assertThat(t2.voucherRestored()).isTrue();
+            assertThat(t2.voucherRestoration().restored()).isTrue();
 
             assertThat(bill1.getLifecycleStatus()).isEqualTo("CLOSED");
             assertThat(bill2.getLifecycleStatus()).isEqualTo("CLOSED");
@@ -542,12 +651,68 @@ class TicketSettlementCancellationServiceTest {
             assertThat(response.tickets()).hasSize(2);
             assertThat(response.tickets().get(0).pointsReturned()).isEqualTo(150L);
             assertThat(response.tickets().get(1).pointsReturned()).isEqualTo(250L);
-            assertThat(response.tickets().get(1).voucherRestored()).isTrue();
+            assertThat(response.tickets().get(1).voucherRestoration().restored()).isTrue();
 
             verifyNoInteractions(operations);
-            verifyNoInteractions(loyalty);
+            // A replay only reads the group's benefit (for the voucher reason); it changes nothing.
+            verify(loyalty).findBenefitResult(SourceKind.WORKSHOP, GROUP_CODE);
+            verifyNoMoreInteractions(loyalty);
             verify(booking, never()).consumeBuyerProof(any());
         }
     }
-}
 
+    @Nested
+    @DisplayName("Cancellation preview (FR-042c, 2026-11-30)")
+    class PreviewTests {
+
+        @Test
+        @DisplayName("Within 24h the preview is LATE and every used point is forfeited; nothing is consumed or saved")
+        void lateTicketForfeitsPoints() {
+            Instant start = Instant.now().plus(3, ChronoUnit.HOURS);
+            when(booking.getTicketFolioContext(TICKET_1)).thenReturn(Optional.of(createContext(TICKET_1, OPS_REF_1, start, 300L, "L0-T1")));
+            when(cancellationRepository.existsByTicketCode(TICKET_1)).thenReturn(false);
+            when(bills.findByBookingReference(TICKET_1)).thenReturn(Optional.of(createOpenBill(TICKET_1)));
+
+            CancellationPreviewListDto out = service.previewCancellations(List.of(TICKET_1), memberActor(BUYER_ACCOUNT_ID));
+
+            CancellationPreviewDto p = out.tickets().getFirst();
+            assertThat(p.cancellable()).isTrue();
+            assertThat(p.benefitOutcome()).isEqualTo("LATE_CANCELLATION");
+            assertThat(p.pointsUsed()).isEqualTo(300L);
+            assertThat(p.pointsReturned()).isZero();
+            assertThat(p.pointsForfeited()).isEqualTo(300L);
+            verify(booking, never()).consumeBuyerProof(any());
+            verify(cancellationRepository, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("More than 24h ahead is VALID with points returned; an already cancelled ticket is not cancellable")
+        void validAndAlreadyCancelled() {
+            Instant start = Instant.now().plus(3, ChronoUnit.DAYS);
+            when(booking.getTicketFolioContext(TICKET_1)).thenReturn(Optional.of(createContext(TICKET_1, OPS_REF_1, start, 200L, "L0-T1")));
+            when(booking.getTicketFolioContext(TICKET_2)).thenReturn(Optional.of(createContext(TICKET_2, OPS_REF_2, start, 0L, "L0-T2")));
+            when(cancellationRepository.existsByTicketCode(TICKET_1)).thenReturn(false);
+            when(cancellationRepository.existsByTicketCode(TICKET_2)).thenReturn(true);
+            when(bills.findByBookingReference(TICKET_1)).thenReturn(Optional.of(createOpenBill(TICKET_1)));
+
+            List<CancellationPreviewDto> out = service.previewCancellations(List.of(TICKET_1, TICKET_2),
+                    memberActor(BUYER_ACCOUNT_ID)).tickets();
+
+            assertThat(out.get(0).benefitOutcome()).isEqualTo("VALID_CANCELLATION");
+            assertThat(out.get(0).pointsReturned()).isEqualTo(200L);
+            assertThat(out.get(1).cancellable()).isFalse();
+            assertThat(out.get(1).refusalCode()).isEqualTo("TICKET_ALREADY_CANCELLED");
+        }
+
+        @Test
+        @DisplayName("A Guest and a Member who does not own the group are refused")
+        void guestAndStrangerRefused() {
+            assertThatThrownBy(() -> service.previewCancellations(List.of(TICKET_1), null))
+                    .hasMessage("ACCOUNT_REQUIRED");
+            when(booking.getTicketFolioContext(TICKET_1)).thenReturn(Optional.of(
+                    createContext(TICKET_1, OPS_REF_1, Instant.now().plus(2, ChronoUnit.DAYS), 0L, "L0-T1")));
+            assertThatThrownBy(() -> service.previewCancellations(List.of(TICKET_1), memberActor(999L)))
+                    .hasMessage("NOT_GROUP_OWNER");
+        }
+    }
+}

@@ -91,7 +91,7 @@ class RefundReminderAndClosureClockTest {
 
         service = new BankRefundService(requests, links, collections, bills, mock(SettlementEvidenceConclusionRepository.class),
                 mock(SettlementBusinessAuditRepository.class), mock(org.springframework.context.ApplicationEventPublisher.class),
-                notifier, submissions);
+                notifier, submissions, mock(SettlementCashReversalRepository.class));
         scheduler = new RefundAccountReminderScheduler(requests, service);
         setNow(DAY0);
     }

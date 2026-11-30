@@ -16,10 +16,22 @@ public class LocalRetailActorResolver implements RetailActorResolver {
 
     @Override
     public RetailMemberActor requireActiveMember(HttpServletRequest request) {
+        return resolveMember(request, false);
+    }
+
+    @Override
+    public RetailMemberActor requireVerifiedMember(HttpServletRequest request) {
+        return resolveMember(request, true);
+    }
+
+    private RetailMemberActor resolveMember(HttpServletRequest request, boolean requireEmailVerified) {
         Object candidate = request.getAttribute(CURRENT_ACTOR_ATTRIBUTE);
         if (candidate instanceof CurrentAccountActor actor && actor.accountId() != null) {
             if (actor.status() != ActorStatus.ACTIVE || actor.role() != ActorRole.MEMBER) {
                 throw new RetailAccessDeniedException("Only an active Member can perform this retail action");
+            }
+            if (requireEmailVerified && !actor.emailVerified()) {
+                throw new RetailAccessDeniedException("EMAIL_NOT_VERIFIED", "Email must be verified to perform this retail action");
             }
             return new RetailMemberActor(actor.accountId());
         }

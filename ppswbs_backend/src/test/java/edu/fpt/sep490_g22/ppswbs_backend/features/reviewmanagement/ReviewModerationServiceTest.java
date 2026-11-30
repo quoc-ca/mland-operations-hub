@@ -114,6 +114,22 @@ class ReviewModerationServiceTest {
     }
 
     @Test
+    @DisplayName("A REMOVED review is terminal: it cannot be hidden or restored")
+    void changeVisibility_Removed_IsTerminal() {
+        Review review = Review.builder().id("REV-X").status(ReviewStatus.REMOVED).version(0L).build();
+        when(reviewRepository.findById("REV-X")).thenReturn(Optional.of(review));
+
+        for (ReviewStatus target : new ReviewStatus[] {ReviewStatus.HIDDEN, ReviewStatus.PUBLIC}) {
+            VisibilityCommandRequest req = VisibilityCommandRequest.builder().status(target).reason("Thử đổi").build();
+            assertThatThrownBy(() -> moderationService.changeVisibility("REV-X", req, 888L, "MANAGER", 0L, "moderate-removed-0001"))
+                    .isInstanceOf(ReviewManagementException.class)
+                    .hasMessageContaining("không thể ẩn hoặc khôi phục");
+        }
+        assertThat(review.getStatus()).isEqualTo(ReviewStatus.REMOVED);
+        verify(moderationEventRepository, never()).save(any());
+    }
+
+    @Test
     @DisplayName("Manager can remove a review with audit trail")
     void changeVisibility_ManagerRemove_Success() {
         String reviewId = "REV-02";

@@ -1,16 +1,16 @@
 # Feature Specification: Staff Consultation Chat
 
 **Date created**: 2026-11-18  
-**Date updated**: 2026-11-18  
+**Date updated**: 2026-11-30
 **Author**: Ngô Tiến Đạt  
-**Last updated by**: Ngô Tiến Đạt  
+**Last updated by**: Phan Sơn  
 **Feature**: `013-staff-consultation-chat`  
-**Status**: SPEC/DESIGN DRAFT — FACADE AND MIGRATION APPROVAL PENDING
+**Status**: MEMBER-ONLY REBASELINE — 2026-11-25
 
 ## 1. Objective and boundary
 
-Feature-013 provides a bilingual text conversation between an authenticated Member
-and Mland Staff or Manager for design consultation. It preserves customer context
+Feature-013 provides a bilingual text conversation between an authenticated active
+Member and Mland Staff or Manager for design consultation. It preserves customer context
 and staff responses in one auditable conversation without making business decisions.
 
 It does not approve/reject a design, publish a price, create a booking, mutate a
@@ -20,7 +20,7 @@ payment/order, replace Feature-004 AI Support, or replace Feature-004 human revi
 
 | Actor | Permission |
 |---|---|
-| Member | Create a conversation from an owned valid context, send/read own messages, close/reopen own conversation. |
+| Member | Create a conversation from an owned valid context (or general consultation), send/read own messages, close/reopen own conversation. Creating a conversation or sending messages requires `emailVerified == true` (`403 EMAIL_NOT_VERIFIED` on the server; FE keeps the page viewable and blocks action initiation with a verification-required notification). |
 | Staff | Read/claim/release/send/close/reopen conversations within current active Workshop Location scope. |
 | Manager | Global read/claim/release/assign/send/close/reopen authority; may route an unassigned context to a branch. |
 | Admin | No business chat access. Technical/audit access only if a separate audit facade authorizes it. |
@@ -31,6 +31,28 @@ The backend is authoritative for role, status, ownership, branch scope and conte
 validity. Client-supplied role, owner, branch, display code or preview is ignored.
 
 ## 3. Context attachment
+
+### 2026-11-22 saved-design entry point
+
+The saved-design page may open a consultation directly with a
+`WORKSHOP_RING_DESIGN` context. The backend validates the Member identity and
+design ownership before creating the conversation. Only a
+safe display projection is exposed to Staff/Manager; raw database IDs, private
+customer data and full design payloads are not returned. A Member may also start
+a contextless consultation. The conversation remains independent of booking,
+payment and custom-order approval.
+
+#### Rich Contextual Ring Design Hover Preview (2026-11-28)
+
+When a staff member, manager, or customer hovers over the ring design context badge
+or icon in the consultation chat header, a rich design recap popover MUST display
+detailed technical specifications matching the Member's saved design detail view:
+- 2D Interactive SVG dual visual preview (top circular ring band view showing inner diameter,
+  wall profile, and mounted stones; side profile view showing band width, thickness, and textures).
+- Full technical parameters: Material name, Shape/profile, Finger size (Size, diameter in mm, circumference in mm),
+  Wall thickness (mm), Band width (mm), Mounted gemstones count and arrangement, Laser engraving text & placement (inner/outer band),
+  Surface attachments/finishes (Milgrain, Satin finish, Heart emboss), and Estimated valuation where present.
+- Safe read-only presentation guaranteeing that hovering never mutates design parameters or conversation state.
 
 Allowed context types are:
 
@@ -73,6 +95,13 @@ most one current claimant; concurrent claims use optimistic version checking.
 
 - Staff inbox results are filtered by current active Workshop Location scope.
 - Manager inbox is global.
+- Default Staff/Manager inbox listing surfaces all active `OPEN` conversations (both unclaimed and claimed).
+- **Claim Visibility & Read-Only Access for Other Staff (2026-11-28)**:
+  - When a staff member claims an open conversation, that conversation remains visible in the inbox list of other staff members within scope, clearly marked with a status indicator ("Đã tiếp nhận" / "Đã có người phụ trách").
+  - Other staff members can select the claimed conversation and view the full conversation history and attached design details in read-only mode.
+  - Non-claimant staff members CANNOT send messages to a claimed conversation (`403 CHAT_NOT_CLAIMED_BY_YOU`). The UI displays an alert banner: *"Cuộc trò chuyện đang được phụ trách bởi nhân viên khác. Bạn đang ở chế độ xem."* and disables/hides the message composer.
+  - Only the assigned claimant (or a Manager) may respond to the customer.
+  - Managers retain authority to release any claimed conversation ("Gỡ tiếp nhận") directly from the conversation header to return it to `UNCLAIMED` status.
 - A context without a resolved branch is Manager-visible only.
 - Manager may assign such a conversation to a valid active branch.
 - Staff may claim only after assignment is within their scope.
@@ -125,7 +154,7 @@ conversation history accidentally.
 - Guest chat.
 - AI participation or AI-generated staff replies.
 - Attachments, reference-image uploads, files, links or rich text.
-- Email notifications, notification center, push notifications, WebSocket/SSE.
+- Email notifications, notification center, push notifications, WebSocket/SSE (in-app real-time polling, audio chime, and in-screen alert banners are used for message delivery).
 - Threaded messages, reactions, read receipts visible to customers beyond unread state.
 - Booking/order/payment support actions or final quote approval.
 
@@ -151,4 +180,31 @@ in V1.
 Staff may close conversations within active Workshop Location scope. Manager
 may close any authorized conversation. Both actions remain protected by
 optimistic locking and audit evidence.
+
+# Route masking synchronization (2026-11-20)
+
+`/operations/consultations` has browser allowlist `STAFF` and `MANAGER`; direct navigation by `MEMBER`, `ADMIN`, or `CARRIER` is replaced to `/404` before inbox data is requested. The `STAFF` location-scope and `MANAGER` global authority checks remain server-side; this route rule does not authorize access to an individual consultation.
+
+## 12. Frontend consistency and Smart Auto-Scroll contract — updated 2026-11-30
+
+The general consultation and Feature-004 design-context consultation use the
+same chat surface geometry. Contextual headers may show a safe design
+projection, but they must not create a narrower or wider chatbox. The shared
+contract includes the same desktop maximum width, mobile behavior, header
+height, message padding, composer spacing and sidebar width reservation.
+
+All chat scrolling stays strictly inside the message-thread scroll container
+(never scrolling the outer document `window` unexpectedly). **Smart Auto-Scroll**
+applies across Member, Staff, and Manager screens:
+1. **Conversation open / switch:** scrolls the inner message thread to the latest message.
+2. **Explicit user send:** scrolls the inner message thread to the sent message and restores keyboard focus to the message composer (`textarea.focus()`) so the user can chat continuously.
+3. **Inbound message via SSE or polling:** if the reader is already at or near the bottom of the inner message thread, automatically scrolls to the latest message; if the reader has scrolled up to inspect older messages, preserves the current scroll position and presents a visible icon-only jump button using the Google Icons (Material Symbols) `arrow_downward` (↓) icon with accessible `aria-label`/`title`.
+4. **Background/tab refocus/empty/loading/error:** does not hijack scroll position while reading history.
+
+The implementation must preserve UTF-8 Vietnamese text, shared i18n behavior,
+and equal sidebar width for loading, empty, error and loaded states.
+
+## 13. HTTP Cache-Control & Real-time message polling (2026-11-27)
+
+Consultation message endpoints strictly emit `Cache-Control: no-cache, no-store, max-age=0, must-revalidate` and `Pragma: no-cache`. Frontend API requests attach a unique `_t` timestamp parameter to circumvent stale intermediate or proxy caching. The chat interface performs real-time polling every 3 seconds while in foreground and 6 seconds while in background. Incoming customer messages trigger a synthesized Web Audio API chime and display an in-app toast notification banner on the staff consultant screen.
 

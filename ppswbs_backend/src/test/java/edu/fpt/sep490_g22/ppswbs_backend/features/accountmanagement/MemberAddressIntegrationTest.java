@@ -346,4 +346,59 @@ class MemberAddressIntegrationTest {
         assertThat(snapshot1.detailAddress()).isEqualTo("789 Dong Khoi");
         assertThat(snapshot1.addressType()).isEqualTo(AddressType.OFFICE);
     }
+
+    @Test
+    @DisplayName("T131 / FR-036: Unverified Member can read addresses but receives 403 EMAIL_NOT_VERIFIED on mutations")
+    void testUnverifiedMemberAddressReadsAllowedAndMutationsRejected() throws Exception {
+        AddressCreateRequest createReq = new AddressCreateRequest(
+            "Nguyen Van A", "0901234567", "HCM", "PBN", "123 Le Duan", AddressType.HOME, true
+        );
+        String createdJson = mockMvc.perform(post("/api/v1/accounts/me/addresses")
+                .header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(createReq)))
+            .andExpect(status().isCreated())
+            .andReturn().getResponse().getContentAsString();
+        long existingAddressId = objectMapper.readTree(createdJson).get("id").asLong();
+
+        String unverifiedToken = "unverified-" + token;
+        when(tokenVerificationService.verify(eq(unverifiedToken)))
+            .thenReturn(new VerifiedIdentity(testMember.getFirebaseUid(), "member@test.com", false, Instant.now()));
+
+        // Reads stay open
+        mockMvc.perform(get("/api/v1/accounts/me/addresses")
+                .header("Authorization", "Bearer " + unverifiedToken))
+            .andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/accounts/me/addresses/default")
+                .header("Authorization", "Bearer " + unverifiedToken))
+            .andExpect(status().isOk());
+
+        // Write mutations fail closed with 403 EMAIL_NOT_VERIFIED
+        mockMvc.perform(post("/api/v1/accounts/me/addresses")
+                .header("Authorization", "Bearer " + unverifiedToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(createReq)))
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.code").value("EMAIL_NOT_VERIFIED"));
+
+        AddressUpdateRequest updateReq = new AddressUpdateRequest(
+            "Nguyen Van B", "0901234567", "HCM", "PBN", "456 Le Loi", AddressType.HOME, true, 0L
+        );
+        mockMvc.perform(put("/api/v1/accounts/me/addresses/" + existingAddressId)
+                .header("Authorization", "Bearer " + unverifiedToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(updateReq)))
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.code").value("EMAIL_NOT_VERIFIED"));
+
+        mockMvc.perform(patch("/api/v1/accounts/me/addresses/" + existingAddressId + "/default")
+                .header("Authorization", "Bearer " + unverifiedToken))
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.code").value("EMAIL_NOT_VERIFIED"));
+
+        mockMvc.perform(delete("/api/v1/accounts/me/addresses/" + existingAddressId)
+                .header("Authorization", "Bearer " + unverifiedToken))
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.code").value("EMAIL_NOT_VERIFIED"));
+    }
 }

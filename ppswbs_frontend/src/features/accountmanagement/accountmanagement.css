@@ -14,6 +14,16 @@
   padding-bottom: 1rem;
 }
 
+.account-auth-brand-logo {
+  display: block;
+  width: 72px;
+  height: 72px;
+  margin: 0 auto 0.9rem auto;
+  border-radius: 16px;
+  object-fit: cover;
+  box-shadow: 0 4px 12px rgba(7, 54, 83, 0.16);
+}
+
 .account-page-title {
   font-size: 1.5rem;
   font-weight: 700;
@@ -717,4 +727,97 @@
   font-size: 0.8125rem;
   color: #6b717f;
   text-transform: lowercase;
+}
+
+/* Carrier home (FE-08, 2026-11-23): today's GHTK work on the shipments card. */
+.carrier-today{display:flex;flex-direction:column;gap:2px;margin-top:12px;padding:10px 12px;border-radius:8px;background:#fff7e6;border:1px solid #f5d28a;color:#92400e;font-size:.9rem}
+.carrier-today strong{color:#7c2d12;font-size:.95rem}
+
+/* Email Verification Required Gate Modal (R-EVG): bottom-up entry; card slides down first on dismiss, then backdrop brightens. */
+.evg-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  overflow: hidden;
+  background-color: rgba(15, 23, 42, 0.52);
+  transition: background-color 0.25s ease;
+}
+
+.evg-modal-backdrop--entering {
+  background-color: rgba(15, 23, 42, 0);
+}
+
+.evg-modal-backdrop--open {
+  background-color: rgba(15, 23, 42, 0.52);
+}
+
+.evg-modal-backdrop--leaving-card {
+  background-color: rgba(15, 23, 42, 0.52);
+  pointer-events: none;
+}
+
+.evg-modal-backdrop--leaving-backdrop {
+  background-color: rgba(15, 23, 42, 0);
+  pointer-events: none;
+}
+
+.evg-modal-card {
+  width: 100%;
+  max-width: 480px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 1.5rem;
+  box-shadow: 0 24px 48px -12px rgba(15, 23, 42, 0.28), 0 8px 20px -6px rgba(15, 23, 42, 0.14);
+  color: #0f172a;
+  box-sizing: border-box;
+  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+}
+
+.evg-modal-card--entering {
+  transform: translateY(100vh);
+  opacity: 0;
+}
+
+.evg-modal-card--open {
+  transform: translateY(0);
+  opacity: 1;
+}
+
+.evg-modal-card--leaving-card,
+.evg-modal-card--leaving-backdrop {
+  transform: translateY(100vh);
+  opacity: 1;
+  transition: transform 0.26s cubic-bezier(0.4, 0, 1, 1);
+}
+
+.evg-modal-close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #f8fafc;
+  color: #475569;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.evg-modal-close-btn:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+  border-color: #cbd5e1;
+}
+
+.evg-modal-close-btn .material-symbols-outlined {
+  font-size: 20px;
+  line-height: 1;
 }

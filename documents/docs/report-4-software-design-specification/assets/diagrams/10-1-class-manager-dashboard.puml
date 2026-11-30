@@ -1,0 +1,138 @@
+@startuml
+title 10.1 Class Diagram — Manager Dashboard (FE-10)
+!pragma charset UTF-8
+skinparam shadowing false
+skinparam roundcorner 0
+skinparam linetype polyline
+skinparam classAttributeIconSize 0
+skinparam nodesep 50
+skinparam ranksep 90
+skinparam ArrowColor #000000
+skinparam defaultFontSize 12
+skinparam class {
+  BorderColor #000000
+  BackgroundColor #F5F5F5
+  BackgroundColor<<controller>> #DAE8FC
+  BackgroundColor<<service>> #D5E8D4
+  BackgroundColor<<repository>> #E1D5E7
+  BackgroundColor<<interface>> #FFF2CC
+  BackgroundColor<<adapter>> #FFE6CC
+  BackgroundColor<<entity>> #F5F5F5
+  BackgroundColor<<DTO>> #FFFFFF
+  BackgroundColor<<exception>> #F5F5F5
+  FontStyle bold
+  AttributeFontStyle plain
+  StereotypeFontStyle plain
+}
+hide circle
+
+class ExecutiveReportController <<controller>> {
+  + getReport(...) : ResponseEntity<ExecutiveReportResponse>
+}
+
+class ExecutiveTrendController <<controller>> {
+  + getTrend(...) : ResponseEntity<ExecutiveTrendResponse>
+}
+
+class ReportingExceptionHandler <<controller>> {
+  ~ reporting(...) : ResponseEntity<Map<String, Object>>
+}
+
+class ExecutiveTopSellerController <<controller>> {
+  + getTopSellers(...) : ResponseEntity<ExecutiveTopSellerResponse>
+}
+
+class ExecutiveTopSellerService <<service>> {
+  + topSellers(...) : ExecutiveTopSellerResponse
+}
+
+class ReportingTopSellerPort <<interface>> {
+  + topProducts(...) : List<ProductSales>
+  + topPackages(...) : List<PackageSales>
+}
+
+class JdbcReportingTopSellerAdapter <<adapter>> {
+  + topProducts(...) : List<ProductSales>
+  + topPackages(...) : List<PackageSales>
+}
+
+class ManagerReportingAccess <<service>> {
+  + authorize(...) : List<Long>
+}
+
+class ReportingException <<exception>> {
+  - status : HttpStatus
+  - code : String
+}
+
+class ExecutiveReportService <<service>> {
+  + report(...) : ExecutiveReportResponse
+}
+
+class ExecutiveTrendService <<service>> {
+  + trend(...) : ExecutiveTrendResponse
+}
+
+class ReportingPeriodResolver <<service>> {
+  + resolve(periodType, anchorDate) : ReportingPeriod
+}
+
+class ReportSourceQuality <<service>> {
+  + overall(sources) : OverallStatus
+}
+
+class ReportingSourcePort <<interface>> {
+  + retailRevenue(...) : List<RetailBranchRevenue>
+  + workshopRevenue(locationIds, from, to) : WorkshopRevenue
+  + completedSessions(...) : List<SessionCapacity>
+  + branchNames(locationIds) : Map<Long, String>
+}
+
+class ReportingTrendPort <<interface>> {
+  + retailOrders(...) : List<RetailOrderHour>
+  + retailRevenue(locationIds, from, to) : List<RevenueHour>
+  + workshopBookings(...) : List<WorkshopBookingHour>
+  + attendance(locationIds, from, to) : List<AttendanceHour>
+}
+
+class JdbcReportingSourceAdapter <<adapter>> {
+  + retailRevenue(...) : List<RetailBranchRevenue>
+  + workshopRevenue(locationIds, from, to) : WorkshopRevenue
+  + completedSessions(...) : List<SessionCapacity>
+  + branchNames(locationIds) : Map<Long, String>
+}
+
+class JdbcReportingTrendAdapter <<adapter>> {
+  + retailOrders(...) : List<RetailOrderHour>
+  + retailRevenue(locationIds, from, to) : List<RevenueHour>
+  + workshopBookings(...) : List<WorkshopBookingHour>
+  + attendance(locationIds, from, to) : List<AttendanceHour>
+}
+
+class WorkshopFolioSql <<service>> {
+}
+
+ExecutiveReportController ..> ManagerReportingAccess : uses
+ExecutiveReportController ..> ExecutiveReportService : uses
+ExecutiveTrendController ..> ManagerReportingAccess : uses
+ExecutiveTrendController ..> ExecutiveTrendService : uses
+ReportingExceptionHandler ..> ReportingException
+ManagerReportingAccess ..> ReportingException
+
+
+ExecutiveReportService ..> ReportingPeriodResolver : uses
+ExecutiveReportService ..> ReportingSourcePort : uses
+ExecutiveReportService ..> ReportSourceQuality : uses
+ExecutiveTrendService ..> ReportingPeriodResolver : uses
+ExecutiveTrendService ..> ReportingTrendPort : uses
+
+JdbcReportingSourceAdapter ..|> ReportingSourcePort : implements
+JdbcReportingTrendAdapter ..|> ReportingTrendPort : implements
+JdbcReportingSourceAdapter ..> WorkshopFolioSql : uses
+JdbcReportingTrendAdapter ..> WorkshopFolioSql : uses
+ExecutiveTopSellerController ..> ManagerReportingAccess : uses
+ExecutiveTopSellerController ..> ExecutiveTopSellerService : uses
+ExecutiveTopSellerService ..> ReportingPeriodResolver : uses
+ExecutiveTopSellerService ..> ReportingTopSellerPort : uses
+JdbcReportingTopSellerAdapter ..|> ReportingTopSellerPort : implements
+@enduml

@@ -1,10 +1,33 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useT } from '../../../shared/i18n/I18nProvider';
 import { reviewManagementMessages } from '../messages';
 import { formatDateTime, formatStars } from '../rules';
 
+/**
+ * Review photos are stored as data: URLs, which Chrome and Edge refuse to open in a new tab (the tab stays about:blank),
+ * so a photo opens enlarged in a popup on the same page. Closes with ×, Escape or a click outside the photo.
+ */
+function PhotoPreview({ url, label, closeLabel, onClose }) {
+  const closeRef = useRef(null);
+  useEffect(() => { closeRef.current?.focus(); }, []);
+  // Rendered on document.body: a hovered review card uses transform, which would trap a fixed backdrop inside the card.
+  return createPortal(
+    <div className="dialog-backdrop review-photo-preview" onClick={onClose}>
+      <div role="dialog" aria-modal="true" aria-label={label} className="review-photo-preview-box"
+        onClick={event => event.stopPropagation()}
+        onKeyDown={event => { if (event.key === 'Escape') onClose(); }}>
+        <button type="button" ref={closeRef} className="review-photo-preview-close" aria-label={closeLabel} onClick={onClose}>×</button>
+        <img src={url} alt={label} />
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
 export default function ReviewCard({ review, onOpen }) {
   const t = useT(reviewManagementMessages);
+  const [preview, setPreview] = useState(null);
   if (!review) return null;
 
   const statusClass = review.status === 'HIDDEN'
@@ -40,10 +63,19 @@ export default function ReviewCard({ review, onOpen }) {
               src={url}
               alt={`Review attachment ${idx + 1}`}
               className="review-card-img"
-              onClick={() => window.open(url, '_blank')}
+              onClick={() => setPreview(idx)}
             />
           ))}
         </div>
+      )}
+
+      {preview !== null && review.imageUrls?.[preview] && (
+        <PhotoPreview
+          url={review.imageUrls[preview]}
+          label={t('photoPreview', { n: preview + 1 })}
+          closeLabel={t('closePhotoPreview')}
+          onClose={() => setPreview(null)}
+        />
       )}
 
       {review.reply && (

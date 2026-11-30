@@ -41,9 +41,12 @@ export function createSettlementApi(http) {
     createFolioCorrection: (code, body, key) => write(`${ticket(code)}/folio/corrections`, body, key),
     getFolioCorrection: (code, ref) => http(`${ticket(code)}/folio/corrections/${enc(ref)}`),
 
+    // Admin-only technical operation (FR-040, A10): after the key is replaced and the service restarted.
+    replaceRefundAccountKey: (body, key) => write('/api/v1/workshop-refund-account-key-replacements', body, key),
+
     // Cash book.
     getExpectedCash: query => http('/api/v1/workshop-cash-closes/expected-cash', { query }),
-    // Manager home (013 R-3): the differences waiting for a Manager, exactly what the home card counts.
+    // navigation shell and dashboard (014 R-3): the differences waiting for a Manager, exactly what the home card counts.
     listCashClosesAwaitingConfirmation: () => http('/api/v1/workshop-cash-closes', { query: { awaitingConfirmation: true } }),
     closeCash: (body, key) => write('/api/v1/workshop-cash-closes', body, key),
     confirmCashDifference: (cashCloseId, body, key) => write(`/api/v1/workshop-cash-closes/${enc(cashCloseId)}/difference-confirmations`, body, key),
@@ -69,9 +72,11 @@ export function createSettlementApi(http) {
 
     // Cancellation and change (buyer proof: bearer for a Member, buyerVerificationReference otherwise).
     cancelTicket: (code, body, key, opts) => write(`${ticket(code)}/cancellations`, body, key, opts),
+    // FR-042c (2026-11-30): read-only 24-hour outcome and points per ticket, for the late-cancellation warning.
+    previewCancellations: (ticketCodes, opts) => http('/api/v1/workshop-ticket-cancellation-previews', { query: { ticketCodes }, ...opts }),
     cancelGroupTickets: (groupCode, body, key, opts) => write(`${group(groupCode)}/cancellations`, body, key, opts),
     // FR-044a: the sessions a ticket may move to (operator view with the bearer); `from` repeats up to twice.
-    getChangeOptions: (code, { type, from = [] } = {}) => http(`${ticket(code)}/change-options`, { query: { type, from } }),
+    getChangeOptions: (code, { type, from = [] } = {}, opts) => http(`${ticket(code)}/change-options`, { query: { type, from }, ...opts }),
     changeTicket: (code, body, key, opts) => write(`${ticket(code)}/changes`, body, key, opts),
     changeGroupTickets: (groupCode, body, key, opts) => write(`${group(groupCode)}/ticket-changes`, body, key, opts),
     listChangeRequests: query => http('/api/v1/workshop-change-requests', { query }),

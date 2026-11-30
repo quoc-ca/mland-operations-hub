@@ -46,6 +46,7 @@ class FolioCollectionServiceTest {
     private FolioCollectionService service;
     private FolioFinalizationService finalization;
     private BankRefundService bankRefunds;
+    private edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementTicketMlandRemedyRepository mlandRemedies;
     private PaymentOwnerRegistrationPort paymentOwners;
     private PaymentGatewayCheckoutPort checkout;
     private SettlementBusinessAuditRepository audits;
@@ -65,6 +66,7 @@ class FolioCollectionServiceTest {
         when(booking.recordTicketFinalBalanceResolved(anyString(), anyString(), anyString(), anyString()))
                 .thenReturn(FinalBalanceResolutionOutcome.accepted());
         bankRefunds = mock(BankRefundService.class);
+        mlandRemedies = mock(edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementTicketMlandRemedyRepository.class);
         paymentOwners = mock(PaymentOwnerRegistrationPort.class);
 
         folio = SettlementFinalBill.builder().billReference(BILL).bookingReference(TICKET)
@@ -92,13 +94,14 @@ class FolioCollectionServiceTest {
                         .findFirst());
 
         FolioBalanceService balances = new FolioBalanceService(charges, evidence, collections, mock(edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementCashReversalRepository.class));
-        finalization = new FolioFinalizationService(bills, audits, balances, booking);
+        finalization = new FolioFinalizationService(bills, audits, balances, booking,
+                mock(edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.facade.WorkshopOperationsSettlementAdapter.class));
         checkout = mock(PaymentGatewayCheckoutPort.class);
         when(checkout.createFinalPaymentUrl(anyString(), anyString(), anyLong(), any(), any(), anyString()))
                 .thenAnswer(invocation -> "https://pay.example/" + invocation.getArgument(0));
         service = new FolioCollectionService(bills, collections, cashCloses, audits, balances, finalization,
                 bankRefunds, paymentOwners, checkout, booking,
-                new MlandCancelledFolioCloser(mock(edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementTicketMlandRemedyRepository.class),
+                new MlandCancelledFolioCloser(mlandRemedies,
                         mock(edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementRefundRequestRepository.class),
                         collections, bills, audits));
     }
@@ -168,6 +171,17 @@ class FolioCollectionServiceTest {
         assertThat(rows.get(0).getCashChangeVnd()).isEqualTo(200_000);
         // FR-035: the balance is clear and nothing is pending, so the folio finalizes itself.
         assertThat(outcome.folioStatus()).isEqualTo(SettlementFinalBillLifecycleStatus.FINALIZED.name());
+    }
+
+    @Test
+    void noCashIsTakenForATicketMlandCancelled() {
+        when(mlandRemedies.findByTicketCodeOrderByCreatedAtDesc(TICKET)).thenReturn(List.of(
+                edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.entity.SettlementTicketMlandRemedy.builder()
+                        .ticketCode(TICKET).outcome("REFUND").build()));
+
+        assertThatThrownBy(() -> service.collectCash(TICKET, 100_000, 100_000, "RECEIPT-1", null, BRANCH,
+                STAFF, "corr")).hasMessageContaining("TICKET_MLAND_CANCELLED");
+        assertThat(rows).isEmpty();
     }
 
     @Test
@@ -516,14 +530,12 @@ class FolioCollectionServiceTest {
     }
 
     @Test
-    void aDebtIsRecordedAndClosedWithAReasonAndNeverAboveTheBalance() {
-        SettlementFinalBill withDebt = finalization.recordDebt(TICKET, MANAGER, 300_000, "Khach xin no", "corr");
+    void aDebtIsTheBalanceDueAndIsRecordedAndClosedWithAReason() {
+        SettlementFinalBill withDebt = finalization.recordDebt(TICKET, MANAGER, "Khach xin no", "corr");
         assertThat(withDebt.getDebtAmountVnd()).isEqualTo(300_000);
         assertThat(withDebt.getDebtRecordedByAccountId()).isEqualTo(MANAGER);
 
-        assertThatThrownBy(() -> finalization.recordDebt(TICKET, MANAGER, 400_000, "Qua so du", "corr"))
-                .isInstanceOf(WorkshopSettlementValidationException.class);
-        assertThatThrownBy(() -> finalization.recordDebt(TICKET, MANAGER, 1_000, "  ", "corr"))
+        assertThatThrownBy(() -> finalization.recordDebt(TICKET, MANAGER, "  ", "corr"))
                 .isInstanceOf(WorkshopSettlementValidationException.class);
 
         SettlementFinalBill closed = finalization.closeDebt(TICKET, MANAGER, "Khach da tra", "corr");

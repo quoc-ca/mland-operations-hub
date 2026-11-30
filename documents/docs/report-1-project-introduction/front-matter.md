@@ -2,11 +2,9 @@
 
 # CAPSTONE PROJECT REPORT
 
-## Report 1 Project Introduction
+## Report 1 – Project Introduction
 
-**Project:** Personalized Product Sales and Workshop Booking System  
-**Group:** SEP490_G22
-**Status:** Active project, under validation
+– Hanoi, Nov 2026 –
 
 # Table of Contents
 
@@ -20,7 +18,8 @@
 - [III. Existing Solutions](#existing-solutions)
   - [1. Manual Multi-Channel Coordination](#manual-multi-channel-coordination)
   - [2. Generic Calendar and Booking Tools](#generic-calendar-and-booking-tools)
-  - [3. Section Summary](#existing-solutions-summary)
+  - [3. Domino's Build Your Own Pizza](#dominos-build-your-own-pizza)
+  - [4. Section Summary](#existing-solutions-summary)
 - [IV. Proposed Solution](#proposed-solution)
 - [V. Project Scope & Limitations](#project-scope-limitations)
   - [1. Major Features](#major-features)

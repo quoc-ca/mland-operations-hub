@@ -1,7 +1,9 @@
 # Research: Account Management (FE-001)
 
+> **R-INV scoped design approved (2026-11-25); implementation open:** [decision and risk analysis](design/revision-2026-11-24.md) supersedes older invitation-only assumptions. Firebase custom-token sign-in and provider linking must be verified for one UID across password or Google setup, redirect recovery, provider-email equality and pending-session denial. Local mock Retail/Booking data supports labelled MEMBER review/JSON only; retirement preserving business/audit IDs is deferred to T117 pending live source facts and an approved acceptance/retirement fence. FE-007's current template allowlist does not yet include invitation mail. The revised design starts the 48-hour link window at creation and allows ADMIN transient manual-content retrieval after two definite SMTP failures. Scoped Tech Lead approval is recorded in both feature approval files.
+
 **Date created**: 2026-10-26
-**Date updated**: 2026-11-20
+**Date updated**: 2026-11-29
 **Author**: Phan Sơn
 **Last updated by**: Phan Sơn
 
@@ -262,7 +264,7 @@ No REST endpoint, no generic Account directory, no cross-feature entity/DAO impo
 
 ### D-21: Shared browser session lifecycle and Router authority
 
-**Decision**: `AuthProvider` is the sole client session source. Firebase observation and authenticated HTTP transport only report outcomes; a Router-level `SessionNavigationBoundary` performs terminal cleanup, flash construction and `replace` navigation exactly once. `USER_SIGN_OUT` wins its consequent Firebase-null callback. The first session-loss signal wins duplicate `401`/Firebase-null events until a later signed-in observation. `401` is session loss; `403` retains the session and is a safe authorization recovery to Home.
+**Decision**: `AuthProvider` is the sole client session source. Firebase observation and authenticated HTTP transport only report outcomes; a Router-level `SessionNavigationBoundary` performs terminal cleanup, flash construction and `replace` navigation exactly once. `USER_SIGN_OUT` wins its consequent Firebase-null callback. The first session-loss signal wins duplicate `401`/Firebase-null events until a later signed-in observation. `401` is session loss. A signed-in actor outside an internal browser route's explicit allowlist is replaced to `/404` without rendering the route or retaining its attempted URL. An API `403` after a permitted route/action retains the session and is handled by that feature; it is not redirected to Home by the shared lifecycle.
 
 **Rationale**: Page-owned navigation allows competing redirects, duplicate cleanup, history leakage and inconsistent draft recovery. Separating source, signal and boundary preserves the existing backend authority while making browser recovery deterministic.
 
@@ -319,3 +321,23 @@ becoming a permission boundary.
 | Accessibility/browser baseline | WCAG 2.2 AA; Chrome/Edge/Firefox 2 latest desktop | Frontend foundation owner confirms toolchain and test approach |
 | OpenAPI regeneration | REST transport contract is currently declared obsolete | Contract owner regenerates from approved routes in plan.md |
 | Production Firebase hosting/domain/`authDomain` | Local redirect success does not establish production redirect viability | Release/infra owner provides approved domain, hosting and Firebase configuration decision |
+
+---
+
+### D-25: Google Redirect-Only Synchronization, Handled Collision Cleanup & Vercel Same-Origin Proxy (2026-11-29)
+
+**Decision**:
+1. Remove the unsupported `signInWithGooglePopup()` branch from `AuthPage.tsx` and `FirebaseAuthClient.ts`; enforce `signInWithRedirect` + `getRedirectResult` (`FR-002`, `FR-047`).
+2. When a Google identity conflicts with an existing `password` provider (`providerData` includes `password` or `auth/account-exists-with-different-credential`), `AuthPage` cleans up the transient Firebase state through a dedicated `AuthProvider` handled-cleanup path that does **not** emit `SESSION_LOST`, keeping the user on `/login` with the distinct collision message.
+3. `FirebaseAuthClient.getIdToken()` must **not** catch token retrieval errors and silently invoke `this.signOut()` + return `null`; instead, it propagates a typed error so `AuthPage` / `AccountManagementApiClient` renders distinct cause-specific errors (`collision`, `TOKEN_EXPIRED`/`TOKEN_REVOKED`, `TOKEN_RETRIEVAL_FAILED`, `ACCOUNT_NOT_FOUND`, `403`, network/5xx) with `correlationId`.
+4. Support Vercel preview/staging deployments (`*.vercel.app`) alongside `localhost:5173` by adding same-origin rewrites `/__/auth/*` and `/__/firebase/*` → `https://mland-operation-hub.firebaseapp.com/...` in `vercel.json` and resolving `authDomain` to `window.location.host` on non-localhost hosts (when configured/proxy-backed), plus registering the Vercel origin in Firebase Authorized Domains.
+
+**Rationale**:
+- Diagnosis of live Vercel failures (2026-11-29) showed `signInWithIdp` (200) and `accounts:lookup` (200) followed by zero backend auth calls and a false `"Phiên đã kết thúc"` banner on `/`: `signInWithPopup` triggered `AuthProvider` `signed-in` before `hasPassword` check called raw `firebaseAuthClient.signOut()`, which `AuthProvider` misinterpreted as `SESSION_LOST` and bounced to `/`.
+- Silent `signOut()` inside `getIdToken()` similarly masked client token errors as `SESSION_LOST`, while missing `/__/auth` rewrites on Vercel caused cross-origin COOP (`window.closed`) warnings and third-party storage partitioning failures during redirect.
+
+**Alternatives considered**:
+- Keeping popup-first with `AuthProvider` lock and COOP headers — rejected: conflicts with `FR-002`/`FR-047` redirect-only decision and remains brittle on mobile/Safari popup blockers.
+- Auto-merging Google and Password accounts with matching email — rejected: violates `FR-001` and `FR-022`.
+
+**Source**: Clarification Session 2026-11-29 (Phan Sơn); `spec.md` FR-002, FR-046, FR-047; `spec-general.md` §2.

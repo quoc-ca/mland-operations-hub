@@ -1,5 +1,6 @@
 package edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.service;
 
+import edu.fpt.sep490_g22.ppswbs_backend.common.settlement.TicketBalancePort;
 import edu.fpt.sep490_g22.ppswbs_backend.common.settlement.TicketRemedyPendingPort;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.dao.BookingGroupLineRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.dao.TicketBookingRepository;
@@ -48,6 +49,7 @@ public class BookingGroupProjectionService {
     private final TicketRecipientRepository recipients;
     private final WorkshopOperationsAdapter operations;
     private final TicketRemedyPendingPort remedyPending;
+    private final TicketBalancePort balancePort;
     private final edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.dao.GroupPaymentAttemptRepository attempts;
 
     /** @param forOwningMember adds each ticket's opaque reference; only the owning Member may receive it. */
@@ -69,11 +71,15 @@ public class BookingGroupProjectionService {
 
         List<TicketBooking> groupTickets = tickets.findByGroupIdOrderByLineIndexAscParticipantOrdinalAsc(group.getId());
         Set<String> pendingRemedies = forOwningMember ? pendingRemedies(groupTickets) : Set.of();
+        Map<String, TicketBalancePort.TicketBalance> balances = currentBalances(groupTickets);
         List<BookingGroupView.TicketView> ticketViews = new ArrayList<>();
         for (TicketBooking ticket : groupTickets) {
             TicketPriceSnapshot snapshot = snapshots.findByTicketId(ticket.getId()).orElse(null);
             TicketRecipient recipient = recipients.findByTicketId(ticket.getId()).orElse(null);
+            // A revoked row (NULL email, V214) is no recipient; FR-049 Q2: the QR only while there is no recipient.
+            boolean sent = recipient != null && recipient.hasRecipient();
             boolean confirmed = ticket.getTicketStatus() == BookingStatus.CONFIRMED;
+            TicketBalancePort.TicketBalance balance = balances.get(ticket.getTicketCode());
             DeliverySafeTicket current = ticket.getOperationsTicketReference() == null ? null
                     : currentByTicketReference.get(ticket.getOperationsTicketReference());
             ticketViews.add(new BookingGroupView.TicketView(
@@ -88,14 +94,20 @@ public class BookingGroupProjectionService {
                     snapshot == null ? 0 : snapshot.getCollectedAtBookingVnd(),
                     snapshot == null || snapshot.getCollectionKind() == null ? null : snapshot.getCollectionKind().name(),
                     snapshot == null ? 0 : snapshot.getRemainingVnd(),
-                    recipient == null ? null : EmailMasking.mask(recipient.getRecipientEmail()),
+                    sent ? EmailMasking.mask(recipient.getRecipientEmail()) : null,
                     confirmed ? Math.max(0, TicketRecipientService.MAX_ONLINE_CHANGES
                             - (recipient == null ? 0 : recipient.getChangeCount())) : null,
                     confirmed ? attendance(ticket) : null,
-                    confirmed ? ticket.getQrReference() : null,
+                    confirmed && !sent ? ticket.getQrReference() : null,
                     forOwningMember && confirmed ? ticket.getOperationsTicketReference() : null,
-                    sessions(current, lineByIndex.get(ticket.getLineIndex())),
-                    confirmed && pendingRemedies.contains(ticket.getTicketCode())));
+                    sessions(ticket.getTicketStatus() == BookingStatus.CANCELLED ? cancelledSessions(ticket)
+                            : current == null ? List.of() : current.sessionEntitlements(),
+                            lineByIndex.get(ticket.getLineIndex())),
+                    confirmed && pendingRemedies.contains(ticket.getTicketCode()),
+                    balance == null ? null : balance.totalVnd(),
+                    balance == null ? null : balance.addOnVnd(),
+                    balance == null ? null : balance.paidVnd(),
+                    balance == null ? null : balance.balanceDueVnd()));
         }
         return new BookingGroupView(group.getGroupCode(), group.getGroupStatus().name(),
                 group.getPaymentMode() == null ? null : group.getPaymentMode().name(), group.getGroupCollectionVnd(),
@@ -116,6 +128,16 @@ public class BookingGroupProjectionService {
         } catch (RuntimeException failure) {
             log.warn("Pending Mland remedy hint unavailable: {}", failure.getMessage());
             return Set.of();
+        }
+    }
+
+    /** Display figures only: when Settlement cannot answer, the booking-time figures stay on screen. */
+    private Map<String, TicketBalancePort.TicketBalance> currentBalances(List<TicketBooking> groupTickets) {
+        try {
+            return balancePort.balancesOf(groupTickets.stream().map(TicketBooking::getTicketCode).toList());
+        } catch (RuntimeException failure) {
+            log.warn("Current ticket balances unavailable: {}", failure.getClass().getSimpleName());
+            return Map.of();
         }
     }
 
@@ -150,9 +172,22 @@ public class BookingGroupProjectionService {
         }
     }
 
-    private static List<BookingGroupView.SessionView> sessions(DeliverySafeTicket current, BookingGroupLine line) {
-        if (current != null && !current.sessionEntitlements().isEmpty()) {
-            List<SessionEntitlementProjection> ordered = new ArrayList<>(current.sessionEntitlements());
+    /** A cancelled ticket holds no current entitlement; Operations still knows what it gave back. */
+    private List<SessionEntitlementProjection> cancelledSessions(TicketBooking ticket) {
+        if (ticket.getOperationsTicketReference() == null) return List.of();
+        try {
+            return operations.getCancelledTicketSessions(ticket.getOperationsTicketReference());
+        } catch (RuntimeException failure) {
+            log.warn("Cancelled schedule unavailable for ticket {}: {}", ticket.getTicketCode(),
+                    failure.getClass().getSimpleName());
+            return List.of();
+        }
+    }
+
+    private static List<BookingGroupView.SessionView> sessions(List<SessionEntitlementProjection> held,
+                                                               BookingGroupLine line) {
+        if (held != null && !held.isEmpty()) {
+            List<SessionEntitlementProjection> ordered = new ArrayList<>(held);
             ordered.sort(Comparator.comparing(SessionEntitlementProjection::scheduledStart,
                     Comparator.nullsLast(Comparator.naturalOrder())));
             List<BookingGroupView.SessionView> result = new ArrayList<>();

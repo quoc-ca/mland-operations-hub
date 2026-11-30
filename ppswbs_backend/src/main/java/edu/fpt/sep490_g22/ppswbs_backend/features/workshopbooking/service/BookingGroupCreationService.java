@@ -63,16 +63,21 @@ public class BookingGroupCreationService {
 
     /** Authenticate before the controller may return a cached idempotent response. */
     public Long requireBuyer(String authorizationHeader, String quoteRef) {
+        if (authorizationHeader != null && !authorizationHeader.isBlank()) {
+            Long memberAccountId = authorization.requireVerifiedMemberOwnership(authorizationHeader, null).accountId();
+            WorkshopCartQuote quote = quotes.findByQuoteRef(quoteRef)
+                    .orElseThrow(() -> new BookingNotFoundException("The cart quote was not found"));
+            if (quote.getBuyerMemberAccountId() == null || !memberAccountId.equals(quote.getBuyerMemberAccountId())) {
+                throw new BookingNotFoundException("The cart quote was not found");
+            }
+            return memberAccountId;
+        }
         WorkshopCartQuote quote = quotes.findByQuoteRef(quoteRef)
                 .orElseThrow(() -> new BookingNotFoundException("The cart quote was not found"));
-        if (quote.getBuyerMemberAccountId() == null) {
-            return null;
+        if (quote.getBuyerMemberAccountId() != null) {
+            authorization.requireVerifiedMemberOwnership(authorizationHeader, null);
         }
-        Long memberAccountId = authorization.requireMemberOwnership(authorizationHeader, null).accountId();
-        if (!memberAccountId.equals(quote.getBuyerMemberAccountId())) {
-            throw new BookingNotFoundException("The cart quote was not found");
-        }
-        return memberAccountId;
+        return null;
     }
 
     @Transactional
@@ -105,9 +110,8 @@ public class BookingGroupCreationService {
         // covers. Re-applying it here is what the drift checks below are compared against.
         List<Integer> eligibleTickets = readEligibleTickets(quote.getEligibleTicketIndexesJson());
         if (quote.getVoucherDiscountVnd() > 0 || quote.getPointsUsed() > 0) {
-            cart = cart.withAllocation(TicketBenefitAllocator.allocate(
-                    benefits.allocatorInputs(cart, eligibleTickets), quote.getVoucherDiscountVnd(),
-                    quote.getPointsUsed(), quote.getPointValueVnd()));
+            cart = cart.withAllocation(benefits.allocate(cart, quote.getVoucherDiscountVnd(), eligibleTickets,
+                    readShares(quote.getTicketSharesJson()), quote.getPointsUsed(), quote.getPointValueVnd()));
         }
         for (int index = 0; index < stored.size(); index++) {
             if (stored.get(index).pricePerParticipantVnd() != cart.lines().get(index).pricePerParticipantVnd()) {
@@ -275,6 +279,19 @@ public class BookingGroupCreationService {
         }
         if (outcome.expiresAt() == null || outcome.lineHoldReferences().size() != expectedLines) {
             throw new BookingConflictException("Workshop Operations returned an incomplete group hold outcome");
+        }
+    }
+
+    private List<WorkshopCartBenefitService.TicketShare> readShares(String json) {
+        if (json == null || json.isBlank()) {
+            return List.of();
+        }
+        try {
+            return mapper.readValue(json,
+                    new com.fasterxml.jackson.core.type.TypeReference<List<WorkshopCartBenefitService.TicketShare>>() {
+                    });
+        } catch (JsonProcessingException ex) {
+            throw new IllegalStateException("The stored ticket discount split could not be read", ex);
         }
     }
 

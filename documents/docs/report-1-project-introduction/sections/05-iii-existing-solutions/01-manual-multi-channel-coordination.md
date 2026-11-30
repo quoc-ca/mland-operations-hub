@@ -1,16 +1,16 @@
 ## 1. Manual Multi-Channel Coordination {#manual-multi-channel-coordination}
 
-This representative workaround uses channels such as Instagram, WhatsApp, phone calls, and informal notes to receive booking requests and discuss a customer's ring idea. A customer may send an incomplete description or preferred materials and components, then refine the request through several conversations; an eligible Member may also send a reference image for review. Staff must clarify the requirements, check whether the design appears feasible, distinguish a workshop ring from a shop-made custom-manufacturing order, prepare an estimate, and follow up on payment and fulfilment. The process is easy to start, but the booking, customization, feasibility, estimate, and order context remain fragmented across channels and depend heavily on the Staff member handling the conversation.
+This is Mland's current process. Staff receive booking requests, design ideas, and payment proofs through Instagram, WhatsApp, phone calls, and bank-transfer screenshots, then track them in personal notes.
 
 ::: {.docx-table width="100%" columns="35%,65%" repeat-header="false"}
 
-| Attribute            | Description                                                                                                                                                                                                                                           |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Website or link      | N/A - representative manual process                                                                                                                                                                                                                   |
-| Target users         | Workshop customers and staff handling booking or consultation informally                                                                                                                                                                              |
-| Core features        | Direct messages and calls for booking requests, Member reference-image or component discussions, clarification, estimate follow-up, payment reminders, and order-status communication; informal notes preserve selected details                              |
-| Strengths            | Low initial cost, familiar communication channels, flexible consultation, and no formal training requirement                                                                                                                                          |
-| Weaknesses           | No shared bilingual booking path, no structured customization record, repeated clarification, inconsistent feasibility and estimate information, limited visibility of session availability, and high dependence on individual Staff memory and notes |
-| Gap for this project | It cannot reliably connect a customer's design input with branch/session availability, feasibility review, estimate, payment, order status, fulfilment, and final-price consent in one traceable journey.                                             |
+| Criteria | Details |
+| --- | --- |
+| Website / Link | N/A – current manual process at Mland |
+| Target Users | Mland customers and the Staff and Managers who answer them |
+| Core Features | Direct messages and calls, photo sharing, manual seat checks, bank-transfer deposits, cash collection at the counter |
+| Strengths | No cost, familiar to customers and Staff, flexible for unusual requests |
+| Weaknesses | No shared availability, no link between payment and booking, design history scattered across chats, dependence on individual Staff memory, no reporting |
+| GAP for this project | It cannot keep a booking, a design request, its payments, and its outcome in one traceable record shared by all branches (GAP-01, GAP-02, GAP-04, GAP-06). |
 
 :::

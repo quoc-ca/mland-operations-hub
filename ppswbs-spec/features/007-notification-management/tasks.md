@@ -1,7 +1,9 @@
 # Tasks: FE-007 Notification Management
 
+> **R-INV invitation extension approved for implementation (2026-11-25):** T038–T043 now have implementation markers; T045 configured delivery evidence remains open. T044 is documentation-only completion. Historical completion markers do not establish end-to-end delivery of this extension. See [approval](approval.md), [R-INV](../001-account-management/design/revision-2026-11-24.md) and [facade §6](contracts/notification-facade.md).
+
 **Date created**: 2026-11-06
-**Date updated**: 2026-11-16
+**Date updated**: 2026-11-30
 **Author**: Phan Sơn
 **Last updated by**: Phan Sơn
 
@@ -123,6 +125,21 @@
 
 ---
 
+## Phase 8: R-INV internal-account invitation delivery (2026-11-24)
+
+**Status:** R-INV invitation design approved 2026-11-25 for T038–T043 and T045. T038–T043 have implementation markers; integrated T045 remains unexecuted. T044 is documentation-only completion. FE-001 T110 provides the invitation event and materialization/status facade for FE-007 worker integration. Generic notification resend/redeliver/cancel does not handle this template.
+
+- [x] T038 Register `INTERNAL_ACCOUNT_INVITATION` and a pinned active template version with static subject/body and a setup-URL sentinel in an append-only FE-007 migration. Template allowlist contains only safe recipient and exact expiry copy fields; general preview never materializes a live URL. (FE-007 FR-030)
+- [x] T039 Consume the FE-001 `InternalAccountInvitationRequested` outbox event idempotently in `notificationmanagement`, creating one original request per invitation ID/version and approved recipient. Persist only invitation reference/version, safe recipient snapshot and static rendition; record validation failure as `OperationalFailure` without rolling back the Account. (FR-030–031; FE-001 T110)
+- [x] T040 Extend FE-007 rendition/worker path for invitation requests: check creation-based expiry, call FE-001 `InvitationDeliveryFacade.materialize` for each attempt, inject the returned URL only into outgoing SMTP MIME, discard it immediately, cancel stale/expired versions, and fail closed on facade/key unavailability. Never persist/log raw URL, secret, Firebase token or expanded rendition. (FR-031–032; FE-001 T110)
+- [x] T041 Persist FE-007 attempt evidence and idempotently report `SENT` or `FAILED` to FE-001 without altering the creation-based expiry. Make at most two definite SMTP attempts (initial plus one after about one minute), then record terminal `FAILED`. `UNKNOWN_OUTCOME` blocks automatic repeat and manual content until provider/operator reconciliation. (FR-032; FE-001 T110)
+- [x] T042 Exclude `INTERNAL_ACCOUNT_INVITATION` from generic FE-007 manual resend/redeliver/cancel; FE-001 ADMIN resend alone rotates a link. Implement the ADMIN-only `GET /api/v1/admin/notification-requests/{requestId}/manual-invitation` against `contracts/r-inv.openapi.yaml`: FE-007 checks two definite failures/terminal `FAILED` from its own durable attempts, passes ADMIN actor and `MANUAL_CONTENT` to FE-001 for independent actor/current-version validation, composes pinned subject/HTML/plain text with the current link only in a `no-store` response and audits access without content. Keep general diagnostics masked; retrieval does not mark `SENT`. (FR-033–034)
+- [x] T043 Add focused FE-007 service/integration tests for outbox replay/deduplication, immutable recipient/template version, creation-based expiry, two-attempt retry, transient link on retry, stale-version cancellation, status callback recovery, manual-content ADMIN/FAILED/expiry guard, UNKNOWN_OUTCOME and secret-free persistence/log/general preview. Verify Spring Modulith one-way boundary. (FR-030–034)
+- [x] T044 Reconcile FE-007 operational quickstart and verification matrix for creation-based 48-hour expiry, two attempts, ADMIN manual content after terminal `FAILED`, no false `SENT`, UNKNOWN_OUTCOME and secret-free persistence. Historical test results remain historical; no runtime check is marked passed. (FR-032–034; documentation only; scoped approval recorded 2026-11-25)
+- [ ] T045 Run the integrated FE-001/FE-007 delivery journey with configured Firebase/mail test adapters; record actual result in both feature verification artifacts, including the canonical frontend `/invitations/setup` link, manual content retrieval and outside-delivery status. FE-001 T116/T124 own full Account-ID continuity and setup-method evidence. The 2026-11-27 route fixture correction is not delivery acceptance evidence. (FR-030–034)
+
+**Order:** FE-001 T105 and FE-007 T044 document reconciliation → explicit Tech Lead approval → FE-001 T109/T110 event/facade → T038–T039 → T040–T042 → T043/T045. FE-007 delivery and failure states are required for the FE-001 ADMIN flow.
+
 ## Dependencies & Execution Order
 
 ### Phase Dependencies
@@ -133,9 +150,17 @@
 - **Phase 5 (User Story 3)**: Depends on Phase 3 (needs notification request entity & states) and Phase 2.
 - **Phase 6 (User Story 4)**: Depends on Phase 5.
 - **Phase 7 (Polish)**: Depends on User Story 4 for the corrective lineage/redelivery verification tasks.
+- **Phase 8 (R-INV)**: Depends on FE-001 invitation event/facade and FE-007 notification foundation; T040/T041 are on the FE-001 activation path.
 
 ### Parallel Opportunities
 - Backend entities & repositories (T004, T005, T006, T007) can be developed in parallel.
 - Frontend API client & hooks (T017, T018, T023) can be developed in parallel with backend controllers.
 - User Story 1 (Backend delivery engine) and User Story 2 (Template management dashboard) can be developed in parallel once Phase 2 is complete.
+
+## Approved Phase 9: FE-004 Member transactional emails (T046–T047; implementation pending)
+
+These tasks are outside the approved R-INV scope and have separate FE-004/FE-007 Tech Lead approval dated 2026-11-30 in both `approval.md` records. They trace to `spec.md` FR-035–FR-038 and FE-004 WF-11; completion and delivery verification remain open.
+
+- [ ] T046 Prepare append-only `ppswbs_backend/src/main/resources/db/migration/V213__custom_design_member_email_templates.sql` after V211/V212 to register `CUSTOM_ORDER_QUOTE_APPROVED`, `DESIGN_REQUEST_REJECTED`, and `DESIGN_REQUEST_CLARIFICATION_REQUIRED` with active subject/HTML/plain-text versions and the exact safe placeholder allowlists in `contracts/notification-facade.md` §7. Approval email shows manufacturing price and fixed deadline, not an uncalculated shipping total; Staff emails show only the Member-visible reason. Keep authenticated DR/CO links free of tokens. Verify fresh V1→V213 and upgrade V212→V213 databases. Apply V213 only in a release that also contains and verifies T047's safe renderer; do not expose active templates with the current raw renderer.
+- [ ] T047 Replace sequential raw placeholder substitution in `ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/features/notificationmanagement/service/RenditionService.java` with single-pass rendering: encode each dynamic value for HTML text or quoted URL attribute insertion, while keeping subject and plain text readable and preventing placeholder syntax inside values from being reinterpreted. Do not log the raw business snapshot on parse failure; log a safe request/correlation reference instead. Verify the three FE-004 types in `ppswbs_backend/src/test/java/edu/fpt/sep490_g22/ppswbs_backend/features/notificationmanagement/NotificationRequestServiceTest.java` and `ppswbs_backend/src/test/java/edu/fpt/sep490_g22/ppswbs_backend/features/notificationmanagement/NotificationModuleTest.java`: one original request per event/template/recipient, pinned snapshots, safe operational failure including an omitted invalid link, initial plus two definite-failure retries, and no automatic retry of `UNKNOWN_OUTCOME`. Run integration checks with FE-004 T036–T038 and regression checks for existing Booking/Retail rendition and R-INV's separate two-attempt policy. Depends on T046 and FE-004 intent producers.
 

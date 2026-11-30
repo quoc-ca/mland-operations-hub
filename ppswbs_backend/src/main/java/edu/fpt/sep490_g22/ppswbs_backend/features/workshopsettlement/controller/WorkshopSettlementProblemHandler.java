@@ -133,7 +133,10 @@ public class WorkshopSettlementProblemHandler {
 
     @ExceptionHandler(WorkshopSettlementValidationException.class)
     ResponseEntity<SettlementProblem> businessValidation(WorkshopSettlementValidationException error, HttpServletRequest request) {
-        return respond(HttpStatus.UNPROCESSABLE_ENTITY, "SETTLEMENT_VALIDATION_ERROR", List.of(), request);
+        // A named refusal keeps its own code so the screen can say what to fix; free text stays behind the generic one.
+        String message = error.getMessage();
+        String code = message != null && message.matches("[A-Z][A-Z0-9_]+") ? message : "SETTLEMENT_VALIDATION_ERROR";
+        return respond(HttpStatus.UNPROCESSABLE_ENTITY, code, List.of(), request);
     }
 
     private static ResponseEntity<SettlementProblem> respond(HttpStatus status, String code,

@@ -9,6 +9,7 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.entity.Sett
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.entity.SettlementFinalBill;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.entity.SettlementFinalBillLifecycleStatus;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.facade.WorkshopBookingSettlementAdapter;
+import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.facade.WorkshopOperationsSettlementAdapter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -37,6 +38,7 @@ public class FolioFinalizationService {
     private final SettlementBusinessAuditRepository audits;
     private final FolioBalanceService balances;
     private final WorkshopBookingSettlementAdapter booking;
+    private final WorkshopOperationsSettlementAdapter operations;
 
     /** Finalizes the folio when nothing is owed and nothing is unproven; otherwise leaves it OPEN. */
     @Transactional
@@ -45,7 +47,7 @@ public class FolioFinalizationService {
             return folio;
         }
         FolioBalanceService.FolioBalance balance = balances.balanceOf(folio);
-        if (balance.balanceDue() != 0 || balance.hasPendingPart()) {
+        if (balance.balanceDue() != 0 || balance.hasPendingPart() || !serviceStarted(folio.getBookingReference())) {
             return folio;
         }
         folio.setLifecycleStatus(SettlementFinalBillLifecycleStatus.FINALIZED.name());
@@ -54,6 +56,17 @@ public class FolioFinalizationService {
         log.info("Folio {} finalized: balance cleared and no collection pending", saved.getBookingReference());
         concludeTicketSettled(saved, correlationReference);
         return saved;
+    }
+
+    /**
+     * FR-035: a ticket folio is finalized only once its session has started, so money paid early never locks the folio
+     * against add-ons and attendance corrections. A folio that is not a ticket's has no session to wait for.
+     */
+    @Transactional(readOnly = true)
+    public boolean serviceStarted(String bookingReference) {
+        return booking.getTicketFolioContext(bookingReference)
+                .map(context -> operations.serviceStarted(context.lineReference()))
+                .orElse(true);
     }
 
     /**
@@ -122,21 +135,22 @@ public class FolioFinalizationService {
     }
 
     /**
-     * Records a real debt (`Còn nợ`), Manager-only and with a reason. There is deliberately no reminder, no
-     * deadline and no booking block: a Manager follows it up and closes it by hand.
+     * Records a real debt (`Còn nợ`), Manager-only and with a reason; the amount is the server's balance due at
+     * this moment (FR-035). There is deliberately no reminder, no deadline and no booking block: a Manager
+     * follows it up and closes it by hand.
      */
     @Transactional
-    public SettlementFinalBill recordDebt(String bookingReference, Long managerAccountId, long amountVnd,
-                                          String reason, String correlationReference) {
+    public SettlementFinalBill recordDebt(String bookingReference, Long managerAccountId, String reason,
+                                          String correlationReference) {
         if (reason == null || reason.isBlank()) {
             throw new WorkshopSettlementValidationException("DEBT_REASON_REQUIRED");
         }
         SettlementFinalBill folio = lock(bookingReference);
         FolioBalanceService.FolioBalance balance = balances.balanceOf(folio);
-        if (amountVnd <= 0 || amountVnd > balance.balanceDue()) {
+        if (balance.balanceDue() <= 0) {
             throw new WorkshopSettlementValidationException("DEBT_AMOUNT_INVALID");
         }
-        folio.setDebtAmountVnd(amountVnd);
+        folio.setDebtAmountVnd(balance.balanceDue());
         folio.setDebtReason(reason.trim());
         folio.setDebtRecordedByAccountId(managerAccountId);
         folio.setDebtRecordedAt(Instant.now());

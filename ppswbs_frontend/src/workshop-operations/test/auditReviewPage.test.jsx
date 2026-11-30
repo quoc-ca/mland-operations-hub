@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { vi, beforeEach, describe, expect, it } from 'vitest';
 import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { json, mockFetch, renderRoutes, fakeSession } from '../../test/render';
@@ -6,6 +6,8 @@ import { clearRoleCache } from '../../shared/auth/useRole';
 import { executePrivateStateCleanup } from '../../shared/auth/privateStateCleanup';
 import { operationsRoutes } from '../routes';
 import { activeFilterCount, formatTime, hasReversedRange, shortRef, toQuery, writeFilters } from '../components/auditReviewModel';
+
+vi.mock('../../shared/auth/RouteAccessGuard', () => import('../../test/passThroughGuard'));
 
 const OPS = 'GET /api/v1/workshop-audit/operations-events';
 const SETTLEMENT = 'GET /api/v1/workshop-audit/settlement-records';
@@ -68,13 +70,13 @@ describe('Audit review page', () => {
   it('lists Operations rows newest first with actor name and id, outcome text, and the 7-day note', async () => {
     const { calls } = open({ [OPS]: json(200, { items: [opsRow(2), opsRow(1, { actor: null, outcome: 'DENIED', sessionId: 2334 })], nextCursor: null }) });
 
-    expect(await screen.findByRole('heading', { name: 'Nhật ký audit workshop' })).toBeInTheDocument();
+    expect(await screen.findByText(/Chỉ đọc. Dòng mới nhất ở trên/)).toBeInTheDocument();
     const rows = await screen.findAllByRole('row');
     expect(rows).toHaveLength(3); // header + 2
     expect(within(rows[1]).getByText('Nguyễn Văn A #12')).toBeInTheDocument();
-    expect(within(rows[1]).getByText('SUCCESS')).toBeInTheDocument();
+    expect(within(rows[1]).getByText('Thành công')).toBeInTheDocument();
     expect(within(rows[2]).getByText('Hệ thống')).toBeInTheDocument();
-    expect(within(rows[2]).getByText('DENIED')).toBeInTheDocument();
+    expect(within(rows[2]).getByText('Bị từ chối')).toBeInTheDocument();
     expect(within(rows[2]).getByText('#2334')).toBeInTheDocument();
     expect(screen.getByText('Đang hiển thị 7 ngày gần nhất vì chưa chọn “Từ”.')).toBeInTheDocument();
     expect(callsTo(calls, OPS_PATH)[0].query).toEqual({});
@@ -113,7 +115,7 @@ describe('Audit review page', () => {
       '/operations/audit?o_action=SESSION_CREATED&o_outcome=DENIED',
     );
 
-    await screen.findByText('Không có dòng audit nào khớp bộ lọc');
+    await screen.findByText('Không có thao tác nào khớp bộ lọc');
     expect(callsTo(calls, OPS_PATH)[0].query).toMatchObject({ action: 'SESSION_CREATED', outcome: 'DENIED' });
     expect(screen.getByLabelText('Hành động')).toHaveValue('SESSION_CREATED');
   });
@@ -177,7 +179,7 @@ describe('Audit review page', () => {
       { [OPS]: json(200, { items: [], nextCursor: null }) },
       '/operations/audit?o_action=NOTHING',
     );
-    await screen.findByText('Không có dòng audit nào khớp bộ lọc');
+    await screen.findByText('Không có thao tác nào khớp bộ lọc');
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 
     await userEvent.click(screen.getByRole('button', { name: 'Xóa bộ lọc' }));
