@@ -4,11 +4,14 @@ import {
   cancelTicket,
   changeTicketRecipient,
   changeTicketSessions,
+  checkTicketRecipient,
   confirmBuyerVerification,
   getTicketChangeOptions,
   getTicketChangeRequestStatus,
   lookupTicketChangeOptions,
   requestBuyerVerification,
+  resendTicketRecipient,
+  revokeTicketRecipient,
   WorkshopApiError,
 } from '../api/workshops';
 import { useFormat, useLanguage, useT } from '../shared/i18n/I18nProvider';
@@ -36,6 +39,10 @@ const RECIPIENT_ERROR_CODES = new Set([
   'TICKET_NOT_CONFIRMED',
   'TICKET_ALREADY_CHECKED_IN',
   'RECIPIENT_CHANGE_LIMIT_REACHED',
+  'RECIPIENT_UNCHANGED',
+  'RECIPIENT_IS_BUYER',
+  'RECIPIENT_RESEND_TOO_SOON',
+  'TICKET_RECIPIENT_NOT_SET',
 ]);
 
 const CHANGE_ERROR_CODES = new Set([
@@ -93,7 +100,7 @@ const pickerLabels = t => ({
  * original contact email, never to a recipient, and the answer never says whether the contact matched. The returned
  * reference is single-use and is kept only in memory.
  */
-function BuyerVerification({ groupCode, proof, onVerified, onStart, purpose = 'send' }) {
+function BuyerVerification({ groupCode, proof, onVerified, onStart, purpose = 'send', disabled = false }) {
   const t = useT(messages);
   const [stage, setStage] = useState('IDLE');
   const [verificationId, setVerificationId] = useState(null);
@@ -141,7 +148,7 @@ function BuyerVerification({ groupCode, proof, onVerified, onStart, purpose = 's
           <p className="muted" style={{ margin: '0 0 8px', fontSize: '13px' }}>
             {t('ticket.verify.intro', { purpose: t(`ticket.purpose.${purpose}`) })}
           </p>
-          <button type="button" className="button outline small" onClick={start} disabled={pending}>
+          <button type="button" className="button outline small" onClick={start} disabled={pending || disabled}>
             {pending ? t('ticket.verify.sending') : t('ticket.verify.send')}
           </button>
         </>
@@ -475,87 +482,221 @@ function ChangeScheduleForm({ ticket, groupCode, authorization, proof, onUpdated
   );
 }
 
-/** The recipient form of one ticket (FR-041). The first send keeps the QR; a different email issues a new one. */
+/** A fresh Idempotency-Key for one user action (16–128 characters). */
+const newActionKey = () => (typeof crypto !== 'undefined' && crypto.randomUUID
+  ? crypto.randomUUID()
+  : `act-${Date.now()}-${Math.random().toString(16).slice(2)}-${Math.random().toString(16).slice(2)}`);
+
+/** A lost response (no HTTP status) may be retried with the same key and the same verification reference. */
+const isLostResponse = error => error instanceof WorkshopApiError && error.status === 0;
+
+/**
+ * Ticket transfer of one ticket (003.1 FR-041b–FR-041h, FR-049 Q2; design/ui-flow.md "Ticket transfer per ticket").
+ * With no recipient the buyer holds the ticket and may send it; a send moves the ticket, voids the buyer's QR and
+ * counts one online delivery. With a recipient the buyer may resend (same QR, not counted), revoke (new QR, back to
+ * the buyer, not counted) or change the recipient (counted). A Guest proves each command with its own OTP reference.
+ * The blur check only guides; the server rechecks every command.
+ */
 function RecipientForm({ ticket, groupCode, authorization, proof, onUpdated }) {
   const t = useT(messages);
   const [open, setOpen] = useState(false);
   const [recipientEmail, setRecipientEmail] = useState('');
   const [reference, setReference] = useState(null);
-  const [pending, setPending] = useState(false);
+  const [pending, setPending] = useState(null);
   const [error, setError] = useState(null);
   const [success, setSuccess] = useState(null);
+  const [checked, setChecked] = useState(null);
+  const [confirmRevoke, setConfirmRevoke] = useState(false);
+  // One key per user action, kept while the same action is retried after a lost response.
+  const keys = useRef({});
 
-  const needsVerification = !authorization && !reference;
+  const sent = Boolean(ticket.recipientEmailMasked);
   const changesLeft = ticket.onlineRecipientChangesRemaining;
   const limitReached = changesLeft !== null && changesLeft !== undefined && Number(changesLeft) <= 0;
+  const needsVerification = !authorization && !reference;
+  const typed = normalizeEmail(recipientEmail);
+  const duplicate = checked && checked.email === typed && checked.match !== 'NONE' ? checked.match : null;
 
-  const submit = async () => {
-    setPending(true);
+  const duplicateMessage = match => {
+    if (match === 'CURRENT_RECIPIENT') return t('ticket.recipient.dupCurrent');
+    if (match === 'BUYER') return sent ? t('ticket.recipient.dupBuyerSent') : t('ticket.recipient.dupBuyer');
+    return null;
+  };
+
+  const keyFor = (action, content = '') => {
+    const kept = keys.current[action];
+    if (kept && kept.content === content) return kept.key;
+    const key = newActionKey();
+    keys.current[action] = { key, content };
+    return key;
+  };
+
+  const check = async () => {
+    if (!isValidEmail(recipientEmail)) return;
+    const email = typed;
+    try {
+      const result = await checkTicketRecipient(ticket.ticketCode, {
+        recipientEmail: email,
+        contactEmail: authorization ? undefined : proof?.contactEmail || undefined,
+        contactPhone: authorization ? undefined : proof?.contactPhone || undefined,
+        authorization: authorization || undefined,
+      });
+      if (result?.match) setChecked({ email, match: result.match });
+    } catch {
+      // A 429 or a network error does not block: the server rechecks on PUT.
+    }
+  };
+
+  const run = async (action, content, call, onDone) => {
+    setPending(action);
     setError(null);
     setSuccess(null);
     try {
-      const updated = await changeTicketRecipient(ticket.ticketCode, {
-        recipientEmail: normalizeEmail(recipientEmail),
-        buyerVerificationReference: reference || undefined,
-        authorization: authorization || undefined,
-      });
-      // The reference is single-use: a further change needs a new verification.
+      const result = await call(keyFor(action, content));
+      delete keys.current[action];
+      // The reference is single-use: the next command needs a new verification.
       setReference(null);
-      setSuccess(t('ticket.recipient.sent'));
-      setRecipientEmail('');
-      onUpdated?.(updated);
+      onDone(result);
     } catch (err) {
-      setReference(null);
-      setError(describeRecipientError(err, t));
+      if (!isLostResponse(err)) {
+        delete keys.current[action];
+        setReference(null);
+      }
+      if (err?.code === 'RECIPIENT_UNCHANGED') {
+        // Shown once, as the duplicate hint under the field (same text as the blur check).
+        setChecked({ email: typed, match: sent ? 'CURRENT_RECIPIENT' : 'BUYER' });
+      } else if (err?.code === 'RECIPIENT_IS_BUYER') {
+        setChecked({ email: typed, match: 'BUYER' });
+      } else if (err?.code === 'RECIPIENT_RESEND_TOO_SOON') {
+        setError(t('ticket.err.RECIPIENT_RESEND_TOO_SOON'));
+      } else if (err?.code === 'TICKET_RECIPIENT_NOT_SET') {
+        setError(t('ticket.err.TICKET_RECIPIENT_NOT_SET'));
+        onUpdated?.();
+      } else {
+        setError(describeRecipientError(err, t));
+      }
     } finally {
-      setPending(false);
+      setPending(null);
+      setConfirmRevoke(false);
     }
   };
+
+  const send = () => run('send', typed, idempotencyKey => changeTicketRecipient(ticket.ticketCode, {
+    recipientEmail: typed,
+    buyerVerificationReference: reference || undefined,
+    authorization: authorization || undefined,
+    idempotencyKey,
+  }), updated => {
+    setSuccess(t('ticket.recipient.sent'));
+    setRecipientEmail('');
+    setChecked(null);
+    onUpdated?.(updated);
+  });
+
+  const resend = () => run('resend', '', idempotencyKey => resendTicketRecipient(ticket.ticketCode, {
+    buyerVerificationReference: reference || undefined,
+    authorization: authorization || undefined,
+    idempotencyKey,
+  }), () => setSuccess(t('ticket.recipient.resent', { email: ticket.recipientEmailMasked })));
+
+  const revoke = () => run('revoke', '', idempotencyKey => revokeTicketRecipient(ticket.ticketCode, {
+    buyerVerificationReference: reference || undefined,
+    authorization: authorization || undefined,
+    idempotencyKey,
+  }), updated => {
+    setSuccess(t('ticket.recipient.revoked'));
+    onUpdated?.(updated);
+  });
 
   if (!open) {
     return (
       <button type="button" className="button outline small" style={{ marginTop: '10px' }} onClick={() => setOpen(true)}>
-        {t('ticket.recipient.open')}
+        {sent ? t('ticket.recipient.manage') : t('ticket.recipient.open')}
       </button>
     );
   }
 
+  const busy = pending !== null;
+  const countLine = changesLeft !== null && changesLeft !== undefined && !limitReached
+    ? t('ticket.recipient.countLeft', { count: changesLeft }) : null;
+
   return (
     <div style={{ marginTop: '10px', paddingTop: '10px', borderTop: '1px dashed #dcdfe6' }}>
-      <label style={{ display: 'block' }}>
-        {t('ticket.recipient.email')}
-        <input
-          type="email"
-          value={recipientEmail}
-          onChange={event => { setRecipientEmail(event.target.value); setSuccess(null); }}
-          disabled={pending || limitReached}
-        />
-      </label>
-      {changesLeft !== null && changesLeft !== undefined && !limitReached && (
-        <p className="muted" style={{ margin: '6px 0 0', fontSize: '12px' }}>
-          {ticket.recipientEmailMasked
-            ? t('ticket.recipient.changesLeft', { email: ticket.recipientEmailMasked, count: changesLeft })
-            : t('ticket.recipient.firstSend', { count: changesLeft })}
+      {sent ? (
+        <p style={{ margin: '0 0 8px', fontSize: '13px' }}>
+          {t('ticket.recipient.sentTo', { email: ticket.recipientEmailMasked })}
+          {countLine ? ` ${countLine}` : ''}
+        </p>
+      ) : (
+        <p role="note" style={{ margin: '0 0 8px', fontSize: '13px', lineHeight: 1.5 }}>
+          {t('ticket.recipient.transferNote')}{countLine ? ` ${countLine}` : ''}
         </p>
       )}
-      {limitReached && (
-        <p role="alert" style={{ color: '#b00', fontSize: '13px' }}>{t('ticket.err.RECIPIENT_CHANGE_LIMIT_REACHED')}</p>
+
+      {needsVerification && (
+        <BuyerVerification
+          groupCode={groupCode}
+          proof={proof}
+          onVerified={setReference}
+          onStart={() => setSuccess(null)}
+          purpose={sent ? 'manage' : 'send'}
+          disabled={Boolean(duplicate)}
+        />
       )}
 
-      {needsVerification && !limitReached && (
-        <BuyerVerification groupCode={groupCode} proof={proof} onVerified={setReference} onStart={() => setSuccess(null)} />
+      {sent && (
+        <div style={{ display: 'flex', gap: '8px', marginTop: '10px', flexWrap: 'wrap' }}>
+          <button type="button" className="button outline small" onClick={resend} disabled={busy || needsVerification}>
+            {pending === 'resend' ? t('ticket.sending') : t('ticket.recipient.resend')}
+          </button>
+          <button type="button" className="button outline small" onClick={() => setConfirmRevoke(true)} disabled={busy || confirmRevoke}>
+            {t('ticket.recipient.revoke')}
+          </button>
+        </div>
       )}
+
+      {sent && confirmRevoke && (
+        <div role="alertdialog" aria-label={t('ticket.recipient.revoke')} style={{ marginTop: '10px', padding: '12px', background: '#fff8e1', border: '1px solid #f0d58c', fontSize: '13px' }}>
+          <p style={{ margin: 0 }}>{t('ticket.recipient.revokeConfirmText', { email: ticket.recipientEmailMasked })}</p>
+          {needsVerification && <p className="muted" style={{ margin: '6px 0 0' }}>{t('ticket.recipient.verifyFirst')}</p>}
+          <div style={{ display: 'flex', gap: '8px', marginTop: '8px', flexWrap: 'wrap' }}>
+            <button type="button" className="button primary small" onClick={revoke} disabled={busy || needsVerification}>
+              {pending === 'revoke' ? t('ticket.sending') : t('ticket.recipient.revokeConfirm')}
+            </button>
+            <button type="button" className="button outline small" onClick={() => setConfirmRevoke(false)} disabled={busy}>
+              {t('ticket.recipient.revokeCancel')}
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div style={{ marginTop: '10px' }}>
+        <label style={{ display: 'block' }}>
+          {sent ? t('ticket.recipient.newEmail') : t('ticket.recipient.email')}
+          <input
+            type="email"
+            value={recipientEmail}
+            onChange={event => { setRecipientEmail(event.target.value); setSuccess(null); setError(null); }}
+            onBlur={check}
+            disabled={busy || limitReached}
+          />
+        </label>
+        {duplicate && <p role="alert" style={{ color: '#b00', margin: '6px 0 0', fontSize: '13px' }}>{duplicateMessage(duplicate)}</p>}
+        {limitReached && (
+          <p role="note" style={{ color: '#874d00', margin: '6px 0 0', fontSize: '13px' }}>{t('ticket.recipient.limitReached')}</p>
+        )}
+      </div>
 
       <div style={{ display: 'flex', gap: '8px', marginTop: '10px', flexWrap: 'wrap' }}>
         <button
           type="button"
           className="button primary small"
-          onClick={submit}
-          disabled={pending || limitReached || needsVerification || !isValidEmail(recipientEmail)}
+          onClick={send}
+          disabled={busy || limitReached || needsVerification || Boolean(duplicate) || !isValidEmail(recipientEmail)}
         >
-          {pending ? t('ticket.sending') : t('ticket.recipient.send')}
+          {pending === 'send' ? t('ticket.sending') : (sent ? t('ticket.recipient.change') : t('ticket.recipient.send'))}
         </button>
-        <button type="button" className="button outline small" onClick={() => { setOpen(false); setSuccess(null); setError(null); }} disabled={pending}>
+        <button type="button" className="button outline small" onClick={() => { setOpen(false); setSuccess(null); setError(null); setConfirmRevoke(false); }} disabled={busy}>
           {t('ticket.close')}
         </button>
       </div>
