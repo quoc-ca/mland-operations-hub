@@ -109,6 +109,9 @@ public class IdentityGateFilter extends OncePerRequestFilter {
                 && path.matches("/api/v1/workshop-booking-groups/[^/]+/buyer-verifications(/[^/]+/confirmations)?"))
                 || ("PUT".equalsIgnoreCase(request.getMethod())
                         && path.matches("/api/v1/workshop-tickets/[^/]+/recipient"))
+                // 003.1 FR-041d–FR-041f (2026-11-30): duplicate check, resend and revoke.
+                || ("POST".equalsIgnoreCase(request.getMethod())
+                        && path.matches("/api/v1/workshop-tickets/[^/]+/recipient/(checks|resends|revocations)"))
                 || ("POST".equalsIgnoreCase(request.getMethod())
                         && path.matches("/api/v1/workshop-tickets/[^/]+/cancellations"))
                 || ("POST".equalsIgnoreCase(request.getMethod())

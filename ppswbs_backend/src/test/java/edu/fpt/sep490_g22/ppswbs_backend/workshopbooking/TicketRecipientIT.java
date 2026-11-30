@@ -122,8 +122,8 @@ class TicketRecipientIT {
     }
 
     @Test
-    @DisplayName("T095-1: a Guest buyer verifies by OTP; the first send keeps the QR and is not counted")
-    void guestBuyer_firstSend_keepsQrAndIsNotCounted() throws Exception {
+    @DisplayName("T095-1 / T183 (US8-1, FR-041b): a Guest buyer verifies by OTP; the first send rotates the QR and counts once")
+    void guestBuyer_firstSend_rotatesQrAndCounts() throws Exception {
         TicketBooking ticket = confirmedTicket(null);
         String qr = ticket.getQrReference();
         String reference = verifyBuyer(ticket);
@@ -131,11 +131,17 @@ class TicketRecipientIT {
         recipient(ticket, "friend.one@example.com", reference, null, null, key())
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.recipientEmailMasked").value("fr***@example.com"))
-                .andExpect(jsonPath("$.onlineRecipientChangesRemaining").value(3));
+                .andExpect(jsonPath("$.onlineRecipientChangesRemaining").value(2));
 
-        assertThat(tickets.findById(ticket.getId()).orElseThrow().getQrReference()).isEqualTo(qr);
-        assertThat(recipients.findByTicketId(ticket.getId()).orElseThrow().getChangeCount()).isZero();
-        assertThat(kinds(ticket)).contains(GroupNotificationService.KIND_TICKET_RECIPIENT);
+        TicketBooking reloaded = tickets.findById(ticket.getId()).orElseThrow();
+        assertThat(reloaded.getQrReference()).isNotEqualTo(qr)
+                .isEqualTo(attendanceTickets.findByReference(reloaded.getOperationsTicketReference()).orElseThrow().getQrReference());
+        assertThat(recipients.findByTicketId(ticket.getId()).orElseThrow().getChangeCount()).isEqualTo(1);
+        assertThat(kinds(ticket)).containsExactly(GroupNotificationService.KIND_TICKET_RECIPIENT);
+        TicketRecipientChange first = changes.findByTicketIdOrderByChangedAtAsc(ticket.getId()).getLast();
+        assertThat(first.getChangeKind()).isEqualTo(TicketRecipientChange.KIND_FIRST_SEND);
+        assertThat(first.isQrRotated()).isTrue();
+        assertThat(first.isCountedOnline()).isTrue();
     }
 
     @Test
@@ -148,12 +154,13 @@ class TicketRecipientIT {
         recipient(ticket, "attacker@example.com", null, null, null, key())
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("BUYER_VERIFICATION_REQUIRED"));
+        // SC-008 / FR-017 (contract PUT text): a wrong reference and a non-owner Member get the unknown-ticket 404.
         recipient(ticket, "attacker@example.com", UUID.randomUUID().toString(), null, null, key())
-                .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.code").value("BUYER_VERIFICATION_REQUIRED"));
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("TICKET_NOT_FOUND"));
         recipient(ticket, "attacker@example.com", null, null, "member-other", key())
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("RECIPIENT_CHANGE_FORBIDDEN"));
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("TICKET_NOT_FOUND"));
         // A recipient asking for a code with the recipient email gets no OTP and no reference.
         mockMvc.perform(post("/api/v1/workshop-booking-groups/{g}/buyer-verifications", ticket.getGroup().getGroupCode())
                         .contentType(MediaType.APPLICATION_JSON)
@@ -176,12 +183,12 @@ class TicketRecipientIT {
 
         recipient(ticket, "friend.two@example.com", null, null, "member-owner", key())
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.onlineRecipientChangesRemaining").value(2));
+                .andExpect(jsonPath("$.onlineRecipientChangesRemaining").value(1));
 
         TicketBooking reloaded = tickets.findById(ticket.getId()).orElseThrow();
         AttendanceTicket attendance = attendanceTickets.findByReference(reloaded.getOperationsTicketReference()).orElseThrow();
         assertThat(reloaded.getQrReference()).isNotEqualTo(oldQr).isEqualTo(attendance.getQrReference());
-        assertThat(attendance.getQrGeneration()).isEqualTo(2);
+        assertThat(attendance.getQrGeneration()).isEqualTo(3); // issue, first send, change
         assertThat(count("ticket_qr_generations WHERE qr_reference = '" + oldQr + "'")).isEqualTo(1);
         assertThat(kinds(ticket)).contains(GroupNotificationService.KIND_TICKET_RECIPIENT_REVOKED);
         TicketRecipientChange change = changes.findByTicketIdOrderByChangedAtAsc(ticket.getId()).getLast();
@@ -192,28 +199,40 @@ class TicketRecipientIT {
     }
 
     @Test
-    @DisplayName("T095-4: resending to the same email keeps the QR and is not counted")
-    void sameEmail_resend_keepsQr() throws Exception {
+    @DisplayName("T183 (US8-2/3, FR-041c): the holder's email and the buyer email are refused on PUT with no side effect")
+    void sameHolderAndBuyerEmail_areRefused() throws Exception {
         TicketBooking ticket = confirmedTicket(MEMBER_ID);
+        // No recipient: the buyer is the holder.
+        recipient(ticket, "Buyer.Owner@Example.com", null, null, "member-owner", key())
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("RECIPIENT_UNCHANGED"));
+        assertThat(kinds(ticket)).isEmpty();
+        assertThat(count("ticket_qr_generations")).isZero();
+
         recipient(ticket, "friend.one@example.com", null, null, "member-owner", key()).andExpect(status().isOk());
         String qr = tickets.findById(ticket.getId()).orElseThrow().getQrReference();
+        int intentsBefore = kinds(ticket).size();
 
         recipient(ticket, "Friend.One@example.com", null, null, "member-owner", key())
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.onlineRecipientChangesRemaining").value(3));
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("RECIPIENT_UNCHANGED"));
+        recipient(ticket, BUYER_EMAIL.toUpperCase(Locale.ROOT), null, null, "member-owner", key())
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("RECIPIENT_IS_BUYER"));
 
         assertThat(tickets.findById(ticket.getId()).orElseThrow().getQrReference()).isEqualTo(qr);
-        assertThat(kinds(ticket)).contains(GroupNotificationService.KIND_TICKET_RESEND);
-        assertThat(count("ticket_qr_generations")).isZero();
+        assertThat(kinds(ticket)).hasSize(intentsBefore);
+        assertThat(recipients.findByTicketId(ticket.getId()).orElseThrow().getChangeCount()).isEqualTo(1);
+        assertThat(changes.findByTicketIdOrderByChangedAtAsc(ticket.getId())).hasSize(1);
     }
 
     @Test
-    @DisplayName("T095-5: the 4th online change is refused with no side effect; Staff may continue with a reason")
+    @DisplayName("T095-5 / T183 (US8-4): the 4th online delivery (first send included) is refused with no side effect; Staff may continue with a reason")
     void fourthOnlineChange_refused_staffContinuesUncounted() throws Exception {
         TicketBooking ticket = confirmedTicket(MEMBER_ID);
-        recipient(ticket, "r0@example.com", null, null, "member-owner", key()).andExpect(status().isOk());
         for (int i = 1; i <= 3; i++) {
-            recipient(ticket, "r" + i + "@example.com", null, null, "member-owner", key()).andExpect(status().isOk());
+            recipient(ticket, "r" + i + "@example.com", null, null, "member-owner", key()).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.onlineRecipientChangesRemaining").value(3 - i));
         }
         String qr = tickets.findById(ticket.getId()).orElseThrow().getQrReference();
         int intentsBefore = kinds(ticket).size();
@@ -351,7 +370,8 @@ class TicketRecipientIT {
         String oldStart = LocalDate.now().plusDays(3).atTime(9, 0).format(format);
 
         recipient(ticket, "first@example.com", null, null, "member-owner", key()).andExpect(status().isOk());
-        recipient(ticket, "first@example.com", null, null, "member-owner", key()).andExpect(status().isOk());
+        backdateIntents();
+        command("resends", ticket, null, null, "member-owner", key()).andExpect(status().isAccepted());
         recipient(ticket, "second@example.com", null, null, "member-owner", key()).andExpect(status().isOk());
 
         List<String> snapshots = jdbc.queryForList("SELECT CAST(delivery_snapshot AS CHAR) FROM booking_group_notification_intents"
@@ -515,10 +535,10 @@ class TicketRecipientIT {
 
         recipient(ticket, "friend.two@example.com", null, null, "member-owner", key)
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.onlineRecipientChangesRemaining").value(2));
+                .andExpect(jsonPath("$.onlineRecipientChangesRemaining").value(1));
 
         assertThat(tickets.findById(ticket.getId()).orElseThrow().getQrReference()).isEqualTo(qrAfterFirst);
-        assertThat(count("ticket_qr_generations")).isEqualTo(1);
+        assertThat(count("ticket_qr_generations")).isEqualTo(2); // first send and change, not the replay
         assertThat(changes.findByTicketIdOrderByChangedAtAsc(ticket.getId())).hasSize(2);
     }
 
@@ -634,7 +654,321 @@ class TicketRecipientIT {
                 .doesNotContainPattern("(?i)(magic[-_ ]?link|token)[\"'=: ]+[A-Za-z0-9_-]{20,}");
     }
 
+    // ------------------------------------------------- T184–T190: resend, revoke and duplicate check (2026-11-30)
+
+    @Test
+    @DisplayName("T184 (US8-5, FR-041e): resend keeps the QR, goes to the recipient only, is not counted, at most once per 60 s")
+    void resend_sameQr_recipientOnly_notCounted_sixtySeconds() throws Exception {
+        TicketBooking ticket = confirmedTicket(MEMBER_ID);
+        command("resends", ticket, null, null, "member-owner", key())
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("TICKET_RECIPIENT_NOT_SET"));
+
+        recipient(ticket, "friend.one@example.com", null, null, "member-owner", key()).andExpect(status().isOk());
+        String qr = tickets.findById(ticket.getId()).orElseThrow().getQrReference();
+        command("resends", ticket, null, null, "member-owner", key())
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("RECIPIENT_RESEND_TOO_SOON"));
+
+        backdateIntents();
+        command("resends", ticket, null, null, "member-owner", key())
+                .andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.recipientEmailMasked").value("fr***@example.com"))
+                .andExpect(jsonPath("$.onlineRecipientChangesRemaining").value(2));
+
+        assertThat(tickets.findById(ticket.getId()).orElseThrow().getQrReference()).isEqualTo(qr);
+        assertThat(count("ticket_qr_generations")).isEqualTo(1);
+        assertThat(recipients.findByTicketId(ticket.getId()).orElseThrow().getChangeCount()).isEqualTo(1);
+        BookingGroupNotificationIntent resent = intents.findByGroupIdOrderByCreatedAtAsc(ticket.getGroup().getId()).getLast();
+        assertThat(resent.getNotificationKind()).isEqualTo(GroupNotificationService.KIND_TICKET_RESEND);
+        BookingNotificationDeliveryPayload payload = notifications.readPayload(resent.getNotificationReference());
+        assertThat(payload.storedRecipient()).isEqualTo("friend.one@example.com");
+        assertThat(payload.renderedTicketArtifacts()).contains("QR: " + qr);
+        TicketRecipientChange audit = changes.findByTicketIdOrderByChangedAtAsc(ticket.getId()).getLast();
+        assertThat(audit.getChangeKind()).isEqualTo(TicketRecipientChange.KIND_RESEND);
+        assertThat(audit.isQrRotated()).isFalse();
+        assertThat(audit.isCountedOnline()).isFalse();
+        assertThat(audit.getNewEmailMasked()).isEqualTo("fr***@example.com");
+
+        // The 60 seconds apply to Staff too (FR-041g).
+        command("resends", ticket, verifyBuyer(ticket), "Buyer at the counter", "staff-shop", key())
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("RECIPIENT_RESEND_TOO_SOON"));
+        backdateIntents();
+        command("resends", ticket, verifyBuyer(ticket), "Buyer at the counter", "staff-shop", key())
+                .andExpect(status().isAccepted());
+        assertThat(changes.findByTicketIdOrderByChangedAtAsc(ticket.getId()).getLast().getChannel()).isEqualTo("SHOP");
+
+        // Checked in: resend and revoke are refused.
+        jdbc.update("UPDATE ticket_session_entitlements SET attendance_state = 'CHECKED_IN', checked_in_at = NOW(6)");
+        backdateIntents();
+        command("resends", ticket, null, null, "member-owner", key())
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("TICKET_ALREADY_CHECKED_IN"));
+        command("revocations", ticket, null, null, "member-owner", key())
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("TICKET_ALREADY_CHECKED_IN"));
+    }
+
+    @Test
+    @DisplayName("T185 (US8-6/7, FR-041f): revoke rotates the QR, clears the recipient, keeps the count, mails only the revoked person; sending again counts")
+    void revoke_returnsTicketToBuyer_andSendingAgainCounts() throws Exception {
+        TicketBooking ticket = confirmedTicket(null);
+        command("revocations", ticket, verifyBuyer(ticket), null, null, key())
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("TICKET_RECIPIENT_NOT_SET"));
+
+        recipient(ticket, "friend.one@example.com", verifyBuyer(ticket), null, null, key()).andExpect(status().isOk());
+        String recipientQr = tickets.findById(ticket.getId()).orElseThrow().getQrReference();
+        int intentsBefore = kinds(ticket).size();
+
+        command("revocations", ticket, verifyBuyer(ticket), null, null, key())
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.recipientEmailMasked").doesNotExist())
+                .andExpect(jsonPath("$.onlineRecipientChangesRemaining").value(2));
+
+        TicketBooking reloaded = tickets.findById(ticket.getId()).orElseThrow();
+        assertThat(reloaded.getQrReference()).isNotEqualTo(recipientQr)
+                .isEqualTo(attendanceTickets.findByReference(reloaded.getOperationsTicketReference()).orElseThrow().getQrReference());
+        assertThat(count("ticket_qr_generations WHERE qr_reference = '" + recipientQr + "' AND revoke_reason = 'RECIPIENT_CHANGED'"))
+                .isEqualTo(1);
+        TicketRecipient row = recipients.findByTicketId(ticket.getId()).orElseThrow();
+        assertThat(row.getRecipientEmail()).isNull();
+        assertThat(row.getChangeCount()).isEqualTo(1);
+        List<BookingGroupNotificationIntent> after = intents.findByGroupIdOrderByCreatedAtAsc(ticket.getGroup().getId()).stream()
+                .filter(i -> !GroupNotificationService.KIND_BUYER_VERIFICATION_OTP.equals(i.getNotificationKind())).toList();
+        assertThat(after).hasSize(intentsBefore + 1);
+        BookingNotificationDeliveryPayload notice = notifications.readPayload(after.getLast().getNotificationReference());
+        assertThat(notice.notificationKind()).isEqualTo(GroupNotificationService.KIND_TICKET_RECIPIENT_REVOKED);
+        assertThat(notice.storedRecipient()).isEqualTo("friend.one@example.com");
+        assertThat(notice.renderedBookingContent()).contains("thu hồi").doesNotContain(reloaded.getQrReference());
+        TicketRecipientChange audit = changes.findByTicketIdOrderByChangedAtAsc(ticket.getId()).getLast();
+        assertThat(audit.getChangeKind()).isEqualTo(TicketRecipientChange.KIND_REVOKE);
+        assertThat(audit.getOldEmailMasked()).isEqualTo("fr***@example.com");
+        assertThat(audit.getNewEmailMasked()).isNull();
+        assertThat(audit.isQrRotated()).isTrue();
+        assertThat(audit.isCountedOnline()).isFalse();
+
+        // The buyer view shows the new QR again (FR-049 Q2) through the Guest lookup.
+        mockMvc.perform(post("/api/v1/workshop-booking-group-lookups").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"groupCode\":\"" + ticket.getGroup().getGroupCode() + "\",\"contactEmail\":\"" + BUYER_EMAIL + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.tickets[0].qrReference").value(reloaded.getQrReference()))
+                .andExpect(jsonPath("$.tickets[0].recipientEmailMasked").doesNotExist());
+
+        command("revocations", ticket, verifyBuyer(ticket), null, null, key())
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("TICKET_RECIPIENT_NOT_SET"));
+        // Sending again to the person just revoked is a new delivery and counts.
+        recipient(ticket, "friend.one@example.com", verifyBuyer(ticket), null, null, key())
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.onlineRecipientChangesRemaining").value(1));
+        mockMvc.perform(post("/api/v1/workshop-booking-group-lookups").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"groupCode\":\"" + ticket.getGroup().getGroupCode() + "\",\"contactEmail\":\"" + BUYER_EMAIL + "\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.tickets[0].qrReference").doesNotExist())
+                .andExpect(jsonPath("$.tickets[0].recipientEmailMasked").value("fr***@example.com"));
+    }
+
+    @Test
+    @DisplayName("T183–T185 (US8-8, FR-041g): at 0 left resend and revoke still work, online send is refused, Staff sends uncounted")
+    void limitZero_resendAndRevokeAllowed_onlyStaffSends() throws Exception {
+        TicketBooking ticket = confirmedTicket(MEMBER_ID);
+        for (int i = 1; i <= 3; i++) {
+            recipient(ticket, "r" + i + "@example.com", null, null, "member-owner", key()).andExpect(status().isOk());
+        }
+        backdateIntents();
+        command("resends", ticket, null, null, "member-owner", key()).andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.onlineRecipientChangesRemaining").value(0));
+        command("revocations", ticket, null, null, "member-owner", key()).andExpect(status().isOk())
+                .andExpect(jsonPath("$.onlineRecipientChangesRemaining").value(0));
+        recipient(ticket, "r3@example.com", null, null, "member-owner", key())
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("RECIPIENT_CHANGE_LIMIT_REACHED"));
+
+        recipient(ticket, "r3@example.com", verifyBuyer(ticket), "Buyer at the counter", "staff-shop", key())
+                .andExpect(status().isOk()).andExpect(jsonPath("$.onlineRecipientChangesRemaining").value(0));
+        command("revocations", ticket, verifyBuyer(ticket), "Buyer at the counter", "staff-shop", key())
+                .andExpect(status().isOk());
+        assertThat(recipients.findByTicketId(ticket.getId()).orElseThrow().getChangeCount()).isEqualTo(3);
+        assertThat(changes.findByTicketIdOrderByChangedAtAsc(ticket.getId()).getLast().getReason()).isEqualTo("Buyer at the counter");
+    }
+
+    @Test
+    @DisplayName("T186 (US8-9, FR-041d): the duplicate check returns only NONE, CURRENT_RECIPIENT or BUYER and changes nothing")
+    void duplicateCheck_matchOnly_lookupProof() throws Exception {
+        TicketBooking ticket = confirmedTicket(MEMBER_ID);
+        check(ticket, "friend.one@example.com", null, "member-owner").andExpect(status().isOk())
+                .andExpect(jsonPath("$.match").value("NONE"));
+        check(ticket, BUYER_EMAIL, null, "member-owner").andExpect(jsonPath("$.match").value("BUYER"));
+
+        recipient(ticket, "friend.one@example.com", null, null, "member-owner", key()).andExpect(status().isOk());
+        String body = check(ticket, "Friend.One@Example.com", "{\"contactEmail\":\"" + BUYER_EMAIL + "\"}", null)
+                .andExpect(status().isOk()).andExpect(jsonPath("$.match").value("CURRENT_RECIPIENT"))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(objectMapper.readTree(body).size()).isEqualTo(1);
+        check(ticket, BUYER_EMAIL, "{\"contactPhone\":\"" + BUYER_PHONE + "\"}", null)
+                .andExpect(jsonPath("$.match").value("BUYER"));
+        check(ticket, "other@example.com", null, "staff-shop").andExpect(jsonPath("$.match").value("NONE"));
+        account("manager-global", MANAGER_ID, ActorRole.MANAGER, List.of());
+        check(ticket, "friend.one@example.com", null, "manager-global").andExpect(jsonPath("$.match").value("CURRENT_RECIPIENT"));
+
+        assertThat(changes.findByTicketIdOrderByChangedAtAsc(ticket.getId())).hasSize(1);
+        assertThat(count("booking_idempotency_records WHERE command_action LIKE '%CHECK%'")).isZero();
+        assertThat(count("booking_audit_evidence WHERE action LIKE 'TICKET_RECIPIENT_CHECK%'")).isZero();
+    }
+
+    @Test
+    @DisplayName("T187 (FR-013): resend and revoke replay the first outcome for the same key and refuse other content")
+    void resendAndRevoke_areIdempotent() throws Exception {
+        TicketBooking ticket = confirmedTicket(MEMBER_ID);
+        TicketBooking other = confirmedTicket(MEMBER_ID);
+        recipient(ticket, "friend.one@example.com", null, null, "member-owner", key()).andExpect(status().isOk());
+        backdateIntents();
+
+        String resendKey = key();
+        command("resends", ticket, null, null, "member-owner", resendKey).andExpect(status().isAccepted());
+        command("resends", ticket, null, null, "member-owner", resendKey).andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.recipientEmailMasked").value("fr***@example.com"));
+        assertThat(kinds(ticket).stream().filter(GroupNotificationService.KIND_TICKET_RESEND::equals)).hasSize(1);
+        command("resends", other, null, null, "member-owner", resendKey)
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("IDEMPOTENCY_CONFLICT"));
+
+        String revokeKey = key();
+        command("revocations", ticket, null, null, "member-owner", revokeKey).andExpect(status().isOk());
+        String qrAfter = tickets.findById(ticket.getId()).orElseThrow().getQrReference();
+        command("revocations", ticket, null, null, "member-owner", revokeKey).andExpect(status().isOk())
+                .andExpect(jsonPath("$.recipientEmailMasked").doesNotExist());
+        assertThat(tickets.findById(ticket.getId()).orElseThrow().getQrReference()).isEqualTo(qrAfter);
+        assertThat(kinds(ticket).stream().filter(GroupNotificationService.KIND_TICKET_RECIPIENT_REVOKED::equals)).hasSize(1);
+        command("revocations", other, null, null, "member-owner", revokeKey)
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("IDEMPOTENCY_CONFLICT"));
+        assertThat(changes.findByTicketIdOrderByChangedAtAsc(ticket.getId())).hasSize(3); // send, resend, revoke
+    }
+
+    @Test
+    @DisplayName("T190 (plan Recipient flow): two concurrent commands on one ticket serialize; only one resend passes the 60 s rule")
+    void concurrentCommandsOnOneTicket_serialize() throws Exception {
+        TicketBooking ticket = confirmedTicket(MEMBER_ID);
+        recipient(ticket, "friend.one@example.com", null, null, "member-owner", key()).andExpect(status().isOk());
+        backdateIntents();
+
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
+        List<java.util.concurrent.Future<Integer>> results = new ArrayList<>();
+        try {
+            for (int i = 0; i < 2; i++) {
+                results.add(pool.submit(() -> {
+                    start.await();
+                    return command("resends", ticket, null, null, "member-owner", key()).andReturn().getResponse().getStatus();
+                }));
+            }
+            start.countDown();
+            List<Integer> statuses = new ArrayList<>();
+            for (var result : results) statuses.add(result.get(60, java.util.concurrent.TimeUnit.SECONDS));
+            assertThat(statuses).containsExactlyInAnyOrder(202, 409);
+        } finally {
+            pool.shutdownNow();
+        }
+        assertThat(kinds(ticket).stream().filter(GroupNotificationService.KIND_TICKET_RESEND::equals)).hasSize(1);
+
+        // Two concurrent revokes: one revokes, the other finds no recipient.
+        results.clear();
+        java.util.concurrent.ExecutorService pool2 = java.util.concurrent.Executors.newFixedThreadPool(2);
+        java.util.concurrent.CountDownLatch start2 = new java.util.concurrent.CountDownLatch(1);
+        try {
+            for (int i = 0; i < 2; i++) {
+                results.add(pool2.submit(() -> {
+                    start2.await();
+                    return command("revocations", ticket, null, null, "member-owner", key()).andReturn().getResponse().getStatus();
+                }));
+            }
+            start2.countDown();
+            List<Integer> statuses = new ArrayList<>();
+            for (var result : results) statuses.add(result.get(60, java.util.concurrent.TimeUnit.SECONDS));
+            assertThat(statuses).containsExactlyInAnyOrder(200, 409);
+        } finally {
+            pool2.shutdownNow();
+        }
+        assertThat(count("ticket_qr_generations")).isEqualTo(2); // first send and one revoke
+    }
+
+    @Test
+    @DisplayName("T190 / T188 (SC-008, FR-041g): per new route, Guest without reference 401, wrong proof the unknown-ticket 404, known Staff without scope 403 and audited")
+    void newRoutes_answerPerClass_andAuditDeniedStaff() throws Exception {
+        TicketBooking ticket = confirmedTicket(MEMBER_ID);
+        recipient(ticket, "friend.one@example.com", null, null, "member-owner", key()).andExpect(status().isOk());
+        backdateIntents();
+        account("manager-global", MANAGER_ID, ActorRole.MANAGER, List.of());
+        TicketBooking unknown = TicketBooking.builder().ticketCode("GRP-NOPE0001-L0-T1").build();
+
+        for (String route : List.of("resends", "revocations")) {
+            // Guest without bearer reaches Booking (T188): 401 BUYER_VERIFICATION_REQUIRED, not the gate's 401.
+            answerOf(command(route, ticket, null, null, null, key()), 401);
+            command(route, ticket, null, null, null, key()).andExpect(jsonPath("$.code").value("BUYER_VERIFICATION_REQUIRED"));
+            JsonNode wrongReference = answerOf(command(route, ticket, UUID.randomUUID().toString(), null, null, key()), 404);
+            JsonNode otherMember = answerOf(command(route, ticket, null, null, "member-other", key()), 404);
+            JsonNode unknownTicket = answerOf(command(route, unknown, UUID.randomUUID().toString(), null, null, key()), 404);
+            for (JsonNode answer : List.of(wrongReference, otherMember)) {
+                assertThat(answer.path("code").asText()).as(route).isEqualTo(unknownTicket.path("code").asText());
+                assertThat(answer.path("detail").asText()).as(route).isEqualTo(unknownTicket.path("detail").asText());
+            }
+            JsonNode forbidden = answerOf(command(route, ticket, verifyBuyer(ticket), "Buyer at the counter",
+                    "staff-elsewhere", key()), 403);
+            assertThat(forbidden.toString()).doesNotContain(ticket.getTicketCode()).doesNotContain("fr***");
+            answerOf(command(route, ticket, null, "Head office", "manager-global", key()), 401);
+        }
+        String action = "booking_audit_evidence WHERE outcome = 'DENIED' AND action = ";
+        assertThat(count(action + "'TICKET_RECIPIENT_RESEND' AND actor_id = " + STAFF_OTHER_LOCATION_ID)).isEqualTo(1);
+        assertThat(count(action + "'TICKET_RECIPIENT_REVOKE' AND actor_id = " + STAFF_OTHER_LOCATION_ID)).isEqualTo(1);
+        assertThat(count(action + "'TICKET_RECIPIENT_RESEND' AND actor_id = " + MANAGER_ID)).isEqualTo(1);
+        assertThat(count(action + "'TICKET_RECIPIENT_REVOKE' AND actor_id = " + MANAGER_ID)).isEqualTo(1);
+
+        // Duplicate check: wrong contact, non-owner and unknown ticket are one 404; Staff without scope 403.
+        JsonNode wrongContact = answerOf(check(ticket, "x@example.com", "{\"contactEmail\":\"wrong@example.com\"}", null), 404);
+        JsonNode otherMember = answerOf(check(ticket, "x@example.com", null, "member-other"), 404);
+        JsonNode unknownTicket = answerOf(check(unknown, "x@example.com", "{\"contactEmail\":\"" + BUYER_EMAIL + "\"}", null), 404);
+        for (JsonNode answer : List.of(wrongContact, otherMember)) {
+            assertThat(answer.path("code").asText()).isEqualTo(unknownTicket.path("code").asText());
+            assertThat(answer.path("detail").asText()).isEqualTo(unknownTicket.path("detail").asText());
+        }
+        answerOf(check(ticket, "x@example.com", null, "staff-elsewhere"), 403);
+        assertThat(count(action + "'TICKET_RECIPIENT_CHECK' AND actor_id = " + STAFF_OTHER_LOCATION_ID)).isEqualTo(1);
+        // Guest lookup limiter numbers (10 per window per action + group + client), 429 with no booking data.
+        String limited = null;
+        for (int i = 0; i < 12 && limited == null; i++) {
+            var result = check(ticket, "guess" + i + "@example.com", "{\"contactEmail\":\"guess" + i + "@example.com\"}", null).andReturn();
+            if (result.getResponse().getStatus() == 429) limited = result.getResponse().getContentAsString();
+        }
+        assertThat(limited).isNotNull().doesNotContain(BUYER_EMAIL).doesNotContain(ticket.getTicketCode())
+                .doesNotContain(ticket.getGroup().getGroupCode());
+        // Nothing changed for the ticket.
+        assertThat(recipients.findByTicketId(ticket.getId()).orElseThrow().getRecipientEmail()).isEqualTo("friend.one@example.com");
+        assertThat(changes.findByTicketIdOrderByChangedAtAsc(ticket.getId())).hasSize(1);
+    }
+
     // ------------------------------------------------------------------ helpers
+
+    /** Moves every notification intent 61 seconds into the past, so the next resend is outside the 60-second rule. */
+    private void backdateIntents() {
+        jdbc.update("UPDATE booking_group_notification_intents SET created_at = created_at - INTERVAL 61 SECOND");
+    }
+
+    private ResultActions command(String route, TicketBooking ticket, String reference, String reason, String uid,
+                                  String key) throws Exception {
+        Map<String, Object> body = new LinkedHashMap<>();
+        if (reference != null) body.put("buyerVerificationReference", reference);
+        if (reason != null) body.put("reason", reason);
+        MockHttpServletRequestBuilder request = post("/api/v1/workshop-tickets/{t}/recipient/" + route, ticket.getTicketCode())
+                .header("Idempotency-Key", key)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(body));
+        if (uid != null) request.header("Authorization", "Bearer test-uid:" + uid);
+        return mockMvc.perform(request);
+    }
+
+    private ResultActions check(TicketBooking ticket, String email, String proofJson, String uid) throws Exception {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("recipientEmail", email);
+        if (proofJson != null) body.putAll(objectMapper.readValue(proofJson, Map.class));
+        MockHttpServletRequestBuilder request = post("/api/v1/workshop-tickets/{t}/recipient/checks", ticket.getTicketCode())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(body));
+        if (uid != null) request.header("Authorization", "Bearer test-uid:" + uid);
+        return mockMvc.perform(request);
+    }
 
     private String verifyBuyer(TicketBooking ticket) throws Exception {
         jdbc.update("UPDATE booking_buyer_verifications SET created_at = created_at - INTERVAL 2 MINUTE");

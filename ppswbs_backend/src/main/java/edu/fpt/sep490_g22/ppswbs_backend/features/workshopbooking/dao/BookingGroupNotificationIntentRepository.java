@@ -16,6 +16,10 @@ public interface BookingGroupNotificationIntentRepository extends JpaRepository<
 
     List<BookingGroupNotificationIntent> findByGroupIdOrderByCreatedAtAsc(Long groupId);
 
+    /** FR-041e: whether the ticket had a recipient intent of these kinds after the given time (60-second rule). */
+    boolean existsByTicketIdAndNotificationKindInAndCreatedAtAfter(Long ticketId, List<String> notificationKinds,
+                                                                   Instant after);
+
     @Modifying
     @Query("update BookingGroupNotificationIntent i set i.deliverySnapshot = null "
             + "where i.snapshotExpiresAt is not null and i.snapshotExpiresAt <= :now and i.deliverySnapshot is not null")

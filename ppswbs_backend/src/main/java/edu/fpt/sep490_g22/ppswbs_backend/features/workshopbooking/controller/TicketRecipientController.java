@@ -6,7 +6,11 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.dto.BuyerVerif
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.dto.BuyerVerificationDtos.BuyerVerificationConfirmation;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.dto.BuyerVerificationDtos.BuyerVerificationRequest;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.dto.BuyerVerificationDtos.BuyerVerificationResult;
+import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.dto.RecipientCheckRequest;
+import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.dto.RecipientCheckResult;
+import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.dto.RecipientCommandRequest;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.dto.TicketRecipientRequest;
+import jakarta.servlet.http.HttpServletRequest;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.dto.TicketRecipientResponse;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.service.*;
 import jakarta.validation.Valid;
@@ -25,6 +29,8 @@ import java.util.UUID;
 public class TicketRecipientController {
 
     private static final String COMMAND_ACTION = "CHANGE_TICKET_RECIPIENT";
+    private static final String RESEND_ACTION = "RESEND_TICKET_RECIPIENT";
+    private static final String REVOKE_ACTION = "REVOKE_TICKET_RECIPIENT";
 
     private final BuyerVerificationService buyerVerification;
     private final BuyerVerificationAccessService internalAccess;
@@ -82,9 +88,7 @@ public class TicketRecipientController {
             @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
             @RequestHeader(value = "Authorization", required = false) String authorization,
             @Valid @RequestBody TicketRecipientRequest request) {
-        if (idempotencyKey == null || idempotencyKey.length() < 16 || idempotencyKey.length() > 128) {
-            throw new BookingValidationException("Idempotency-Key must contain 16 to 128 characters");
-        }
+        requireIdempotencyKey(idempotencyKey);
         String correlation = correlation(correlationId);
         // Authenticate any bearer before a cached response may be returned.
         TicketRecipientService.Actor actor = recipients.resolveActor(authorization);
@@ -94,15 +98,91 @@ public class TicketRecipientController {
                 + (actor.anonymous() ? "anonymous" : actor.account().accountId());
         BookingIdempotencyClaim claim = idempotency.acquireClaim(idempotencyKey, COMMAND_ACTION, semantic, correlation);
         if (claim.cachedOutcome()) {
-            try {
-                return ResponseEntity.status(claim.statusCode())
-                        .body(mapper.readValue(claim.responsePayload(), TicketRecipientResponse.class));
-            } catch (JsonProcessingException ex) {
-                throw new IllegalStateException("The stored recipient response could not be read", ex);
-            }
+            return replay(claim);
         }
         return ResponseEntity.ok(recipients.change(ticketCode, request.recipientEmail(),
                 request.buyerVerificationReference(), request.reason(), actor, idempotencyKey, correlation, claim));
+    }
+
+    /** FR-041d: read only, lookup proof, Guest lookup rate limit; no Idempotency-Key. */
+    @PostMapping("/workshop-tickets/{ticketCode}/recipient/checks")
+    public ResponseEntity<RecipientCheckResult> checkRecipient(
+            @PathVariable String ticketCode,
+            @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
+            @RequestHeader(value = "Authorization", required = false) String authorization,
+            @Valid @RequestBody RecipientCheckRequest request,
+            HttpServletRequest http) {
+        TicketRecipientService.Actor actor = recipients.resolveActor(authorization);
+        TicketRecipientService.RecipientMatch match = recipients.checkEmail(ticketCode, request.recipientEmail(),
+                request.contactEmail(), request.contactPhone(), actor, http.getRemoteAddr(), correlation(correlationId));
+        return ResponseEntity.ok().header("Cache-Control", "no-store").body(new RecipientCheckResult(match.name()));
+    }
+
+    /** FR-041e: the same QR again to the current recipient; 202. */
+    @PostMapping("/workshop-tickets/{ticketCode}/recipient/resends")
+    public ResponseEntity<TicketRecipientResponse> resendRecipient(
+            @PathVariable String ticketCode,
+            @RequestHeader("Idempotency-Key") String idempotencyKey,
+            @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
+            @RequestHeader(value = "Authorization", required = false) String authorization,
+            @Valid @RequestBody(required = false) RecipientCommandRequest request) {
+        return command(RESEND_ACTION, ticketCode, idempotencyKey, correlationId, authorization, request,
+                (actor, reference, reason, correlation, claim) -> recipients.resend(ticketCode, reference, reason,
+                        actor, idempotencyKey, correlation, claim), HttpStatus.ACCEPTED);
+    }
+
+    /** FR-041f: revoke the recipient's QR and give the ticket back to the buyer; 200. */
+    @PostMapping("/workshop-tickets/{ticketCode}/recipient/revocations")
+    public ResponseEntity<TicketRecipientResponse> revokeRecipient(
+            @PathVariable String ticketCode,
+            @RequestHeader("Idempotency-Key") String idempotencyKey,
+            @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
+            @RequestHeader(value = "Authorization", required = false) String authorization,
+            @Valid @RequestBody(required = false) RecipientCommandRequest request) {
+        return command(REVOKE_ACTION, ticketCode, idempotencyKey, correlationId, authorization, request,
+                (actor, reference, reason, correlation, claim) -> recipients.revoke(ticketCode, reference, reason,
+                        actor, idempotencyKey, correlation, claim), HttpStatus.OK);
+    }
+
+    @FunctionalInterface
+    private interface RecipientCommand {
+        TicketRecipientResponse run(TicketRecipientService.Actor actor, String reference, String reason,
+                                    String correlation, BookingIdempotencyClaim claim);
+    }
+
+    /** Idempotency-Key as on PUT: same key and content replays the first outcome, other content 409. */
+    private ResponseEntity<TicketRecipientResponse> command(String action, String ticketCode, String idempotencyKey,
+                                                            String correlationId, String authorization,
+                                                            RecipientCommandRequest request, RecipientCommand command,
+                                                            HttpStatus success) {
+        requireIdempotencyKey(idempotencyKey);
+        String correlation = correlation(correlationId);
+        TicketRecipientService.Actor actor = recipients.resolveActor(authorization);
+        String reference = request == null ? null : request.buyerVerificationReference();
+        String reason = request == null ? null : request.reason();
+        String semantic = ticketCode + "|" + (reference == null ? "" : reference) + "|"
+                + (reason == null ? "" : reason.trim()) + "|"
+                + (actor.anonymous() ? "anonymous" : actor.account().accountId());
+        BookingIdempotencyClaim claim = idempotency.acquireClaim(idempotencyKey, action, semantic, correlation);
+        if (claim.cachedOutcome()) {
+            return replay(claim);
+        }
+        return ResponseEntity.status(success).body(command.run(actor, reference, reason, correlation, claim));
+    }
+
+    private ResponseEntity<TicketRecipientResponse> replay(BookingIdempotencyClaim claim) {
+        try {
+            return ResponseEntity.status(claim.statusCode())
+                    .body(mapper.readValue(claim.responsePayload(), TicketRecipientResponse.class));
+        } catch (JsonProcessingException ex) {
+            throw new IllegalStateException("The stored recipient response could not be read", ex);
+        }
+    }
+
+    private static void requireIdempotencyKey(String idempotencyKey) {
+        if (idempotencyKey == null || idempotencyKey.length() < 16 || idempotencyKey.length() > 128) {
+            throw new BookingValidationException("Idempotency-Key must contain 16 to 128 characters");
+        }
     }
 
     private static boolean hasText(String value) {

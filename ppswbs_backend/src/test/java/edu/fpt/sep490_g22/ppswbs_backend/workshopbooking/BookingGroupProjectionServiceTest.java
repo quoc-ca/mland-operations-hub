@@ -88,7 +88,7 @@ class BookingGroupProjectionServiceTest {
     }
 
     @Test
-    void theOwningMemberSeesPricesRecipientAttendanceQrAndTicketReference() {
+    void theOwningMemberSeesPricesRecipientAttendanceAndTicketReferenceButNoQrOfASentTicket() {
         BookingGroupView.TicketView view = service.project(group, true).tickets().get(0);
 
         assertThat(view.collectionKind()).isEqualTo("DEPOSIT");
@@ -97,8 +97,31 @@ class BookingGroupProjectionServiceTest {
         assertThat(view.recipientEmailMasked()).isNotEqualTo("friend@example.com").contains("@");
         assertThat(view.onlineRecipientChangesRemaining()).isEqualTo(2);
         assertThat(view.attendanceStatus()).isEqualTo("ATTENDED");
-        assertThat(view.qrReference()).isEqualTo("QR-1");
+        // FR-049 Q2 (2026-11-30): the ticket was transferred, so the buyer holds no usable QR for it.
+        assertThat(view.qrReference()).isNull();
         assertThat(view.ticketReference()).isEqualTo(TICKET_REF.toString());
+    }
+
+    @Test
+    void aTicketWithoutRecipientShowsItsQrInEveryBuyerView() {
+        when(recipients.findByTicketId(100L)).thenReturn(Optional.empty());
+
+        assertThat(service.project(group, true).tickets().get(0).qrReference()).isEqualTo("QR-1");
+        assertThat(service.project(group, false).tickets().get(0).qrReference()).isEqualTo("QR-1");
+        assertThat(service.project(group, false).tickets().get(0).recipientEmailMasked()).isNull();
+    }
+
+    @Test
+    void aRevokedRecipientIsNoRecipientTheQrIsBackAndTheCountIsKept() {
+        // V214 / FR-041f: the row stays with a NULL email and the online deliveries already used.
+        when(recipients.findByTicketId(100L)).thenReturn(Optional.of(TicketRecipient.builder()
+                .recipientEmail(null).changeCount(2).build()));
+
+        BookingGroupView.TicketView view = service.project(group, false).tickets().get(0);
+
+        assertThat(view.recipientEmailMasked()).isNull();
+        assertThat(view.qrReference()).isEqualTo("QR-1");
+        assertThat(view.onlineRecipientChangesRemaining()).isEqualTo(1);
     }
 
     @Test
