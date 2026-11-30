@@ -45,6 +45,8 @@ const RECIPIENT_ERROR_CODES = new Set([
   'RECIPIENT_IS_BUYER',
   'RECIPIENT_RESEND_TOO_SOON',
   'TICKET_RECIPIENT_NOT_SET',
+  // BUG-E2E-0054: the OTP cool-down 429 is shown in the page language, never the backend text.
+  'BUYER_VERIFICATION_RATE_LIMITED',
 ]);
 
 const CHANGE_ERROR_CODES = new Set([
@@ -614,7 +616,7 @@ function RecipientForm({ ticket, groupCode, authorization, proof, onUpdated }) {
         setError(t('ticket.err.RECIPIENT_RESEND_TOO_SOON'));
       } else if (err?.code === 'TICKET_RECIPIENT_NOT_SET') {
         setError(t('ticket.err.TICKET_RECIPIENT_NOT_SET'));
-        onUpdated?.();
+        onUpdated?.('reload');
       } else {
         setError(describeRecipientError(err, t));
       }
@@ -633,7 +635,7 @@ function RecipientForm({ ticket, groupCode, authorization, proof, onUpdated }) {
     setSuccess(t('ticket.recipient.sent'));
     setRecipientEmail('');
     setChecked(null);
-    onUpdated?.(updated);
+    onUpdated?.('send', updated);
   });
 
   const resend = () => run('resend', '', idempotencyKey => resendTicketRecipient(ticket.ticketCode, {
@@ -648,7 +650,7 @@ function RecipientForm({ ticket, groupCode, authorization, proof, onUpdated }) {
     idempotencyKey,
   }), updated => {
     setSuccess(t('ticket.recipient.revoked'));
-    onUpdated?.(updated);
+    onUpdated?.('revoke', updated);
   });
 
   if (!open) {
@@ -760,7 +762,36 @@ function RecipientForm({ ticket, groupCode, authorization, proof, onUpdated }) {
 export function GroupTicketList({ group, authorization, proof, onTicketUpdated, allowRecipientChange = true, allowCancel = true, allowChange = allowCancel, renderTicketAction }) {
   const t = useT(messages);
   const { language } = useLanguage();
-  const tickets = group?.tickets || [];
+  // BUG-E2E-0053: a recipient command's own TicketRecipient answer redraws its ticket until the next successful group
+  // read (a new `group`), so a failed or rate-limited reload never leaves the old recipient on the card.
+  const [patches, setPatches] = useState({});
+  useEffect(() => { setPatches({}); }, [group]);
+  const onRecipientUpdated = (action, updated) => {
+    if (updated?.ticketCode) {
+      setPatches(prev => ({
+        ...prev,
+        [updated.ticketCode]: {
+          recipientEmailMasked: updated.recipientEmailMasked || null,
+          onlineRecipientChangesRemaining: updated.onlineRecipientChangesRemaining,
+          // The answer carries no QR: back with the buyer, the new QR comes only from the next group read.
+          qrPending: !updated.recipientEmailMasked,
+        },
+      }));
+    }
+    // A Guest's group read counts against the lookup limit: after a send or change the answer is enough.
+    if (authorization || action === 'revoke' || !updated?.ticketCode) onTicketUpdated?.(updated);
+  };
+  const tickets = (group?.tickets || []).map(ticket => {
+    const patch = patches[ticket.ticketCode];
+    if (!patch) return ticket;
+    return {
+      ...ticket,
+      recipientEmailMasked: patch.recipientEmailMasked,
+      onlineRecipientChangesRemaining: patch.onlineRecipientChangesRemaining,
+      qrReference: patch.recipientEmailMasked || patch.qrPending ? null : ticket.qrReference,
+      qrPending: patch.qrPending,
+    };
+  });
   if (tickets.length === 0) {
     return <p className="muted">{t('ticket.list.empty')}</p>;
   }
@@ -823,6 +854,9 @@ export function GroupTicketList({ group, authorization, proof, onTicketUpdated, 
             </p>
 
             {ticket.qrReference && <TicketQrCode value={ticket.qrReference} ticketCode={ticket.ticketCode} />}
+            {ticket.qrPending && (
+              <p role="note" style={{ margin: '8px 0 0', fontSize: '12px', color: '#874d00' }}>{t('ticket.qrPending')}</p>
+            )}
 
             {noShow && (
               <p role="note" style={{ margin: '8px 0 0', fontSize: '12px', color: '#874d00' }}>{ticketNoShowNote(language)}</p>
@@ -867,7 +901,7 @@ export function GroupTicketList({ group, authorization, proof, onTicketUpdated, 
                 groupCode={group.groupCode}
                 authorization={authorization}
                 proof={proof}
-                onUpdated={onTicketUpdated}
+                onUpdated={onRecipientUpdated}
               />
             )}
             {renderTicketAction ? renderTicketAction(ticket) : null}

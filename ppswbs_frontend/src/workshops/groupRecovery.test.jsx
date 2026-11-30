@@ -90,6 +90,38 @@ describe('003.1 FR-042/FR-049 Guest lookup of a booking group', () => {
     expect(screen.getByText('Vắng mặt')).toBeInTheDocument();
   });
 
+  it('BUG-E2E-0053: a Guest page polls every 3 minutes and stops for 15 minutes after a 429', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+      let lookups = 0;
+      const calls = mockFetch({
+        'POST /api/v1/workshop-booking-group-lookups': () => (++lookups <= 2 ? json(200, confirmedGroup()) : json(429, { code: 'BOOKING_RATE_LIMITED' })),
+      });
+      renderRoutes(workshopRoutes, { path: '/workshop-booking/lookup', session: fakeSession('signed-out') });
+      await user.type(await screen.findByLabelText(/Mã đặt chỗ/i), 'WG-20261113-ABCD');
+      await user.type(screen.getByLabelText(/Email khi đặt/i), 'guest@mland.vn');
+      await user.click(screen.getByRole('button', { name: 'Tra cứu nhóm đặt chỗ' }));
+      expect(await screen.findByText('WT-1')).toBeInTheDocument();
+      const count = () => calls.filter(call => call.path === '/api/v1/workshop-booking-group-lookups').length;
+      expect(count()).toBe(1);
+
+      await vi.advanceTimersByTimeAsync(60000); // the Member cadence (20 s) does not apply to a Guest
+      expect(count()).toBe(1);
+      await vi.advanceTimersByTimeAsync(120000);
+      await waitFor(() => expect(count()).toBe(2));
+      await vi.advanceTimersByTimeAsync(180000);
+      await waitFor(() => expect(count()).toBe(3)); // 429: the card keeps its data
+      expect(screen.getByText('WT-1')).toBeInTheDocument();
+      await vi.advanceTimersByTimeAsync(14 * 60000);
+      expect(count()).toBe(3);
+      await vi.advanceTimersByTimeAsync(4 * 60000);
+      await waitFor(() => expect(count()).toBe(4));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('asks a Guest for exactly one contact proof', async () => {
     const user = userEvent.setup();
     mockFetch({});
@@ -340,6 +372,47 @@ describe('003.1 FR-041b–FR-041f ticket transfer per ticket', () => {
     expect(revoke.method).toBe('POST');
     expect(revoke.headers['Idempotency-Key']).toMatch(/.{16,128}/);
     expect(onTicketUpdated).toHaveBeenCalled();
+    // BUG-E2E-0053: even when the group read brings nothing new, the card follows the answer: back with the buyer,
+    // and since the answer has no QR the card says so instead of showing the old recipient.
+    expect(screen.getByText('Người nhận vé: Người đặt (bạn)')).toBeInTheDocument();
+    expect(screen.queryByText(/Người nhận vé: f\*\*\*@mland\.vn/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Mã QR mới sẽ hiện khi trang tải lại thông tin nhóm/)).toBeInTheDocument();
+  });
+
+  it('BUG-E2E-0053: a Guest change redraws the ticket from the answer without reading the group again', async () => {
+    const user = userEvent.setup();
+    const onTicketUpdated = vi.fn();
+    const VERIFY = `/api/v1/workshop-booking-groups/${TRANSFER_GROUP}/buyer-verifications`;
+    mockFetch({
+      [`POST ${VERIFY}`]: json(202, { verificationId: 'V-1' }),
+      [`POST ${VERIFY}/V-1/confirmations`]: json(200, { buyerVerificationReference: 'BVR-1' }),
+      [`POST ${RCP}/checks`]: json(200, { match: 'NONE' }),
+      [`PUT ${RCP}`]: ticketAnswer({ recipientEmailMasked: 'n***@mland.vn', onlineRecipientChangesRemaining: 1 }),
+    });
+    await openTransfer(user, transferTicket(), { authorization: null, proof: { contactEmail: 'guest@mland.vn' }, onTicketUpdated });
+    await user.type(screen.getByLabelText(/Email người nhận mới/i), 'new@mland.vn');
+    await user.click(screen.getByRole('button', { name: 'Gửi mã xác minh' }));
+    await user.type(await screen.findByLabelText(/Mã xác minh/), '123456');
+    await user.click(screen.getByRole('button', { name: 'Xác minh' }));
+    await user.click(await screen.findByRole('button', { name: 'Đổi người nhận' }));
+
+    expect(await screen.findByText('Đã gửi vé cho n***@mland.vn. Còn 1 lần gửi online.')).toBeInTheDocument();
+    expect(screen.getByText('Người nhận vé: n***@mland.vn')).toBeInTheDocument();
+    expect(screen.queryByText(/Mã QR mới sẽ hiện/)).not.toBeInTheDocument();
+    expect(onTicketUpdated).not.toHaveBeenCalled();
+  });
+
+  it('BUG-E2E-0054: an OTP asked again during the cool-down is refused in the page language', async () => {
+    const user = userEvent.setup();
+    mockFetch({
+      [`POST /api/v1/workshop-booking-groups/${TRANSFER_GROUP}/buyer-verifications`]: json(429, {
+        code: 'BUYER_VERIFICATION_RATE_LIMITED', detail: 'Please wait before requesting another verification code',
+      }),
+    });
+    await openTransfer(user, transferTicket(), { authorization: null, proof: { contactEmail: 'guest@mland.vn' } });
+    await user.click(screen.getByRole('button', { name: 'Gửi mã xác minh' }));
+    expect(await screen.findByText('Bạn vừa xin mã xác minh. Vui lòng đợi một lúc rồi xin mã mới.')).toBeInTheDocument();
+    expect(screen.queryByText(/Please wait/)).not.toBeInTheDocument();
   });
 
   it('the blur check disables the change for the holder and the buyer, and enables it for someone new', async () => {

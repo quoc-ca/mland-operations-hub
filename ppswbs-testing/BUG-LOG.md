@@ -1337,7 +1337,7 @@ Mọi lỗi phát hiện trong quá trình kiểm thử Unit, Integration hoặc
 - Ghi chú xử lý: Chờ quyết định cùng BUG-E2E-0044.
 - Sửa tại: Thêm hộp xác nhận trước khi huỷ ca. Ngày 2026-11-26, chưa deploy; test và build ở mục ghi chú cuối đợt.
 
-## BUG-E2E-0053 — OPEN
+## BUG-E2E-0053 — FIXED
 
 - Ngày: 2026-11-30
 - Phát hiện bởi: QA Agent (Hồ Hoàng Quốc chạy, local)
@@ -1355,8 +1355,9 @@ Mọi lỗi phát hiện trong quá trình kiểm thử Unit, Integration hoặc
   - Screenshot: `ppswbs-spec/features/003-workshop-management/003.1-workshop-booking/test-results/screenshots/T194-guest-06-revoked-stale-429.jpg`, `T194-guest-09-change-limit0-stale-429.jpg`, `T194-guest-07-relookup-back-to-buyer.jpg`
   - Network: nhóm `GRP-E8F2ECB99F4C455EBB77`, 10 lookup 200 trong 21:35–21:38, sau đó 429.
 - Ghi chú xử lý: Chưa sửa (ngoài phạm vi T194). Hướng gợi ý: vẽ lại vé từ response `TicketRecipient` của lệnh, và/hoặc không poll trang Guest (hoặc poll thưa, dừng khi gặp 429). Cần quyết định có đổi giới hạn hay không.
+- Sửa tại: 003.1 T197 (2026-11-30, chưa commit). `GroupTicketList.jsx` vẽ lại vé từ response `TicketRecipient` của lệnh (người nhận, số lượt) tới lần đọc nhóm thành công kế tiếp; sau thu hồi, vì response không có QR, thẻ ghi rõ "Mã QR mới sẽ hiện khi trang tải lại thông tin nhóm…"; Guest không đọc lại nhóm sau gửi/đổi người nhận. `WorkshopLookupPage.jsx`: Guest poll 180 s (tối đa 5/10 lượt mỗi 15 phút) và dừng 15 phút sau 429; Member giữ 20 s. Giới hạn backend không đổi. Kiểm chứng: `groupRecovery.test.jsx` (poll Guest, đổi người nhận không đọc lại nhóm, thu hồi khi đọc lại không mang dữ liệu mới); `npx vitest run src/workshops src/api` 184/184. Kiểm lại trên trình duyệt 2026-11-30 (local, Guest `GRP-E8F2ECB99F4C455EBB77-L0-T1`): thu hồi → revocations 200, đọc lại nhóm 200, thẻ về "Người đặt (bạn)" kèm QR mới, không có 429 do poll. Đổi người nhận chưa kiểm trên trình duyệt (vé đã hết lượt).
 
-## BUG-E2E-0054 — OPEN
+## BUG-E2E-0054 — FIXED
 
 - Ngày: 2026-11-30
 - Phát hiện bởi: QA Agent (Hồ Hoàng Quốc chạy, local)
@@ -1371,3 +1372,4 @@ Mọi lỗi phát hiện trong quá trình kiểm thử Unit, Integration hoặc
 - Thực tế quan sát: Câu tiếng Anh từ `detail` của problem.
 - Bằng chứng:
   - Screenshot: `ppswbs-spec/features/003-workshop-management/003.1-workshop-booking/test-results/screenshots/T194-guest-10-otp-cooldown-english.jpg`
+- Sửa tại: 003.1 T198 (2026-11-30, chưa commit). Mã `BUYER_VERIFICATION_RATE_LIMITED` hiện theo ngôn ngữ: VI "Bạn vừa xin mã xác minh. Vui lòng đợi một lúc rồi xin mã mới.", EN "A verification code was requested recently. Please wait a while before asking for a new one." (cùng mã cho thời gian chờ 60 s và trần mỗi giờ nên câu không nêu số giây). Kiểm chứng: `groupRecovery.test.jsx`; trình duyệt local 2026-11-30: xin OTP khi đang bị giới hạn hiện đúng câu tiếng Việt.

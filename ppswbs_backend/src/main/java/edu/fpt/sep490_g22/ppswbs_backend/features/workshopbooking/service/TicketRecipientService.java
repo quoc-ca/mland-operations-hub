@@ -126,6 +126,9 @@ public class TicketRecipientService {
 
         TicketQrReissueOutcome outcome = rotateQr(ticket, correlation);
         String oldEmail = sent ? recipient.getRecipientEmail() : null;
+        // FR-041f (owner 2026-11-30): only the very first delivery is FIRST_SEND; once a recipient row exists (a
+        // revoked one keeps its row with a NULL email), every later delivery to another person is a CHANGE.
+        String kind = recipient == null ? TicketRecipientChange.KIND_FIRST_SEND : TicketRecipientChange.KIND_CHANGE;
         if (recipient == null) {
             recipient = TicketRecipient.builder().ticket(ticket).changeCount(0).build();
         }
@@ -133,8 +136,7 @@ public class TicketRecipientService {
         recipient.setQrGeneration(outcome.qrGeneration());
         if (authority.online()) recipient.setChangeCount(used + 1);
         recipient = recipients.save(recipient);
-        record(ticket, oldEmail, newEmail, authority, oldEmail == null ? TicketRecipientChange.KIND_FIRST_SEND
-                : TicketRecipientChange.KIND_CHANGE, true, authority.online(), correlation, idempotencyKey);
+        record(ticket, oldEmail, newEmail, authority, kind, true, authority.online(), correlation, idempotencyKey);
         notifications.queue(group, ticket, GroupNotificationService.KIND_TICKET_RECIPIENT, newEmail,
                 recipientSubject(group, ticket), recipientBody(group, ticket, schedule), artifacts(ticket), null,
                 correlation);

@@ -756,6 +756,15 @@ class TicketRecipientIT {
         recipient(ticket, "friend.one@example.com", verifyBuyer(ticket), null, null, key())
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.onlineRecipientChangesRemaining").value(1));
+        // T196 (owner 2026-11-30): a send after a revoke is audited CHANGE, not FIRST_SEND; nobody held it before.
+        TicketRecipientChange again = changes.findByTicketIdOrderByChangedAtAsc(ticket.getId()).getLast();
+        assertThat(again.getChangeKind()).isEqualTo(TicketRecipientChange.KIND_CHANGE);
+        assertThat(again.getOldEmailMasked()).isNull();
+        assertThat(again.getNewEmailMasked()).isEqualTo("fr***@example.com");
+        assertThat(again.isCountedOnline()).isTrue();
+        assertThat(changes.findByTicketIdOrderByChangedAtAsc(ticket.getId())).extracting(TicketRecipientChange::getChangeKind)
+                .containsExactly(TicketRecipientChange.KIND_FIRST_SEND, TicketRecipientChange.KIND_REVOKE,
+                        TicketRecipientChange.KIND_CHANGE);
         mockMvc.perform(post("/api/v1/workshop-booking-group-lookups").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"groupCode\":\"" + ticket.getGroup().getGroupCode() + "\",\"contactEmail\":\"" + BUYER_EMAIL + "\"}"))
                 .andExpect(status().isOk())
@@ -780,6 +789,9 @@ class TicketRecipientIT {
 
         recipient(ticket, "r3@example.com", verifyBuyer(ticket), "Buyer at the counter", "staff-shop", key())
                 .andExpect(status().isOk()).andExpect(jsonPath("$.onlineRecipientChangesRemaining").value(0));
+        TicketRecipientChange shopAfterRevoke = changes.findByTicketIdOrderByChangedAtAsc(ticket.getId()).getLast();
+        assertThat(shopAfterRevoke.getChangeKind()).isEqualTo(TicketRecipientChange.KIND_CHANGE);
+        assertThat(shopAfterRevoke.isCountedOnline()).isFalse();
         command("revocations", ticket, verifyBuyer(ticket), "Buyer at the counter", "staff-shop", key())
                 .andExpect(status().isOk());
         assertThat(recipients.findByTicketId(ticket.getId()).orElseThrow().getChangeCount()).isEqualTo(3);
