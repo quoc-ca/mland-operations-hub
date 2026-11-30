@@ -2,8 +2,9 @@
 import { messagesBooking } from './messages.booking';
 import { messagesDetail } from './messages.detail';
 import { messagesGroup } from './messages.group';
+import { messagesLimits } from './messages.limits';
 
-const parts = [messagesBooking, messagesDetail, messagesGroup];
+const parts = [messagesBooking, messagesDetail, messagesGroup, messagesLimits];
 const partsVi = Object.assign({}, ...parts.map(part => part.vi));
 const partsEn = Object.assign({}, ...parts.map(part => part.en));
 

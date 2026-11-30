@@ -19,9 +19,11 @@ import {
   subscribeToCart,
   updateCartLineParticipants,
   cartLineMax,
+  cartTicketsBySession,
 } from './cartStorage';
 import { failingLinesOf } from './groupDisplay';
-import { useCartAvailability } from './useCartAvailability';
+import { useCartAvailabilityDetails } from './useCartAvailability';
+import { ConfirmDialog } from '../shared/ui/components';
 import { GroupResultHeading } from './GroupResultHeading';
 import { useBookingIdentity } from './useBookingIdentity';
 import { useHttp } from '../shared/api/useHttp';
@@ -65,10 +67,22 @@ export function WorkshopCartPage() {
   // Nothing is ticked when the cart opens: the customer picks the lines to book.
   const [selectedIds, setSelectedIds] = useState([]);
   const [availabilityReload, setAvailabilityReload] = useState(0);
-  const blocked = useCartAvailability(lines, availabilityReload);
+  const { blocked, remaining: seatsLeft } = useCartAvailabilityDetails(lines, availabilityReload);
   const selectableLines = lines.filter(line => !blocked[line.lineId]);
   const selectedLines = selectableLines.filter(line => selectedIds.includes(line.lineId));
   const allSelected = selectableLines.length > 0 && selectedLines.length === selectableLines.length;
+  // Clarifications 2026-12-01: ticked lines of one session share its free seats; warn before the quote when they add
+  // up beyond them. Only a warning: the hold step stays the final check (FR-031).
+  const selectedBySession = cartTicketsBySession(selectedLines);
+  const sharedSeatWarnings = Object.entries(selectedBySession)
+    .filter(([reference, total]) => Number.isFinite(seatsLeft[reference]) && total > seatsLeft[reference]
+      && selectedLines.filter(line => line.sessionReferences.includes(reference)).length > 1)
+    .map(([reference, total]) => {
+      const owner = selectedLines.find(line => line.sessionReferences.includes(reference));
+      const label = owner?.sessionLabels?.[owner.sessionReferences.indexOf(reference)] || reference;
+      return { reference, label, total, left: seatsLeft[reference] };
+    });
+  const [clearOpen, setClearOpen] = useState(false);
   const [preview, setPreview] = useState(null);
   const [autoPicking, setAutoPicking] = useState(false);
   const previewRun = useRef(0);
@@ -298,6 +312,17 @@ export function WorkshopCartPage() {
 
   const remove = lineId => {
     setLines(removeCartLine(lineId));
+    userPicked.current = false;
+    setPreview(null);
+    invalidateQuote();
+  };
+
+  // Clarifications 2026-12-01: empties the whole cart after the customer confirms.
+  const removeAll = () => {
+    clearCart();
+    setLines([]);
+    setSelectedIds([]);
+    setClearOpen(false);
     userPicked.current = false;
     setPreview(null);
     invalidateQuote();
@@ -546,6 +571,22 @@ export function WorkshopCartPage() {
             })}
           </ul>
 
+          <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '12px' }}>
+            <button type="button" className="button outline" onClick={() => setClearOpen(true)} disabled={quoting || confirming}>
+              {t('cart.clearAll')}
+            </button>
+          </div>
+
+          {sharedSeatWarnings.length > 0 && (
+            <div role="alert" className="cart-row-alert" style={{ marginTop: '12px' }}>
+              {sharedSeatWarnings.map(item => (
+                <p key={item.reference} style={{ margin: '4px 0' }}>
+                  {t('cart.sharedSeats', { label: item.label, total: item.total, left: item.left })}
+                </p>
+              ))}
+            </div>
+          )}
+
           {quoteError && (
             <div role="alert" style={{ marginTop: '12px', color: '#b00' }}>
               <strong>{quoteError.code}</strong>
@@ -627,6 +668,16 @@ export function WorkshopCartPage() {
         title={t('cart.dialogTitle')}
       />
       </CartQuoteDialog>
+      <ConfirmDialog
+        open={clearOpen}
+        title={t('cart.clearAllTitle')}
+        confirmLabel={t('cart.clearAllConfirm')}
+        onConfirm={removeAll}
+        onCancel={() => setClearOpen(false)}
+        danger
+      >
+        <p>{t('cart.clearAllBody', { count: lines.length })}</p>
+      </ConfirmDialog>
     </main>
     </>
   );

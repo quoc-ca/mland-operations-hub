@@ -7,6 +7,14 @@ import { listWorkshopSessions } from '../api/workshops';
  * holds sessions still open for sale; a failed read blocks nothing, because the quote stays authoritative (FR-031).
  */
 export function useCartAvailability(lines, reload) {
+  return useCartAvailabilityDetails(lines, reload).blocked;
+}
+
+/**
+ * As {@link useCartAvailability}, plus `remaining`: the free seats read per session reference (Clarifications
+ * 2026-12-01), so the cart can warn when lines of one session add up beyond them.
+ */
+export function useCartAvailabilityDetails(lines, reload) {
   const [reads, setReads] = useState({});
   const linesKey = lines.map(line => line.lineId).join(',');
 
@@ -25,11 +33,16 @@ export function useCartAvailability(lines, reload) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [linesKey, reload]);
 
-  return Object.fromEntries(lines.flatMap(line => {
+  const blocked = Object.fromEntries(lines.flatMap(line => {
     const read = reads[`${line.packageId}:${line.locationId}`];
     const problem = read && problemOf(line, read);
     return problem ? [[line.lineId, problem]] : [];
   }));
+  const remaining = {};
+  Object.values(reads).forEach(read => (read.sessions || []).forEach(item => {
+    remaining[item.sessionReference] = Number(item.remainingCapacity);
+  }));
+  return { blocked, remaining };
 }
 
 function problemOf(line, read) {

@@ -3,7 +3,7 @@
 > **OTA đã bị loại 2026-11-25** (chưa có tài khoản/sandbox đối tác): feature 003.4 và mọi hành vi OTA không còn hiệu lực. Phần còn nhắc OTA/003.4 bên dưới (Clarifications, câu "superseded") chỉ là lịch sử. Xem [quyết định loại OTA](../ota-removal-2026-11-25.md).
 
 **Date created**: 2026-10-06
-**Date updated**: 2026-11-30
+**Date updated**: 2026-12-01
 **Author**: Hồ Hoàng Quốc
 **Last updated by**: Hồ Hoàng Quốc
 
@@ -418,8 +418,9 @@ are kept for history and are read through this section.
   for a recipient change by a one-time code (OTP) sent to the group's original
   contact email. The code MUST be valid for 10 minutes, allow at most 5 wrong
   entries (the verification is then locked), be re-sent no sooner than 60
-  seconds after the previous send and at most 5 times per hour per group, and
-  be stored only as a salted hash. A correct code yields a single-use
+  seconds after the previous send and at most 15 times per hour per group
+  *(was 5; changed 2026-12-01)*, and be stored only as a salted hash. A wrong
+  code answers `remainingAttempts` *(added 2026-12-01)*. A correct code yields a single-use
   `buyerVerificationReference` valid for 15 minutes; it is consumed by the
   change it authorizes. A Member buyer needs no OTP (bearer plus ownership).
   The limits are configurable; these are the V1 defaults.
@@ -462,7 +463,7 @@ below).*
   with exactly one stored contact value (no OTP), or Staff/Manager per the FR-048
   scope (no OTP, no reason). A wrong proof or unknown ticket answers 404
   (FR-017). The route uses the Guest lookup rate limiter and its numbers
-  (FR-016/FR-017, 10 per 900 seconds per action + group + client, plan.md
+  (FR-016/FR-017, 30 per 900 seconds per action + group + client since 2026-12-01, plan.md
   State) with the same 429 code. It changes nothing and takes no
   Idempotency-Key. The server still enforces FR-041c on `PUT`.
 - **FR-041e — resend.** `POST …/recipient/resends` (no email in the body)
@@ -662,8 +663,8 @@ FR-030–FR-043 or below. *(The former OTA exception on `WorkshopBooking` was re
     held voucher/points unless late evidence exists (FR-017j).
   - Confirmation resend: sends the buyer confirmation (every ticket) again to
     the stored contact email only; Guest proof, Member ownership, scoped Staff
-    or any Manager; limits as FR-014e (3 accepted self-service resends per
-    group per hour, 5 accepted internal resends per group per 15 minutes;
+    or any Manager; limits as FR-014e (10 accepted self-service resends per
+    group per hour, 10 accepted internal resends per group per 15 minutes, since 2026-12-01;
     FR-014h is the single-booking route and is superseded). ~~One ticket to its recipient is resent by
     `PUT /workshop-tickets/{ticketCode}/recipient` with the same email.~~
     *(Superseded 2026-11-30, FR-041e)* One ticket is resent to its recipient by
@@ -951,6 +952,18 @@ or acceptance path for 003.1 V1. A later feature may reference a booking only
 through an approved boundary.
 
 ## Clarifications
+
+### Session 2026-12-01 Guest feedback (owner Hồ Hoàng Quốc)
+
+- Q: When is the Guest lookup contact value (email/phone) checked? → A: When the field loses focus, the same way as the cart quote panel, as well as on "Tra cứu". Frontend only.
+- Q: Must the Guest type the email/phone again on the payment result page? → A: No. The contact value the Guest used to start the payment is kept in the tab's `sessionStorage` (never in the URL, FR-048) and filled in on the payment result page; the Guest can still change it. It is cleared when the tab closes.
+- Q: Can the Guest empty the cart in one step? → A: Yes. A "Xóa toàn bộ" button with a confirmation dialog empties the cart.
+- Q: Two cart lines for the same session add up beyond its free seats (8 left, 6 + 6). When is the Guest told? → A: When adding to the cart, the free seats of a session are reduced by the tickets of that session already in the cart, so the second line is held to what is left; the quote step also warns when the cart lines of one session together exceed its free seats. The hold step stays the final check.
+- Q: May the Guest OTP be requested more often? → A: Yes. FR-041a: at most **15** sends per hour per group (was 5); still one OTP per ticket command, the OTP is not bound to a ticket.
+- Q: Should the shared Guest rate limit be relaxed? → A: Yes. The `GroupRecoveryRateLimiter` default becomes **30 per 900 seconds** per action + group + client (was 10), configurable through `application.properties` and environment variables.
+- Q: Does a wrong OTP say how many tries are left? → A: Yes. 400 `BUYER_VERIFICATION_FAILED` carries `remainingAttempts`. The answer must not reveal whether the group exists or the contact matched: an unknown group or a contact mismatch counts down and locks the same way. A new OTP request ends every active challenge of the group, matched or not, and an unknown group code gets the same send limits (60 s, 15 per hour) and the same ending of earlier challenges, so asking twice tells nothing either.
+- Q: May the confirmation email be resent more often? → A: Yes. FR-014e: at most **10** accepted Guest/Member resends per group per hour (was 3) and **10** accepted Staff/Manager resends per group per 15 minutes (was 5); configurable (`workshop.booking.resend.*`).
+- Q: Does the Guest see the numbers of a limit? → A: Only when refused. Every limit refusal of the Guest booking routes (429 `RATE_LIMIT_EXCEEDED`, 429 `BUYER_VERIFICATION_RATE_LIMITED`, 429 `RESEND_RATE_LIMITED`, 409 `RECIPIENT_RESEND_TOO_SOON`) carries `limit`, `windowSeconds` and `retryAfterSeconds` from the server's configuration; the screen states the limit and when to try again, in the chosen language. No note is shown before a refusal.
 
 ### Session 2026-11-30 ticket quantity limit shown to the customer (owner Hồ Hoàng Quốc)
 
@@ -1388,7 +1401,7 @@ seat and receives one independent ticket after valid payment confirmation.
   Server-enforced rolling limits are configurable and separate: Guest/Member
   self-service allows at most 3 accepted resends per booking in one hour; Staff/
   Manager internal resend allows at most 5 accepted resends per booking in 15
-  minutes. A rejected request sends no email and creates no ticket or Magic Link;
+  minutes. *(Superseded 2026-12-01: 10 per hour and 10 per 15 minutes, FR-014e.)* A rejected request sends no email and creates no ticket or Magic Link;
   it returns a safe error.
 
 - Q: After a Manager rotates a Magic Link because of suspected exposure, does
@@ -2278,9 +2291,9 @@ deadline.
   Manager globally MUST be authorized and audited before resending.
   Resend MUST NOT change the booking, payment, ticket set, contact email, or
   active Magic Link. Server-enforced rolling resend limits MUST be configurable
-  and separate: Guest/Member self-service allows at most 3 accepted resends per
-  booking in one hour; Staff/Manager internal resend allows at most 5 accepted
-  resends per booking in 15 minutes. A rejected request MUST send
+  and separate: Guest/Member self-service allows at most 10 accepted resends per
+  booking in one hour; Staff/Manager internal resend allows at most 10 accepted
+  resends per booking in 15 minutes *(was 3 and 5; changed 2026-12-01)*. A rejected request MUST send
   no email and create no ticket or Magic Link, and MUST return a safe error.
 - **FR-014h**: The public REST contract MUST expose confirmation resend as
   `POST /workshop-bookings/{bookingCode}/confirmation-deliveries`. It MUST use

@@ -480,7 +480,7 @@ class TicketRecipientIT {
 
         // 429 on repeated wrong proofs carries no booking data.
         String limited = null;
-        for (int i = 0; i < 12 && limited == null; i++) {
+        for (int i = 0; i < 32 && limited == null; i++) {
             var result = mockMvc.perform(post("/api/v1/workshop-booking-group-lookups")
                     .contentType(MediaType.APPLICATION_JSON)
                     .content("{\"groupCode\":\"" + known + "\",\"contactEmail\":\"guess" + i + "@example.com\"}")).andReturn();
@@ -488,6 +488,7 @@ class TicketRecipientIT {
         }
         assertThat(limited).isNotNull().doesNotContain(BUYER_EMAIL).doesNotContain(known)
                 .doesNotContain(ticket.getTicketCode());
+        assertThat(limited).contains("\"limit\":30").contains("\"windowSeconds\":900").contains("\"retryAfterSeconds\":");
     }
 
     private JsonNode guestCall(String name, String pathPattern, String groupCode, String body) throws Exception {
@@ -611,10 +612,10 @@ class TicketRecipientIT {
     }
 
     @Test
-    @DisplayName("T120 FR-041a: resend is accepted from 60 seconds on, and the sixth send within an hour is refused")
-    void resend_acceptedAfterCooldown_sixthSendInAnHourRefused() throws Exception {
+    @DisplayName("T120 FR-041a: resend is accepted from 60 seconds on, and the sixteenth send within an hour is refused (15 since 2026-12-01)")
+    void resend_acceptedAfterCooldown_sixteenthSendInAnHourRefused() throws Exception {
         TicketBooking ticket = confirmedTicket(null);
-        for (int i = 1; i <= 5; i++) {
+        for (int i = 1; i <= 15; i++) {
             requestOtp(ticket);
             if (i == 1) {
                 // inside the 60 second cooldown the next request is refused
@@ -628,7 +629,12 @@ class TicketRecipientIT {
         mockMvc.perform(post("/api/v1/workshop-booking-groups/{g}/buyer-verifications", ticket.getGroup().getGroupCode())
                         .contentType(MediaType.APPLICATION_JSON).content("{\"contactEmail\":\"" + BUYER_EMAIL + "\"}"))
                 .andExpect(status().isTooManyRequests())
-                .andExpect(jsonPath("$.code").value("BUYER_VERIFICATION_RATE_LIMITED"));
+                .andExpect(jsonPath("$.code").value("BUYER_VERIFICATION_RATE_LIMITED"))
+                // Clarifications 2026-12-01: the refusal carries the server numbers and Retry-After.
+                .andExpect(jsonPath("$.limit").value(15))
+                .andExpect(jsonPath("$.windowSeconds").value(3600))
+                .andExpect(jsonPath("$.retryAfterSeconds").isNumber())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header().exists("Retry-After"));
     }
 
     @Test
@@ -938,9 +944,9 @@ class TicketRecipientIT {
         }
         answerOf(check(ticket, "x@example.com", null, "staff-elsewhere"), 403);
         assertThat(count(action + "'TICKET_RECIPIENT_CHECK' AND actor_id = " + STAFF_OTHER_LOCATION_ID)).isEqualTo(1);
-        // Guest lookup limiter numbers (10 per window per action + group + client), 429 with no booking data.
+        // Guest lookup limiter numbers (30 per window per action + group + client since 2026-12-01), 429 with no booking data.
         String limited = null;
-        for (int i = 0; i < 12 && limited == null; i++) {
+        for (int i = 0; i < 32 && limited == null; i++) {
             var result = check(ticket, "guess" + i + "@example.com", "{\"contactEmail\":\"guess" + i + "@example.com\"}", null).andReturn();
             if (result.getResponse().getStatus() == 429) limited = result.getResponse().getContentAsString();
         }

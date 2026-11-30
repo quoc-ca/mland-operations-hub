@@ -6,7 +6,9 @@ import { messages } from './messages';
 import { GroupDetailCard } from './GroupDetailCard';
 import { awaitingResultMessage, countdownText, groupHoldPhase } from './groupDisplay';
 import { useBookingIdentity } from './useBookingIdentity';
-import { buildContactProof, DEFAULT_PHONE_COUNTRY } from './contactValidation';
+import { buildContactProof, DEFAULT_PHONE_COUNTRY, splitPhone } from './contactValidation';
+import { limitText } from './limitMessage';
+import { readGuestContact } from './guestContactSession';
 import { PhoneInput } from './PhoneInput';
 import './figmaPublicShell.css';
 
@@ -81,6 +83,10 @@ export function WorkshopPaymentReturnPage({ groupCode }) {
   const { language } = useLanguage();
   // An outcome/error text is { key, params } (translated here, so it follows the language) or { text } (server text).
   const say = value => (value.key ? t(value.key, value.params) : value.text);
+  // A 429 states the server's limit in the page language (Clarifications 2026-12-01), never the backend text.
+  const describeReadError = err => (err instanceof WorkshopApiError && err.status === 429
+    ? { title: { key: 'return.lookupError.title' }, message: { text: limitText(t, err, 'return.rateLimited') } }
+    : classifyGroupPaymentOutcome({ error: err }));
   const { authStatus, mode: lookupMode, profileLoading, operatorRole, memberAuthorization } = useBookingIdentity();
   const params = new URLSearchParams(window.location.search);
   const vnpResponseCode = params.get('vnp_ResponseCode');
@@ -104,9 +110,22 @@ export function WorkshopPaymentReturnPage({ groupCode }) {
     return () => clearInterval(timer);
   }, [group?.groupStatus, group?.paymentDeadlineAt, group?.holdExpiresAt]);
 
-  const readGroup = async event => {
+  // `keptProof` is the contact this tab kept when the Guest started the payment (Clarifications 2026-12-01).
+  const readGroup = async (event, keptProof = null) => {
     if (event) event.preventDefault();
     if (!groupCode) return;
+    if (keptProof && lookupMode === 'GUEST') {
+      setIsVerifying(true);
+      setVerifyError(null);
+      try {
+        setGroup(await lookupGuestBookingGroup({ groupCode, ...keptProof }));
+      } catch (err) {
+        setVerifyError(describeReadError(err));
+      } finally {
+        setIsVerifying(false);
+      }
+      return;
+    }
     if (lookupMode === null) {
       setVerifyError({ title: { key: 'return.verify.noAccount.title' }, message: { key: 'return.verify.noAccount.message' } });
       return;
@@ -133,7 +152,7 @@ export function WorkshopPaymentReturnPage({ groupCode }) {
       }
       setGroup(result);
     } catch (err) {
-      setVerifyError(classifyGroupPaymentOutcome({ error: err instanceof WorkshopApiError ? err : err }));
+      setVerifyError(describeReadError(err));
     } finally {
       setIsVerifying(false);
     }
@@ -142,6 +161,23 @@ export function WorkshopPaymentReturnPage({ groupCode }) {
   // A signed-in Member needs no proof: show the group they just paid for without a click.
   useEffect(() => {
     if (lookupMode === 'MEMBER' && groupCode && !group && !isVerifying && !verifyError) readGroup();
+  }, [lookupMode, groupCode]);
+
+  // A Guest who started the payment in this tab: fill the contact in and read the group without a click.
+  useEffect(() => {
+    if (lookupMode !== 'GUEST' || !groupCode || group || isVerifying || verifyError) return;
+    const kept = readGuestContact(groupCode);
+    if (!kept) return;
+    if (kept.contactEmail) {
+      setProofType('email');
+      setContactProof(kept.contactEmail);
+    } else {
+      const split = splitPhone(kept.contactPhone);
+      setProofType('phone');
+      setPhoneCountry(split.contactPhoneCountry);
+      setContactProof(split.contactPhone);
+    }
+    readGroup(null, kept);
   }, [lookupMode, groupCode]);
 
   // The gateway said yes but the verified evidence (IPN) can take a few seconds: re-read quietly a few times.

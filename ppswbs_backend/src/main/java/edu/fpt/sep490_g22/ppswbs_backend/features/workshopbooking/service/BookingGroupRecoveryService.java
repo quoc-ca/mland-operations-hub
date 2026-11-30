@@ -62,11 +62,11 @@ public class BookingGroupRecoveryService {
     private final BookingIdempotencyService idempotency;
     private final ObjectMapper mapper;
 
-    @Value("${workshop.booking.resend.self-service.max-per-booking:3}")
+    @Value("${workshop.booking.resend.self-service.max-per-booking:10}")
     private int selfServiceResendLimit;
     @Value("${workshop.booking.resend.self-service.window-seconds:3600}")
     private long selfServiceResendWindowSeconds;
-    @Value("${workshop.booking.resend.internal.max-per-booking:5}")
+    @Value("${workshop.booking.resend.internal.max-per-booking:10}")
     private int internalResendLimit;
     @Value("${workshop.booking.resend.internal.window-seconds:900}")
     private long internalResendWindowSeconds;
@@ -186,13 +186,20 @@ public class BookingGroupRecoveryService {
         boolean selfService = "GUEST".equals(actorType) || "MEMBER".equals(actorType);
         int limit = selfService ? selfServiceResendLimit : internalResendLimit;
         long window = selfService ? selfServiceResendWindowSeconds : internalResendWindowSeconds;
+        List<String> actorTypes = selfService ? List.of("GUEST", "MEMBER") : List.of("STAFF", "MANAGER");
+        Instant now = Instant.now();
+        Instant since = now.minusSeconds(window);
         long recent = auditEvidence.countByBookingCodeAndActionAndOutcomeAndActorTypeInAndOccurredAtAfter(
-                group.getGroupCode(), "CONFIRMATION_RESEND", "ACCEPTED",
-                selfService ? List.of("GUEST", "MEMBER") : List.of("STAFF", "MANAGER"),
-                Instant.now().minusSeconds(window));
+                group.getGroupCode(), "CONFIRMATION_RESEND", "ACCEPTED", actorTypes, since);
         if (recent >= limit) {
-            throw new WorkshopBookingProblemException(HttpStatus.TOO_MANY_REQUESTS, "RESEND_RATE_LIMITED",
-                    "Confirmation resend limit reached");
+            long freeAt = auditEvidence
+                    .findFirstByBookingCodeAndActionAndOutcomeAndActorTypeInAndOccurredAtAfterOrderByOccurredAtAsc(
+                            group.getGroupCode(), "CONFIRMATION_RESEND", "ACCEPTED", actorTypes, since)
+                    .map(oldest -> oldest.getOccurredAt().plusSeconds(window).toEpochMilli())
+                    .orElse(now.plusSeconds(window).toEpochMilli());
+            throw WorkshopBookingProblemException.limited(HttpStatus.TOO_MANY_REQUESTS, "RESEND_RATE_LIMITED",
+                    "Confirmation resend limit reached",
+                    new RateLimitDetails(limit, window, RateLimitDetails.secondsUntil(freeAt, now.toEpochMilli())));
         }
         // Same rule as the single-booking resend: the existing active link is sent again, never a new one.
         String accessLink = notifications.findActiveAccessLink(group);

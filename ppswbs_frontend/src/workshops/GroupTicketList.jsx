@@ -17,6 +17,7 @@ import {
 } from '../api/workshops';
 import { useFormat, useLanguage, useT } from '../shared/i18n/I18nProvider';
 import { messages } from './messages';
+import { formatDuration, limitDetails } from './limitMessage';
 import { TicketSessionPicker } from '../shared/ui/TicketSessionPicker';
 import { ConfirmDialog } from '../shared/ui/components';
 import { emailError, isValidEmail, normalizeEmail } from './contactValidation';
@@ -63,8 +64,31 @@ const CHANGE_ERROR_CODES = new Set([
   'FROM_SESSIONS_MISMATCH',
 ]);
 
+// Clarifications 2026-12-01: the server's numbers (tries left, limit, wait) go into the text when it sends them.
+const describeNumbered = (error, t) => {
+  if (error.code === 'BUYER_VERIFICATION_FAILED') {
+    const left = Number(error.data?.remainingAttempts);
+    return left > 0 ? t('ticket.err.BUYER_VERIFICATION_FAILED.left', { n: left }) : null;
+  }
+  const details = limitDetails(error);
+  if (!details) return null;
+  const params = {
+    limit: details.limit,
+    window: formatDuration(t, details.windowSeconds),
+    wait: formatDuration(t, details.retryAfterSeconds),
+  };
+  if (error.code === 'BUYER_VERIFICATION_RATE_LIMITED') {
+    return t(details.limit === 1 ? 'ticket.err.BUYER_VERIFICATION_RATE_LIMITED.cooldown'
+      : 'ticket.err.BUYER_VERIFICATION_RATE_LIMITED.hourly', params);
+  }
+  if (error.code === 'RECIPIENT_RESEND_TOO_SOON') return t('ticket.err.RECIPIENT_RESEND_TOO_SOON.wait', params);
+  return null;
+};
+
 const describeRecipientError = (error, t, fallbackKey = 'ticket.err.sendFallback') => (error instanceof WorkshopApiError
-  ? (RECIPIENT_ERROR_CODES.has(error.code) ? t(`ticket.err.${error.code}`) : error.detail || t(fallbackKey))
+  ? (RECIPIENT_ERROR_CODES.has(error.code)
+    ? describeNumbered(error, t) || t(`ticket.err.${error.code}`)
+    : error.detail || t(fallbackKey))
   : (error?.message || t(fallbackKey)));
 
 const describeChangeError = (error, t, fallbackKey = 'ticket.err.changeFallback') => (error instanceof WorkshopApiError
@@ -614,7 +638,7 @@ function RecipientForm({ ticket, groupCode, authorization, proof, onUpdated }) {
       } else if (err?.code === 'RECIPIENT_IS_BUYER') {
         setChecked({ email: typed, match: 'BUYER' });
       } else if (err?.code === 'RECIPIENT_RESEND_TOO_SOON') {
-        setError(t('ticket.err.RECIPIENT_RESEND_TOO_SOON'));
+        setError(describeRecipientError(err, t));
       } else if (err?.code === 'TICKET_RECIPIENT_NOT_SET') {
         setError(t('ticket.err.TICKET_RECIPIENT_NOT_SET'));
         onUpdated?.('reload');
