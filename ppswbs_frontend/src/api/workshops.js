@@ -505,6 +505,20 @@ export async function cancelTicket(ticketCode, { reason, buyerVerificationRefere
   });
 }
 
+/**
+ * 003.3 FR-042c (2026-11-30): what cancelling this ticket would give now (24-hour outcome, points). Member only: a
+ * Guest booking carries no points, so a Guest screen computes the hint from the session times.
+ */
+export async function previewTicketCancellation(ticketCode, { authorization } = {}) {
+  const headers = {};
+  if (authorization) headers.Authorization = authorization;
+  return request('/api/v1/workshop-ticket-cancellation-previews', {
+    method: 'GET',
+    headers,
+    params: { ticketCodes: ticketCode },
+  });
+}
+
 /** Manager queue of late-payment reviews (FR-040a); it carries no buyer contact data. */
 export async function listLatePaymentReviews({ status, authorization } = {}) {
   const headers = {};

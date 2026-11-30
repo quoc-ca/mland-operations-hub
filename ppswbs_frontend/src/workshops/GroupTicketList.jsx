@@ -5,6 +5,7 @@ import {
   changeTicketRecipient,
   changeTicketSessions,
   checkTicketRecipient,
+  previewTicketCancellation,
   confirmBuyerVerification,
   getTicketChangeOptions,
   getTicketChangeRequestStatus,
@@ -17,6 +18,7 @@ import {
 import { useFormat, useLanguage, useT } from '../shared/i18n/I18nProvider';
 import { messages } from './messages';
 import { TicketSessionPicker } from '../shared/ui/TicketSessionPicker';
+import { ConfirmDialog } from '../shared/ui/components';
 import { emailError, isValidEmail, normalizeEmail } from './contactValidation';
 import {
   collectionKindLabel,
@@ -196,6 +198,8 @@ function CancelTicketForm({ ticket, groupCode, authorization, proof, onUpdated }
   const [pending, setPending] = useState(false);
   const [error, setError] = useState(null);
   const [result, setResult] = useState(null);
+  // FR-042b (2026-11-30): a late cancellation asks once more; null = closed, { points } = open (points null = unknown).
+  const [lateConfirm, setLateConfirm] = useState(null);
   const needsVerification = !authorization && !reference;
   const firstStart = (ticket.sessions || []).map(s => new Date(s.scheduledStart).getTime()).filter(Number.isFinite).sort((a, b) => a - b)[0];
   const started = firstStart !== undefined && firstStart <= Date.now();
@@ -245,7 +249,28 @@ function CancelTicketForm({ ticket, groupCode, authorization, proof, onUpdated }
       setError(describeRecipientError(err, t, 'ticket.err.cancelFallback'));
     } finally {
       setPending(false);
+      setLateConfirm(null);
     }
+  };
+
+  // FR-042b: within 24 hours, show what is lost before cancelling. A Member gets the points from the server preview.
+  const requestCancel = async () => {
+    let points = null;
+    let late = !valid;
+    if (authorization) {
+      try {
+        const preview = await previewTicketCancellation(ticket.ticketCode, { authorization });
+        const item = preview?.tickets?.[0];
+        if (item) {
+          late = item.benefitOutcome === 'LATE_CANCELLATION';
+          points = Number(item.pointsForfeited || 0);
+        }
+      } catch {
+        // The preview only informs; without it the local 24-hour hint decides.
+      }
+    }
+    if (!late) return submit();
+    setLateConfirm({ points });
   };
 
   return (
@@ -261,12 +286,27 @@ function CancelTicketForm({ ticket, groupCode, authorization, proof, onUpdated }
       </label>
       {needsVerification && <BuyerVerification groupCode={groupCode} proof={proof} onVerified={setReference} purpose="cancel" />}
       <div style={{ display: 'flex', gap: '8px', marginTop: '10px', flexWrap: 'wrap' }}>
-        <button type="button" className="button primary small" onClick={submit} disabled={pending || needsVerification || !reason.trim()}>
+        <button type="button" className="button primary small" onClick={requestCancel} disabled={pending || needsVerification || !reason.trim()}>
           {pending ? t('ticket.cancel.cancelling') : t('ticket.cancel.confirm')}
         </button>
         <button type="button" className="button outline small" onClick={() => setOpen(false)} disabled={pending}>{t('ticket.close')}</button>
       </div>
       {error && <p role="alert" style={{ color: '#b00', marginTop: '8px', fontSize: '13px' }}>{error}</p>}
+        <ConfirmDialog
+          open={Boolean(lateConfirm)}
+          title={t('ticket.cancel.lateTitle')}
+          danger
+          confirmLabel={t('ticket.cancel.lateConfirm')}
+          pending={pending}
+          onCancel={() => setLateConfirm(null)}
+          onConfirm={submit}
+        >
+          <p>
+            {lateConfirm && lateConfirm.points > 0
+              ? t('ticket.cancel.lateBody', { code: ticket.ticketCode, points: format.number(String(lateConfirm.points)) })
+              : t('ticket.cancel.lateBodyNoPoints', { code: ticket.ticketCode })}
+          </p>
+        </ConfirmDialog>
     </div>
   );
 }

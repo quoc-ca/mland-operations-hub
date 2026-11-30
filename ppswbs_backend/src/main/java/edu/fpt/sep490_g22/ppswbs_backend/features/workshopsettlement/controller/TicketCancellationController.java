@@ -32,6 +32,14 @@ public class TicketCancellationController {
         return ResponseEntity.status(HttpStatus.CREATED).body(result);
     }
 
+    /** FR-042c (2026-11-30): read-only preview for the late-cancellation confirmation. */
+    @GetMapping("/api/v1/workshop-ticket-cancellation-previews")
+    public CancellationPreviewListDto previewCancellations(
+            @RequestParam(value = "ticketCodes", required = false) java.util.List<String> ticketCodes,
+            Authentication authentication) {
+        return cancellationService.previewCancellations(ticketCodes, actor(authentication));
+    }
+
     @PostMapping("/api/v1/workshop-booking-groups/{groupCode}/cancellations")
     public ResponseEntity<GroupCancellationResponseDto> cancelGroup(
             @PathVariable("groupCode") String groupCode,

@@ -53,6 +53,8 @@ class TicketSettlementCancellationServiceTest {
     private LoyaltyFacade loyalty;
     @Mock
     private SettlementIdempotencyService idempotency;
+    @Mock
+    private edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.service.SettlementCustomerNotifier notifier;
 
     private TicketSettlementCancellationService service;
 
@@ -70,7 +72,8 @@ class TicketSettlementCancellationServiceTest {
                 cancellationRepository, bills, audits, booking, operations, loyalty, idempotency,
                 new WorkshopSettlementAuthorizationService(
                         mock(edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.AccountFacade.class),
-                        audits, operations)
+                        audits, operations),
+                notifier
         );
         lenient().when(idempotency.findOutcomeReference(anyString(), anyString())).thenReturn(Optional.empty());
         lenient().when(idempotency.execute(anyString(), anyString(), any())).thenAnswer(invocation -> {
@@ -172,6 +175,9 @@ class TicketSettlementCancellationServiceTest {
             ));
             verify(booking).recordBookingServiceOutcome(eq(TICKET_1), eq(BookingServiceOutcome.CANCELLED),
                     anyString(), anyString(), anyString());
+            // FR-042a: the buyer and recipient are told, with the valid outcome and the returned points.
+            verify(notifier).notifyTicketCancelled(eq(TICKET_1), anyString(), eq(firstSessionStart), eq(true),
+                    eq(500L), eq(500L), anyString());
         }
 
         @Test
@@ -654,5 +660,59 @@ class TicketSettlementCancellationServiceTest {
             verify(booking, never()).consumeBuyerProof(any());
         }
     }
-}
 
+    @Nested
+    @DisplayName("Cancellation preview (FR-042c, 2026-11-30)")
+    class PreviewTests {
+
+        @Test
+        @DisplayName("Within 24h the preview is LATE and every used point is forfeited; nothing is consumed or saved")
+        void lateTicketForfeitsPoints() {
+            Instant start = Instant.now().plus(3, ChronoUnit.HOURS);
+            when(booking.getTicketFolioContext(TICKET_1)).thenReturn(Optional.of(createContext(TICKET_1, OPS_REF_1, start, 300L, "L0-T1")));
+            when(cancellationRepository.existsByTicketCode(TICKET_1)).thenReturn(false);
+            when(bills.findByBookingReference(TICKET_1)).thenReturn(Optional.of(createOpenBill(TICKET_1)));
+
+            CancellationPreviewListDto out = service.previewCancellations(List.of(TICKET_1), memberActor(BUYER_ACCOUNT_ID));
+
+            CancellationPreviewDto p = out.tickets().getFirst();
+            assertThat(p.cancellable()).isTrue();
+            assertThat(p.benefitOutcome()).isEqualTo("LATE_CANCELLATION");
+            assertThat(p.pointsUsed()).isEqualTo(300L);
+            assertThat(p.pointsReturned()).isZero();
+            assertThat(p.pointsForfeited()).isEqualTo(300L);
+            verify(booking, never()).consumeBuyerProof(any());
+            verify(cancellationRepository, never()).save(any());
+        }
+
+        @Test
+        @DisplayName("More than 24h ahead is VALID with points returned; an already cancelled ticket is not cancellable")
+        void validAndAlreadyCancelled() {
+            Instant start = Instant.now().plus(3, ChronoUnit.DAYS);
+            when(booking.getTicketFolioContext(TICKET_1)).thenReturn(Optional.of(createContext(TICKET_1, OPS_REF_1, start, 200L, "L0-T1")));
+            when(booking.getTicketFolioContext(TICKET_2)).thenReturn(Optional.of(createContext(TICKET_2, OPS_REF_2, start, 0L, "L0-T2")));
+            when(cancellationRepository.existsByTicketCode(TICKET_1)).thenReturn(false);
+            when(cancellationRepository.existsByTicketCode(TICKET_2)).thenReturn(true);
+            when(bills.findByBookingReference(TICKET_1)).thenReturn(Optional.of(createOpenBill(TICKET_1)));
+
+            List<CancellationPreviewDto> out = service.previewCancellations(List.of(TICKET_1, TICKET_2),
+                    memberActor(BUYER_ACCOUNT_ID)).tickets();
+
+            assertThat(out.get(0).benefitOutcome()).isEqualTo("VALID_CANCELLATION");
+            assertThat(out.get(0).pointsReturned()).isEqualTo(200L);
+            assertThat(out.get(1).cancellable()).isFalse();
+            assertThat(out.get(1).refusalCode()).isEqualTo("TICKET_ALREADY_CANCELLED");
+        }
+
+        @Test
+        @DisplayName("A Guest and a Member who does not own the group are refused")
+        void guestAndStrangerRefused() {
+            assertThatThrownBy(() -> service.previewCancellations(List.of(TICKET_1), null))
+                    .hasMessage("ACCOUNT_REQUIRED");
+            when(booking.getTicketFolioContext(TICKET_1)).thenReturn(Optional.of(
+                    createContext(TICKET_1, OPS_REF_1, Instant.now().plus(2, ChronoUnit.DAYS), 0L, "L0-T1")));
+            assertThatThrownBy(() -> service.previewCancellations(List.of(TICKET_1), memberActor(999L)))
+                    .hasMessage("NOT_GROUP_OWNER");
+        }
+    }
+}

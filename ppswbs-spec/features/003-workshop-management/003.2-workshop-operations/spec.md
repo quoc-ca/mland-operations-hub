@@ -513,6 +513,12 @@ perform refunds or connect to external sales channels.
   generation or edit with 400 `VALIDATION_ERROR` without changing anything; the
   Manager screens SHOULD show the same rule before sending. Sessions created
   before this rule keep their stored values until next edited.
+- **FR-005d** *(capacity hint, 2026-11-30)*: A session is shared by every
+  Package sellable at its location (FR-037), so a capacity larger than a
+  Package's `maxParticipants` is valid. When the Manager enters such a
+  capacity, the session form MUST show a warning naming those Packages and their
+  per-booking maximum; it MUST NOT refuse the save. The per-booking limit is
+  enforced on the customer side (003.1, 2026-11-30).
 
 ### Session 2026-11-27 package cover image (owner Hồ Hoàng Quốc)
 
