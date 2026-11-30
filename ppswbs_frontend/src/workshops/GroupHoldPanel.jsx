@@ -74,7 +74,8 @@ export function GroupHoldPanel({ group, authorization, proof, onHoldEnded }) {
     } catch (error) {
       const classified = classifyPaymentCommandError(error);
       if (classified.kind !== 'UNKNOWN') requestKey.current = null;
-      setPayError(classified);
+      // BUG-E2E-0056: a Guest at the group limit sees the page language, never the backend text.
+      setPayError(Number(error?.status) === 429 ? { kind: 'ERROR', message: t('hold.err.rateLimited') } : classified);
     } finally {
       setIsPaying(false);
     }

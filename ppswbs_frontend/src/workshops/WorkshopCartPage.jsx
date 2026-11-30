@@ -18,6 +18,7 @@ import {
   removeCartLine,
   subscribeToCart,
   updateCartLineParticipants,
+  cartLineMax,
 } from './cartStorage';
 import { failingLinesOf } from './groupDisplay';
 import { useCartAvailability } from './useCartAvailability';
@@ -490,7 +491,7 @@ export function WorkshopCartPage() {
                       <input
                         type="number"
                         min={line.minParticipants || 1}
-                        max={line.maxParticipants || undefined}
+                        max={cartLineMax(line) || undefined}
                         value={line.participantCount}
                         aria-label={t('cart.qtyAria', { n: index + 1 })}
                         onChange={event => changeParticipants(line.lineId, Number(event.target.value))}
@@ -499,12 +500,15 @@ export function WorkshopCartPage() {
                       <button
                         type="button"
                         aria-label={t('cart.increaseAria', { n: index + 1 })}
-                        disabled={Boolean(line.maxParticipants) && line.participantCount >= line.maxParticipants}
+                        disabled={Boolean(cartLineMax(line)) && line.participantCount >= cartLineMax(line)}
                         onClick={() => changeParticipants(line.lineId, line.participantCount + 1)}
                       >
                         +
                       </button>
                     </div>
+                    {cartLineMax(line) && (
+                      <small className="participant-hint">{t('cart.qtyMax', { max: cartLineMax(line) })}</small>
+                    )}
                   </div>
                   <div className="cart-cell cart-subtotal" data-label={t('cart.th.total')}>
                     {lineQuoted ? (

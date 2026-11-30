@@ -40,6 +40,20 @@ public final class TicketCancellationDtos {
             List<String> ticketCodes
     ) {}
 
+    /** FR-042c (2026-11-30): what a cancellation of one ticket would give now; read-only snapshot. */
+    public record CancellationPreviewDto(
+            String ticketCode,
+            java.time.Instant firstSessionStart,
+            boolean cancellable,
+            String refusalCode,
+            String benefitOutcome,
+            long pointsUsed,
+            long pointsReturned,
+            long pointsForfeited
+    ) {}
+
+    public record CancellationPreviewListDto(List<CancellationPreviewDto> tickets) {}
+
     public record GroupCancellationResponseDto(
             String groupCode,
             List<TicketCancellationDto> tickets

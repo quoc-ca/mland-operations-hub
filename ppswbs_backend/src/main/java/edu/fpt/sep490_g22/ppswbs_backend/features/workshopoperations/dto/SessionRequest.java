@@ -1,6 +1,7 @@
 package edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.dto;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -31,6 +32,7 @@ public class SessionRequest {
 
     @NotNull(message = "capacity is required")
     @Min(value = 1, message = "capacity must be at least 1")
+    @Max(value = 100, message = "capacity must be at most 100")
     private Integer capacity;
 
     @JsonFormat(shape = JsonFormat.Shape.STRING)

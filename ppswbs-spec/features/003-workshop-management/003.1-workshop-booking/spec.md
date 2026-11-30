@@ -3,7 +3,7 @@
 > **OTA đã bị loại 2026-11-25** (chưa có tài khoản/sandbox đối tác): feature 003.4 và mọi hành vi OTA không còn hiệu lực. Phần còn nhắc OTA/003.4 bên dưới (Clarifications, câu "superseded") chỉ là lịch sử. Xem [quyết định loại OTA](../ota-removal-2026-11-25.md).
 
 **Date created**: 2026-10-06
-**Date updated**: 2026-11-29
+**Date updated**: 2026-11-30
 **Author**: Hồ Hoàng Quốc
 **Last updated by**: Hồ Hoàng Quốc
 
@@ -951,6 +951,11 @@ or acceptance path for 003.1 V1. A later feature may reference a booking only
 through an approved boundary.
 
 ## Clarifications
+
+### Session 2026-11-30 ticket quantity limit shown to the customer (owner Hồ Hoàng Quốc)
+
+- Q: Does the ticket limit follow session capacity only? → A: No. `effectiveMax = min(package.maxParticipants, min(selectedSession.remainingCapacity))` stays. The customer screen MUST say why the limit is what it is: "at most N tickets per booking for this package" when the package bound decides, or "only N seats left in the chosen session(s)" when capacity decides.
+- Q: May the customer type a quantity above the limit? → A: No. The package page and the cart MUST block it as it is typed: the value is held at the limit and the reason is shown next to the field. The cart limits the quantity to the package bound and does not trust a larger stored value. The server still rechecks at quote and booking.
 
 ### Session 2026-11-27 ticket QR (owner Hồ Hoàng Quốc)
 

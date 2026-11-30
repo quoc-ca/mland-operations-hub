@@ -80,3 +80,18 @@ Hồ Hoàng Quốc (owner of Feature 003 and Tech Lead of this record) decided i
 Scope of the edited artifacts: `spec.md` (FR-041 marker, FR-041a extension, FR-041b–FR-041h, FR-048, FR-049, FR-063, US8 scenarios 2, 3, 5–9, "Documentation sync" code list and recipient-route note, Key Entity), `contracts/workshop-booking.openapi.yaml` (PUT text, three new paths, `RecipientCommandRequest`, `RecipientCheckRequest`, `RecipientCheckResult`, `qrReference` and `onlineRecipientChangesRemaining` descriptions), `plan.md` (Recipient flow, path count, V214), `data-model.md`, `design/ui-flow.md`, `tasks.md` (T182–T195).
 
 **Not approved by this entry (proposed, for review before coding):** migration V214 details, the service method names in `plan.md`, the UI copy in `design/ui-flow.md`. No code is written or approved by this entry; the approval is a chat directive, not a content hash.
+
+### Approval of the proposed parts after T194–T195 (2026-11-30)
+
+Hồ Hoàng Quốc (owner of Feature 003, Tech Lead of this record) approved in the T194–T195 session of 2026-11-30 ("Duyệt, ghi hash"; "Duyệt giữ nguyên"), after the browser and real mail check (T194) and the contract check (T195): (1) the parts listed above as proposed — migration V214, the service method names in `plan.md`, the UI copy in `design/ui-flow.md`; (2) the revoked-person email copy ("… đã được người mua thu hồi …", same subject as the change notice). Same session, decided but not yet built: a send after a revoke is to be audited as `CHANGE` instead of `FIRST_SEND` (follow-up code change in `TicketRecipientService.change`; this record does not cover it). Scope and content of the approval = the files below at these hashes (SHA-256 of the LF-normalised file, first 12 hex):
+
+| File | Hash |
+| --- | --- |
+| `spec.md` | `9501877ce5a3` |
+| `contracts/workshop-booking.openapi.yaml` | `f81f46ba3a49` |
+| `plan.md` | `28ea86d13dd1` |
+| `data-model.md` | `d89b9a9912e0` |
+| `design/ui-flow.md` | `2f9a96294cec` |
+| `tasks.md` (with T194–T195 evidence) | `3af506204a0e` |
+
+Open after this approval: BUG-E2E-0053 (Guest lookup page stale after a recipient command, MAJOR, frontend) and BUG-E2E-0054 (MINOR).

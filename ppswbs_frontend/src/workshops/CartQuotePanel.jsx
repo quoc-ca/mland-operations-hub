@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useFormat, useLanguage, useT } from '../shared/i18n/I18nProvider';
 import { messages } from './messages';
 import {
@@ -9,7 +9,7 @@ import {
   isDeferredGroup,
   isFreeGroup,
 } from './groupDisplay';
-import { EMPTY_CONTACT } from './contactValidation';
+import { EMPTY_CONTACT, validateBookingContact } from './contactValidation';
 import { FIELD_STYLE, PhoneInput } from './PhoneInput';
 
 /**
@@ -34,12 +34,17 @@ export function CartQuotePanel({
   const t = useT(messages);
   const { language } = useLanguage();
   const format = useFormat();
+  // A field is checked as soon as it loses focus; once touched, its message follows what is typed.
+  const [touched, setTouched] = useState({});
   const vnd = value => format.money(String(Math.round(Number(value || 0))));
   if (!quote) return null;
   const heading = title || t('quote.defaultTitle');
   const deferred = isDeferredGroup(quote.paymentMode);
   const free = isFreeGroup(quote.paymentMode);
   const contactValue = contact || EMPTY_CONTACT;
+  const liveErrors = validateBookingContact(contactValue, language);
+  const fieldError = field => (touched[field] ? liveErrors[field] : validationErrors[field]);
+  const touch = field => () => setTouched(current => (current[field] ? current : { ...current, [field]: true }));
 
   return (
     <section className="workspace-card cart-quote" aria-label={heading} style={{ marginTop: '20px', borderTop: '4px solid #002967' }}>
@@ -156,11 +161,12 @@ export function CartQuotePanel({
             type="email"
             value={contactValue.contactEmail}
             onChange={event => onContactChange({ ...contactValue, contactEmail: event.target.value })}
+            onBlur={touch('contactEmail')}
             disabled={confirming}
             required
             style={{ ...FIELD_STYLE, width: '100%' }}
           />
-          {validationErrors.contactEmail && <small style={{ color: '#b00' }}>{validationErrors.contactEmail}</small>}
+          {fieldError('contactEmail') && <small style={{ color: '#b00' }}>{fieldError('contactEmail')}</small>}
         </label>
         {/* A div, not a label: a label around the country select would name it "contact phone number" too. */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '7px', fontSize: '14px', fontWeight: 700 }}>
@@ -171,10 +177,11 @@ export function CartQuotePanel({
             value={contactValue.contactPhone}
             onCountryChange={contactPhoneCountry => onContactChange({ ...contactValue, contactPhoneCountry })}
             onValueChange={contactPhone => onContactChange({ ...contactValue, contactPhone })}
+            onBlur={touch('contactPhone')}
             disabled={confirming}
             required
           />
-          {validationErrors.contactPhone && <small style={{ color: '#b00' }}>{validationErrors.contactPhone}</small>}
+          {fieldError('contactPhone') && <small style={{ color: '#b00' }}>{fieldError('contactPhone')}</small>}
         </div>
       </div>
       <p className="muted" style={{ fontSize: '13px' }}>

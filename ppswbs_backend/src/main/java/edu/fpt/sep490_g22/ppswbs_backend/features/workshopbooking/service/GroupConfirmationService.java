@@ -52,6 +52,7 @@ public class GroupConfirmationService {
     private final ApplicationEventPublisher events;
     private final GroupNotificationService notifications;
     private final GroupPaymentAttemptRepository paymentAttempts;
+    private final edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.dao.TicketRecipientRepository recipients;
 
     /** How long after the last session a group's Magic Link stays usable when no session end is known. */
     private static final Duration FALLBACK_LINK_LIFETIME = Duration.ofDays(30);
@@ -408,10 +409,14 @@ public class GroupConfirmationService {
                 deferredAmount += snapshot.getFinalPriceVnd();
             }
             collected += paid;
+            // FR-048/FR-063 (2026-11-30, Q2): a ticket sent to a recipient shows who holds it, never its QR.
+            String sentTo = ticket.getId() == null ? null : recipients.findByTicketId(ticket.getId())
+                    .filter(edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.entity.TicketRecipient::hasRecipient)
+                    .map(r -> EmailMasking.mask(r.getRecipientEmail())).orElse(null);
             artifacts.add(ticket.getTicketCode() + " · " + ticket.getPackageNameSnapshot() + " · " + schedule
                     + " · Đã thanh toán lúc đặt: " + vnd(paid) + " (" + collectionLabel(kind) + ")"
                     + " · Còn lại khi checkout: " + vnd(remaining)
-                    + " · QR: " + ticket.getQrReference());
+                    + (sentTo == null ? " · QR: " + ticket.getQrReference() : " · Đã gửi vé cho " + sentTo));
         }
         body.append("\nTổng đã thanh toán: ").append(vnd(collected)).append(".");
         if (deferred) {

@@ -10,6 +10,31 @@ const locationKey = item => item.id || item.locationId;
 
 export const WEEKDAYS = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'];
 
+/** Decided 2026-11-30 (003 owner): a session holds 1–100 seats; the backend enforces the same range. */
+export const MAX_SESSION_CAPACITY = 100;
+
+/**
+ * 003.2 FR-005d (2026-11-30): packages sellable at the location whose per-booking maximum is below the capacity. A session
+ * is shared by every such package, so this is a warning only; the customer side enforces the per-booking limit.
+ */
+export function packagesBelowCapacity(packages, locationId, capacity) {
+  const value = Number(capacity);
+  if (!locationId || !Number.isInteger(value) || value < 1) return [];
+  return unwrap(packages).filter(pkg => {
+    const max = Number(pkg?.maxParticipants);
+    const branches = Array.isArray(pkg?.branchIds) ? pkg.branchIds.map(Number) : [];
+    return Number.isFinite(max) && max > 0 && max < value && branches.includes(Number(locationId));
+  });
+}
+
+export function CapacityPackageWarning({ packages, locationId, capacity }) {
+  const t = useT(messages);
+  const below = packagesBelowCapacity(packages, locationId, capacity);
+  if (below.length === 0) return null;
+  const list = below.map(pkg => t('sessionEdit.packageItem', { name: pkg.name || pkg.packageId, max: pkg.maxParticipants })).join(', ');
+  return <p role="note" className="muted small" style={{ color: '#874d00', margin: '4px 0 0' }}>{t('sessionEdit.packageWarning', { capacity: Number(capacity), list })}</p>;
+}
+
 /** Texts for the refusals these forms expect from 003.2; anything else falls back to the shared error texts. */
 export const sessionAdminMessages = {
   vi: {
@@ -28,7 +53,7 @@ const emptyBulk = { locationId: '', slotIds: [], from: '', to: '', weekdays: [],
  * 003.2 T108 / FR-001f: a Manager generates sessions for a location over a date range, for the chosen slots and
  * weekdays, in DRAFT or PUBLISHED. The server creates them and reports the combinations it skipped as duplicates.
  */
-export function BulkSessionForm({ api, locations, onDone }) {
+export function BulkSessionForm({ api, locations, onDone, packages }) {
   const t = useT(messages);
   const weekdayLabel = useEnumLabel(messages, 'weekday');
   const stateLabel = useEnumLabel(messages, 'sessionState');
@@ -52,7 +77,7 @@ export function BulkSessionForm({ api, locations, onDone }) {
       return;
     }
     const capacity = Number(form.capacity);
-    if (!Number.isInteger(capacity) || capacity < 1) {
+    if (!Number.isInteger(capacity) || capacity < 1 || capacity > MAX_SESSION_CAPACITY) {
       setFormError(t('bulk.capacity'));
       return;
     }
@@ -88,7 +113,8 @@ export function BulkSessionForm({ api, locations, onDone }) {
         </Field>
         <Field label={t('bulk.from')}><input type="date" value={form.from} onChange={e => setForm({ ...form, from: e.target.value })} /></Field>
         <Field label={t('bulk.to')}><input type="date" value={form.to} onChange={e => setForm({ ...form, to: e.target.value })} /></Field>
-        <Field label={t('bulk.capacityPer')}><input type="number" min="1" value={form.capacity} onChange={e => setForm({ ...form, capacity: e.target.value })} /></Field>
+        <Field label={t('bulk.capacityPer')}><input type="number" min="1" max={MAX_SESSION_CAPACITY} value={form.capacity} onChange={e => setForm({ ...form, capacity: e.target.value })} /></Field>
+        <CapacityPackageWarning packages={packages} locationId={form.locationId} capacity={form.capacity} />
         <Field label={t('bulk.initialState')}>
           <select value={form.initialState} onChange={e => setForm({ ...form, initialState: e.target.value })}>
             <option value="DRAFT">{stateLabel('DRAFT')}</option>
@@ -151,7 +177,7 @@ export function toLocalInput(instant) {
  * because the backend does not move a session yet. A capacity below the committed tickets is refused
  * (INSUFFICIENT_CAPACITY); a concurrent change is a 409 offering to load the latest session.
  */
-export function SessionEditForm({ api, session, onSaved, onReload, onClose }) {
+export function SessionEditForm({ api, session, onSaved, onReload, onClose, packages }) {
   const t = useT(messages);
   const ts = useT(sharedMessages);
   const [capacity, setCapacity] = useState(String(session.capacity ?? ''));
@@ -163,12 +189,18 @@ export function SessionEditForm({ api, session, onSaved, onReload, onClose }) {
   const submit = async e => {
     e.preventDefault();
     const value = Number(capacity);
-    if (!Number.isInteger(value) || value < 1) {
+    if (!Number.isInteger(value) || value < 1 || value > MAX_SESSION_CAPACITY) {
       setFormError(t('bulk.capacity'));
       return;
     }
     if (opening && Number.isNaN(new Date(opening).getTime())) {
       setFormError(t('sessionEdit.invalidOpening'));
+      return;
+    }
+    // Check-in opens at or before the start (decided 2026-11-30); the backend refuses a later time.
+    if (opening && opening !== originalOpening && session.scheduledStartAt
+        && new Date(opening).getTime() > new Date(session.scheduledStartAt).getTime()) {
+      setFormError(t('sessionEdit.openingAfterStart'));
       return;
     }
     setFormError('');
@@ -182,7 +214,8 @@ export function SessionEditForm({ api, session, onSaved, onReload, onClose }) {
 
   return (
     <form className="wsp-evidence-grid" onSubmit={submit} aria-label={t('sessionEdit.aria', { id: session.id })}>
-      <Field label={t('sessionEdit.capacity')}><input type="number" min="1" value={capacity} onChange={e => setCapacity(e.target.value)} /></Field>
+      <Field label={t('sessionEdit.capacity')}><input type="number" min="1" max={MAX_SESSION_CAPACITY} value={capacity} onChange={e => setCapacity(e.target.value)} /></Field>
+      <CapacityPackageWarning packages={packages} locationId={session.locationId} capacity={capacity} />
       <Field label={t('sessionEdit.opensAt')} hint={session.checkInOpeningSource === 'MANAGER_SET' ? t('sessionEdit.hintManager') : t('sessionEdit.hintDefault')}>
         <input type="datetime-local" value={opening} onChange={e => setOpening(e.target.value)} />
       </Field>

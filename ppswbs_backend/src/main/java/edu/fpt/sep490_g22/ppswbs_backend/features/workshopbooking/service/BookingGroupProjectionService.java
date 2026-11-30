@@ -76,6 +76,8 @@ public class BookingGroupProjectionService {
         for (TicketBooking ticket : groupTickets) {
             TicketPriceSnapshot snapshot = snapshots.findByTicketId(ticket.getId()).orElse(null);
             TicketRecipient recipient = recipients.findByTicketId(ticket.getId()).orElse(null);
+            // A revoked row (NULL email, V214) is no recipient; FR-049 Q2: the QR only while there is no recipient.
+            boolean sent = recipient != null && recipient.hasRecipient();
             boolean confirmed = ticket.getTicketStatus() == BookingStatus.CONFIRMED;
             TicketBalancePort.TicketBalance balance = balances.get(ticket.getTicketCode());
             DeliverySafeTicket current = ticket.getOperationsTicketReference() == null ? null
@@ -92,11 +94,11 @@ public class BookingGroupProjectionService {
                     snapshot == null ? 0 : snapshot.getCollectedAtBookingVnd(),
                     snapshot == null || snapshot.getCollectionKind() == null ? null : snapshot.getCollectionKind().name(),
                     snapshot == null ? 0 : snapshot.getRemainingVnd(),
-                    recipient == null ? null : EmailMasking.mask(recipient.getRecipientEmail()),
+                    sent ? EmailMasking.mask(recipient.getRecipientEmail()) : null,
                     confirmed ? Math.max(0, TicketRecipientService.MAX_ONLINE_CHANGES
                             - (recipient == null ? 0 : recipient.getChangeCount())) : null,
                     confirmed ? attendance(ticket) : null,
-                    confirmed ? ticket.getQrReference() : null,
+                    confirmed && !sent ? ticket.getQrReference() : null,
                     forOwningMember && confirmed ? ticket.getOperationsTicketReference() : null,
                     sessions(ticket.getTicketStatus() == BookingStatus.CANCELLED ? cancelledSessions(ticket)
                             : current == null ? List.of() : current.sessionEntitlements(),

@@ -431,6 +431,64 @@ export async function changeTicketRecipient(ticketCode, {
 }
 
 /**
+ * FR-041d (2026-11-30): whether a typed email is the ticket's current recipient or the buyer. Read only, no
+ * Idempotency-Key. A Member sends the bearer; a Guest sends exactly one stored contact value (no OTP).
+ * Resolves to { match: 'NONE' | 'CURRENT_RECIPIENT' | 'BUYER' }.
+ */
+export async function checkTicketRecipient(ticketCode, {
+  recipientEmail,
+  contactEmail,
+  contactPhone,
+  authorization,
+  correlationId,
+} = {}) {
+  if (!ticketCode || typeof ticketCode !== 'string' || !ticketCode.trim()) throw new Error('TICKET_CODE_REQUIRED');
+  if (!recipientEmail || typeof recipientEmail !== 'string' || !recipientEmail.includes('@')) {
+    throw new Error('RECIPIENT_EMAIL_INVALID');
+  }
+  const headers = {};
+  if (correlationId) headers['X-Correlation-Id'] = correlationId;
+  if (authorization) headers.Authorization = authorization;
+  const body = { recipientEmail: recipientEmail.trim() };
+  if (contactEmail?.trim()) body.contactEmail = contactEmail.trim();
+  if (contactPhone?.trim()) body.contactPhone = contactPhone.trim();
+  return request(`/api/v1/workshop-tickets/${encodeURIComponent(ticketCode.trim())}/recipient/checks`, {
+    method: 'POST',
+    headers,
+    body,
+  });
+}
+
+/** Body and headers of resend and revoke: the proof of PUT without an email (FR-041e, FR-041f). */
+function recipientCommand(ticketCode, route, { buyerVerificationReference, reason, authorization, idempotencyKey, correlationId } = {}) {
+  if (!ticketCode || typeof ticketCode !== 'string' || !ticketCode.trim()) throw new Error('TICKET_CODE_REQUIRED');
+  const body = {};
+  if (buyerVerificationReference) body.buyerVerificationReference = buyerVerificationReference.trim();
+  if (reason?.trim()) body.reason = reason.trim();
+  return request(`/api/v1/workshop-tickets/${encodeURIComponent(ticketCode.trim())}/recipient/${route}`, {
+    method: 'POST',
+    headers: commandHeaders({ idempotencyKey, correlationId, authorization }),
+    body,
+  });
+}
+
+/**
+ * FR-041e: sends the ticket again, with the same QR, to its current recipient (202). Not counted; at most once per
+ * 60 seconds per ticket (409 RECIPIENT_RESEND_TOO_SOON). Keep the same idempotencyKey when retrying the same action.
+ */
+export async function resendTicketRecipient(ticketCode, options = {}) {
+  return recipientCommand(ticketCode, 'resends', options);
+}
+
+/**
+ * FR-041f: revokes the recipient's QR, issues a new one and gives the ticket back to the buyer (200). Not counted.
+ * Keep the same idempotencyKey when retrying the same action.
+ */
+export async function revokeTicketRecipient(ticketCode, options = {}) {
+  return recipientCommand(ticketCode, 'revocations', options);
+}
+
+/**
  * The buyer cancels one unused ticket (003.3 FR-041, FR-042; POST /workshop-tickets/{code}/cancellations). A Member
  * sends the bearer; a Guest sends the single-use buyerVerificationReference. The booking-time payment is not refunded;
  * the answer reports the 24-hour outcome, the points returned and the voucher restoration.
@@ -444,6 +502,20 @@ export async function cancelTicket(ticketCode, { reason, buyerVerificationRefere
     method: 'POST',
     headers: commandHeaders({ idempotencyKey, correlationId, authorization }),
     body,
+  });
+}
+
+/**
+ * 003.3 FR-042c (2026-11-30): what cancelling this ticket would give now (24-hour outcome, points). Member only: a
+ * Guest booking carries no points, so a Guest screen computes the hint from the session times.
+ */
+export async function previewTicketCancellation(ticketCode, { authorization } = {}) {
+  const headers = {};
+  if (authorization) headers.Authorization = authorization;
+  return request('/api/v1/workshop-ticket-cancellation-previews', {
+    method: 'GET',
+    headers,
+    params: { ticketCodes: ticketCode },
   });
 }
 

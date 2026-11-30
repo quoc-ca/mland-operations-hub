@@ -100,15 +100,25 @@ export function addCartLine(line) {
     participantCount: Number(line.participantCount),
     minParticipants: Number(line.minParticipants || 1),
     maxParticipants: Number(line.maxParticipants || 0) || null,
+    // 003.1 2026-11-30: the per-booking bound of the package; the cart limits the quantity to it.
+    packageMaxParticipants: Number(line.packageMaxParticipants || 0) || null,
   }];
   write(next);
   return next;
 }
 
+/** The most tickets one cart line may hold: the package bound, else the limit stored when the line was added. */
+export function cartLineMax(line) {
+  return Number(line?.packageMaxParticipants || 0) || Number(line?.maxParticipants || 0) || null;
+}
+
 export function updateCartLineParticipants(lineId, participantCount) {
-  const next = read().map(line => (line.lineId === lineId
-    ? { ...line, participantCount: Math.max(1, Number(participantCount) || 1) }
-    : line));
+  const next = read().map(line => {
+    if (line.lineId !== lineId) return line;
+    const max = cartLineMax(line);
+    const wanted = Math.max(1, Number(participantCount) || 1);
+    return { ...line, participantCount: max ? Math.min(wanted, max) : wanted };
+  });
   write(next);
   return next;
 }

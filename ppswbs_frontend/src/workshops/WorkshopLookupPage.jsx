@@ -18,6 +18,10 @@ import { useReviewManagementApi } from '../features/reviewmanagement/api/useRevi
 import './figmaPublicShell.css';
 
 const GROUP_POLL_MS = 20000;
+// BUG-E2E-0053: a Guest lookup counts against the backend limit (10 per group + client in 15 min), so a Guest page
+// polls at most 5 times per window, leaving room for the buyer's own lookups, and pauses for a window after a 429.
+const GUEST_POLL_MS = 180000;
+const GUEST_LIMIT_WINDOW_MS = 15 * 60 * 1000;
 
 /**
  * Lookup and management of a booking group (003.1 FR-042, FR-048, FR-049). A signed-in Member reads their own groups
@@ -110,28 +114,32 @@ export function WorkshopLookupPage() {
         fresh = await lookupGuestBookingGroup({ groupCode: code, ...guestProof });
       }
       if (fresh) setGroup(fresh);
-    } catch {
-      // The card keeps what it has; the actor can ask again.
+    } catch (err) {
+      // The card keeps what it has; the actor can ask again. A Guest at the lookup limit stops polling for one window.
+      if (err?.status === 429) guestPollPausedUntil.current = Date.now() + GUEST_LIMIT_WINDOW_MS;
     }
   };
 
   // Staff/Manager decisions (e.g. a schedule-change request) happen elsewhere, so the open group is read again every
-  // GROUP_POLL_MS while the tab is visible, and right away when the tab becomes visible again.
+  // GROUP_POLL_MS (Member) or GUEST_POLL_MS (Guest) while the tab is visible, and right away when it becomes visible.
   const refreshRef = useRef(refresh);
   refreshRef.current = refresh;
   const refreshing = useRef(false);
+  const guestPollPausedUntil = useRef(0);
   const openCode = group?.groupCode;
   useEffect(() => {
     if (!openCode) return undefined;
+    const guest = lookupMode !== 'MEMBER';
     const poll = async () => {
       if (document.visibilityState === 'hidden' || refreshing.current) return;
+      if (guest && Date.now() < guestPollPausedUntil.current) return;
       refreshing.current = true;
       try { await refreshRef.current(); } finally { refreshing.current = false; }
     };
-    const timer = setInterval(poll, GROUP_POLL_MS);
+    const timer = setInterval(poll, guest ? GUEST_POLL_MS : GROUP_POLL_MS);
     document.addEventListener('visibilitychange', poll);
     return () => { clearInterval(timer); document.removeEventListener('visibilitychange', poll); };
-  }, [openCode]);
+  }, [openCode, lookupMode]);
 
   const handleLookup = async event => {
     event.preventDefault();
@@ -168,6 +176,9 @@ export function WorkshopLookupPage() {
           setError({ key: 'lookup.notFound' });
         } else if (err.status === 401 || err.status === 403) {
           setError({ key: 'lookup.forbidden' });
+        } else if (err.status === 429) {
+          // BUG-E2E-0055: the lookup limit answer is shown in the page language, never the backend text.
+          setError({ key: 'lookup.rateLimited' });
         } else {
           setError(err.detail ? { text: err.detail } : { key: 'lookup.error' });
         }

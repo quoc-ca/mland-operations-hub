@@ -3,7 +3,7 @@
 > **OTA đã bị loại 2026-11-25** (chưa có tài khoản/sandbox đối tác): feature 003.4 và mọi hành vi OTA không còn hiệu lực. Phần còn nhắc OTA/003.4 bên dưới (Clarifications, câu "superseded") chỉ là lịch sử. Xem [quyết định loại OTA](../ota-removal-2026-11-25.md).
 
 **Date created**: 2026-10-24
-**Date updated**: 2026-11-27
+**Date updated**: 2026-11-30
 **Author**: Hồ Hoàng Quốc
 **Last updated by**: Hồ Hoàng Quốc
 
@@ -128,8 +128,9 @@ and optional cancellation-handoff reference.
 Constraints:
 
 - unique `(location_id, workshop_date, slot_id)`;
-- capacity is at least one;
+- capacity is from 1 to 100 (spec FR-005c, 2026-11-30);
 - start must precede end;
+- `check_in_opens_at` is at or before the scheduled start (spec FR-005c, 2026-11-30);
 - no direct location/slot change once confirmed tickets or unexpired holds exist
   *(deferred in V1, see T112, 2026-11-15: a slot, location or date change of an
   existing session is refused unconditionally with 400)*;

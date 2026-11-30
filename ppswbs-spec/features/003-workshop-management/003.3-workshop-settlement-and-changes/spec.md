@@ -3,7 +3,7 @@
 > **OTA đã bị loại 2026-11-25** (chưa có tài khoản/sandbox đối tác): feature 003.4 và mọi hành vi OTA không còn hiệu lực. Phần còn nhắc OTA/003.4 bên dưới (Clarifications, câu "superseded", task đã đóng) chỉ là lịch sử. Xem [quyết định loại OTA](../ota-removal-2026-11-25.md).
 
 **Date created**: 2026-10-24
-**Date updated**: 2026-11-29
+**Date updated**: 2026-11-30
 **Author**: Hồ Hoàng Quốc
 **Last updated by**: Hồ Hoàng Quốc
 
@@ -1056,6 +1056,38 @@ does not create sessions, perform normal check-in, provide customer self-service
 rescheduling, or serve external sales channels.
 
 ## Clarifications
+
+### Session 2026-11-30 cancellation notice and late-cancellation confirmation (owner Hồ Hoàng Quốc)
+
+- Q: Is the buyer told when a ticket is cancelled? → A: Yes. Every accepted ticket cancellation (customer online, Staff or Manager at the counter) sends one email per ticket to the buyer's contact email, and one to the ticket's current recipient when there is one and it differs from the buyer (FR-042a).
+- Q: Is there a warning before a cancellation within 24 hours? → A: Yes. When at least one ticket would be a late cancellation, the customer screen and the counter screen show a separate confirmation step naming the ticket and saying its seat is released and the X points it used are not returned; Cancel calls nothing (FR-042b).
+- Q: Where does the counter get the session time and points? → A: From a new read-only cancellation preview computed by the server, used by the counter and by a signed-in Member (FR-042c).
+
+- **FR-042a** *(cancellation email, 2026-11-30)*: When a ticket cancellation is
+  accepted, the system MUST hand one email per cancelled ticket to the buyer's
+  contact email, stating the ticket code, the first session time, the 24-hour
+  outcome, the points returned or not returned, and that the booking-time
+  payment is not refunded (FR-041). The ticket's current recipient, when one
+  exists and differs from the buyer, MUST get a short email saying the ticket is
+  cancelled and can no longer be used. The emails commit with the cancellation
+  and are sent after commit; a failed lookup or send never undoes the
+  cancellation. An idempotent replay sends nothing again.
+- **FR-042b** *(late-cancellation confirmation, 2026-11-30)*: Before submitting
+  a cancellation whose ticket is within 24 hours of its first session, the
+  customer screen and the Staff/Manager counter screen MUST show a separate
+  confirmation that lists each late ticket and states that its seat is released
+  and the points it used are not returned (with the number when known). Only the
+  confirm action submits; dismissing it changes nothing. The server still
+  decides the outcome at the moment of cancellation (FR-042).
+- **FR-042c** *(cancellation preview, 2026-11-30)*: `GET
+  /api/v1/workshop-ticket-cancellation-previews?ticketCodes=...` (1–200 codes)
+  returns, per ticket, the first session start, the outcome a cancellation would
+  get now (`VALID_CANCELLATION` or `LATE_CANCELLATION`), the points used,
+  returned and not returned, and whether it can be cancelled now with the
+  refusal code otherwise. It is read-only and spends no buyer proof. A Member
+  may read only tickets of their own groups; Staff only tickets of an in-scope
+  location; a Manager any ticket; a Guest is refused (a Guest booking carries no
+  points, so the Guest screen computes the 24-hour hint from the session times).
 
 ### Session 2026-11-29 (owner Hồ Hoàng Quốc)
 
