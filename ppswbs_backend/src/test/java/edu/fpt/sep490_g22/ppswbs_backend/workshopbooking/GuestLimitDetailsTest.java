@@ -44,12 +44,15 @@ class GuestLimitDetailsTest {
 
     private BookingGroupRepository groups;
     private BookingBuyerVerificationRepository verifications;
+    private edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.dao.TicketBookingRepository tickets;
     private BookingGroup group;
 
     @BeforeEach
     void setUp() {
         groups = mock(BookingGroupRepository.class);
         verifications = mock(BookingBuyerVerificationRepository.class);
+        tickets = mock(edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.dao.TicketBookingRepository.class);
+        when(tickets.existsByGroupIdAndTicketStatus(any(), any())).thenReturn(true);
         group = BookingGroup.builder().id(9L).groupCode(CODE).groupStatus(BookingStatus.CONFIRMED)
                 .contactEmail(EMAIL).build();
         when(groups.findByGroupCodeForUpdate(CODE)).thenReturn(Optional.of(group));
@@ -59,7 +62,7 @@ class GuestLimitDetailsTest {
     }
 
     private BuyerVerificationService otp(int maxPerHour, int maxAttempts) {
-        return new BuyerVerificationService(groups, verifications, mock(GroupNotificationService.class),
+        return new BuyerVerificationService(groups, verifications, tickets, mock(GroupNotificationService.class),
                 Duration.ofMinutes(10), Duration.ofMinutes(15), Duration.ofSeconds(60), maxPerHour, maxAttempts);
     }
 
@@ -166,6 +169,24 @@ class GuestLimitDetailsTest {
     }
 
     @Test
+    @DisplayName("a group with no CONFIRMED ticket left gets the mismatch answer and no OTP mail")
+    void noConfirmedTicketSendsNothing() {
+        GroupNotificationService mail = mock(GroupNotificationService.class);
+        BuyerVerificationService svc = new BuyerVerificationService(groups, verifications, tickets, mail,
+                Duration.ofMinutes(10), Duration.ofMinutes(15), Duration.ofSeconds(60), 15, 5);
+        when(tickets.existsByGroupIdAndTicketStatus(9L, BookingStatus.CONFIRMED)).thenReturn(false);
+        org.mockito.ArgumentCaptor<BookingBuyerVerification> saved = org.mockito.ArgumentCaptor.forClass(BookingBuyerVerification.class);
+
+        BuyerVerificationService.Challenge answer = svc.requestChallenge(CODE, EMAIL, null, "c");
+
+        assertThat(answer.verificationId()).isNotBlank();
+        assertThat(answer.maskedEmail()).isNull();
+        org.mockito.Mockito.verify(verifications).save(saved.capture());
+        assertThat(saved.getValue().getStatus()).isEqualTo(BookingBuyerVerification.PROOF_MISMATCH);
+        org.mockito.Mockito.verifyNoInteractions(mail);
+    }
+
+    @Test
     @DisplayName("a new request ends an earlier mismatched challenge exactly like a real one")
     void newRequestSupersedesMismatch() {
         BookingBuyerVerification mismatch = BookingBuyerVerification.builder().verificationReference("V-OLD").group(group)
@@ -191,7 +212,7 @@ class GuestLimitDetailsTest {
         assertThat(ex.getCode()).isEqualTo("BUYER_VERIFICATION_RATE_LIMITED");
         assertThat(ex.getRateLimit().limit()).isEqualTo(1);
 
-        BuyerVerificationService noCooldown = new BuyerVerificationService(groups, verifications,
+        BuyerVerificationService noCooldown = new BuyerVerificationService(groups, verifications, tickets,
                 mock(GroupNotificationService.class), Duration.ofMinutes(10), Duration.ofMinutes(15), Duration.ZERO, 2, 5);
         String first = noCooldown.requestChallenge("GRP-NONE", EMAIL, null, "c").verificationId();
         String second = noCooldown.requestChallenge("GRP-NONE", EMAIL, null, "c").verificationId();

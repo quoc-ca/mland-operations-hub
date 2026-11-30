@@ -2,6 +2,7 @@ package edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.service;
 
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.dao.BookingBuyerVerificationRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.dao.BookingGroupRepository;
+import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.dao.TicketBookingRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.entity.BookingBuyerVerification;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.entity.BookingGroup;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.entity.BookingStatus;
@@ -40,6 +41,7 @@ public class BuyerVerificationService {
 
     private final BookingGroupRepository groups;
     private final BookingBuyerVerificationRepository verifications;
+    private final TicketBookingRepository tickets;
     private final GroupNotificationService notifications;
     private final Duration otpTtl;
     private final Duration referenceTtl;
@@ -62,6 +64,7 @@ public class BuyerVerificationService {
     public BuyerVerificationService(
             BookingGroupRepository groups,
             BookingBuyerVerificationRepository verifications,
+            TicketBookingRepository tickets,
             GroupNotificationService notifications,
             @Value("${workshop.booking.buyer-verification.otp-ttl:PT10M}") Duration otpTtl,
             @Value("${workshop.booking.buyer-verification.reference-ttl:PT15M}") Duration referenceTtl,
@@ -70,6 +73,7 @@ public class BuyerVerificationService {
             @Value("${workshop.booking.buyer-verification.max-wrong-attempts:5}") int maxAttempts) {
         this.groups = groups;
         this.verifications = verifications;
+        this.tickets = tickets;
         this.notifications = notifications;
         this.otpTtl = otpTtl;
         this.referenceTtl = referenceTtl;
@@ -112,7 +116,10 @@ public class BuyerVerificationService {
         // A new request ends every active challenge of the group, matched or not (2026-12-01): a mismatched one must
         // expire exactly like a real one, or asking twice would tell a right contact from a wrong one.
         supersedeActive(group);
-        boolean matches = group.getGroupStatus() == BookingStatus.CONFIRMED && (hasEmail
+        // 2026-12-01: a group with no CONFIRMED ticket left has nothing an OTP can authorize, so nothing is sent; the
+        // answer stays the one of a mismatch, so it does not tell a stranger the group is fully cancelled.
+        boolean matches = group.getGroupStatus() == BookingStatus.CONFIRMED
+                && tickets.existsByGroupIdAndTicketStatus(group.getId(), BookingStatus.CONFIRMED) && (hasEmail
                 ? EmailMasking.normalize(contactEmail).equals(EmailMasking.normalize(group.getContactEmail()))
                 : ContactPhones.sameContact(contactPhone, group.getContactPhone()));
         if (!matches) {

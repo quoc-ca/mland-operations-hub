@@ -244,7 +244,8 @@ paths:
         (was 5; changed 2026-12-01) (429 `BUYER_VERIFICATION_RATE_LIMITED` with
         `limit`, `windowSeconds`, `retryAfterSeconds`; `limit` 1 means the
         60-second spacing). The response never reveals
-        whether the contact matched; a mismatch sends nothing.
+        whether the contact matched; a mismatch sends nothing, and so does a group
+        with no CONFIRMED ticket left (added 2026-12-01).
       security: [{}, {bearerAuth: []}]
       parameters: [{$ref: '#/components/parameters/GroupCode'}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/BuyerVerificationRequest'}}}}

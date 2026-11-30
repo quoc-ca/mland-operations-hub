@@ -180,7 +180,7 @@ class WorkshopBookingFacadeT107Test {
         @org.junit.jupiter.api.BeforeEach
         void buildService() {
             // The limits are constructor arguments since T123; consumeProof does not use them.
-            buyerVerificationService = new BuyerVerificationService(groups, verifications, null,
+            buyerVerificationService = new BuyerVerificationService(groups, verifications, null, null,
                     java.time.Duration.ofMinutes(10), java.time.Duration.ofMinutes(15), java.time.Duration.ofSeconds(60), 5, 5);
         }
 
