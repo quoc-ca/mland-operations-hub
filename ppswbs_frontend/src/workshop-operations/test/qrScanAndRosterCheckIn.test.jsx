@@ -115,6 +115,61 @@ describe('Roster row check-in (003.2 FR-058)', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
+  it('opens the confirmation from the row checkbox, not from the row area', async () => {
+    const calls = mockFetch({
+      ...sessionIn('IN_PROGRESS'),
+      [ROSTER]: json(200, [row('NOT_CHECKED_IN')]),
+      [CHECK_IN]: json(200, { checkInResult: 'CHECKED_IN' }),
+    });
+    const user = userEvent.setup();
+    renderRoutes(operationsRoutes, { language: 'en', path: PATH });
+    const tick = await screen.findByRole('checkbox', { name: 'Check in ticket GRP-A-L0-T1' });
+    expect(tick).not.toBeChecked();
+
+    await user.click(tick.closest('.roster-row').querySelector('code'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    await user.click(tick);
+    const dialog = screen.getByRole('dialog', { name: 'Ticket GRP-A-L0-T1' });
+    expect(calls.some(call => call.path.endsWith('/check-ins'))).toBe(false);
+    await user.click(within(dialog).getByRole('button', { name: 'Confirm check-in' }));
+    expect(await screen.findByText('Check-in recorded.')).toBeInTheDocument();
+  });
+
+  it('shows a checked-in ticket ticked and locked when nothing can change', async () => {
+    mockFetch({
+      ...sessionIn('PUBLISHED'),
+      [ROSTER]: json(200, [row('CHECKED_IN', '2026-11-06T02:00:00Z')]),
+      'GET /api/v1/accounts/me/profile': json(200, { role: 'STAFF' }),
+    });
+    renderRoutes(operationsRoutes, { language: 'en', path: PATH });
+    const tick = await screen.findByRole('checkbox', { name: 'Check in ticket GRP-A-L0-T1' });
+    expect(tick).toBeChecked();
+    expect(tick).toBeDisabled();
+  });
+
+  it('links a ticket not yet checked in to a late-arrival change while the session runs', async () => {
+    mockFetch({
+      ...sessionIn('IN_PROGRESS', { scheduledEndAt: '2099-01-01T04:00:00Z' }),
+      [ROSTER]: json(200, [row('NOT_CHECKED_IN')]),
+      'GET /api/v1/accounts/me/profile': json(200, { role: 'STAFF' }),
+    });
+    renderRoutes(operationsRoutes, { language: 'en', path: PATH });
+    const link = await screen.findByRole('link', { name: 'Move (late arrival)' });
+    expect(link).toHaveAttribute('href', '/settlement/ticket-actions?tab=change&type=LATE_ARRIVAL&ticket=GRP-A-L0-T1');
+  });
+
+  it('offers no late-arrival change once the session has ended', async () => {
+    mockFetch({
+      ...sessionIn('IN_PROGRESS', { scheduledEndAt: '2020-01-01T04:00:00Z' }),
+      [ROSTER]: json(200, [row('NOT_CHECKED_IN')]),
+      'GET /api/v1/accounts/me/profile': json(200, { role: 'STAFF' }),
+    });
+    renderRoutes(operationsRoutes, { language: 'en', path: PATH });
+    await screen.findByRole('checkbox', { name: 'Check in ticket GRP-A-L0-T1' });
+    expect(screen.queryByRole('link', { name: 'Move (late arrival)' })).not.toBeInTheDocument();
+  });
+
   it('gives the reason and no check-in before check-in opens', async () => {
     mockFetch({ ...sessionIn('PUBLISHED', { checkInOpensAt: '2099-01-01T01:00:00Z' }), [ROSTER]: json(200, [row('NOT_CHECKED_IN')]) });
     const user = userEvent.setup();

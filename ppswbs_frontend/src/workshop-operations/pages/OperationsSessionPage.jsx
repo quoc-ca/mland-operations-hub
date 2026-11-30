@@ -242,6 +242,10 @@ export default function OperationsSessionPage() {
   const earliestStart = session.checkInOpensAt || session.scheduledStartAt;
   const startBlockedReason = isAfterNow(earliestStart) ? t('ses.trans.tooEarly', { when: fmt.dateTime(earliestStart) }) : undefined;
   const ended = checkInOpen && Boolean(session.scheduledEndAt) && !isAfterNow(session.scheduledEndAt);
+  // FR-034/FR-044b: a late arrival moves to another session only while this one runs and has not ended; Staff or Manager.
+  // Navigation only: the ticket-actions page and the server decide.
+  const lateChangeOpen = (role === 'STAFF' || role === 'MANAGER') && session.state === 'IN_PROGRESS'
+    && !(session.scheduledEndAt && !isAfterNow(session.scheduledEndAt));
 
   async function run(action, success) {
     setMessage('');
@@ -552,16 +556,17 @@ export default function OperationsSessionPage() {
                 {visibleRosterRows.map(row => {
                   const pay = paymentBadge(folioStatuses.data?.statuses?.[rosterCodes(row).ticket], session.state, language);
                   const { change, expired } = rosterChange(role, session, row, folioStatuses.data?.statuses?.[rosterCodes(row).ticket]);
+                  // Ticking (or unticking) opens the ticket dialog, which still asks for confirmation; the row itself is not a target.
+                  const checked = row.attendanceState === 'CHECKED_IN';
+                  const tickable = row.attendanceState === 'NOT_CHECKED_IN' || Boolean(change);
                   return (
-                  // The ticket button is the keyboard way in; the rest of the row is a larger target for the same action.
-                  <div className="wsp-ledger-row roster-row roster-clickable" key={`${row.ticketCode}`}
-                    onClick={event => {
-                      // A near miss around the bill link or the change button must not open the ticket.
-                      if (event.target.closest('a')) return;
-                      if (event.target.closest('.roster-actions') && !event.target.closest('button')) return;
-                      setOpenTicket(row.ticketCode);
-                    }}>
-                    <strong title={rosterCodes(row).internal || undefined}><button type="button" className="roster-open">{rosterCodes(row).ticket}</button></strong>
+                  <div className="wsp-ledger-row roster-row" key={`${row.ticketCode}`}>
+                    <strong className="roster-ticket" title={rosterCodes(row).internal || undefined}>
+                      <input type="checkbox" className="roster-tick" checked={checked} disabled={!tickable}
+                        aria-label={t('ses.row.tickAria', { code: rosterCodes(row).ticket })}
+                        onChange={() => setOpenTicket(row.ticketCode)} />
+                      <button type="button" className="roster-open" onClick={() => setOpenTicket(row.ticketCode)}>{rosterCodes(row).ticket}</button>
+                    </strong>
                     <code>{rosterCodes(row).booking}</code>
                     <span className="roster-badges">
                       <span className={`roster-state roster-${String(row.attendanceState).toLowerCase()}`}>{attendanceLabel(row.attendanceState)}</span>
@@ -569,9 +574,12 @@ export default function OperationsSessionPage() {
                     </span>
                     <time>{row.checkedInAt ? fmt.dateTime(row.checkedInAt) : '—'}</time>
                     <span className="roster-actions">
-                      {/* The click bubbles to the row, which opens the ticket. */}
-                      {change && <button type="button" className="button outline small">{t(change === 'reverse' ? 'ses.row.undo' : 'ses.row.correct')}</button>}
+                      {change && <button type="button" className="button outline small" onClick={() => setOpenTicket(row.ticketCode)}>{t(change === 'reverse' ? 'ses.row.undo' : 'ses.row.correct')}</button>}
                       {expired && <span className="muted small">{t('ses.row.expired')}</span>}
+                      {lateChangeOpen && row.attendanceState === 'NOT_CHECKED_IN' && (
+                        <Link className="text-link roster-late"
+                          to={`/settlement/ticket-actions?tab=change&type=LATE_ARRIVAL&ticket=${encodeURIComponent(rosterCodes(row).ticket)}`}>{t('ses.row.lateChange')}</Link>
+                      )}
                       <Link className="text-link roster-folio" to={`/settlement?ticket=${encodeURIComponent(rosterCodes(row).ticket)}`}>{t('ses.folio')}</Link>
                     </span>
                   </div>
