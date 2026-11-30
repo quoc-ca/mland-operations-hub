@@ -531,9 +531,11 @@ function RecipientForm({ ticket, groupCode, authorization, proof, onUpdated }) {
           disabled={pending || limitReached}
         />
       </label>
-      {changesLeft !== null && changesLeft !== undefined && (
+      {changesLeft !== null && changesLeft !== undefined && !limitReached && (
         <p className="muted" style={{ margin: '6px 0 0', fontSize: '12px' }}>
-          {t('ticket.recipient.changesLeft', { count: changesLeft })}
+          {ticket.recipientEmailMasked
+            ? t('ticket.recipient.changesLeft', { email: ticket.recipientEmailMasked, count: changesLeft })
+            : t('ticket.recipient.firstSend', { count: changesLeft })}
         </p>
       )}
       {limitReached && (
