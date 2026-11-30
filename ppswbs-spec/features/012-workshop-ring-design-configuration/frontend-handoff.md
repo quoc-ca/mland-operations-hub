@@ -1,7 +1,7 @@
 # Feature-012 Frontend Handoff
 
 **Date created**: 2026-11-09
-**Date updated**: 2026-11-26
+**Date updated**: 2026-11-30
 **Author**: Ngô Tiến Đạt
 **Last updated by**: Phan Sơn
 
@@ -27,8 +27,8 @@ adjustment explains its effect, and the preview changes immediately as the user
 edits the local draft.
 
 The frontend exposes the configurator entry point and local preview to Guest and
-Member, but only an authenticated Member may create, evaluate, save, archive or
-consult with a saved design. Guest parameter changes are local preview state and
+Member, but only an authenticated, **email-verified** Member (`emailVerified == true`) may create, evaluate, save, archive or
+consult with a saved design. An unverified signed-in Member can still open the configurator and adjust local preview parameters, while clicking Save/Evaluate/Archive/Restore blocks initiation and displays a clear verification-required notification (and handles `403 EMAIL_NOT_VERIFIED`). Guest parameter changes are local preview state and
 are discarded when the preview is abandoned. Member ownership, option
 compatibility, evaluation, versioning and recommendation are backend decisions.
 Booking attachment is retired from the current Feature-012 flow.

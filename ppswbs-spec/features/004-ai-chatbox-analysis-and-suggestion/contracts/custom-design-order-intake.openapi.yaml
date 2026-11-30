@@ -15,12 +15,11 @@ paths:
   /custom-design-requests:
     post:
       operationId: createCustomDesignRequest
-      summary: Create a Guest or Member custom-design request
+      summary: Create a Member custom-design request
       description: >-
-        Guest and Member may submit a human-reviewed custom-design request.
-        Guest requests are authorized by the optional opaque design-session
-        header and receive an opaque tracking token in the response. Member
-        requests are associated with the Firebase identity when present.
+        Authenticated active Member with verified email (emailVerified == true;
+        403 EMAIL_NOT_VERIFIED when unverified) submits a human-reviewed
+        custom-design request.
       security: []
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -69,6 +68,7 @@ paths:
     post:
       operationId: reviseCustomDesignRequest
       summary: Submit a revision after clarification
+      description: Requires active owning Member with verified email (403 EMAIL_NOT_VERIFIED when unverified).
       security: []
       parameters:
         - $ref: '#/components/parameters/RequestId'
@@ -228,6 +228,7 @@ paths:
     post:
       operationId: quoteCustomOrderGhtkShipping
       summary: Calculate dynamic GHTK shipping fee for a selected Member address
+      description: Requires active owning Member with verified email (403 EMAIL_NOT_VERIFIED when unverified).
       parameters:
         - { name: customOrderId, in: path, required: true, schema: { type: string } }
       requestBody:
@@ -251,6 +252,7 @@ paths:
     post:
       operationId: startMyCustomOrderFullPayment
       summary: Start one full VNPay payment (quotedAmount + shippingFee) for an approved custom order
+      description: Requires active owning Member with verified email (403 EMAIL_NOT_VERIFIED when unverified).
       parameters:
         - { name: customOrderId, in: path, required: true, schema: { type: string } }
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -267,12 +269,14 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/PaymentAttemptProjection' }
         '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
         '422': { $ref: '#/components/responses/Error' }
   /members/me/custom-orders/{customOrderId}/cancel:
     post:
       operationId: cancelMyCustomOrder
       summary: Cancel an unpaid custom order explicitly before payment (terminal CANCELLED)
+      description: Requires active owning Member with verified email (403 EMAIL_NOT_VERIFIED when unverified).
       parameters:
         - { name: customOrderId, in: path, required: true, schema: { type: string } }
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -398,6 +402,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/CustomDesignRequestProjection'
         '400': { $ref: '#/components/responses/Error' }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
         '422': { $ref: '#/components/responses/Error' }
   /design-requests/{requestId}:

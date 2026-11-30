@@ -1,5 +1,21 @@
 # Tech Lead Approval Record: Account Management (FE-001)
 
+## Revision R-EVG — 2026-11-30 Email Verification Gate Expansion & Registration Reminder
+
+**Decision state:** **APPROVED FOR SCOPED IMPLEMENTATION of `T131`–`T134`**. **Approved by (Tech Lead):** **Phan Sơn**. **Approval date:** `2026-11-30`. **Authority/evidence:** explicit Tech Lead instruction in this specification session (“Approve & cập nhật approval.md + gỡ nhãn DRAFT/PENDING tại đây”). Does not alter open external/verification gates (`T047`, `T116`, `T117`, `T124`, `T130`) and does not claim production code or runtime tests are complete yet.
+
+**Approved revision and paths:**
+- `ppswbs-spec/spec-general.md` (§2 Post-authentication routing, §3 Verified-email gate baseline, updated 2026-11-30)
+- `ppswbs-spec/features/001-account-management/spec.md` (`Session 2026-11-03` updated, `Session 2026-11-30`, `FR-004`, `FR-006`, `FR-036`)
+- `ppswbs-spec/features/001-account-management/plan.md` (updated 2026-11-30)
+- `ppswbs-spec/features/001-account-management/design/{workflows,ui-flow}.md` (updated 2026-11-30)
+- `ppswbs-spec/features/001-account-management/contracts/account-management.openapi.yaml` (`403 EMAIL_NOT_VERIFIED` on Member address write endpoints)
+- `ppswbs-spec/features/001-account-management/tasks.md` (`Phase 19`, `T131`–`T134`)
+
+**Approved scope:** enforce `emailVerified == true` (`403 EMAIL_NOT_VERIFIED`) on `AccountAddressController` mutations (`POST`, `PUT`, `DELETE`, `PATCH .../default`) and expose reusable frontend verification gating (`T133`: auto-recheck once on action initiation via `reloadCurrentUser` + `getFreshIdToken` + `PUT /api/v1/accounts/me/email`, proceeding immediately if verified; otherwise keeping pages viewable, blocking initiation, and presenting a verification-required notification with inline 90s-cooldown resend button and `/profile` link); stop silently swallowing `sendVerificationEmail()` errors at registration (`AuthPage.tsx`) and display a persistent non-blocking Global Unverified Reminder (`T132`).
+
+---
+
 ## Revision R-GRD — 2026-11-29 Google Redirect-Only, Handled Collision Cleanup, Error Taxonomy & Vercel Proxy
 
 **Decision state:** APPROVED FOR SCOPED IMPLEMENTATION of `T125`–`T130` only. **Approved by (Tech Lead):** Phan Sơn. **Approval date:** 2026-11-29. **Authority/evidence:** explicit Tech Lead instruction in this specification session (“các tài liệu đang proposed? hãy approve nó tôi cho phép”). This supersedes the `PROPOSED` gate on Revision `2026-11-29` (`T125`–`T130`); it does not alter open gates on `T047`, `T116`, `T117`, or `T124` and does not assert implementation or verification is already complete.

@@ -3,9 +3,9 @@
 > **OTA đã bị loại 2026-11-25** (chưa có tài khoản/sandbox đối tác): feature 003.4 và mọi hành vi OTA không còn hiệu lực. Phần còn nhắc OTA/003.4 bên dưới (Clarifications, câu "superseded") chỉ là lịch sử. Xem [quyết định loại OTA](../ota-removal-2026-11-25.md).
 
 **Date created**: 2026-10-07
-**Date updated**: 2026-11-27
+**Date updated**: 2026-11-30
 **Author**: Hồ Hoàng Quốc
-**Last updated by**: Hồ Hoàng Quốc
+**Last updated by**: Phan Sơn
 
 **Input**: [spec.md](./spec.md), [research.md](./research.md), [plan.md](./plan.md),
 [data-model.md](./data-model.md), [quickstart.md](./quickstart.md), the
@@ -457,3 +457,10 @@ form disabled. Verified with `npm run build` and `npm test -- --run` (189/189).
 - [ ] T181 [Test] Browser check of the ticket QR and one real email client check of the images.
 
 Mapping: FR-063 → T179, T180, T181.
+
+## Member email verification gate (spec FR-064, approved 2026-11-30 — Tech Lead: Phan Sơn)
+
+- [ ] T182 [BE] Enforce `emailVerified == true` (`WorkshopBookingProblemException(HttpStatus.FORBIDDEN, "EMAIL_NOT_VERIFIED", ...)`) for authenticated `MEMBER` callers in `WorkshopBookingAuthorizationService` (checking `FirebaseToken.isEmailVerified()` / `AccountSummary`) across `WorkshopCartQuoteController`, `WorkshopBookingGroupController`, and `GroupPaymentController` without holding capacity/benefits; keep Guest contact-proof / Magic-Link bookings exempt. Traces to `FR-064`.
+- [ ] T183 [FE] Keep workshop booking pages viewable for unverified `MEMBER` accounts, block booking/payment action initiation with a verification-required notification, and handle `403 EMAIL_NOT_VERIFIED` gracefully. Traces to `FR-064`.
+- [ ] T184 [Test] Add unit/integration and frontend tests verifying `403 EMAIL_NOT_VERIFIED` for unverified Members, normal flow for verified Members, and preserved Guest booking flow. Traces to `FR-064`.
+

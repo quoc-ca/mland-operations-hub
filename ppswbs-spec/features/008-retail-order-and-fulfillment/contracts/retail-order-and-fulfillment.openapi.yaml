@@ -23,7 +23,7 @@ paths:
                 $ref: '#/components/schemas/RetailCartView'
   /members/me/ready-ring-cart/lines:
     post:
-      summary: Add an FE-02-eligible variant to the authenticated Member's cart
+      summary: Add an FE-02-eligible variant to the authenticated Member's cart (requires emailVerified == true; 403 EMAIL_NOT_VERIFIED)
       security:
         - firebaseBearer: []
       requestBody:
@@ -39,11 +39,13 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/RetailCartView'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '409':
           $ref: '#/components/responses/Conflict'
   /members/me/ready-ring-cart/lines/{lineId}:
     patch:
-      summary: Change quantity of one owned cart line
+      summary: Change quantity of one owned cart line (requires emailVerified == true; 403 EMAIL_NOT_VERIFIED)
       security:
         - firebaseBearer: []
       parameters:
@@ -61,8 +63,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/RetailCartView'
+        '403':
+          $ref: '#/components/responses/Forbidden'
     delete:
-      summary: Remove one owned cart line
+      summary: Remove one owned cart line (requires emailVerified == true; 403 EMAIL_NOT_VERIFIED)
       security:
         - firebaseBearer: []
       parameters:
@@ -70,9 +74,11 @@ paths:
       responses:
         '204':
           description: Cart line removed
+        '403':
+          $ref: '#/components/responses/Forbidden'
   /ready-ring-orders:
     post:
-      summary: Create or return an idempotent grouped retail checkout
+      summary: Create or return an idempotent grouped retail checkout (requires emailVerified == true; 403 EMAIL_NOT_VERIFIED)
       security:
         - firebaseBearer: []
       parameters:
@@ -120,7 +126,7 @@ paths:
           $ref: '#/components/responses/Conflict'
   /ready-ring-checkouts/{checkoutId}/cancellations:
     post:
-      summary: Cancel an accepted unpaid checkout, also after VNPay was opened but not paid
+      summary: Cancel an accepted unpaid checkout, also after VNPay was opened but not paid (requires emailVerified == true; 403 EMAIL_NOT_VERIFIED)
       description: >-
         Allowed in ACCEPTED_UNPAID and, for VNPay, in PAYMENT_INITIATED until the
         hold deadline (Session 2026-11-18). A payment that still arrives later
@@ -137,11 +143,13 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/RetailCancellationView'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '409':
           $ref: '#/components/responses/Conflict'
   /ready-ring-checkouts/{checkoutId}/payment:
     post:
-      summary: Initiate one VNPay payment for a grouped checkout
+      summary: Initiate one VNPay payment for a grouped checkout (requires emailVerified == true; 403 EMAIL_NOT_VERIFIED)
       description: >-
         The VNPay link lives until the 10-minute hold deadline and is stored;
         a repeated call before that returns the same link, so one checkout has
@@ -157,6 +165,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PaymentRedirectView'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '409':
           $ref: '#/components/responses/Conflict'
   /ready-ring-fulfilment-options:

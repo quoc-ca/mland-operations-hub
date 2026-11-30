@@ -1,7 +1,7 @@
 # Feature-012 — Workshop Ring Design Configuration
 
 **Date created**: 2026-11-01
-**Date updated**: 2026-11-26
+**Date updated**: 2026-11-30
 **Author**: Ngô Tiến Đạt
 **Last updated by**: Phan Sơn
 
@@ -53,9 +53,7 @@ booking, payment, quote, custom order, or ticket records.
 | Change non-difficulty ring-catalogue fields | Deny | Deny | Deny unless separately granted | Allow where the catalogue contract grants it | Deny |
 | Preview/publish difficulty policy | Deny | Deny | Deny | Deny | Allow for an active authorized Admin only |
 
-Member identity and account status are checked by the backend on every protected
-operation. The client cannot supply owner, role, price, difficulty or rule
-version to obtain access.
+Member identity, account status, and **verified email (`emailVerified == true` for create, save version, evaluate, archive, restore — returning `403 EMAIL_NOT_VERIFIED` when unverified)** are checked by the backend on every protected operation. On the frontend, an unverified Member may still open the configurator and adjust local preview parameters, while initiating Save/Evaluate/Archive/Restore is blocked with a clear verification-required notification. The client cannot supply owner, role, price, difficulty or rule version to obtain access.
 
 ## 3. Configuration flow
 

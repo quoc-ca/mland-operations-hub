@@ -46,3 +46,13 @@ Approval grants permission for the code and testing personas to execute `T001`�
 **Approved revision and paths:** FE-004 `spec.md` §2.1 and §9 scenarios 22–24; `plan.md` §Approved FE-004/FE-007 email extension; `research.md` D-07; `design/architecture.md` §Email extension boundary; `design/workflows.md` WF-11; `tasks.md` T036–T038; `quickstart.md` QS-14–QS-16; and FE-007 `spec.md` FR-035–FR-038, `plan.md` email addendum, `contracts/notification-facade.md` §7, `tasks.md` T046–T047, and `quickstart.md` email scenarios. The approved behavior is exactly three Member decision-result emails, with no payment-deadline reminder. The existing T001–T035 approval remains scoped to its recorded 2026-11-29 revision.
 
 **Implementation conditions:** Complete the FE-007 template seed and safe rendition work before enabling the FE-004 intents. T037 must remove the legacy CO quote-approval routes after T011, leaving the canonical DR approval path. Verify V213 on fresh and upgraded databases, recipient/snapshot/rollback/deduplication behavior, HTML safety, three-attempt general retry and `UNKNOWN_OUTCOME`, authenticated links, and `ApplicationModules.verify()`. This approval authorizes implementation; it does not claim code, migration, SMTP delivery or tests are complete.
+
+---
+
+## Revision 2026-11-30 (v2.1) — Email Verification Gate & Frontend UX Fixes (`T039`–`T042`)
+
+- **Decision state:** **APPROVED FOR IMPLEMENTATION of `T039`–`T042`**.
+- **Approved by (Tech Lead):** **Phan Sơn**
+- **Approval date:** `2026-11-30`
+- **Approved revision and paths:** `spec.md` (§2, §2.1 Legacy Basic AI Support exemption), `plan.md` (§Email Verification Gate & Frontend UX Delta), `design.md` (§Consultation geometry and Smart Auto-Scroll contract, §Frontend and E2E handoff), `design/{ui-flow,workflows}.md`, `contracts/custom-design-order-intake.openapi.yaml`, and `tasks.md` (`Phase 9`, `T039`–`T042`).
+- **Approved scope:** enforce `CurrentAccountActor` active `MEMBER` + `emailVerified == true` (`403 EMAIL_NOT_VERIFIED`) on `DesignRequestController` and `MemberCustomOrderController` (`shipping-quote`, `payment`, `cancel`) while keeping `/ai-support` open to Guest and unverified Members; apply `001` auto-recheck + verification-required notification on FE; fix `DesignWorkspacePage.jsx:689` (`common.loading` 3-arg bug); implement full-width `.field`, `Enter`-to-send, post-send `.focus()`, and Smart Auto-Scroll with Google Icons `arrow_downward` (`↓`) jump button in `AiSupportPage.jsx`. Does not assert code or tests are complete yet.

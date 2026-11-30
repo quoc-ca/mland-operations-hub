@@ -3,9 +3,9 @@
 > *Ghi chép lịch sử. OTA/003.4 đã bị loại 2026-11-25, các nội dung OTA dưới đây không còn hiệu lực: [quyết định loại OTA](../ota-removal-2026-11-25.md).*
 
 **Date created**: 2026-11-17
-**Date updated**: 2026-11-19
+**Date updated**: 2026-11-30
 **Author**: Hồ Hoàng Quốc
-**Last updated by**: Hồ Hoàng Quốc
+**Last updated by**: Phan Sơn
 
 ## Approval status
 
@@ -61,3 +61,10 @@ Revision after the owner's review of the first screen (same day): the notice mov
 ## Owner decision 2026-11-19 — failed payment attempt after a VNPay cancel (FR-032, FR-048)
 
 Hồ Hoàng Quốc (owner of Feature 003) approved in the session of 2026-11-19, in answer to the report listing the decisions: (1) an attempt becomes `FAILED` only from a signature- and amount-verified IPN with `vnp_ResponseCode` in {09, 10, 11, 12, 13, 24, 51, 65, 79} or `vnp_TransactionStatus=02` (list checked against VNPay's sandbox documentation 2026-11-18; 01, 07, 75, 99 and unknown codes keep `PENDING`); (2) one live attempt per group under the group row lock, pay-again after `FAILED` with a new `merchantReference`; (3) pending-hold release blocked only by a live attempt, FR-017j/FR-017k aligned (F2, F3); (4) a verified success on a `FAILED` attempt follows the group state: still `PENDING_PAYMENT` confirms, `CANCELLED`/expired goes to FR-040, `CONFIRMED` goes to FR-013a (F4); (5) no QueryDR in the pay-again path. Scope: `spec.md` FR-032, FR-048, FR-010f, FR-017j, FR-017k, US8 scenario 5; `plan.md`; `data-model.md`; the OpenAPI `pending-hold-release` text; the ingress OpenAPI note and the facade contract note; `tasks.md` Phase 19 (T167–T173; T167 done). The facade command `RecordDefinitePaymentFailureCommand(merchantReference, providerResponseCode, providerTransactionStatus, eventReference)` → `PaymentFailureOutcome` was approved by Hồ Hoàng Quốc in the same session ("dùng đề xuất này") and recorded in `../contracts/workshop-interfeature-facades.md`. No code is written or approved by this entry; the approval is a chat directive ("duyệt"), not a content hash.
+
+## Tech Lead Approval 2026-11-30 — Member Email Verification Gate (`FR-064`, `T182`–`T184`)
+
+- **Decision state:** **APPROVED FOR IMPLEMENTATION of `T182`–`T184`**.
+- **Approved by (Tech Lead):** **Phan Sơn**
+- **Approval date:** `2026-11-30`
+- **Approved paths & scope:** `ppswbs-spec/features/003-workshop-management/003.1-workshop-booking/spec.md` (`Session 2026-11-30`, `FR-064`), `plan.md` (updated `2026-11-30`), and `tasks.md` (`T182`–`T184`). Enforce `emailVerified == true` (`WorkshopBookingProblemException(HttpStatus.FORBIDDEN, "EMAIL_NOT_VERIFIED", ...)`) for authenticated `MEMBER` callers in `WorkshopBookingAuthorizationService` across booking cart-quote, group creation, and Member payment initiation without holding capacity/benefits; keep Guest contact-proof / Magic-Link bookings exempt; on FE keep booking pages viewable and block action initiation with `001` auto-recheck + verification-required notification. Does not assert code or tests are complete yet.

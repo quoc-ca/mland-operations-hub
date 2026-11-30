@@ -3,9 +3,9 @@
 > **OTA đã bị loại 2026-11-25** (chưa có tài khoản/sandbox đối tác): feature 003.4 và mọi hành vi OTA không còn hiệu lực. Phần còn nhắc OTA/003.4 bên dưới (Clarifications, câu "superseded") chỉ là lịch sử. Xem [quyết định loại OTA](../ota-removal-2026-11-25.md).
 
 **Date created**: 2026-10-07
-**Date updated**: 2026-11-27
+**Date updated**: 2026-11-30
 **Author**: Hồ Hoàng Quốc
-**Last updated by**: Hồ Hoàng Quốc
+**Last updated by**: Phan Sơn
 
 **Feature Branch**: `003.1-workshop-booking`
 **Status**: Approved — updated 2026-11-14 to the implemented group/ticket model and re-approved the same day by Hồ Hoàng Quốc (owner Feature 003) in session.
@@ -24,7 +24,11 @@ confirmed, creates one booking group and one ticket booking per person. One
 person is a group with one ticket (FR-043, FR-044). The single
 `WorkshopBooking` flow (one Package per booking, `ceil(post/2)` deposit,
 rejection of every late payment) is removed for direct bookings (FR-046,
-V132/V133).
+V132/V133). Per `FR-064` (approved 2026-11-30), Member-authenticated booking
+group creation, cart quoting, and payment initiation enforce
+`emailVerified == true` (`403 EMAIL_NOT_VERIFIED`), while Guest contact-proof /
+Magic-Link bookings remain exempt and FE keeps booking pages viewable while
+blocking action initiation with a verification-required notification.
 
 The implemented flow is:
 

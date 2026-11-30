@@ -55,7 +55,7 @@ paths:
         '403': { $ref: '#/components/responses/AccessDenied' }
     post:
       tags: [Workshop Ring Design]
-      summary: Create a Member configured-design draft
+      summary: Create a Member configured-design draft (requires emailVerified == true; 403 EMAIL_NOT_VERIFIED)
       operationId: createWorkshopDesign
       parameters:
         - $ref: '#/components/parameters/IdempotencyKey'
@@ -95,7 +95,7 @@ paths:
   /workshop-designs/{designId}/versions:
     post:
       tags: [Workshop Ring Design]
-      summary: Save and evaluate a new design version
+      summary: Save and evaluate a new design version (requires emailVerified == true; 403 EMAIL_NOT_VERIFIED)
       operationId: saveWorkshopDesignVersion
       parameters:
         - $ref: '#/components/parameters/DesignId'
@@ -121,7 +121,7 @@ paths:
   /workshop-designs/{designId}/evaluate:
     post:
       tags: [Workshop Ring Design]
-      summary: Explicitly evaluate the current design version
+      summary: Explicitly evaluate the current design version (requires emailVerified == true; 403 EMAIL_NOT_VERIFIED)
       operationId: evaluateWorkshopDesign
       parameters:
         - $ref: '#/components/parameters/DesignId'
@@ -164,7 +164,7 @@ paths:
   /workshop-designs/{designId}/archive:
     post:
       tags: [Workshop Ring Design]
-      summary: Archive an unsubmitted design
+      summary: Archive an unsubmitted design (requires emailVerified == true; 403 EMAIL_NOT_VERIFIED)
       operationId: archiveWorkshopDesign
       parameters:
         - $ref: '#/components/parameters/DesignId'
@@ -183,7 +183,7 @@ paths:
   /workshop-designs/{designId}/restore:
     post:
       tags: [Workshop Ring Design]
-      summary: Restore an archived Member design without rewriting prior versions
+      summary: Restore an archived Member design without rewriting prior versions (requires emailVerified == true; 403 EMAIL_NOT_VERIFIED)
       operationId: restoreWorkshopDesign
       parameters:
         - $ref: '#/components/parameters/DesignId'

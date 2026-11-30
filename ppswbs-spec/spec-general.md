@@ -1,7 +1,7 @@
 # General Spec
 
 **Date created**: 2026-09-29
-**Date updated**: 2026-11-29
+**Date updated**: 2026-11-30
 **Author**: Phan Son
 **Last updated by**: Phan Sơn
 
@@ -77,7 +77,7 @@ as part of Feature-004 human review.
 
 **MFA:** V1 does not require MFA, Firebase Identity Platform, or a forced fixed/eight-hour session re-login. Idle expiry is handled by Firebase token lifetime alone. Firebase reauthentication remains limited to Firebase-sensitive credential changes (e.g. email or password update via Firebase); protected Mland commands recheck current account authorization at execution time.
 
-**Post-authentication routing:** After a successful sign-in, every role is routed to `/`. Feature dashboards are outside FE-001 scope. Unverified users see a non-blocking email-verification reminder; per-feature access controls enforce their own verified-email requirement.
+**Post-authentication routing:** After a successful sign-in or registration, every role is routed to `/` (except `CARRIER` to `/carrier`). Feature dashboards are outside FE-001 scope. Unverified users remain signed in, receive a non-blocking global email-verification reminder (including explicit status/error feedback if initial verification-email dispatch failed after registration), and retain access to public browsing and Basic AI (`/ai-support`). Protected Member business operations enforce `emailVerified == true`: on the server they return `403 EMAIL_NOT_VERIFIED`, and on the frontend the page remains viewable while action initiation is blocked with a clear notification requiring email verification.
 
 ### Shared browser session and navigation lifecycle (approved revision 2026-11-06)
 
@@ -116,6 +116,7 @@ The following system-level requirements summarize Report 2/3 and their [business
 * The shared gate SHALL expose to consuming features only `CurrentAccountActor`: opaque account ID, current fixed role, lifecycle status, and email-verification state. It does not resolve Workshop Location scope. Firebase UID and raw token stay inside the identity boundary. Each consuming feature SHALL derive and enforce its own business-action authority from this actor; a Manager-authorized action uses the current active Manager actor without a Location lookup, while a Staff location-scoped action obtains effective scope immediately before authorization or mutation. Account Management SHALL NOT operate a cross-feature capability/RBAC store.
 * An identity maps to exactly one Mland Account by Firebase UID. A verified first sign-in may bootstrap a Member Account only; a pending Staff/Manager invitation is activated only through its intended verified identity and valid active location assignment. Accounts with different UIDs SHALL NOT be merged automatically based on email.
 * Account lifecycle states are `ACTIVE`, `PENDING_SETUP`, and `SUSPENDED`; Firebase email verification is a separate condition. A deactivated location does not change account role/status automatically, but commands scoped to that location are denied.
+* **Verified-email gate baseline (2026-11-30):** Member write/transaction capabilities in Account Profile & Address Book (`001`), Member-authenticated Workshop Booking (`003.1`), Custom Design Request & Custom Order (`004`), Retail Cart/Hold/Checkout (`008`), Workshop Ring Design (`012`), and Staff Consultation Chat (`013`) SHALL require `emailVerified == true` via `CurrentAccountActor.emailVerified()`, returning `403 EMAIL_NOT_VERIFIED` when unverified. Guest-capable Basic AI (`/ai-support`), public browsing, and Guest Workshop Booking (`003.1` contact-proof/Magic-Link flow) remain exempt from Member email verification.
 * Guest-accessible public journeys remain public; Member-only history, retail checkout, independent Design Request creation or image submission, and custom manufacturing require the corresponding Mland authorization or approved ownership proof.
 
 ### Catalogue and workshop booking

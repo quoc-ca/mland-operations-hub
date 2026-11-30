@@ -1,7 +1,7 @@
 # Feature-012 Tasks: Workshop Ring Design Configuration
 
 **Date created**: 2026-11-08
-**Date updated**: 2026-11-26
+**Date updated**: 2026-11-30
 **Author**: Ngô Tiến Đạt
 **Last updated by**: Phan Sơn
 
@@ -132,4 +132,10 @@ markers above do not prove this scope exists or passes verification.
 - [ ] T032 Implement the FE-09 Admin UI tasks after the Feature-012 Admin API and visual contract are approved; see FE-09 `tasks.md`.
 - [ ] T033 Specify authorization, invalid/incomplete policy, all-model publication guard, catalogue retirement race, disabled unscored option, standard/optional preview, proof bypass/expiry/mismatch, threshold equality, 3.5g Silver surcharge, material compatibility/disclosure, simultaneous publish, duplicate retry, outage, history and old/new evaluation scenarios; execute and record fresh unit/integration/E2E evidence under the testing persona. No historical pass marker satisfies this task.
 - [ ] T034 Perform static cross-artifact and Modulith boundary review; verify the current migration baseline, route masking, API registration and source-to-task-to-scenario trace before handoff.
+
+## Phase 2026-11-30 — Email Verification Gate (`APPROVED FOR IMPLEMENTATION T035–T036 — Tech Lead: Phan Sơn`)
+
+- [ ] T035 Enforce `emailVerified == true` (`403 EMAIL_NOT_VERIFIED`) on Member design write endpoints in `ringdesignconfiguration` (`create`, `saveVersion`, `evaluate`, `archive`, `restore`, `attach-to-booking` if present) and add backend unit/integration tests.
+- [ ] T036 Keep the Feature-012 configurator viewable for unverified Members, block action initiation (Save/Evaluate/Archive/Restore) with a verification-required notification, and handle `403 EMAIL_NOT_VERIFIED` in `ppswbs_frontend/src/features/ringdesignconfiguration/`.
+
 

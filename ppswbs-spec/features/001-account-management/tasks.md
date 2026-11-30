@@ -1,7 +1,7 @@
 # Tasks: Account Management (FE-001)
 
 **Date created**: 2026-11-01
-**Date updated**: 2026-11-29
+**Date updated**: 2026-11-30
 **Author**: Phan Sơn
 **Last updated by**: Phan Sơn
 
@@ -561,4 +561,18 @@ The checked T110–T115 markers remain historical. This correction implements th
 - [ ] T128 [P] [US1] Map backend/Firebase auth and bootstrap failures into cause-specific localized messages (`collision`, `TOKEN_EXPIRED`/`TOKEN_REVOKED`, `TOKEN_RETRIEVAL_FAILED`, `ACCOUNT_NOT_FOUND`, `403 SUSPENDED`/`PENDING_SETUP`, network/5xx) including `correlationId` in `ppswbs_frontend/src/features/accountmanagement/api/AccountManagementApiClient.ts` and `ppswbs_frontend/src/features/accountmanagement/messages.auth.js`
 - [ ] T129 [P] [US1] Resolve `authDomain` to `window.location.host` on non-localhost browser origins when proxy/rewrite is enabled in `ppswbs_frontend/src/shared/auth/firebaseConfig.js`, and add `/__/auth/:path*` and `/__/firebase/:path*` rewrites before `/(.*)` (preserving `/api/:path*` and `/payment/:path*` for `ppswbs_frontend/scripts/inject-vercel-proxy.cjs`) in `ppswbs_frontend/vercel.json`
 - [ ] T130 [US1] Add/update Vitest unit and router tests for redirect-only Google flow, `FR-047` loading gate through `PUT /api/v1/accounts/me`, `clearTransientAuthSession()` (`SESSION_LOST` suppression), `TOKEN_RETRIEVAL_FAILED` handling, distinct `correlationId` error taxonomy, and `firebaseConfig.js` `authDomain` resolution under `ppswbs_frontend/src/`; record automated and manual localhost + Vercel preview/staging Google Sign-In verification evidence in `ppswbs-spec/features/001-account-management/verification.md` (depends on T127, T128, T129)
+
+---
+
+## Phase 19: Revision 2026-11-30 (R-EVG) — Verification Gate Expansion & Registration Reminder (`APPROVED FOR IMPLEMENTATION`)
+
+**Implementation Gate**: **APPROVED FOR IMPLEMENTATION (`R-EVG`, `T131`–`T134`)** — Tech Lead approval by Phan Sơn recorded on `2026-11-30` in `ppswbs-spec/features/001-account-management/approval.md`.
+
+**Goal**: Enforce `emailVerified == true` (`403 EMAIL_NOT_VERIFIED`) on Member Address Book mutations (`FR-036`) and expose reusable frontend verification-required notification handling for consuming features (`003.1`, `004` custom, `008`, `012`, `013`), while removing silent swallowing of `sendEmailVerification` failures at registration and adding a non-blocking Global Unverified Reminder (`spec.md` `FR-004`, `FR-006`, Session `2026-11-30`).
+
+- [ ] T131 [US2] Enforce `emailVerified == true` (`EmailNotVerifiedException` → `403 EMAIL_NOT_VERIFIED`) on `AccountAddressController` write endpoints (`POST`, `PUT`, `DELETE`, `PATCH .../default`) and add unit/integration tests verifying `403 EMAIL_NOT_VERIFIED` for unverified Members.
+- [ ] T132 [US1] [US2] Stop swallowing `sendVerificationEmail()` errors in `ppswbs_frontend/src/features/accountmanagement/components/AuthPage.tsx`, pass explicit dispatch outcome (`verification.sent` / `verification.failed`) to Home, and render a non-blocking Global Unverified Reminder banner for signed-in unverified Members (`emailVerified === false`) with action to verify/resend in Profile.
+- [ ] T133 [P] [US2] Provide a reusable frontend verification gate & notification helper in `accountmanagement` (or shared UI boundary) for `EMAIL_NOT_VERIFIED` action gating: when local `emailVerified === false` on action initiation, auto-recheck once (`reloadCurrentUser` + `getFreshIdToken` + `PUT /api/v1/accounts/me/email`) and proceed immediately if verified; if still unverified, keep pages viewable, block initiation, and show a verification-required notification with an inline "Gửi lại email xác thực" button (sharing the 90s `localStorage` cooldown) and a "Mở Hồ sơ" (`/profile`) link.
+- [ ] T134 [US1] [US2] Verify Firebase Console Authorized Domains (matching `firebaseConfig.js` `resolveAuthDomain` proxy hosts) and record automated + manual verification evidence for registration mail dispatch, Global Unverified Reminder, and Address Book `403 EMAIL_NOT_VERIFIED` in `verification.md`.
+
 

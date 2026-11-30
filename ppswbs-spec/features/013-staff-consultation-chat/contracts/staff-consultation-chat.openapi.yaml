@@ -24,6 +24,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
   /consultations:
     post:
+      description: Create a consultation conversation. Requires MEMBER role with verified email (403 EMAIL_NOT_VERIFIED when unverified).
       tags: [consultation-chat]
       security: [{ bearerAuth: [] }, {}]
       parameters:
@@ -75,6 +76,7 @@ paths:
   /consultations/{conversationReference}/messages:
     parameters: [{ $ref: '#/components/parameters/ConversationReference' }]
     post:
+      description: Append a message to an open consultation conversation. For MEMBER callers, requires verified email (403 EMAIL_NOT_VERIFIED when unverified).
       tags: [consultation-chat]
       security: [{ bearerAuth: [] }]
       parameters: [{ $ref: '#/components/parameters/IdempotencyKey' }]

@@ -3,9 +3,9 @@
 > **OTA đã bị loại 2026-11-25** (chưa có tài khoản/sandbox đối tác): feature 003.4 và mọi hành vi OTA không còn hiệu lực. Phần còn nhắc OTA/003.4 bên dưới (Clarifications, câu "superseded") chỉ là lịch sử. Xem [quyết định loại OTA](../ota-removal-2026-11-25.md).
 
 **Date created**: 2026-10-06
-**Date updated**: 2026-11-29
+**Date updated**: 2026-11-30
 **Author**: Hồ Hoàng Quốc
-**Last updated by**: Hồ Hoàng Quốc
+**Last updated by**: Phan Sơn
 
 **Feature Branch**: `003.1-workshop-booking`
 **Status**: Approved 2026-11-15 by Hồ Hoàng Quốc (owner Feature 003) for the
@@ -867,6 +867,19 @@ through an approved boundary.
   reference and nothing else (FR-014b). The text of the email keeps the reference
   for mail clients that show no images. Who receives which ticket is unchanged
   (FR-041).
+
+### Session 2026-11-30 — Member Email Verification Gate (`APPROVED 2026-11-30 — Tech Lead: Phan Sơn`)
+
+- Q: Tài khoản `MEMBER` chưa verify email có được phép tạo/thanh toán booking group dưới phiên đăng nhập Member không? → A: Không. Khi người dùng đăng nhập với tư cách `MEMBER` (`CurrentAccountActor`), các thao tác ghi/khởi tạo đặt lịch và thanh toán dưới phiên Member yêu cầu `emailVerified == true` (`403 EMAIL_NOT_VERIFIED` phía BE; FE giữ trang xem được nhưng chặn khi khởi tạo hành động và hiện notification yêu cầu verify email). Luồng Guest booking độc lập (không đăng nhập, dùng contact-proof/Magic-Link) giữ nguyên.
+
+- **FR-064** *(Member email verification gate, approved 2026-11-30)*: When a booking
+  cart quote, booking group creation, or payment initiation is invoked by an
+  authenticated `MEMBER`, the backend MUST require `CurrentAccountActor.emailVerified() == true`
+  and reject unverified Members with `403 EMAIL_NOT_VERIFIED` without holding
+  capacity or benefits. On the frontend, booking pages remain viewable for an
+  unverified Member, while attempting to initiate booking/payment actions is
+  blocked with a clear verification-required notification. The unauthenticated
+  Guest contact-proof / Magic-Link flow remains exempt.
 
 ### Session 2026-11-15
 

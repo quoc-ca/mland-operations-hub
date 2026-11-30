@@ -1,7 +1,7 @@
 # UI Flow Design: Feature-004 Custom Design Request, Custom Manufacturing & GHTK Fulfillment
 
 **Date created**: 2026-11-29
-**Date updated**: 2026-11-29
+**Date updated**: 2026-11-30
 **Author**: Phan Sơn
 **Last updated by**: Phan Sơn
 
@@ -14,7 +14,7 @@
 | Actor | Route trình duyệt | Quy tắc kiểm tra | Nguồn |
 |---|---|---|---|
 | Guest | `/design-requests/new` | Hiển thị Empty State yêu cầu đăng nhập + nút tới `/login`; không gọi API bảo vệ | `spec.md` §1; `spec-general.md` §2 |
-| Active `MEMBER` | `/design-requests/new`, `/design-requests/:designRequestId`, `/account/my-custom-orders`, `/account/my-custom-orders/:customOrderId`, `/account/my-custom-orders/:customOrderId/checkout` (`approved`) | `RoleArea roles={['MEMBER']}`; BE kiểm tra quyền sở hữu trên mọi request | `spec.md` §2, §6.1 |
+| Active `MEMBER` | `/design-requests/new`, `/design-requests/:designRequestId`, `/account/my-custom-orders`, `/account/my-custom-orders/:customOrderId`, `/account/my-custom-orders/:customOrderId/checkout` (`approved`) | `RoleArea roles={['MEMBER']}`; các trang vẫn xem được khi chưa verify email, nhưng khởi tạo gửi/sửa yêu cầu hoặc thanh toán/hủy đơn yêu cầu `emailVerified == true` (`403 EMAIL_NOT_VERIFIED` từ BE; FE chặn khởi tạo và hiện notification yêu cầu verify email). `/ai-support` giữ mở cho Guest & Member chưa verify | `spec.md` §2, §6.1 |
 | Active `STAFF` / `MANAGER` | `/design-review-requests`, `/design-review-requests/:reviewRequestId`, `/staff/custom-orders`, `/manager/custom-orders` | `RoleArea roles={['STAFF', 'MANAGER']}`; vai trò ngoài allowlist bị `RouteAccessGuard` replace sang `/404` | `spec.md` §2, §6.2 |
 | Active `CARRIER` | `/carrier`, `/carrier/orders`, `/carrier/stats` (sở hữu bởi FE-008) | Chỉ `CARRIER`; nhận chung vận đơn CO (`CUST_SHIP_*`) cùng vận đơn bán lẻ | `spec.md` §6.2 |
 
