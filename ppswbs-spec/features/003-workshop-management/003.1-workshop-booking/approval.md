@@ -62,9 +62,28 @@ Revision after the owner's review of the first screen (same day): the notice mov
 
 Hồ Hoàng Quốc (owner of Feature 003) approved in the session of 2026-11-19, in answer to the report listing the decisions: (1) an attempt becomes `FAILED` only from a signature- and amount-verified IPN with `vnp_ResponseCode` in {09, 10, 11, 12, 13, 24, 51, 65, 79} or `vnp_TransactionStatus=02` (list checked against VNPay's sandbox documentation 2026-11-18; 01, 07, 75, 99 and unknown codes keep `PENDING`); (2) one live attempt per group under the group row lock, pay-again after `FAILED` with a new `merchantReference`; (3) pending-hold release blocked only by a live attempt, FR-017j/FR-017k aligned (F2, F3); (4) a verified success on a `FAILED` attempt follows the group state: still `PENDING_PAYMENT` confirms, `CANCELLED`/expired goes to FR-040, `CONFIRMED` goes to FR-013a (F4); (5) no QueryDR in the pay-again path. Scope: `spec.md` FR-032, FR-048, FR-010f, FR-017j, FR-017k, US8 scenario 5; `plan.md`; `data-model.md`; the OpenAPI `pending-hold-release` text; the ingress OpenAPI note and the facade contract note; `tasks.md` Phase 19 (T167–T173; T167 done). The facade command `RecordDefinitePaymentFailureCommand(merchantReference, providerResponseCode, providerTransactionStatus, eventReference)` → `PaymentFailureOutcome` was approved by Hồ Hoàng Quốc in the same session ("dùng đề xuất này") and recorded in `../contracts/workshop-interfeature-facades.md`. No code is written or approved by this entry; the approval is a chat directive ("duyệt"), not a content hash.
 
-## Tech Lead Approval 2026-11-30 — Member Email Verification Gate (`FR-064`, `T182`–`T184`)
+## Owner decision 2026-11-30 — ticket transfer to a recipient (FR-041b–FR-041h, FR-049)
 
-- **Decision state:** **APPROVED FOR IMPLEMENTATION of `T182`–`T184`**.
+Hồ Hoàng Quốc (owner of Feature 003 and Tech Lead of this record) decided in the sessions of 2026-11-30. These decisions replace part of FR-041 (decision 2026-11-13), as marked in `spec.md`.
+
+| # | Decision | Spec |
+| --- | --- | --- |
+| 1 | The first send to someone else counts as one online delivery (3 → 2) and issues a new QR; the QR of the buyer confirmation email stops working (Q1) | FR-041b |
+| 2 | While a recipient is set the buyer sees no QR, only "Đã gửi vé cho a***@…" and the revoke action (transfer model, Q2); confirmation resend shows the same line instead of the QR | FR-049, FR-048, FR-063 |
+| 3 | Email of the current holder is blocked when the field loses focus; `POST …/recipient/checks` returns `match` = `NONE`/`CURRENT_RECIPIENT`/`BUYER` (Q3, refined the same day so the client can tell buyer from recipient), lookup proof, lookup rate limiter and numbers | FR-041d |
+| 4 | `PUT …/recipient` with the holder's email → 409 `RECIPIENT_UNCHANGED`; the buyer email while sent → 409 `RECIPIENT_IS_BUYER`; PUT no longer resends (Q4) | FR-041c |
+| 5 | Resend: `POST …/recipient/resends`, no email, same QR, not counted, Guest needs OTP, one per ticket per 60 s from the latest recipient notification intent, for every actor including Staff/Manager (Q5–Q7) | FR-041e |
+| 6 | Revoke: `POST …/recipient/revocations` with Idempotency-Key, body as PUT without email, 200 `TicketRecipient`; existing codes plus `TICKET_RECIPIENT_NOT_SET` (Q8); new QR, recipient cleared, revoked person emailed with the approved "old QR void" content, no email to the buyer; not counted; allowed with 0 left; sending again to the revoked person counts | FR-041f |
+| 7 | Staff/Manager at the shop: send, change, resend, revoke with the buyer's OTP reference and a reason, FR-048 scope; never counted, allowed after the online limit | FR-041g |
+| 8 | Unchanged: per-ticket count, failed actions not counted, no change after check-in | FR-041 |
+
+Scope of the edited artifacts: `spec.md` (FR-041 marker, FR-041a extension, FR-041b–FR-041h, FR-048, FR-049, FR-063, US8 scenarios 2, 3, 5–9, "Documentation sync" code list and recipient-route note, Key Entity), `contracts/workshop-booking.openapi.yaml` (PUT text, three new paths, `RecipientCommandRequest`, `RecipientCheckRequest`, `RecipientCheckResult`, `qrReference` and `onlineRecipientChangesRemaining` descriptions), `plan.md` (Recipient flow, path count, V214), `data-model.md`, `design/ui-flow.md`, `tasks.md` (T182–T195).
+
+**Not approved by this entry (proposed, for review before coding):** migration V214 details, the service method names in `plan.md`, the UI copy in `design/ui-flow.md`. No code is written or approved by this entry; the approval is a chat directive, not a content hash.
+
+## Tech Lead Approval 2026-11-30 — Member Email Verification Gate (`FR-064`, `T196`–`T198`)
+
+- **Decision state:** **APPROVED FOR IMPLEMENTATION of `T196`–`T198`**.
 - **Approved by (Tech Lead):** **Phan Sơn**
 - **Approval date:** `2026-11-30`
-- **Approved paths & scope:** `ppswbs-spec/features/003-workshop-management/003.1-workshop-booking/spec.md` (`Session 2026-11-30`, `FR-064`), `plan.md` (updated `2026-11-30`), and `tasks.md` (`T182`–`T184`). Enforce `emailVerified == true` (`WorkshopBookingProblemException(HttpStatus.FORBIDDEN, "EMAIL_NOT_VERIFIED", ...)`) for authenticated `MEMBER` callers in `WorkshopBookingAuthorizationService` across booking cart-quote, group creation, and Member payment initiation without holding capacity/benefits; keep Guest contact-proof / Magic-Link bookings exempt; on FE keep booking pages viewable and block action initiation with `001` auto-recheck + verification-required notification. Does not assert code or tests are complete yet.
+- **Approved paths & scope:** `ppswbs-spec/features/003-workshop-management/003.1-workshop-booking/spec.md` (`Session 2026-11-30`, `FR-064`), `plan.md` (updated `2026-11-30`), and `tasks.md` (`T196`–`T198`). Enforce `emailVerified == true` (`WorkshopBookingProblemException(HttpStatus.FORBIDDEN, "EMAIL_NOT_VERIFIED", ...)`) for authenticated `MEMBER` callers in `WorkshopBookingAuthorizationService` across booking cart-quote, group creation, and Member payment initiation without holding capacity/benefits; keep Guest contact-proof / Magic-Link bookings exempt; on FE keep booking pages viewable and block action initiation with `001` auto-recheck + verification-required notification. Does not assert code or tests are complete yet.

@@ -22,8 +22,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
-import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
 import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
@@ -41,8 +39,6 @@ import java.util.UUID;
 public class TicketRecipientService {
 
     public static final int MAX_ONLINE_CHANGES = 3;
-    private static final ZoneId ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
-    private static final DateTimeFormatter SCHEDULE = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm").withZone(ZONE);
 
     private final TicketBookingRepository tickets;
     private final BookingGroupLineRepository lines;
@@ -131,6 +127,8 @@ public class TicketRecipientService {
             throw new WorkshopBookingProblemException(HttpStatus.CONFLICT, "TICKET_NOT_CONFIRMED",
                     "Only a confirmed ticket can be sent to a recipient");
         }
+        // FR-053 (T-B0): the ticket's current schedule, read before any change so Operations down refuses with 503.
+        String schedule = TicketScheduleText.current(operations, ticket, line);
 
         // One stored form (trim + lower case), the same one every email comparison in this feature uses.
         String newEmail = EmailMasking.normalize(recipientEmail);
@@ -139,7 +137,7 @@ public class TicketRecipientService {
         if (recipient != null && EmailMasking.normalize(recipient.getRecipientEmail()).equals(EmailMasking.normalize(newEmail))) {
             // Same email: resend with the same QR; not a change.
             notifications.queue(group, ticket, GroupNotificationService.KIND_TICKET_RESEND, recipient.getRecipientEmail(),
-                    recipientSubject(group, ticket) + " (gửi lại)", recipientBody(group, ticket, line),
+                    recipientSubject(group, ticket) + " (gửi lại)", recipientBody(group, ticket, schedule),
                     artifacts(ticket), null, correlation);
             audit(group, locationOf(line, ticket), actorType, actorReference, "TICKET_RECIPIENT_RESENT", correlation, auditReason);
         } else if (recipient == null) {
@@ -148,7 +146,7 @@ public class TicketRecipientService {
             record(ticket, null, newEmail, actorType, actorReference, channel, TicketRecipientChange.KIND_FIRST_SEND,
                     false, false, auditReason, correlation, idempotencyKey);
             notifications.queue(group, ticket, GroupNotificationService.KIND_TICKET_RECIPIENT, newEmail,
-                    recipientSubject(group, ticket), recipientBody(group, ticket, line), artifacts(ticket), null,
+                    recipientSubject(group, ticket), recipientBody(group, ticket, schedule), artifacts(ticket), null,
                     correlation);
         } else {
             if (online && recipient.getChangeCount() >= MAX_ONLINE_CHANGES) {
@@ -168,11 +166,11 @@ public class TicketRecipientService {
             record(ticket, oldEmail, newEmail, actorType, actorReference, channel, TicketRecipientChange.KIND_CHANGE,
                     true, online, auditReason, correlation, idempotencyKey);
             notifications.queue(group, ticket, GroupNotificationService.KIND_TICKET_RECIPIENT, newEmail,
-                    recipientSubject(group, ticket), recipientBody(group, ticket, line), artifacts(ticket), null,
+                    recipientSubject(group, ticket), recipientBody(group, ticket, schedule), artifacts(ticket), null,
                     correlation);
             notifications.queue(group, ticket, GroupNotificationService.KIND_TICKET_RECIPIENT_REVOKED, oldEmail,
                     "MLAND – Vé " + ticket.getTicketCode() + " không còn dùng được với email này",
-                    revokedBody(ticket, line), List.of(), null, correlation);
+                    revokedBody(ticket, schedule), List.of(), null, correlation);
         }
 
         TicketRecipientResponse response = response(ticket, line, recipient);
@@ -258,28 +256,22 @@ public class TicketRecipientService {
                 + ticket.getPackageNameSnapshot();
     }
 
-    private static String recipientBody(BookingGroup group, TicketBooking ticket, BookingGroupLine line) {
+    private static String recipientBody(BookingGroup group, TicketBooking ticket, String schedule) {
         return "Xin chào,\n\n"
                 + EmailMasking.mask(group.getContactEmail()) + " đã gửi bạn một vé workshop tại MLAND.\n\n"
                 + "Mã vé: " + ticket.getTicketCode() + " · Gói: " + ticket.getPackageNameSnapshot()
-                + " · Lịch: " + schedule(line) + "\n\n"
+                + " · Lịch: " + schedule + "\n\n"
                 + "Xuất trình QR dưới đây khi check-in. Muốn đổi lịch hoặc hủy vé, vui lòng liên hệ người đã gửi vé "
                 + "hoặc đến quầy MLAND.";
     }
 
-    private static String revokedBody(TicketBooking ticket, BookingGroupLine line) {
-        return "Vé " + ticket.getTicketCode() + " (" + ticket.getPackageNameSnapshot() + ", " + schedule(line)
+    private static String revokedBody(TicketBooking ticket, String schedule) {
+        return "Vé " + ticket.getTicketCode() + " (" + ticket.getPackageNameSnapshot() + ", " + schedule
                 + ") đã được người mua chuyển cho người khác. Mã QR cũ đã hết hiệu lực. Nếu bạn nghĩ đây là nhầm lẫn, "
                 + "vui lòng liên hệ người mua hoặc MLAND.";
     }
 
     private static List<String> artifacts(TicketBooking ticket) {
         return List.of("Mã vé: " + ticket.getTicketCode(), "QR: " + ticket.getQrReference());
-    }
-
-    private static String schedule(BookingGroupLine line) {
-        return String.join("; ", line.getSessions().stream()
-                .sorted(Comparator.comparingInt(BookingGroupLineSession::getOrdinal))
-                .map(s -> s.getScheduledStart() == null ? "" : SCHEDULE.format(s.getScheduledStart())).toList());
     }
 }

@@ -106,7 +106,7 @@ evidence. These routes are client routes, not Java REST endpoints or SSR pages.
 | Gate | Result | Plan response |
 | --- | --- | --- |
 | Module and data ownership | PASS | `workshopbooking` owns groups, lines, ticket bookings, price snapshots, holds references, group payment attempts, late-payment reviews, recipients, buyer verifications, Magic Links and notification intents; it reaches 003.2, 003.3, 006 and FE-001 only through their facades/events. |
-| Separate frontend/REST | PASS | Contract is JSON `/api/v1` ([workshop-booking.openapi.yaml](contracts/workshop-booking.openapi.yaml), 15 paths; 10 of them Guest-capable with `security: [{}, …]`); the group Magic Link resolves to client-readable data, never server-rendered HTML. |
+| Separate frontend/REST | PASS | Contract is JSON `/api/v1` ([workshop-booking.openapi.yaml](contracts/workshop-booking.openapi.yaml), 15 paths; 10 of them Guest-capable with `security: [{}, …]`; 18 and 13 since the recipient routes of 2026-11-30); the group Magic Link resolves to client-readable data, never server-rendered HTML. |
 | Identity and sensitive data | PASS | No participant identity, OTP (only salted hash), raw gateway payload, raw Magic-Link secret or unmasked recipient email in audit; contact proof never travels in a URL. |
 | Data evolution | PASS (dev/test) | Only dev/test data exists (FR-043). V113–V131 add the group model; V132 deletes direct single bookings and V133 drops tables only they used. No applied migration was edited. Any data-bearing environment still needs its own preservation plan. |
 | Evidence and concurrency | PASS | All-or-none group hold, one group payment, IPN/QueryDR idempotency, late-payment review with one winner in a capacity race, and confirmation replay are covered by `WorkshopCartBookingTest`, `GroupConfirmationTest`, `GroupPaymentQueryDrRecoveryTest`, `LatePaymentReviewIT`; the full MySQL group flow is T097 (done 2026-11-14). |
@@ -210,8 +210,41 @@ done *(closed 2026-11-14, see design risk 1)*.
 **Recipient flow.** `PUT /workshop-tickets/{ticketCode}/recipient` with buyer
 proof (Member bearer + ownership; Guest OTP → single-use
 `buyerVerificationReference`; Staff with location scope, session assignment and reason; a Manager globally with reason *(updated 2026-11-15, CHK028: "Staff/Manager with location scope" superseded, Manager is global per FR-048)*).
-A first send keeps the QR; a change rotates it through 003.2 and counts once
-online (max 3); masked audit (V127).
+~~A first send keeps the QR; a change rotates it through 003.2 and counts once
+online (max 3); masked audit (V127).~~ *(Superseded 2026-11-30 by spec
+FR-041b–FR-041h, owner Hồ Hoàng Quốc.)* Every online send to a new person, the
+first send included, rotates the QR through 003.2 and counts once (max 3);
+`PUT` refuses the holder (`RECIPIENT_UNCHANGED`) and, while sent, the buyer
+email (`RECIPIENT_IS_BUYER`). Three new routes on `TicketRecipientController`:
+
+| Route | Service method (proposed) | Proof | Counted | Effect |
+| --- | --- | --- | --- | --- |
+| `POST …/recipient/checks` | `TicketRecipientService.checkEmail` | lookup proof (Member ownership, Guest one contact value, Staff scope, Manager); lookup rate limiter (T110 numbers) | — | read only, returns `match` |
+| `POST …/recipient/resends` | `TicketRecipientService.resend` | as `PUT` | no | one `RECIPIENT_RESEND` notification intent to the current recipient, same QR; refused when the ticket's latest recipient intent is < 60 s old (all actors) |
+| `POST …/recipient/revocations` | `TicketRecipientService.revoke` | as `PUT` | no | 003.2 QR rotation (`QrRevokeReason.RECIPIENT_CHANGED`, no 003.2 change), `recipient_email` set to NULL, `change_count` kept, intent to the revoked email ("old QR void" template), nothing to the buyer |
+
+The proof and authority checks of `PUT` move to one shared method
+(`authorizeRecipientCommand`, proposed) used by `PUT`, resends and revocations;
+checks uses the lookup proof path. Commands lock the ticket's recipient row
+(or the ticket row when no recipient row exists) so two concurrent commands on
+one ticket serialize; the 60-second check and the counter are read under that
+lock. Idempotency-Key on resends and revocations as on `PUT` (FR-013).
+`SecurityConfiguration` and `IdentityGateFilter` must permit the three routes
+without a bearer (Guest), as they do for `PUT`. Readers of the recipient
+(`BookingGroupProjectionService`, `WorkshopBookingFacadeImpl`, the Settlement
+`ticketRecipientEmail` read) treat a NULL `recipient_email` as "no recipient";
+the projection returns `qrReference` only when there is no recipient (FR-049
+Q2), and the confirmation resend composer prints "Đã gửi vé cho a***@…"
+instead of the QR for a ticket with a recipient.
+
+**Migration V214 (proposed, append-only; develop already has V213).**
+`ticket_recipients.recipient_email` becomes NULL-able (NULL = revoked, the row
+keeps `change_count` and `qr_generation`); `ticket_recipient_changes.new_email_masked`
+becomes NULL-able; `ck_trc_kind` is dropped and re-added with `FIRST_SEND`,
+`CHANGE`, `RESEND`, `REVOKE`; a new check keeps `new_email_masked` NULL exactly
+for `REVOKE`. V113/V127 are not edited. Existing rows stay valid and keep their
+counts (only dev/test data, FR-043). Check before coding that develop's
+highest version is still V213.
 
 **Recovery flow.** Group read for the owning Member, Member list (30 newest,
 expired only within 24 h), Guest lookup with one contact proof, group Magic-Link
@@ -229,7 +262,9 @@ determines capacity or whether a group confirms.
 ## Contract and state design
 
 The public contract is [workshop-booking.openapi.yaml](contracts/workshop-booking.openapi.yaml)
-(15 paths after T104/T105 and T095/T094). `workshop-booking-cart.openapi.yaml` is an empty
+(15 paths after T104/T105 and T095/T094; 18 after the recipient routes
+`…/recipient/checks`, `…/recipient/resends` and `…/recipient/revocations` of
+2026-11-30, all Guest-capable). `workshop-booking-cart.openapi.yaml` is an empty
 pointer. The shared VNPay ingress is documented separately.
 
 - Group status: `PENDING_PAYMENT`, `CONFIRMED`, `EXPIRED`, `CANCELLED`.

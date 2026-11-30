@@ -321,6 +321,46 @@ class TicketRecipientIT {
                 .andExpect(status().isOk());
     }
 
+    /**
+     * T-B0 (2026-11-30, FR-053): after the ticket moved to another session, the recipient email, the resend and the
+     * email to the replaced recipient print the ticket's current start, never the booking-time copy of the line.
+     */
+    @Test
+    @DisplayName("T-B0: ticket emails sent after a session change carry the new schedule")
+    void recipientEmailsAfterASessionChangeCarryTheNewSchedule() throws Exception {
+        TicketBooking ticket = confirmedTicket(MEMBER_ID);
+        edu.fpt.sep490_g22.ppswbs_backend.workshopoperations.PackageAvailabilityFixture.activateEverywhere(jdbc, ticket.getPackageId());
+        WorkshopSlot slot = slots.save(WorkshopSlot.builder().reference(UUID.randomUUID().toString()).location(location)
+                .label("Afternoon").startTime(LocalTime.of(14, 0)).endTime(LocalTime.of(17, 0))
+                .active(true).build());
+        LocalDate date = LocalDate.now().plusDays(5);
+        ZoneId zone = ZoneId.of("Asia/Ho_Chi_Minh");
+        WorkshopSession target = sessions.save(WorkshopSession.builder().reference(UUID.randomUUID().toString())
+                .location(location).slot(slot).workshopDate(date)
+                .scheduledStartAt(date.atTime(14, 0).atZone(zone).toInstant())
+                .scheduledEndAt(date.atTime(17, 0).atZone(zone).toInstant())
+                .checkInOpensAt(Instant.now().minus(30, ChronoUnit.MINUTES))
+                .checkInOpeningSource(CheckInOpeningSource.DEFAULT).capacity(10).state(SessionState.PUBLISHED).build());
+        assertThat(operations.replaceTicketSessions(new ReplaceTicketSessionsCommand(
+                List.of(new ReplaceTicketSessionsCommand.Line(UUID.fromString(ticket.getOperationsTicketReference()),
+                        List.of(UUID.fromString(target.getReference())))),
+                TicketReplacementType.MLAND, "op-" + UUID.randomUUID(), "corr-move")).status())
+                .isEqualTo(OutcomeStatus.ACCEPTED);
+        java.time.format.DateTimeFormatter format = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
+        String newStart = date.atTime(14, 0).format(format);
+        String oldStart = LocalDate.now().plusDays(3).atTime(9, 0).format(format);
+
+        recipient(ticket, "first@example.com", null, null, "member-owner", key()).andExpect(status().isOk());
+        recipient(ticket, "first@example.com", null, null, "member-owner", key()).andExpect(status().isOk());
+        recipient(ticket, "second@example.com", null, null, "member-owner", key()).andExpect(status().isOk());
+
+        List<String> snapshots = jdbc.queryForList("SELECT CAST(delivery_snapshot AS CHAR) FROM booking_group_notification_intents"
+                + " WHERE notification_kind IN (?, ?, ?)", String.class, GroupNotificationService.KIND_TICKET_RECIPIENT,
+                GroupNotificationService.KIND_TICKET_RESEND, GroupNotificationService.KIND_TICKET_RECIPIENT_REVOKED);
+        assertThat(snapshots).hasSize(4).allSatisfy(snapshot -> assertThat(snapshot)
+                .contains(newStart).doesNotContain(oldStart));
+    }
+
     @Test
     @DisplayName("T148: Staff in scope and assigned, and any Manager, request and confirm the OTP; others are refused per class")
     void internalBuyerVerificationAuthorization() throws Exception {

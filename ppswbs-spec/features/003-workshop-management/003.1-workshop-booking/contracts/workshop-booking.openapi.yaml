@@ -290,12 +290,18 @@ paths:
         `reason` and is global, with no location scope (FR-048; the earlier
         "Staff or Manager ... with location scope" is superseded 2026-11-15,
         CHK028). A
-        recipient has no management right. The first send keeps the current QR and is not counted. Changing
-        to a different email revokes the old QR at once, issues a new opaque QR
-        for the same entitlements (003.2 FR-033), emails the new recipient and
-        tells the previous recipient the old QR is void; it counts as one online
-        change (at most 3 per ticket). Staff changes are not counted. The same
-        email resends with the same QR. Errors: 401
+        recipient has no management right. Since 2026-11-30 (FR-041b, replacing
+        "the first send keeps the current QR and is not counted" and "the same
+        email resends with the same QR"): every online send to a person other
+        than the holder, the first send included, revokes the current QR at
+        once, issues a new opaque QR for the same entitlements (003.2 FR-033),
+        emails the new recipient, tells a previous recipient the old QR is void
+        and counts as one online delivery (at most 3 per ticket). Staff/Manager
+        actions are not counted and are allowed after the limit (FR-041g). The
+        holder's email answers 409 `RECIPIENT_UNCHANGED`; the buyer email
+        (group contact email) while a recipient is set answers 409
+        `RECIPIENT_IS_BUYER` (use the revocations route) (FR-041c). PUT never
+        resends; use `…/recipient/resends`. Errors: 401
         `BUYER_VERIFICATION_REQUIRED` (intended SC-008 exception), 403
         `RECIPIENT_CHANGE_FORBIDDEN` (only an authenticated Staff/Manager known
         to lack authority; a non-owner Member or wrong reference answers 404,
@@ -311,6 +317,84 @@ paths:
       requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/RecipientRequest'}}}}
       responses:
         '200': {description: Recipient updated, content: {application/json: {schema: {$ref: '#/components/schemas/TicketRecipient'}}}}
+        '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+  /api/v1/workshop-tickets/{ticketCode}/recipient/checks:
+    post:
+      summary: Check whether a typed email is the ticket's current recipient or the buyer
+      description: >-
+        Added 2026-11-30 (FR-041d, decisions Q3 and buyer-email rule of Hồ Hoàng
+        Quốc). Called when the email field loses focus. Returns only `match`
+        (`NONE`, `CURRENT_RECIPIENT`, `BUYER`), never an email. Proof is the
+        lookup proof: owning Member bearer; a Guest with exactly one stored
+        contact value (`contactEmail` or `contactPhone`), no OTP; Staff within
+        the FR-048 scope or any Manager by bearer. A wrong proof, non-owner
+        Member or unknown ticket answers 404 (FR-017). Rate limited by the Guest
+        lookup limiter and numbers (FR-016/FR-017), 429 with the lookup code.
+        Read-only: changes nothing, no Idempotency-Key, no audit of the typed
+        email.
+      security: [{}, {bearerAuth: []}]
+      parameters: [{$ref: '#/components/parameters/TicketCode'}]
+      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/RecipientCheckRequest'}}}}
+      responses:
+        '200': {description: Match result, content: {application/json: {schema: {$ref: '#/components/schemas/RecipientCheckResult'}}}}
+        '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '429': {$ref: '#/components/responses/Problem'}
+  /api/v1/workshop-tickets/{ticketCode}/recipient/resends:
+    post:
+      summary: Send the ticket again to its current recipient
+      description: >-
+        Added 2026-11-30 (FR-041e, decisions Q5–Q7). No email in the body; the
+        mail goes only to the current recipient with the same QR. Not counted;
+        allowed when no online delivery remains. Proof as PUT: owning Member
+        bearer; Guest `buyerVerificationReference` (OTP, consumed); Staff in
+        scope or a Manager with bearer, `buyerVerificationReference` and
+        `reason` (FR-041g). At most one resend per ticket per 60 seconds from
+        the ticket's latest recipient notification intent, for every actor.
+        Errors: 401 `BUYER_VERIFICATION_REQUIRED`, 403
+        `RECIPIENT_CHANGE_FORBIDDEN` (known Staff/Manager without authority
+        only), 404 `TICKET_NOT_FOUND`, 409 `TICKET_NOT_CONFIRMED`, 409
+        `TICKET_ALREADY_CHECKED_IN`, 409 `TICKET_RECIPIENT_NOT_SET`, 409
+        `RECIPIENT_RESEND_TOO_SOON`, 409 `BUYER_VERIFICATION_EXPIRED`, 409
+        `IDEMPOTENCY_CONFLICT`. A refused request queues nothing.
+      security: [{}, {bearerAuth: []}]
+      parameters: [{$ref: '#/components/parameters/TicketCode'}, {$ref: '#/components/parameters/IdempotencyKey'}]
+      requestBody: {required: false, content: {application/json: {schema: {$ref: '#/components/schemas/RecipientCommandRequest'}}}}
+      responses:
+        '202': {description: Resend queued, content: {application/json: {schema: {$ref: '#/components/schemas/TicketRecipient'}}}}
+        '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
+        '409': {$ref: '#/components/responses/Problem'}
+  /api/v1/workshop-tickets/{ticketCode}/recipient/revocations:
+    post:
+      summary: Revoke the ticket from its recipient and return it to the buyer
+      description: >-
+        Added 2026-11-30 (FR-041f, decision Q8 of Hồ Hoàng Quốc). Only while a
+        recipient is set and the ticket is confirmed and not checked in.
+        Revokes the recipient's QR, issues a new QR through 003.2 (revoke reason
+        `RECIPIENT_CHANGED`, no 003.2 change), clears the recipient, emails the
+        revoked person that the old QR is void, sends nothing to the buyer (the
+        new QR is in the buyer projection, FR-049). Not counted; allowed when no
+        online delivery remains. Proof as PUT (FR-041g for Staff/Manager).
+        Errors: 401 `BUYER_VERIFICATION_REQUIRED`, 403
+        `RECIPIENT_CHANGE_FORBIDDEN`, 404 `TICKET_NOT_FOUND`, 409
+        `TICKET_NOT_CONFIRMED`, 409 `TICKET_ALREADY_CHECKED_IN`, 409
+        `TICKET_RECIPIENT_NOT_SET`, 409 `BUYER_VERIFICATION_EXPIRED`, 409
+        `IDEMPOTENCY_CONFLICT`. Response: `recipientEmailMasked` null, the
+        remaining count unchanged.
+      security: [{}, {bearerAuth: []}]
+      parameters: [{$ref: '#/components/parameters/TicketCode'}, {$ref: '#/components/parameters/IdempotencyKey'}]
+      requestBody: {required: false, content: {application/json: {schema: {$ref: '#/components/schemas/RecipientCommandRequest'}}}}
+      responses:
+        '200': {description: Recipient revoked, content: {application/json: {schema: {$ref: '#/components/schemas/TicketRecipient'}}}}
         '400': {$ref: '#/components/responses/Problem'}
         '401': {$ref: '#/components/responses/Problem'}
         '403': {$ref: '#/components/responses/Problem'}
@@ -614,14 +698,14 @@ components:
         collectionKind: {$ref: '#/components/schemas/CollectionKind'}
         remainingVnd: {$ref: '#/components/schemas/Vnd'}
         recipientEmailMasked: {type: string, nullable: true}
-        onlineRecipientChangesRemaining: {type: integer, minimum: 0, maximum: 3, nullable: true}
+        onlineRecipientChangesRemaining: {type: integer, minimum: 0, maximum: 3, nullable: true, description: "Online deliveries left (FR-041b, 2026-11-30: the first send counts; revoke and resend do not)."}
         mlandRemedyPending: {type: boolean, description: "True only for the owning Member while a Mland replacement-session offer (003.3 FR-043) waits for the answer; a display hint, Settlement decides."}
         attendanceStatus:
           type: string
           nullable: true
           enum: [ATTENDED, NO_SHOW_PENDING, NO_SHOW]
           description: Display only. Null before attendance is finalized; NO_SHOW_PENDING while a recorded no-show is still inside the 24-hour correction window. ticketStatus still changes only on the final 003.3 conclusion.
-        qrReference: {type: string, nullable: true, description: "FR-049. Opaque scan reference issued by Workshop Operations; returned in the buyer projection (Member owner, Guest lookup, Magic Link) only while the ticket is active."}
+        qrReference: {type: string, nullable: true, description: "FR-049. Opaque scan reference issued by Workshop Operations; returned in the buyer projection (Member owner, Guest lookup, Magic Link) only while the ticket is active and, since 2026-11-30 (Q2), has no recipient (null while recipientEmailMasked is set)."}
         ticketReference: {type: string, nullable: true, description: "FR-049 (FR-021c carried over). Opaque; only in the owning Member's projection, for Feature 011 review matching; never displayed."}
         sessions: {type: array, items: {$ref: '#/components/schemas/TicketSession'}}
     TicketSession:
@@ -717,6 +801,25 @@ components:
         recipientEmail: {type: string, format: email, maxLength: 254}
         buyerVerificationReference: {type: string, format: uuid, description: Required for a Guest buyer and for Staff/Manager; ignored for the owning Member.}
         reason: {type: string, minLength: 1, maxLength: 500, description: Required for Staff/Manager.}
+    RecipientCommandRequest:
+      type: object
+      description: Body of resend and revoke (FR-041e, FR-041f, 2026-11-30). Same proof fields as RecipientRequest, no email. May be empty for the owning Member.
+      properties:
+        buyerVerificationReference: {type: string, format: uuid, description: Required for a Guest buyer and for Staff/Manager; ignored for the owning Member.}
+        reason: {type: string, minLength: 1, maxLength: 500, description: Required for Staff/Manager.}
+    RecipientCheckRequest:
+      type: object
+      required: [recipientEmail]
+      description: FR-041d (2026-11-30). A Guest adds exactly one stored contact value; a Member, Staff or Manager adds none.
+      properties:
+        recipientEmail: {type: string, format: email, maxLength: 254, writeOnly: true}
+        contactEmail: {type: string, format: email, maxLength: 254, writeOnly: true}
+        contactPhone: {type: string, minLength: 7, maxLength: 32, writeOnly: true}
+    RecipientCheckResult:
+      type: object
+      required: [match]
+      properties:
+        match: {type: string, enum: [NONE, CURRENT_RECIPIENT, BUYER], description: "CURRENT_RECIPIENT: the email holds the ticket now. BUYER: the group contact email (with no recipient the buyer is the holder). Never carries an email."}
     TicketRecipient:
       type: object
       required: [ticketCode, status, collectionKind]
@@ -728,7 +831,7 @@ components:
         recipientEmailMasked: {type: string, nullable: true}
         attendanceStatus: {type: string, nullable: true}
         sessionReferences: {type: array, items: {type: string, format: uuid}}
-        onlineRecipientChangesRemaining: {type: integer, minimum: 0, maximum: 3, nullable: true}
+        onlineRecipientChangesRemaining: {type: integer, minimum: 0, maximum: 3, nullable: true, description: "Online deliveries left (FR-041b, 2026-11-30: the first send counts; revoke and resend do not)."}
     LatePaymentDecisionRequest:
       type: object
       required: [decision, reason]

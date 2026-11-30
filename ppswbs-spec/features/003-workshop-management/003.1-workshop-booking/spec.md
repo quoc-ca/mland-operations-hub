@@ -399,11 +399,21 @@ are kept for history and are read through this section.
   email; this is optional and never required to finish the cart. By default
   the buyer's confirmation email carries every ticket. Changing a ticket's
   recipient email revokes its old QR immediately and issues a new QR to the new
-  email; resending to the same email keeps the QR. A recipient cannot be changed
-  after check-in, and at most 3 recipient changes per ticket are allowed online;
+  email; ~~resending to the same email keeps the QR~~. A recipient cannot be changed
+  after check-in, and at most 3 ~~recipient changes~~ online deliveries per ticket are allowed online;
   more need Staff at the shop. Only the buyer, or Staff or a Manager after verifying the buyer (`buyerVerificationReference`), may change a recipient. A recipient gets ticket access only, not the
   buyer's management rights; a change requested by a recipient goes through the
   buyer or the shop. Audit masks the old and new emails.
+  *(Partly superseded 2026-11-30 by FR-041b–FR-041h, decision of Hồ Hoàng Quốc,
+  owner Feature 003. Replaced parts of the 2026-11-13 rule: (1) "the first send
+  keeps the QR and is not counted" (contract text and code since 2026-11-13) —
+  the first send to someone else now counts and rotates the QR; (2) "resending
+  to the same email keeps the QR" through `PUT …/recipient` — the same email is
+  now refused and a resend is its own command; (3) the 3-change limit now
+  counts every online delivery to a new person, the first send included. Still
+  valid: optional, no change after check-in, buyer/Staff/Manager authority,
+  recipient has no management right, masked audit, Staff/Manager at the shop
+  not counted.)*
 - **FR-041a** *(clarified 2026-11-15)*: A Guest buyer proves they are the buyer
   for a recipient change by a one-time code (OTP) sent to the group's original
   contact email. The code MUST be valid for 10 minutes, allow at most 5 wrong
@@ -413,6 +423,79 @@ are kept for history and are read through this section.
   `buyerVerificationReference` valid for 15 minutes; it is consumed by the
   change it authorizes. A Member buyer needs no OTP (bearer plus ownership).
   The limits are configurable; these are the V1 defaults.
+  *(Extended 2026-11-30)* The same single-use reference also authorizes a
+  Guest buyer's resend (FR-041e) and revoke (FR-041f); each command consumes
+  its own reference. The duplicate check (FR-041d) needs no OTP.
+
+#### Ticket transfer rules (decision 2026-11-30, owner Hồ Hoàng Quốc)
+
+*Source: in-session decisions of Hồ Hoàng Quốc, owner Feature 003, 2026-11-30
+(items 1–5 and Q1–Q8, Staff/Manager rule and buyer-email rule recorded in
+`approval.md`). Model: sending a ticket transfers it; the buyer no longer holds
+a usable QR for a sent ticket (as in common transfer models, e.g. Ticketmaster:
+a cancelled transfer returns the ticket to the sender's account; that source
+was checked 2026-11-30 and only supports the general model, not every rule
+below).*
+
+- **FR-041b — holder and delivery count.** The *holder* of a confirmed ticket
+  is its recipient when one is set, otherwise the buyer. The *buyer email* is
+  the group's stored contact email (where the confirmation email goes). Every
+  online send to a person other than the holder — the first send included —
+  revokes the ticket's current QR (the QR in the buyer confirmation email after
+  a first send), issues a new QR through 003.2 for the same entitlements, emails
+  the new recipient and counts as **one online delivery**. A ticket allows at
+  most 3 online deliveries (remaining 3 → 2 after the first send). A revoke
+  (FR-041f) and a resend (FR-041e) never count. Sending again to the person who
+  was just revoked is a new delivery and counts. Counts are per ticket; a
+  refused or failed command counts nothing and changes nothing. Tickets sent
+  before this decision keep their stored count (only dev/test data exists).
+- **FR-041c — same holder refused.** `PUT …/recipient` with an email equal
+  (trimmed, case-insensitive) to the current holder's email answers 409
+  `RECIPIENT_UNCHANGED` and changes nothing; `PUT` is no longer a resend. The
+  buyer email is always refused: with no recipient it is the holder (409
+  `RECIPIENT_UNCHANGED`, "the ticket is already yours"); with a recipient set it
+  answers 409 `RECIPIENT_IS_BUYER` and the client points to the revoke action.
+- **FR-041d — duplicate check while typing.** When the email field loses focus
+  the client calls `POST …/recipient/checks` with the typed email. The answer is
+  only `match` = `NONE`, `CURRENT_RECIPIENT` or `BUYER`; it never returns an
+  email, masked or not. Proof is the lookup proof: owning Member bearer, a Guest
+  with exactly one stored contact value (no OTP), or Staff/Manager per the FR-048
+  scope (no OTP, no reason). A wrong proof or unknown ticket answers 404
+  (FR-017). The route uses the Guest lookup rate limiter and its numbers
+  (FR-016/FR-017, 10 per 900 seconds per action + group + client, plan.md
+  State) with the same 429 code. It changes nothing and takes no
+  Idempotency-Key. The server still enforces FR-041c on `PUT`.
+- **FR-041e — resend.** `POST …/recipient/resends` (no email in the body)
+  sends the ticket again, with the same QR, to the current recipient only. Not
+  counted; allowed when no online delivery remains. Proof as `PUT`: Member bearer
+  + ownership, Guest `buyerVerificationReference` (OTP), Staff/Manager bearer +
+  `buyerVerificationReference` + `reason`. At most one resend per ticket per 60
+  seconds, measured from the ticket's latest recipient notification intent
+  (send, change, resend), for every actor including Staff and Manager; earlier
+  answers 409 `RECIPIENT_RESEND_TOO_SOON`. No recipient set answers 409
+  `TICKET_RECIPIENT_NOT_SET`; checked-in answers 409 `TICKET_ALREADY_CHECKED_IN`.
+- **FR-041f — revoke.** `POST …/recipient/revocations` is offered only while a
+  recipient is set and the ticket is confirmed and not checked in. After the
+  buyer confirms ("the recipient's QR (a***@…) will stop working"), the server
+  revokes the recipient's QR, issues a new QR, clears the recipient (the holder
+  is the buyer again: "Người đặt (bạn)") and emails the revoked person with the
+  approved "your old QR is void" content (template of 2026-11-12). Not counted;
+  allowed when no online delivery remains, but with none left the ticket can
+  then be sent to someone again only at the shop. The buyer gets no email: the
+  new QR shows in the buyer projection (FR-049), reachable through the Magic Link
+  of the original confirmation email, and the confirmation resend carries it.
+  Proof as `PUT`. No recipient set answers 409 `TICKET_RECIPIENT_NOT_SET`.
+- **FR-041g — Staff/Manager at the shop.** Send, change, resend and revoke at
+  the shop use the proof of `PUT`: bearer within the FR-048 Staff scope (Manager
+  global), the buyer's `buyerVerificationReference` (OTP) and a `reason`. Shop
+  actions are never counted and are allowed after the online limit is reached;
+  the 60-second resend limit still applies. FR-017b7 rechecks and the denied
+  attempt audit apply to all four.
+- **FR-041h — audit and errors.** Every send, change, resend and revoke is
+  audited with masked old/new email (a revoke has no new email), actor,
+  channel, counted-or-not, reason (shop), correlation and idempotency key.
+  New error codes: 409 `RECIPIENT_UNCHANGED`, 409 `RECIPIENT_IS_BUYER`, 409
+  `RECIPIENT_RESEND_TOO_SOON`, 409 `TICKET_RECIPIENT_NOT_SET`.
 - **FR-042**: The Member booking list (FR-021a), Guest lookup and Magic Link
   show the group with its tickets; each ticket shows its own status, recipient
   (masked), attendance and payment kind.
@@ -581,13 +664,29 @@ FR-030–FR-043 or below. *(The former OTA exception on `WorkshopBooking` was re
     the stored contact email only; Guest proof, Member ownership, scoped Staff
     or any Manager; limits as FR-014e (3 accepted self-service resends per
     group per hour, 5 accepted internal resends per group per 15 minutes;
-    FR-014h is the single-booking route and is superseded). One ticket to its recipient is resent by
-    `PUT /workshop-tickets/{ticketCode}/recipient` with the same email.
+    FR-014h is the single-booking route and is superseded). ~~One ticket to its recipient is resent by
+    `PUT /workshop-tickets/{ticketCode}/recipient` with the same email.~~
+    *(Superseded 2026-11-30, FR-041e)* One ticket is resent to its recipient by
+    `POST /workshop-tickets/{ticketCode}/recipient/resends`. *(Added
+    2026-11-30, FR-049 decision Q2)* In the confirmation email and its resend, a
+    ticket that has a recipient shows "Đã gửi vé cho a***@…" instead of its QR
+    image and reference; a ticket without a recipient shows its current QR.
+  - Recipient commands *(2026-11-30, FR-041b–FR-041g)*: duplicate check =
+    lookup proof (owning Member, Guest with one contact value, Staff per scope,
+    any Manager); send/change, resend and revoke = owning Member, Guest with
+    `buyerVerificationReference`, Staff per scope or any Manager with
+    `buyerVerificationReference` and reason. Admin has no authority.
   - Magic-Link incident: any active Manager revokes or rotates the group link.
 - **FR-049 — group projection.** The buyer projection MUST give, per ticket:
   package name, session schedule, final price, collected amount, collection
   kind, remaining balance, status, attendance, masked recipient and, for the
-  buyer only (the Magic-Link holder counts as the buyer, Session 2026-11-15), the QR reference. The owning Member's projection also carries
+  buyer only (the Magic-Link holder counts as the buyer, Session 2026-11-15), the QR reference.
+  *(Amended 2026-11-30, Q2, owner Hồ Hoàng Quốc — transfer model)* The QR
+  reference is returned only while the ticket has no recipient. While a
+  recipient is set the buyer projection returns `qrReference = null`, the masked
+  recipient ("Đã gửi vé cho a***@…") and the revoke action; after a revoke
+  (FR-041f) the new QR is returned again. This applies to the Member
+  projection, Guest lookup and Magic Link alike. The owning Member's projection also carries
   each ticket's opaque `ticketReference` so Feature 011 keeps matching one
   review source to one ticket (FR-021c carried over).
 - **FR-050 — attendance per ticket.** 003.2 publishes
@@ -867,6 +966,10 @@ through an approved boundary.
   reference and nothing else (FR-014b). The text of the email keeps the reference
   for mail clients that show no images. Who receives which ticket is unchanged
   (FR-041).
+  *(Amended 2026-11-30, FR-049 Q2)* "Wherever the projection carries a QR
+  reference" now excludes a ticket that has a recipient: the web and the
+  confirmation resend show "Đã gửi vé cho a***@…" for it instead of a QR. The
+  recipient email (send, change, resend) carries the recipient's current QR.
 
 ### Session 2026-11-30 — Member Email Verification Gate (`APPROVED 2026-11-30 — Tech Lead: Phan Sơn`)
 
@@ -1613,11 +1716,17 @@ issues a new one; a non-buyer cannot change it.
 1. **Given** a confirmed ticket, **When** the buyer sets a new recipient email,
    **Then** the old QR is revoked immediately and a new QR is sent to the new
    email; the audit masks both emails.
-2. **Given** the same recipient email, **When** the buyer resends, **Then** the
-   QR is kept.
+2. ~~**Given** the same recipient email, **When** the buyer resends, **Then** the
+   QR is kept.~~ *(Superseded 2026-11-30, FR-041e)* **Given** a ticket sent to a
+   recipient, **When** the buyer presses "Gửi lại" (Guest after OTP), **Then**
+   the same QR is sent again to the current recipient, nothing is counted, and
+   a second resend within 60 seconds is refused with
+   `RECIPIENT_RESEND_TOO_SOON`.
 3. **Given** a ticket that is checked in, or that already had 3 online
-   recipient changes, **When** a further online change is requested, **Then** it
-   is refused; more changes need Staff at the shop.
+   ~~recipient changes~~ deliveries (the first send counts since 2026-11-30),
+   **When** a further online send to a new person is requested, **Then** it
+   is refused; more changes need Staff at the shop. Resend and revoke stay
+   available.
 4. **Given** a recipient (not the buyer), **When** the recipient asks to change
    the ticket, **Then** the change is refused online and must go through the
    buyer or the shop; only the buyer, or Staff or a Manager after verifying the
@@ -1625,6 +1734,31 @@ issues a new one; a non-buyer cannot change it.
    globally, FR-041, FR-048), may change it. *(Manager added 2026-11-15,
    CHK028; the earlier "only the buyer, or Staff after verifying the buyer" is
    superseded.)*
+
+*Scenarios 5–9 added 2026-11-30 (FR-041b–FR-041g, FR-049 Q2):*
+
+5. **Given** a confirmed ticket with no recipient, **When** the buyer sends it
+   to another email, **Then** the QR of the buyer confirmation email stops
+   working, the recipient gets a new QR, one online delivery is counted
+   (2 remain) and the buyer's view shows "Đã gửi vé cho a***@…" with no QR.
+6. **Given** the email field, **When** the buyer leaves it with the current
+   recipient's email or the buyer email, **Then** "Gửi vé" and "Gửi mã xác
+   minh" are disabled with a message (the current holder; or "vé đang là của
+   bạn" when unsent; or "dùng Thu hồi vé" when sent), and a `PUT` sent anyway is
+   refused with `RECIPIENT_UNCHANGED` or `RECIPIENT_IS_BUYER`.
+7. **Given** a ticket sent to a recipient and not checked in, **When** the
+   buyer confirms "Thu hồi vé" (Guest after OTP), **Then** the recipient's QR
+   stops working, the revoked person is emailed, the ticket returns to
+   "Người đặt (bạn)" with a new QR shown to the buyer, and the count is
+   unchanged.
+8. **Given** a ticket with no online delivery left, **When** the buyer revokes
+   it, **Then** the revoke succeeds, and a later online send to anyone
+   (including the revoked person) is refused with
+   `RECIPIENT_CHANGE_LIMIT_REACHED`; only the shop can send it.
+9. **Given** Staff in scope or a Manager with the buyer's OTP reference and a
+   reason, **When** they send, change, resend or revoke at the shop, **Then**
+   nothing is counted, it works after the online limit, and a resend within 60
+   seconds is still refused.
 
 ---
 
@@ -2452,7 +2586,9 @@ deadline.
   `ACCESS_LINK_UNAVAILABLE` (confirmation resend with no active Magic Link,
   FR-048), the recipient/ticket codes `BUYER_VERIFICATION_REQUIRED`,
   `RECIPIENT_CHANGE_FORBIDDEN`, `TICKET_NOT_FOUND`, `TICKET_NOT_CONFIRMED`,
-  `TICKET_ALREADY_CHECKED_IN`, `TICKET_QR_REVOKED` (FR-041, FR-041a) and the
+  `TICKET_ALREADY_CHECKED_IN`, `TICKET_QR_REVOKED` (FR-041, FR-041a), *(added
+  2026-11-30, FR-041h)* `RECIPIENT_UNCHANGED`, `RECIPIENT_IS_BUYER`,
+  `RECIPIENT_RESEND_TOO_SOON`, `TICKET_RECIPIENT_NOT_SET` (all 409) and the
   `BUYER_VERIFICATION_*` and `LATE_PAYMENT_*` codes (FR-040a, FR-041a). The
   429 of lookup, release and resend is raised by `BookingRateLimitException`;
   its `code` value is confirmed against the handler by T139 and written into
@@ -2461,7 +2597,11 @@ deadline.
   route that does not require a bearer is the intended exception of SC-008;
   `RECIPIENT_CHANGE_FORBIDDEN` (403) is only for an authenticated Staff or
   Manager known to lack authority; a non-owner Member or a wrong reference
-  answers 404 (FR-017). T139 checks this.
+  answers 404 (FR-017). T139 checks this. *(2026-11-30)* The same holds for
+  `…/recipient/resends` and `…/recipient/revocations`; `…/recipient/checks`
+  takes the lookup proof, so a wrong proof answers 404 and a rate limit 429,
+  neither with booking data (SC-008). The four new 409 codes are only returned
+  after the proof passed.
 - **Magic-Link incident** is a state-changing command of FR-013 (Idempotency-Key
   required, as T138 and the contract already say). The buyer-verification POSTs
   take no Idempotency-Key: they only send an OTP or consume one, are limited by
@@ -2603,7 +2743,9 @@ definitions are in [data-model.md](data-model.md).)*
   outcome (automatic re-confirmation, Manager queue, refund requested).
 - **Ticket Recipient** *(FR-041)*: The optional recipient email of a ticket;
   a changed recipient revokes the old QR and issues a new one (at most 3 online
-  changes), with masked audit.
+  changes), with masked audit. *(2026-11-30, FR-041b–FR-041h)* The first send
+  counts and rotates the QR; a recipient can be revoked (recipient cleared,
+  count kept, new QR) and resent; while set, the buyer sees no QR.
 - **Booking Group Line** *(FR-030, FR-031)*: One package, its complete
   required-session set (each with its hold reference) and a participant count
   inside a group; the unit that fails or succeeds together at the hold.
