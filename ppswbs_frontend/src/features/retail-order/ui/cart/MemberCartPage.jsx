@@ -74,7 +74,9 @@ function CartContent() {
   const [pointsWanted, setPointsWanted] = useState(false);
   const previewSeq = useRef(0);
 
-  const lines = cart.data?.lines || [];
+  // A line whose product is no longer for sale (hidden, deleted, branch stopped selling) leaves the cart view; it
+  // comes back by itself if the product is sold again. A sold-out line stays, greyed and not tickable.
+  const lines = useMemo(() => (cart.data?.lines || []).filter(line => line.saleEligible), [cart.data]);
   const groups = useMemo(() => {
     const byLocation = new Map();
     lines.forEach(line => byLocation.set(line.locationId, [...(byLocation.get(line.locationId) || []), line]));
@@ -87,7 +89,8 @@ function CartContent() {
   const location = useLocation();
   const preselect = useRef(Array.isArray(location.state?.selectLineIds) ? location.state.selectLineIds.map(String) : []);
   const skippedByBuyAgain = Array.isArray(location.state?.skipped) ? location.state.skipped : [];
-  const selectable = line => line.saleEligible && line.indicativePrice != null;
+  const soldOut = line => line.availableQuantity != null && BigInt(line.availableQuantity) <= 0n;
+  const selectable = line => line.saleEligible && line.indicativePrice != null && !soldOut(line);
   useEffect(() => {
     if (!cart.data) return;
     setSelectedIds(current => {
@@ -294,8 +297,8 @@ function CartContent() {
                 <div className="cart-sp-product-text">
                   <strong>{line.productName || t('common.productNumber', { variantId: line.variantId })}</strong>
                   <span className="muted">{t('common.size', { size: line.size ?? '—' })} · {line.sku || t('cart.noSkuYet')}</span>
-                  {line.availableQuantity != null && <span className="muted">{t('cart.left', { availableQuantity: line.availableQuantity })}</span>}
-                  {!line.saleEligible && <span className="status">{t('cart.temporarilyNotForSale')}</span>}
+                  {line.availableQuantity != null && !soldOut(line) && <span className="muted">{t('cart.left', { availableQuantity: line.availableQuantity })}</span>}
+                  {soldOut(line) && <span className="status">{t('cart.soldOut')}</span>}
                 </div>
               </div>
               <div className="cart-sp-price"><span className="cart-sp-label">{t('cart.unitPrice')}</span>{line.indicativePrice == null ? t('common.noPriceYet') : lineDiscounts.get(line.id) > 0n ? <>
@@ -304,12 +307,12 @@ function CartContent() {
                 <small className="cart-sp-voucher-tag">{discountTag}</small>
               </> : format.money(line.indicativePrice)}</div>
               <div className="cart-sp-qty-cell"><div className="cart-sp-qty" role="group" aria-label={t('cart.quantity', { productName: line.productName || '' })}>
-                <button type="button" aria-label={t('cart.decreaseQuantity')} disabled={command.pending || line.quantity <= 1} onClick={() => changeQuantity(line, line.quantity - 1)}>−</button>
+                <button type="button" aria-label={t('cart.decreaseQuantity')} disabled={command.pending || soldOut(line) || line.quantity <= 1} onClick={() => changeQuantity(line, line.quantity - 1)}>−</button>
                 <input key={`${line.id}-${line.quantity}-${quantityReset[line.id] || 0}`} type="number" min="1" max={line.availableQuantity == null ? MAX_QUANTITY : Math.min(MAX_QUANTITY, Number(line.availableQuantity))}
-                  defaultValue={line.quantity} disabled={command.pending} aria-label={t('common.quantity')} step="1" aria-invalid={Boolean(quantityErrors[line.id])}
+                  defaultValue={line.quantity} disabled={command.pending || soldOut(line)} aria-label={t('common.quantity')} step="1" aria-invalid={Boolean(quantityErrors[line.id])}
                   onBlur={event => event.target.value !== String(line.quantity) && changeQuantity(line, event.target.value)}
                   onKeyDown={event => event.key === 'Enter' && event.currentTarget.blur()} />
-                <button type="button" aria-label={t('cart.increaseQuantity')} disabled={command.pending || line.quantity >= MAX_QUANTITY || (line.availableQuantity != null && BigInt(line.quantity) >= BigInt(line.availableQuantity))} onClick={() => changeQuantity(line, line.quantity + 1)}>+</button>
+                <button type="button" aria-label={t('cart.increaseQuantity')} disabled={command.pending || soldOut(line) || line.quantity >= MAX_QUANTITY || (line.availableQuantity != null && BigInt(line.quantity) >= BigInt(line.availableQuantity))} onClick={() => changeQuantity(line, line.quantity + 1)}>+</button>
               </div>{quantityErrors[line.id] && <small className="cart-sp-qty-error" role="alert">{quantityErrors[line.id]}</small>}</div>
               <div className="cart-sp-amount"><span className="cart-sp-label">{t('common.amount')}</span>{lineTotal(line) == null ? '—' : format.money((BigInt(lineTotal(line)) - (lineDiscounts.get(line.id) || 0n)).toString())}</div>
               <div className="cart-sp-actions"><button type="button" className="text-link" disabled={command.pending} onClick={() => remove(line)}>{t('cart.delete')}</button></div>
