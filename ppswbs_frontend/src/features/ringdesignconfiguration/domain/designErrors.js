@@ -13,6 +13,7 @@ const KNOWN_CODES = [
   'IDEMPOTENCY_CONFLICT',
   'DESIGN_RULES_UNAVAILABLE',
   'AUTHENTICATION_REQUIRED',
+  'EMAIL_NOT_VERIFIED',
 ];
 
 /** `t` is the translator from useT(messages); it defaults to Vietnamese for callers outside React. */

@@ -21,6 +21,20 @@ public class RetailAuthorization implements RetailActorResolver {
 
     @Override
     public RetailMemberActor requireActiveMember(HttpServletRequest request) {
+        CurrentAccountActor actor = resolveActiveMemberActor(request);
+        return new RetailMemberActor(actor.accountId());
+    }
+
+    @Override
+    public RetailMemberActor requireVerifiedMember(HttpServletRequest request) {
+        CurrentAccountActor actor = resolveActiveMemberActor(request);
+        if (!actor.emailVerified()) {
+            throw new RetailAccessDeniedException("EMAIL_NOT_VERIFIED", "Email must be verified to perform this retail action");
+        }
+        return new RetailMemberActor(actor.accountId());
+    }
+
+    private CurrentAccountActor resolveActiveMemberActor(HttpServletRequest request) {
         Object candidate = request.getAttribute(CURRENT_ACTOR_ATTRIBUTE);
         if (!(candidate instanceof CurrentAccountActor actor) || actor.accountId() == null) {
             throw new RetailUnauthorizedException("An authenticated retail actor is required");
@@ -28,6 +42,6 @@ public class RetailAuthorization implements RetailActorResolver {
         if (actor.status() != ActorStatus.ACTIVE || actor.role() != ActorRole.MEMBER) {
             throw new RetailAccessDeniedException("Only an active Member can perform this retail action");
         }
-        return new RetailMemberActor(actor.accountId());
+        return actor;
     }
 }

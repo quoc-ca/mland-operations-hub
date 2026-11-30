@@ -4,6 +4,10 @@ import { messages } from './messages';
 import { initiateGroupPayment } from '../api/workshops';
 import { classifyPaymentCommandError } from '../shared/payment/paymentRecoveryState';
 import {
+  isEmailNotVerifiedError,
+  useEmailVerificationGate,
+} from '../features/accountmanagement';
+import {
   awaitingResultMessage,
   countdownText,
   groupHoldPhase,
@@ -24,6 +28,7 @@ export const HOLD_ENDED_POLL_MAX = 6;
 export function GroupHoldPanel({ group, authorization, proof, onHoldEnded }) {
   const t = useT(messages);
   const { language } = useLanguage();
+  const { ensureVerifiedEmail, openVerificationRequiredNotice } = useEmailVerificationGate();
   const [phase, setPhase] = useState(() => groupHoldPhase(group));
   const [isPaying, setIsPaying] = useState(false);
   const [payError, setPayError] = useState(null);
@@ -56,6 +61,10 @@ export function GroupHoldPanel({ group, authorization, proof, onHoldEnded }) {
 
   const pay = async () => {
     if (!group?.groupCode || phase.phase !== 'PAYABLE') return;
+    if (authorization) {
+      const verified = await ensureVerifiedEmail({ role: 'MEMBER' });
+      if (!verified) return;
+    }
     setIsPaying(true);
     setPayError(null);
     try {
@@ -72,6 +81,11 @@ export function GroupHoldPanel({ group, authorization, proof, onHoldEnded }) {
       requestKey.current = null;
       if (attempt?.paymentUrl) window.location.href = attempt.paymentUrl;
     } catch (error) {
+      if (isEmailNotVerifiedError(error)) {
+        requestKey.current = null;
+        openVerificationRequiredNotice();
+        return;
+      }
       const classified = classifyPaymentCommandError(error);
       if (classified.kind !== 'UNKNOWN') requestKey.current = null;
       setPayError(classified);

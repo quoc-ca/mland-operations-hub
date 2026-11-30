@@ -65,6 +65,18 @@ export function useVerifiedEmailGate({
     }
   }, [storageKey]);
 
+  // Listen to shared cooldown updates across ProfilePage and verification modal
+  useEffect(() => {
+    if (!storageKey || typeof window === 'undefined') return;
+    const handleSync = (e: any) => {
+      if (String(e?.detail?.accountId) === String(accountId)) {
+        updateCooldownFromStorage();
+      }
+    };
+    window.addEventListener('mland:email-resend-cooldown', handleSync);
+    return () => window.removeEventListener('mland:email-resend-cooldown', handleSync);
+  }, [accountId, storageKey, updateCooldownFromStorage]);
+
   useEffect(() => {
     updateCooldownFromStorage();
   }, [updateCooldownFromStorage]);
@@ -121,9 +133,16 @@ export function useVerifiedEmailGate({
 
         if (user.emailVerified) {
           // Step 2: User is verified in Firebase; force fresh token and synchronize snapshot via bodyless PUT
-          await accountManagementApiClient.syncOwnEmail();
+          const synced = await accountManagementApiClient.syncOwnEmail();
           setIsVerified(true);
           setGateState('verified');
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(
+              new CustomEvent('mland:email-verification-updated', {
+                detail: { emailVerified: true, account: synced },
+              })
+            );
+          }
           return true;
         } else {
           // Still unverified
@@ -186,6 +205,13 @@ export function useVerifiedEmailGate({
           localStorage.setItem(storageKey, String(expiresAt));
         } catch {
           // ignore localStorage error
+        }
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(
+            new CustomEvent('mland:email-resend-cooldown', {
+              detail: { accountId, expiresAt },
+            })
+          );
         }
       }
       setCooldownRemaining(90);

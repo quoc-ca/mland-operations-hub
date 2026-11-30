@@ -6,6 +6,10 @@ import { useWorkshopDesignDraft } from '../application/useWorkshopDesignDraft';
 import { useWorkshopDesignCommand } from '../application/useWorkshopDesignCommand';
 import { useWorkshopRingDesignApi } from '../api/useWorkshopRingDesignApi';
 import { useAuth } from '../../../shared/auth/AuthProvider';
+import {
+  isEmailNotVerifiedError,
+  useEmailVerificationGate,
+} from '../../accountmanagement';
 import { setStoredGuestSession, getStoredGuestSession } from '../api/workshopRingDesignApi';
 import RingPreview from './RingPreview';
 import DesignControlField from './DesignControlField';
@@ -20,6 +24,7 @@ export default function RingConfigurationPage() {
   const navigate = useNavigate();
   const { status, userId } = useAuth();
   const isAuthenticated = status === 'signed-in' || Boolean(userId);
+  const { ensureVerifiedEmail, openVerificationRequiredNotice } = useEmailVerificationGate();
   const { language } = useLanguage();
   const lang = language === 'en' ? 'en' : 'vi';
   const tFn = useT(messages);
@@ -100,6 +105,9 @@ export default function RingConfigurationPage() {
     }
     if (!clientValidation.isValid) return;
 
+    const verified = await ensureVerifiedEmail({ role: 'MEMBER' });
+    if (!verified) return;
+
     try {
       const payload = getPayloadForSave();
       let targetId = targetDesignId;
@@ -132,8 +140,11 @@ export default function RingConfigurationPage() {
       } else {
         navigate(`/workshops/${encodeURIComponent(packageReference)}/design/${encodeURIComponent(targetId)}?saved=true`);
       }
-    } catch {
-      // Error handled by command hook
+    } catch (err) {
+      if (isEmailNotVerifiedError(err)) {
+        openVerificationRequiredNotice();
+      }
+      // Other errors handled by command hook
     }
   };
 

@@ -8,6 +8,10 @@ import DesignImage from '../components/DesignImage';
 import { designReviewMessages } from '../messages';
 import { wholeAmount } from '../format';
 import { getOrderBadgeInfo, getProductionStatusLabel, getFulfilmentStatusLabel } from '../customOrderStatus';
+import {
+  isEmailNotVerifiedError,
+  useEmailVerificationGate,
+} from '../../accountmanagement';
 import '../designreview.css';
 
 export default function MyCustomOrdersPage() {
@@ -17,6 +21,7 @@ export default function MyCustomOrdersPage() {
   const t = useT(designReviewMessages);
   const ts = useT(sharedMessages);
   const fmt = useFormat();
+  const { ensureVerifiedEmail, openVerificationRequiredNotice } = useEmailVerificationGate();
 
   const [orders, setOrders] = useState([]);
   const [requests, setRequests] = useState([]);
@@ -126,12 +131,16 @@ export default function MyCustomOrdersPage() {
     }
   };
 
-  const handleGoToCheckout = (customOrderReference) => {
+  const handleGoToCheckout = async (customOrderReference) => {
+    const verified = await ensureVerifiedEmail({ role: 'MEMBER' });
+    if (!verified) return;
     navigate(`/account/my-custom-orders/${encodeURIComponent(customOrderReference)}/checkout`);
   };
 
   const handleConfirmCancelOrder = async () => {
     if (!cancellingOrder || actionLoading) return;
+    const verified = await ensureVerifiedEmail({ role: 'MEMBER' });
+    if (!verified) return;
     setActionLoading(true);
     setError(null);
     try {
@@ -143,6 +152,10 @@ export default function MyCustomOrdersPage() {
     } catch (err) {
       console.error('Cancel custom order failed:', err);
       setCancellingOrder(null);
+      if (isEmailNotVerifiedError(err)) {
+        openVerificationRequiredNotice();
+        return;
+      }
       setError(err?.message || 'Không thể hủy đơn hàng lúc này.');
     } finally {
       setActionLoading(false);
@@ -161,6 +174,8 @@ export default function MyCustomOrdersPage() {
       setClarifyError(t('co.clarifyRequired'));
       return;
     }
+    const verified = await ensureVerifiedEmail({ role: 'MEMBER' });
+    if (!verified) return;
 
     setActionLoading(true);
     setClarifyError(null);
@@ -181,6 +196,10 @@ export default function MyCustomOrdersPage() {
       await loadData();
     } catch (err) {
       console.error('Clarification submission failed:', err);
+      if (isEmailNotVerifiedError(err)) {
+        openVerificationRequiredNotice();
+        return;
+      }
       setClarifyError(err?.message || t('co.clarifyFailed'));
     } finally {
       setActionLoading(false);

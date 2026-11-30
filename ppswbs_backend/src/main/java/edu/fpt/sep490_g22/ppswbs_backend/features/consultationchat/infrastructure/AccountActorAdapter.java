@@ -21,6 +21,7 @@ public class AccountActorAdapter implements AccountActorPort {
                 actor.accountId(),
                 actor.role() != null ? actor.role().name() : null,
                 actor.status() != null ? actor.status().name() : null,
+                actor.emailVerified(),
                 actor.activeWorkshopLocationIds()
         ));
     }

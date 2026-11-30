@@ -30,6 +30,14 @@ export default function MainTopbar() {
   const [fbUser, setFbUser] = useState(() => firebaseAuthClient.getCurrentUser());
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState(null);
+  const [emailVerifiedOverride, setEmailVerifiedOverride] = useState(null);
+  const [dispatchOutcome, setDispatchOutcome] = useState(
+    () => location.state?.verificationDispatch || null
+  );
+  const [floaterPhase, setFloaterPhase] = useState('hidden');
+  const [floaterDismissed, setFloaterDismissed] = useState(false);
+  const floaterTimersRef = useRef([]);
+  const floaterRafRef = useRef([]);
   const dropdownRef = useRef(null);
   const cartCounts = useCartCounts();
 
@@ -140,6 +148,115 @@ export default function MainTopbar() {
   const isCustomerView = !isAuthenticated || isMember;
   const isCarrier = userRole === 'CARRIER';
   const isInternal = ['STAFF', 'MANAGER', 'ADMIN'].includes(userRole);
+
+  useEffect(() => {
+    if (location.state?.verificationDispatch) {
+      setDispatchOutcome(location.state.verificationDispatch);
+      setFloaterDismissed(false);
+    }
+  }, [location.state?.verificationDispatch]);
+
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setEmailVerifiedOverride(null);
+      setDispatchOutcome(null);
+      setFloaterDismissed(false);
+      setFloaterPhase('hidden');
+      return;
+    }
+    const id = profileData?.id ?? account?.id ?? null;
+    const verified =
+      profileData?.emailVerified ??
+      account?.emailVerified ??
+      (currentUser ? currentUser.emailVerified : undefined);
+    if (typeof window !== 'undefined' && (id != null || userRole || verified !== undefined)) {
+      window.dispatchEvent(
+        new CustomEvent('mland:account-snapshot', {
+          detail: { id, role: userRole, emailVerified: verified },
+        })
+      );
+    }
+  }, [isAuthenticated, profileData, account, userRole, currentUser]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const onVerified = (e) => {
+      if (e?.detail?.emailVerified) {
+        setEmailVerifiedOverride(true);
+        setFloaterPhase('hidden');
+      }
+    };
+    const onDispatch = (e) => {
+      if (e?.detail?.outcome) {
+        setDispatchOutcome(e.detail.outcome);
+      }
+    };
+    window.addEventListener('mland:email-verification-updated', onVerified);
+    window.addEventListener('mland:verification-dispatch', onDispatch);
+    return () => {
+      window.removeEventListener('mland:email-verification-updated', onVerified);
+      window.removeEventListener('mland:verification-dispatch', onDispatch);
+    };
+  }, []);
+
+  const isMemberUnverified = Boolean(
+    isAuthenticated &&
+      isMember &&
+      (emailVerifiedOverride === null
+        ? profileData?.emailVerified === false ||
+          account?.emailVerified === false ||
+          currentUser?.emailVerified === false
+        : !emailVerifiedOverride)
+  );
+
+  const isOnProfilePage =
+    location.pathname === '/profile' || location.pathname.startsWith('/profile/');
+
+  const shouldShowFloater = isMemberUnverified && !isOnProfilePage && !floaterDismissed;
+
+  const clearFloaterTimers = () => {
+    floaterTimersRef.current.forEach((id) => clearTimeout(id));
+    floaterTimersRef.current = [];
+    if (typeof window !== 'undefined' && typeof window.cancelAnimationFrame === 'function') {
+      floaterRafRef.current.forEach((id) => window.cancelAnimationFrame(id));
+    }
+    floaterRafRef.current = [];
+  };
+
+  useEffect(() => {
+    clearFloaterTimers();
+    if (!shouldShowFloater) {
+      setFloaterPhase('hidden');
+      return undefined;
+    }
+    setFloaterPhase('entering');
+    if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+      const raf1 = window.requestAnimationFrame(() => {
+        const raf2 = window.requestAnimationFrame(() => {
+          setFloaterPhase('visible');
+        });
+        floaterRafRef.current.push(raf2);
+      });
+      floaterRafRef.current.push(raf1);
+    } else {
+      const enterTimer = setTimeout(() => setFloaterPhase('visible'), 16);
+      floaterTimersRef.current.push(enterTimer);
+    }
+    const leaveTimer = setTimeout(() => setFloaterPhase('leaving'), 90_000);
+    const hideTimer = setTimeout(() => setFloaterPhase('hidden'), 90_450);
+    floaterTimersRef.current.push(leaveTimer, hideTimer);
+    return clearFloaterTimers;
+  }, [shouldShowFloater]);
+
+  const handleDismissFloater = () => {
+    clearFloaterTimers();
+    setFloaterPhase('leaving');
+    const hideTimer = setTimeout(() => {
+      setFloaterDismissed(true);
+      setFloaterPhase('hidden');
+    }, 450);
+    floaterTimersRef.current = [hideTimer];
+  };
 
   const isRingDesignActive =
     (location.pathname.includes('/design') &&
@@ -288,11 +405,6 @@ export default function MainTopbar() {
                         </Link>
                       )}
                       {isMember && (
-                        <Link to="/member/consultations" className="main-topbar-dropdown-item" role="menuitem">
-                          <span>💬</span> {t('menu.designConsult')}
-                        </Link>
-                      )}
-                      {isMember && (
                         <Link to="/account/my-custom-orders" className="main-topbar-dropdown-item" role="menuitem">
                           <span>🔨</span> {t('menu.customOrders')}
                         </Link>
@@ -312,13 +424,6 @@ export default function MainTopbar() {
                           <span>🎟️</span> {t('menu.myVouchers')}
                         </Link>
                       )}
-                      <Link
-                        to="/workshop-booking/lookup"
-                        className="main-topbar-dropdown-item"
-                        role="menuitem"
-                      >
-                        <span>🎫</span> {t('menu.ticketLookup')}
-                      </Link>
 
                       {/* Lối tắt quản trị cho nhân sự nội bộ */}
                       {isInternal && (
@@ -442,6 +547,38 @@ export default function MainTopbar() {
         </div>
       </header>
       <PendingPaymentNotice enabled={isAuthenticated && account?.role === 'MEMBER'} userKey={currentUser?.uid || null} getIdToken={getIdToken} />
+      {shouldShowFloater && floaterPhase !== 'hidden' && (
+        <aside
+          className={`unverified-email-floater unverified-email-floater--${floaterPhase}`}
+          role="status"
+          aria-live="polite"
+          data-testid="global-unverified-email-floater"
+        >
+          <div className="unverified-email-floater-header">
+            <p className="unverified-email-floater-title">{t('verifyFloater.title')}</p>
+            <button
+              type="button"
+              className="unverified-email-floater-close"
+              onClick={handleDismissFloater}
+              aria-label={t('verifyFloater.close')}
+              data-testid="global-unverified-email-floater-close"
+            >
+              <span className="material-symbols-outlined" aria-hidden="true">close</span>
+            </button>
+          </div>
+          {dispatchOutcome === 'sent' && (
+            <p className="unverified-email-floater-note">{t('verifyFloater.sentNote')}</p>
+          )}
+          {dispatchOutcome === 'failed' && (
+            <p className="unverified-email-floater-note unverified-email-floater-note--error">
+              {t('verifyFloater.failedNote')}
+            </p>
+          )}
+          <Link to="/profile" className="unverified-email-floater-link">
+            {t('verifyFloater.openProfile')}
+          </Link>
+        </aside>
+      )}
       <FloatingAiChatButton />
     </div>
   );

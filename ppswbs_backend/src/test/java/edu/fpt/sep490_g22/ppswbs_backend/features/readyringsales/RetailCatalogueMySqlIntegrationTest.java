@@ -616,7 +616,7 @@ class RetailCatalogueMySqlIntegrationTest {
         var choices = List.of(new CheckoutDtos.BranchOrderCheckoutInput(branch(), "PICKUP", null));
         var preview = quotePreview.preview(member, new CheckoutDtos.BenefitPreviewRequest(selection, choices));
         var actor = mock(RetailActorResolver.class);
-        when(actor.requireActiveMember(any(HttpServletRequest.class))).thenReturn(new RetailMemberActor(member));
+        when(actor.requireVerifiedMember(any(HttpServletRequest.class))).thenReturn(new RetailMemberActor(member));
         @SuppressWarnings("unchecked") ObjectProvider<RetailCheckoutAcceptanceService> acceptanceProvider = mock(ObjectProvider.class);
         when(acceptanceProvider.getIfAvailable()).thenReturn(acceptance);
         @SuppressWarnings("unchecked") ObjectProvider<RetailCheckoutQuotePreviewService> previewProvider = mock(ObjectProvider.class);

@@ -10,7 +10,13 @@ import { messages as retailMessages } from '../../messages';
 import { sharedMessages } from '../../../../shared/ui/messages';
 import { useDisplayTime } from '../orderCode';
 import { bestVoucherCode, isKnownReason, NO_AUTO_DISCOUNT_REASON, reasonText, savedProductVouchers, usePublicProductVouchers, useVoucherOptions, voucherCheckBase, withPublicVouchers } from './voucherOptions';
-import { AddressModal, addressApiClient, useProfile } from '../../../accountmanagement';
+import {
+  AddressModal,
+  addressApiClient,
+  isEmailNotVerifiedError,
+  useEmailVerificationGate,
+  useProfile,
+} from '../../../accountmanagement';
 
 const initialSelection = { choice: 'AUTO', voucherCode: '', requestedPoints: '0' };
 const AUTO_QUOTE_DELAY_MS = 300;
@@ -106,6 +112,7 @@ function CheckoutContent() {
   const [addressForm, setAddressForm] = useState(null);
   const addressSaved = useRef(false);
   const { profile } = useProfile();
+  const { ensureVerifiedEmail, openVerificationRequiredNotice } = useEmailVerificationGate();
   const [fulfilmentByLocation, setFulfilmentByLocation] = useState({});
   const [shippingQuotes, setShippingQuotes] = useState({});
   const [shippingMessage, setShippingMessage] = useState('');
@@ -211,12 +218,23 @@ function CheckoutContent() {
     setShippingMessage('');
     setShippingQuotes(current => { const next = { ...current }; delete next[locationId]; return next; });
     const result = await shippingCommand.run(() => api.quoteShipping({ locationId: Number(locationId), recipient: to, ...(cartLineIds ? { cartLineIds } : {}) }));
-    if (!result.ok) return null;
+    if (!result.ok) {
+      if (isEmailNotVerifiedError(result.error)) openVerificationRequiredNotice({ accountId: profile?.id });
+      return null;
+    }
     setShippingQuotes(current => ({ ...current, [locationId]: result.result }));
     if (!result.result.deliveryAvailable || !result.result.quoteId) setShippingMessage(result.result.message || t('checkout.ghtkDoesNotDeliverTo'));
     return result.result;
   };
   const changeMethod = async (locationId, method) => {
+    if (method === 'GHTK') {
+      const verified = await ensureVerifiedEmail({
+        knownEmailVerified: profile?.emailVerified,
+        accountId: profile?.id,
+        role: profile?.role,
+      });
+      if (!verified) return;
+    }
     setFulfilmentByLocation(current => ({ ...current, [locationId]: method }));
     if (method !== 'GHTK') { setShippingQuotes(current => { const next = { ...current }; delete next[locationId]; return next; }); setShippingMessage(''); return; }
     await quoteDelivery(locationId);
@@ -239,10 +257,30 @@ function CheckoutContent() {
     if (!addressSaved.current) setAddressPickerOpen(true);
   };
   const saveAddress = async data => {
+    const verified = await ensureVerifiedEmail({
+      knownEmailVerified: profile?.emailVerified,
+      accountId: profile?.id,
+      role: profile?.role,
+    });
+    if (!verified) {
+      addressSaved.current = true;
+      return;
+    }
     const editing = addressForm?.address;
-    const saved = editing
-      ? await addressApiClient.updateOwnAddress(editing.id, data)
-      : await addressApiClient.createOwnAddress(data, newIdempotencyKey());
+    let saved;
+    try {
+      saved = editing
+        ? await addressApiClient.updateOwnAddress(editing.id, data)
+        : await addressApiClient.createOwnAddress(data, newIdempotencyKey());
+    } catch (err) {
+      if (isEmailNotVerifiedError(err)) {
+        addressSaved.current = true;
+        setAddressForm(null);
+        openVerificationRequiredNotice({ accountId: profile?.id });
+        return;
+      }
+      throw err;
+    }
     addressSaved.current = true;
     const list = await addresses.reload();
     const next = (list || []).find(item => item.id === saved?.id) || saved;
@@ -301,6 +339,10 @@ function CheckoutContent() {
       else await startPayment(result.result?.id);
       return;
     }
+    if (isEmailNotVerifiedError(result.error)) {
+      openVerificationRequiredNotice({ accountId: profile?.id });
+      return;
+    }
     // The fee or preview expired on the server in the meantime: refresh quietly and let the Member confirm again.
     if (result.error?.status === 409) {
       createCommand.reset();
@@ -338,6 +380,12 @@ function CheckoutContent() {
   };
   const create = async () => {
     if (!quoteMatches || !quote?.previewId || hasUnquotedDelivery) return;
+    const verified = await ensureVerifiedEmail({
+      knownEmailVerified: profile?.emailVerified,
+      accountId: profile?.id,
+      role: profile?.role,
+    });
+    if (!verified) return;
     const shownTotal = quote.payableAmount;
     // GHTK fees and benefit previews are valid for a limited time; refresh a stale one before placing the order.
     const staleBranches = groups.filter(group => methodFor(group.locationId) === 'GHTK' && isExpired(shippingQuotes[group.locationId]?.expiresAt));
@@ -371,8 +419,17 @@ function CheckoutContent() {
   }, [pendingPlace, quoteMatches, quoteCommand.pending, shippingCommand.pending]); // eslint-disable-line react-hooks/exhaustive-deps
   const startPayment = async checkoutId => {
     if (!checkoutId) return;
+    const verified = await ensureVerifiedEmail({
+      knownEmailVerified: profile?.emailVerified,
+      accountId: profile?.id,
+      role: profile?.role,
+    });
+    if (!verified) return;
     const result = await paymentCommand.run(key => api.initiatePayment(checkoutId, key));
-    if (!result.ok) return;
+    if (!result.ok) {
+      if (isEmailNotVerifiedError(result.error)) openVerificationRequiredNotice({ accountId: profile?.id });
+      return;
+    }
     if (result.result.paymentUrl) {
       // The browser Back button on VNPay then lands on "Đơn mua › Chờ thanh toán", not on an emptied checkout.
       window.history.replaceState(null, '', `/member/orders?checkout=${encodeURIComponent(checkoutId)}`);

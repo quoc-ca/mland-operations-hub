@@ -465,4 +465,58 @@ class ConsultationApplicationServiceTest {
         assertThat(conv.getClaimedByUserId()).isNull();
         verify(sseService).broadcastConversation(eq("CONV-RELEASE-TEST"), any(ConversationDto.class));
     }
+
+    @Test
+    @DisplayName("T013-075: Unverified Member receives 403 EMAIL_NOT_VERIFIED on createConversation and sendMessage, while reads stay open")
+    void unverifiedMemberDeniedCreateAndSendWithEmailNotVerified() {
+        var unverifiedMember = new AccountActorPort.CallerActor(10L, "MEMBER", "ACTIVE", false, List.of());
+
+        assertThatThrownBy(() -> service.createConversation(
+                CreateConversationRequestDto.builder().initialMessage("Xin chào").build(),
+                unverifiedMember,
+                "k-unverified-create",
+                "c-unverified-create"
+        )).isInstanceOfSatisfying(ConsultationException.class, ce -> {
+            assertThat(ce.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+            assertThat(ce.getCode()).isEqualTo("EMAIL_NOT_VERIFIED");
+        });
+
+        assertThatThrownBy(() -> service.sendMessage(
+                "CONV-1",
+                SendMessageRequestDto.builder().message("Xin chào").build(),
+                unverifiedMember,
+                "k-unverified-send",
+                "c-unverified-send"
+        )).isInstanceOfSatisfying(ConsultationException.class, ce -> {
+            assertThat(ce.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+            assertThat(ce.getCode()).isEqualTo("EMAIL_NOT_VERIFIED");
+        });
+
+        when(conversationRepository.findByMemberUserIdAndMemberHiddenAtIsNullOrderByUpdatedAtDescConversationReferenceDesc(eq(10L), any()))
+                .thenReturn(org.springframework.data.domain.Page.empty());
+        assertThat(service.listConversations(null, false, null, null, unverifiedMember).getItems()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("T013-075: AccountActorAdapter propagates CurrentAccountActor.emailVerified()")
+    void accountActorAdapterPropagatesEmailVerified() {
+        var adapter = new AccountActorAdapter(mock(edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.AccountFacade.class));
+        try {
+            var actor = new edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.CurrentAccountActor(
+                    77L,
+                    edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.ActorRole.MEMBER,
+                    edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.ActorStatus.ACTIVE,
+                    false,
+                    List.of()
+            );
+            org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(
+                    new org.springframework.security.authentication.UsernamePasswordAuthenticationToken(actor, null, List.of())
+            );
+            var caller = adapter.getCurrentCaller().orElseThrow();
+            assertThat(caller.accountId()).isEqualTo(77L);
+            assertThat(caller.emailVerified()).isFalse();
+        } finally {
+            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+        }
+    }
 }

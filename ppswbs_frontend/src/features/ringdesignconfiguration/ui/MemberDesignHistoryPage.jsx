@@ -4,6 +4,10 @@ import { useWorkshopRingDesignApi, getStoredGuestSession } from '../api/useWorks
 import { useDesignReviewApi } from '../../designreview/api/useDesignReviewApi';
 import { useWorkshopDesignCommand } from '../application/useWorkshopDesignCommand';
 import { useAuth } from '../../../shared/auth/AuthProvider';
+import {
+  isEmailNotVerifiedError,
+  useEmailVerificationGate,
+} from '../../accountmanagement';
 import { useLanguage, useT, useFormat } from '../../../shared/i18n/I18nProvider';
 import { MATERIAL_PALETTES, SHAPE_STROKES } from '../domain/designPreview';
 import { wholeMoney } from '../domain/designFormat';
@@ -19,6 +23,7 @@ export default function MemberDesignHistoryPage() {
   const designReviewApi = useDesignReviewApi();
   const { status, userId } = useAuth();
   const isAuthenticated = status === 'signed-in' || Boolean(userId);
+  const { ensureVerifiedEmail, openVerificationRequiredNotice } = useEmailVerificationGate();
   const { language } = useLanguage();
   const lang = language === 'en' ? 'en' : 'vi';
   const tFn = useT(messages);
@@ -141,6 +146,10 @@ export default function MemberDesignHistoryPage() {
 
   const handleConfirmDelete = async () => {
     if (!designToDelete) return;
+    if (isAuthenticated) {
+      const verified = await ensureVerifiedEmail({ role: 'MEMBER' });
+      if (!verified) return;
+    }
     setDeleting(true);
     setDeleteError(null);
     try {
@@ -148,6 +157,11 @@ export default function MemberDesignHistoryPage() {
       setDesigns((prev) => prev.filter((d) => d.designId !== designToDelete.designId));
       setDesignToDelete(null);
     } catch (err) {
+      if (isEmailNotVerifiedError(err)) {
+        setDesignToDelete(null);
+        openVerificationRequiredNotice();
+        return;
+      }
       setDeleteError(err?.message || (lang === 'en' ? 'Failed to delete design.' : 'Không thể xóa mẫu thiết kế.'));
     } finally {
       setDeleting(false);
@@ -155,12 +169,20 @@ export default function MemberDesignHistoryPage() {
   };
 
   const handleRestoreDesign = async (design) => {
+    if (isAuthenticated) {
+      const verified = await ensureVerifiedEmail({ role: 'MEMBER' });
+      if (!verified) return;
+    }
     try {
       await executeRestore(design.designId, design.designVersion);
       setDesigns((prev) =>
         prev.map((d) => (d.designId === design.designId ? { ...d, status: 'SAVED' } : d))
       );
     } catch (err) {
+      if (isEmailNotVerifiedError(err)) {
+        openVerificationRequiredNotice();
+        return;
+      }
       setError(err?.message || (lang === 'en' ? 'Failed to restore design.' : 'Không thể khôi phục mẫu thiết kế.'));
     }
   };

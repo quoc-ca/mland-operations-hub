@@ -6,6 +6,10 @@ import { useT } from '../../../shared/i18n/I18nProvider';
 import { ErrorNotice, Loading, SuccessNotice, useResource } from '../../../shared/ui/components';
 import { useDesignReviewApi } from '../api/useDesignReviewApi';
 import { useWorkshopRingDesignApi } from '../../ringdesignconfiguration/api/useWorkshopRingDesignApi';
+import {
+  isEmailNotVerifiedError,
+  useEmailVerificationGate,
+} from '../../accountmanagement';
 import DesignImage from '../components/DesignImage';
 import Design3dDetailModal from '../components/Design3dDetailModal';
 import RingPreview from '../../ringdesignconfiguration/ui/RingPreview';
@@ -99,6 +103,7 @@ export default function DesignDetailPage() {
   const ts = useT(sharedMessages);
   const api = useDesignReviewApi();
   const workshopRingApi = useWorkshopRingDesignApi();
+  const { ensureVerifiedEmail, openVerificationRequiredNotice } = useEmailVerificationGate();
 
   const tokenFromUrl = searchParams.get('token');
   const [copiedLink, setCopiedLink] = useState(false);
@@ -363,6 +368,11 @@ export default function DesignDetailPage() {
       return;
     }
 
+    if (isAuthenticated) {
+      const verified = await ensureVerifiedEmail({ role: 'MEMBER' });
+      if (!verified) return;
+    }
+
     setSubmittingClarify(true);
     setClarifyError(null);
     try {
@@ -441,6 +451,10 @@ export default function DesignDetailPage() {
       setActionNotice('Đã gửi thông tin làm rõ thành công. Yêu cầu đã được chuyển lại về trạng thái chờ thẩm duyệt.');
       reload();
     } catch (err) {
+      if (isEmailNotVerifiedError(err)) {
+        openVerificationRequiredNotice();
+        return;
+      }
       setClarifyError(err?.message || 'Không thể gửi phản hồi làm rõ. Vui lòng thử lại.');
     } finally {
       setSubmittingClarify(false);

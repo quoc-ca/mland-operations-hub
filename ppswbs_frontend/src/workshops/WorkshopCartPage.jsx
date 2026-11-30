@@ -23,6 +23,10 @@ import { failingLinesOf } from './groupDisplay';
 import { useCartAvailability } from './useCartAvailability';
 import { GroupResultHeading } from './GroupResultHeading';
 import { useBookingIdentity } from './useBookingIdentity';
+import {
+  isEmailNotVerifiedError,
+  useEmailVerificationGate,
+} from '../features/accountmanagement';
 import { useHttp } from '../shared/api/useHttp';
 import { useFormat, useLanguage, useT } from '../shared/i18n/I18nProvider';
 import { messages } from './messages';
@@ -55,6 +59,7 @@ export function WorkshopCartPage() {
   const format = useFormat();
   const vnd = value => format.money(String(Math.round(Number(value || 0))));
   const { authStatus, mode: bookingMode, profile, profileLoading, profileError, memberAuthorization } = useBookingIdentity();
+  const { ensureVerifiedEmail, openVerificationRequiredNotice } = useEmailVerificationGate();
   const http = useHttp();
   const [lines, setLines] = useState(() => readCart());
   // The stored cart belongs to the signed-in account, and Firebase restores the session after the first render (a reload):
@@ -195,10 +200,12 @@ export function WorkshopCartPage() {
   }, [savedVouchers, workshopOffers, selectionKey]);
   const candidateKey = candidateCodes.join('|');
 
+  const memberUnverified = bookingMode === 'MEMBER' && profile?.emailVerified === false;
+
   // Auto pick (Shopee-style): quote the cart with each candidate voucher, keep the one with the largest voucher
   // discount, then ask for the most points the quote allows. Every figure is 006's quote; nothing is computed here.
   useEffect(() => {
-    if (bookingMode !== 'MEMBER' || selectedLines.length === 0) {
+    if (bookingMode !== 'MEMBER' || memberUnverified || selectedLines.length === 0) {
       previewRun.current += 1;
       setPreview(null);
       setAutoPicking(false);
@@ -247,7 +254,7 @@ export function WorkshopCartPage() {
     })();
     return () => { previewRun.current += 1; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bookingMode, selectionKey, candidateKey]);
+  }, [bookingMode, memberUnverified, selectionKey, candidateKey]);
 
   const runPreview = async selection => {
     if (bookingMode !== 'MEMBER' || selectedLines.length === 0) return;
@@ -263,7 +270,15 @@ export function WorkshopCartPage() {
 
   // The auto-picked preview is already 006's quote for exactly these lines and benefits, so while it is still valid
   // the button opens the confirmation at once; otherwise (Guest, expired, refused) it quotes as before.
-  const proceed = () => {
+  const proceed = async () => {
+    if (bookingMode === 'MEMBER') {
+      const verified = await ensureVerifiedEmail({
+        knownEmailVerified: profile?.emailVerified,
+        accountId: profile?.id,
+        role: profile?.role,
+      });
+      if (!verified) return;
+    }
     const usable = preview?.quoteRef && Date.parse(preview.expiresAt) - Date.now() > 60 * 1000;
     if (usable && bookingMode === 'MEMBER') {
       setQuoteError(null);
@@ -315,6 +330,14 @@ export function WorkshopCartPage() {
 
   const requestQuote = async (selectionOverride) => {
     if (selectedLines.length === 0) return;
+    if (bookingMode === 'MEMBER') {
+      const verified = await ensureVerifiedEmail({
+        knownEmailVerified: profile?.emailVerified,
+        accountId: profile?.id,
+        role: profile?.role,
+      });
+      if (!verified) return;
+    }
     setQuoting(true);
     setQuoteError(null);
     setConfirmError(null);
@@ -329,6 +352,10 @@ export function WorkshopCartPage() {
       setQuote(result);
     } catch (error) {
       setQuote(null);
+      if (isEmailNotVerifiedError(error)) {
+        openVerificationRequiredNotice({ accountId: profile?.id });
+        return;
+      }
       setQuoteError(describe(error));
       markFailingLines(error);
     } finally {
@@ -344,11 +371,21 @@ export function WorkshopCartPage() {
     if (next.voucherCode !== benefitSelection.voucherCode) setPreview(null);
     setBenefitSelection(next);
     invalidateQuote();
-    runPreview(next);
+    if (!memberUnverified) {
+      runPreview(next);
+    }
     if (hadQuote) requestQuote(next);
   };
 
   const confirm = async () => {
+    if (bookingMode === 'MEMBER') {
+      const verified = await ensureVerifiedEmail({
+        knownEmailVerified: profile?.emailVerified,
+        accountId: profile?.id,
+        role: profile?.role,
+      });
+      if (!verified) return;
+    }
     const errors = validateBookingContact(contact, language);
     setValidationErrors(errors);
     if (Object.keys(errors).length > 0) return;
@@ -377,6 +414,10 @@ export function WorkshopCartPage() {
     } catch (error) {
       markFailingLines(error);
       setConfirmKey(null);
+      if (isEmailNotVerifiedError(error)) {
+        openVerificationRequiredNotice({ accountId: profile?.id });
+        return;
+      }
       setConfirmError(describe(error));
     } finally {
       setConfirming(false);

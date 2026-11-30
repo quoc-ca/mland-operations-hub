@@ -767,6 +767,40 @@ public class CustomOrderIntegrationTest {
                 }
         }
 
+        @Test
+        void unverifiedMemberCanReadCustomOrdersButReceives403EmailNotVerifiedOnMutations() throws Exception {
+                String unverifiedToken = "token-member-unverified-co";
+                when(tokenVerificationService.verify(unverifiedToken)).thenReturn(
+                                new VerifiedIdentity(memberUid, "member-co@mland.vn", false, Instant.now()));
+                when(accountFacade.resolveActor(memberUid, false)).thenReturn(Optional.of(
+                                new CurrentAccountActor(memberAccountId, ActorRole.MEMBER, ActorStatus.ACTIVE, false,
+                                                List.of())));
+
+                mockMvc.perform(get("/api/v1/members/me/custom-orders")
+                                .header("Authorization", "Bearer " + unverifiedToken))
+                                .andExpect(status().isOk());
+
+                mockMvc.perform(post("/api/v1/members/me/custom-orders/" + testOrder.getId() + "/shipping-quote")
+                                .header("Authorization", "Bearer " + unverifiedToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{\"addressId\":1}"))
+                                .andExpect(status().isForbidden())
+                                .andExpect(jsonPath("$.code").value("EMAIL_NOT_VERIFIED"));
+
+                mockMvc.perform(post("/api/v1/members/me/custom-orders/" + testOrder.getId() + "/payment")
+                                .header("Authorization", "Bearer " + unverifiedToken)
+                                .header("Idempotency-Key", "idemp-co-unverified-pay")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{}"))
+                                .andExpect(status().isForbidden())
+                                .andExpect(jsonPath("$.code").value("EMAIL_NOT_VERIFIED"));
+
+                mockMvc.perform(post("/api/v1/members/me/custom-orders/" + testOrder.getId() + "/cancel")
+                                .header("Authorization", "Bearer " + unverifiedToken))
+                                .andExpect(status().isForbidden())
+                                .andExpect(jsonPath("$.code").value("EMAIL_NOT_VERIFIED"));
+        }
+
         private org.springframework.test.web.servlet.ResultActions prepareQuote(String designRequestId, String token)
                         throws Exception {
                 return mockMvc.perform(post("/api/v1/design-requests/" + designRequestId + "/quote")

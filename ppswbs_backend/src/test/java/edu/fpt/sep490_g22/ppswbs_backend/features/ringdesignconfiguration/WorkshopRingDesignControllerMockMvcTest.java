@@ -275,5 +275,78 @@ class WorkshopRingDesignControllerMockMvcTest {
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("DESIGN_SESSION_EXPIRED"));
     }
+
+    @Test
+    @DisplayName("T035: Unverified Member can read designs but receives 403 EMAIL_NOT_VERIFIED on write endpoints")
+    void unverifiedMemberReadsAllowedAndWritesRejectedWith403EmailNotVerified() throws Exception {
+        CurrentAccountActor unverified = new CurrentAccountActor(1L, ActorRole.MEMBER, ActorStatus.ACTIVE, false, List.of());
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(unverified, null, List.of(new SimpleGrantedAuthority("ROLE_MEMBER"))));
+
+        when(applicationService.listMyDesigns(eq(1L), any(), eq(false))).thenReturn(List.of());
+        mockMvc.perform(get("/api/v1/workshop-designs"))
+                .andExpect(status().isOk());
+
+        CreateDesignRequest createReq = CreateDesignRequest.builder()
+                .packageReference("PKG-COUPLE")
+                .startMode("BLANK")
+                .build();
+        mockMvc.perform(post("/api/v1/workshop-designs")
+                        .header("Idempotency-Key", "IDEMP-UNVERIFIED-1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(createReq)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("EMAIL_NOT_VERIFIED"));
+
+        SaveDesignVersionRequest saveReq = SaveDesignVersionRequest.builder()
+                .packageReference("PKG-COUPLE")
+                .materialReference("MAT-SILVER-925")
+                .shapeReference("SHP-ROUND")
+                .ringSize("9")
+                .components(Collections.emptyList())
+                .attachments(Collections.emptyList())
+                .engraving(EngravingInputDto.builder().enabled(false).build())
+                .build();
+        mockMvc.perform(post("/api/v1/workshop-designs/DSG-1/versions")
+                        .header("Idempotency-Key", "IDEMP-UNVERIFIED-2")
+                        .header("If-Match-Version", 1)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(saveReq)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("EMAIL_NOT_VERIFIED"));
+
+        mockMvc.perform(post("/api/v1/workshop-designs/DSG-1/evaluate")
+                        .header("Idempotency-Key", "IDEMP-UNVERIFIED-3")
+                        .header("If-Match-Version", 1)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(saveReq)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("EMAIL_NOT_VERIFIED"));
+
+        mockMvc.perform(post("/api/v1/workshop-designs/DSG-1/archive")
+                        .header("Idempotency-Key", "IDEMP-UNVERIFIED-4")
+                        .header("If-Match-Version", 1))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("EMAIL_NOT_VERIFIED"));
+
+        mockMvc.perform(post("/api/v1/workshop-designs/DSG-1/restore")
+                        .header("Idempotency-Key", "IDEMP-UNVERIFIED-5")
+                        .header("If-Match-Version", 1))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("EMAIL_NOT_VERIFIED"));
+
+        AttachDesignRequestDto attachReq = AttachDesignRequestDto.builder()
+                .bookingReference("BKG-1")
+                .packageReference("PKG-COUPLE")
+                .branchReference("BRANCH-1")
+                .build();
+        mockMvc.perform(post("/api/v1/workshop-designs/DSG-1/attach-to-booking")
+                        .header("Idempotency-Key", "IDEMP-UNVERIFIED-6")
+                        .header("If-Match-Version", 1)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(attachReq)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("EMAIL_NOT_VERIFIED"));
+    }
 }
 

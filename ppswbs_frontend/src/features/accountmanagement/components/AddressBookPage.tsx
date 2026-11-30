@@ -4,6 +4,10 @@ import { useMemberAddresses } from '../hooks/useMemberAddresses';
 import { useProfile } from '../hooks/useProfile';
 import { AddressResponse, AddressCreateRequest, AddressUpdateRequest } from '../api/AddressApiClient';
 import AddressModal from './AddressModal';
+import {
+  isEmailNotVerifiedError,
+  useEmailVerificationGate,
+} from './EmailVerificationGateProvider';
 import { useT, useEnumLabel } from '../../../shared/i18n/I18nProvider';
 import { accountMessages } from '../messages';
 import '../accountmanagement.css';
@@ -30,45 +34,83 @@ export const AddressBookPage: React.FC = () => {
   } = useMemberAddresses();
 
   const { profile } = useProfile();
+  const { ensureVerifiedEmail, openVerificationRequiredNotice } = useEmailVerificationGate();
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingAddress, setEditingAddress] = useState<AddressResponse | null>(null);
   const [deleteConfirmTarget, setDeleteConfirmTarget] = useState<AddressResponse | null>(null);
 
-  const handleOpenAdd = () => {
+  const checkAddressGate = async () => {
+    return ensureVerifiedEmail({
+      knownEmailVerified: profile?.emailVerified,
+      accountId: profile?.id,
+      role: profile?.role,
+    });
+  };
+
+  const handleOpenAdd = async () => {
     if (isQuotaReached) return;
+    if (!(await checkAddressGate())) return;
     setEditingAddress(null);
     setIsModalOpen(true);
   };
 
-  const handleOpenEdit = (addr: AddressResponse) => {
+  const handleOpenEdit = async (addr: AddressResponse) => {
+    if (!(await checkAddressGate())) return;
     setEditingAddress(addr);
     setIsModalOpen(true);
   };
 
   const handleSave = async (data: AddressCreateRequest | AddressUpdateRequest) => {
-    if (editingAddress) {
-      await updateAddress(editingAddress.id, data as AddressUpdateRequest);
-    } else {
-      await createAddress(data as AddressCreateRequest);
+    if (!(await checkAddressGate())) return;
+    try {
+      if (editingAddress) {
+        await updateAddress(editingAddress.id, data as AddressUpdateRequest);
+      } else {
+        await createAddress(data as AddressCreateRequest);
+      }
+    } catch (err) {
+      if (isEmailNotVerifiedError(err)) {
+        setIsModalOpen(false);
+        openVerificationRequiredNotice({ accountId: profile?.id });
+        return;
+      }
+      throw err;
     }
   };
 
-  const handleDeleteRequest = (addr: AddressResponse) => {
+  const handleDeleteRequest = async (addr: AddressResponse) => {
     if (addr.isDefault && addresses.length > 1) {
       setError(t('addr.deleteDefaultError'));
       return;
     }
+    if (!(await checkAddressGate())) return;
     setDeleteConfirmTarget(addr);
   };
 
   const handleConfirmDelete = async () => {
     if (!deleteConfirmTarget) return;
+    if (!(await checkAddressGate())) return;
     try {
       await deleteAddress(deleteConfirmTarget.id);
       setDeleteConfirmTarget(null);
-    } catch {
-      // Error handled in hook
+    } catch (err) {
+      if (isEmailNotVerifiedError(err)) {
+        setDeleteConfirmTarget(null);
+        openVerificationRequiredNotice({ accountId: profile?.id });
+      }
+      // Other errors handled in hook
+    }
+  };
+
+  const handleSetDefault = async (addressId: number) => {
+    if (!(await checkAddressGate())) return;
+    try {
+      await setDefaultAddress(addressId);
+    } catch (err) {
+      if (isEmailNotVerifiedError(err)) {
+        openVerificationRequiredNotice({ accountId: profile?.id });
+      }
     }
   };
 
@@ -254,7 +296,7 @@ export const AddressBookPage: React.FC = () => {
                     <button
                       type="button"
                       className="account-btn account-btn-secondary account-btn-sm"
-                      onClick={() => setDefaultAddress(addr.id)}
+                      onClick={() => handleSetDefault(addr.id)}
                       disabled={settingDefaultId === addr.id || saving}
                     >
                       {settingDefaultId === addr.id ? t('addr.settingDefault') : t('addr.setDefault')}

@@ -158,11 +158,12 @@ export function createHttpClient({ baseUrl = apiBaseUrl, getIdToken, onSessionEx
       }
     }
     if (!response.ok) {
-      // A command that explains its own refusal on its screen (suppressAccessDenied) is not a reason to leave the page.
-      if (response.status === 403 && !suppressAccessDenied) {
+      const error = await errorFrom(response, method);
+      // A command that explains its own refusal on its screen (suppressAccessDenied) or EMAIL_NOT_VERIFIED is not a reason to leave the page.
+      if (response.status === 403 && !suppressAccessDenied && error.code !== 'EMAIL_NOT_VERIFIED') {
         onAccessDenied?.();
       }
-      throw await errorFrom(response, method);
+      throw error;
     }
     return readBody(response, responseType);
   };

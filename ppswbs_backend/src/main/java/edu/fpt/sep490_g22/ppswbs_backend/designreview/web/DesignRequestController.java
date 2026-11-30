@@ -9,6 +9,10 @@ import edu.fpt.sep490_g22.ppswbs_backend.designreview.domain.ReviewDecision;
 import edu.fpt.sep490_g22.ppswbs_backend.designreview.web.DesignReviewDtos.*;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.AccountFacade;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.AccountSummary;
+import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.ActorContext;
+import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.ActorRole;
+import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.ActorStatus;
+import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.CurrentAccountActor;
 import edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.service.CustomOrderService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -56,14 +60,7 @@ public class DesignRequestController {
                         @RequestHeader(value = "X-Guest-Design-Session", required = false) String guestSessionId,
                         Authentication authentication) {
                 String callerUid = SecurityIdentityExtractor.requireUid(authentication);
-                boolean isStaffOrManager = authentication.getAuthorities().stream()
-                                .anyMatch(a -> "ROLE_STAFF".equals(a.getAuthority()) || "STAFF".equals(a.getAuthority())
-                                                || "ROLE_MANAGER".equals(a.getAuthority())
-                                                || "MANAGER".equals(a.getAuthority()));
-                if (isStaffOrManager) {
-                        throw DesignReviewException.forbidden("MEMBER_INACTIVE_OR_INVALID",
-                                        "Nhân viên và Quản lý không thể gửi yêu cầu thiết kế với tư cách khách hàng.");
-                }
+                requireVerifiedMemberActor();
 
                 if (idempotencyKey == null || idempotencyKey.isBlank()) {
                         throw DesignReviewException.badRequest("DESIGN_REQUEST_INVALID",
@@ -109,14 +106,7 @@ public class DesignRequestController {
                         @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
                         Authentication authentication) {
                 String callerUid = SecurityIdentityExtractor.requireUid(authentication);
-                boolean isStaffOrManager = authentication.getAuthorities().stream()
-                                .anyMatch(a -> "ROLE_STAFF".equals(a.getAuthority()) || "STAFF".equals(a.getAuthority())
-                                                || "ROLE_MANAGER".equals(a.getAuthority())
-                                                || "MANAGER".equals(a.getAuthority()));
-                if (isStaffOrManager) {
-                        throw DesignReviewException.forbidden("MEMBER_INACTIVE_OR_INVALID",
-                                        "Nhân viên và Quản lý không thể gửi yêu cầu thiết kế với tư cách khách hàng.");
-                }
+                requireVerifiedMemberActor();
 
                 if (idempotencyKey == null || idempotencyKey.isBlank()) {
                         throw DesignReviewException.badRequest("DESIGN_REQUEST_INVALID",
@@ -178,6 +168,7 @@ public class DesignRequestController {
                         @RequestPart(value = "images", required = false) List<MultipartFile> multipleImages,
                         Authentication authentication) {
                 String callerUid = SecurityIdentityExtractor.requireUid(authentication);
+                requireVerifiedMemberActor();
                 List<MultipartFile> allFiles = new ArrayList<>();
                 if (multipleImages != null && !multipleImages.isEmpty()) {
                         for (MultipartFile f : multipleImages) {
@@ -210,6 +201,7 @@ public class DesignRequestController {
                         @RequestBody(required = false) CustomDesignRevisionDto body,
                         Authentication authentication) {
                 String callerUid = SecurityIdentityExtractor.requireUid(authentication);
+                requireVerifiedMemberActor();
 
                 String desc = body != null ? body.getDescription() : null;
                 String designRef = body != null ? body.getDesignReference() : null;
@@ -396,5 +388,20 @@ public class DesignRequestController {
                                 .contentLength(bytes.length)
                                 .cacheControl(org.springframework.http.CacheControl.noStore())
                                 .body(bytes);
+        }
+
+        private CurrentAccountActor requireVerifiedMemberActor() {
+                CurrentAccountActor actor = ActorContext.getCurrentActor()
+                                .orElseThrow(() -> DesignReviewException.unauthorized("AUTHENTICATION_REQUIRED",
+                                                "Không tìm thấy thông tin tài khoản."));
+                if (actor.status() != ActorStatus.ACTIVE || actor.role() != ActorRole.MEMBER) {
+                        throw DesignReviewException.forbidden("MEMBER_INACTIVE_OR_INVALID",
+                                        "Nhân viên và Quản lý không thể gửi yêu cầu thiết kế với tư cách khách hàng.");
+                }
+                if (!actor.emailVerified()) {
+                        throw DesignReviewException.forbidden("EMAIL_NOT_VERIFIED",
+                                        "Vui lòng xác thực email trước khi thực hiện thao tác yêu cầu thiết kế.");
+                }
+                return actor;
         }
 }

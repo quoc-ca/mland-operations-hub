@@ -72,6 +72,17 @@ export function useProfile() {
     loadProfile();
   }, [loadProfile]);
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const onVerified = (e: any) => {
+      if (e?.detail?.emailVerified) {
+        setProfile(prev => (prev ? { ...prev, emailVerified: true } : prev));
+      }
+    };
+    window.addEventListener('mland:email-verification-updated', onVerified);
+    return () => window.removeEventListener('mland:email-verification-updated', onVerified);
+  }, []);
+
   const saveProfile = useCallback(async (): Promise<boolean> => {
     setSuccessNotice(null);
     const errors = validateProfileInput(fullName, phone, t);

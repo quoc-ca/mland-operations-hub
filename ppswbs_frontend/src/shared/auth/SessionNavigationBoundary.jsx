@@ -4,6 +4,7 @@ import { translate, useLanguage } from '../i18n/I18nProvider';
 import { sharedMessages } from '../ui/messages';
 import { useAuth } from './AuthProvider';
 import { executePrivateStateCleanup } from './privateStateCleanup';
+import { EmailVerificationGateProvider } from '../../features/accountmanagement/components/EmailVerificationGateProvider';
 
 /**
  * Router-level session navigation boundary (FR-041 / spec-general.md §2 / T070).
@@ -61,7 +62,11 @@ export function SessionNavigationBoundary() {
     });
   }, [navigate, subscribeOutcome]);
 
-  return <Outlet />;
+  return (
+    <EmailVerificationGateProvider>
+      <Outlet />
+    </EmailVerificationGateProvider>
+  );
 }
 
 export default SessionNavigationBoundary;

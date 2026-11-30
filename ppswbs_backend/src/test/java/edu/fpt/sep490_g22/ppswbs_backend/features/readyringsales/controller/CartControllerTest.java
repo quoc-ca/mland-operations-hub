@@ -88,7 +88,7 @@ class CartControllerTest {
 
     @Test
     void rejectsUnauthorizedCartChangesWithoutWritingCart() throws Exception {
-        when(actorResolver.requireActiveMember(any(HttpServletRequest.class)))
+        when(actorResolver.requireVerifiedMember(any(HttpServletRequest.class)))
             .thenThrow(new RetailAccessDeniedException("not an active member"));
 
         mockMvc.perform(post(CART_PATH + "/lines")
@@ -96,6 +96,19 @@ class CartControllerTest {
                 .content("{\"variantId\":101,\"locationId\":10,\"quantity\":1}"))
             .andExpect(status().isForbidden())
             .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+        verifyNoInteractions(cartService);
+    }
+
+    @Test
+    void rejectsUnverifiedMemberCartChangesWithEmailNotVerified() throws Exception {
+        when(actorResolver.requireVerifiedMember(any(HttpServletRequest.class)))
+            .thenThrow(new RetailAccessDeniedException("EMAIL_NOT_VERIFIED", "Email must be verified"));
+
+        mockMvc.perform(post(CART_PATH + "/lines")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"variantId\":101,\"locationId\":10,\"quantity\":1}"))
+            .andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.code").value("EMAIL_NOT_VERIFIED"));
         verifyNoInteractions(cartService);
     }
 
@@ -113,7 +126,7 @@ class CartControllerTest {
     @Test
     void mapsCartConflictsToAStableConflictResponse() throws Exception {
         CartDtos.AddCartLineRequest request = new CartDtos.AddCartLineRequest(101L, 10L, 1);
-        when(actorResolver.requireActiveMember(any(HttpServletRequest.class))).thenReturn(new RetailMemberActor(99L));
+        when(actorResolver.requireVerifiedMember(any(HttpServletRequest.class))).thenReturn(new RetailMemberActor(99L));
         when(cartService.addLine(eq(99L), any(CartDtos.AddCartLineRequest.class)))
             .thenThrow(new RetailConflictException("Cart cannot contain more than 50 lines"));
 
@@ -129,7 +142,7 @@ class CartControllerTest {
     @Test
     void mapsAnOptimisticLockFailureToAConflictResponse() throws Exception {
         CartDtos.AddCartLineRequest request = new CartDtos.AddCartLineRequest(101L, 10L, 1);
-        when(actorResolver.requireActiveMember(any(HttpServletRequest.class))).thenReturn(new RetailMemberActor(99L));
+        when(actorResolver.requireVerifiedMember(any(HttpServletRequest.class))).thenReturn(new RetailMemberActor(99L));
         when(cartService.addLine(eq(99L), any(CartDtos.AddCartLineRequest.class)))
             .thenThrow(new ObjectOptimisticLockingFailureException(RetailCart.class, "cart-01"));
 

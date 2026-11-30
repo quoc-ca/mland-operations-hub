@@ -63,16 +63,21 @@ public class BookingGroupCreationService {
 
     /** Authenticate before the controller may return a cached idempotent response. */
     public Long requireBuyer(String authorizationHeader, String quoteRef) {
+        if (authorizationHeader != null && !authorizationHeader.isBlank()) {
+            Long memberAccountId = authorization.requireVerifiedMemberOwnership(authorizationHeader, null).accountId();
+            WorkshopCartQuote quote = quotes.findByQuoteRef(quoteRef)
+                    .orElseThrow(() -> new BookingNotFoundException("The cart quote was not found"));
+            if (quote.getBuyerMemberAccountId() == null || !memberAccountId.equals(quote.getBuyerMemberAccountId())) {
+                throw new BookingNotFoundException("The cart quote was not found");
+            }
+            return memberAccountId;
+        }
         WorkshopCartQuote quote = quotes.findByQuoteRef(quoteRef)
                 .orElseThrow(() -> new BookingNotFoundException("The cart quote was not found"));
-        if (quote.getBuyerMemberAccountId() == null) {
-            return null;
+        if (quote.getBuyerMemberAccountId() != null) {
+            authorization.requireVerifiedMemberOwnership(authorizationHeader, null);
         }
-        Long memberAccountId = authorization.requireMemberOwnership(authorizationHeader, null).accountId();
-        if (!memberAccountId.equals(quote.getBuyerMemberAccountId())) {
-            throw new BookingNotFoundException("The cart quote was not found");
-        }
-        return memberAccountId;
+        return null;
     }
 
     @Transactional

@@ -29,7 +29,7 @@ public class GroupPaymentController {
             @RequestHeader(value = "Authorization", required = false) String authorization,
             @Valid @RequestBody(required = false) ContactProof proof,
             HttpServletRequest request) {
-        BookingGroupRecoveryService.Actor actor = recovery.resolveActor(authorization);
+        BookingGroupRecoveryService.Actor actor = recovery.resolveVerifiedPaymentActor(authorization);
         if (actor.anonymous()) rateLimiter.check("PAYMENT", groupCode, request.getRemoteAddr());
         String email = proof == null ? null : proof.contactEmail();
         String phone = proof == null ? null : proof.contactPhone();

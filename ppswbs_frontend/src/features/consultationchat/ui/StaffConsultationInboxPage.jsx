@@ -9,6 +9,7 @@ import { useRole } from '../../../shared/auth/useRole';
 import { AuthContext } from '../../../shared/auth/AuthProvider';
 import { ConfirmDialog } from '../../../shared/ui/components';
 import AttachedRingHoverRecap from './AttachedRingHoverRecap';
+import { useSmartChatScroll } from '../domain/useSmartChatScroll';
 import '../consultation-chat.css';
 
 export function StaffConsultationInboxPage({ currentUser = {} }) {
@@ -75,8 +76,18 @@ export function StaffConsultationInboxPage({ currentUser = {} }) {
   const [confirmReleaseOpen, setConfirmReleaseOpen] = useState(false);
 
   const messagesEndRef = useRef(null);
-  const messagesContainerRef = useRef(null);
-  const userJustSentRef = useRef(false);
+  const composerRef = useRef(null);
+  const shouldRefocusRef = useRef(false);
+  const {
+    containerRef: messagesContainerRef,
+    showJumpButton,
+    scrollToBottom,
+    handleScroll: handleMessagesScroll,
+    markUserSent,
+  } = useSmartChatScroll({
+    conversationReference: activeConversation?.conversationReference || selectedRef,
+    messages: activeConversation?.messages,
+  });
   const apiRef = useRef(api);
   apiRef.current = api;
   const selectedRefRef = useRef(selectedRef);
@@ -127,11 +138,12 @@ export function StaffConsultationInboxPage({ currentUser = {} }) {
     return () => clearTimeout(tId);
   }, [incomingToast]);
 
-  const scrollToBottom = () => {
-    if (messagesContainerRef.current) {
-      messagesContainerRef.current.scrollTop = messagesContainerRef.current.scrollHeight;
+  useEffect(() => {
+    if (!sending && shouldRefocusRef.current) {
+      shouldRefocusRef.current = false;
+      composerRef.current?.focus();
     }
-  };
+  }, [sending]);
 
   const loadConversations = useCallback(async (silent = false, append = false) => {
     if (!silent) setLoadingList(true);
@@ -208,13 +220,6 @@ export function StaffConsultationInboxPage({ currentUser = {} }) {
       setActionSuccess(null);
     }
   }, [selectedRef, loadDetail]);
-
-  useEffect(() => {
-    if (userJustSentRef.current) {
-      scrollToBottom();
-      userJustSentRef.current = false;
-    }
-  }, [activeConversation?.messages]);
 
   // Window focus or visibility change: perform a one-off catch-up sync (no continuous polling loop)
   useEffect(() => {
@@ -337,8 +342,8 @@ export function StaffConsultationInboxPage({ currentUser = {} }) {
 
   // Send message
   const handleSendMessage = async (e) => {
-    e.preventDefault();
-    if (!activeConversation || !messageInput.trim()) return;
+    e?.preventDefault?.();
+    if (!activeConversation || !messageInput.trim() || sending) return;
 
     if (activeConversation.status === 'CLOSED') {
       setError(t.chatClosedWarning);
@@ -354,18 +359,20 @@ export function StaffConsultationInboxPage({ currentUser = {} }) {
     setSending(true);
     setError(null);
     setActionSuccess(null);
+    shouldRefocusRef.current = true;
 
     try {
       const key = newCommandId();
       await api.sendMessage(key, activeConversation.conversationReference, { message: messageInput.trim() });
       setMessageInput('');
-      userJustSentRef.current = true;
+      markUserSent();
       loadDetail(activeConversation.conversationReference, true);
       loadConversations(true);
     } catch (err) {
       setError(err.message || t.errorGeneral);
     } finally {
       setSending(false);
+      composerRef.current?.focus();
     }
   };
 
@@ -741,7 +748,8 @@ export function StaffConsultationInboxPage({ currentUser = {} }) {
                 {actionSuccess && <div className="consultation-alert warning">{actionSuccess}</div>}
 
                 {/* Messages Thread */}
-                <div className="consultation-messages-thread" ref={messagesContainerRef}>
+                <div className="consultation-messages-wrapper">
+                  <div className="consultation-messages-thread" ref={messagesContainerRef} onScroll={handleMessagesScroll}>
                   {loadingDetail && !activeConversation.messages ? (
                     <div style={{ textAlign: 'center', color: '#888', padding: '2rem' }}>
                       Đang tải nội dung...
@@ -777,6 +785,19 @@ export function StaffConsultationInboxPage({ currentUser = {} }) {
                     })
                   )}
                   <div ref={messagesEndRef} />
+                  </div>
+                  {showJumpButton && (
+                    <button
+                      type="button"
+                      className="consultation-jump-bottom-btn"
+                      onClick={scrollToBottom}
+                      aria-label={t.scrollToBottom}
+                      title={t.scrollToBottom}
+                      data-testid="consultation-jump-bottom-btn"
+                    >
+                      <span className="material-symbols-outlined" aria-hidden="true">arrow_downward</span>
+                    </button>
+                  )}
                 </div>
 
                 {/* Composer */}
@@ -809,12 +830,13 @@ export function StaffConsultationInboxPage({ currentUser = {} }) {
                   ) : (
                     <>
                       <textarea
+                        ref={composerRef}
                         className="consultation-textarea"
                         placeholder={t.typeMessagePlaceholder}
                         value={messageInput}
                         onChange={(e) => setMessageInput(e.target.value)}
                         onKeyDown={(e) => {
-                          if (e.key === 'Enter' && !e.shiftKey) {
+                          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent?.isComposing) {
                             e.preventDefault();
                             handleSendMessage(e);
                           }

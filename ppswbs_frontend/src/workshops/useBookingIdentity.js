@@ -38,6 +38,17 @@ export function useBookingIdentity() {
     return () => { active = false; };
   }, [authStatus, http]);
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const onVerified = e => {
+      if (e?.detail?.emailVerified) {
+        setProfile(prev => (prev ? { ...prev, emailVerified: true } : prev));
+      }
+    };
+    window.addEventListener('mland:email-verification-updated', onVerified);
+    return () => window.removeEventListener('mland:email-verification-updated', onVerified);
+  }, []);
+
   const mode = authStatus === 'signed-out' || authStatus === 'unconfigured'
     ? 'GUEST'
     : profile?.role === 'MEMBER' ? 'MEMBER' : null;

@@ -367,12 +367,18 @@ export const AuthPage: React.FC<AuthPageProps> = ({ mode = 'signin' }) => {
         return;
       }
 
+      let verificationDispatch: 'sent' | 'failed' | null = null;
       if (isRegister) {
         await firebaseAuthClient.register(email, password);
         try {
           await firebaseAuthClient.sendVerificationEmail();
-        } catch {
-          // Best effort for verification email dispatch
+          verificationDispatch = 'sent';
+        } catch (verifyErr: any) {
+          verificationDispatch = 'failed';
+          console.warn(
+            '[AuthPage] Initial verification email dispatch failed:',
+            verifyErr?.code || verifyErr?.message || 'unknown'
+          );
         }
       } else {
         await firebaseAuthClient.signIn(email, password);
@@ -385,7 +391,22 @@ export const AuthPage: React.FC<AuthPageProps> = ({ mode = 'signin' }) => {
         searchParams.get('redirect') ||
         new URLSearchParams(window.location.search).get('returnTo') ||
         new URLSearchParams(window.location.search).get('redirect');
-      navigate(afterSignInPath(account?.role, returnParam), { replace: true });
+      const target = afterSignInPath(account?.role, returnParam);
+      if (isRegister && verificationDispatch) {
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(
+            new CustomEvent('mland:verification-dispatch', {
+              detail: { outcome: verificationDispatch },
+            })
+          );
+        }
+        navigate(target, {
+          replace: true,
+          state: { verificationDispatch },
+        });
+      } else {
+        navigate(target, { replace: true });
+      }
     } catch (err: any) {
       if (err instanceof ApiError || err?.code === 'TOKEN_RETRIEVAL_FAILED') {
         const mapped = mapAccountAuthError(err, t);

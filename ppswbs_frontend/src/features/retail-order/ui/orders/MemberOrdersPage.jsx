@@ -5,6 +5,10 @@ import { useFormat, useT } from '../../../../shared/i18n/I18nProvider';
 import { ErrorNotice, Loading, useCommand, useResource } from '../../../../shared/ui/components';
 import { FlashToast } from '../FlashToast';
 import { useRetailApi } from '../../application/useRetailApi';
+import {
+  isEmailNotVerifiedError,
+  useEmailVerificationGate,
+} from '../../../accountmanagement';
 import { useReviewManagementApi } from '../../../reviewmanagement/api/useReviewManagementApi';
 import { orderCode, OrderMoneyRows, useDisplayTime } from '../orderCode';
 import { ProductThumb } from '../ProductThumb';
@@ -64,6 +68,7 @@ function OrdersContent() {
   const t = useT(retailMessages);
   const time = useDisplayTime();
   const navigate = useNavigate();
+  const { ensureVerifiedEmail, openVerificationRequiredNotice } = useEmailVerificationGate();
   const [params, setParams] = useSearchParams();
   const orders = useResource(() => api.listOrders(), []);
   const branches = useResource(() => api.listBranches(), []);
@@ -161,10 +166,12 @@ function OrdersContent() {
     && (!term || orderCode(order).toLowerCase().includes(term) || (order.items || []).some(item => String(item.productName || '').toLowerCase().includes(term))));
 
   const perform = async (order, send, after) => {
+    if (!(await ensureVerifiedEmail({ role: 'MEMBER' }))) return;
     setBusyId(order.id);
     const result = await action.run(send);
     setBusyId(null);
     if (result.ok) await after(result.result);
+    else if (isEmailNotVerifiedError(result.error)) openVerificationRequiredNotice();
   };
   // "Thanh toán" reopens the VNPay link of the order while it is held (Session 2026-11-18).
   const pay = order => perform(order, key => api.initiatePayment(order.checkoutId, key), result => {

@@ -99,8 +99,22 @@ export function useCurrentAccount(): UseCurrentAccountResult {
       }
     };
 
+    const handleVerificationUpdated = (e: any) => {
+      if (e?.detail?.emailVerified) {
+        setAccount(prev => {
+          const nextAccount = e?.detail?.account
+            ? { ...(prev || {}), ...e.detail.account, emailVerified: true }
+            : prev
+              ? { ...prev, emailVerified: true }
+              : prev;
+          return nextAccount;
+        });
+      }
+    };
+
     if (typeof window !== 'undefined') {
       window.addEventListener('mland:auth-bootstrap-complete', handleBootstrapComplete);
+      window.addEventListener('mland:email-verification-updated', handleVerificationUpdated);
     }
 
     const unsubscribe = firebaseAuthClient.onAuthStateChanged(user => {
@@ -122,6 +136,7 @@ export function useCurrentAccount(): UseCurrentAccountResult {
       unsubscribe();
       if (typeof window !== 'undefined') {
         window.removeEventListener('mland:auth-bootstrap-complete', handleBootstrapComplete);
+        window.removeEventListener('mland:email-verification-updated', handleVerificationUpdated);
       }
     };
   }, [fetchAccount]);
