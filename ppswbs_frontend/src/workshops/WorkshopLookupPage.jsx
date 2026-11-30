@@ -176,6 +176,9 @@ export function WorkshopLookupPage() {
           setError({ key: 'lookup.notFound' });
         } else if (err.status === 401 || err.status === 403) {
           setError({ key: 'lookup.forbidden' });
+        } else if (err.status === 429) {
+          // BUG-E2E-0055: the lookup limit answer is shown in the page language, never the backend text.
+          setError({ key: 'lookup.rateLimited' });
         } else {
           setError(err.detail ? { text: err.detail } : { key: 'lookup.error' });
         }

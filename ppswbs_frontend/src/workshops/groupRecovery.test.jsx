@@ -122,6 +122,21 @@ describe('003.1 FR-042/FR-049 Guest lookup of a booking group', () => {
     }
   });
 
+  it('BUG-E2E-0055: a rate-limited lookup is refused in the page language', async () => {
+    const user = userEvent.setup();
+    mockFetch({
+      'POST /api/v1/workshop-booking-group-lookups': json(429, {
+        code: 'RATE_LIMIT_EXCEEDED', detail: 'Too many attempts for this booking group. Try again later.',
+      }),
+    });
+    renderRoutes(workshopRoutes, { path: '/workshop-booking/lookup', session: fakeSession('signed-out') });
+    await user.type(await screen.findByLabelText(/Mã đặt chỗ/i), 'WG-20261113-ABCD');
+    await user.type(screen.getByLabelText(/Email khi đặt/i), 'guest@mland.vn');
+    await user.click(screen.getByRole('button', { name: 'Tra cứu nhóm đặt chỗ' }));
+    expect(await screen.findByText('Bạn đã tra cứu nhóm này quá nhiều lần. Vui lòng thử lại sau ít phút.')).toBeInTheDocument();
+    expect(screen.queryByText(/Too many attempts/)).not.toBeInTheDocument();
+  });
+
   it('asks a Guest for exactly one contact proof', async () => {
     const user = userEvent.setup();
     mockFetch({});

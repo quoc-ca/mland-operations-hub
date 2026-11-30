@@ -1373,3 +1373,21 @@ Mọi lỗi phát hiện trong quá trình kiểm thử Unit, Integration hoặc
 - Bằng chứng:
   - Screenshot: `ppswbs-spec/features/003-workshop-management/003.1-workshop-booking/test-results/screenshots/T194-guest-10-otp-cooldown-english.jpg`
 - Sửa tại: 003.1 T198 (2026-11-30, chưa commit). Mã `BUYER_VERIFICATION_RATE_LIMITED` hiện theo ngôn ngữ: VI "Bạn vừa xin mã xác minh. Vui lòng đợi một lúc rồi xin mã mới.", EN "A verification code was requested recently. Please wait a while before asking for a new one." (cùng mã cho thời gian chờ 60 s và trần mỗi giờ nên câu không nêu số giây). Kiểm chứng: `groupRecovery.test.jsx`; trình duyệt local 2026-11-30: xin OTP khi đang bị giới hạn hiện đúng câu tiếng Việt.
+
+## BUG-E2E-0055 — FIXED
+
+- Ngày: 2026-11-30
+- Phát hiện bởi: QA Agent (Hồ Hoàng Quốc chạy, local)
+- Feature: 003.1-workshop-booking (T199)
+- Kịch bản liên quan: T199 (kiểm tra trình duyệt gửi vé, chưa có file E2E v2)
+- Mức độ nghiêm trọng: MINOR
+- Phân loại / Gán cho: Frontend (i18n)
+- Mô tả lỗi: Khi tra cứu Guest bị giới hạn (`POST /api/v1/workshop-booking-group-lookups` 429 `RATE_LIMIT_EXCEEDED`, `GroupRecoveryRateLimiter`), trang tra cứu hiện nguyên văn tiếng Anh từ `detail` của backend "Too many attempts for this booking group. Try again later." trên giao diện tiếng Việt.
+- Các bước tái hiện:
+  1. Tra cứu cùng một nhóm Guest hơn 10 lần trong 15 phút (hoặc để trang cũ poll).
+  2. Bấm "Tra cứu nhóm đặt chỗ".
+- Kết quả mong đợi: Câu theo ngôn ngữ đang chọn.
+- Thực tế quan sát: Câu tiếng Anh từ backend.
+- Bằng chứng:
+  - Văn bản trang quan sát trên trình duyệt local 2026-11-30 (nhóm `GRP-E8F2ECB99F4C455EBB77`); chưa lưu ảnh.
+- Sửa tại: 003.1 T200 (2026-11-30). `WorkshopLookupPage.jsx` ánh xạ status 429 sang `lookup.rateLimited` (VI "Bạn đã tra cứu nhóm này quá nhiều lần. Vui lòng thử lại sau ít phút.", EN "Too many lookups for this booking group. Please try again in a few minutes."), không hiện `detail` của backend. Kiểm chứng: `groupRecovery.test.jsx`; trình duyệt local 2026-11-30 (backend khởi động lại): 11 lần tra cứu → 429 hiện đúng câu tiếng Việt.
