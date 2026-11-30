@@ -1391,3 +1391,20 @@ Mọi lỗi phát hiện trong quá trình kiểm thử Unit, Integration hoặc
 - Bằng chứng:
   - Văn bản trang quan sát trên trình duyệt local 2026-11-30 (nhóm `GRP-E8F2ECB99F4C455EBB77`); chưa lưu ảnh.
 - Sửa tại: 003.1 T200 (2026-11-30). `WorkshopLookupPage.jsx` ánh xạ status 429 sang `lookup.rateLimited` (VI "Bạn đã tra cứu nhóm này quá nhiều lần. Vui lòng thử lại sau ít phút.", EN "Too many lookups for this booking group. Please try again in a few minutes."), không hiện `detail` của backend. Kiểm chứng: `groupRecovery.test.jsx`; trình duyệt local 2026-11-30 (backend khởi động lại): 11 lần tra cứu → 429 hiện đúng câu tiếng Việt.
+
+## BUG-E2E-0056 — FIXED
+
+- Ngày: 2026-11-30
+- Phát hiện bởi: QA Agent (rà code sau BUG-E2E-0055, Hồ Hoàng Quốc yêu cầu)
+- Feature: 003.1-workshop-booking
+- Kịch bản liên quan: chưa có file E2E v2
+- Mức độ nghiêm trọng: MINOR
+- Phân loại / Gán cho: Frontend (i18n)
+- Mô tả lỗi: Các thao tác Guest khác dùng chung `GroupRecoveryRateLimiter` (hủy giữ chỗ `POST …/pending-hold-release`, bắt đầu thanh toán `POST …/payment-attempts`) khi bị 429 `RATE_LIMIT_EXCEEDED` hiện nguyên văn tiếng Anh từ backend "Too many attempts for this booking group. Try again later.". Gửi lại email xác nhận đã có câu riêng; kiểm tra trùng người nhận bỏ qua 429 theo thiết kế.
+- Các bước tái hiện:
+  1. Guest thao tác hủy giữ chỗ hoặc thanh toán cùng một nhóm hơn 10 lần trong 15 phút.
+- Kết quả mong đợi: Câu theo ngôn ngữ đang chọn.
+- Thực tế quan sát (theo code, chưa tái hiện trên trình duyệt): `GroupDetailCard.jsx` hiện `error.detail`; `GroupHoldPanel.jsx` hiện `message` của `classifyPaymentCommandError` = `detail`.
+- Bằng chứng:
+  - Đọc code; test `groupRecovery.test.jsx` mô phỏng 429.
+- Sửa tại: 003.1 T201 (2026-11-30). VI "Bạn đã thao tác với nhóm này quá nhiều lần. Vui lòng thử lại sau ít phút.", EN "Too many attempts for this booking group. Please try again in a few minutes." (`group.release.rateLimited`, `hold.err.rateLimited`). Kiểm chứng: `groupRecovery.test.jsx`.

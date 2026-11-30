@@ -92,6 +92,9 @@ export function GroupDetailCard({
     } catch (error) {
       if (error instanceof WorkshopApiError && error.code === 'PAYMENT_ATTEMPT_EXISTS') {
         setReleaseError(t('group.release.attemptExists'));
+      } else if (error instanceof WorkshopApiError && error.status === 429) {
+        // BUG-E2E-0056: the group limit answer is shown in the page language, never the backend text.
+        setReleaseError(t('group.release.rateLimited'));
       } else {
         setReleaseError(error?.detail || error?.message || t('group.release.failed'));
       }

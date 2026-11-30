@@ -22,6 +22,7 @@ export const messages = {
     'hold.err.unknown': 'Chưa xác định kết quả',
     'hold.err.expired': 'Đã hết hạn',
     'hold.err.default': 'Không thể thanh toán',
+    'hold.err.rateLimited': 'Bạn đã thao tác với nhóm này quá nhiều lần. Vui lòng thử lại sau ít phút.',
     // PendingPaymentNotice
     'pending.aria': '{count} giao dịch đang chờ thanh toán, còn {time}. Tiếp tục thanh toán',
     'pending.text': '{count} giao dịch chờ thanh toán',
@@ -81,6 +82,7 @@ export const messages = {
     'hold.err.unknown': 'Result not yet known',
     'hold.err.expired': 'Expired',
     'hold.err.default': 'Payment could not be made',
+    'hold.err.rateLimited': 'Too many attempts for this booking group. Please try again in a few minutes.',
     'pending.aria': '{count} payment(s) awaiting payment, {time} left. Continue paying',
     'pending.text': '{count} payment(s) awaiting payment',
     'phone.country': 'Country code',

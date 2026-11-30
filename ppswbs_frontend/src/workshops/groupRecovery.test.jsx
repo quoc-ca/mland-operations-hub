@@ -180,6 +180,33 @@ describe('003.1 FR-042/FR-049 Guest lookup of a booking group', () => {
     expect(await screen.findByText(/Đã có thanh toán đang thực hiện/i)).toBeInTheDocument();
   });
 
+  it('BUG-E2E-0056: a rate-limited payment or hold release is refused in the page language', async () => {
+    const user = userEvent.setup();
+    const pending = confirmedGroup({
+      groupStatus: 'PENDING_PAYMENT',
+      paymentDeadlineAt: new Date(Date.now() + 9 * 60 * 1000).toISOString(),
+      holdExpiresAt: new Date(Date.now() + 11 * 60 * 1000).toISOString(),
+      tickets: confirmedGroup().tickets.map(ticket => ({ ...ticket, ticketStatus: 'PENDING_PAYMENT', attendanceStatus: null, qrReference: null })),
+    });
+    const limited = json(429, { code: 'RATE_LIMIT_EXCEEDED', detail: 'Too many attempts for this booking group. Try again later.' });
+    mockFetch({
+      'POST /api/v1/workshop-booking-group-lookups': json(200, pending),
+      'POST /api/v1/workshop-booking-groups/WG-20261113-ABCD/pending-hold-release': limited,
+      'POST /api/v1/workshop-booking-groups/WG-20261113-ABCD/payment-attempts': limited.clone(),
+    });
+    renderRoutes(workshopRoutes, { path: '/workshop-booking/lookup', session: fakeSession('signed-out') });
+    await user.type(await screen.findByLabelText(/Mã đặt chỗ/i), 'WG-20261113-ABCD');
+    await user.type(screen.getByLabelText(/Email khi đặt/i), 'guest@mland.vn');
+    await user.click(screen.getByRole('button', { name: 'Tra cứu nhóm đặt chỗ' }));
+
+    await user.click(await screen.findByRole('button', { name: /^Thanh toán .* qua VNPay$/ }));
+    await user.click(screen.getByRole('button', { name: 'Hủy giữ chỗ' }));
+    await user.type(screen.getByLabelText(/Lý do hủy/i), 'Khách đổi lịch');
+    await user.click(screen.getByRole('button', { name: 'Đồng ý hủy' }));
+    await waitFor(() => expect(screen.getAllByText('Bạn đã thao tác với nhóm này quá nhiều lần. Vui lòng thử lại sau ít phút.')).toHaveLength(2));
+    expect(screen.queryByText(/Too many attempts/)).not.toBeInTheDocument();
+  });
+
   it('asks for a confirmation resend of every ticket to the stored contact', async () => {
     const user = userEvent.setup();
     const calls = mockFetch({
