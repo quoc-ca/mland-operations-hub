@@ -13,4 +13,7 @@ public interface CustomOrderQuoteRepository extends JpaRepository<CustomOrderQuo
     List<CustomOrderQuote> findByCustomOrderIdOrderByQuoteGenerationDesc(String customOrderId);
     Optional<CustomOrderQuote> findTopByCustomOrderIdOrderByQuoteGenerationDesc(String customOrderId);
     long countByCustomOrderId(String customOrderId);
+    List<CustomOrderQuote> findByDesignRequestIdOrderByQuoteGenerationDesc(String designRequestId);
+    Optional<CustomOrderQuote> findTopByDesignRequestIdOrderByQuoteGenerationDesc(String designRequestId);
+    long countByDesignRequestId(String designRequestId);
 }

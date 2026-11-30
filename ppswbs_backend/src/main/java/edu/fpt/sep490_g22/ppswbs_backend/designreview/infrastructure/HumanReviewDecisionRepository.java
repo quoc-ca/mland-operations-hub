@@ -10,4 +10,5 @@ import java.util.List;
 public interface HumanReviewDecisionRepository extends JpaRepository<HumanReviewDecision, Long> {
 
     List<HumanReviewDecision> findByDesignRequestIdOrderByDecidedAtAsc(String designRequestId);
+    List<HumanReviewDecision> findByDesignRequestIdOrderByDecidedAtDesc(String designRequestId);
 }

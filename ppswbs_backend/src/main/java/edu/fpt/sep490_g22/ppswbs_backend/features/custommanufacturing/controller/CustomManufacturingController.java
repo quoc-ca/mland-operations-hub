@@ -17,7 +17,7 @@ import java.util.List;
 import java.util.Map;
 
 @RestController
-@RequestMapping("/api/v1/custom-orders")
+@RequestMapping("/api/v1/staff/custom-orders")
 @RequiredArgsConstructor
 @Slf4j
 public class CustomManufacturingController {
@@ -57,53 +57,7 @@ public class CustomManufacturingController {
         return ResponseEntity.ok(order);
     }
 
-    @PostMapping("/{customOrderId}/quotes/{quoteId}/approve")
-    public ResponseEntity<QuoteProjectionDto> approveQuoteWithQuoteId(
-            @PathVariable("customOrderId") String customOrderId,
-            @PathVariable("quoteId") String quoteId,
-            @RequestBody(required = false) Map<String, String> body,
-            Authentication authentication
-    ) {
-        return doApproveQuote(customOrderId, quoteId, body, authentication);
-    }
-
-    @PostMapping("/{customOrderId}/quotes/approve")
-    public ResponseEntity<QuoteProjectionDto> approveQuoteLatest(
-            @PathVariable("customOrderId") String customOrderId,
-            @RequestBody(required = false) Map<String, String> body,
-            Authentication authentication
-    ) {
-        return doApproveQuote(customOrderId, null, body, authentication);
-    }
-
-    private ResponseEntity<QuoteProjectionDto> doApproveQuote(
-            String customOrderId,
-            String quoteId,
-            Map<String, String> body,
-            Authentication authentication
-    ) {
-        String callerUid = SecurityIdentityExtractor.requireUid(authentication);
-        boolean isManager = DesignReviewPermissions.isManager(authentication.getAuthorities());
-        if (!isManager) {
-            throw DesignReviewException.forbidden("REVIEW_NOT_AUTHORIZED",
-                    "Chỉ Quản lý (Manager) mới có thẩm quyền phê duyệt báo giá sản xuất gia công tùy chỉnh.");
-        }
-
-        AccountSummary manager = accountFacade.resolveAccount(callerUid)
-                .orElseThrow(() -> DesignReviewException.unauthorized("AUTHENTICATION_REQUIRED", "Không tìm thấy thông tin tài khoản."));
-
-        String reason = body != null ? body.get("managerReason") : "Phê duyệt báo giá đơn hàng gia công tùy chỉnh";
-        QuoteProjectionDto approvedQuote = customOrderService.approveQuote(
-                customOrderId,
-                quoteId,
-                manager.accountId(),
-                reason
-        );
-
-        return ResponseEntity.ok(approvedQuote);
-    }
-
-    @PostMapping("/{customOrderId}/status")
+    @RequestMapping(value = "/{customOrderId}/status", method = {RequestMethod.PATCH, RequestMethod.POST})
     public ResponseEntity<CustomOrderProjectionDto> updateStatus(
             @PathVariable("customOrderId") String customOrderId,
             @RequestBody Map<String, String> body,
@@ -120,8 +74,9 @@ public class CustomManufacturingController {
         String fulfStatus = body != null ? body.get("fulfilmentStatus") : null;
         String status = body != null ? body.get("status") : null;
 
+        Long staffAccountId = accountFacade.resolveAccount(callerUid).map(AccountSummary::accountId).orElse(null);
         if ("READY_FOR_CARRIER".equalsIgnoreCase(fulfStatus)) {
-            CustomOrderProjectionDto advanced = customOrderService.staffAdvanceShipmentToReadyForCarrier(customOrderId);
+            CustomOrderProjectionDto advanced = customOrderService.staffAdvanceShipmentToReadyForCarrier(customOrderId, staffAccountId);
             return ResponseEntity.ok(advanced);
         }
 
@@ -135,7 +90,7 @@ public class CustomManufacturingController {
         return ResponseEntity.ok(updated);
     }
 
-    @PostMapping("/{customOrderId}/shipment/ready-for-carrier")
+    @PostMapping({"/{customOrderId}/shipment/transitions", "/{customOrderId}/shipment/ready-for-carrier"})
     public ResponseEntity<CustomOrderProjectionDto> advanceShipmentToReadyForCarrier(
             @PathVariable("customOrderId") String customOrderId,
             Authentication authentication
@@ -147,7 +102,8 @@ public class CustomManufacturingController {
             throw DesignReviewException.forbidden("REVIEW_NOT_AUTHORIZED", "Bạn không có quyền bàn giao vận đơn.");
         }
 
-        CustomOrderProjectionDto updated = customOrderService.staffAdvanceShipmentToReadyForCarrier(customOrderId);
+        Long staffAccountId = accountFacade.resolveAccount(callerUid).map(AccountSummary::accountId).orElse(null);
+        CustomOrderProjectionDto updated = customOrderService.staffAdvanceShipmentToReadyForCarrier(customOrderId, staffAccountId);
         return ResponseEntity.ok(updated);
     }
 }

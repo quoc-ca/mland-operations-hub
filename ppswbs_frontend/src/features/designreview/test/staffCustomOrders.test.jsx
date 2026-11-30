@@ -11,7 +11,7 @@ const open = (path, options) => renderRoutes(designReviewRoutes, { path, ...opti
 describe('Staff & Manager Custom Order Operations Page (Dev C)', () => {
   it('renders Custom Orders Operations page with KPI cards and tab badges', async () => {
     mockFetch({
-      'GET /api/v1/custom-orders': json(200, [
+      'GET /api/v1/staff/custom-orders': json(200, [
         {
           customOrderReference: 'CO-PAID001',
           status: 'PAID',
@@ -58,8 +58,11 @@ describe('Staff & Manager Custom Order Operations Page (Dev C)', () => {
     expect(screen.getByText('Nguyễn Văn A')).toBeInTheDocument();
     expect(screen.getByText(/Vàng trắng 18k/)).toBeInTheDocument();
     expect(screen.getByText(/Kim cương tự nhiên/)).toBeInTheDocument();
-    expect(screen.getAllByText('Chờ chế tác').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Chuẩn bị gia công').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Đang gia công').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Chờ GHTK lấy hàng').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Đã giao GHTK').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Hoàn thành').length).toBeGreaterThan(0);
   });
 
   it('allows Staff to transition PAID order to IN_PRODUCTION via radio button and confirmation popup', async () => {
@@ -67,7 +70,7 @@ describe('Staff & Manager Custom Order Operations Page (Dev C)', () => {
     let updatedStatusBody = null;
 
     mockFetch({
-      'GET /api/v1/custom-orders': json(200, [
+      'GET /api/v1/staff/custom-orders': json(200, [
         {
           customOrderReference: 'CO-ORDER123',
           status: 'PAID',
@@ -81,7 +84,7 @@ describe('Staff & Manager Custom Order Operations Page (Dev C)', () => {
           },
         },
       ]),
-      'POST /api/v1/custom-orders/CO-ORDER123/status': (req) => {
+      'PATCH /api/v1/staff/custom-orders/CO-ORDER123/status': (req) => {
         updatedStatusBody = req.body;
         return json(200, {
           customOrderReference: 'CO-ORDER123',
@@ -93,9 +96,9 @@ describe('Staff & Manager Custom Order Operations Page (Dev C)', () => {
 
     open('/staff/custom-orders', { session: fakeSession('signed-in', { role: 'STAFF' }) });
 
-    // Find the radio button for 'IN_PRODUCTION'
-    const inProdRadio = await screen.findByRole('radio', { name: /Đang gia công/i });
-    await user.click(inProdRadio);
+    // Find the action button for 'IN_PRODUCTION'
+    const startBtn = await screen.findByRole('button', { name: /Bắt đầu chế tác/i });
+    await user.click(startBtn);
 
     // Confirmation popup modal appears
     expect(await screen.findByText(/Xác nhận thay đổi trạng thái đơn hàng/i)).toBeInTheDocument();
@@ -115,7 +118,7 @@ describe('Staff & Manager Custom Order Operations Page (Dev C)', () => {
 
   it('keeps quote approval and customer payment states out of the production queue', async () => {
     mockFetch({
-      'GET /api/v1/custom-orders': json(200, [
+      'GET /api/v1/staff/custom-orders': json(200, [
         { customOrderReference: 'CO-QUOTE', status: 'QUOTE_PENDING' },
         { customOrderReference: 'CO-PAYMENT', status: 'FULL_PAYMENT_PENDING' },
         { customOrderReference: 'CO-PAID', status: 'PAID', productionStatus: 'PENDING' },
@@ -137,7 +140,7 @@ describe('Staff & Manager Custom Order Operations Page (Dev C)', () => {
     let updatedStatusBody = null;
 
     mockFetch({
-      'GET /api/v1/custom-orders': json(200, [
+      'GET /api/v1/staff/custom-orders': json(200, [
         {
           customOrderReference: 'CO-PROD999',
           status: 'IN_PRODUCTION',
@@ -151,7 +154,7 @@ describe('Staff & Manager Custom Order Operations Page (Dev C)', () => {
           },
         },
       ]),
-      'POST /api/v1/custom-orders/CO-PROD999/status': (req) => {
+      'PATCH /api/v1/staff/custom-orders/CO-PROD999/status': (req) => {
         updatedStatusBody = req.body;
         return json(200, {
           customOrderReference: 'CO-PROD999',
@@ -168,9 +171,9 @@ describe('Staff & Manager Custom Order Operations Page (Dev C)', () => {
     const inProdTab = await screen.findByRole('tab', { name: /Đang gia công/i });
     await user.click(inProdTab);
 
-    // Click radio button for READY_FOR_FULFILMENT
-    const readyRadio = await screen.findByRole('radio', { name: /Sẵn sàng giao hàng/i });
-    await user.click(readyRadio);
+    // Click action button for READY_FOR_FULFILMENT
+    const readyBtn = await screen.findByRole('button', { name: /Hoàn thành chế tác & Sẵn sàng giao/i });
+    await user.click(readyBtn);
 
     // Modal appears
     expect(await screen.findByText(/Xác nhận thay đổi trạng thái đơn hàng/i)).toBeInTheDocument();

@@ -1,9 +1,9 @@
 # Feature Specification: FE-007 Notification Management
 
 **Date created**: 2026-11-06
-**Date updated**: 2026-11-24
+**Date updated**: 2026-11-30
 **Last updated by**: Phan Sơn
-**Status**: Historical V1 baseline plus R-INV invitation extension approved for scoped implementation on 2026-11-25; implementation and verification remain open. See `approval.md`.
+**Status**: Historical V1 baseline plus R-INV invitation extension approved for scoped implementation on 2026-11-25; FE-004 transactional email extension approved for scoped implementation on 2026-11-30 (T046–T047). See `approval.md`.
 **Input**: Consolidated technical decisions and architecture baseline for transactional email management.
 
 ## User Scenarios & Testing
@@ -89,7 +89,7 @@ When an email's access credential or ticket artifact has expired or been revoked
 
 ### Functional Requirements
 
-- **FR-001**: The historical V1 scope supports `BOOKING_CONFIRMED` and `RETAIL_ORDER_CONFIRMED` as activatable SMTP templates. Approved scoped R-INV adds `INTERNAL_ACCOUNT_INVITATION` as a separate type; it adds no other account-change template.
+- **FR-001**: The historical V1 scope supports `BOOKING_CONFIRMED` and `RETAIL_ORDER_CONFIRMED` as activatable SMTP templates. Approved scoped R-INV adds `INTERNAL_ACCOUNT_INVITATION` as a separate type; it adds no other account-change template. The separately approved 2026-11-30 FE-004 extension in FR-035–FR-038 adds three custom-design transactional types.
 - **FR-002**: The system MUST treat Firebase verification and password-reset email as Firebase-managed, read-only references; it MUST NOT send, retry, or report delivery for those emails.
 - **FR-003**: A source feature MUST submit a structured notification intent in the same transaction as its accepted business result. The intent MUST identify the registered template, stable business event, safe business reference, approved recipient snapshot, frozen template-data snapshot, and any approved artifact reference.
 - **FR-004**: FE-007 MUST own template version selection, notification requests, delivery state, rendition, delivery attempts, resend history, and operational audit. It MUST NOT re-read Booking/Retail data, choose a recipient, or decide that a business event is valid.
@@ -142,6 +142,21 @@ These requirements extend FE-007 for FE-001's STAFF/MANAGER setup. They do not d
 3. **Given** `UNKNOWN_OUTCOME`, a rotated/used version or an expired link, **when** manual content is requested, **then** FE-007 rejects the request without revealing a URL.
 4. **Given** an ADMIN manually copies the message, **when** diagnostics, audit and database rows are inspected, **then** they contain no expanded URL or secret and no claim of outside delivery.
 
+### FE-004 custom-design transactional email extension (approved for implementation, 2026-11-30)
+
+This extension uses FE-007's general transactional delivery and retry rules, not the invitation-only two-attempt policy. FE-004 owns business eligibility, the Member recipient, safe snapshot, and stable event identity; FE-007 owns registered templates, durable requests, delivery, retry, and diagnostics. The owning Member's account email is authoritative for these messages, not the shipping address.
+
+- **FR-035**: FE-007 MUST register activatable templates `CUSTOM_ORDER_QUOTE_APPROVED`, `DESIGN_REQUEST_REJECTED`, and `DESIGN_REQUEST_CLARIFICATION_REQUIRED`. Each has an approved subject, HTML and plain-text rendition and an allowlist of safe placeholders. An inactive/missing template, invalid recipient or incomplete snapshot (including a missing safe link) produces a safe operational failure without reversing the committed FE-004 outcome. A payment-deadline reminder template is out of scope.
+- **FR-036**: For Manager approval, FE-004 MUST submit one `CUSTOM_ORDER_QUOTE_APPROVED` intent in the transaction that accepts the DR and creates the CO. The snapshot contains the approved manufacturing price, fixed payment deadline and authenticated CO destination; it MUST NOT claim a final payable total before the GHTK fee is calculated.
+- **FR-037**: For each committed Staff `REJECTED` or `CLARIFICATION_REQUIRED` decision, FE-004 MUST submit the corresponding intent with only the reason exposed to the owning Member and an authenticated DR destination. A later clarification decision is a distinct event; Manager rejection of a Staff quote is not a Member notification event.
+- **FR-038**: FE-007 MUST apply FR-003–FR-014 to these three types: one original request per event/template/recipient, no deliverable email on rollback, one initial SMTP attempt plus at most two automatic retries after definite failure, and `UNKNOWN_OUTCOME` without automatic retry. Dynamic Member-visible reasons and links MUST be rendered safely and remain readable in both email formats; email content MUST NOT expose draft prices, internal Manager rejection reasons, other Members' data, tokens, or payment payloads. An already queued approval email has no special cancellation rule when its CO later expires or is cancelled; its fixed deadline remains visible in the message.
+
+**FE-004 extension acceptance scenarios:**
+
+1. A committed Manager approval with a valid Member account email, active template and complete snapshot creates one pinned `CUSTOM_ORDER_QUOTE_APPROVED` request addressed to the owning Member; failed, duplicate, or rolled-back approval creates no second deliverable original request.
+2. Each committed Staff rejection or clarification decision with a valid Member account email, active template and complete snapshot creates one corresponding request with its Member-visible reason; an internal Manager quote rejection creates none.
+3. A missing/invalid template, recipient or safe link records an operational failure without rolling back DR/CO state; definite SMTP failure follows the three-attempt general policy, and uncertain outcome does not retry automatically. No email is generated solely because payment expiry is approaching.
+
 ### Key Entities
 
 - **Template Definition**: A registered transactional email type, its ownership, allowed placeholders, and lifecycle eligibility.
@@ -167,6 +182,7 @@ These requirements extend FE-007 for FE-001's STAFF/MANAGER setup. They do not d
 
 ## Dependencies and Compatibility
 
+- The FE-004 email extension has separate 2026-11-30 FE-004/FE-007 design approval; append-only registration of its three templates and safe rendition are still required before the corresponding notification intents can be delivered. Existing FE-004 code that submits `CUSTOM_ORDER_QUOTE_APPROVED` is not evidence that FE-007 has an active template or that an email was sent.
 - Booking and Settlement currently use post-commit handoff payloads that include rendered content. This legacy behavior is not the FE-007 target contract; any migration requires separate approved design and compatibility verification.
 - The detailed source contracts and placeholder sets for `BOOKING_CONFIRMED` and `RETAIL_ORDER_CONFIRMED` remain design-pack work. This specification does not authorize an implementer to invent DTO fields or data mappings.
 - Admin/Manager refreshed-credential requests require an approved Booking/Retail authorization boundary. Existing Booking behavior that grants Magic Link rotation only to Managers is not evidence that the Admin-and-Manager decision in this spec is already implemented.

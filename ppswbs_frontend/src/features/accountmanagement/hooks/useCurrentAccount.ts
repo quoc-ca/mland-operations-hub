@@ -21,6 +21,18 @@ export interface UseCurrentAccountResult {
   retry: () => Promise<void>;
 }
 
+function isGoogleRedirectPending(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return (
+      sessionStorage.getItem('mland_google_redirect_pending') === 'true' ||
+      localStorage.getItem('mland_google_redirect_pending') === 'true'
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function useCurrentAccount(): UseCurrentAccountResult {
   const [account, setAccount] = useState<AccountResponse | null>(null);
   const [status, setStatus] = useState<CurrentAccountStatus>('loading');
@@ -68,7 +80,35 @@ export function useCurrentAccount(): UseCurrentAccountResult {
   }, []);
 
   useEffect(() => {
+    const handleBootstrapComplete = (e: any) => {
+      if (isGoogleRedirectPending()) return;
+      const completedAccount = e?.detail?.account;
+      if (completedAccount) {
+        setAccount(completedAccount);
+        setStatus('authenticated');
+        setError(null);
+        return;
+      }
+      const user = firebaseAuthClient.getCurrentUser();
+      if (!user) {
+        setAccount(null);
+        setStatus('unauthenticated');
+        setError(null);
+      } else {
+        fetchAccount(false);
+      }
+    };
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('mland:auth-bootstrap-complete', handleBootstrapComplete);
+    }
+
     const unsubscribe = firebaseAuthClient.onAuthStateChanged(user => {
+      if (isGoogleRedirectPending()) {
+        // FR-047: Defer bootstrap while AuthPage owns the Google redirect flow
+        setStatus('loading');
+        return;
+      }
       if (!user) {
         setAccount(null);
         setStatus('unauthenticated');
@@ -78,7 +118,12 @@ export function useCurrentAccount(): UseCurrentAccountResult {
       }
     });
 
-    return () => unsubscribe();
+    return () => {
+      unsubscribe();
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('mland:auth-bootstrap-complete', handleBootstrapComplete);
+      }
+    };
   }, [fetchAccount]);
 
   const reloadAccount = useCallback(async () => {

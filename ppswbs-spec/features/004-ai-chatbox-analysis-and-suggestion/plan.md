@@ -1,78 +1,99 @@
-# Implementation Plan: Feature-004 Design Request & Custom Manufacturing Integration
+# Implementation Plan: Feature-004 Design Request, Custom Manufacturing & GHTK Fulfillment
 
 **Date created**: 2026-10-21
-**Date updated**: 2026-11-21
+**Date updated**: 2026-11-30
 **Author**: Ngô Tiến Đạt
-**Last updated by**: Ngô Tiến Đạt
-**Status**: Implemented across Dev A, Dev B, Dev C, and Dev D.
+**Last updated by**: Phan Sơn
+
+**Status**: `2026-11-29 v2 baseline approved for T001–T035; 2026-11-30 email extension approved for T036–T038 (approval.md)`
+**Spec**: [spec.md](spec.md) | **Data Model**: [data-model.md](data-model.md) | **OpenAPI**: [contracts/custom-design-order-intake.openapi.yaml](contracts/custom-design-order-intake.openapi.yaml) | **Design Pack**: [design/architecture.md](design/architecture.md), [design/workflows.md](design/workflows.md), [design/ui-flow.md](design/ui-flow.md) | **Approval**: [approval.md](approval.md)
+
+---
 
 ## Summary
 
-Feature-004 is an independent React/Vite frontend and Spring backend capability.
-The frontend baseline is implemented under `src/features/designreview/`.
-Feature-004 owns request intake, clarification flow, human review, Feature-012
-snapshot capture, and quote handoff.
-Custom Manufacturing owns the custom order lifecycle, quote generation and versioning,
-Manager approval, 100% full payment (no deposit, no cart line, no split payments),
-quote expiry/cancellation, and production/fulfilment tracking.
+**Approved email extension (2026-11-30):** FE-004 will request transactional Member emails for Manager quote approval, Staff rejection, and Staff clarification. FE-007 will register/deliver the three types through its existing durable notification infrastructure. Payment-deadline reminders were removed by the later 2026-11-30 clarification. This scoped approval does not claim delivery is implemented.
 
-## Confirmed baseline
+Feature-004 covers the Member-only custom ring design request intake, **atomic Staff human review & quoting loop** (`NEED_REVIEW` / `CLARIFICATION_REQUIRED` / `REJECTED` or `ACCEPTED` + price + `quoteValidityHours` 24–72h → `QUOTE_PENDING`; Manager exclusively `Approves` → `FULL_PAYMENT_PENDING` with `expiresAt = approvedAt + validityHours` or `Rejects + mandatory reason` → returns to Staff's 3 options), **unified Member single-order view** (`"Đang xử lý"` masking internal loops + Feature-012 advisory formula estimate `estimatedPrice` visible to Staff & Manager), dedicated Custom Order checkout with Member Address Book selection and dynamic GHTK shipping fee (`quotedAmount + shippingFee`), 100% VNPay online payment (10-minute payment attempt within the 24–72h quote validity), explicit Member cancellation and automatic expiry (`CANCELLED`), Workshop Staff production/packing (`PAID` `"Chuẩn bị gia công"` → `IN_PRODUCTION` `"Đang gia công"` → `READY_FOR_FULFILMENT` `"Sẵn sàng giao hàng"` → `READY_FOR_CARRIER` `"Chờ GHTK lấy hàng"`), and shared GHTK carrier delivery (`HANDED_TO_CARRIER` / `DELIVERING` `"Đã giao GHTK"` → `DELIVERED` / `CLOSED` `"Hoàn thành"`) via `CustomShipmentCarrierPort`.
 
-- React 19, Vite 7 and `react-router` 7.
-- Spring Boot backend with Java 21+ and MySQL Flyway migrations (`V190__custom_manufacturing_and_order_intake.sql`).
-- Real routes:
-  - `/design-review-requests` (Staff/Manager review queue)
-  - `/design-review-requests/:requestId` (Review & decision detail, quote prep)
-  - `/design-requests/new` & `/account/design-requests` (intake & tracking)
-  - `/account/my-custom-orders` (Requests & Orders tabs)
-  - `/account/my-custom-orders/:customOrderId` (Order detail, stepper, full payment CTA)
-- Backend is authoritative for permission, ownership, review and quote state.
-- Guest uses opaque session & tracking token (no custom order creation).
-- Member owns custom design requests and custom manufacturing orders.
+This **2026-11-29 (v2) Revision** resolves production defects and spec-code gaps identified in live review and subsequent workflow brainstorm:
+1. **Atomic Staff Review+Quote, Manager Loop & Role Separation**: Merge Staff `ACCEPTED + quotedAmount + quoteValidityHours` into a single atomic command (`DesignRequest` stays `QUOTE_PENDING`, never prematurely `ACCEPTED`), disallow `MANAGER` self-approval bypass (`isManager` auto-approve removed), and change Manager quote reject (`REJECTED_BY_MANAGER` + mandatory reason) to return the request to Staff's 3 options without cancelling the Member order.
+2. **Member Unified Order Projection (`"Đang xử lý"`) & Formula Estimate**: Unify `/account/my-custom-orders` into one single order lifecycle view (eliminating split `Đơn hàng`/`Yêu cầu thiết kế` tabs), masking internal review/quoting/Manager-reject loops as `"Đang xử lý"`, propagating Feature-012 `estimatedPrice` & `difficultyScore` through `BookingDesignSnapshotDto` (plus fixing `Design3dDetailModal` `0 đ` bug), and anchoring `expiresAt = approvedAt + quoteValidityHours` strictly at Manager approval time.
+3. Dedicated CO checkout page (`/account/my-custom-orders/:customOrderId/checkout`) separate from Feature 008 retail checkout, supporting **GHTK-only** delivery and **VNPay-only** payment (`quotedAmount + shippingFee` using Address Book `AccountFacade` + unidirectional `GhtkFeeQuotePort`).
+4. Removal of `request-new-quote`, addition of Member direct/checkout cancellation (`POST /api/v1/members/me/custom-orders/{id}/cancel`), and automatic expiry to `CANCELLED` via scheduled + lazy checks.
+5. Separation of Staff stages (`PAID` `"Chuẩn bị gia công"` → `IN_PRODUCTION` → `READY_FOR_FULFILMENT` `PREPARING` → `READY_FOR_CARRIER` `"Chờ GHTK lấy hàng"` → `DELIVERING` `"Đã giao GHTK"` → `CLOSED` `"Hoàn thành"`), fixing `readyAt = null` while `PREPARING`, adding append-only `custom_order_shipment_status_history`, backfilling legacy pre-V206 orders via Flyway (`V211`), and aligning `/api/v1/staff/custom-orders/*` routes.
 
-## Delivery slices & Developer assignments
+---
 
-1. **Dev A (Feature-004 Backend Intake & Review):** [COMPLETED]
-   - Added tables `custom_design_reference_snapshots` and `custom_design_request_revisions`.
-   - Feature-012 snapshot capture via `WorkshopRingDesignFacade.getDesignSnapshot()`.
-   - Support for `CLARIFICATION_REQUIRED` decision with mandatory explanation.
-   - `reviseDesignRequest()` with `If-Match-Version` validation.
-   - Dual-mapped endpoints on `/api/v1/design-requests` and `/api/v1/custom-design-requests`.
-2. **Dev B (Custom Manufacturing & Payment Backend):** [COMPLETED]
-   - Added tables `custom_orders`, `custom_order_quotes`, `custom_order_payment_context`, `custom_order_idempotency_records`.
-   - Updated `payment_owner_registrations` constraint to include `CUSTOM_ORDER_FULL_PAYMENT`.
-   - Order aggregate lifecycle: `QUOTE_PENDING` -> `FULL_PAYMENT_PENDING` -> `PAID` -> `IN_PRODUCTION` -> `FULFILLED` -> `CLOSED` (or `EXPIRED`/`CANCELLED`).
-   - Quote generation & versioning; Manager approval gate.
-   - VNPay ingress payment integration for 100% full payment; strict ban on deposit, balance payment, or cart line.
-   - Quote expiry and cancellation logic with new quote request increment.
-3. **Dev C (Frontend):** [COMPLETED]
-   - Dual-tab Member page `/account/my-custom-orders` (Requests tab with clarification modal and Orders tab with full payment button & quote generation).
-   - Order detail page `/account/my-custom-orders/:customOrderId` with 4-step progress stepper and Feature-012 snapshot preview.
-   - Staff/Manager review detail page with `CLARIFICATION_REQUIRED` selector and quote preparation form.
-   - Navigation entry in `MainTopbar` under user profile menu.
-   - Verified 0 occurrences of deposit, balance payment, or cart wording in custom orders.
-4. **Dev D (Spec & Documentation Sync):** [COMPLETED]
-   - Rebaselined `spec.md`, `data-model.md`, `plan.md`, `tasks.md`, `version.md` to reflect unified architecture.
+## Technical Context
 
-## Verification
+- **Language / Version**: Java 21 (Spring Boot 3 + Spring Modulith) backend; JavaScript/JSX + React 19 + Vite 7 + React Router 7 frontend.
+- **Storage**: MySQL with Flyway append-only migrations (`V192`, `V193`, `V206`, plus proposed `V211` — highest current migration in repo is `V210`), `spring.jpa.hibernate.ddl-auto=validate`, timezone `Asia/Ho_Chi_Minh` (UTC+7).
+- **Identity & Access**: Firebase Bearer ID tokens verified by `IdentityGateFilter` (`001-account-management`); MySQL `Account` role/status authoritative (`MEMBER`, `STAFF`, `MANAGER`, `ADMIN`, `CARRIER`).
+- **External Integrations**:
+  - **VNPay** via shared `PaymentGatewayCheckoutPort` & `PaymentOwnerRegistry` (`CUSTOM_ORDER_FULL_PAYMENT`).
+  - **GHTK Fee API** via unidirectional `readyringsales.facade.GhtkFeeQuotePort` (wraps `GhtkFeeTransport` + `GhtkQuoteProperties`; fail-closed).
+  - **FE-007 Notification** via `NotificationIntentPort`.
+- **Testing**: JUnit 5 / Spring Boot Test / `ApplicationModules.verify()` (backend); Vitest + React Testing Library (frontend); Playwright/Browser MCP E2E verification (`ppswbs-testing/`).
 
-- Backend compilation verified with Java 25 (`release 21`).
-- Frontend unit tests passing: 31/31 tests in `src/features/designreview`.
-- Session lifecycle router tests passing (29/29).
+---
 
-## Frontend redesign and E2E plan — 2026-11-24
+## Constitution Check
 
-This plan is documentation-only until the Figma draft is approved.
+| Principle | Status | Notes & Evidence |
+|---|---|---|
+| **I — Module Integrity** | ✅ MET | `custommanufacturing` owns `custom_orders`, `custom_order_quotes`, `custom_order_payment_context`, `custom_order_shipping_quotes` (proposed), `custom_order_shipments`, `custom_order_shipment_status_history` (proposed). Cross-module dependencies remain strictly unidirectional via facades (`custommanufacturing → accountmanagement.facade`, `custommanufacturing → readyringsales.facade` for `CustomShipmentCarrierPort` and proposed `GhtkFeeQuotePort`). No raw SQL in Java; Flyway append-only (`V211` proposed). |
+| **II — Identity & Sensitive Data** | ✅ MET | No guest custom-order access; recipient snapshots copied server-side from `AccountFacade.findShippingAddressById` (never trusting browser-supplied names/addresses/fees); no raw tokens/secrets logged. |
+| **III — Contract & Separate Frontend** | ✅ MET | `contracts/custom-design-order-intake.openapi.yaml` updated as transport authority (`/api/v1/staff/custom-orders/*`, `/members/me/custom-orders/*/shipping-quote`, `/payment`, `/cancel`; `request-new-quote` removed). React SPA stays separate under `src/features/designreview/`. |
+| **IV — Evidence-Based Verification** | ⚠️ PENDING | Spec/design updated (2026-11-29); delta implementation, `V211` fresh+upgrade MySQL migration check, `ApplicationModules.verify()`, and updated unit/E2E evidence are required after Tech Lead approval. |
+| **V — Simplicity & Explicit Decisions** | ✅ MET | DR stays DR until Manager approval creates CO (no orphan pre-approval orders), GHTK-only delivery, VNPay-only payment, stateless `GhtkFeeQuotePort` (zero schema impact on Feature 008 `retail_*` tables), explicit `CANCELLED` terminal state. |
 
-1. Rebuild the request page from the approved existing Mland shell patterns;
-   preserve all fields, five-image limit, quality feedback and human review.
-2. Define one shared consultation surface-width contract for general and
-   Feature-004-context chats, including desktop/mobile breakpoints and fixed
-   sidebar reservation for loading/empty/error states.
-3. Remove message-change/polling-driven scroll behavior. Preserve scroll on
-   load, selection, polling, focus and visibility; allow explicit successful
-   send to reveal the sent message only.
-4. Verify Member, Staff and Manager screens and Vietnamese UTF-8 rendering.
-5. E2E must cover width parity, initial top position, polling without jumps,
-   successful send, new-message affordance, loading/empty/error width, mobile
-   layout and recoverable failures.
+---
+
+## Project Structure
+
+### Documentation (`ppswbs-spec/features/004-ai-chatbox-analysis-and-suggestion/`)
+
+- `spec.md` — Member-only intake, atomic Staff 3-option review & Manager loop, DR→CO conversion on approval, unified Member view, CO checkout, GHTK fee, cancel/auto-expiry, Staff/Carrier fulfillment (updated 2026-11-29)
+- `plan.md` — This file (updated 2026-11-29)
+- `research.md` — Phase 0 architectural & product decisions (updated 2026-11-29)
+- `data-model.md` — Logical entities, snapshot columns, history table, invariants (updated 2026-11-29)
+- `contracts/custom-design-order-intake.openapi.yaml` — REST API contract (updated 2026-11-29)
+- `quickstart.md` — End-to-end validation scenarios (updated 2026-11-29)
+- `design/architecture.md` — Implementation tree, production-unit blueprint, libraries, data flows (created 2026-11-29)
+- `design/workflows.md` — Numbered workflows `WF-01`..`WF-10` with failure/concurrency handling (created 2026-11-29)
+- `design/ui-flow.md` — Routes, screen states, CO checkout UI flow, Staff tab model (created 2026-11-29)
+
+### Source Code Boundaries (see `design/architecture.md` for full blueprint & `existing`/`approved` status)
+
+- **Frontend**: `ppswbs_frontend/src/features/designreview/` (adds `CustomOrderCheckoutPage.jsx` and updates `CustomOrderDetailPage.jsx`, `MyCustomOrdersPage.jsx`, `ReviewDetailPage.jsx`, `Design3dDetailModal.jsx`, `StaffCustomOrdersPage.jsx`, `customOrderStatus.js`, `designReviewApi.js`, `routes.jsx`, `staffWork.js`).
+- **Backend (`custommanufacturing` & `designreview`)**: `ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/features/custommanufacturing/` (adds `CustomOrderShippingQuote`, `CustomOrderShipmentStatusHistory`, `CustomOrderExpiryScheduler`, updates `CustomManufacturingController` route to `/api/v1/staff/custom-orders`, `MemberCustomOrderController`, `CustomOrderService`, `CustomOrderShipmentService`, `CustomOrderQuote`; updates `HumanReviewService`, `DesignAnalysisService`, `DesignRequestController`, and Feature-012 `BookingDesignSnapshotDto`).
+- **Backend (`readyringsales` facade extension — minimal, non-invasive)**: `features/readyringsales/facade/GhtkFeeQuotePort.java` + adapter in `features/readyringsales/service/` wrapping existing `GhtkFeeTransport` & `GhtkQuoteProperties`.
+- **Database Migration**: `V211__custom_order_checkout_and_shipment_history.sql` (`approved` — adds `design_request_id`, nullable `custom_order_id`, `quote_validity_hours` on `custom_order_quotes`, `difficulty_score` on `design_requests`, recipient/fee/cancel columns on `custom_orders` & `custom_order_payment_context`, `custom_order_shipping_quotes`, `ready_at` & `shipping_fee_vnd` on `custom_order_shipments`, `custom_order_shipment_status_history`, and backfills pre-V206 `READY_FOR_FULFILMENT`/`CLOSED` orders).
+
+---
+
+## Gate Review Status (D01–D20)
+
+| Gate | Status | Evidence / Gap |
+|---|---|---|
+| D01–D02 | MET | `spec.md` §1–§9 + Clarifications 2026-11-29 (v2); provenance & approval in `approval.md` |
+| D03 | APPROVED | `design/architecture.md` defines unidirectional `custommanufacturing → readyringsales.facade` & `designreview → ringdesignconfiguration.facade`; run `ApplicationModules.verify()` during implementation |
+| D04 | APPROVED | `design/workflows.md` defines `WF-01`–`WF-10` incl. atomic decision+quote, Manager reject loop, `DR`→`CO` on approve, scheduler + lazy expiry |
+| D05 | MET | Server-side role & ownership matrix in `spec.md` §2 (`STAFF` vs `MANAGER` separation); no client trust |
+| D06 | APPROVED | `contracts/custom-design-order-intake.openapi.yaml` updated; BE/FE alignment approved for `T001`–`T035` |
+| D07 | APPROVED | `data-model.md` updated; `V211` Flyway schema extension approved |
+| D08–D11 | APPROVED | State machines, VNPay idempotency, 15-min shipping-quote digest, pessimistic shipment locking, scheduled+lazy expiry defined |
+| D12 | APPROVED | VNPay & GHTK Fee API (`GhtkFeeQuotePort`, fail-closed) + `CustomShipmentCarrierPort` boundaries defined |
+| D13 | MET | Recipient PII snapshot isolated to `custom_orders` / `custom_order_shipments` / `CARRIER` DTO; internal quotes masked for Member |
+| D14 | APPROVED | `design/ui-flow.md` covers unified Member `DR`+`CO` view, CO checkout, address book modal reuse, cancel confirm, Staff tabs, loading/empty/error states |
+| D15 | APPROVED | Append-only `V211` migration + legacy backfill approved; fresh & upgrade MySQL verification required in `T034` |
+| D16–D17 | MET / N/A | Uses existing Bearer transport, CORS/CSRF, and `ghtk.quote.*` configuration; no new env secret contract |
+| D18–D19 | MET | `tasks.md` (`T001`–`T035`) & `quickstart.md` (`QS-01`–`QS-13`) approved for execution & `ppswbs-testing/` handoff |
+| D20 | **APPROVED (`T001`–`T035`)** | Tech Lead approval recorded in `approval.md` (Phan Sơn, `2026-11-29`) per `AGENT.md` §5 |
+
+## Approved FE-004/FE-007 email extension (2026-11-30; implementation pending)
+
+- **Source and boundary:** `HumanReviewService` owns Staff rejection/clarification event identities; `CustomOrderService` owns Manager approval/CO event identity and Member account email. After T011 migrates operational routes, T037 removes the legacy CO approval routes and aligns the canonical DR approval intent. FE-004 builds authenticated DR/CO links from `app.frontend-base-url` and encoded route identifiers. Submit structured intents through `NotificationIntentPort` to FE-007. FE-007 owns active templates, pinned snapshots, deduplication, SMTP attempts and operations. No new public REST API, DR/CO state or FE-004 schema is required.
+- **Delivery semantics:** Create the intent in the successful business transaction so rollback leaves no deliverable request. FE-007 sends after commit, with one initial attempt and at most two retries after definite failures; `UNKNOWN_OUTCOME` does not retry. Missing recipient/template records operational failure without changing the accepted decision. No deadline-driven email job is added.
+- **Compatibility and gate:** Register three templates through an append-only FE-007 migration, define safe placeholder allowlists and authenticated DR/CO links, and verify no internal note, token, draft price or other Member data leaks. FE-004 T036–T038 and FE-007 T046–T047 are approved for implementation in the 2026-11-30 approval records; the existing T001–T035 approval remains scoped to its recorded version.

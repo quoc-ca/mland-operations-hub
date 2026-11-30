@@ -3,13 +3,13 @@
 > **R-INV validation plan for approved scoped design; not executed:** After implementation, use a configured Firebase test project and captured mail adapter to create STAFF and MANAGER from ADMIN; inspect 48-hour expiry from invitation creation, two definite SMTP attempts, ADMIN manual-content retrieval after FAILED, five-minute resend rotation and accurate server-based countdown. Complete one setup through password and one through Google redirect; assert the same issued UID/Account ID and correct ACTIVE role home. Separately exercise MEMBER collision review/optional JSON export with visibly labelled DEMO data, verify MEMBER retirement and occupied-email release are denied, then cover Firebase-only collision, blocked-role collisions, direct login/register before setup, wrong provider email, stale review and provider/mail failures. Live MEMBER retirement with preserved history is deferred to T117 and requires authoritative providers plus an approved acceptance/retirement fence. Record environment/revision and actual results in `verification.md`; this paragraph is a plan, not executed evidence. See [R-INV](design/revision-2026-11-24.md).
 
 **Date created**: 2026-10-26
-**Date updated**: 2026-11-24
+**Date updated**: 2026-11-29
 **Author**: Phan Sơn
 **Last updated by**: Phan Sơn
 
 **Purpose**: Runnable local validation scenarios that prove FE-001 works end-to-end. This is a validation guide, not implementation instructions. Implementation tasks are in [tasks.md](tasks.md).
 
-**Scope**: Local environment only (`http://localhost:5173` frontend, Spring Boot backend, local MySQL, Firebase emulator or configured test project). Staging/production is a separately approved release scope.
+**Scope**: Local (`http://localhost:5173`) and supported Vercel preview/staging deployments (`https://<vercel-host>` with `/__/auth/*` and `/__/firebase/*` rewrites and matching Firebase Authorized Domain), backed by Spring Boot API and MySQL. Production custom-domain release remains a separate release scope.
 
 ---
 
@@ -345,27 +345,33 @@ when effective scope is unavailable.
 
 ---
 
-## Scenario V-12: Google Sign-In and In-Place Credential Re-authentication (FR-002, FR-005, US1, US2)
+## Scenario V-12: Google Redirect Sign-In, Collision Guard, Error Taxonomy & In-Place Re-authentication (FR-002, FR-005, FR-047, US1, US2)
 
-**Covers**: FR-002, FR-005, US1, US2
+**Covers**: FR-002, FR-005, FR-046, FR-047, US1, US2
 
-**Setup**: Local frontend with Firebase configured; test Google account available.
+**Setup**: Local (`http://localhost:5173`) or supported Vercel preview (`authDomain` = current Vercel host + `/__/auth/*` rewrite + Authorized Domain in Firebase); test Google account and existing password account available.
 
 ```
-1. Open /sign-in in browser:
+1. Open /login in browser:
    → Verify "Đăng nhập với Google" button is displayed prominently
 2. Click "Đăng nhập với Google":
-   → Browser redirects via signInWithRedirect to accounts.google.com
+   → Browser initiates signInWithRedirect ONLY (no popup window opens; no COOP window.closed error)
+   → AuthProvider remains in 'loading' while mland_google_redirect_pending is active
 3. Complete Google sign-in:
-   → Browser redirects back to /sign-in
-   → getRedirectResult resolves authenticated user
-   → POST /accounts/me bootstraps Account and Profile
-   → Browser navigates to Home (/)
+   → Browser redirects back to /login
+   → getRedirectResult (or fallback waitForAuthState under FR-047) resolves authenticated user
+   → PUT /api/v1/accounts/me bootstraps Account and Profile BEFORE AuthProvider broadcasts 'signed-in'
+   → No background /api/v1/accounts/me/profile 401 ACCOUNT_NOT_FOUND occurs
+   → Browser navigates to Home (/) (or /carrier for CARRIER)
 4. Attempt Google sign-in with email already registered via password:
-   → Error auth/account-exists-with-different-credential handled
-   → Safe alert displayed: "Email này đã được đăng ký bằng Mật khẩu..."
+   → Either auth/account-exists-with-different-credential OR providerData containing 'password' is detected
+   → AuthProvider cleans up transient Firebase state WITHOUT emitting SESSION_LOST
+   → User stays on /login (NOT bounced to / with "Phiên đã kết thúc")
+   → Distinct message displayed: "Email này đã được đăng ký bằng Mật khẩu. Vui lòng đăng nhập bằng Email và Mật khẩu gốc."
    → No account overwrite or automatic merge occurs
-5. Open Profile (/profile) with password-authenticated account:
+5. Simulate bootstrap / token error cases:
+   → TOKEN_EXPIRED / TOKEN_REVOKED, getIdToken failure, ACCOUNT_NOT_FOUND, 403 SUSPENDED, and 503/network error each display a distinct cause-specific message (with correlationId when from BE) instead of collapsing into a generic session-expired message; getIdToken failure does NOT silently sign out.
+6. Open Profile (/profile) with password-authenticated account:
    → Verify 3-field Password Change form is displayed (Current, New, Confirm)
    → Submit with incorrect current password:
      → In-place re-auth fails with auth/invalid-credential or wrong-password
@@ -373,7 +379,7 @@ when effective scope is unavailable.
    → Submit with valid current password and matching new password (>= 6 chars):
      → In-place re-auth succeeds; updatePassword succeeds without auth/requires-recent-login
      → All fields cleared; green success alert displayed
-6. Open Profile (/profile) with Google-authenticated account:
+7. Open Profile (/profile) with Google-authenticated account:
    → Verify Password Change section is hidden (providerData lacks "password")
 ```
 

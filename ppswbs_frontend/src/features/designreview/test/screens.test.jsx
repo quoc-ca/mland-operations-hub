@@ -450,7 +450,7 @@ describe('F04-REVIEW-DETAIL Screen (/design-review-requests/:id)', () => {
     const confirmBtn = within(dialog).getByRole('button', { name: 'Duyệt gửi báo giá' });
     await user.click(confirmBtn);
 
-    expect(await screen.findByText(/Đã phê duyệt thiết kế/)).toBeInTheDocument();
+    expect(await screen.findByText(/Đã thẩm duyệt thiết kế và gửi báo giá/)).toBeInTheDocument();
 
     const decisionCall = calls.find(c => c.path === '/api/v1/design-review-requests/rev-01/decisions');
     expect(decisionCall).toBeDefined();
@@ -459,6 +459,8 @@ describe('F04-REVIEW-DETAIL Screen (/design-review-requests/:id)', () => {
       requestVersion: 1,
       designVersion: 1,
       reason: 'Mẫu hoa mai tinh xảo, đủ điều kiện gia công.',
+      quotedAmount: 800000,
+      quoteValidityHours: 72,
     });
   });
 
@@ -497,7 +499,7 @@ describe('F04-REVIEW-DETAIL Screen (/design-review-requests/:id)', () => {
     expect(await screen.findByText(/Bạn không thể tự thẩm duyệt yêu cầu thiết kế do chính mình tạo ra/)).toBeInTheDocument();
   });
 
-  it('prompts confirmation popup when staff sends quote, hides the button after sending and shows success message', async () => {
+  it('prompts confirmation popup when staff sends atomic quote, hides the form after sending and shows success message', async () => {
     const user = userEvent.setup();
     mockFetch({
       'GET /api/v1/design-requests/rev-quote-01': json(200, {
@@ -505,50 +507,57 @@ describe('F04-REVIEW-DETAIL Screen (/design-review-requests/:id)', () => {
         requestReference: 'DR-Q01',
         requestVersion: 1,
         requestStatus: 'ACTIVE',
-        reviewStatus: 'ACCEPTED',
+        reviewStatus: 'NEED_REVIEW',
         ownershipType: 'MEMBER',
         description: 'Mẫu nhẫn đính kim cương tự nhiên',
       }),
-      'POST /api/v1/custom-design-requests/rev-quote-01/quote': json(200, {
+      'POST /api/v1/design-review-requests/rev-quote-01/decisions': json(200, {
+        id: 'rev-quote-01',
+        requestReference: 'DR-Q01',
+        requestVersion: 2,
+        reviewStatus: 'QUOTE_PENDING',
         quoteReference: 'QUO-88889999',
-        totalAmount: '800000',
-        currency: 'VND',
-        status: 'QUOTE_PENDING',
-        quoteGeneration: 1,
-        approvedByManager: false,
-        managerReason: 'Vàng 18k và kim cương 4.5mm',
+        quote: {
+          quoteReference: 'QUO-88889999',
+          totalAmount: '800000',
+          currency: 'VND',
+          status: 'QUOTE_PENDING',
+          quoteGeneration: 1,
+          approvedByManager: false,
+          managerReason: 'Vàng 18k và kim cương 4.5mm',
+        },
       }),
     });
 
     open('/design-review-requests/rev-quote-01', { session: fakeSession('signed-in') });
 
-    expect(await screen.findByText('Báo giá Gia công Tùy chỉnh (Custom Quote)')).toBeInTheDocument();
+    expect(await screen.findByText('Thẩm định thiết kế & Báo giá gia công')).toBeInTheDocument();
 
     const amountInput = screen.getByTestId('quote-amount-input');
     await user.type(amountInput, '800000');
 
-    const reasonInput = screen.getByPlaceholderText(/Ghi chú cơ cấu vật liệu/);
+    const reasonInput = screen.getByPlaceholderText(/Chi tiết chi phí vàng bạc/);
     await user.type(reasonInput, 'Vàng 18k và kim cương 4.5mm');
 
-    const submitQuoteBtn = screen.getByRole('button', { name: 'Gửi báo giá cho Manager duyệt' });
+    const submitQuoteBtn = screen.getByRole('button', { name: 'Duyệt gửi báo giá' });
     await user.click(submitQuoteBtn);
 
     // Confirmation dialog must appear
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText('Xác nhận gửi báo giá cho Quản lý')).toBeInTheDocument();
+    expect(within(dialog).getByText('Xác nhận duyệt thiết kế & gửi báo giá cho Quản lý')).toBeInTheDocument();
     expect(within(dialog).getByText(/800\.000 đ/)).toBeInTheDocument();
 
     // Confirm sending
-    const confirmBtn = within(dialog).getByRole('button', { name: 'Xác nhận gửi' });
+    const confirmBtn = within(dialog).getByRole('button', { name: 'Duyệt gửi báo giá' });
     await user.click(confirmBtn);
 
     // Success notice displayed
-    expect(await screen.findByText(/Gửi báo giá cho Quản lý \(Manager\) phê duyệt thành công!/)).toBeInTheDocument();
+    expect(await screen.findByText(/Đã thẩm duyệt thiết kế và gửi báo giá 800\.000 đ/)).toBeInTheDocument();
     expect(screen.getByText('QUO-88889999')).toBeInTheDocument();
     expect(screen.getByText(/Chờ Quản lý \(Manager\) duyệt/)).toBeInTheDocument();
 
     // The submit button must disappear so staff cannot click again
-    expect(screen.queryByRole('button', { name: 'Gửi báo giá cho Manager duyệt' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Duyệt gửi báo giá' })).toBeNull();
   });
 
   it('shows error banner when quote submission fails and keeps button for retry', async () => {
@@ -559,11 +568,11 @@ describe('F04-REVIEW-DETAIL Screen (/design-review-requests/:id)', () => {
         requestReference: 'DR-QERR',
         requestVersion: 1,
         requestStatus: 'ACTIVE',
-        reviewStatus: 'ACCEPTED',
+        reviewStatus: 'NEED_REVIEW',
         ownershipType: 'MEMBER',
         description: 'Mẫu nhẫn hoa văn chạm trổ',
       }),
-      'POST /api/v1/custom-design-requests/rev-quote-err/quote': json(500, {
+      'POST /api/v1/design-review-requests/rev-quote-err/decisions': json(500, {
         code: 'INTERNAL_ERROR',
         message: 'Lỗi máy chủ khi tạo báo giá.',
       }),
@@ -571,21 +580,21 @@ describe('F04-REVIEW-DETAIL Screen (/design-review-requests/:id)', () => {
 
     open('/design-review-requests/rev-quote-err', { session: fakeSession('signed-in') });
 
-    expect(await screen.findByText('Báo giá Gia công Tùy chỉnh (Custom Quote)')).toBeInTheDocument();
+    expect(await screen.findByText('Thẩm định thiết kế & Báo giá gia công')).toBeInTheDocument();
 
     const amountInput = screen.getByTestId('quote-amount-input');
     await user.type(amountInput, '500000');
 
-    const submitQuoteBtn = screen.getByRole('button', { name: 'Gửi báo giá cho Manager duyệt' });
+    const submitQuoteBtn = screen.getByRole('button', { name: 'Duyệt gửi báo giá' });
     await user.click(submitQuoteBtn);
 
     const dialog = await screen.findByRole('dialog');
-    const confirmBtn = within(dialog).getByRole('button', { name: 'Xác nhận gửi' });
+    const confirmBtn = within(dialog).getByRole('button', { name: 'Duyệt gửi báo giá' });
     await user.click(confirmBtn);
 
-    expect(await screen.findByText(/✕ Thất bại:/)).toBeInTheDocument();
+    expect(await screen.findByText(/Lỗi máy chủ khi tạo báo giá\./)).toBeInTheDocument();
     // Button is still present for retrying
-    expect(screen.getByRole('button', { name: 'Gửi báo giá cho Manager duyệt' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Duyệt gửi báo giá' })).toBeInTheDocument();
   });
 
   it('validates quote amount <= 1000000000 and duration 24-72 hours on ReviewDetailPage', async () => {
@@ -597,7 +606,7 @@ describe('F04-REVIEW-DETAIL Screen (/design-review-requests/:id)', () => {
         requestReference: 'DR-V01',
         requestVersion: 1,
         requestStatus: 'ACTIVE',
-        reviewStatus: 'ACCEPTED',
+        reviewStatus: 'NEED_REVIEW',
         ownershipType: 'MEMBER',
         description: 'Mẫu nhẫn test validation',
       }),
@@ -605,7 +614,7 @@ describe('F04-REVIEW-DETAIL Screen (/design-review-requests/:id)', () => {
 
     open('/design-review-requests/rev-validate-01', { session: fakeSession('signed-in') });
 
-    expect(await screen.findByText('Báo giá Gia công Tùy chỉnh (Custom Quote)')).toBeInTheDocument();
+    expect(await screen.findByText('Thẩm định thiết kế & Báo giá gia công')).toBeInTheDocument();
 
     const amountInput = screen.getByTestId('quote-amount-input');
     const hoursInput = screen.getByTestId('quote-hours-input');
@@ -644,7 +653,7 @@ describe('F04-REVIEW-DETAIL Screen (/design-review-requests/:id)', () => {
         requestReference: 'DR-QMGR',
         requestVersion: 1,
         requestStatus: 'ACTIVE',
-        reviewStatus: 'ACCEPTED',
+        reviewStatus: 'QUOTE_PENDING',
         ownershipType: 'MEMBER',
         quoteReference: 'QUO-PENDING-01',
         description: 'Mẫu nhẫn cưới vàng hồng',
@@ -698,7 +707,7 @@ describe('F04-REVIEW-DETAIL Screen (/design-review-requests/:id)', () => {
         requestReference: 'DR-QREJ',
         requestVersion: 1,
         requestStatus: 'ACTIVE',
-        reviewStatus: 'ACCEPTED',
+        reviewStatus: 'QUOTE_PENDING',
         ownershipType: 'MEMBER',
         quoteReference: 'QUO-PENDING-02',
         description: 'Mẫu nhẫn đính đá quá phức tạp',
@@ -716,7 +725,7 @@ describe('F04-REVIEW-DETAIL Screen (/design-review-requests/:id)', () => {
         quoteReference: 'QUO-PENDING-02',
         totalAmount: '45000000',
         currency: 'VND',
-        status: 'REJECTED',
+        status: 'REJECTED_BY_MANAGER',
         quoteGeneration: 1,
         approvedByManager: false,
         managerReason: 'Xưởng không đáp ứng độ tinh xảo của mẫu này',
@@ -730,15 +739,72 @@ describe('F04-REVIEW-DETAIL Screen (/design-review-requests/:id)', () => {
     await user.click(rejectBtn);
 
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText('Xác nhận từ chối mẫu thiết kế & báo giá')).toBeInTheDocument();
+    expect(within(dialog).getByText('Trả lại yêu cầu thiết kế & báo giá cho Nhân viên')).toBeInTheDocument();
 
     const textarea = within(dialog).getByRole('textbox');
     await user.type(textarea, 'Xưởng không đáp ứng độ tinh xảo của mẫu này');
 
-    const confirmRejectBtn = within(dialog).getByRole('button', { name: 'Từ chối thiết kế & báo giá' });
+    const confirmRejectBtn = within(dialog).getByRole('button', { name: 'Xác nhận trả lại' });
     await user.click(confirmRejectBtn);
 
-    expect(await screen.findByText(/Đã từ chối mẫu thiết kế và hủy báo giá gia công thành công\./)).toBeInTheDocument();
+    expect(await screen.findByText(/Đã trả lại yêu cầu cho Nhân viên thẩm duyệt lại kèm lý do\./)).toBeInTheDocument();
+  });
+
+  it('hides Manager Approve/Reject buttons and pending badge when reviewStatus is NEED_REVIEW and quote.status is REJECTED_BY_MANAGER', async () => {
+    mockFetch({
+      'GET /api/v1/accounts/me/profile': json(200, { role: 'MANAGER' }),
+      'GET /api/v1/design-requests/rev-quote-rejected-mgr': json(200, {
+        id: 'rev-quote-rejected-mgr',
+        requestReference: 'DR-QREJ2',
+        requestVersion: 2,
+        requestStatus: 'ACTIVE',
+        reviewStatus: 'NEED_REVIEW',
+        ownershipType: 'MEMBER',
+        quoteReference: 'QUO-OLD-01',
+        description: 'Mẫu nhẫn đã bị Manager trả về',
+      }),
+      'GET /api/v1/custom-design-requests/rev-quote-rejected-mgr/quote': json(200, {
+        quoteReference: 'QUO-OLD-01',
+        totalAmount: '45000000',
+        currency: 'VND',
+        status: 'REJECTED_BY_MANAGER',
+        quoteGeneration: 1,
+        approvedByManager: false,
+        managerReason: 'Giá chưa hợp lý',
+      }),
+    });
+
+    open('/design-review-requests/rev-quote-rejected-mgr', { session: fakeSession('signed-in') });
+
+    expect(await screen.findByText('QUO-OLD-01')).toBeInTheDocument();
+    expect(screen.getByText(/Quản lý đã từ chối/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Chờ Quản lý \(Manager\) duyệt/)).toBeNull();
+    expect(screen.queryByRole('button', { name: /Phê duyệt Báo giá/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Từ chối Thiết kế & Báo giá/i })).toBeNull();
+  });
+
+  it('hides Staff decision/quote form when reviewStatus is CLARIFICATION_REQUIRED', async () => {
+    mockFetch({
+      'GET /api/v1/accounts/me/profile': json(200, { role: 'STAFF' }),
+      'GET /api/v1/design-requests/rev-clarify-wait': json(200, {
+        id: 'rev-clarify-wait',
+        requestReference: 'DR-CLAR1',
+        requestVersion: 2,
+        requestStatus: 'ACTIVE',
+        reviewStatus: 'CLARIFICATION_REQUIRED',
+        ownershipType: 'MEMBER',
+        decisionExplanation: 'Vui lòng gửi thêm ảnh góc nghiêng.',
+        description: 'Mẫu nhẫn cần làm rõ',
+      }),
+    });
+
+    open('/design-review-requests/rev-clarify-wait', { session: fakeSession('signed-in') });
+
+    expect(await screen.findByTestId('awaiting-clarification-box')).toBeInTheDocument();
+    expect(screen.getByText(/Vui lòng gửi thêm ảnh góc nghiêng\./)).toBeInTheDocument();
+    expect(screen.queryByText('Thẩm định thiết kế & Báo giá gia công')).toBeNull();
+    expect(screen.queryByTestId('quote-amount-input')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Duyệt gửi báo giá' })).toBeNull();
   });
 });
 

@@ -20,7 +20,7 @@ const counts = (overrides = {}) => ({
   'GET /api/v1/workshop-refund-requests/waiting-count': json(200, { waiting: 4 }),
   'GET /api/v1/workshop-cash-closes/awaiting-confirmation-count': json(200, { waiting: 1 }),
   // One of the two orders is paid and waiting for production.
-  'GET /api/v1/custom-orders': json(200, [{ status: 'PAID', productionStatus: 'PENDING' }, { status: 'QUOTE_PENDING' }]),
+  'GET /api/v1/staff/custom-orders': json(200, [{ status: 'PAID', productionStatus: 'PENDING' }, { status: 'QUOTE_PENDING' }]),
   'GET /api/v1/consultations': json(200, { items: [{ claimantRole: null }, { claimantRole: 'STAFF' }], nextCursor: null, hasMore: false }),
   ...overrides,
 });
@@ -74,7 +74,7 @@ describe('useNavBadges', () => {
     'GET /api/v1/design-review-requests': json(200, { items: [{}] }),
     // Two of the three open conversations are unclaimed.
     'GET /api/v1/consultations': json(200, { items: [{ claimantRole: null }, { claimantRole: 'STAFF' }, { claimantRole: null }], nextCursor: null, hasMore: false }),
-    'GET /api/v1/custom-orders': json(200, [{ status: 'PAID', productionStatus: 'PENDING' }, { status: 'IN_PRODUCTION', productionStatus: 'IN_PRODUCTION' }]),
+    'GET /api/v1/staff/custom-orders': json(200, [{ status: 'PAID', productionStatus: 'PENDING' }, { status: 'IN_PRODUCTION', productionStatus: 'IN_PRODUCTION' }]),
     ...overrides,
   });
 

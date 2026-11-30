@@ -96,7 +96,7 @@ export async function countUnclaimedConsultations(http) {
  * is unpaged and the same for Staff and Manager, so the count is exact.
  */
 export async function countPaidCustomOrders(http) {
-  const result = await http('/api/v1/custom-orders');
+  const result = await http('/api/v1/staff/custom-orders');
   return listOf(result).filter(order => getOrderStage(order) === 'PAID').length;
 }
 

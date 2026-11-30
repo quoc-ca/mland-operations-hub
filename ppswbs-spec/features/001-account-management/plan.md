@@ -1,7 +1,7 @@
 # Implementation Plan: Account Management (FE-001)
 
 **Date created**: 2026-10-26
-**Date updated**: 2026-11-27
+**Date updated**: 2026-11-29
 **Author**: Phan Sơn
 **Last updated by**: Phan Sơn
 
@@ -324,3 +324,19 @@ The static code observations from 2026-11-23 informed R-INV, but its proposed de
 The conversation resolved mandatory invitation, MEMBER-only collision preview, optional JSON export, Firebase-only identity deletion, password-or-Google setup on one UID, 48 hours from invitation creation, two definite SMTP attempts followed by ADMIN manual email-content retrieval, FE-007 ownership, ADMIN isolation and removal of the standalone role catalogue. [R-INV design](design/revision-2026-11-24.md) is approved for the scoped T106–T116 and FE-007 T038–T045 implementation in the two [approval records](approval.md). T089–T104 were removed from the active queue; T117 live MEMBER replacement is separately deferred. FE-007 T038–T045 are the companion delivery tasks.
 
 Implementation sequence: (1) reconcile T105/T044 contract and obtain scoped Tech Lead approval; (2) add Account-owned reader interfaces and local-only preview mocks, then FE-001 ADMIN collision preview/JSON with explicit DEMO/UNAVAILABLE state; (3) implement independent UID-bound provisioning, invitation/outbox, FE-007 two-attempt delivery/manual-content API, setup and ADMIN route isolation under their approvals; (4) separately obtain live source verdicts and an approved acceptance/retirement fence before implementing MEMBER retirement and email release; (5) record fresh verification evidence for each approved scope. Provider, database and SMTP cannot participate in one atomic transaction; persisted progress, retry keys and operational reconciliation are required. The preview mock is not implementation evidence for live source integration or retirement.
+
+---
+
+## Revision 2026-11-29 — Google Redirect-Only, Handled Collision Cleanup, Error Taxonomy & Vercel Proxy (`approved — Revision R-GRD`)
+
+This revision reconciles `FR-002`, `FR-046`, and `FR-047` with the 2026-11-29 clarification session (`spec.md` §Clarifications Session 2026-11-29, `spec-general.md` §2). It creates **no REST route, OpenAPI change, database schema change, or backend authorization change**; all changes are frontend/deployment-configuration scoped and **approved on 2026-11-29 by Tech Lead Phan Sơn in `approval.md` (Revision `R-GRD`, `T125`–`T130`)**.
+
+| Unit | Status | Planned change & boundary |
+| --- | --- | --- |
+| `ppswbs_frontend/src/features/accountmanagement/components/AuthPage.tsx` | `approved (R-GRD)` | Remove `signInWithGooglePopup()` branch entirely; execute `signInWithRedirect` + `getRedirectResult` only. On `providerData` containing `password` or `auth/account-exists-with-different-credential`, invoke `AuthProvider` handled-cleanup path (never raw `firebaseAuthClient.signOut()` before `SESSION_LOST` check) and stay on `/login` displaying the distinct collision message. |
+| `ppswbs_frontend/src/shared/auth/AuthProvider.jsx` | `approved (R-GRD)` | Expose `clearTransientAuthSession()` (or equivalent handled sign-out path) that sets `isUserSigningOutRef` / suppresses `SESSION_LOST` when auth-page collision/cleanup clears a transient Firebase user, preventing spurious navigation to `/` with `"Phiên đã kết thúc"`. |
+| `ppswbs_frontend/src/features/accountmanagement/auth/FirebaseAuthClient.ts` | `approved (R-GRD)` | Remove `signInWithGooglePopup`. Stop catching `user.getIdToken()` failures with silent `this.signOut()` + `return null`; throw typed `TOKEN_RETRIEVAL_FAILED` error so UI surfaces explicit cause & retry without silent session loss. |
+| `ppswbs_frontend/src/features/accountmanagement/api/AccountManagementApiClient.ts` & `messages.auth.js` | `approved (R-GRD)` | Map auth/bootstrap failures into distinct cause-specific localized messages (`collision`, `TOKEN_EXPIRED`/`TOKEN_REVOKED`, `TOKEN_RETRIEVAL_FAILED`, `ACCOUNT_NOT_FOUND`, `403 SUSPENDED`/`PENDING_SETUP`, network/5xx with `correlationId`) instead of collapsing all 401s into `"Thông tin đăng nhập không hợp lệ hoặc phiên đã hết hạn."`. |
+| `ppswbs_frontend/src/shared/auth/firebaseConfig.js` & `ppswbs_frontend/vercel.json` | `approved (R-GRD)` | Support Vercel preview/staging deployments (`mland-operations-hub-git-develop-mland-team.vercel.app`, etc.) with `authDomain` defaulting to `window.location.host` on non-localhost browser hosts (when `VITE_FIREBASE_AUTH_DOMAIN` is unset or proxy-enabled) and `vercel.json` rewrites `/__/auth/:path*` and `/__/firebase/:path*` to `https://mland-operation-hub.firebaseapp.com/...` (matching `vite.config.js` local proxy). |
+
+**Affected gates (Revision 2026-11-29 / R-GRD)**: `D04`, `D05`, `D09`, `D14`, `D16` are **APPROVED FOR `T125`–`T130`** in `approval.md` (Phan Sơn, 2026-11-29); implementation requires fresh test & verification evidence in `verification.md`.

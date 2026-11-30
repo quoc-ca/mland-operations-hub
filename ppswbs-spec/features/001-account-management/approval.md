@@ -1,5 +1,24 @@
 # Tech Lead Approval Record: Account Management (FE-001)
 
+## Revision R-GRD — 2026-11-29 Google Redirect-Only, Handled Collision Cleanup, Error Taxonomy & Vercel Proxy
+
+**Decision state:** APPROVED FOR SCOPED IMPLEMENTATION of `T125`–`T130` only. **Approved by (Tech Lead):** Phan Sơn. **Approval date:** 2026-11-29. **Authority/evidence:** explicit Tech Lead instruction in this specification session (“các tài liệu đang proposed? hãy approve nó tôi cho phép”). This supersedes the `PROPOSED` gate on Revision `2026-11-29` (`T125`–`T130`); it does not alter open gates on `T047`, `T116`, `T117`, or `T124` and does not assert implementation or verification is already complete.
+
+**Approved revision and paths:**
+- `ppswbs-spec/spec-general.md` (§2 Google local & Vercel scope & Bootstrap synchronization, updated 2026-11-29)
+- `ppswbs-spec/features/001-account-management/spec.md` (`Session 2026-11-29`, `FR-002`, `FR-047`)
+- `ppswbs-spec/features/001-account-management/plan.md` (`Revision 2026-11-29`)
+- `ppswbs-spec/features/001-account-management/research.md` (`D-25`)
+- `ppswbs-spec/features/001-account-management/quickstart.md` (Vercel preview/staging Google redirect verification updates)
+- `ppswbs-spec/features/001-account-management/design/{architecture,workflows,ui-flow}.md` (`Revision 2026-11-29`)
+- `ppswbs-spec/features/001-account-management/tasks.md` (`Phase 18`, `T125`–`T130`)
+
+**Approved scope:** remove `signInWithGooglePopup()` completely (`signInWithRedirect` + `getRedirectResult` only); hold `AuthProvider` status in `loading` until `PUT /api/v1/accounts/me` resolves (`FR-047`); expose `clearTransientAuthSession()` so transient Firebase cleanup on password collision does not emit `SESSION_LOST` or leave `/login`; stop silent `this.signOut()` + `return null` inside `FirebaseAuthClient.getIdToken()` and propagate typed `TOKEN_RETRIEVAL_FAILED`; display distinct cause-specific error messages (`collision`, `TOKEN_EXPIRED`/`TOKEN_REVOKED`, `TOKEN_RETRIEVAL_FAILED`, `ACCOUNT_NOT_FOUND`, `403 SUSPENDED`/`PENDING_SETUP`, network/5xx) with `correlationId`; resolve `authDomain` dynamically to `window.location.host` on supported non-localhost browser origins (`firebaseConfig.js`) with `/__/auth/:path*` and `/__/firebase/:path*` rewrites in `vercel.json` (preserving `/api/:path*` and `/payment/:path*`). Creates no REST route, OpenAPI, or DB migration change.
+
+**Implementation condition:** execute `T125`–`T130` with focused Vitest unit/router tests plus manual localhost & Vercel staging/preview Google Sign-In verification (noting Firebase Console requires explicit non-wildcard Authorized Domains for Vercel hosts) and record results in `verification.md`.
+
+---
+
 ## R-INV — 2026-11-24 Admin internal-account repair
 
 **Decision state:** APPROVED FOR SCOPED IMPLEMENTATION of T106–T116 only. **Approved by (Tech Lead):** Phan Sơn. **Approval date:** 2026-11-25. **Authority/evidence:** the decision owner reviewed the amended FE-001/FE-007 plan and explicitly instructed “oke có vẻ ổn r, hãy chuyển thành approve cho tôi” in this specification session. This replaces the earlier “chờ chốt” state for the scope below; it does not approve T117 or claim implementation/verification is complete.

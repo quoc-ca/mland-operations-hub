@@ -254,7 +254,9 @@ public class DesignRequestController {
                                 version,
                                 body.getReason(),
                                 callerUid,
-                                authentication.getAuthorities());
+                                authentication.getAuthorities(),
+                                body.getQuotedAmount(),
+                                body.getQuoteValidityHours());
 
                 return ResponseEntity.ok(result);
         }
@@ -361,8 +363,7 @@ public class DesignRequestController {
                 AccountSummary manager = accountFacade.resolveAccount(callerUid)
                                 .orElseThrow(() -> DesignReviewException.unauthorized("AUTHENTICATION_REQUIRED",
                                                 "Không tìm thấy thông tin tài khoản."));
-                String reason = body != null && body.get("managerReason") != null ? body.get("managerReason")
-                                : "Quản lý từ chối mẫu thiết kế và báo giá gia công";
+                String reason = body != null ? body.get("managerReason") : null;
                 QuoteProjectionDto quoteDto = customOrderService.rejectQuoteByDesignRequestId(
                                 designRequestId,
                                 manager.accountId(),

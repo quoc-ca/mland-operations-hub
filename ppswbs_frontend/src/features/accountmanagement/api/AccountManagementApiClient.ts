@@ -231,9 +231,43 @@ export interface InvitationCompletionResultResponse {
   status: 'ACTIVE';
 }
 
+export function mapAccountAuthError(err: any, t: (key: string) => string): { message: string; retryable: boolean } {
+  const code = String(err?.code || '').toUpperCase();
+  const status = Number(err?.status ?? 0);
+  const correlationId = err?.correlationId ? String(err.correlationId) : '';
+  const suffix = correlationId ? ` (${t('auth.err.correlationPrefix')} ${correlationId})` : '';
+
+  if (code === 'TOKEN_RETRIEVAL_FAILED') {
+    return { message: `${t('auth.err.tokenRetrievalFailed')}${suffix}`, retryable: true };
+  }
+  if (code === 'TOKEN_EXPIRED' || code === 'TOKEN_REVOKED') {
+    return { message: `${t('auth.err.tokenExpired')}${suffix}`, retryable: false };
+  }
+  if (code === 'ACCOUNT_NOT_FOUND') {
+    return { message: `${t('auth.err.accountNotFound')}${suffix}`, retryable: false };
+  }
+  if (status === 403) {
+    if (code.includes('SUSPENDED')) {
+      return { message: `${t('auth.err.403Suspended')}${suffix}`, retryable: false };
+    }
+    if (code.includes('PENDING_SETUP')) {
+      return { message: `${t('auth.err.403PendingSetup')}${suffix}`, retryable: false };
+    }
+    return { message: `${t('auth.err.403')}${suffix}`, retryable: false };
+  }
+  if (status === 401) {
+    return { message: `${t('auth.err.401')}${suffix}`, retryable: false };
+  }
+  if (status === 0 || code === 'NETWORK_ERROR' || status >= 500 || err?.retryable) {
+    return { message: `${t('auth.err.retryable')}${suffix}`, retryable: true };
+  }
+  return { message: `${err?.message || t('auth.err.bootstrap')}${suffix}`, retryable: false };
+}
+
 export class AccountManagementApiClient {
   private baseUrl: string;
   private getToken: () => Promise<string | null>;
+  private inFlightBootstrap: Promise<AccountResponse> | null = null;
   public onSessionExpired?: () => void;
   public onAccessDenied?: () => void;
 
@@ -283,9 +317,20 @@ export class AccountManagementApiClient {
       'X-Correlation-Id': correlationId,
     };
 
-    const token = publicRequest ? null : await (forceFreshToken
-      ? firebaseAuthClient.getIdToken(true)
-      : this.getToken());
+    let token: string | null = null;
+    if (!publicRequest) {
+      try {
+        token = await (forceFreshToken ? firebaseAuthClient.getIdToken(true) : this.getToken());
+      } catch (tokenError: any) {
+        throw new ApiError({
+          status: 401,
+          code: tokenError?.code || 'TOKEN_RETRIEVAL_FAILED',
+          message: tokenError?.message || 'Không thể lấy mã xác thực từ phiên hiện tại.',
+          correlationId,
+          method,
+        });
+      }
+    }
 
     if (token) {
       headers.Authorization = `Bearer ${token}`;
@@ -351,10 +396,19 @@ export class AccountManagementApiClient {
 
   // Self-Service & Bootstrap routes
   public async bootstrapOwnAccount(correlationId?: string): Promise<AccountResponse> {
-    return this.request<AccountResponse>('/api/v1/accounts/me', {
+    if (this.inFlightBootstrap) {
+      return this.inFlightBootstrap;
+    }
+    const pending = this.request<AccountResponse>('/api/v1/accounts/me', {
       method: 'PUT',
       correlationId,
+    }).finally(() => {
+      if (this.inFlightBootstrap === pending) {
+        this.inFlightBootstrap = null;
+      }
     });
+    this.inFlightBootstrap = pending;
+    return pending;
   }
 
   public async getOwnAccount(correlationId?: string): Promise<AccountResponse> {

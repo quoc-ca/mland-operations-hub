@@ -1,5 +1,18 @@
 # Tech Lead Approval Record: Notification Management (FE-007)
 
+## Revision 2026-11-30 — FE-004 Member decision-result email templates
+
+**Decision state:** **APPROVED FOR IMPLEMENTATION of FE-007 `T046`–`T047` only**.
+**Approved by (Tech Lead):** **Phan Sơn**
+**Approval date:** `2026-11-30`
+**Authority / evidence:** In this specification session, after review of the corrected 2026-11-30 FE-004/FE-007 email proposal, the Tech Lead Phan Sơn explicitly answered “Có, phê duyệt phạm vi này” to approval of FE-004 `T036`–`T038` and FE-007 `T046`–`T047`.
+
+**Approved revision and paths:** FE-007 `spec.md` FR-035–FR-038 and email acceptance scenarios; `plan.md` email addendum; `contracts/notification-facade.md` §7; `tasks.md` T046–T047; `quickstart.md` email scenarios; and the linked FE-004 `spec.md` §2.1 and §9 scenarios 22–24, `plan.md` email addendum, `design/architecture.md` email boundary, `design/workflows.md` WF-11, `tasks.md` T036–T038 and `quickstart.md` QS-14–QS-16. Scope is three Member decision-result templates only. The R-INV invitation approval and its separate two-attempt policy retain their earlier scope.
+
+**Implementation conditions:** Seed the three templates through append-only V213 after V211/V212, use the contract's exact safe placeholder allowlists, and complete single-pass HTML-safe rendition and safe logging before activation. Verify fresh/upgrade migrations, invalid recipient/template/snapshot operational failure, idempotency, rollback, general three-attempt retry, `UNKNOWN_OUTCOME`, existing template compatibility and `ApplicationModules.verify()`. This approval authorizes implementation; it does not claim delivery or runtime verification is complete.
+
+---
+
 ## R-INV invitation extension (2026-11-24)
 
 **Decision state:** APPROVED FOR IMPLEMENTATION of R-INV T038–T043 and T045; T044 is documentation-only completion. **Approved by (Tech Lead):** Phan Sơn. **Approval date:** 2026-11-25. **Authority/evidence:** the decision owner reviewed the amended FE-001/FE-007 plan and explicitly instructed “oke có vẻ ổn r, hãy chuyển thành approve cho tôi” in this specification session. This replaces the earlier “chờ chốt” state; it does not claim implementation or delivery verification is complete.

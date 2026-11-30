@@ -18,7 +18,10 @@ public class CustomOrderQuote {
     @Column(name = "id", nullable = false, length = 36)
     private String id;
 
-    @Column(name = "custom_order_id", nullable = false, length = 36)
+    @Column(name = "design_request_id", nullable = false, length = 36)
+    private String designRequestId;
+
+    @Column(name = "custom_order_id", length = 36)
     private String customOrderId;
 
     @Column(name = "quote_reference", nullable = false, unique = true, length = 64)
@@ -35,7 +38,11 @@ public class CustomOrderQuote {
     @Builder.Default
     private String currency = "VND";
 
-    @Column(name = "expires_at", nullable = false)
+    @Column(name = "quote_validity_hours", nullable = false)
+    @Builder.Default
+    private Integer quoteValidityHours = 72;
+
+    @Column(name = "expires_at")
     private Instant expiresAt;
 
     @Column(name = "status", nullable = false, length = 32)

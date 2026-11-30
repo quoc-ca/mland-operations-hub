@@ -138,6 +138,7 @@
 }
 
 .design-container {
+  width: 100%;
   max-width: 1200px;
   margin: 2rem auto;
   padding: 0 1.5rem 4rem;
@@ -146,6 +147,10 @@
   -moz-osx-font-smoothing: grayscale;
   min-height: calc(100vh - 220px);
   box-sizing: border-box;
+}
+
+.design-container.custom-orders-page {
+  max-width: 100%;
 }
 
 .design-container button,

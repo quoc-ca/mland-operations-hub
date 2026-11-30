@@ -2,8 +2,10 @@ package edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.service;
 
 import edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.dao.CustomOrderRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.dao.CustomOrderShipmentRepository;
+import edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.dao.CustomOrderShipmentStatusHistoryRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.domain.CustomOrder;
 import edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.domain.CustomOrderShipment;
+import edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.domain.CustomOrderShipmentStatusHistory;
 import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.facade.CarrierShipmentDtos;
 import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.facade.CustomShipmentCarrierPort;
 import lombok.RequiredArgsConstructor;
@@ -34,6 +36,7 @@ public class CustomOrderShipmentService implements CustomShipmentCarrierPort {
 
     private final CustomOrderShipmentRepository shipmentRepository;
     private final CustomOrderRepository customOrderRepository;
+    private final CustomOrderShipmentStatusHistoryRepository historyRepository;
 
     /**
      * Creates a custom order shipment record in PREPARING status with a GHTK tracking number (prefix 'S' + 10 digits).
@@ -51,6 +54,11 @@ public class CustomOrderShipmentService implements CustomShipmentCarrierPort {
         String shippingAddr = order.getShippingAddress() != null && !order.getShippingAddress().isBlank()
                 ? order.getShippingAddress()
                 : "Địa chỉ nhận mặc định của khách hàng";
+        String recipientName = order.getRecipientName() != null && !order.getRecipientName().isBlank()
+                ? order.getRecipientName()
+                : "Khách hàng đơn " + order.getCustomOrderReference();
+        long shippingFee = order.getShippingFeeVnd() != null ? order.getShippingFeeVnd() : 0L;
+        Instant now = Instant.now();
 
         CustomOrderShipment shipment = CustomOrderShipment.builder()
                 .customOrderId(order.getId())
@@ -58,36 +66,67 @@ public class CustomOrderShipmentService implements CustomShipmentCarrierPort {
                 .trackingNumber(trackingNumber)
                 .carrierService("GHTK")
                 .shippingAddress(shippingAddr)
-                .recipientName("Khách hàng đơn " + order.getCustomOrderReference())
+                .recipientName(recipientName)
+                .recipientPhone(order.getRecipientPhone())
+                .shippingFeeVnd(shippingFee)
                 .status("PREPARING")
                 .version(1)
-                .createdAt(Instant.now())
-                .updatedAt(Instant.now())
+                .readyAt(null)
+                .createdAt(now)
+                .updatedAt(now)
                 .build();
 
         CustomOrderShipment saved = shipmentRepository.save(shipment);
+        historyRepository.save(CustomOrderShipmentStatusHistory.builder()
+                .shipmentId(saved.getId())
+                .status("PREPARING")
+                .actorAccountId(null)
+                .actorRole("SYSTEM")
+                .note("Khởi tạo vận đơn GHTK cho đơn gia công")
+                .changedAt(now)
+                .build());
+
         log.info("Created custom order shipment: id={}, tracking={}, orderRef={}",
                 saved.getId(), saved.getTrackingNumber(), order.getCustomOrderReference());
         return saved;
     }
 
     /**
-     * Workshop Staff action: pack parcel and advance shipment to READY_FOR_CARRIER ("Chờ bưu tá lấy").
+     * Workshop Staff action: pack parcel and advance shipment to READY_FOR_CARRIER ("Chờ GHTK lấy hàng").
      */
     @Transactional
     public CustomOrderShipment staffAdvanceToReadyForCarrier(String customOrderReference) {
-        CustomOrderShipment shipment = shipmentRepository
+        return staffAdvanceToReadyForCarrier(customOrderReference, null);
+    }
+
+    @Transactional
+    public CustomOrderShipment staffAdvanceToReadyForCarrier(String customOrderReference, Long staffAccountId) {
+        CustomOrderShipment found = shipmentRepository
                 .findTopByCustomOrderReferenceOrderByCreatedAtDesc(customOrderReference)
                 .orElseThrow(() -> new IllegalStateException("Không tìm thấy vận đơn cho đơn " + customOrderReference));
+        CustomOrderShipment shipment = shipmentRepository.lockById(found.getId())
+                .orElse(found);
 
         if (!"PREPARING".equalsIgnoreCase(shipment.getStatus())) {
             log.info("Shipment for {} is already at status {}", customOrderReference, shipment.getStatus());
             return shipment;
         }
 
+        Instant now = Instant.now();
         shipment.setStatus("READY_FOR_CARRIER");
-        shipment.setUpdatedAt(Instant.now());
+        shipment.setReadyAt(now);
+        shipment.setUpdatedAt(now);
         CustomOrderShipment updated = shipmentRepository.save(shipment);
+
+        historyRepository.save(CustomOrderShipmentStatusHistory.builder()
+                .shipmentId(updated.getId())
+                .status("READY_FOR_CARRIER")
+                .actorAccountId(staffAccountId)
+                .actorRole("STAFF")
+                .note("Đóng gói xong & bàn giao bưu tá GHTK")
+                .changedAt(now)
+                .build());
+
         log.info("Staff advanced custom shipment {} to READY_FOR_CARRIER", customOrderReference);
         return updated;
     }
@@ -169,6 +208,15 @@ public class CustomOrderShipmentService implements CustomShipmentCarrierPort {
         shipment.setUpdatedAt(now);
         shipmentRepository.saveAndFlush(shipment);
 
+        historyRepository.save(CustomOrderShipmentStatusHistory.builder()
+                .shipmentId(shipment.getId())
+                .status(nextStatus)
+                .actorAccountId(null)
+                .actorRole("CARRIER")
+                .note("PICKED_UP".equals(action) ? "Bưu tá GHTK đã lấy hàng" : "Bưu tá GHTK đã giao hàng thành công")
+                .changedAt(now)
+                .build());
+
         // Sync with CustomOrder lifecycle
         if ("HANDED_TO_CARRIER".equals(nextStatus)) {
             customOrderRepository.findByCustomOrderReference(shipment.getCustomOrderReference())
@@ -217,9 +265,9 @@ public class CustomOrderShipmentService implements CustomShipmentCarrierPort {
                 address.district(),
                 address.province(),
                 1, // itemQuantity
-                "0", // shippingCharge: custom orders ship free; the contract carries a VND amount, the UI renders the label
+                String.valueOf(shipment.getShippingFeeVnd() != null ? shipment.getShippingFeeVnd() : 0L),
                 shipment.getCreatedAt(),
-                shipment.getCreatedAt(), // readyAt
+                shipment.getReadyAt(),
                 shipment.getPickedUpAt(),
                 shipment.getDeliveredAt(),
                 shipment.getUpdatedAt()

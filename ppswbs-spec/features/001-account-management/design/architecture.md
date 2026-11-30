@@ -3,7 +3,7 @@
 > **R-INV scoped design approved; implementation open:** [canonical revision](revision-2026-11-24.md). FE-001 owns AdminCollisionController (lookup/review/export), invitation setup, identity reconciliation, durable invitation outbox, creation-based expiry, ADMIN invitation status and the published at-send/manual-content materialization/status facade. FE-007 owns the invitation template, event consumer, two-attempt worker, FAILED state and ADMIN-only transient manual-content API; its module depends on FE-001's named interface only. FE-001 defines the Retail and Workshop Booking consumer readers and DTOs; local-only mock implementations live in the source modules' `facade` packages and yield DEMO/UNAVAILABLE preview data. The browser-only workshop cart has no server facade. Account bootstrap denies reserved pending-email direct login/register and permits only scoped setup exchange before activation. RoleCataloguePage/Controller are removed; business routes gain pre-mount role allowlists. MEMBER retirement and its service/repository remain T117, dependent on authoritative live readers and an approved acceptance/retirement fence. These units remain to be implemented.
 
 **Date created**: 2026-10-28
-**Date updated**: 2026-11-24
+**Date updated**: 2026-11-29
 **Author**: Phan Sơn
 **Last updated by**: Phan Sơn
 
@@ -173,3 +173,30 @@ Existing backend paths and completed task markers only show that code exists. Th
 | `FirebaseAuthClient` / `AuthPage` | existing, revision required | redirect Google initiation/result/error mapping | Firebase Web SDK redirect API only |
 
 The session source has one direction: `Firebase observer or HTTP outcome → AuthProvider → SessionNavigationBoundary → cleanup/navigation → Router/Home`. `RouteAccessGuard` is a separate pre-mount boundary: `Router → current server-derived actor → explicit route allowlist → protected page` or `navigate('/404', { replace: true })`; it never makes a backend authorization decision. `useCurrentAccount` is downstream of a signed-in snapshot and cannot emit terminal navigation. Server responses remain authoritative: `401` reports session loss; an API `403` after entry reports authorization denial and retains the session for feature-owned recovery. No module stores a password, token, refresh credential, notice, attempted route, or discarded private draft.
+
+---
+
+## Revision 2026-11-29 — Google Redirect-Only, Handled Collision Cleanup, Error Taxonomy & Vercel Proxy (`approved — Revision R-GRD`)
+
+| Unit | Status | Responsibility & approved boundary | Allowed dependencies | Source |
+| --- | --- | --- | --- | --- |
+| `ppswbs_frontend/src/features/accountmanagement/auth/FirebaseAuthClient.ts` | `approved (R-GRD)` | Redirect-only Google flow (`signInWithGoogleRedirect`, `getRedirectAuthResult`, `waitForAuthState`); remove `signInWithGooglePopup`. `getIdToken` propagates typed `TOKEN_RETRIEVAL_FAILED` error without silent `signOut()`. | Firebase Web SDK, `firebaseConfig` | `spec.md` FR-002, FR-047 |
+| `ppswbs_frontend/src/features/accountmanagement/components/AuthPage.tsx` | `approved (R-GRD)` | Handle redirect initiation/return and bootstrap (`PUT /api/v1/accounts/me`). On `password` collision (`providerData` or error), clear transient Firebase session via `AuthProvider` handled-cleanup without emitting `SESSION_LOST` and keep user on `/login` with distinct collision message. Surface distinct error copy per failure code (`TOKEN_EXPIRED`, `TOKEN_REVOKED`, `ACCOUNT_NOT_FOUND`, `TOKEN_RETRIEVAL_FAILED`, `403`, network/5xx + `correlationId`). | `FirebaseAuthClient`, `AuthProvider`, `AccountManagementApiClient`, `messages.auth.js` | `spec.md` FR-002, FR-046, FR-047 |
+| `ppswbs_frontend/src/shared/auth/AuthProvider.jsx` | `approved (R-GRD)` | Hold `loading` while `mland_google_redirect_pending` until `mland:auth-bootstrap-complete`. Provide `clearTransientAuthSession()` so handled auth-page cleanup suppresses `SESSION_LOST`. | `firebaseSession` | `spec.md` FR-046, FR-047 |
+| `ppswbs_frontend/src/shared/auth/firebaseConfig.js` & `ppswbs_frontend/vercel.json` | `approved (R-GRD)` | On non-localhost browser origins with `/__/auth` rewrite, resolve `authDomain` to `window.location.host` (or configured Vercel host). Add Vercel rewrites `/__/auth/:path*` and `/__/firebase/:path*` → `https://mland-operation-hub.firebaseapp.com/...`. | Browser `window.location`, Vite env | `spec-general.md` §2; `spec.md` FR-047 |
+
+**Updated Google Sign-In data flow (`approved — Revision R-GRD`):**
+```text
+AuthPage (click Google) → setGoogleRedirectPending() → FirebaseAuthClient.signInWithGoogleRedirect()
+  → Google OAuth → return to /login (same-origin /__/auth/* rewrite on Vercel or Vite proxy)
+  → AuthProvider holds status='loading' while pending flag set
+  → AuthPage.processRedirectResult() → getRedirectAuthResult() / waitForAuthState()
+  → branch collision (auth/account-exists-with-different-credential OR providerData has 'password')
+      → AuthProvider.clearTransientAuthSession() (no SESSION_LOST) → stay on /login + distinct collision alert
+  → branch valid Google identity
+      → AccountManagementApiClient.bootstrapOwnAccount() (PUT /api/v1/accounts/me)
+      → clear pending flag + dispatch 'mland:auth-bootstrap-complete'
+      → AuthProvider activates 'signed-in' → navigate(CARRIER ? '/carrier' : '/', { replace: true })
+  → error branch (getIdToken failure / 401 TOKEN_EXPIRED / TOKEN_REVOKED / ACCOUNT_NOT_FOUND / 403 / 5xx)
+      → cause-specific localized message + correlationId + explicit retry / Email-Password fallback on /login
+```

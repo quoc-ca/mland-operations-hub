@@ -1,9 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useContext } from 'react';
 import { Link, useNavigate, useLocation, useSearchParams } from 'react-router';
 import type { User } from 'firebase/auth';
 import { afterSignInPath } from '../../../shared/auth/roleHome';
+import { AuthContext } from '../../../shared/auth/AuthProvider';
 import { firebaseAuthClient } from '../auth/FirebaseAuthClient';
-import { accountManagementApiClient } from '../api/AccountManagementApiClient';
+import { accountManagementApiClient, mapAccountAuthError } from '../api/AccountManagementApiClient';
 import { ApiError } from '../../../shared/api/http';
 import { useT } from '../../../shared/i18n/I18nProvider';
 import { accountMessages } from '../messages';
@@ -104,6 +105,7 @@ const GoogleIcon: React.FC = () => (
 
 export const AuthPage: React.FC<AuthPageProps> = ({ mode = 'signin' }) => {
   const t = useT(accountMessages);
+  const authContext = useContext(AuthContext) as any;
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams] = useSearchParams();
@@ -165,7 +167,11 @@ export const AuthPage: React.FC<AuthPageProps> = ({ mode = 'signin' }) => {
             if (typeof window !== 'undefined') {
               window.dispatchEvent(new CustomEvent('mland:auth-bootstrap-complete'));
             }
-            await firebaseAuthClient.signOut();
+            if (authContext?.clearTransientAuthSession) {
+              await authContext.clearTransientAuthSession();
+            } else {
+              await firebaseAuthClient.signOut();
+            }
             setGeneralError(t('auth.err.collision'));
             return;
           }
@@ -174,7 +180,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ mode = 'signin' }) => {
           const account = await accountManagementApiClient.bootstrapOwnAccount();
           clearGoogleRedirectPending();
           if (typeof window !== 'undefined') {
-            window.dispatchEvent(new CustomEvent('mland:auth-bootstrap-complete', { detail: { userId: user.uid } }));
+            window.dispatchEvent(new CustomEvent('mland:auth-bootstrap-complete', { detail: { userId: user.uid, account } }));
           }
           const returnParam =
             searchParams.get('returnTo') ||
@@ -208,18 +214,16 @@ export const AuthPage: React.FC<AuthPageProps> = ({ mode = 'signin' }) => {
           err?.message?.includes('EMAIL_EXISTS');
 
         if (isCollision) {
-          setGeneralError(t('auth.err.collision'));
-        } else if (err instanceof ApiError) {
-          if (err.status === 401) {
-            setGeneralError(t('auth.err.401'));
-          } else if (err.status === 403) {
-            setGeneralError(t('auth.err.403'));
-          } else if (err.retryable) {
-            setGeneralError(t('auth.err.retryable'));
-            setRetryableError(true);
-          } else {
-            setGeneralError(err.message || t('auth.err.bootstrap'));
+          if (authContext?.clearTransientAuthSession) {
+            await authContext.clearTransientAuthSession();
+          } else if (firebaseAuthClient.getCurrentUser()) {
+            await firebaseAuthClient.signOut().catch(() => {});
           }
+          setGeneralError(t('auth.err.collision'));
+        } else if (err instanceof ApiError || err?.code === 'TOKEN_RETRIEVAL_FAILED') {
+          const mapped = mapAccountAuthError(err, t);
+          setGeneralError(mapped.message);
+          if (mapped.retryable) setRetryableError(true);
         } else {
           setGeneralError(mapFirebaseError(err, t));
         }
@@ -296,51 +300,13 @@ export const AuthPage: React.FC<AuthPageProps> = ({ mode = 'signin' }) => {
 
       if (firebaseAuthClient.getCurrentUser()) {
         try {
-          await firebaseAuthClient.signOut();
+          if (authContext?.clearTransientAuthSession) {
+            await authContext.clearTransientAuthSession();
+          } else {
+            await firebaseAuthClient.signOut();
+          }
         } catch {
           // ignore
-        }
-      }
-
-      // In browser runtime on localhost, try signInWithGooglePopup first to avoid Chrome 115+ storage partitioning failure.
-      // If popup is blocked or closed by user, seamlessly fallback to signInWithGoogleRedirect.
-      const isTestEnv = typeof process !== 'undefined' && process.env?.NODE_ENV === 'test';
-      if (!isTestEnv && typeof window !== 'undefined') {
-        try {
-          const user = await firebaseAuthClient.signInWithGooglePopup();
-          if (user) {
-            const hasPassword =
-              Array.isArray(user.providerData) &&
-              user.providerData.some(p => p.providerId === 'password');
-
-            if (hasPassword) {
-              await firebaseAuthClient.signOut();
-              setGeneralError(t('auth.err.collision'));
-              setPending(false);
-              return;
-            }
-
-            const account = await accountManagementApiClient.bootstrapOwnAccount();
-            const returnParam =
-              searchParams.get('returnTo') ||
-              searchParams.get('redirect') ||
-              new URLSearchParams(window.location.search).get('returnTo') ||
-              new URLSearchParams(window.location.search).get('redirect');
-            const target = afterSignInPath(account?.role, returnParam);
-            navigate(target, { replace: true });
-            return;
-          }
-        } catch (popupErr: any) {
-          const code = popupErr?.code || '';
-          if (
-            code === 'auth/popup-blocked' ||
-            code === 'auth/cancelled-popup-request' ||
-            code === 'auth/popup-closed-by-user'
-          ) {
-            console.warn('Popup closed or blocked, falling back to redirect:', code);
-          } else {
-            throw popupErr;
-          }
         }
       }
 
@@ -361,18 +327,14 @@ export const AuthPage: React.FC<AuthPageProps> = ({ mode = 'signin' }) => {
         err?.message?.includes('EMAIL_EXISTS');
 
       if (isCollision) {
-        setGeneralError(t('auth.err.collision'));
-      } else if (err instanceof ApiError) {
-        if (err.status === 401) {
-          setGeneralError(t('auth.err.401'));
-        } else if (err.status === 403) {
-          setGeneralError(t('auth.err.403'));
-        } else if (err.retryable) {
-          setGeneralError(t('auth.err.retryable'));
-          setRetryableError(true);
-        } else {
-          setGeneralError(err.message || t('auth.err.bootstrap'));
+        if (authContext?.clearTransientAuthSession) {
+          await authContext.clearTransientAuthSession();
         }
+        setGeneralError(t('auth.err.collision'));
+      } else if (err instanceof ApiError || err?.code === 'TOKEN_RETRIEVAL_FAILED') {
+        const mapped = mapAccountAuthError(err, t);
+        setGeneralError(mapped.message);
+        if (mapped.retryable) setRetryableError(true);
       } else {
         setGeneralError(mapFirebaseError(err, t));
       }
@@ -425,17 +387,10 @@ export const AuthPage: React.FC<AuthPageProps> = ({ mode = 'signin' }) => {
         new URLSearchParams(window.location.search).get('redirect');
       navigate(afterSignInPath(account?.role, returnParam), { replace: true });
     } catch (err: any) {
-      if (err instanceof ApiError) {
-        if (err.status === 401) {
-          setGeneralError(t('auth.err.401'));
-        } else if (err.status === 403) {
-          setGeneralError(t('auth.err.403'));
-        } else if (err.retryable) {
-          setGeneralError(t('auth.err.retryable'));
-          setRetryableError(true);
-        } else {
-          setGeneralError(err.message || t('auth.err.bootstrap'));
-        }
+      if (err instanceof ApiError || err?.code === 'TOKEN_RETRIEVAL_FAILED') {
+        const mapped = mapAccountAuthError(err, t);
+        setGeneralError(mapped.message);
+        if (mapped.retryable) setRetryableError(true);
       } else {
         setGeneralError(mapFirebaseError(err, t));
       }

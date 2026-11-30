@@ -55,10 +55,30 @@ public class MemberCustomOrderController {
         return ResponseEntity.ok(order);
     }
 
+    @PostMapping("/custom-orders/{customOrderId}/shipping-quote")
+    public ResponseEntity<CustomOrderShippingQuoteProjectionDto> calculateShippingQuote(
+            @PathVariable("customOrderId") String customOrderId,
+            @RequestBody CustomOrderShippingQuoteRequestDto body,
+            Authentication authentication
+    ) {
+        String callerUid = SecurityIdentityExtractor.requireUid(authentication);
+        AccountSummary member = accountFacade.resolveAccount(callerUid)
+                .orElseThrow(() -> DesignReviewException.unauthorized("AUTHENTICATION_REQUIRED", "Không tìm thấy thông tin tài khoản."));
+
+        Long addressId = body != null ? body.getAddressId() : null;
+        CustomOrderShippingQuoteProjectionDto quote = customOrderService.calculateShippingQuote(
+                member.accountId(),
+                customOrderId,
+                addressId
+        );
+        return ResponseEntity.ok(quote);
+    }
+
     @PostMapping("/custom-orders/{customOrderId}/payment")
     public ResponseEntity<PaymentAttemptProjectionDto> startFullPayment(
             @PathVariable("customOrderId") String customOrderId,
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
+            @RequestBody(required = false) CustomOrderPaymentRequestDto body,
             HttpServletRequest request,
             Authentication authentication
     ) {
@@ -71,9 +91,14 @@ public class MemberCustomOrderController {
             clientIp = request.getRemoteAddr();
         }
 
+        Long addressId = body != null ? body.getAddressId() : null;
+        Long shippingQuoteId = body != null ? body.getShippingQuoteId() : null;
+
         PaymentAttemptProjectionDto paymentAttempt = customOrderService.startFullPayment(
                 member.accountId(),
                 customOrderId,
+                addressId,
+                shippingQuoteId,
                 idempotencyKey,
                 clientIp
         );
@@ -81,23 +106,20 @@ public class MemberCustomOrderController {
         return ResponseEntity.status(HttpStatus.CREATED).body(paymentAttempt);
     }
 
-    @PostMapping("/custom-orders/{customOrderId}/request-new-quote")
-    public ResponseEntity<CustomOrderProjectionDto> requestNewQuote(
+    @PostMapping("/custom-orders/{customOrderId}/cancel")
+    public ResponseEntity<CustomOrderProjectionDto> cancelCustomOrder(
             @PathVariable("customOrderId") String customOrderId,
-            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             Authentication authentication
     ) {
         String callerUid = SecurityIdentityExtractor.requireUid(authentication);
         AccountSummary member = accountFacade.resolveAccount(callerUid)
                 .orElseThrow(() -> DesignReviewException.unauthorized("AUTHENTICATION_REQUIRED", "Không tìm thấy thông tin tài khoản."));
 
-        CustomOrderProjectionDto updatedOrder = customOrderService.requestNewQuote(
+        CustomOrderProjectionDto cancelled = customOrderService.cancelOrder(
                 member.accountId(),
-                customOrderId,
-                idempotencyKey
+                customOrderId
         );
-
-        return ResponseEntity.status(HttpStatus.ACCEPTED).body(updatedOrder);
+        return ResponseEntity.ok(cancelled);
     }
 
     @GetMapping("/custom-design-requests")

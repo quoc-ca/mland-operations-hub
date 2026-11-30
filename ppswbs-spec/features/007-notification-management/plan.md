@@ -3,7 +3,7 @@
 > **R-INV scoped design approved (2026-11-25); implementation open:** FE-007 will register `INTERNAL_ACCOUNT_INVITATION`, consume the FE-001 outbox event after commit, obtain a transient URL from the FE-001 named facade at each SMTP attempt, try at most twice after definite failure, and allow ADMIN-only manual message retrieval after terminal `FAILED`. FE-001 starts the 48-hour window when it creates the invitation. FE-007's durable attempts determine manual eligibility; FE-001 independently checks active ADMIN and current invitation binding, so a delayed status callback cannot authorize the route. The manual route has [versioned OpenAPI](contracts/r-inv.openapi.yaml). Raw URL/secret stays out of persistence and general diagnostics. Historical two-template implementation remains the code baseline until T038–T045 are implemented. See [approval](approval.md), [FE-001 R-INV](../001-account-management/design/revision-2026-11-24.md) and [delivery boundary](contracts/notification-facade.md) §6.
 
 **Date created**: 2026-11-06
-**Date updated**: 2026-11-24
+**Date updated**: 2026-11-30
 **Author**: Phan Sơn
 **Last updated by**: Phan Sơn
 
@@ -12,6 +12,10 @@
 **Input**: Feature specification from [features/007-notification-management/spec.md](spec.md).
 
 ## Summary
+
+**Approved FE-004 email extension (2026-11-30; implementation pending):** Register `CUSTOM_ORDER_QUOTE_APPROVED`, `DESIGN_REQUEST_REJECTED`, and `DESIGN_REQUEST_CLARIFICATION_REQUIRED` as ordinary transactional templates. FE-004 owns each business event, approved Member account recipient, and safe content snapshot; FE-007 owns template activation, durable request, deduplication and general three-attempt SMTP policy. Payment-deadline reminders are out of scope. The R-INV invitation-only two-attempt rule does not apply. See `spec.md` FR-035–FR-038 and approved T046–T047; this addendum does not extend R-INV approval.
+
+The approved intent payload and placeholder allowlists are in [notification-facade.md](contracts/notification-facade.md) §7. FE-004 builds DR/CO links from the configured `app.frontend-base-url`; production must supply its public HTTPS origin. Before activating any of the three templates, make `RenditionService` substitute placeholders in one pass, encode dynamic HTML text and quoted URL attributes, retain readable subject/plain text, and avoid logging raw business snapshots on parse failure. Verify existing template rendering remains compatible. FE-007 template registration uses append-only V213 after existing V211/V212 on the current template tables; FE-004 adds no reminder scheduler or schema.
 
 FE-007 builds the minimum viable email infrastructure for Mland's transactional business emails. The feature provides: durable notification requests created in the same transaction as business results (booking confirmation, retail order confirmation), a poll-based SMTP delivery worker with retry/recovery, template version management via an admin dashboard, manual resend/cancel/redelivery operations with audit, and credential/PII lifecycle management. Firebase Auth continues to own verification and password-reset emails; FE-007 handles only registered business transactional templates.
 

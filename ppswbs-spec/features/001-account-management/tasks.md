@@ -1,7 +1,7 @@
 # Tasks: Account Management (FE-001)
 
 **Date created**: 2026-11-01
-**Date updated**: 2026-11-27
+**Date updated**: 2026-11-29
 **Author**: Phan Sơn
 **Last updated by**: Phan Sơn
 
@@ -546,3 +546,19 @@ The checked T110–T115 markers remain historical. This correction implements th
 - [x] T122 [US3] Keep password and Google setup on the bound UID, require method-specific Firebase proof before activation, and route the successful setup using `homeRoute`; cover public exchange, redirect resume, and provider-unavailable cases with focused tests.
 - [x] T123 [US2] Route the CARRIER password-page heading to `/carrier`, send the mobile Guest Account entry directly to `/login`, and label the existing workshop lookup entry “Tra cứu” rather than “Vé QR”; cover the navigation changes with frontend tests.
 - [ ] T124 [US3] Run configured Firebase/mail-adapter invitation journeys for STAFF and MANAGER with actual email links, password and Google setup on the same UID, and record results in FE-001 `verification.md` and FE-007 delivery evidence. This is part of T116/T045, not a separate acceptance claim.
+
+---
+
+## Phase 18: Revision 2026-11-29 (R-GRD) — Google Redirect-Only, Handled Collision Cleanup, Error Taxonomy & Vercel Proxy (`APPROVED FOR IMPLEMENTATION`)
+
+**Goal**: Fix Google Sign-In redirect/COOP failures, spurious `"Phiên đã kết thúc"` redirects on password-account collision or `getIdToken()` errors, generic 401 error masking, and Vercel preview/staging `authDomain` proxy support (`spec.md` `FR-002`, `FR-046`, `FR-047`, Session `2026-11-29`; `spec-general.md` §2). No backend REST route, OpenAPI, or schema change is included.
+
+**Implementation Gate**: **APPROVED FOR IMPLEMENTATION (`R-GRD`)** — Tech Lead approval by Phan Sơn recorded on `2026-11-29` in `ppswbs-spec/features/001-account-management/approval.md` for `T125`–`T130`.
+
+- [ ] T125 [P] [US1] Remove `signInWithGooglePopup()` completely (redirect-only `signInWithRedirect` + `getRedirectResult`) and update `getIdToken()` to throw a typed `TOKEN_RETRIEVAL_FAILED` error instead of catching exceptions with silent `this.signOut()` + `return null` in `ppswbs_frontend/src/features/accountmanagement/auth/FirebaseAuthClient.ts`
+- [ ] T126 [P] [US1] Keep browser session state in `loading` until `PUT /api/v1/accounts/me` resolves (`FR-047`) and expose `clearTransientAuthSession()` so transient Firebase collision/cleanup sign-out suppresses `SESSION_LOST` and Home redirect in `ppswbs_frontend/src/shared/auth/AuthProvider.jsx`
+- [ ] T127 [US1] Wire Google sign-in strictly to redirect flow in `ppswbs_frontend/src/features/accountmanagement/components/AuthPage.tsx`, route `auth/account-exists-with-different-credential` and `providerData` containing `'password'` through `AuthProvider.clearTransientAuthSession()`, and keep the user on `/login` with the distinct collision message (no auto-merge/link; depends on T125, T126)
+- [ ] T128 [P] [US1] Map backend/Firebase auth and bootstrap failures into cause-specific localized messages (`collision`, `TOKEN_EXPIRED`/`TOKEN_REVOKED`, `TOKEN_RETRIEVAL_FAILED`, `ACCOUNT_NOT_FOUND`, `403 SUSPENDED`/`PENDING_SETUP`, network/5xx) including `correlationId` in `ppswbs_frontend/src/features/accountmanagement/api/AccountManagementApiClient.ts` and `ppswbs_frontend/src/features/accountmanagement/messages.auth.js`
+- [ ] T129 [P] [US1] Resolve `authDomain` to `window.location.host` on non-localhost browser origins when proxy/rewrite is enabled in `ppswbs_frontend/src/shared/auth/firebaseConfig.js`, and add `/__/auth/:path*` and `/__/firebase/:path*` rewrites before `/(.*)` (preserving `/api/:path*` and `/payment/:path*` for `ppswbs_frontend/scripts/inject-vercel-proxy.cjs`) in `ppswbs_frontend/vercel.json`
+- [ ] T130 [US1] Add/update Vitest unit and router tests for redirect-only Google flow, `FR-047` loading gate through `PUT /api/v1/accounts/me`, `clearTransientAuthSession()` (`SESSION_LOST` suppression), `TOKEN_RETRIEVAL_FAILED` handling, distinct `correlationId` error taxonomy, and `firebaseConfig.js` `authDomain` resolution under `ppswbs_frontend/src/`; record automated and manual localhost + Vercel preview/staging Google Sign-In verification evidence in `ppswbs-spec/features/001-account-management/verification.md` (depends on T127, T128, T129)
+

@@ -16,7 +16,10 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
 import java.util.Map;
@@ -32,6 +35,7 @@ public class AccountBootstrapService {
     private final InternalAccountProvisioningRepository provisioningRepository;
     private final AccountLocationAssignmentRepository locationAssignmentRepository;
     private final AuditService auditService;
+    private final PlatformTransactionManager transactionManager;
 
     @Transactional
     public Account bootstrapAccount(VerifiedIdentity identity, String correlationId) {
@@ -107,54 +111,69 @@ public class AccountBootstrapService {
             throw new RoleAssignmentForbiddenException("Tài khoản đang chờ hoàn tất thiết lập qua thư mời. Vui lòng mở liên kết trong thư mời email.");
         }
 
-        // Create new Member account (idempotent bootstrap)
+        // Create new Member account (idempotent bootstrap) in an isolated REQUIRES_NEW transaction
+        // so a concurrent duplicate insert never dirties the caller's Hibernate Session.
         try {
-            String email = identity.email().trim();
-            Account newAccount = Account.builder()
-                .firebaseUid(uid)
-                .loginEmail(email)
-                .emailVerifiedAt(identity.emailVerified() ? Instant.now() : null)
-                .role(AccountRole.MEMBER)
-                .status(AccountStatus.ACTIVE)
-                .version(0L)
-                .build();
+            TransactionTemplate insertTx = new TransactionTemplate(transactionManager);
+            insertTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            return insertTx.execute(status -> createMemberAccountInNewTx(identity, uid, correlationId));
+        } catch (DataIntegrityViolationException ex) {
+            // Concurrent insert race condition: read committed row in a fresh REQUIRES_NEW snapshot
+            log.info("Concurrent insert conflict on firebaseUid={}, retrieving created account", uid);
+            TransactionTemplate readTx = new TransactionTemplate(transactionManager);
+            readTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            return readTx.execute(status -> recoverExistingAccountAfterConflict(uid, ex));
+        }
+    }
 
-            newAccount = accountRepository.save(newAccount);
+    private Account createMemberAccountInNewTx(VerifiedIdentity identity, String uid, String correlationId) {
+        String email = identity.email().trim();
+        Account newAccount = Account.builder()
+            .firebaseUid(uid)
+            .loginEmail(email)
+            .emailVerifiedAt(identity.emailVerified() ? Instant.now() : null)
+            .role(AccountRole.MEMBER)
+            .status(AccountStatus.ACTIVE)
+            .version(0L)
+            .build();
 
-            // FR-007: Atomically create initial AccountProfile with full_name = email local part
-            String localPart = email.substring(0, email.indexOf('@')).trim();
-            AccountProfile profile = AccountProfile.builder()
-                .accountId(newAccount.getId())
+        newAccount = accountRepository.saveAndFlush(newAccount);
+
+        // FR-007: Atomically create initial AccountProfile with full_name = email local part
+        String localPart = email.substring(0, email.indexOf('@')).trim();
+        AccountProfile profile = AccountProfile.builder()
+            .accountId(newAccount.getId())
+            .fullName(localPart.isEmpty() ? "Member" : localPart)
+            .phone(null)
+            .build();
+        profileRepository.save(profile);
+
+        auditService.recordEvent(
+            newAccount.getId(),
+            newAccount.getId(),
+            "ACCOUNT_CREATED",
+            AuditOutcome.SUCCESS,
+            correlationId,
+            Map.of("new_role", AccountRole.MEMBER.name(), "new_status", AccountStatus.ACTIVE.name())
+        );
+
+        return newAccount;
+    }
+
+    private Account recoverExistingAccountAfterConflict(String uid, DataIntegrityViolationException ex) {
+        Account existing = accountRepository.findByFirebaseUid(uid)
+            .orElseThrow(() -> new IllegalStateException("Account should exist after conflict", ex));
+
+        if (profileRepository.findByAccountId(existing.getId()).isEmpty()
+                && existing.getLoginEmail() != null
+                && existing.getLoginEmail().contains("@")) {
+            String localPart = existing.getLoginEmail().substring(0, existing.getLoginEmail().indexOf('@')).trim();
+            profileRepository.save(AccountProfile.builder()
+                .accountId(existing.getId())
                 .fullName(localPart.isEmpty() ? "Member" : localPart)
                 .phone(null)
-                .build();
-            profileRepository.save(profile);
-
-            auditService.recordEvent(
-                newAccount.getId(),
-                newAccount.getId(),
-                "ACCOUNT_CREATED",
-                AuditOutcome.SUCCESS,
-                correlationId,
-                Map.of("new_role", AccountRole.MEMBER.name(), "new_status", AccountStatus.ACTIVE.name())
-            );
-
-            return newAccount;
-        } catch (DataIntegrityViolationException ex) {
-            // Concurrent insert race condition: fetch the existing row created by parallel request
-            log.info("Concurrent insert conflict on firebaseUid={}, retrieving created account", uid);
-            Account existing = accountRepository.findByFirebaseUid(uid)
-                .orElseThrow(() -> new IllegalStateException("Account should exist after conflict", ex));
-
-            if (profileRepository.findByAccountId(existing.getId()).isEmpty() && existing.getLoginEmail() != null && existing.getLoginEmail().contains("@")) {
-                String localPart = existing.getLoginEmail().substring(0, existing.getLoginEmail().indexOf('@')).trim();
-                profileRepository.save(AccountProfile.builder()
-                    .accountId(existing.getId())
-                    .fullName(localPart.isEmpty() ? "Member" : localPart)
-                    .phone(null)
-                    .build());
-            }
-            return existing;
+                .build());
         }
+        return existing;
     }
 }

@@ -14,7 +14,6 @@ import {
   signInWithRedirect as fbSignInWithRedirect,
   linkWithRedirect as fbLinkWithRedirect,
   getRedirectResult as fbGetRedirectResult,
-  signInWithPopup as fbSignInWithPopup,
   EmailAuthProvider,
   reauthenticateWithCredential as fbReauthenticateWithCredential,
   User,
@@ -68,13 +67,11 @@ class FirebaseAuthClient {
     try {
       return await user.getIdToken(forceRefresh);
     } catch (err: any) {
-      console.warn('Firebase getIdToken failed, clearing session:', err?.message || err);
-      try {
-        await this.signOut();
-      } catch {
-        // ignore sign out error
-      }
-      return null;
+      console.warn('Firebase getIdToken failed:', err?.message || err);
+      const tokenErr: any = new Error(err?.message || 'Failed to retrieve Firebase ID token');
+      tokenErr.code = 'TOKEN_RETRIEVAL_FAILED';
+      tokenErr.cause = err;
+      throw tokenErr;
     }
   }
 
@@ -163,14 +160,6 @@ class FirebaseAuthClient {
     await fbUpdatePassword(user, newPassword);
   }
 
-
-  public async signInWithGooglePopup(): Promise<User> {
-    const auth = this.requireAuth();
-    const provider = new GoogleAuthProvider();
-    provider.setCustomParameters({ prompt: 'select_account' });
-    const cred = await fbSignInWithPopup(auth, provider);
-    return cred.user;
-  }
 
   public async signInWithGoogleRedirect(): Promise<void> {
     const auth = this.requireAuth();

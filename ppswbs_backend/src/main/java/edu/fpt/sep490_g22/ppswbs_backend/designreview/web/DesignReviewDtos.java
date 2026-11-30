@@ -128,9 +128,15 @@ public class DesignReviewDtos {
 
         @JsonAlias({"reason", "explanation"})
         @JsonProperty("explanation")
-        @NotBlank(message = "Explanation/Reason must not be blank")
-        @Size(min = 1, max = 2000, message = "Explanation length must be between 1 and 2000 characters")
+        @Size(max = 2000, message = "Explanation length must be between 1 and 2000 characters")
         private String explanation;
+
+        @JsonAlias({"totalAmount", "quotedAmount"})
+        @JsonProperty("quotedAmount")
+        private Long quotedAmount;
+
+        @JsonProperty("quoteValidityHours")
+        private Integer quoteValidityHours;
 
         public String getReason() {
             return explanation;
@@ -270,7 +276,7 @@ public class DesignReviewDtos {
     @Builder
     public static class CustomOrderProjectionDto {
         private String customOrderReference;
-        private String status; // QUOTE_PENDING, FULL_PAYMENT_PENDING, PAID, IN_PRODUCTION, READY_FOR_FULFILMENT, CLOSED, QUOTE_EXPIRED, CANCELLED
+        private String status; // FULL_PAYMENT_PENDING, PAID, IN_PRODUCTION, READY_FOR_FULFILMENT, READY_FOR_CARRIER, DELIVERING, CLOSED, CANCELLED
         private QuoteProjectionDto quote;
         private Object designSnapshot;
         private String nextAction;
@@ -284,6 +290,14 @@ public class DesignReviewDtos {
         private String customerName;
         private String customerEmail;
         private String shippingAddress;
+        private String recipientName;
+        private String recipientPhone;
+        private String provinceName;
+        private String districtName;
+        private String wardName;
+        private Long shippingFeeVnd;
+        private String cancelledAt;
+        private String cancellationReason;
 
         // Linking fields to DesignRequest (DR)
         private String designRequestId;
@@ -292,13 +306,47 @@ public class DesignReviewDtos {
         private List<ImageProjectionDto> designImages;
         private String designRef;
         private String staffExplanation;
+        private Long estimatedFormulaPrice;
+        private java.math.BigDecimal difficultyScore;
 
         // Shipment & Carrier fields (Mock GHTK - Method 1B)
         private String trackingNumber;
         private String shipmentStatus;
         private String carrierService;
+        private String shipmentReadyAt;
         private String shipmentPickedUpAt;
         private String shipmentDeliveredAt;
+    }
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @Builder
+    public static class CustomOrderShippingQuoteRequestDto {
+        private Long addressId;
+    }
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @Builder
+    public static class CustomOrderShippingQuoteProjectionDto {
+        private Long shippingQuoteId;
+        private Long addressId;
+        private Long shippingFeeVnd;
+        private String carrierCode;
+        private Boolean deliveryAvailable;
+        private String message;
+        private String expiresAt;
+    }
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @Builder
+    public static class CustomOrderPaymentRequestDto {
+        private Long addressId;
+        private Long shippingQuoteId;
     }
 
     @Data

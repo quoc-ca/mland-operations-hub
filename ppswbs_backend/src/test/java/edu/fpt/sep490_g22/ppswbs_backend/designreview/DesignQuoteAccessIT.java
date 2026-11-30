@@ -26,6 +26,7 @@ import java.util.Optional;
 
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** Spec 004 2.1: a quote is readable only by the request owner, Staff or a Manager. */
@@ -102,6 +103,16 @@ class DesignQuoteAccessIT {
                 }
             }
         }
+    }
+
+    @Test
+    void legacyCustomOrderQuoteApprovalRoutesAreAbsent() throws Exception {
+        mockMvc.perform(post("/api/v1/staff/custom-orders/CO-123/quotes/QUO-123/approve")
+                        .header("Authorization", "Bearer manager"))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(post("/api/v1/staff/custom-orders/CO-123/quotes/approve")
+                        .header("Authorization", "Bearer manager"))
+                .andExpect(status().isNotFound());
     }
 
     private void account(String name, long accountId, ActorRole role) {
