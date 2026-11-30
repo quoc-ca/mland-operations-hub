@@ -59,4 +59,14 @@ class TicketRecipientEmailFacadeTest {
         when(ticketRecipientRepository.findByTicketId(5L)).thenReturn(Optional.of(recipient("BUYER@example.invalid")));
         assertThat(facade.getTicketRecipientEmail("T-1")).as("the buyer already gets the offer").isNull();
     }
+
+    @Test
+    @DisplayName("null after a revoke: the kept row with a NULL email is no recipient (V214, FR-041f)")
+    void nullAfterRevoke() {
+        when(ticketBookingRepository.findByTicketCode("T-1")).thenReturn(Optional.of(ticket("buyer@example.invalid")));
+        when(ticketRecipientRepository.findByTicketId(5L)).thenReturn(Optional.of(
+                TicketRecipient.builder().recipientEmail(null).changeCount(1).build()));
+
+        assertThat(facade.getTicketRecipientEmail("T-1")).isNull();
+    }
 }

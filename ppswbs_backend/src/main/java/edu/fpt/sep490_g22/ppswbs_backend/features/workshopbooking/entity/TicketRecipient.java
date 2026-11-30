@@ -23,10 +23,11 @@ public class TicketRecipient {
     @JoinColumn(name = "ticket_id", nullable = false, updatable = false)
     private TicketBooking ticket;
 
-    @Column(name = "recipient_email", nullable = false, length = 254)
+    /** NULL after a revoke (FR-041f, V214): no recipient; the row keeps the count and QR generation. */
+    @Column(name = "recipient_email", length = 254)
     private String recipientEmail;
 
-    /** Online changes counted against the limit of 3; Staff changes and the first send are not counted. */
+    /** Online deliveries to a new person, the first send included (FR-041b); at most 3. Shop actions are not counted. */
     @Column(name = "change_count", nullable = false)
     private int changeCount;
 
@@ -38,6 +39,11 @@ public class TicketRecipient {
 
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
+
+    /** True while the ticket is sent to someone; a revoked row (NULL email) is "no recipient" for every reader. */
+    public boolean hasRecipient() {
+        return recipientEmail != null && !recipientEmail.isBlank();
+    }
 
     @PrePersist
     protected void onCreate() {

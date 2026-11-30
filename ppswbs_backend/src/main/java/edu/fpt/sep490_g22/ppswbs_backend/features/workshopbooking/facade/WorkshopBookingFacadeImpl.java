@@ -166,6 +166,8 @@ public class WorkshopBookingFacadeImpl implements WorkshopBookingFacade, Worksho
         if (ticketCode == null || ticketCode.isBlank()) return null;
         return ticketBookingRepository.findByTicketCode(ticketCode.trim())
                 .flatMap(ticket -> ticketRecipientRepository.findByTicketId(ticket.getId())
+                        // A revoked recipient (NULL email, V214, FR-041f) is no recipient.
+                        .filter(recipient -> recipient.hasRecipient())
                         .map(recipient -> recipient.getRecipientEmail())
                         .filter(email -> email != null && !email.isBlank())
                         .filter(email -> !email.trim().equalsIgnoreCase(

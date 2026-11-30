@@ -11,7 +11,7 @@ import { messages } from './messages';
 /** One look for the country select and the number, so they line up with the other inputs of the form. */
 export const FIELD_STYLE = { height: '46px', padding: '0 12px', border: '1px solid #b8b8b8', background: '#fff', borderRadius: 0, boxSizing: 'border-box', fontSize: '14px', fontWeight: 400 };
 
-export function PhoneInput({ id, country, value, onCountryChange, onValueChange, disabled, required, placeholder, countryLabel }) {
+export function PhoneInput({ id, country, value, onCountryChange, onValueChange, onBlur, disabled, required, placeholder, countryLabel }) {
   const t = useT(messages);
   return (
     <span style={{ display: 'flex', gap: '8px' }}>
@@ -32,6 +32,7 @@ export function PhoneInput({ id, country, value, onCountryChange, onValueChange,
         value={value}
         placeholder={placeholder}
         onChange={event => onValueChange(event.target.value)}
+        onBlur={onBlur}
         disabled={disabled}
         required={required}
         style={{ ...FIELD_STYLE, flex: '1 1 auto', minWidth: 0 }}

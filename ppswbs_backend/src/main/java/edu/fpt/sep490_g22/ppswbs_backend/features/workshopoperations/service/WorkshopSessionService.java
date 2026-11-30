@@ -28,6 +28,8 @@ import java.util.List;
 public class WorkshopSessionService {
 
     private static final ZoneId WORKSHOP_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
+    /** Decided 2026-11-30 (003 owner): a session holds 1–100 seats. */
+    public static final int MAX_SESSION_CAPACITY = 100;
 
     private final WorkshopSessionRepository sessionRepository;
     private final WorkshopLocationService locationService;
@@ -74,13 +76,12 @@ public class WorkshopSessionService {
         Instant scheduledEndAt = workshopDate.atTime(slot.getEndTime()).atZone(WORKSHOP_ZONE).toInstant();
 
         int capacity = request.getCapacity() == null ? 0 : request.getCapacity();
-        if (capacity < 1) {
-            throw new WorkshopValidationException("Session capacity must be at least 1");
-        }
+        requireCapacityInRange(capacity);
 
         Instant checkInOpensAt;
         CheckInOpeningSource openingSource;
         if (request.getCheckInOpensAt() != null) {
+            requireCheckInNotAfterStart(request.getCheckInOpensAt(), scheduledStartAt);
             checkInOpensAt = request.getCheckInOpensAt();
             openingSource = CheckInOpeningSource.MANAGER_SET;
         } else {
@@ -281,9 +282,7 @@ public class WorkshopSessionService {
         }
 
         if (request.getCapacity() != null) {
-            if (request.getCapacity() < 1) {
-                throw new WorkshopValidationException("Capacity must be at least 1");
-            }
+            requireCapacityInRange(request.getCapacity());
             capacityHoldService.validateCapacityReduction(session.getId(), request.getCapacity());
             int priorCapacity = session.getCapacity();
             session.setCapacity(request.getCapacity());
@@ -299,6 +298,7 @@ public class WorkshopSessionService {
                 session.getState() == SessionState.CANCELLED) {
                 throw new WorkshopValidationException("check_in_opens_at cannot be modified once session is IN_PROGRESS or finalized");
             }
+            requireCheckInNotAfterStart(request.getCheckInOpensAt(), session.getScheduledStartAt());
             session.setCheckInOpensAt(request.getCheckInOpensAt());
             session.setCheckInOpeningSource(CheckInOpeningSource.MANAGER_SET);
 
@@ -370,8 +370,24 @@ public class WorkshopSessionService {
         if (request.getWorkshopDate() == null) {
             throw new WorkshopValidationException("Workshop date is required");
         }
-        if (request.getCapacity() != null && request.getCapacity() < 1) {
-            throw new WorkshopValidationException("Capacity must be at least 1");
+        if (request.getCapacity() != null) {
+            requireCapacityInRange(request.getCapacity());
+        }
+    }
+
+    private static void requireCapacityInRange(int capacity) {
+        if (capacity < 1) {
+            throw new WorkshopValidationException("Session capacity must be at least 1");
+        }
+        if (capacity > MAX_SESSION_CAPACITY) {
+            throw new WorkshopValidationException("Session capacity must be at most " + MAX_SESSION_CAPACITY);
+        }
+    }
+
+    /** Decided 2026-11-30 (003 owner): check-in opens at or before the scheduled start, never later. */
+    private static void requireCheckInNotAfterStart(Instant checkInOpensAt, Instant scheduledStartAt) {
+        if (scheduledStartAt != null && checkInOpensAt.isAfter(scheduledStartAt)) {
+            throw new WorkshopValidationException("check_in_opens_at must be at or before the session start");
         }
     }
 
@@ -394,9 +410,7 @@ public class WorkshopSessionService {
         if (request.getWeekdays() == null || request.getWeekdays().isEmpty()) {
             throw new WorkshopValidationException("At least one weekday must be specified");
         }
-        if (request.getCapacity() == null || request.getCapacity() < 1) {
-            throw new WorkshopValidationException("Session capacity must be at least 1");
-        }
+        requireCapacityInRange(request.getCapacity() == null ? 0 : request.getCapacity());
     }
 
     /** FR-007c: one audit event per created session (single or bulk), with the values it was created with. */

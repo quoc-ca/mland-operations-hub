@@ -49,6 +49,20 @@ class TicketQrMailTest {
     }
 
     @Test
+    void aConfirmationResendShowsNoQrForATicketSentToARecipient() throws Exception {
+        // FR-048/FR-063 amended 2026-11-30 (Q2): Booking writes "Đã gửi vé cho a***@…" instead of the QR.
+        MailMessage message = compose("GROUP_CONFIRMATION_RESEND", List.of(
+                "GRP-1-L0-T1 · Nến · 01/12/2026 09:00 · Còn lại khi checkout: 0đ · Đã gửi vé cho fr***@example.com",
+                "GRP-1-L0-T2 · Nến · 01/12/2026 09:00 · Còn lại khi checkout: 0đ · QR: " + QR_2));
+
+        assertThat(message.images()).singleElement()
+                .satisfies(image -> assertThat(decode(image.png())).isEqualTo(QR_2));
+        assertThat(message.text()).contains("Đã gửi vé cho fr***@example.com").doesNotContain(QR_1);
+        assertThat(message.html()).contains("Đã gửi vé cho fr***@example.com").contains("cid:ticket-qr-1")
+                .doesNotContain("cid:ticket-qr-2");
+    }
+
+    @Test
     void recipientEmailShowsTheTicketQrAndAnEmailWithoutTicketsHasNoImage() throws Exception {
         MailMessage recipient = compose("GROUP_TICKET_RECIPIENT", List.of("Mã vé: GRP-1-L0-T1", "QR: " + QR_1));
         assertThat(recipient.images()).hasSize(1);

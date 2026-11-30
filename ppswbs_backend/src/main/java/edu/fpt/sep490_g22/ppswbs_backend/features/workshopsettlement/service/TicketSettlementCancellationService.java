@@ -53,6 +53,62 @@ public class TicketSettlementCancellationService {
     private final LoyaltyFacade loyalty;
     private final SettlementIdempotencyService idempotency;
     private final WorkshopSettlementAuthorizationService authorization;
+    private final SettlementCustomerNotifier notifier;
+
+    /**
+     * FR-042c (2026-11-30): per ticket, the 24-hour outcome and points a cancellation would give now. Reads only and
+     * spends no buyer proof. Member: own groups; Staff: in-scope locations; Manager: any; Guest: refused.
+     */
+    @Transactional(readOnly = true)
+    public CancellationPreviewListDto previewCancellations(List<String> ticketCodes, CurrentAccountActor actor) {
+        List<String> codes = ticketCodes == null ? List.of()
+                : ticketCodes.stream().filter(Objects::nonNull).map(String::trim).filter(c -> !c.isEmpty()).toList();
+        if (codes.isEmpty() || codes.size() > 200) {
+            throw new WorkshopSettlementValidationException("TICKET_CODES_REQUIRED");
+        }
+        if (actor == null) {
+            throw new WorkshopSettlementAuthorizationException("ACCOUNT_REQUIRED");
+        }
+        if (actor.role() != ActorRole.MEMBER && actor.role() != ActorRole.STAFF && actor.role() != ActorRole.MANAGER) {
+            throw new WorkshopSettlementAuthorizationException("STAFF_OR_MANAGER_REQUIRED");
+        }
+        Instant now = Instant.now();
+        List<CancellationPreviewDto> previews = new ArrayList<>();
+        for (String code : codes) {
+            TicketFolioContext ctx = booking.getTicketFolioContext(code)
+                    .orElseThrow(() -> new WorkshopSettlementNotFoundException("TICKET_NOT_FOUND"));
+            if (actor.role() == ActorRole.MEMBER) {
+                if (ctx.buyerMemberAccountId() == null || !ctx.buyerMemberAccountId().equals(actor.accountId())) {
+                    throw new WorkshopSettlementAuthorizationException("NOT_GROUP_OWNER");
+                }
+            } else {
+                authorization.requireManagerOrStaff(actor, ctx.locationReference());
+            }
+            String refusal = null;
+            if (cancellationRepository.existsByTicketCode(code)) {
+                refusal = "TICKET_ALREADY_CANCELLED";
+            } else if (ctx.firstSessionStart() != null && !now.isBefore(ctx.firstSessionStart())) {
+                refusal = "SESSION_ALREADY_STARTED";
+            } else {
+                SettlementFinalBill bill = bills.findByBookingReference(code).orElse(null);
+                if (bill == null || !(SettlementFinalBillLifecycleStatus.OPEN.name().equals(bill.getLifecycleStatus())
+                        || SettlementFinalBillLifecycleStatus.FINALIZED.name().equals(bill.getLifecycleStatus()))) {
+                    refusal = "FINAL_BILL_NOT_OPEN";
+                }
+            }
+            boolean valid = isValidCancellation(ctx.firstSessionStart(), now);
+            long used = Math.max(0L, ctx.pointsUsed());
+            long returned = valid ? used : 0L;
+            previews.add(new CancellationPreviewDto(code, ctx.firstSessionStart(), refusal == null, refusal,
+                    valid ? "VALID_CANCELLATION" : "LATE_CANCELLATION", used, returned, used - returned));
+        }
+        return new CancellationPreviewListDto(previews);
+    }
+
+    /** FR-042: at least 24 hours before the first session is a valid cancellation. */
+    private static boolean isValidCancellation(Instant firstSessionStart, Instant now) {
+        return firstSessionStart == null || !now.isAfter(firstSessionStart.minus(24, ChronoUnit.HOURS));
+    }
 
     @Transactional
     public TicketCancellationDto cancelTicket(String ticketCode, CancellationRequestDto request,
@@ -270,8 +326,7 @@ public class TicketSettlementCancellationService {
             }
 
             // 4b. 24-hour evaluation (FR-042)
-            boolean isValid = ctx.firstSessionStart() == null
-                    || !now.isAfter(ctx.firstSessionStart().minus(24, ChronoUnit.HOURS));
+            boolean isValid = isValidCancellation(ctx.firstSessionStart(), now);
             String benefitOutcome = isValid ? "VALID_CANCELLATION" : "LATE_CANCELLATION";
             long pointsReturned = isValid ? ctx.pointsUsed() : 0L;
 
@@ -374,6 +429,15 @@ public class TicketSettlementCancellationService {
                         cancellationReference, "CUST-CANCEL-OUTCOME-" + cancellationReference, correlation);
             } catch (RuntimeException ex) {
                 log.warn("Failed to notify booking of CANCELLED outcome; ticket={} cancellation={} ({})",
+                        ticketCode, cancellationReference, ex.getClass().getSimpleName());
+            }
+
+            // 4g. FR-042a (2026-11-30): email the buyer and the ticket recipient; sent after commit, never undoes it.
+            try {
+                notifier.notifyTicketCancelled(ticketCode, cancellationReference, ctx.firstSessionStart(),
+                        isValid, Math.max(0L, ctx.pointsUsed()), pointsReturned, correlation);
+            } catch (RuntimeException ex) {
+                log.warn("Ticket cancellation email skipped; ticket={} cancellation={} ({})",
                         ticketCode, cancellationReference, ex.getClass().getSimpleName());
             }
 

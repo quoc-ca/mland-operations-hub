@@ -1336,3 +1336,75 @@ Mọi lỗi phát hiện trong quá trình kiểm thử Unit, Integration hoặc
   - Screenshot: chưa lưu ảnh; bằng chứng là văn bản trang và request quan sát được.
 - Ghi chú xử lý: Chờ quyết định cùng BUG-E2E-0044.
 - Sửa tại: Thêm hộp xác nhận trước khi huỷ ca. Ngày 2026-11-26, chưa deploy; test và build ở mục ghi chú cuối đợt.
+
+## BUG-E2E-0053 — FIXED
+
+- Ngày: 2026-11-30
+- Phát hiện bởi: QA Agent (Hồ Hoàng Quốc chạy, local)
+- Feature: 003.1-workshop-booking (T194); nguyên nhân từ commit `dacb489f` (fe-003.3, 2026-11-17)
+- Kịch bản liên quan: T194 (kiểm tra trình duyệt gửi vé, chưa có file E2E v2)
+- Mức độ nghiêm trọng: MAJOR
+- Phân loại / Gán cho: Frontend
+- Mô tả lỗi: Trang tra cứu Guest (`/workshop-booking/lookup`) đọc lại nhóm mỗi 20 giây (`GROUP_POLL_MS`) và thêm 1–3 lần sau mỗi thao tác. Giới hạn tra cứu Guest là 10 lần/15 phút cho mỗi nhóm + client (`GroupRecoveryRateLimiter`), nên sau khoảng 3 phút mọi lần đọc lại đều 429. `refresh()` nuốt lỗi và giữ dữ liệu cũ; form người nhận không dùng response của lệnh để vẽ lại. Kết quả: sau khi thu hồi hoặc đổi người nhận thành công, thẻ vé vẫn hiện người nhận cũ, không có QR và số lượt cũ, trong khi thông báo ghi "Đã thu hồi vé. Vé đã về bạn với mã QR mới."
+- Các bước tái hiện:
+  1. Guest tra cứu nhóm đã xác nhận, mở "Gửi vé", gửi cho một email (có OTP).
+  2. Để trang mở khoảng 3 phút (hoặc làm thêm vài thao tác), rồi xin OTP và bấm "Thu hồi vé" → "Xác nhận thu hồi".
+- Kết quả mong đợi: Thẻ vé về "Người nhận vé: Người đặt (bạn)" kèm QR mới (FR-041f, FR-049), như phía Member.
+- Thực tế quan sát: `POST …/recipient/revocations` 200, DB: người nhận NULL, QR thế hệ 3; các `POST /api/v1/workshop-booking-group-lookups` sau đó đều 429; thẻ vé vẫn ghi "Người nhận vé: qu***@fpt.edu.vn", không QR. Lặp lại khi đổi người nhận lúc còn 1 lượt: PUT 200 với `onlineRecipientChangesRemaining: 0`, giao diện vẫn ghi người nhận cũ và "Còn 1 lần gửi online". Tra cứu lại sau khi giới hạn hồi (≈15 phút) thì hiện đúng.
+- Bằng chứng:
+  - Screenshot: `ppswbs-spec/features/003-workshop-management/003.1-workshop-booking/test-results/screenshots/T194-guest-06-revoked-stale-429.jpg`, `T194-guest-09-change-limit0-stale-429.jpg`, `T194-guest-07-relookup-back-to-buyer.jpg`
+  - Network: nhóm `GRP-E8F2ECB99F4C455EBB77`, 10 lookup 200 trong 21:35–21:38, sau đó 429.
+- Ghi chú xử lý: Chưa sửa (ngoài phạm vi T194). Hướng gợi ý: vẽ lại vé từ response `TicketRecipient` của lệnh, và/hoặc không poll trang Guest (hoặc poll thưa, dừng khi gặp 429). Cần quyết định có đổi giới hạn hay không.
+- Sửa tại: 003.1 T197 (2026-11-30, chưa commit). `GroupTicketList.jsx` vẽ lại vé từ response `TicketRecipient` của lệnh (người nhận, số lượt) tới lần đọc nhóm thành công kế tiếp; sau thu hồi, vì response không có QR, thẻ ghi rõ "Mã QR mới sẽ hiện khi trang tải lại thông tin nhóm…"; Guest không đọc lại nhóm sau gửi/đổi người nhận. `WorkshopLookupPage.jsx`: Guest poll 180 s (tối đa 5/10 lượt mỗi 15 phút) và dừng 15 phút sau 429; Member giữ 20 s. Giới hạn backend không đổi. Kiểm chứng: `groupRecovery.test.jsx` (poll Guest, đổi người nhận không đọc lại nhóm, thu hồi khi đọc lại không mang dữ liệu mới); `npx vitest run src/workshops src/api` 184/184. Kiểm lại trên trình duyệt 2026-11-30 (local, Guest `GRP-E8F2ECB99F4C455EBB77-L0-T1`): thu hồi → revocations 200, đọc lại nhóm 200, thẻ về "Người đặt (bạn)" kèm QR mới, không có 429 do poll. Lần hai trên nhóm Guest mới `GRP-3A1454F826864C45BD83`: gửi, thu hồi, gửi sau thu hồi và đổi người nhận đều vẽ lại thẻ ngay (người nhận, số lượt 2 → 2 → 1 → 0, QR ẩn/hiện đúng), poll 180 s, không có 429.
+
+## BUG-E2E-0054 — FIXED
+
+- Ngày: 2026-11-30
+- Phát hiện bởi: QA Agent (Hồ Hoàng Quốc chạy, local)
+- Feature: 003.1-workshop-booking (T194)
+- Kịch bản liên quan: T194
+- Mức độ nghiêm trọng: MINOR
+- Phân loại / Gán cho: Frontend (i18n)
+- Mô tả lỗi: Xin mã xác minh lần hai trong thời gian chờ, `POST …/buyer-verifications` trả 429 và form hiện nguyên văn tiếng Anh từ backend "Please wait before requesting another verification code" trên giao diện tiếng Việt.
+- Các bước tái hiện:
+  1. Guest xin mã xác minh, dùng mã, rồi bấm "Gửi mã xác minh" lần nữa trong vòng khoảng một phút.
+- Kết quả mong đợi: Câu tiếng Việt theo ngôn ngữ đang chọn.
+- Thực tế quan sát: Câu tiếng Anh từ `detail` của problem.
+- Bằng chứng:
+  - Screenshot: `ppswbs-spec/features/003-workshop-management/003.1-workshop-booking/test-results/screenshots/T194-guest-10-otp-cooldown-english.jpg`
+- Sửa tại: 003.1 T198 (2026-11-30, chưa commit). Mã `BUYER_VERIFICATION_RATE_LIMITED` hiện theo ngôn ngữ: VI "Bạn vừa xin mã xác minh. Vui lòng đợi một lúc rồi xin mã mới.", EN "A verification code was requested recently. Please wait a while before asking for a new one." (cùng mã cho thời gian chờ 60 s và trần mỗi giờ nên câu không nêu số giây). Kiểm chứng: `groupRecovery.test.jsx`; trình duyệt local 2026-11-30: xin OTP khi đang bị giới hạn hiện đúng câu tiếng Việt.
+
+## BUG-E2E-0055 — FIXED
+
+- Ngày: 2026-11-30
+- Phát hiện bởi: QA Agent (Hồ Hoàng Quốc chạy, local)
+- Feature: 003.1-workshop-booking (T199)
+- Kịch bản liên quan: T199 (kiểm tra trình duyệt gửi vé, chưa có file E2E v2)
+- Mức độ nghiêm trọng: MINOR
+- Phân loại / Gán cho: Frontend (i18n)
+- Mô tả lỗi: Khi tra cứu Guest bị giới hạn (`POST /api/v1/workshop-booking-group-lookups` 429 `RATE_LIMIT_EXCEEDED`, `GroupRecoveryRateLimiter`), trang tra cứu hiện nguyên văn tiếng Anh từ `detail` của backend "Too many attempts for this booking group. Try again later." trên giao diện tiếng Việt.
+- Các bước tái hiện:
+  1. Tra cứu cùng một nhóm Guest hơn 10 lần trong 15 phút (hoặc để trang cũ poll).
+  2. Bấm "Tra cứu nhóm đặt chỗ".
+- Kết quả mong đợi: Câu theo ngôn ngữ đang chọn.
+- Thực tế quan sát: Câu tiếng Anh từ backend.
+- Bằng chứng:
+  - Văn bản trang quan sát trên trình duyệt local 2026-11-30 (nhóm `GRP-E8F2ECB99F4C455EBB77`); chưa lưu ảnh.
+- Sửa tại: 003.1 T200 (2026-11-30). `WorkshopLookupPage.jsx` ánh xạ status 429 sang `lookup.rateLimited` (VI "Bạn đã tra cứu nhóm này quá nhiều lần. Vui lòng thử lại sau ít phút.", EN "Too many lookups for this booking group. Please try again in a few minutes."), không hiện `detail` của backend. Kiểm chứng: `groupRecovery.test.jsx`; trình duyệt local 2026-11-30 (backend khởi động lại): 11 lần tra cứu → 429 hiện đúng câu tiếng Việt.
+
+## BUG-E2E-0056 — FIXED
+
+- Ngày: 2026-11-30
+- Phát hiện bởi: QA Agent (rà code sau BUG-E2E-0055, Hồ Hoàng Quốc yêu cầu)
+- Feature: 003.1-workshop-booking
+- Kịch bản liên quan: chưa có file E2E v2
+- Mức độ nghiêm trọng: MINOR
+- Phân loại / Gán cho: Frontend (i18n)
+- Mô tả lỗi: Các thao tác Guest khác dùng chung `GroupRecoveryRateLimiter` (hủy giữ chỗ `POST …/pending-hold-release`, bắt đầu thanh toán `POST …/payment-attempts`) khi bị 429 `RATE_LIMIT_EXCEEDED` hiện nguyên văn tiếng Anh từ backend "Too many attempts for this booking group. Try again later.". Gửi lại email xác nhận đã có câu riêng; kiểm tra trùng người nhận bỏ qua 429 theo thiết kế.
+- Các bước tái hiện:
+  1. Guest thao tác hủy giữ chỗ hoặc thanh toán cùng một nhóm hơn 10 lần trong 15 phút.
+- Kết quả mong đợi: Câu theo ngôn ngữ đang chọn.
+- Thực tế quan sát (theo code, chưa tái hiện trên trình duyệt): `GroupDetailCard.jsx` hiện `error.detail`; `GroupHoldPanel.jsx` hiện `message` của `classifyPaymentCommandError` = `detail`.
+- Bằng chứng:
+  - Đọc code; test `groupRecovery.test.jsx` mô phỏng 429.
+- Sửa tại: 003.1 T201 (2026-11-30). VI "Bạn đã thao tác với nhóm này quá nhiều lần. Vui lòng thử lại sau ít phút.", EN "Too many attempts for this booking group. Please try again in a few minutes." (`group.release.rateLimited`, `hold.err.rateLimited`). Kiểm chứng: `groupRecovery.test.jsx`.

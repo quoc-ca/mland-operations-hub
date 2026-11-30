@@ -952,6 +952,11 @@ through an approved boundary.
 
 ## Clarifications
 
+### Session 2026-11-30 ticket quantity limit shown to the customer (owner Hồ Hoàng Quốc)
+
+- Q: Does the ticket limit follow session capacity only? → A: No. `effectiveMax = min(package.maxParticipants, min(selectedSession.remainingCapacity))` stays. The customer screen MUST say why the limit is what it is: "at most N tickets per booking for this package" when the package bound decides, or "only N seats left in the chosen session(s)" when capacity decides.
+- Q: May the customer type a quantity above the limit? → A: No. The package page and the cart MUST block it as it is typed: the value is held at the limit and the reason is shown next to the field. The cart limits the quantity to the package bound and does not trust a larger stored value. The server still rechecks at quote and booking.
+
 ### Session 2026-11-27 ticket QR (owner Hồ Hoàng Quốc)
 
 - Q: How does the customer get a scannable ticket? → A: Each ticket shows a real QR image on the booking pages, which can be enlarged, and the buyer confirmation and ticket recipient emails carry the same image (FR-063).

@@ -293,6 +293,7 @@ export function WorkshopDetailPage({ packageId }) {
       }),
       minParticipants,
       maxParticipants: effectiveMax,
+      packageMaxParticipants: Number(pkg.maxParticipants || 0) || null,
     });
     const labels = chosenRefs.map(ref => {
       const found = sessions.find(item => item.sessionReference === ref);
@@ -477,7 +478,9 @@ export function WorkshopDetailPage({ packageId }) {
                 {!sessionSelectionComplete
                   ? t('detail.hint.pickFirst', { count: requiredSessions })
                   : canChooseCount
-                    ? t('detail.hint.max', { max: effectiveMax, min: minParticipants, pkgMax: pkg.maxParticipants })
+                    ? (effectiveMax < Number(pkg.maxParticipants || 0)
+          ? t('detail.hint.maxSeats', { max: effectiveMax, min: minParticipants, pkgMax: pkg.maxParticipants })
+          : t('detail.hint.maxPackage', { max: effectiveMax, min: minParticipants }))
                     : t('detail.hint.notEnough')}
               </small>
             </div>

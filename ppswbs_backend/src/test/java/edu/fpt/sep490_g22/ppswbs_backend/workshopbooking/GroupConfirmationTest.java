@@ -74,7 +74,8 @@ class GroupConfirmationTest {
         loyaltyOutcome = mock(GroupLoyaltyOutcomeService.class);
         notifications = mock(edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.service.GroupNotificationService.class);
         service = new GroupConfirmationService(groups, lines, tickets, snapshots, magicLinks, operations,
-                loyaltyOutcome, events, notifications, paymentAttempts);
+                loyaltyOutcome, events, notifications, paymentAttempts,
+                mock(edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.dao.TicketRecipientRepository.class));
     }
 
     // ---- internal confirmation ----

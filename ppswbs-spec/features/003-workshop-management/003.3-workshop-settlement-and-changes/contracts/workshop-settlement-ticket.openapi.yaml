@@ -1008,6 +1008,27 @@ paths:
         '403': {$ref: '#/components/responses/Problem'}
         '404': {$ref: '#/components/responses/Problem'}
         '409': {$ref: '#/components/responses/Problem'}
+  /api/v1/workshop-ticket-cancellation-previews:
+    get:
+      summary: What a cancellation of these tickets would give now (FR-042c, 2026-11-30)
+      description: >-
+        Read-only; spends no buyer proof and changes nothing. Member own groups only, Staff in-scope locations,
+        Manager any; a call without sign-in gets 401. An unknown ticket code is 404. The outcome is a snapshot:
+        the cancellation itself decides again at its own moment.
+      security: [{bearerAuth: []}]
+      parameters:
+        - name: ticketCodes
+          in: query
+          required: true
+          style: form
+          explode: true
+          schema: {type: array, minItems: 1, maxItems: 200, items: {type: string}}
+      responses:
+        '200': {description: One preview per requested ticket in request order, content: {application/json: {schema: {$ref: '#/components/schemas/CancellationPreviewList'}}}}
+        '400': {$ref: '#/components/responses/Problem'}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '404': {$ref: '#/components/responses/Problem'}
   /api/v1/workshop-booking-groups/{groupCode}/cancellations:
     post:
       summary: Buyer cancels several tickets of one group at once, all or none (FR-041, FR-042, decision 2026-11-14)
@@ -1550,6 +1571,27 @@ components:
         code: {type: string}
         correlationId: {type: string}
         message: {type: string}
+    CancellationPreviewList:
+      type: object
+      required: [tickets]
+      properties:
+        tickets: {type: array, items: {$ref: '#/components/schemas/CancellationPreview'}}
+    CancellationPreview:
+      type: object
+      description: FR-042c (2026-11-30).
+      required: [ticketCode, cancellable, benefitOutcome, pointsUsed, pointsReturned, pointsForfeited]
+      properties:
+        ticketCode: {type: string}
+        firstSessionStart: {type: string, format: date-time, nullable: true}
+        cancellable: {type: boolean}
+        refusalCode:
+          type: string
+          nullable: true
+          enum: [TICKET_ALREADY_CANCELLED, FINAL_BILL_NOT_OPEN, SESSION_ALREADY_STARTED]
+        benefitOutcome: {type: string, enum: [VALID_CANCELLATION, LATE_CANCELLATION]}
+        pointsUsed: {type: integer, format: int64, minimum: 0}
+        pointsReturned: {type: integer, format: int64, minimum: 0}
+        pointsForfeited: {type: integer, format: int64, minimum: 0}
     TicketCancellation:
       type: object
       description: >-

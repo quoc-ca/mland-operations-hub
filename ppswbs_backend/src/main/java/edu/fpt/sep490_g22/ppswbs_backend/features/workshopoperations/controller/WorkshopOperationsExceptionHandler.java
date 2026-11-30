@@ -23,6 +23,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -179,6 +180,15 @@ public class WorkshopOperationsExceptionHandler {
             details = "Request parameters failed validation constraints";
         }
         return buildResponse(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Validation Error", details, correlationId);
+    }
+
+    /** A body that cannot be read (bad JSON, or a number too large for its field) is a 400, not a 500. */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ProblemDetailResponse> handleUnreadable(
+            HttpMessageNotReadableException ex, HttpServletRequest request) {
+        String correlationId = resolveCorrelationId(request);
+        return buildResponse(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Validation Error",
+                "Request body is malformed or a value is out of range", correlationId);
     }
 
     @ExceptionHandler(WorkshopLifecycleException.class)

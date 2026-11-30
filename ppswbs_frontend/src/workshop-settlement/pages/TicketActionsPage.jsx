@@ -62,6 +62,21 @@ export default function TicketActionsPage() {
   const [proofRound, setProofRound] = useState(0);
   const spendProof = () => { setProof(null); setProofRound(round => round + 1); };
   const [confirmCancel, setConfirmCancel] = useState(false);
+  // FR-042b/FR-042c (2026-11-30): late tickets of the pending cancellation; null = preview not available.
+  const [lateTickets, setLateTickets] = useState([]);
+  const [previewing, setPreviewing] = useState(false);
+  const openCancel = async () => {
+    setPreviewing(true);
+    try {
+      const preview = await api.previewCancellations(tickets);
+      setLateTickets((preview?.tickets || []).filter(item => item.benefitOutcome === 'LATE_CANCELLATION'));
+    } catch {
+      setLateTickets(null);
+    } finally {
+      setPreviewing(false);
+      setConfirmCancel(true);
+    }
+  };
   const role = useRole();
   const isManager = role === 'MANAGER';
   const [allowanceTicket, setAllowanceTicket] = useState('');
@@ -187,7 +202,7 @@ export default function TicketActionsPage() {
           <Field label={t('ta.reason')}><textarea value={reason} maxLength={1000} onChange={event => setReason(event.target.value)} /></Field>
           <BuyerProof key={proofRound} groupCode={groupCode.trim()} onReference={setProof} staffRequest={code => api.requestBuyerVerification(code)} />
           {tab === 'cancel'
-            ? <button className="button danger" type="button" disabled={command.pending || !cancelReady || !proof} onClick={() => setConfirmCancel(true)}>{t('ta.cancelSelected')}</button>
+            ? <button className="button danger" type="button" disabled={command.pending || previewing || !cancelReady || !proof} onClick={openCancel}>{t('ta.cancelSelected')}</button>
             : <button className="button primary" type="button" disabled={command.pending || !changeReady || !proof} onClick={() => change(false)}>{t('ta.changeTickets')}</button>}
         </div>
       </section>
@@ -241,6 +256,19 @@ export default function TicketActionsPage() {
       </ReasonDialog>
       <ConfirmDialog open={confirmCancel} title={t('ta.cancelDialogTitle')} danger confirmLabel={t('ta.cancelDialogConfirm')} pending={command.pending} onCancel={() => setConfirmCancel(false)} onConfirm={cancel}>
         <p>{t('ta.cancelDialogBody', { count: tickets.length, allOrNone: tickets.length > 1 ? t('ta.allOrNone') : '' })}</p>
+        {lateTickets === null && <p role="note">{t('ta.latePreviewUnavailable')}</p>}
+        {lateTickets && lateTickets.length > 0 && (
+          <div role="alert">
+            <p><strong>{t('ta.lateWarning')}</strong></p>
+            <ul>
+              {lateTickets.map(item => (
+                <li key={item.ticketCode}>{Number(item.pointsForfeited) > 0
+                  ? t('ta.lateLine', { code: item.ticketCode, points: item.pointsForfeited })
+                  : t('ta.lateLineNoPoints', { code: item.ticketCode })}</li>
+              ))}
+            </ul>
+          </div>
+        )}
       </ConfirmDialog>
     </OpsPage>
   );

@@ -17,6 +17,8 @@ public class TicketRecipientChange {
 
     public static final String KIND_FIRST_SEND = "FIRST_SEND";
     public static final String KIND_CHANGE = "CHANGE";
+    public static final String KIND_RESEND = "RESEND";
+    public static final String KIND_REVOKE = "REVOKE";
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -29,7 +31,8 @@ public class TicketRecipientChange {
     @Column(name = "old_email_masked", length = 254)
     private String oldEmailMasked;
 
-    @Column(name = "new_email_masked", nullable = false, length = 254)
+    /** NULL exactly for a REVOKE (V214). */
+    @Column(name = "new_email_masked", length = 254)
     private String newEmailMasked;
 
     @Column(name = "actor_type", nullable = false, length = 16)

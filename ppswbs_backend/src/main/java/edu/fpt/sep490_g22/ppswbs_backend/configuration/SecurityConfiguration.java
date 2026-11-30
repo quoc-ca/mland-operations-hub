@@ -100,6 +100,10 @@ public class SecurityConfiguration {
                                 "/api/v1/workshop-booking-groups/*/buyer-verifications/*/confirmations")
                         .permitAll()
                         .requestMatchers(HttpMethod.PUT, "/api/v1/workshop-tickets/*/recipient").permitAll()
+                        // 003.1 FR-041d–FR-041f (2026-11-30): duplicate check, resend and revoke, Guest proof as on PUT.
+                        .requestMatchers(HttpMethod.POST, "/api/v1/workshop-tickets/*/recipient/checks",
+                                "/api/v1/workshop-tickets/*/recipient/resends",
+                                "/api/v1/workshop-tickets/*/recipient/revocations").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/workshop-tickets/*/cancellations").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/workshop-booking-groups/*/cancellations").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/workshop-tickets/*/mland-remedy/answers").permitAll()

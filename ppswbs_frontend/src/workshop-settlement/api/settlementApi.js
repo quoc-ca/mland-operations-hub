@@ -72,6 +72,8 @@ export function createSettlementApi(http) {
 
     // Cancellation and change (buyer proof: bearer for a Member, buyerVerificationReference otherwise).
     cancelTicket: (code, body, key, opts) => write(`${ticket(code)}/cancellations`, body, key, opts),
+    // FR-042c (2026-11-30): read-only 24-hour outcome and points per ticket, for the late-cancellation warning.
+    previewCancellations: (ticketCodes, opts) => http('/api/v1/workshop-ticket-cancellation-previews', { query: { ticketCodes }, ...opts }),
     cancelGroupTickets: (groupCode, body, key, opts) => write(`${group(groupCode)}/cancellations`, body, key, opts),
     // FR-044a: the sessions a ticket may move to (operator view with the bearer); `from` repeats up to twice.
     getChangeOptions: (code, { type, from = [] } = {}, opts) => http(`${ticket(code)}/change-options`, { query: { type, from }, ...opts }),
