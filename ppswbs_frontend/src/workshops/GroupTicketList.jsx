@@ -190,7 +190,7 @@ const HOURS_24 = 24 * 60 * 60 * 1000;
  * outcome. Points come back only for a cancellation at least 24 hours before the first session; the booking-time payment
  * is never refunded and the group voucher returns only when every ticket of the group ended validly.
  */
-function CancelTicketForm({ ticket, groupCode, authorization, proof, onUpdated }) {
+function CancelTicketForm({ ticket, groupCode, authorization, proof, onUpdated, onCancelled }) {
   const t = useT(messages);
   const { language } = useLanguage();
   const format = useFormat();
@@ -245,6 +245,7 @@ function CancelTicketForm({ ticket, groupCode, authorization, proof, onUpdated }
       });
       setReference(null);
       setResult(outcome || {});
+      onCancelled?.(ticket.ticketCode);
       onUpdated?.();
     } catch (err) {
       setReference(null);
@@ -771,6 +772,8 @@ export function GroupTicketList({ group, authorization, proof, onTicketUpdated, 
       setPatches(prev => ({
         ...prev,
         [updated.ticketCode]: {
+          ...prev[updated.ticketCode],
+          recipient: true,
           recipientEmailMasked: updated.recipientEmailMasked || null,
           onlineRecipientChangesRemaining: updated.onlineRecipientChangesRemaining,
           // The answer carries no QR: back with the buyer, the new QR comes only from the next group read.
@@ -781,11 +784,19 @@ export function GroupTicketList({ group, authorization, proof, onTicketUpdated, 
     // A Guest's group read counts against the lookup limit: after a send or change the answer is enough.
     if (authorization || action === 'revoke' || !updated?.ticketCode) onTicketUpdated?.(updated);
   };
+  // A cancellation answer marks its ticket cancelled until the next successful group read, so a failed or rate-limited
+  // reload (a Guest read counts against the lookup limit) never leaves recipient or change actions on a cancelled ticket.
+  const onTicketCancelled = ticketCode => {
+    setPatches(prev => ({ ...prev, [ticketCode]: { ...prev[ticketCode], cancelledHere: true } }));
+  };
   const tickets = (group?.tickets || []).map(ticket => {
     const patch = patches[ticket.ticketCode];
     if (!patch) return ticket;
+    const cancelled = patch.cancelledHere ? { ticketStatus: 'CANCELLED', cancelledHere: true } : {};
+    if (!patch.recipient) return { ...ticket, ...cancelled };
     return {
       ...ticket,
+      ...cancelled,
       recipientEmailMasked: patch.recipientEmailMasked,
       onlineRecipientChangesRemaining: patch.onlineRecipientChangesRemaining,
       qrReference: patch.recipientEmailMasked || patch.qrPending ? null : ticket.qrReference,
@@ -885,13 +896,14 @@ export function GroupTicketList({ group, authorization, proof, onTicketUpdated, 
               />
             )}
 
-            {allowCancel && ticket.ticketStatus === 'CONFIRMED' && !noShow && !ticket.attendanceStatus && (
+            {allowCancel && (ticket.ticketStatus === 'CONFIRMED' || ticket.cancelledHere) && !noShow && !ticket.attendanceStatus && (
               <CancelTicketForm
                 ticket={ticket}
                 groupCode={group.groupCode}
                 authorization={authorization}
                 proof={proof}
                 onUpdated={onTicketUpdated}
+                onCancelled={onTicketCancelled}
               />
             )}
 
