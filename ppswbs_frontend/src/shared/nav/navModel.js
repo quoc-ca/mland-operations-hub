@@ -93,10 +93,10 @@ export const GROUPS = [
     id: 'collect', icon: 'cash', vi: 'Thu tiền', en: 'Collections',
     tabs: [
       { id: 'folio', vi: 'Hóa đơn vé', en: 'Ticket bill', to: '/settlement', match: ['/settlement'], visible: staffOrManager },
-      { id: 'cash-close', vi: 'Chốt sổ tiền mặt', en: 'Cash close', to: '/settlement/cash-close?view=confirmation', match: ['/settlement/cash-close*'], visible: staffOrManager },
-      { id: 'late-payments', vi: 'Thanh toán trễ', en: 'Late payments', to: '/operations/late-payments', match: ['/operations/late-payments*'], visible: manager },
+      // Cash close tab hidden 2026-12-01 (council demo); the route /settlement/cash-close and the backend stay.
+      // Late payments tab hidden 2026-12-01 (council demo); the route /operations/late-payments and the backend stay.
       { id: 'reconciliation', vi: 'Đối soát thu tiền', en: 'Collection reconciliation', to: '/settlement/reconciliation', match: ['/settlement/reconciliation*'], visible: manager },
-      { id: 'absorbed', vi: 'Khoản thiếu Mland chịu', en: 'Absorbed undercharges', to: '/settlement/absorbed-undercharges', match: ['/settlement/absorbed-undercharges*'], visible: manager },
+      // Absorbed undercharges tab hidden 2026-12-01 (council demo); the route /settlement/absorbed-undercharges and the backend stay.
     ],
   },
   {
@@ -105,8 +105,8 @@ export const GROUPS = [
       { id: 'change-requests', vi: 'Yêu cầu đổi vé', en: 'Change requests', to: '/settlement/change-requests?status=PENDING', match: ['/settlement/change-requests*'], visible: notAdmin },
       { id: 'ticket-actions', vi: 'Hỗ trợ đổi vé và hủy', en: 'Change & cancellation support', to: '/settlement/ticket-actions', match: ['/settlement/ticket-actions*'], visible: staffOrManager },
       { id: 'refunds', vi: 'Hàng đợi hoàn tiền', en: 'Refund queue', to: '/settlement/refunds?status=WAITING', toStaff: '/settlement/refunds', match: ['/settlement/refunds*'], visible: staffOrManager },
-      { id: 'cases', vi: 'Hồ sơ quyết toán', en: 'Settlement cases', to: '/settlement/cases?tab=cases', match: ['/settlement/cases*'], visible: manager },
-      { id: 'refund-key', vi: 'Thay khóa hoàn tiền', en: 'Refund key', to: '/settlement/refund-account-key', match: ['/settlement/refund-account-key*'], visible: manager },
+      // Settlement cases tab hidden 2026-12-01 (council demo); the route /settlement/cases and the backend stay.
+      // Refund key tab hidden 2026-12-01 (council demo); the route /settlement/refund-account-key and the backend stay.
     ],
   },
   {

@@ -68,6 +68,9 @@ export default function LatePaymentReviewsPage() {
     }));
     if (result.ok) {
       setMessage(decision === 'CONFIRM' ? t('late.confirmed') : t('late.refundOpened'));
+      // The reason belongs to the decision just made; the next review starts clean.
+      setNote('');
+      setReasonCode(REASONS[0].code);
       load();
     }
   }
@@ -82,26 +85,31 @@ export default function LatePaymentReviewsPage() {
       </div>
     </header>
     <article className="wsp-panel">
-      <div className="wsp-form-grid" style={{ marginBottom: '12px' }}>
-        <label className="full-width">
-          {t('late.reasonLabel')}
-          <select value={reasonCode} onChange={e => setReasonCode(e.target.value)}>
-            {REASONS.map(r => <option key={r.code} value={r.code}>{r.code} — {t(`late.reason.${r.code}`)}</option>)}
-          </select>
-        </label>
-        <label className="full-width">
-          {t('late.noteLabel', { mark: reasonCode === 'OTHER_REQUIRES_NOTE' ? '*' : t('late.noteOptional') })}
-          <textarea value={note} onChange={e => setNote(e.target.value)} />
-        </label>
-      </div>
-      <div className="ops-actions">
-        <button className="button outline" disabled={loading} onClick={load}>
-          {loading ? ts('loading') : t('late.reload')}
-        </button>
-      </div>
+      {Array.isArray(reviews) && reviews.length > 0 && (
+        <div className="wsp-form-grid" style={{ marginBottom: '12px' }}>
+          <label className="full-width">
+            {t('late.reasonLabel')}
+            <select value={reasonCode} onChange={e => setReasonCode(e.target.value)}>
+              {REASONS.map(r => <option key={r.code} value={r.code}>{t(`late.reason.${r.code}`)}</option>)}
+            </select>
+          </label>
+          <label className="full-width">
+            {t('late.noteLabel', { mark: reasonCode === 'OTHER_REQUIRES_NOTE' ? '*' : t('late.noteOptional') })}
+            <textarea value={note} onChange={e => setNote(e.target.value)} />
+          </label>
+        </div>
+      )}
+      {loading && !reviews && <Loading />}
       {message && <p role="status">{message}</p>}
       <ErrorNotice error={command.error} messages={messages} onRetry={command.retry} onReload={load} />
-      {error && <p role="alert" style={{ color: '#b00' }}>{error}</p>}
+      {error && (
+        <>
+          <p role="alert" style={{ color: '#b00' }}>{error}</p>
+          <div className="ops-actions">
+            <button className="button outline" disabled={loading} onClick={load}>{loading ? ts('loading') : t('late.reload')}</button>
+          </div>
+        </>
+      )}
       {Array.isArray(reviews) && reviews.length === 0 && (
         <p className="muted">{t('late.empty')}</p>
       )}

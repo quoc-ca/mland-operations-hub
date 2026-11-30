@@ -2,14 +2,17 @@ import React, { useState } from 'react';
 import { useUrlFilters } from '../../shared/ui/useUrlFilters';
 import { useHttp } from '../../shared/api/useHttp';
 import { useRole } from '../../shared/auth/useRole';
-import { Loading, useCommand } from '../../shared/ui/components';
+import { Loading, useCommand, useResource } from '../../shared/ui/components';
 import { createSettlementApi } from '../api/settlementApi';
+import { createOperationsAdminApi } from '../../workshop-operations/api/operationsAdminApi';
 import { OpsPage } from '../OpsPage';
 import { useEnumLabel, useFormat, useT } from '../../shared/i18n/I18nProvider';
 import { messages } from '../messages';
 import { ProblemNotice, asList } from '../ui';
+import { todayInVietnam } from '../../features/manager-dashboard/operations/application/vietnamTime';
 
-const METHODS = ['BANK_TRANSFER', 'VNPAY', 'BOOKING_TIME'];
+// Bank transfer is no longer offered for new collections (2026-12-01); its old rows still show under "All".
+const METHODS = ['VNPAY', 'BOOKING_TIME'];
 const STATES = ['CONFIRMED', 'PENDING_VERIFICATION', 'VOIDED', 'EXCESS'];
 
 const isLatePayment = row => row.method === 'BOOKING_TIME' && row.state === 'PENDING_VERIFICATION' && /late payment/i.test(row.note || '');
@@ -24,10 +27,14 @@ export default function ReconciliationPage() {
   const fmt = useFormat();
   const methodLabel = useEnumLabel(messages, 'method');
   const stateLabel = useEnumLabel(messages, 'collectionStatus');
-  const api = createSettlementApi(useHttp());
+  const http = useHttp();
+  const api = createSettlementApi(http);
   const role = useRole();
   const isManager = role === 'MANAGER';
-  const [filters, setFilters] = useUrlFilters({ locationId: '', workingDate: '', method: '', state: '' });
+  // The branch is picked by name from the branches the signed-in Manager may see (as on the cash close page).
+  const locationsResource = useResource(() => (isManager ? createOperationsAdminApi(http).listLocations() : Promise.resolve([])), [role]);
+  const locations = Array.isArray(locationsResource.data) ? locationsResource.data : [];
+  const [filters, setFilters] = useUrlFilters({ locationId: '', workingDate: todayInVietnam(), method: '', state: '' }); // the working day starts as today (Vietnam)
   const [rows, setRows] = useState(null);
   const command = useCommand();
   const ready = /^[0-9]+$/.test(filters.locationId.trim()) && filters.workingDate;
@@ -69,7 +76,12 @@ export default function ReconciliationPage() {
       )}
       <section className="wsp-panel">
         <form className="wsp-inline-form" aria-label={t('recon.filtersAria')} onSubmit={load}>
-          <label>{t('recon.branchId')}<input inputMode="numeric" value={filters.locationId} onChange={set('locationId')} /></label>
+          <label>{t('recon.branchId')}
+            <select value={filters.locationId} disabled={locations.length === 0} onChange={set('locationId')}>
+              <option value="">{locationsResource.loading ? t('cash.branchLoading') : t('recon.chooseBranch')}</option>
+              {locations.map(item => <option key={item.id} value={String(item.id)}>{item.name}</option>)}
+            </select>
+          </label>
           <label>{t('recon.workingDay')}<input type="date" value={filters.workingDate} onChange={set('workingDate')} /></label>
           <label>{t('recon.method')}
             <select value={filters.method} onChange={set('method')}>

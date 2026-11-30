@@ -191,6 +191,13 @@ class FolioCollectionServiceTest {
     }
 
     @Test
+    void anOddCashAmountIsRefusedBecauseCashIsTakenInWholeThousandsOnly() {
+        assertThatThrownBy(() -> service.collectCash(TICKET, 300_666, 301_000, "R", null, BRANCH, STAFF, "corr"))
+                .isInstanceOf(WorkshopSettlementValidationException.class)
+                .hasMessageContaining("CASH_AMOUNT_NOT_ROUND");
+    }
+
+    @Test
     void cashNeedsABranchBecauseItMustLandInThatBranchesCashBook() {
         assertThatThrownBy(() -> service.collectCash(TICKET, 300_000, 300_000, "R", null, null, STAFF, "corr"))
                 .isInstanceOf(WorkshopSettlementValidationException.class);

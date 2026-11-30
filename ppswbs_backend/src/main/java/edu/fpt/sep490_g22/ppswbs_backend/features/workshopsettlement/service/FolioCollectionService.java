@@ -49,6 +49,8 @@ public class FolioCollectionService {
 
     /** The VNPay floor of a single collection (FR-033). Cash and transfer have no floor of their own. */
     public static final long VNPAY_MINIMUM_VND = 5_000;
+    /** Cash is collected in whole thousands of VND only (2026-12-01). */
+    public static final long CASH_STEP_VND = 1_000;
     /** A folio VNPay checkout stops accepting payment 10 minutes after creation, as every final-payment attempt. */
     public static final Duration VNPAY_CHECKOUT_LIFETIME = Duration.ofMinutes(10);
     private static final ZoneId VIETNAM = ZoneId.of("Asia/Ho_Chi_Minh");
@@ -79,6 +81,10 @@ public class FolioCollectionService {
     public CollectionOutcome collectCash(String bookingReference, long amountVnd, long cashReceivedVnd,
                                          String receiptReference, String payerLabel, Long branchId,
                                          Long actorAccountId, String correlationReference) {
+        // Decided 2026-12-01 (Hồ Hoàng Quốc): cash is taken in whole thousands of VND only; an odd part goes through VNPay.
+        if (amountVnd > 0 && amountVnd % CASH_STEP_VND != 0) {
+            throw new WorkshopSettlementValidationException("CASH_AMOUNT_NOT_ROUND");
+        }
         if (cashReceivedVnd < amountVnd) {
             throw new WorkshopSettlementValidationException("CASH_RECEIVED_BELOW_APPLIED_AMOUNT");
         }

@@ -33,8 +33,6 @@ const MANAGER_COUNTS = [
   ['customers/consultations', 'countConsultations'],
   ['tickets/change-requests', 'countChangeRequests'],
   ['tickets/refunds', 'countRefundWaiting'],
-  ['collect/cash-close', 'countCashCloseDifferences'],
-  ['collect/late-payments', 'countLatePayments'],
 ];
 
 const EMPTY = { status: 'ready', counts: {} };

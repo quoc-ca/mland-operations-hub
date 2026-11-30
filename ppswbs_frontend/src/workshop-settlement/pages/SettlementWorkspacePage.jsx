@@ -15,6 +15,7 @@ import { ProblemNotice, ReasonDialog, asList, isWholeVnd, signedMoney } from '..
 
 const METHOD_ORDER = { BOOKING_TIME: 0, VNPAY: 1, CASH: 2, BANK_TRANSFER: 3 };
 const VNPAY_MINIMUM = 5000;
+const CASH_STEP = 1000; // cash is taken in whole thousands of VND only (2026-12-01)
 
 // Dev-only: when VITE_PAYMENT_SIMULATOR_BASE_URL (a public tunnel to the backend) is set, the customer scans a QR that
 // opens the backend's fake VNPay page instead of the staff browser being taken to VNPay.
@@ -59,6 +60,33 @@ export function vnpayWarning(method, amountText, balanceDue, t) {
     return t('ws.warn.remainder');
   }
   return '';
+}
+
+/**
+ * 2026-12-01: the amount recorded can never exceed what is still unassigned. Money handed over above it belongs in the
+ * "cash received" box (the change is computed). Returns '' when the amount is fine. The screen never changes the amount.
+ */
+export function overBalanceNotice(amountText, unassigned, t, fmtMoney) {
+  if (!isWholeVnd(amountText) || !Number.isFinite(unassigned) || unassigned <= 0) return '';
+  return Number(amountText) > unassigned ? t('ws.overBalance', { due: fmtMoney(unassigned) }) : '';
+}
+
+/**
+ * 2026-12-01 (cash is never odd): cash is taken only in whole thousands of VND. An odd amount must go through VNPay
+ * (at least 5,000). Returns '' when the amount is fine, else the notice: the reason plus what the counter can do.
+ * `fmtMoney` formats a VND number. The screen never changes the amount; it only blocks the cash submit and says why.
+ */
+export function cashRoundNotice(method, amountText, t, fmtMoney) {
+  if (method !== 'CASH' || !isWholeVnd(amountText)) return '';
+  const amount = Number(amountText);
+  if (amount <= 0 || amount % CASH_STEP === 0) return '';
+  const lines = [t('ws.cashRound.notRound', { amount: fmtMoney(amount) })];
+  // The most cash in whole thousands that still leaves at least 5,000 for VNPay.
+  const cash = Math.floor((amount - VNPAY_MINIMUM) / CASH_STEP) * CASH_STEP;
+  if (cash >= CASH_STEP) lines.push(t('ws.cashRound.suggest', { cash: fmtMoney(cash), rest: fmtMoney(amount - cash) }));
+  else if (amount >= VNPAY_MINIMUM) lines.push(t('ws.cashRound.vnpayOnly'));
+  else lines.push(t('ws.cashRound.noOption'));
+  return lines.join(' ');
 }
 
 /**
@@ -141,9 +169,13 @@ export default function SettlementWorkspacePage() {
 
   const bill = folio.data;
   const warning = vnpayWarning(collection.method, collection.amount, bill?.balanceDue, t);
+  const cashNotice = cashRoundNotice(collection.method, collection.amount, t, value => fmt.money(String(value)));
 
   // The amount defaults to what is still unassigned (balance due minus pending parts), so it is never typed by hand.
   const unassignedDue = bill ? Math.max(0, Number(bill.balanceDue) - Number(bill.pendingAmount || 0)) : 0;
+  // Cash is judged against the whole balance due (the server records cash in full), VNPay against what is unassigned.
+  const amountLimit = collection.method === 'CASH' ? (bill ? Number(bill.balanceDue) : 0) : unassignedDue;
+  const overNotice = overBalanceNotice(collection.amount, amountLimit, t, value => fmt.money(String(value)));
   useEffect(() => {
     setCollection(v => ({ ...v, amount: unassignedDue > 0 ? String(unassignedDue) : '' }));
   }, [ticketCode, unassignedDue]);
@@ -389,15 +421,18 @@ export default function SettlementWorkspacePage() {
                   <select value={collection.method} onChange={event => setCollection(v => ({ ...v, method: event.target.value }))}>
                     <option value="VNPAY">{methodLabel('VNPAY')}</option>
                     <option value="CASH">{methodLabel('CASH')}</option>
-                    <option value="BANK_TRANSFER">{methodLabel('BANK_TRANSFER')}</option>
+                    {/* Decided 2026-12-01: bank transfer is no longer offered for new collections (VNPay covers it).
+                        Existing BANK_TRANSFER rows, their Manager verification and the reconciliation filter stay. */}
                   </select>
                 </label>
                 <label>{t('ws.amountVnd')}<input inputMode="numeric" value={collection.amount} onChange={event => setCollection(v => ({ ...v, amount: event.target.value }))} /></label>
                 {collection.method === 'CASH' && <label>{t('ws.cashReceived')}<input inputMode="numeric" value={collection.cashReceived} onChange={event => setCollection(v => ({ ...v, cashReceived: event.target.value }))} /></label>}
                 {collection.method === 'BANK_TRANSFER' && <label>{t('ws.customerTxnRef')}<input value={collection.reference} maxLength={128} onChange={event => setCollection(v => ({ ...v, reference: event.target.value }))} /></label>}
                 {warning && <p className="notice warning" role="alert">{warning}</p>}
+                {overNotice && <p className="notice error" role="alert">{overNotice}</p>}
+                {cashNotice && <p className="notice error" role="alert">{cashNotice}</p>}
                 <p className="muted small">{t('ws.collectionNote')}</p>
-                <button className="button primary" type="submit" disabled={command.pending || !isWholeVnd(collection.amount)}>{t('ws.recordCollectionAria')}</button>
+                <button className="button primary" type="submit" disabled={command.pending || !isWholeVnd(collection.amount) || Boolean(cashNotice) || Boolean(overNotice)}>{t('ws.recordCollectionAria')}</button>
               </form>
             )}
           </article>
