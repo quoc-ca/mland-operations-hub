@@ -214,6 +214,43 @@ class FolioCollectionServiceTest {
     }
 
     @Test
+    void aCollectionThatWouldLeaveAnUncollectableRemainderIsRefused() {
+        folio.setRemainingAmountVnd(300_666L);
+
+        // 300,666 - 299,000 = 1,666: under 5,000 (no VNPay) and not a whole thousand (no cash).
+        assertThatThrownBy(() -> service.collectCash(TICKET, 299_000, 299_000, "R-A", null, BRANCH, STAFF, "corr"))
+                .isInstanceOf(WorkshopSettlementValidationException.class)
+                .hasMessageContaining("COLLECTION_LEAVES_UNCOLLECTABLE_REMAINDER");
+        // 300,666 - 300,000 = 666: same.
+        assertThatThrownBy(() -> service.collectCash(TICKET, 300_000, 300_000, "R-B", null, BRANCH, STAFF, "corr"))
+                .isInstanceOf(WorkshopSettlementValidationException.class)
+                .hasMessageContaining("COLLECTION_LEAVES_UNCOLLECTABLE_REMAINDER");
+        // The same rule holds for a VNPay part: 300,666 - 298,000 = 2,666.
+        assertThatThrownBy(() -> service.recordGatewayAttempt(TICKET, 298_000, "127.0.0.1", STAFF, "corr"))
+                .isInstanceOf(WorkshopSettlementValidationException.class)
+                .hasMessageContaining("COLLECTION_LEAVES_UNCOLLECTABLE_REMAINDER");
+        assertThat(rows).isEmpty();
+    }
+
+    @Test
+    void aRemainderTheCounterCanStillCollectIsAllowed() {
+        folio.setRemainingAmountVnd(300_666L);
+
+        // 300,666 - 295,000 = 5,666: VNPay takes it (at least 5,000, odd is fine).
+        service.collectCash(TICKET, 295_000, 295_000, "R-C", null, BRANCH, STAFF, "corr");
+        assertThat(rows).hasSize(1);
+    }
+
+    @Test
+    void aWholeThousandRemainderUnderTheVnpayFloorIsAllowedBecauseCashTakesIt() {
+        folio.setRemainingAmountVnd(300_000L);
+
+        // 300,000 - 297,000 = 3,000: whole thousand, collectable in cash.
+        service.collectCash(TICKET, 297_000, 297_000, "R-D", null, BRANCH, STAFF, "corr");
+        assertThat(rows).hasSize(1);
+    }
+
+    @Test
     void cashTakenAfterTheBranchClosedBelongsToTheNextDay() {
         LocalDate today = LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh"));
         when(cashCloses.findByBranchIdAndBusinessDay(BRANCH, today))

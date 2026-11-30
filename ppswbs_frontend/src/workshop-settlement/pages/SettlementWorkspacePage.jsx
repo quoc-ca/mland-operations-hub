@@ -56,10 +56,25 @@ export function vnpayWarning(method, amountText, balanceDue, t) {
     return t('ws.warn.vnpayMin');
   }
   const balance = Number(balanceDue);
-  if (method !== 'VNPAY' && Number.isFinite(balance) && balance > amount && balance - amount < VNPAY_MINIMUM) {
+  // A remainder under 5,000 that is a whole thousand can still be collected in cash (a warning); one that is not is blocked below.
+  if (method !== 'VNPAY' && Number.isFinite(balance) && balance > amount && balance - amount < VNPAY_MINIMUM && (balance - amount) % CASH_STEP === 0) {
     return t('ws.warn.remainder');
   }
   return '';
+}
+
+/**
+ * 2026-12-01: a cash or VNPay collection may never leave a remainder under 5,000 VND that is not a whole thousand (nobody
+ * could collect it: cash takes whole thousands, VNPay at least 5,000). Returns '' when the remainder is fine.
+ */
+export function remainderNotice(method, amountText, unassigned, t, fmtMoney) {
+  if ((method !== 'CASH' && method !== 'VNPAY') || !isWholeVnd(amountText) || !Number.isFinite(unassigned)) return '';
+  const amount = Number(amountText);
+  const rest = unassigned - amount;
+  if (amount <= 0 || rest <= 0 || rest >= VNPAY_MINIMUM || rest % CASH_STEP === 0) return '';
+  const lines = [t('ws.remainder.stuck', { rest: fmtMoney(rest) })];
+  if (unassigned >= VNPAY_MINIMUM) lines.push(t('ws.remainder.suggestAll', { all: fmtMoney(unassigned) }));
+  return lines.join(' ');
 }
 
 /**
@@ -176,6 +191,7 @@ export default function SettlementWorkspacePage() {
   // Cash is judged against the whole balance due (the server records cash in full), VNPay against what is unassigned.
   const amountLimit = collection.method === 'CASH' ? (bill ? Number(bill.balanceDue) : 0) : unassignedDue;
   const overNotice = overBalanceNotice(collection.amount, amountLimit, t, value => fmt.money(String(value)));
+  const stuckNotice = remainderNotice(collection.method, collection.amount, unassignedDue, t, value => fmt.money(String(value)));
   useEffect(() => {
     setCollection(v => ({ ...v, amount: unassignedDue > 0 ? String(unassignedDue) : '' }));
   }, [ticketCode, unassignedDue]);
@@ -431,8 +447,9 @@ export default function SettlementWorkspacePage() {
                 {warning && <p className="notice warning" role="alert">{warning}</p>}
                 {overNotice && <p className="notice error" role="alert">{overNotice}</p>}
                 {cashNotice && <p className="notice error" role="alert">{cashNotice}</p>}
+                {stuckNotice && <p className="notice error" role="alert">{stuckNotice}</p>}
                 <p className="muted small">{t('ws.collectionNote')}</p>
-                <button className="button primary" type="submit" disabled={command.pending || !isWholeVnd(collection.amount) || Boolean(cashNotice) || Boolean(overNotice)}>{t('ws.recordCollectionAria')}</button>
+                <button className="button primary" type="submit" disabled={command.pending || !isWholeVnd(collection.amount) || Boolean(cashNotice) || Boolean(overNotice) || Boolean(stuckNotice)}>{t('ws.recordCollectionAria')}</button>
               </form>
             )}
           </article>

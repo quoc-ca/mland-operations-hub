@@ -421,6 +421,14 @@ public class FolioCollectionService {
             // Cash is already in the drawer, so it is recorded in full and the excess is owed back instead.
             throw new WorkshopSettlementConflictException("COLLECTION_EXCEEDS_UNASSIGNED_BALANCE");
         }
+        // Decided 2026-12-01 (Hồ Hoàng Quốc): never leave a remainder nobody can collect. Cash takes whole thousands only and
+        // VNPay takes at least 5,000, so a remainder under 5,000 that is not a whole thousand would be stuck.
+        if (method == FolioCollectionMethod.CASH || method == FolioCollectionMethod.VNPAY) {
+            long remainder = balance.unassignedVnd() - amountVnd;
+            if (remainder > 0 && remainder < VNPAY_MINIMUM_VND && remainder % CASH_STEP_VND != 0) {
+                throw new WorkshopSettlementValidationException("COLLECTION_LEAVES_UNCOLLECTABLE_REMAINDER");
+            }
+        }
     }
 
     /**

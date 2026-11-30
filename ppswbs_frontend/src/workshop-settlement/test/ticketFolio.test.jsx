@@ -6,7 +6,7 @@ import { json, mockFetch, renderRoutes } from '../../test/render';
 import { translate } from '../../shared/i18n/I18nProvider';
 import { messages } from '../messages';
 import { settlementRoutes } from '../routes';
-import { cashRoundNotice, orderedCollections, overBalanceNotice, vnpayWarning } from '../pages/SettlementWorkspacePage';
+import { cashRoundNotice, orderedCollections, overBalanceNotice, remainderNotice, vnpayWarning } from '../pages/SettlementWorkspacePage';
 import { PROFILE, asRole, useFreshRole } from './helpers';
 
 vi.mock('../../shared/auth/RouteAccessGuard', () => import('../../test/passThroughGuard'));
@@ -66,6 +66,21 @@ describe('Ticket folio (Staff/Manager)', () => {
     expect(cashRoundNotice('CASH', '1746000', t, money)).toBe('');
     expect(cashRoundNotice('VNPAY', '1746666', t, money)).toBe('');
     expect(cashRoundNotice('CASH', '', t, money)).toBe('');
+  });
+
+  it('blocks a cash or VNPay collection that would leave a remainder nobody can collect', () => {
+    const t = (key, params) => translate(messages, 'en', key, params);
+    const money = value => `${value} VND`;
+    // 300,666 - 299,000 = 1,666: under 5,000 and not a whole thousand.
+    expect(remainderNotice('CASH', '299000', 300666, t, money)).toMatch(/1666 VND.*neither in cash nor by VNPay.*whole 300666 VND by VNPay/);
+    expect(remainderNotice('VNPAY', '298000', 300666, t, money)).toMatch(/2666 VND/);
+    // Collectable remainders: 5,666 (VNPay), 3,000 (cash, whole thousand), 0 (nothing left).
+    expect(remainderNotice('CASH', '295000', 300666, t, money)).toBe('');
+    expect(remainderNotice('CASH', '297000', 300000, t, money)).toBe('');
+    expect(remainderNotice('CASH', '300666', 300666, t, money)).toBe('');
+    expect(remainderNotice('BANK_TRANSFER', '299000', 300666, t, money)).toBe('');
+    // A balance under 5,000 offers no whole-collection suggestion.
+    expect(remainderNotice('CASH', '1000', 4666, t, money)).not.toMatch(/Collect the whole/);
   });
 
   it('blocks an amount above what is still unassigned and sends the extra to the cash-received box', () => {

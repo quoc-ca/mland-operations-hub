@@ -21,7 +21,7 @@ import { useReviewManagementApi } from '../features/reviewmanagement/api/useRevi
 import './figmaPublicShell.css';
 
 const GROUP_POLL_MS = 20000;
-// BUG-E2E-0053: a Guest lookup counts against the backend limit (10 per group + client in 15 min), so a Guest page
+// BUG-E2E-0053: a Guest lookup counts against the backend limit (30 per group + client in 15 min, GroupRecoveryRateLimiter), so a Guest page
 // polls at most 5 times per window, leaving room for the buyer's own lookups, and pauses for a window after a 429.
 const GUEST_POLL_MS = 180000;
 const GUEST_LIMIT_WINDOW_MS = 15 * 60 * 1000;
