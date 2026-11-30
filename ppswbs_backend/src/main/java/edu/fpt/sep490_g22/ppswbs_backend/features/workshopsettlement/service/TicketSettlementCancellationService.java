@@ -8,6 +8,7 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.loyaltypromotion.facade.Compon
 import edu.fpt.sep490_g22.ppswbs_backend.features.loyaltypromotion.facade.LoyaltyFacade;
 import edu.fpt.sep490_g22.ppswbs_backend.features.loyaltypromotion.facade.OutcomeKind;
 import edu.fpt.sep490_g22.ppswbs_backend.features.loyaltypromotion.facade.SourceKind;
+import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.facade.BookingOutcomeStatus;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.facade.BookingServiceOutcome;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.facade.ConsumeBuyerProofCommand;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.facade.ConsumeBuyerProofResult;
@@ -425,11 +426,18 @@ public class TicketSettlementCancellationService {
             // 4f. Tell Booking the ticket is cancelled so lookups stop offering it (FR-050; replay-safe, ticket only).
             // A failure here must not undo the cancellation itself; the ledger above is the source of truth.
             try {
-                booking.recordBookingServiceOutcome(ticketCode, BookingServiceOutcome.CANCELLED,
+                var outcome = booking.recordBookingServiceOutcome(ticketCode, BookingServiceOutcome.CANCELLED,
                         cancellationReference, "CUST-CANCEL-OUTCOME-" + cancellationReference, correlation);
+                // A refusal is not an exception: Booking answers REJECTED and leaves the ticket as it was, so a ticket that
+                // is cancelled here would keep showing as CONFIRMED. Say so loudly instead of dropping the answer.
+                if (outcome == null || outcome.status() != BookingOutcomeStatus.ACCEPTED) {
+                    log.error("Booking did not mark the ticket CANCELLED; ticket={} cancellation={} correlation={} reason={}",
+                            ticketCode, cancellationReference, correlation, outcome == null ? "NO_ANSWER" : outcome.reason());
+                }
             } catch (RuntimeException ex) {
-                log.warn("Failed to notify booking of CANCELLED outcome; ticket={} cancellation={} ({})",
-                        ticketCode, cancellationReference, ex.getClass().getSimpleName());
+                // The full exception (not only its class) is kept: this is the only trace of why a cancelled ticket stays CONFIRMED.
+                log.error("Failed to notify booking of CANCELLED outcome; ticket={} cancellation={} correlation={}",
+                        ticketCode, cancellationReference, correlation, ex);
             }
 
             // 4g. FR-042a (2026-11-30): email the buyer and the ticket recipient; sent after commit, never undoes it.
