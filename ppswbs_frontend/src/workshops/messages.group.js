@@ -197,7 +197,7 @@ export const messagesGroup = {
     'ticket.recipient.sent': 'Đã gửi vé tới email người nhận.',
     'ticket.recipient.open': 'Gửi vé cho người đi cùng',
     'ticket.recipient.email': 'Email người nhận vé',
-    'ticket.recipient.changesLeft': 'Còn {count} lần đổi người nhận online cho vé này. Gửi lại cùng email không tính là một lần đổi.',
+    'ticket.recipient.changesLeft': 'Còn {count} lần đổi người nhận online cho vé này. Lần gửi đầu tiên và gửi lại cùng email không bị trừ.',
     'ticket.recipient.send': 'Gửi vé',
     // GroupTicketList: list
     'ticket.list.empty': 'Nhóm này chưa có vé nào được phát hành.',
@@ -407,7 +407,7 @@ export const messagesGroup = {
     'ticket.recipient.sent': 'The ticket was sent to the recipient email.',
     'ticket.recipient.open': 'Send the ticket to a companion',
     'ticket.recipient.email': 'Ticket recipient email',
-    'ticket.recipient.changesLeft': '{count} online recipient change(s) left for this ticket. Resending to the same email does not count as a change.',
+    'ticket.recipient.changesLeft': '{count} online recipient change(s) left for this ticket. The first send and resending to the same email are not counted.',
     'ticket.recipient.send': 'Send ticket',
     'ticket.list.empty': 'No ticket has been issued for this group yet.',
     'ticket.code': 'Ticket code',

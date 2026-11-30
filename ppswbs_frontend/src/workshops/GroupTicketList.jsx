@@ -93,7 +93,7 @@ const pickerLabels = t => ({
  * original contact email, never to a recipient, and the answer never says whether the contact matched. The returned
  * reference is single-use and is kept only in memory.
  */
-function BuyerVerification({ groupCode, proof, onVerified, purpose = 'send' }) {
+function BuyerVerification({ groupCode, proof, onVerified, onStart, purpose = 'send' }) {
   const t = useT(messages);
   const [stage, setStage] = useState('IDLE');
   const [verificationId, setVerificationId] = useState(null);
@@ -102,6 +102,7 @@ function BuyerVerification({ groupCode, proof, onVerified, purpose = 'send' }) {
   const [pending, setPending] = useState(false);
 
   const start = async () => {
+    onStart?.();
     setPending(true);
     setError(null);
     try {
@@ -526,7 +527,7 @@ function RecipientForm({ ticket, groupCode, authorization, proof, onUpdated }) {
         <input
           type="email"
           value={recipientEmail}
-          onChange={event => setRecipientEmail(event.target.value)}
+          onChange={event => { setRecipientEmail(event.target.value); setSuccess(null); }}
           disabled={pending || limitReached}
         />
       </label>
@@ -540,7 +541,7 @@ function RecipientForm({ ticket, groupCode, authorization, proof, onUpdated }) {
       )}
 
       {needsVerification && !limitReached && (
-        <BuyerVerification groupCode={groupCode} proof={proof} onVerified={setReference} />
+        <BuyerVerification groupCode={groupCode} proof={proof} onVerified={setReference} onStart={() => setSuccess(null)} />
       )}
 
       <div style={{ display: 'flex', gap: '8px', marginTop: '10px', flexWrap: 'wrap' }}>
@@ -552,7 +553,7 @@ function RecipientForm({ ticket, groupCode, authorization, proof, onUpdated }) {
         >
           {pending ? t('ticket.sending') : t('ticket.recipient.send')}
         </button>
-        <button type="button" className="button outline small" onClick={() => setOpen(false)} disabled={pending}>
+        <button type="button" className="button outline small" onClick={() => { setOpen(false); setSuccess(null); setError(null); }} disabled={pending}>
           {t('ticket.close')}
         </button>
       </div>

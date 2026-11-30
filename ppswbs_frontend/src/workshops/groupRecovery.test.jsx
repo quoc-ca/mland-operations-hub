@@ -213,6 +213,10 @@ describe('003.1 FR-041 sending one ticket to a recipient', () => {
     });
     expect(change.headers['Idempotency-Key']).toMatch(/.{16,128}/);
     expect(await screen.findByText(/Đã gửi vé tới email người nhận/i)).toBeInTheDocument();
+
+    // The old success note must not look like the result of the next send.
+    await user.click(screen.getByRole('button', { name: 'Gửi mã xác minh' }));
+    expect(screen.queryByText(/Đã gửi vé tới email người nhận/i)).not.toBeInTheDocument();
   });
 });
 
