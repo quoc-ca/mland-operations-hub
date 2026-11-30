@@ -13,6 +13,11 @@ import { PhoneInput } from './PhoneInput';
 import './figmaPublicShell.css';
 
 const GROUP_POLL_MS = 20000;
+// A Guest read counts against the backend lookup limit (30 per group + client in 15 min), whether the buyer or the page
+// made it. So a Guest page reads in the background only while it waits for a payment result (PENDING_PAYMENT), once a
+// minute, and stops for one window after a 429. What the buyer does (cancel, change, send) still re-reads at once.
+export const GUEST_POLL_MS = 60000;
+export const GUEST_LIMIT_WINDOW_MS = 15 * 60 * 1000;
 
 /**
  * What the browser return from the gateway means (003.1 FR-038): nothing. A group is confirmed only on verified
@@ -84,8 +89,9 @@ export function WorkshopPaymentReturnPage({ groupCode }) {
   // An outcome/error text is { key, params } (translated here, so it follows the language) or { text } (server text).
   const say = value => (value.key ? t(value.key, value.params) : value.text);
   // A 429 states the server's limit in the page language (Clarifications 2026-12-01), never the backend text.
+  const guestPollPausedUntil = useRef(0);
   const describeReadError = err => (err instanceof WorkshopApiError && err.status === 429
-    ? { title: { key: 'return.lookupError.title' }, message: { text: limitText(t, err, 'return.rateLimited') } }
+    ? (guestPollPausedUntil.current = Date.now() + GUEST_LIMIT_WINDOW_MS, { title: { key: 'return.lookupError.title' }, message: { text: limitText(t, err, 'return.rateLimited') } })
     : classifyGroupPaymentOutcome({ error: err }));
   const { authStatus, mode: lookupMode, profileLoading, operatorRole, memberAuthorization } = useBookingIdentity();
   const params = new URLSearchParams(window.location.search);
@@ -184,28 +190,33 @@ export function WorkshopPaymentReturnPage({ groupCode }) {
   const [rechecks, setRechecks] = useState(0);
   useEffect(() => {
     if (!group || group.groupStatus !== 'PENDING_PAYMENT' || !vnpResponseCode || rechecks >= 15
-      || (vnpResponseCode !== '00' && group.hasLivePaymentAttempt !== true)) return undefined;
+      || (vnpResponseCode !== '00' && group.hasLivePaymentAttempt !== true)
+      || (lookupMode !== 'MEMBER' && Date.now() < guestPollPausedUntil.current)) return undefined;
     const timer = setTimeout(() => { setRechecks(count => count + 1); readGroup(); }, 4000);
     return () => clearTimeout(timer);
   }, [group, rechecks, vnpResponseCode]);
 
-  // Staff/Manager decisions (e.g. a schedule-change request) happen elsewhere, so the open group is read again every
-  // GROUP_POLL_MS while the tab is visible, and right away when the tab becomes visible again.
+  // Staff/Manager decisions (e.g. a schedule-change request) happen elsewhere, so a Member's open group is read again
+  // every GROUP_POLL_MS while the tab is visible, and right away when it becomes visible again. A Guest page reads in
+  // the background only while the group still waits for a payment result, every GUEST_POLL_MS (see the constants above).
   const readGroupRef = useRef(readGroup);
   readGroupRef.current = readGroup;
   const polling = useRef(false);
   const hasGroup = Boolean(group);
+  const guest = lookupMode !== 'MEMBER';
+  const waitingForResult = group?.groupStatus === 'PENDING_PAYMENT';
   useEffect(() => {
-    if (!hasGroup) return undefined;
+    if (!hasGroup || (guest && !waitingForResult)) return undefined;
     const poll = async () => {
       if (document.visibilityState === 'hidden' || polling.current) return;
+      if (guest && Date.now() < guestPollPausedUntil.current) return;
       polling.current = true;
       try { await readGroupRef.current(); } finally { polling.current = false; }
     };
-    const timer = setInterval(poll, GROUP_POLL_MS);
+    const timer = setInterval(poll, guest ? GUEST_POLL_MS : GROUP_POLL_MS);
     document.addEventListener('visibilitychange', poll);
     return () => { clearInterval(timer); document.removeEventListener('visibilitychange', poll); };
-  }, [hasGroup]);
+  }, [hasGroup, guest, waitingForResult]);
 
   // The one proof the Guest typed, in the normalized form every call sends: { proof, error }.
   const guestProof = buildContactProof(proofType === 'email'

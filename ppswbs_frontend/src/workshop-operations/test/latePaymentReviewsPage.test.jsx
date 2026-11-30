@@ -1,6 +1,6 @@
 import React from 'react';
 import { vi, beforeEach, describe, expect, it } from 'vitest';
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { json, mockFetch, renderRoutes } from '../../test/render';
 import { operationsRoutes } from '../routes';
@@ -45,6 +45,9 @@ describe('Late payment reviews page', () => {
     const user = userEvent.setup();
     renderRoutes(operationsRoutes, { language: 'en', path: '/operations/late-payments' });
     await user.click(await screen.findByRole('button', { name: 'Open 100% refund' }));
+    // The decision is confirmed in its own dialog (reason inside) and only then sent.
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Open 100% refund' }));
     expect(await screen.findByRole('alert')).toBeInTheDocument();
     expect(screen.queryByText('100% refund request opened.')).not.toBeInTheDocument();
   });
