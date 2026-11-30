@@ -6,6 +6,10 @@ import CartTabs from '../../../../shared/ui/CartTabs';
 import { messages as retailMessages } from '../../messages';
 import { ErrorNotice, Loading, useCommand, useResource } from '../../../../shared/ui/components';
 import { useRetailApi } from '../../application/useRetailApi';
+import {
+  isEmailNotVerifiedError,
+  useEmailVerificationGate,
+} from '../../../accountmanagement';
 import { VoucherPicker } from '../checkout/VoucherPicker';
 import { ProductThumb } from '../ProductThumb';
 import { FlashToast } from '../FlashToast';
@@ -52,6 +56,7 @@ function CartContent() {
   const format = useFormat();
   const t = useT(retailMessages);
   const navigate = useNavigate();
+  const { ensureVerifiedEmail, openVerificationRequiredNotice } = useEmailVerificationGate();
   const cart = useResource(() => api.getCart(), []);
   const branches = useResource(() => api.listBranches(), []);
   const loyalty = useResource(() => api.getLoyaltyAccount(), []);
@@ -226,16 +231,26 @@ function CartContent() {
       setQuantityReset(current => ({ ...current, [line.id]: (current[line.id] || 0) + 1 }));
       return;
     }
+    if (!(await ensureVerifiedEmail({ role: 'MEMBER' }))) {
+      setQuantityReset(current => ({ ...current, [line.id]: (current[line.id] || 0) + 1 }));
+      return;
+    }
     const quantity = Number(String(raw).trim());
     setQuantityErrors(current => { const next = { ...current }; delete next[line.id]; return next; });
     setNotice('');
     const result = await command.run(key => api.updateLine(line.id, quantity, key));
     if (result.ok) cart.reload();
+    else if (isEmailNotVerifiedError(result.error)) {
+      openVerificationRequiredNotice();
+      setQuantityReset(current => ({ ...current, [line.id]: (current[line.id] || 0) + 1 }));
+    }
   };
   const remove = async line => {
+    if (!(await ensureVerifiedEmail({ role: 'MEMBER' }))) return;
     setNotice('');
     const result = await command.run(key => api.removeLine(line.id, key));
     if (result.ok) cart.reload();
+    else if (isEmailNotVerifiedError(result.error)) openVerificationRequiredNotice();
   };
   const confirmVoucher = code => {
     setPickerOpen(false);
@@ -249,15 +264,20 @@ function CartContent() {
   };
   const removeSelected = async () => {
     if (!selectedLines.length) return;
+    if (!(await ensureVerifiedEmail({ role: 'MEMBER' }))) return;
     setNotice('');
     for (const line of selectedLines) {
       const result = await command.run(key => api.removeLine(line.id, key));
-      if (!result.ok) break;
+      if (!result.ok) {
+        if (isEmailNotVerifiedError(result.error)) openVerificationRequiredNotice();
+        break;
+      }
     }
     cart.reload();
   };
-  const goToCheckout = () => {
+  const goToCheckout = async () => {
     if (!selectedLines.length) { setNotice(t('cart.selectAtLeastOneItem')); return; }
+    if (!(await ensureVerifiedEmail({ role: 'MEMBER' }))) return;
     navigate('/member/checkout', { state: { benefitSelection: selection, cartLineIds: selectedLines.map(line => line.id) } });
   };
 

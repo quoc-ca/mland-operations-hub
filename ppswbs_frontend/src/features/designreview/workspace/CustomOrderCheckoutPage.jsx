@@ -1,6 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { AddressModal, addressApiClient, useProfile } from '../../accountmanagement';
+import {
+  AddressModal,
+  addressApiClient,
+  isEmailNotVerifiedError,
+  useEmailVerificationGate,
+  useProfile,
+} from '../../accountmanagement';
 import { useFormat, useT } from '../../../shared/i18n/I18nProvider';
 import { ConfirmDialog, ErrorNotice, Loading, useResource } from '../../../shared/ui/components';
 import { useDesignReviewApi } from '../api/useDesignReviewApi';
@@ -15,6 +21,7 @@ export default function CustomOrderCheckoutPage() {
   const t = useT(designReviewMessages);
   const fmt = useFormat();
   const { profile } = useProfile();
+  const { ensureVerifiedEmail, openVerificationRequiredNotice } = useEmailVerificationGate();
 
   const [order, setOrder] = useState(null);
   const [loadingOrder, setLoadingOrder] = useState(true);
@@ -72,8 +79,16 @@ export default function CustomOrderCheckoutPage() {
       !isExpired
   );
 
-  const fetchShippingQuote = async (addrId) => {
+  const fetchShippingQuote = async (addrId, { skipGate = false } = {}) => {
     if (!addrId || !isPayable) return;
+    if (!skipGate) {
+      const verified = await ensureVerifiedEmail({
+        knownEmailVerified: profile?.emailVerified,
+        accountId: profile?.id,
+        role: profile?.role,
+      });
+      if (!verified) return;
+    }
     setQuotingShipping(true);
     setShippingError(null);
     setShippingQuote(null);
@@ -88,6 +103,10 @@ export default function CustomOrderCheckoutPage() {
         setShippingQuote(res);
       }
     } catch (err) {
+      if (isEmailNotVerifiedError(err)) {
+        openVerificationRequiredNotice({ accountId: profile?.id });
+        return;
+      }
       setShippingError(err?.message || 'Không thể tính phí vận chuyển GHTK. Vui lòng thử lại hoặc đổi địa chỉ.');
       setShippingQuote(null);
     } finally {
@@ -96,22 +115,48 @@ export default function CustomOrderCheckoutPage() {
   };
 
   useEffect(() => {
+    if (!profile || profile.emailVerified === false) return;
     if (selectedAddressId && isPayable) {
-      fetchShippingQuote(selectedAddressId);
+      fetchShippingQuote(selectedAddressId, { skipGate: true });
     }
-  }, [selectedAddressId, isPayable]);
+  }, [selectedAddressId, isPayable, profile?.emailVerified]);
 
   const handleSaveNewAddress = async (payload) => {
-    const created = await addressApiClient.createOwnAddress(payload);
-    await addresses.reload();
-    if (created?.id) {
-      setSelectedAddressId(created.id);
+    const verified = await ensureVerifiedEmail({
+      knownEmailVerified: profile?.emailVerified,
+      accountId: profile?.id,
+      role: profile?.role,
+    });
+    if (!verified) return;
+    try {
+      const created = await addressApiClient.createOwnAddress(payload);
+      await addresses.reload();
+      if (created?.id) {
+        setSelectedAddressId(created.id);
+      }
+      setAddressModalOpen(false);
+    } catch (err) {
+      if (isEmailNotVerifiedError(err)) {
+        setAddressModalOpen(false);
+        openVerificationRequiredNotice({ accountId: profile?.id });
+        return;
+      }
+      throw err;
     }
-    setAddressModalOpen(false);
   };
 
   const handlePayNow = async () => {
-    if (!isPayable || !selectedAddressId || !shippingQuote || submittingPayment) return;
+    if (!isPayable || !selectedAddressId || submittingPayment) return;
+    const verified = await ensureVerifiedEmail({
+      knownEmailVerified: profile?.emailVerified,
+      accountId: profile?.id,
+      role: profile?.role,
+    });
+    if (!verified) return;
+    if (!shippingQuote) {
+      await fetchShippingQuote(selectedAddressId, { skipGate: true });
+      return;
+    }
     setSubmittingPayment(true);
     setPaymentError(null);
     try {
@@ -126,6 +171,11 @@ export default function CustomOrderCheckoutPage() {
         throw new Error('Không nhận được đường dẫn thanh toán VNPay.');
       }
     } catch (err) {
+      if (isEmailNotVerifiedError(err)) {
+        openVerificationRequiredNotice({ accountId: profile?.id });
+        setSubmittingPayment(false);
+        return;
+      }
       setPaymentError(err?.message || 'Không thể khởi tạo thanh toán VNPay. Vui lòng thử lại.');
       setSubmittingPayment(false);
     }
@@ -133,6 +183,12 @@ export default function CustomOrderCheckoutPage() {
 
   const handleConfirmCancel = async () => {
     if (cancelling) return;
+    const verified = await ensureVerifiedEmail({
+      knownEmailVerified: profile?.emailVerified,
+      accountId: profile?.id,
+      role: profile?.role,
+    });
+    if (!verified) return;
     setCancelling(true);
     setPaymentError(null);
     try {
@@ -144,6 +200,10 @@ export default function CustomOrderCheckoutPage() {
       navigate('/account/my-custom-orders', { replace: true });
     } catch (err) {
       setCancelConfirmOpen(false);
+      if (isEmailNotVerifiedError(err)) {
+        openVerificationRequiredNotice({ accountId: profile?.id });
+        return;
+      }
       setPaymentError(err?.message || 'Không thể hủy đơn hàng lúc này.');
     } finally {
       setCancelling(false);
@@ -331,7 +391,7 @@ export default function CustomOrderCheckoutPage() {
               type="button"
               className="button button-primary"
               data-testid="co-pay-vnpay-btn"
-              disabled={!isPayable || !selectedAddressId || !shippingQuote || quotingShipping || submittingPayment}
+              disabled={!isPayable || !selectedAddressId || (!shippingQuote && profile?.emailVerified !== false) || quotingShipping || submittingPayment}
               onClick={handlePayNow}
               style={{ width: '100%', padding: '0.7rem', fontWeight: 600 }}
             >

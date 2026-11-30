@@ -21,6 +21,10 @@ import { cartLineCount, clearCart, subscribeToCart } from './cartStorage';
 import { failingLinesOf, formatSessionWindow } from './groupDisplay';
 import { GroupResultHeading } from './GroupResultHeading';
 import { useBookingIdentity } from './useBookingIdentity';
+import {
+  isEmailNotVerifiedError,
+  useEmailVerificationGate,
+} from '../features/accountmanagement';
 import { useHttp } from '../shared/api/useHttp';
 import { useFormat, useLanguage, useT } from '../shared/i18n/I18nProvider';
 import { messages } from './messages';
@@ -65,6 +69,7 @@ export function WorkshopBookingPage({ packageId }) {
   // Problems and load errors are kept as { key } (a dictionary key) or { text } (server text) and translated when shown.
   const showProblem = problem => (problem?.key ? t(problem.key) : problem?.text);
   const { authStatus, mode: bookingMode, profile, profileLoading, profileError, memberAuthorization } = useBookingIdentity();
+  const { ensureVerifiedEmail, openVerificationRequiredNotice } = useEmailVerificationGate();
   const http = useHttp();
 
   const [pkg, setPkg] = useState(null);
@@ -258,6 +263,14 @@ export function WorkshopBookingPage({ packageId }) {
 
   /** FR-045 "Đặt ngay": the cart is this one line, quoted and shown here; no cart page is involved. */
   const bookNow = async (selectionOverride) => {
+    if (bookingMode === 'MEMBER') {
+      const verified = await ensureVerifiedEmail({
+        knownEmailVerified: profile?.emailVerified,
+        accountId: profile?.id,
+        role: profile?.role,
+      });
+      if (!verified) return;
+    }
     const problem = choiceProblem();
     if (problem) {
       setValidationErrors({ sessions: problem });
@@ -278,6 +291,10 @@ export function WorkshopBookingPage({ packageId }) {
       setQuote(result);
     } catch (error) {
       setQuote(null);
+      if (isEmailNotVerifiedError(error)) {
+        openVerificationRequiredNotice({ accountId: profile?.id });
+        return;
+      }
       setQuoteError(describeBookingError(error));
     } finally {
       setQuoting(false);
@@ -351,6 +368,10 @@ export function WorkshopBookingPage({ packageId }) {
       setQuote(best.result);
     } catch (error) {
       setQuote(null);
+      if (isEmailNotVerifiedError(error)) {
+        openVerificationRequiredNotice({ accountId: profile?.id });
+        return;
+      }
       setQuoteError(describeBookingError(error));
     } finally {
       setQuoting(false);
@@ -377,13 +398,23 @@ export function WorkshopBookingPage({ packageId }) {
   }, [selectedSessionRefs]);
 
   const vouchersReady = bookingMode !== 'MEMBER' || (vouchersLoaded.saved && vouchersLoaded.offers);
+  const memberUnverified = bookingMode === 'MEMBER' && profile?.emailVerified === false;
   useEffect(() => {
+    if (memberUnverified) return;
     if (autoQuoted.current || !pkg || !identityKnown || loadingSessions || !vouchersReady) return;
     autoQuoted.current = true;
     autoPickAndQuote();
-  }, [pkg, identityKnown, loadingSessions, vouchersReady]);
+  }, [pkg, identityKnown, loadingSessions, vouchersReady, memberUnverified]);
 
   const confirmQuote = async () => {
+    if (bookingMode === 'MEMBER') {
+      const verified = await ensureVerifiedEmail({
+        knownEmailVerified: profile?.emailVerified,
+        accountId: profile?.id,
+        role: profile?.role,
+      });
+      if (!verified) return;
+    }
     const errors = validateBookingContact(contact, language);
     setValidationErrors(errors);
     if (Object.keys(errors).length > 0) return;
@@ -412,6 +443,10 @@ export function WorkshopBookingPage({ packageId }) {
       const lines = failingLinesOf(error);
       if (lines.length > 0) { setFailingLines(lines); setFailingCode(error?.code || null); }
       confirmKey.current = null;
+      if (isEmailNotVerifiedError(error)) {
+        openVerificationRequiredNotice({ accountId: profile?.id });
+        return;
+      }
       setConfirmError(describeBookingError(error));
     } finally {
       setConfirming(false);
@@ -633,6 +668,14 @@ export function WorkshopBookingPage({ packageId }) {
             </div>
           )}
         </section>
+        )}
+
+        {(!quote && !quoting && !quoteError && memberUnverified) && (
+          <section className="workspace-card" style={{ marginTop: '24px' }}>
+            <button type="button" className="button primary" onClick={() => bookNow()} disabled={confirming}>
+              {t('booking.requote')}
+            </button>
+          </section>
         )}
 
         <CartQuotePanel

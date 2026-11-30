@@ -273,3 +273,117 @@
   .main-topbar-chip-name { max-width: 72px; }
   .main-topbar-tools { min-width: 0; gap: 8px; }
 }
+
+/* Global Unverified Email Floater (001 T132): slides in right-to-left at top-right below topbar, stays fixed while scrolling, dismissible or auto-hides after 90s. */
+.unverified-email-floater {
+  position: fixed;
+  right: 16px;
+  left: auto;
+  top: 96px;
+  z-index: 45;
+  max-width: min(360px, calc(100vw - 32px));
+  background: #fffbeb;
+  border: 1px solid #f59e0b;
+  border-left: 4px solid #d97706;
+  border-radius: 8px;
+  box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.15), 0 4px 10px -2px rgba(15, 23, 42, 0.08);
+  padding: 12px 14px;
+  color: #78350f;
+  font-size: 13px;
+  line-height: 1.45;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: transform 0.42s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.35s ease;
+  pointer-events: auto;
+}
+
+.unverified-email-floater--entering {
+  transform: translateX(calc(100% + 32px));
+  opacity: 0;
+}
+
+.unverified-email-floater--visible {
+  transform: translateX(0);
+  opacity: 1;
+}
+
+.unverified-email-floater--leaving {
+  transform: translateX(calc(100% + 32px));
+  opacity: 0;
+  pointer-events: none;
+}
+
+.unverified-email-floater-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.unverified-email-floater-title {
+  font-weight: 700;
+  color: #92400e;
+  margin: 0;
+}
+
+.unverified-email-floater-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  margin: -2px -4px 0 0;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: #92400e;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.unverified-email-floater-close:hover {
+  background-color: rgba(217, 119, 6, 0.14);
+  color: #78350f;
+}
+
+.unverified-email-floater-close .material-symbols-outlined {
+  font-size: 18px;
+  line-height: 1;
+}
+
+.unverified-email-floater-note {
+  margin: 0;
+  font-size: 12px;
+  color: #78350f;
+}
+
+.unverified-email-floater-note--error {
+  color: #b91c1c;
+  font-weight: 600;
+}
+
+.unverified-email-floater-link {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  font-weight: 700;
+  font-size: 12.5px;
+  color: #b45309;
+  text-decoration: underline;
+}
+
+.unverified-email-floater-link:hover {
+  color: #78350f;
+}
+
+@media (max-width: 768px) {
+  .unverified-email-floater {
+    top: 76px;
+    right: 12px;
+    left: auto;
+    max-width: calc(100vw - 24px);
+  }
+}

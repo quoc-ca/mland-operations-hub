@@ -120,4 +120,56 @@ class GroupCommandErrorContractTest {
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.code").value("DEPENDENCY_UNAVAILABLE"));
     }
+
+    /** T198 / FR-064: unverified Member receives 403 EMAIL_NOT_VERIFIED across quote, booking group creation, and payment initiation. */
+    @Test
+    void unverifiedMemberReceives403EmailNotVerifiedAcrossBookingAndPaymentControllers() throws Exception {
+        var problem = new WorkshopBookingProblemException(
+                org.springframework.http.HttpStatus.FORBIDDEN, "EMAIL_NOT_VERIFIED", "Email must be verified");
+
+        // 1. WorkshopCartQuoteController
+        var quotes = mock(WorkshopCartQuoteService.class);
+        when(quotes.quote(eq("Bearer unverified"), any())).thenThrow(problem);
+        MockMvc quoteMvc = MockMvcBuilders.standaloneSetup(
+                        new edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.controller.WorkshopCartQuoteController(quotes))
+                .setControllerAdvice(new WorkshopBookingExceptionHandler()).build();
+        String quoteBody = "{\"lines\":[{\"packageId\":7,\"sessionReferences\":[\"" + java.util.UUID.randomUUID()
+                + "\"],\"participantCount\":1}]}";
+        quoteMvc.perform(post("/api/v1/workshop-cart-quotes")
+                        .header("Authorization", "Bearer unverified")
+                        .accept(MediaType.APPLICATION_JSON)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(quoteBody))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("EMAIL_NOT_VERIFIED"));
+
+        // 2. WorkshopBookingGroupController
+        when(creation.requireBuyer(eq("Bearer unverified"), anyString())).thenThrow(problem);
+        mvc.perform(post("/api/v1/workshop-booking-groups")
+                        .header("Authorization", "Bearer unverified")
+                        .header("Idempotency-Key", KEY)
+                        .accept(MediaType.APPLICATION_JSON)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(BODY))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("EMAIL_NOT_VERIFIED"));
+        verify(creation, never()).create(any(), any(), anyString(), any());
+
+        // 3. GroupPaymentController
+        var paymentService = mock(GroupPaymentService.class);
+        var recovery = mock(BookingGroupRecoveryService.class);
+        var rateLimiter = mock(GroupRecoveryRateLimiter.class);
+        when(recovery.resolveVerifiedPaymentActor("Bearer unverified")).thenThrow(problem);
+        MockMvc payMvc = MockMvcBuilders.standaloneSetup(
+                        new edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.controller.GroupPaymentController(
+                                paymentService, recovery, rateLimiter))
+                .setControllerAdvice(new WorkshopBookingExceptionHandler()).build();
+        payMvc.perform(post("/api/v1/workshop-booking-groups/GRP-1/payment-attempts")
+                        .header("Authorization", "Bearer unverified")
+                        .header("Idempotency-Key", KEY)
+                        .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("EMAIL_NOT_VERIFIED"));
+        verify(paymentService, never()).initiate(any(), any(), any(), any(), any(), any());
+    }
 }

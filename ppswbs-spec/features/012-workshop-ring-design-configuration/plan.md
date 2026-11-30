@@ -1,7 +1,7 @@
 # Feature-012 Plan — Member Ring Design and Admin Difficulty Policy Rebaseline
 
 **Date created**: 2026-11-26
-**Date updated**: 2026-11-26
+**Date updated**: 2026-11-30
 **Author**: Phan Sơn
 **Last updated by**: Phan Sơn
 
@@ -22,6 +22,11 @@ This revision covers the entire Member-only Feature-012 rebaseline, including
 general model discovery, package compatibility, saved-design recommendation
 and consultation handoff. Signature Silver 925 includes 3g; any excess is shown
 in the advisory design estimate, while workshop payment remains independent.
+Per the 2026-11-30 clarification, all Member design write/evaluate commands
+(`create`, `saveVersion`, `evaluate`, `archive`, `restore`) enforce
+`emailVerified == true` on the backend (`403 EMAIL_NOT_VERIFIED`), while the
+frontend configurator remains viewable and shows a verification-required
+notification when an unverified Member attempts to initiate those actions.
 
 ## Delivery order
 

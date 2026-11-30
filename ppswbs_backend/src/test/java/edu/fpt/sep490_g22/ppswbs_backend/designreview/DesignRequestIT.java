@@ -388,4 +388,47 @@ public class DesignRequestIT {
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.code").value("DESIGN_REQUEST_IMAGE_LIMIT_EXCEEDED"));
     }
+
+    @Test
+    void whenUnverifiedMemberCreatesOrRevisesDesignRequest_thenReturns403EmailNotVerifiedWhileReadsStayOpen() throws Exception {
+        String unverifiedToken = "token-member-unverified";
+        String unverifiedUid = "uid-member-unverified";
+        when(tokenVerificationService.verify(unverifiedToken)).thenReturn(
+                new VerifiedIdentity(unverifiedUid, "unverified@example.com", false, Instant.now()));
+        when(accountFacade.resolveActor(unverifiedUid, false)).thenReturn(Optional.of(
+                new CurrentAccountActor(1099L, ActorRole.MEMBER, ActorStatus.ACTIVE, false, List.of())));
+        when(accountFacade.resolveAccount(unverifiedUid)).thenReturn(Optional.of(
+                new AccountSummary(1099L, ActorRole.MEMBER, ActorStatus.ACTIVE, "unverified@example.com", Instant.now(), Instant.now())));
+
+        // Reads stay open
+        mockMvc.perform(get("/api/v1/design-requests")
+                        .header("Authorization", "Bearer " + unverifiedToken))
+                .andExpect(status().isOk());
+
+        // Multipart create rejected
+        mockMvc.perform(multipart("/api/v1/design-requests")
+                        .param("description", "Nhẫn bạc")
+                        .param("consentVersion", "v1.0.0")
+                        .header("Authorization", "Bearer " + unverifiedToken)
+                        .header("Idempotency-Key", "idemp-unverified-01"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("EMAIL_NOT_VERIFIED"));
+
+        // JSON create rejected
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/v1/custom-design-requests")
+                        .header("Authorization", "Bearer " + unverifiedToken)
+                        .header("Idempotency-Key", "idemp-unverified-02")
+                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                        .content("{\"description\":\"Nhẫn bạc\"}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("EMAIL_NOT_VERIFIED"));
+
+        // Revise rejected
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/v1/custom-design-requests/DR-ANY")
+                        .header("Authorization", "Bearer " + unverifiedToken)
+                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                        .content("{\"clarificationResponse\":\"Updated\"}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("EMAIL_NOT_VERIFIED"));
+    }
 }

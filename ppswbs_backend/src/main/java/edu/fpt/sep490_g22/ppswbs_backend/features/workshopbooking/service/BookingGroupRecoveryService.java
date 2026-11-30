@@ -87,6 +87,12 @@ public class BookingGroupRecoveryService {
         return new Actor(authorization.authenticate(authorizationHeader));
     }
 
+    /** FR-064: resolves the payment initiator, rejecting unverified MEMBER callers with 403 EMAIL_NOT_VERIFIED. */
+    public Actor resolveVerifiedPaymentActor(String authorizationHeader) {
+        if (authorizationHeader == null || authorizationHeader.isBlank()) return new Actor(null);
+        return new Actor(authorization.authenticateVerifiedMemberForPayment(authorizationHeader));
+    }
+
     // ---- Reads -------------------------------------------------------------------------------------------------
 
     /** The owning Member's group; any other caller gets 404, never 403. */

@@ -8,6 +8,10 @@ import { ErrorNotice, Field, Loading, SuccessNotice, useCommand } from '../../..
 import { useDesignReviewApi } from '../api/useDesignReviewApi';
 import { useWorkshopRingDesignApi } from '../../ringdesignconfiguration/api/useWorkshopRingDesignApi';
 import { derivePreviewModel } from '../../ringdesignconfiguration/domain/designPreview';
+import {
+  isEmailNotVerifiedError,
+  useEmailVerificationGate,
+} from '../../accountmanagement';
 import { designReviewMessages } from '../messages';
 import {
   ALLOWED_IMAGE_TYPES,
@@ -79,6 +83,7 @@ export default function DesignWorkspacePage() {
   const [selectedDesignRef, setSelectedDesignRef] = useState(ringDesignRef);
   const [loadingDesigns, setLoadingDesigns] = useState(false);
   const selectedDesignObj = availableDesigns.find((d) => d.designId === selectedDesignRef);
+  const { ensureVerifiedEmail, openVerificationRequiredNotice } = useEmailVerificationGate();
 
   useEffect(() => {
     if (!showTermsModal) return;
@@ -303,6 +308,9 @@ export default function DesignWorkspacePage() {
     }
     setErrors({});
 
+    const verified = await ensureVerifiedEmail({ role: 'MEMBER' });
+    if (!verified) return;
+
     const res = await command.run(key =>
       api.submitDesignRequest(
         key,
@@ -317,6 +325,11 @@ export default function DesignWorkspacePage() {
         isAuthenticated
       )
     );
+
+    if (!res.ok && isEmailNotVerifiedError(res.error)) {
+      openVerificationRequiredNotice();
+      return;
+    }
 
     if (res.ok && res.result?.id) {
       navigate(`/design-requests/${encodeURIComponent(res.result.id)}`, {
@@ -686,7 +699,7 @@ export default function DesignWorkspacePage() {
             }
           >
             {command.pending
-              ? t('common.loading', undefined, 'Đang gửi…')
+              ? t('workspace.submitting')
               : isEvaluatingImages
               ? 'Đang kiểm tra ảnh…'
               : hasBlurryImage

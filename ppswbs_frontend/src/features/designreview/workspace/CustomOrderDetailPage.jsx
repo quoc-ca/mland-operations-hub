@@ -8,6 +8,10 @@ import DesignImage from '../components/DesignImage';
 import RingPreview from '../../ringdesignconfiguration/ui/RingPreview';
 import { derivePreviewModel } from '../../ringdesignconfiguration/domain/designPreview';
 import { messages as ringMessages } from '../../ringdesignconfiguration/messages';
+import {
+  isEmailNotVerifiedError,
+  useEmailVerificationGate,
+} from '../../accountmanagement';
 import { designReviewMessages } from '../messages';
 import { wholeAmount } from '../format';
 import { getOrderBadgeInfo, getOrderStage, getProductionStatusLabel, getFulfilmentStatusLabel } from '../customOrderStatus';
@@ -20,6 +24,7 @@ export default function CustomOrderDetailPage() {
   const api = useDesignReviewApi();
   const t = useT(designReviewMessages);
   const fmt = useFormat();
+  const { ensureVerifiedEmail, openVerificationRequiredNotice } = useEmailVerificationGate();
 
   const [order, setOrder] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -116,12 +121,16 @@ export default function CustomOrderDetailPage() {
     }
   };
 
-  const handlePayFullAmount = () => {
+  const handlePayFullAmount = async () => {
+    const verified = await ensureVerifiedEmail({ role: 'MEMBER' });
+    if (!verified) return;
     navigate(`/account/my-custom-orders/${encodeURIComponent(order.customOrderReference || customOrderId)}/checkout`);
   };
 
   const handleConfirmCancelOrder = async () => {
     if (actionLoading) return;
+    const verified = await ensureVerifiedEmail({ role: 'MEMBER' });
+    if (!verified) return;
     setActionLoading(true);
     setError(null);
     try {
@@ -133,6 +142,10 @@ export default function CustomOrderDetailPage() {
     } catch (err) {
       console.error('Cancel order failed:', err);
       setCancelConfirmOpen(false);
+      if (isEmailNotVerifiedError(err)) {
+        openVerificationRequiredNotice();
+        return;
+      }
       setError(err?.message || 'Không thể hủy đơn hàng lúc này.');
     } finally {
       setActionLoading(false);

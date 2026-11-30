@@ -188,7 +188,7 @@ class WorkshopCartBookingTest {
     @Test
     void aMemberCartRecordsTheBuyer() {
         UUID session = publishedLine("7", 150_000, 1, 6, 1, "Clay Workshop");
-        when(authorization.requireMemberOwnership("Bearer token", null))
+        when(authorization.requireVerifiedMemberOwnership("Bearer token", null))
                 .thenReturn(new AccountSummary(42L, ActorRole.MEMBER, ActorStatus.ACTIVE, null, null, null));
 
         quoteService.quote("Bearer token", cart(line(7L, session, 1)));
@@ -747,7 +747,7 @@ class WorkshopCartBookingTest {
     @Test
     void anotherMembersQuoteIsNotFound() {
         UUID session = publishedLine("7", 203_000, 1, 6, 1, "Clay Workshop");
-        when(authorization.requireMemberOwnership("Bearer token", null))
+        when(authorization.requireVerifiedMemberOwnership("Bearer token", null))
                 .thenReturn(new AccountSummary(42L, ActorRole.MEMBER, ActorStatus.ACTIVE, null, null, null));
         WorkshopCartQuoteResponse quote = quoteService.quote("Bearer token", cart(line(7L, session, 1)));
         openQuote(quote.quoteRef());
@@ -801,7 +801,7 @@ class WorkshopCartBookingTest {
     }
 
     private void givenMember(long accountId) {
-        when(authorization.requireMemberOwnership("Bearer token", null))
+        when(authorization.requireVerifiedMemberOwnership("Bearer token", null))
                 .thenReturn(new AccountSummary(accountId, ActorRole.MEMBER, ActorStatus.ACTIVE, null, null, null));
     }
 

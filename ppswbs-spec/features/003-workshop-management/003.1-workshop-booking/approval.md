@@ -3,9 +3,9 @@
 > *Ghi chép lịch sử. OTA/003.4 đã bị loại 2026-11-25, các nội dung OTA dưới đây không còn hiệu lực: [quyết định loại OTA](../ota-removal-2026-11-25.md).*
 
 **Date created**: 2026-11-17
-**Date updated**: 2026-11-19
+**Date updated**: 2026-12-01
 **Author**: Hồ Hoàng Quốc
-**Last updated by**: Hồ Hoàng Quốc
+**Last updated by**: Phan Sơn
 
 ## Approval status
 
@@ -95,3 +95,10 @@ Hồ Hoàng Quốc (owner of Feature 003, Tech Lead of this record) approved in 
 | `tasks.md` (with T194–T195 evidence) | `3af506204a0e` |
 
 Open after this approval: BUG-E2E-0053 (Guest lookup page stale after a recipient command, MAJOR, frontend) and BUG-E2E-0054 (MINOR).
+
+## Tech Lead Approval 2026-11-30 — Member Email Verification Gate (`FR-064`, `T202`–`T204`)
+
+- **Decision state:** **APPROVED FOR IMPLEMENTATION of `T202`–`T204`**.
+- **Approved by (Tech Lead):** **Phan Sơn**
+- **Approval date:** `2026-11-30`
+- **Approved paths & scope:** `ppswbs-spec/features/003-workshop-management/003.1-workshop-booking/spec.md` (`Session 2026-11-30`, `FR-064`), `plan.md` (updated `2026-11-30`), and `tasks.md` (`T202`–`T204`). Enforce `emailVerified == true` (`WorkshopBookingProblemException(HttpStatus.FORBIDDEN, "EMAIL_NOT_VERIFIED", ...)`) for authenticated `MEMBER` callers in `WorkshopBookingAuthorizationService` across booking cart-quote, group creation, and Member payment initiation without holding capacity/benefits; keep Guest contact-proof / Magic-Link bookings exempt; on FE keep booking pages viewable and block action initiation with `001` auto-recheck + verification-required notification. Does not assert code or tests are complete yet.

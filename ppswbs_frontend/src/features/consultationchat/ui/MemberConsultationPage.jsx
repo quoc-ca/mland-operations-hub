@@ -9,6 +9,11 @@ import { validateMessageText, countCodePoints, MAX_MESSAGE_LENGTH } from '../dom
 import { ContextSelectorModal } from './ContextSelectorModal';
 import AttachedRingHoverRecap from './AttachedRingHoverRecap';
 import { newCommandId } from '../../../shared/api/http';
+import {
+  isEmailNotVerifiedError,
+  useEmailVerificationGate,
+} from '../../accountmanagement';
+import { useSmartChatScroll } from '../domain/useSmartChatScroll';
 import '../consultation-chat.css';
 
 export function MemberConsultationPage() {
@@ -39,8 +44,19 @@ export function MemberConsultationPage() {
   const [rateLimitSeconds, setRateLimitSeconds] = useState(null);
 
   const messagesEndRef = useRef(null);
-  const messagesContainerRef = useRef(null);
-  const userJustSentRef = useRef(false);
+  const composerRef = useRef(null);
+  const shouldRefocusRef = useRef(false);
+  const { ensureVerifiedEmail, openVerificationRequiredNotice } = useEmailVerificationGate();
+  const {
+    containerRef: messagesContainerRef,
+    showJumpButton,
+    scrollToBottom,
+    handleScroll: handleMessagesScroll,
+    markUserSent,
+  } = useSmartChatScroll({
+    conversationReference: activeConversation?.conversationReference || selectedRef,
+    messages: activeConversation?.messages,
+  });
   const apiRef = useRef(api);
   apiRef.current = api;
   const selectedRefRef = useRef(selectedRef);
@@ -81,12 +97,6 @@ export function MemberConsultationPage() {
       // Audio context might be restricted before user interaction
     }
   }, []);
-
-  const scrollToBottom = () => {
-      if (messagesContainerRef.current) {
-        messagesContainerRef.current.scrollTop = messagesContainerRef.current.scrollHeight;
-      }
-    };
 
     // Fetch conversations list
     const loadConversations = useCallback(async (silent = false, append = false) => {
@@ -163,6 +173,8 @@ export function MemberConsultationPage() {
         setSelectedRef(existing.conversationReference);
       } else {
         (async () => {
+          const verified = await ensureVerifiedEmail({ role: 'MEMBER' });
+          if (!verified) return;
           try {
             const key = newCommandId();
             const newConv = await api.createConversation(key, {
@@ -174,11 +186,15 @@ export function MemberConsultationPage() {
             setConversations((prev) => [newConv, ...prev]);
             setSelectedRef(newConv.conversationReference);
           } catch (err) {
+            if (isEmailNotVerifiedError(err)) {
+              openVerificationRequiredNotice();
+              return;
+            }
             setError(err.message || t('errorGeneral'));
           }
         })();
       }
-    }, [designRefParam, designVersionParam, conversations, loadingList, api, t]);
+    }, [designRefParam, designVersionParam, conversations, loadingList, api, t, ensureVerifiedEmail, openVerificationRequiredNotice]);
 
     // Load detail when selectedRef changes
     useEffect(() => {
@@ -189,13 +205,12 @@ export function MemberConsultationPage() {
       }
     }, [selectedRef, loadDetail]);
 
-    // Only scroll inner messages container when the user explicitly sends a message
     useEffect(() => {
-      if (userJustSentRef.current) {
-        scrollToBottom();
-        userJustSentRef.current = false;
+      if (!sending && shouldRefocusRef.current) {
+        shouldRefocusRef.current = false;
+        composerRef.current?.focus();
       }
-    }, [activeConversation?.messages]);
+    }, [sending]);
 
     // Window focus or visibility change: perform a one-off catch-up sync (no continuous polling loop)
     useEffect(() => {
@@ -323,8 +338,8 @@ export function MemberConsultationPage() {
 
     // Send message
     const handleSendMessage = async (e) => {
-      e.preventDefault();
-      if (!activeConversation || !messageInput.trim()) return;
+      e?.preventDefault?.();
+      if (!activeConversation || !messageInput.trim() || sending) return;
 
       if (activeConversation.status === 'CLOSED') {
         setError(t('chatClosedWarning'));
@@ -337,17 +352,25 @@ export function MemberConsultationPage() {
         return;
       }
 
+      const verified = await ensureVerifiedEmail({ role: 'MEMBER' });
+      if (!verified) return;
+
       setSending(true);
       setError(null);
+      shouldRefocusRef.current = true;
 
       try {
         const key = newCommandId();
         await api.sendMessage(key, activeConversation.conversationReference, { message: messageInput.trim() });
         setMessageInput('');
-        userJustSentRef.current = true;
+        markUserSent();
         loadDetail(activeConversation.conversationReference, true);
         loadConversations(true);
       } catch (err) {
+        if (isEmailNotVerifiedError(err)) {
+          openVerificationRequiredNotice();
+          return;
+        }
         if (err.status === 429 || err.code === 'CHAT_RATE_LIMITED') {
           const retryAfter = err.retryAfterSeconds || 60;
           setRateLimitSeconds(retryAfter);
@@ -357,7 +380,14 @@ export function MemberConsultationPage() {
         }
       } finally {
         setSending(false);
+        composerRef.current?.focus();
       }
+    };
+
+    const handleOpenNewModal = async () => {
+      const verified = await ensureVerifiedEmail({ role: 'MEMBER' });
+      if (!verified) return;
+      setIsModalOpen(true);
     };
 
     // Close conversation
@@ -429,7 +459,7 @@ export function MemberConsultationPage() {
             <button
               type="button"
               className="btn-primary-consultation"
-              onClick={() => setIsModalOpen(true)}
+              onClick={handleOpenNewModal}
               style={{ fontSize: '0.85rem', padding: '0.4rem 0.8rem' }}
             >
               + {t('newConsultation')}
@@ -572,7 +602,8 @@ export function MemberConsultationPage() {
               {error && <div className="consultation-alert error">{error}</div>}
 
               {/* Messages Thread */}
-                <div className="consultation-messages-thread" ref={messagesContainerRef}>
+                <div className="consultation-messages-wrapper">
+                  <div className="consultation-messages-thread" ref={messagesContainerRef} onScroll={handleMessagesScroll}>
                   {loadingDetail && !activeConversation.messages ? (
                     <div style={{ textAlign: 'center', color: '#888', padding: '2rem' }}>
                       {t('loadingDetail')}
@@ -632,6 +663,19 @@ export function MemberConsultationPage() {
                       </div>
                     )}
                   <div ref={messagesEndRef} />
+                  </div>
+                  {showJumpButton && (
+                    <button
+                      type="button"
+                      className="consultation-jump-bottom-btn"
+                      onClick={scrollToBottom}
+                      aria-label={t('scrollToBottom')}
+                      title={t('scrollToBottom')}
+                      data-testid="consultation-jump-bottom-btn"
+                    >
+                      <span className="material-symbols-outlined" aria-hidden="true">arrow_downward</span>
+                    </button>
+                  )}
                 </div>
 
                 {/* Composer */}
@@ -643,12 +687,13 @@ export function MemberConsultationPage() {
                   ) : (
                     <>
                       <textarea
+                        ref={composerRef}
                         className="consultation-textarea"
                         placeholder={t('typeMessagePlaceholder')}
                         value={messageInput}
                         onChange={(e) => setMessageInput(e.target.value)}
                         onKeyDown={(e) => {
-                          if (e.key === 'Enter' && !e.shiftKey) {
+                          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent?.isComposing) {
                             e.preventDefault();
                             handleSendMessage(e);
                           }

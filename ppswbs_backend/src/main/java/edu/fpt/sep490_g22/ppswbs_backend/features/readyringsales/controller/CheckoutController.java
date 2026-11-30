@@ -42,7 +42,7 @@ public class CheckoutController {
 
     @PostMapping("/api/v1/ready-ring-shipping-quotes")
     public CheckoutDtos.ShippingQuoteView quoteShipping(HttpServletRequest request, @Valid @RequestBody CheckoutDtos.ShippingQuoteRequest body) {
-        RetailMemberActor actor = actorResolver.requireActiveMember(request);
+        RetailMemberActor actor = actorResolver.requireVerifiedMember(request);
         var realPreview = quotePreview.getIfAvailable();
         return realPreview == null ? checkoutService.quoteShipping(actor.accountId(), body)
             : realPreview.quoteShipping(actor.accountId(), body);
@@ -53,7 +53,7 @@ public class CheckoutController {
     public CheckoutDtos.GroupedCheckoutView createCheckout(HttpServletRequest request,
                                                             @RequestHeader("Idempotency-Key") String idempotencyKey,
                                                             @Valid @RequestBody CheckoutDtos.CreateGroupedCheckoutRequest body) {
-        RetailMemberActor actor = actorResolver.requireActiveMember(request);
+        RetailMemberActor actor = actorResolver.requireVerifiedMember(request);
         // Real acceptance (FE-06 reserve, FE-02 holds) when enabled; the local profile has no such bean and keeps its
         // simple path, so the same .env works in both profiles.
         var realAcceptance = testAcceptanceEnabled ? acceptance.getIfAvailable() : null;
@@ -63,7 +63,7 @@ public class CheckoutController {
 
     @PostMapping("/api/v1/ready-ring-checkouts/{checkoutId}/payment")
     public CheckoutDtos.PaymentRedirectView initiatePayment(HttpServletRequest request, @PathVariable String checkoutId) {
-        RetailMemberActor actor = actorResolver.requireActiveMember(request);
+        RetailMemberActor actor = actorResolver.requireVerifiedMember(request);
         return paymentService.initiate(actor.accountId(), checkoutId);
     }
 }

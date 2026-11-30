@@ -73,6 +73,7 @@ Without consent, the image cannot be stored or submitted.
 | Courier pickup & delivery (GHTK) | Deny | Deny | Deny | Deny | Deny | Advance `HANDED_TO_CARRIER` & `DELIVERED` |
 
 All Member actions require Firebase identity, an active Mland Member account,
+**verified email (`emailVerified == true` — server returns `403 EMAIL_NOT_VERIFIED` when unverified; FE keeps pages viewable and blocks action initiation with a verification-required notification)**,
 resource ownership and current request/version state. Carrier actions require an
 active account with role `CARRIER`. Client-supplied role, owner, status, quote, or
 reviewer fields are ignored.
@@ -114,7 +115,7 @@ Approved in session by Hồ Hoàng Quốc and Feature owner Ngô Tiến Đạt o
   - FE-004 selects the email recorded on the owning Member account, not a shipping-address contact, and requests no more than one original email per business event and template. Email requests become deliverable only after the business transition commits. Template, recipient, or SMTP failure must not reverse a valid Staff/Manager decision; FE-007 records a safe operational failure and handles definite SMTP failures with one initial attempt plus at most two retries. No special late-delivery cancellation is introduced for an already queued approval email.
   - Manager rejection of an internal Staff quote is not a Member email trigger. Emails must not expose a draft quote, Manager's internal rejection reason, another Member's data, a token, or a payment payload.
   - Order Paid and In-Production: Member is notified via `CUSTOM_ORDER_IN_PRODUCTION`. All active Staff and active Managers are notified via `CUSTOM_ORDER_IN_PRODUCTION_ALERT` upon order full payment and upon status advancement to `IN_PRODUCTION`.
-- **Legacy Basic AI Support:** while the legacy route remains, all Guest prompts together are capped per day (default 100, configurable) in addition to the per-session limit; exceeding it returns the existing `429` quota answer. Member limits are unchanged.
+- **Legacy Basic AI Support:** while the legacy route `/ai-support` remains, all Guest prompts together are capped per day (default 100, configurable) in addition to the per-session limit; exceeding it returns the existing `429` quota answer. Member limits are unchanged. Basic AI Support remains exempt from the Member email-verification gate so Guests and unverified Members can still ask public questions.
 
 > [!NOTE]
 > **Legacy Route Removal (26/11/2026):** Tuyến đường riêng lẻ `/price-proposals/:proposalId/ai-suggestions` là dead route/thử nghiệm prototype cũ không có liên kết từ giao diện người dùng và đã được loại bỏ hoàn toàn. Toàn bộ thao tác soạn và duyệt báo giá được tích hợp trực tiếp trên trang quản lý yêu cầu thiết kế (`/design-review-requests/:id`) và danh sách đơn chế tác (`/staff/custom-orders`, `/manager/custom-orders`).

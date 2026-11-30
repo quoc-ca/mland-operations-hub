@@ -21,6 +21,7 @@ const baseMessages = {
     'aiChat.charCount': '{count}/2.000 ký tự',
     'aiChat.quotaNotice': 'Còn {remaining}/{limit} lượt hỏi hôm nay • Reset lúc 00:00',
     'aiChat.quotaExceeded': 'Bạn đã sử dụng hết số lượt hỏi AI trong ngày. Lượt hỏi sẽ được làm mới vào lúc 00:00.',
+    'aiChat.scrollToBottom': 'Cuộn xuống tin nhắn mới nhất',
 
     // F04-DESIGN-WORKSPACE
     'workspace.title': 'Biến ý tưởng của bạn thành hiện thực',
@@ -33,6 +34,7 @@ const baseMessages = {
     'workspace.imageLabel': 'Hình ảnh tham khảo mẫu thiết kế (không bắt buộc)',
     'workspace.imageHint': 'Định dạng JPEG, PNG, WEBP. Tối đa 5 MB. Độ phân giải tối đa 4096×4096.',
     'workspace.submit': 'Gửi yêu cầu thiết kế',
+    'workspace.submitting': 'Đang gửi…',
     'workspace.success': 'Yêu cầu đã được gửi thành công, đang đợi phản hồi của nhân viên',
     'workspace.charCount': '{count}/4.000 ký tự',
     'workspace.fileSelected': 'Đã chọn ảnh: {name} ({size})',
@@ -203,6 +205,7 @@ const baseMessages = {
     'aiChat.charCount': '{count}/2,000 characters',
     'aiChat.quotaNotice': '{remaining}/{limit} prompts left today • Resets at 00:00',
     'aiChat.quotaExceeded': 'You have reached your daily AI prompt limit. Quota resets at 00:00.',
+    'aiChat.scrollToBottom': 'Scroll to latest message',
 
     // F04-DESIGN-WORKSPACE
     'workspace.title': 'Bringing Your Ideas to Life',
@@ -215,6 +218,7 @@ const baseMessages = {
     'workspace.imageLabel': 'Reference design image (optional)',
     'workspace.imageHint': 'JPEG, PNG, WEBP. Max 5 MB. Max resolution 4096×4096.',
     'workspace.submit': 'Submit design request',
+    'workspace.submitting': 'Submitting…',
     'workspace.success': 'Your request has been submitted successfully and is awaiting staff review.',
     'workspace.charCount': '{count}/4,000 characters',
     'workspace.fileSelected': 'Selected image: {name} ({size})',

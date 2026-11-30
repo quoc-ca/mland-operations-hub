@@ -710,7 +710,7 @@ paths:
           $ref: '#/components/responses/ForbiddenError'
     post:
       summary: Add new shipping address
-      description: Adds a new shipping address. Validates phone number to 10-digit VN format, enforces max 10 addresses quota. Auto-sets default if first address.
+      description: Adds a new shipping address. Requires verified email (403 EMAIL_NOT_VERIFIED if unverified). Validates phone number to 10-digit VN format, enforces max 10 addresses quota. Auto-sets default if first address.
       operationId: createOwnAddress
       security:
         - bearerAuth: []
@@ -764,7 +764,7 @@ paths:
   /api/v1/accounts/me/addresses/{addressId}:
     put:
       summary: Update shipping address
-      description: Updates an existing shipping address owned by the authenticated Member.
+      description: Updates an existing shipping address owned by the authenticated Member. Requires verified email (403 EMAIL_NOT_VERIFIED if unverified).
       operationId: updateOwnAddress
       security:
         - bearerAuth: []
@@ -799,7 +799,7 @@ paths:
           $ref: '#/components/responses/NotFoundError'
     delete:
       summary: Delete shipping address
-      description: Physically removes a shipping address. Rejects deletion if address is default and other addresses exist.
+      description: Physically removes a shipping address. Requires verified email (403 EMAIL_NOT_VERIFIED if unverified). Rejects deletion if address is default and other addresses exist.
       operationId: deleteOwnAddress
       security:
         - bearerAuth: []
@@ -828,7 +828,7 @@ paths:
   /api/v1/accounts/me/addresses/{addressId}/default:
     patch:
       summary: Set address as default
-      description: Designates the address as default and unsets the previous default address atomically.
+      description: Designates the address as default and unsets the previous default address atomically. Requires verified email (403 EMAIL_NOT_VERIFIED if unverified).
       operationId: setDefaultAddress
       security:
         - bearerAuth: []

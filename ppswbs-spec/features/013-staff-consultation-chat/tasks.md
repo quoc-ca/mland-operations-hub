@@ -10,9 +10,9 @@
   unauthorized access, closure and UTF-8 rendering.
 
 **Date created**: 2026-11-18  
-**Date updated**: 2026-11-22
+**Date updated**: 2026-11-30
 **Author**: Ngô Tiến Đạt  
-**Last updated by**: Ngô Tiến Đạt
+**Last updated by**: Phan Sơn
 
 ## Specification and approval
 
@@ -80,10 +80,8 @@
   design-context chatboxes.
 - [ ] T013-062 Keep sidebar width stable across loading, empty, error and loaded
   states.
-- [ ] T013-063 Remove polling/load-driven auto-scroll; preserve reader position
-  and reveal messages only after explicit successful send.
-- [ ] T013-064 Add Member/Staff/Manager E2E for initial top position, polling,
-  send/retry, new-message affordance and UTF-8 Vietnamese rendering.
+- [ ] T013-063 *(Superseded 2026-11-30)* Implement Smart Auto-Scroll inside the inner message container in `MemberConsultationPage.jsx` and `StaffConsultationInboxPage.jsx` (scroll to bottom on conversation open/switch, explicit send, and inbound SSE/polling messages when near bottom, comparing message count/`messageReference` rather than polling array identity; preserve scroll position with a visible icon-only jump button using Google Icons `arrow_downward` ↓ via `Material Symbols Outlined` in `index.html` or Google Material SVG and accessible `aria-label`/`title` when scrolled up).
+- [ ] T013-064 Add Member/Staff/Manager E2E for Smart Auto-Scroll (open, send, near-bottom, scrolled-up jump button), continuous composer focus retention, polling, send/retry, and UTF-8 Vietnamese rendering.
 - [ ] T013-065 Attach screenshots and close the defect only after desktop and
   mobile visual consistency checks pass.
 
@@ -94,4 +92,10 @@
 - [ ] T013-072 [P] Maintain claimed conversation visibility in Staff inbox list with clear claimant badge ("Đã tiếp nhận" / "Đang phụ trách") and read-only mode for non-claimants.
 - [ ] T013-073 [P] Enforce non-claimant read-only composer block ("Cuộc trò chuyện đang được phụ trách bởi nhân viên khác") while retaining Manager release authority.
 - [ ] T013-074 Verify component tests and Browser MCP scenarios for rich design hover and cross-staff claim visibility.
+
+## Version 1.5 — Email Verification Gate & Continuous Chat UX (2026-11-30 — APPROVED FOR IMPLEMENTATION `T013-063`, `T013-075`–`T013-077`, Tech Lead: Phan Sơn)
+
+- [ ] T013-075 Propagate `actor.emailVerified()` through `AccountActorAdapter` → `CallerActor` and enforce `emailVerified == true` (`ConsultationException.forbidden("EMAIL_NOT_VERIFIED", ...)`) for `MEMBER` callers on `POST /api/v1/consultations` and `POST /api/v1/consultations/{conversationReference}/messages` in `ConsultationController` / `ConsultationApplicationService`, with unit/integration tests.
+- [ ] T013-076 Keep Member consultation views readable for unverified Members, block new-conversation/send-message initiation with a verification-required notification, and handle `403 EMAIL_NOT_VERIFIED` gracefully.
+- [ ] T013-077 Restore focus to the composer `textarea` after sending in `MemberConsultationPage.jsx` and `StaffConsultationInboxPage.jsx` so users can type continuously without re-clicking the chat bar.
 

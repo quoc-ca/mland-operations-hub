@@ -2,6 +2,8 @@ package edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.contr
 
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.ActorContext;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.ActorRole;
+import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.ActorStatus;
+import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.CurrentAccountActor;
 import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.dto.*;
 import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.service.RingDesignException;
 import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.service.WorkshopRingDesignApplicationService;
@@ -22,7 +24,7 @@ public class WorkshopRingDesignController {
     public ResponseEntity<DesignResponseDto> createWorkshopDesign(
             @RequestHeader("Idempotency-Key") String idempotencyKey,
             @Valid @RequestBody CreateDesignRequest request) {
-        Long memberAccountId = requireMemberAccountId();
+        Long memberAccountId = requireVerifiedMemberAccountId();
         DesignResponseDto dto = applicationService.createDraft(request, memberAccountId, null, idempotencyKey);
         return ResponseEntity.status(HttpStatus.CREATED).body(dto);
     }
@@ -61,7 +63,7 @@ public class WorkshopRingDesignController {
             @RequestHeader("Idempotency-Key") String idempotencyKey,
             @RequestHeader("If-Match-Version") Long ifMatchVersion,
             @Valid @RequestBody SaveDesignVersionRequest request) {
-        Long memberAccountId = requireMemberAccountId();
+        Long memberAccountId = requireVerifiedMemberAccountId();
         DesignResponseDto dto = applicationService.saveVersion(designId, request, memberAccountId, null,
                 ifMatchVersion, idempotencyKey);
         return ResponseEntity.ok(dto);
@@ -73,7 +75,7 @@ public class WorkshopRingDesignController {
             @RequestHeader("Idempotency-Key") String idempotencyKey,
             @RequestHeader("If-Match-Version") Long ifMatchVersion,
             @Valid @RequestBody SaveDesignVersionRequest request) {
-        Long memberAccountId = requireMemberAccountId();
+        Long memberAccountId = requireVerifiedMemberAccountId();
         DesignResponseDto dto = applicationService.evaluateDesign(designId, request, memberAccountId, null,
                 ifMatchVersion, idempotencyKey);
         return ResponseEntity.ok(dto);
@@ -84,7 +86,7 @@ public class WorkshopRingDesignController {
             @PathVariable String designId,
             @RequestHeader("Idempotency-Key") String idempotencyKey,
             @RequestHeader("If-Match-Version") Long ifMatchVersion) {
-        Long memberAccountId = requireMemberAccountId();
+        Long memberAccountId = requireVerifiedMemberAccountId();
         DesignResponseDto dto = applicationService.archive(designId, memberAccountId, null, ifMatchVersion,
                 idempotencyKey);
         return ResponseEntity.ok(dto);
@@ -95,7 +97,7 @@ public class WorkshopRingDesignController {
             @PathVariable String designId,
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             @RequestHeader(value = "If-Match-Version", required = false) Long ifMatchVersion) {
-        Long memberAccountId = requireMemberAccountId();
+        Long memberAccountId = requireVerifiedMemberAccountId();
         String key = idempotencyKey != null && !idempotencyKey.isBlank() ? idempotencyKey : java.util.UUID.randomUUID().toString();
         DesignResponseDto dto = applicationService.restore(designId, memberAccountId, null, ifMatchVersion, key);
         return ResponseEntity.ok(dto);
@@ -107,22 +109,36 @@ public class WorkshopRingDesignController {
             @RequestHeader("Idempotency-Key") String idempotencyKey,
             @RequestHeader("If-Match-Version") Long ifMatchVersion,
             @Valid @RequestBody AttachDesignRequestDto request) {
-        Long memberAccountId = requireMemberAccountId();
+        Long memberAccountId = requireVerifiedMemberAccountId();
         BookingDesignSnapshotDto dto = applicationService.attachToBooking(designId, request, memberAccountId, null,
                 ifMatchVersion, idempotencyKey);
         return ResponseEntity.ok(dto);
     }
 
+    private Long requireVerifiedMemberAccountId() {
+        CurrentAccountActor actor = requireActiveMemberActor();
+        if (!actor.emailVerified()) {
+            throw RingDesignException
+                    .forbidden("EMAIL_NOT_VERIFIED",
+                            "Vui lòng xác thực email trước khi thực hiện thao tác thiết kế nhẫn.");
+        }
+        return actor.accountId();
+    }
+
     private Long requireMemberAccountId() {
+        return requireActiveMemberActor().accountId();
+    }
+
+    private CurrentAccountActor requireActiveMemberActor() {
         var actor = ActorContext.getCurrentActor()
                 .orElseThrow(() -> RingDesignException
                         .unauthorized("DESIGN_MEMBER_AUTH_REQUIRED",
                                 "Yêu cầu đăng nhập tài khoản hội viên để thực hiện thao tác thiết kế nhẫn."));
-        if (actor.role() != ActorRole.MEMBER) {
+        if (actor.status() != ActorStatus.ACTIVE || actor.role() != ActorRole.MEMBER) {
             throw RingDesignException
                     .forbidden("DESIGN_MEMBER_ACCESS_DENIED",
                             "Chỉ tài khoản hội viên hoạt động mới được thao tác thiết kế nhẫn.");
         }
-        return actor.accountId();
+        return actor;
     }
 }

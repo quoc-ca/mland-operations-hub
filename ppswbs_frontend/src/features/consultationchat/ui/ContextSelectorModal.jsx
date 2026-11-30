@@ -4,10 +4,15 @@ import { consultationMessages } from '../messages';
 import { useT } from '../../../shared/i18n/I18nProvider';
 import { validateMessageText, countCodePoints, MAX_MESSAGE_LENGTH } from '../domain/chatRules';
 import { newCommandId } from '../../../shared/api/http';
+import {
+  isEmailNotVerifiedError,
+  useEmailVerificationGate,
+} from '../../accountmanagement';
 
 export function ContextSelectorModal({ isOpen, onClose, onCreated }) {
   const t = useT(consultationMessages);
   const api = useConsultationChatApi();
+  const { ensureVerifiedEmail, openVerificationRequiredNotice } = useEmailVerificationGate();
 
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -61,6 +66,9 @@ export function ContextSelectorModal({ isOpen, onClose, onCreated }) {
       }
     }
 
+    const verified = await ensureVerifiedEmail({ role: 'MEMBER' });
+    if (!verified) return;
+
     setSubmitting(true);
     setError(null);
 
@@ -79,6 +87,10 @@ export function ContextSelectorModal({ isOpen, onClose, onCreated }) {
       }
       onClose();
     } catch (err) {
+      if (isEmailNotVerifiedError(err)) {
+        openVerificationRequiredNotice();
+        return;
+      }
       setError(err.message || t('errorGeneral'));
     } finally {
       setSubmitting(false);

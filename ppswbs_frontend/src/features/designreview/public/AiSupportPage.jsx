@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../../shared/auth/AuthProvider';
 import { useRole } from '../../../shared/auth/useRole';
 import { useT } from '../../../shared/i18n/I18nProvider';
@@ -6,6 +6,8 @@ import { ErrorNotice, Field, Loading, useCommand } from '../../../shared/ui/comp
 import { useDesignReviewApi } from '../api/useDesignReviewApi';
 import { designReviewMessages } from '../messages';
 import { LIMITS } from '../rules';
+
+const NEAR_BOTTOM_THRESHOLD_PX = 80;
 
 export default function AiSupportPage() {
   const t = useT(designReviewMessages);
@@ -26,6 +28,7 @@ export default function AiSupportPage() {
     return [];
   });
   const [clientError, setClientError] = useState('');
+  const [showJumpButton, setShowJumpButton] = useState(false);
   const [quota, setQuota] = useState(() => {
     if (typeof localStorage !== 'undefined') {
       try {
@@ -38,6 +41,14 @@ export default function AiSupportPage() {
     return null;
   });
 
+  const messagesContainerRef = useRef(null);
+  const textareaRef = useRef(null);
+  const isNearBottomRef = useRef(true);
+  const userJustSentRef = useRef(false);
+  const shouldRefocusRef = useRef(false);
+  const didMountScrollRef = useRef(false);
+  const lastSnapshotRef = useRef({ count: 0, lastKey: '' });
+
   const role = useRole();
   const isMember = status === 'signed-in' && role === 'MEMBER';
   const defaultLimit = isMember ? 10 : 3;
@@ -46,6 +57,25 @@ export default function AiSupportPage() {
   const isQuotaExceeded = (quota && quota.remaining <= 0) || command.error?.code === 'AI_DAILY_QUOTA_EXCEEDED';
   const charCount = [...inputMessage].length;
 
+  const scrollMessagesToBottom = () => {
+    const el = messagesContainerRef.current;
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
+    isNearBottomRef.current = true;
+    setShowJumpButton(false);
+  };
+
+  const handleMessagesScroll = () => {
+    const el = messagesContainerRef.current;
+    if (!el) return;
+    const distance = el.scrollHeight - el.scrollTop - el.clientHeight;
+    const near = distance <= NEAR_BOTTOM_THRESHOLD_PX;
+    isNearBottomRef.current = near;
+    if (near) {
+      setShowJumpButton(false);
+    }
+  };
+
   useEffect(() => {
     if (typeof localStorage !== 'undefined') {
       try {
@@ -53,6 +83,39 @@ export default function AiSupportPage() {
       } catch {}
     }
   }, [messages]);
+
+  const lastMsg = messages.length > 0 ? messages[messages.length - 1] : null;
+  const lastMsgKey = lastMsg ? `${lastMsg.sender}:${lastMsg.timestamp || ''}:${lastMsg.text || ''}` : '';
+
+  useEffect(() => {
+    if (!didMountScrollRef.current) {
+      didMountScrollRef.current = true;
+      lastSnapshotRef.current = { count: messages.length, lastKey: lastMsgKey };
+      if (messages.length > 0) {
+        scrollMessagesToBottom();
+      }
+      return;
+    }
+
+    const prev = lastSnapshotRef.current;
+    const changed = messages.length !== prev.count || lastMsgKey !== prev.lastKey;
+    lastSnapshotRef.current = { count: messages.length, lastKey: lastMsgKey };
+    if (!changed) return;
+
+    if (userJustSentRef.current || isNearBottomRef.current) {
+      scrollMessagesToBottom();
+      userJustSentRef.current = false;
+    } else {
+      setShowJumpButton(true);
+    }
+  }, [messages.length, lastMsgKey]);
+
+  useEffect(() => {
+    if (!command.pending && shouldRefocusRef.current) {
+      shouldRefocusRef.current = false;
+      textareaRef.current?.focus();
+    }
+  }, [command.pending]);
 
   useEffect(() => {
     if (typeof localStorage !== 'undefined' && quota) {
@@ -86,8 +149,8 @@ export default function AiSupportPage() {
   };
 
   async function handleSend(e) {
-    e.preventDefault();
-    if (isQuotaExceeded) return;
+    e?.preventDefault?.();
+    if (command.pending || isQuotaExceeded) return;
     const trimmed = inputMessage.trim();
     if (!trimmed) {
       setClientError(t('validation.required'));
@@ -100,6 +163,8 @@ export default function AiSupportPage() {
     setClientError('');
 
     const userEntry = { sender: 'user', text: trimmed, timestamp: new Date().toISOString() };
+    userJustSentRef.current = true;
+    shouldRefocusRef.current = true;
     setMessages(prev => [...prev, userEntry]);
 
     try {
@@ -123,6 +188,8 @@ export default function AiSupportPage() {
       if (err?.quota) {
         setQuota(err.quota);
       }
+    } finally {
+      textareaRef.current?.focus();
     }
   }
 
@@ -158,24 +225,38 @@ export default function AiSupportPage() {
       </div>
 
       <div className="chat-box" aria-live="polite">
-        <div className="chat-messages">
-          {messages.length === 0 ? (
-            <p className="muted center" style={{ margin: 'auto' }}>
-              {t('aiChat.empty')}
-            </p>
-          ) : (
-            messages.map((msg, index) => (
-              <div key={index} className={`chat-message ${msg.sender}`}>
-                <span className="badge">
-                  {msg.sender === 'user'
-                    ? (isMember ? t('aiChat.memberBadge') : t('aiChat.guestBadge'))
-                    : t('aiChat.title')}
-                </span>
-                <p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{msg.text}</p>
-              </div>
-            ))
+        <div className="chat-messages-container">
+          <div className="chat-messages" ref={messagesContainerRef} onScroll={handleMessagesScroll}>
+            {messages.length === 0 ? (
+              <p className="muted center" style={{ margin: 'auto' }}>
+                {t('aiChat.empty')}
+              </p>
+            ) : (
+              messages.map((msg, index) => (
+                <div key={index} className={`chat-message ${msg.sender}`}>
+                  <span className="badge">
+                    {msg.sender === 'user'
+                      ? (isMember ? t('aiChat.memberBadge') : t('aiChat.guestBadge'))
+                      : t('aiChat.title')}
+                  </span>
+                  <p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{msg.text}</p>
+                </div>
+              ))
+            )}
+            {command.pending && <Loading />}
+          </div>
+          {showJumpButton && (
+            <button
+              type="button"
+              className="chat-jump-bottom-btn"
+              onClick={scrollMessagesToBottom}
+              aria-label={t('aiChat.scrollToBottom')}
+              title={t('aiChat.scrollToBottom')}
+              data-testid="ai-chat-jump-bottom-btn"
+            >
+              <span className="material-symbols-outlined" aria-hidden="true">arrow_downward</span>
+            </button>
           )}
-          {command.pending && <Loading />}
         </div>
 
         <form onSubmit={handleSend} className="chat-form">
@@ -190,10 +271,17 @@ export default function AiSupportPage() {
           <div className="chat-input-row">
             <Field label={t('aiChat.title')} hint={t('aiChat.charCount', { count: charCount })}>
               <textarea
+                ref={textareaRef}
                 value={inputMessage}
                 onChange={e => {
                   setInputMessage(e.target.value);
                   if (clientError) setClientError('');
+                }}
+                onKeyDown={e => {
+                  if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent?.isComposing) {
+                    e.preventDefault();
+                    handleSend(e);
+                  }
                 }}
                 placeholder={t('aiChat.inputPlaceholder')}
                 disabled={command.pending || isQuotaExceeded}

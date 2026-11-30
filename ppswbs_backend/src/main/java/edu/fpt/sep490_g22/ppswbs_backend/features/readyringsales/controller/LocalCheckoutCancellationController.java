@@ -19,11 +19,11 @@ public class LocalCheckoutCancellationController {
 
     @PostMapping("/api/v1/ready-ring-checkouts/{checkoutId}/cancellations")
     public CheckoutDtos.GroupedCheckoutView cancel(HttpServletRequest request, @PathVariable String checkoutId) {
-        return cancellation.cancelAsDemoExpiry(actors.requireActiveMember(request).accountId(), checkoutId);
+        return cancellation.cancelAsDemoExpiry(actors.requireVerifiedMember(request).accountId(), checkoutId);
     }
 
     @PostMapping("/api/v1/ready-ring-orders/{orderId}/cancellations")
     public CheckoutDtos.GroupedCheckoutView cancelBranchOrder(HttpServletRequest request, @PathVariable String orderId) {
-        return cancellation.cancelBranchOrderAsDemo(actors.requireActiveMember(request).accountId(), orderId);
+        return cancellation.cancelBranchOrderAsDemo(actors.requireVerifiedMember(request).accountId(), orderId);
     }
 }

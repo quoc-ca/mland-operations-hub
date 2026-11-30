@@ -3,7 +3,7 @@
 > **[SUPERSEDED ON 2026-11-29]** Tài liệu đơn lẻ này thuộc baseline cũ (2026-11-24). Thiết kế đầy đủ hiện hành (gồm CO Checkout riêng, địa chỉ & phí GHTK, hủy đơn/tự hủy 24–72h, tách tab Staff và lịch sử GHTK) đã được chuẩn hóa tại [design/architecture.md](design/architecture.md), [design/workflows.md](design/workflows.md) và [design/ui-flow.md](design/ui-flow.md).
 
 Date created: 2026-11-20
-Date updated: 2026-11-29
+Date updated: 2026-11-30
 Author: Ngô Tiến Đạt
 Last updated by: Phan Sơn
 
@@ -92,28 +92,29 @@ makes the five-image limit visible and makes image-quality feedback a first-
 class state beside the upload area. It does not add a field or change the
 Member-only request boundary.
 
-## Consultation geometry and scroll contract
+## Consultation geometry and Smart Auto-Scroll contract (updated 2026-11-30)
 
 The contextual and general consultation chats share one outer width token,
 header/message/composer spacing scale, desktop maximum width and mobile
 full-width behavior. Loading, empty, error and loaded sidebar states reserve
-the same horizontal width.
+the same horizontal width. For AI Support (`/ai-support`), the input `.field`
+container fills the available composer width, `Enter` (without `Shift`) submits,
+and keyboard focus returns to the `textarea` after sending.
 
-The implementation must not scroll the page or message thread as a side effect
-of route mount, conversation selection, polling, focus, visibility change,
-loading or empty-state rendering. The first view opens at the top. A successful
-explicit send may reveal the sent message. Polling preserves the reader's
-position; a new inbound message while reading older content uses a non-blocking
-new-message affordance rather than moving the viewport.
+All chat scrolling stays strictly inside the inner message-thread container
+(never scrolling the outer document `window` unexpectedly):
+1. Opening or switching a thread scrolls the inner container to the latest message.
+2. An explicit user send scrolls to the sent message and restores focus to the composer.
+3. Inbound messages (AI reply, SSE, or polling) auto-scroll to the bottom only when the reader is already near the bottom; if the reader has scrolled up to read older history, the viewport stays at its position and shows a visible icon-only jump button using the Google Icons (Material Symbols) `arrow_downward` (↓) icon (with accessible `aria-label`/`title`).
 
 ## Frontend and E2E handoff
 
 The next implementation agent must recompose the request page from existing
-shared patterns, reuse one consultation surface-width contract, remove effects
-that scroll solely because messages changed or polling completed, preserve
-Vietnamese UTF-8 rendering, and add E2E coverage for geometry, initial top
-position, polling stability, send behavior, sidebar width stability and
-permission-safe context display.
+shared patterns, fix the `common.loading` i18n fallback bug on the design
+request submit button, enforce the FE verification-required notification on
+unverified Member action initiation (while keeping pages viewable and keeping
+`/ai-support` open), implement Smart Auto-Scroll + full-width/Enter/focus-retaining
+composer behavior, preserve Vietnamese UTF-8 rendering, and add E2E coverage.
 
 No production code is changed by this update. The Figma draft remains pending
 user approval.

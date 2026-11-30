@@ -25,6 +25,11 @@ export { InternalAccountSetupPage } from './components/InternalAccountSetupPage'
 export { AdminRouteGuard } from './components/AdminRouteGuard';
 export { RouteAccessGuard } from './components/RouteAccessGuard';
 export { CarrierPortalPage } from './components/CarrierPortalPage';
+export {
+  EmailVerificationGateProvider,
+  useEmailVerificationGate,
+  isEmailNotVerifiedError,
+} from './components/EmailVerificationGateProvider';
 export type {
   AccountResponse,
   ProfileResponse,

@@ -4,6 +4,10 @@ import { useWorkshopRingDesignApi, getStoredGuestSession } from '../api/useWorks
 import { useWorkshopDesignCommand } from '../application/useWorkshopDesignCommand';
 import { useAuth } from '../../../shared/auth/AuthProvider';
 import { useRole } from '../../../shared/auth/useRole';
+import {
+  isEmailNotVerifiedError,
+  useEmailVerificationGate,
+} from '../../accountmanagement';
 import { RequireSession } from '../../../shared/auth/RequireSession';
 import { useLanguage, useT, useFormat, useEnumLabel } from '../../../shared/i18n/I18nProvider';
 import { wholeMoney } from '../domain/designFormat';
@@ -22,6 +26,7 @@ export default function DesignEvaluationPage() {
   const role = useRole();
   const canConsult = !role || role === 'MEMBER';
   const api = useWorkshopRingDesignApi();
+  const { ensureVerifiedEmail, openVerificationRequiredNotice } = useEmailVerificationGate();
 
   const [design, setDesign] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -155,12 +160,20 @@ export default function DesignEvaluationPage() {
   }, [design, previewModel, publishedPackages]);
 
   const handleArchive = async () => {
+    if (isAuthenticated) {
+      const verified = await ensureVerifiedEmail({ role: 'MEMBER' });
+      if (!verified) return;
+    }
     try {
       const res = await executeArchive(designId, design.designVersion);
       setDesign(res);
       setShowArchiveConfirm(false);
-    } catch {
-      // Error handled by command hook
+    } catch (err) {
+      if (isEmailNotVerifiedError(err)) {
+        setShowArchiveConfirm(false);
+        openVerificationRequiredNotice();
+      }
+      // Other errors handled by command hook
     }
   };
 

@@ -98,7 +98,7 @@ public class WorkshopCartQuoteService {
                 && request.benefitSelection().requestsBenefit();
         Long buyerMemberAccountId = authorizationHeader == null || authorizationHeader.isBlank()
                 ? null
-                : authorization.requireMemberOwnership(authorizationHeader, null).accountId();
+                : authorization.requireVerifiedMemberOwnership(authorizationHeader, null).accountId();
         if (wantsMemberBenefit && buyerMemberAccountId == null) {
             // Vouchers and points belong to a Member; only the automatic discount reaches a Guest (006 FR-044).
             throw new BookingCreationRejectedException(BENEFITS_NEED_A_MEMBER,

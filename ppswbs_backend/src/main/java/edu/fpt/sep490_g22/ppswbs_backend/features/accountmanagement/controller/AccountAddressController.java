@@ -5,6 +5,8 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.dto.request.
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.dto.response.AddressResponse;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.ActorContext;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.CurrentAccountActor;
+import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.VerifiedIdentity;
+import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.service.EmailNotVerifiedException;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.service.MemberAddressService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -29,7 +31,7 @@ public class AccountAddressController {
 
     @PostMapping
     public ResponseEntity<AddressResponse> createOwnAddress(@Valid @RequestBody AddressCreateRequest request) {
-        CurrentAccountActor actor = ActorContext.requireCurrentActor();
+        CurrentAccountActor actor = requireVerifiedActor();
         AddressResponse created = addressService.createAddress(actor.accountId(), request);
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
     }
@@ -45,21 +47,32 @@ public class AccountAddressController {
         @PathVariable Long addressId,
         @Valid @RequestBody AddressUpdateRequest request
     ) {
-        CurrentAccountActor actor = ActorContext.requireCurrentActor();
+        CurrentAccountActor actor = requireVerifiedActor();
         return ResponseEntity.ok(addressService.updateAddress(actor.accountId(), addressId, request));
     }
 
     @DeleteMapping("/{addressId}")
     public ResponseEntity<Void> deleteOwnAddress(@PathVariable Long addressId) {
-        CurrentAccountActor actor = ActorContext.requireCurrentActor();
+        CurrentAccountActor actor = requireVerifiedActor();
         addressService.deleteAddress(actor.accountId(), addressId);
         return ResponseEntity.noContent().build();
     }
 
     @PatchMapping("/{addressId}/default")
     public ResponseEntity<AddressResponse> setDefaultAddress(@PathVariable Long addressId) {
-        CurrentAccountActor actor = ActorContext.requireCurrentActor();
+        CurrentAccountActor actor = requireVerifiedActor();
         return ResponseEntity.ok(addressService.setDefaultAddress(actor.accountId(), addressId));
+    }
+
+    private CurrentAccountActor requireVerifiedActor() {
+        CurrentAccountActor actor = ActorContext.requireCurrentActor();
+        boolean emailVerified = ActorContext.getVerifiedIdentity()
+            .map(VerifiedIdentity::emailVerified)
+            .orElse(actor.emailVerified());
+        if (!emailVerified) {
+            throw new EmailNotVerifiedException("Email must be verified to manage shipping addresses");
+        }
+        return actor;
     }
 }
 

@@ -51,6 +51,20 @@ class RetailAuthorizationTest {
         )))).isInstanceOf(RetailAccessDeniedException.class);
     }
 
+    @Test
+    void requireVerifiedMemberRejectsUnverifiedMemberWithEmailNotVerifiedCodeAndAllowsVerified() {
+        assertThatThrownBy(() -> authorization.requireVerifiedMember(requestWith(new CurrentAccountActor(
+            95L, ActorRole.MEMBER, ActorStatus.ACTIVE, false, List.of()
+        )))).isInstanceOfSatisfying(RetailAccessDeniedException.class, ex ->
+            assertThat(ex.code()).isEqualTo("EMAIL_NOT_VERIFIED")
+        );
+
+        RetailMemberActor verified = authorization.requireVerifiedMember(requestWith(new CurrentAccountActor(
+            96L, ActorRole.MEMBER, ActorStatus.ACTIVE, true, List.of()
+        )));
+        assertThat(verified.accountId()).isEqualTo(96L);
+    }
+
     private HttpServletRequest requestWith(Object actor) {
         HttpServletRequest request = mock(HttpServletRequest.class);
         when(request.getAttribute(RetailAuthorization.CURRENT_ACTOR_ATTRIBUTE)).thenReturn(actor);

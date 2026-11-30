@@ -39,7 +39,11 @@ public class RetailExceptionHandler {
 
     @ExceptionHandler(RetailAccessDeniedException.class)
     ResponseEntity<RetailErrorResponse> forbidden(RetailAccessDeniedException exception, HttpServletRequest request) {
-        return response(HttpStatus.FORBIDDEN, "FORBIDDEN", "The account cannot perform this retail action", request);
+        String code = exception.code();
+        String message = "EMAIL_NOT_VERIFIED".equals(code)
+            ? exception.getMessage()
+            : "The account cannot perform this retail action";
+        return response(HttpStatus.FORBIDDEN, code, message, request);
     }
 
     @ExceptionHandler(RetailNotFoundException.class)

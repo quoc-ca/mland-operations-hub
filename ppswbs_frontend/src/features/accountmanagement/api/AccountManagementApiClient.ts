@@ -370,12 +370,12 @@ export class AccountManagementApiClient {
     }
 
     if (!response.ok) {
+      const payload = await response.json().catch(() => ({}));
       if (response.status === 401) {
         this.onSessionExpired?.();
-      } else if (response.status === 403) {
+      } else if (response.status === 403 && payload?.code !== 'EMAIL_NOT_VERIFIED') {
         this.onAccessDenied?.();
       }
-      const payload = await response.json().catch(() => ({}));
       throw new ApiError({
         status: response.status,
         code: payload.code || `HTTP_${response.status}`,

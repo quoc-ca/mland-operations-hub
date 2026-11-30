@@ -3,7 +3,7 @@
 > **R-INV scoped workflow approved; implementation open:** [canonical workflow and failure contract](revision-2026-11-24.md) supersedes older WF-03 invitation and role-catalogue steps. Scoped sequence: ADMIN validates email/role/scope → resolves occupancy → optionally reviews/exports a MEMBER with visibly labelled DEMO inventory → stops on MEMBER collision without releasing the email → independently provisions non-colliding STAFF/MANAGER with real UID/PENDING_SETUP → creates invitation with 48-hour expiry/outbox event → FE-007 consumes event after commit and materializes link only at SMTP send → at most two definite attempts → on `FAILED`, ADMIN may retrieve/copy current unexpired email content for outside delivery → invitee exchanges link for bound-UID setup session → links password or Google → backend verifies intended email/UID/current scope and activates → role home. Firebase-only collision has separate confirmation. MEMBER retirement is deferred to T117 until both live owners and an acceptance/retirement fence are approved; DEMO/UNAVAILABLE cannot pass its gate. Every external step has persisted stage, safe retry and explicit failure; direct login/register cannot bootstrap a pending internal email as MEMBER. Resend rotates the link after five minutes and UNKNOWN_OUTCOME reconciliation. No old account history or audit is cascade-deleted.
 
 **Date created**: 2026-10-28
-**Date updated**: 2026-11-29
+**Date updated**: 2026-11-30
 **Author**: Phan Sơn
 **Last updated by**: Phan Sơn
 
@@ -185,7 +185,7 @@
 ## WF-09: Member shipping address book management
 
 - **Trigger and actor**: Authenticated Member in Profile (`/profile/addresses`) or during Checkout in FE-08 modal.
-- **Preconditions and authorization**: WF-01 resolves caller with role `MEMBER`. Only the owning Member can view or mutate addresses.
+- **Preconditions and authorization**: WF-01 resolves caller with role `MEMBER`. Only the owning Member can view or mutate addresses. Write mutations (`POST`, `PUT`, `DELETE`, `PATCH .../default`) additionally enforce `emailVerified == true` on the server (`403 EMAIL_NOT_VERIFIED` when unverified); FE keeps the view readable and blocks write initiation with a verification-required notification.
 - **Related architecture flow**: Flow 7.
 
 1. **List/Default Query**: `GET /api/v1/accounts/me/addresses` returns all active addresses for the Member. `GET /api/v1/accounts/me/addresses/default` returns the default address or empty.

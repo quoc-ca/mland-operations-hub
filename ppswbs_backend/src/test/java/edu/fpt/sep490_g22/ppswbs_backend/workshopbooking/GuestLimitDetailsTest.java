@@ -34,7 +34,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * 003.1 Clarifications 2026-12-01 (T202–T204): limit refusals carry their numbers, a wrong OTP answers the entries
+ * 003.1 Clarifications 2026-12-01 (T209–T211): limit refusals carry their numbers, a wrong OTP answers the entries
  * left, and a contact mismatch or unknown group counts down and locks like a real challenge.
  */
 class GuestLimitDetailsTest {

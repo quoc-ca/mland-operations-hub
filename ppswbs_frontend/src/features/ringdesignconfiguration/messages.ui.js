@@ -73,6 +73,7 @@ export const uiMessages = {
     'error.IDEMPOTENCY_CONFLICT': 'Yêu cầu trùng lặp nhưng nội dung đã bị thay đổi.',
     'error.DESIGN_RULES_UNAVAILABLE': 'Hệ thống định giá và thẩm định quy tắc tạm thời không khả dụng. Vui lòng thử lại sau.',
     'error.AUTHENTICATION_REQUIRED': 'Vui lòng đăng nhập tài khoản hội viên để thực hiện thao tác này.',
+    'error.EMAIL_NOT_VERIFIED': 'Vui lòng xác thực email trước khi thực hiện thao tác thiết kế nhẫn.',
 
     // Branch compatibility page
     'branch.defaultReason': 'Chi nhánh này chưa hỗ trợ một số vật liệu kim hoàn đặc thù của mẫu nhẫn.',
@@ -266,6 +267,7 @@ export const uiMessages = {
     'error.IDEMPOTENCY_CONFLICT': 'Duplicate request, but its content has changed.',
     'error.DESIGN_RULES_UNAVAILABLE': 'The pricing and rule evaluation system is temporarily unavailable. Please try again later.',
     'error.AUTHENTICATION_REQUIRED': 'Please sign in with a member account to perform this action.',
+    'error.EMAIL_NOT_VERIFIED': 'Please verify your email before performing this ring design action.',
 
     'branch.defaultReason': 'This branch does not yet support some of the special jewelry materials used in this ring design.',
     'branch.ariaLabel': 'Branch compatibility warning',

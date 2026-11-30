@@ -30,9 +30,9 @@
 ## WF-01: Tạo & Chỉnh sửa làm rõ yêu cầu thiết kế (`existing`)
 
 - **Trigger & Actor**: Authenticated `MEMBER` từ `/design-requests/new` hoặc `/design-requests/:id`.
-- **Preconditions**: Tài khoản `ACTIVE`; ảnh đạt kiểm định chất lượng và có consent hợp lệ; sửa làm rõ yêu cầu `CLARIFICATION_REQUIRED` và `If-Match-Version`.
+- **Preconditions**: Tài khoản `ACTIVE` và đã xác thực email (`emailVerified == true`; BE trả `403 EMAIL_NOT_VERIFIED` nếu chưa verify); ảnh đạt kiểm định chất lượng và có consent hợp lệ; sửa làm rõ yêu cầu `CLARIFICATION_REQUIRED` và `If-Match-Version`.
 - **Các bước chính**:
-  1. `DesignRequestController` xác thực UID và role không phải Staff/Manager.
+  1. `DesignRequestController` xác thực UID, role `MEMBER` và `actor.emailVerified()`.
   2. `DesignAnalysisService` kiểm tra `Idempotency-Key`, chất lượng ảnh, snapshot Feature-012 qua facade (nếu có).
   3. Lưu `DesignRequest` trạng thái `NEED_REVIEW` (hoặc tạo `CustomDesignRequestRevision` và quay về `NEED_REVIEW`).
 - **Lỗi & Khôi phục**: `TOO_BLURRY` hoặc `422 DESIGN_REFERENCE_INVALID` từ chối không lưu; `409` nếu stale `If-Match-Version`.

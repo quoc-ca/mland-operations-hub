@@ -1,9 +1,9 @@
 # Feature Specification: Staff Consultation Chat
 
 **Date created**: 2026-11-18  
-**Date updated**: 2026-11-25
+**Date updated**: 2026-11-30
 **Author**: Ngô Tiến Đạt  
-**Last updated by**: Ngô Tiến Đạt  
+**Last updated by**: Phan Sơn  
 **Feature**: `013-staff-consultation-chat`  
 **Status**: MEMBER-ONLY REBASELINE — 2026-11-25
 
@@ -20,7 +20,7 @@ payment/order, replace Feature-004 AI Support, or replace Feature-004 human revi
 
 | Actor | Permission |
 |---|---|
-| Member | Create a conversation from an owned valid context, send/read own messages, close/reopen own conversation. |
+| Member | Create a conversation from an owned valid context (or general consultation), send/read own messages, close/reopen own conversation. Creating a conversation or sending messages requires `emailVerified == true` (`403 EMAIL_NOT_VERIFIED` on the server; FE keeps the page viewable and blocks action initiation with a verification-required notification). |
 | Staff | Read/claim/release/send/close/reopen conversations within current active Workshop Location scope. |
 | Manager | Global read/claim/release/assign/send/close/reopen authority; may route an unassigned context to a branch. |
 | Admin | No business chat access. Technical/audit access only if a separate audit facade authorizes it. |
@@ -185,7 +185,7 @@ optimistic locking and audit evidence.
 
 `/operations/consultations` has browser allowlist `STAFF` and `MANAGER`; direct navigation by `MEMBER`, `ADMIN`, or `CARRIER` is replaced to `/404` before inbox data is requested. The `STAFF` location-scope and `MANAGER` global authority checks remain server-side; this route rule does not authorize access to an individual consultation.
 
-## 12. Frontend consistency and stable-scroll contract — 2026-11-24
+## 12. Frontend consistency and Smart Auto-Scroll contract — updated 2026-11-30
 
 The general consultation and Feature-004 design-context consultation use the
 same chat surface geometry. Contextual headers may show a safe design
@@ -193,13 +193,13 @@ projection, but they must not create a narrower or wider chatbox. The shared
 contract includes the same desktop maximum width, mobile behavior, header
 height, message padding, composer spacing and sidebar width reservation.
 
-Loading a conversation, switching conversation, polling, refocusing the tab,
-changing visibility, or rendering an empty/loading/error state must not move
-the page or message thread to the bottom. A successful explicit send may bring
-the sent message into view. When polling receives a new inbound message while
-the reader is not at the bottom, the client preserves the current position and
-presents a visible new-message affordance. Staff and Manager screens follow the
-same rule.
+All chat scrolling stays strictly inside the message-thread scroll container
+(never scrolling the outer document `window` unexpectedly). **Smart Auto-Scroll**
+applies across Member, Staff, and Manager screens:
+1. **Conversation open / switch:** scrolls the inner message thread to the latest message.
+2. **Explicit user send:** scrolls the inner message thread to the sent message and restores keyboard focus to the message composer (`textarea.focus()`) so the user can chat continuously.
+3. **Inbound message via SSE or polling:** if the reader is already at or near the bottom of the inner message thread, automatically scrolls to the latest message; if the reader has scrolled up to inspect older messages, preserves the current scroll position and presents a visible icon-only jump button using the Google Icons (Material Symbols) `arrow_downward` (↓) icon with accessible `aria-label`/`title`.
+4. **Background/tab refocus/empty/loading/error:** does not hijack scroll position while reading history.
 
 The implementation must preserve UTF-8 Vietnamese text, shared i18n behavior,
 and equal sidebar width for loading, empty, error and loaded states.

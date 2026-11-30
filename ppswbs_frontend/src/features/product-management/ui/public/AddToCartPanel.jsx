@@ -6,6 +6,10 @@ import { signInPath } from '../../../../shared/auth/SignInLink';
 import { useT } from '../../../../shared/i18n/I18nProvider';
 import { ErrorNotice, useErrorText, useResource } from '../../../../shared/ui/components';
 import { useCatalogueApi } from '../../application/useCatalogueApi';
+import {
+  isEmailNotVerifiedError,
+  useEmailVerificationGate,
+} from '../../../accountmanagement';
 import { messages } from '../messages';
 import { CartIcon } from './QuickAddDialog';
 import { SizeGuideDialog } from './SizeGuideDialog';
@@ -58,6 +62,7 @@ export function AddToCartPanel({ product, returnPath, onAdded, onSizeChange, onB
   const api = useCatalogueApi();
   const { status } = useAuth();
   const role = useRole();
+  const { ensureVerifiedEmail, openVerificationRequiredNotice } = useEmailVerificationGate();
   const navigate = useNavigate();
   const location = useLocation();
   const [params] = useSearchParams();
@@ -163,6 +168,8 @@ export function AddToCartPanel({ product, returnPath, onAdded, onSizeChange, onB
     if (!choice.locationId) { setPrompt(t('cart.pickBranch')); return; }
     setPrompt(null);
     if (status !== 'signed-in') { navigate(signInPath(back)); return; }
+    const verified = await ensureVerifiedEmail({ role: role || 'MEMBER' });
+    if (!verified) return;
     setPending(true);
     try {
       const cart = await api.addCartLine({ variantId: Number(choice.variantId), locationId: Number(choice.locationId), quantity: choice.quantity });
@@ -175,6 +182,11 @@ export function AddToCartPanel({ product, returnPath, onAdded, onSizeChange, onB
       // The quick add of the list stays on the list (onAdded); the detail page opens the cart as before.
       if (onAdded) { setPending(false); onAdded(); } else navigate('/member/cart');
     } catch (failure) {
+      if (isEmailNotVerifiedError(failure)) {
+        openVerificationRequiredNotice();
+        setPending(false);
+        return;
+      }
       // Shopee-style (2026-11-23): "Mua Ngay" for a size the cart already holds up to the branch stock goes straight to
       // checkout with the line already in the cart instead of refusing.
       if (buyNow && failure?.code === 'RETAIL_CART_QUANTITY_LIMIT') {

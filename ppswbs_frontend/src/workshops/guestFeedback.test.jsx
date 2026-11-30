@@ -9,7 +9,7 @@ import { readGuestContact, saveGuestContact } from './guestContactSession';
 import { messages } from './messages';
 import { translate } from '../shared/i18n/I18nProvider';
 
-// 003.1 Clarifications 2026-12-01 (Guest feedback): T205–T207.
+// 003.1 Clarifications 2026-12-01 (Guest feedback): T212–T214.
 const GROUP_CODE = 'WG-20261201-ABCD';
 const SESSION = 'f81d4fae-7dec-11d0-a765-00a0c91e6bf6';
 const tVi = (key, params) => translate(messages, 'vi', key, params);

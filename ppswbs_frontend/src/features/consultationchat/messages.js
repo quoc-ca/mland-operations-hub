@@ -7,7 +7,7 @@ export const consultationMessages = {
     deleteChatConfirm: 'Cuộc trò chuyện sẽ chỉ bị ẩn khỏi danh sách của bạn. Cửa hàng vẫn giữ lại lịch sử. Bạn có chắc muốn tiếp tục?',
     deleteRequiresClosed: 'Vui lòng đóng cuộc trò chuyện trước khi xóa.',
     deleteSuccess: 'Cuộc trò chuyện đã được ẩn khỏi danh sách.',
-    title: 'Tư vấn thiết kế',
+    title: 'Hỗ trợ với nhân viên',
     inboxTitle: 'Hộp thư tư vấn',
     newConsultation: 'Tạo cuộc tư vấn mới',
     selectContext: 'Chọn thiết kế cần tư vấn',
@@ -69,6 +69,7 @@ export const consultationMessages = {
     messageEmpty: 'Nội dung tin nhắn không được để trống.',
     messageTooLong: 'Tin nhắn vượt quá giới hạn 2.000 ký tự (hiện tại: {count}).',
     loginRequired: 'Vui lòng đăng nhập để chat tư vấn với nhân viên.',
+    scrollToBottom: 'Cuộn xuống tin nhắn mới nhất',
   },
   en: {
     generalConsultation: 'General consultation',
@@ -77,7 +78,7 @@ export const consultationMessages = {
     deleteChatConfirm: 'This conversation will only be hidden from your list. The store will retain the history. Continue?',
     deleteRequiresClosed: 'Please close the conversation before removing it.',
     deleteSuccess: 'The conversation was removed from your list.',
-    title: 'Design Consultation',
+    title: 'Staff Support',
     inboxTitle: 'Consultation Inbox',
     newConsultation: 'New Consultation',
     selectContext: 'Select Design Context',
@@ -139,5 +140,6 @@ export const consultationMessages = {
     messageEmpty: 'The message cannot be empty.',
     messageTooLong: 'The message exceeds the 2,000 character limit (current: {count}).',
     loginRequired: 'Please sign in to chat with staff for consultation.',
+    scrollToBottom: 'Scroll to latest message',
   }
 };

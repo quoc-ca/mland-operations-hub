@@ -825,8 +825,7 @@ including frozen items, amounts, payment state, and fulfilment evidence.
 
 ### Functional Requirements
 
-- **FR-08-001**: The system MUST allow only an authenticated active Member to
-  create or modify a retail cart owned by that Member.
+- **FR-08-001**: The system MUST allow only an authenticated, **email-verified** active Member (`emailVerified == true`; server returns `403 EMAIL_NOT_VERIFIED` otherwise) to create or modify a retail cart, request checkout shipping/benefit quotes, place a grouped retail checkout, initiate VNPay payment, or cancel an unpaid retail checkout/order. On the frontend, retail cart/checkout/order pages remain viewable for unverified Members, while initiating any purchase, cart-mutation, or cancellation action is blocked with a clear notification requiring email verification.
 - **FR-08-002**: The system MUST accept only published, eligible, configured
   product variants, MUST limit a cart to at most 50 lines, and MUST accept an
   integer quantity from 1 through 99 per variant across all lines, subject to

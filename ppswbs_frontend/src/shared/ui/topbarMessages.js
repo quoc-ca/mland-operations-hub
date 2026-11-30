@@ -40,6 +40,11 @@ export const topbarMessages = {
     'menu.signingOut': 'Đang đăng xuất…',
     'menu.signIn': 'Đăng nhập',
     'menu.signOutFailed': 'Đăng xuất thất bại. Vui lòng thử lại.',
+    'verifyFloater.title': 'Bạn chưa verify email, hãy xác nhận',
+    'verifyFloater.sentNote': 'Email xác thực đã được gửi tới hộp thư của bạn.',
+    'verifyFloater.failedNote': 'Không thể gửi email xác thực tự động lúc đăng ký. Vui lòng vào Hồ sơ để gửi lại.',
+    'verifyFloater.openProfile': 'Mở Hồ sơ →',
+    'verifyFloater.close': 'Đóng thông báo',
   },
   en: {
     'nav.explore': 'Explore',
@@ -82,5 +87,10 @@ export const topbarMessages = {
     'menu.signingOut': 'Signing out…',
     'menu.signIn': 'Sign in',
     'menu.signOutFailed': 'Sign-out failed. Please try again.',
+    'verifyFloater.title': 'Your email is not verified yet, please verify it',
+    'verifyFloater.sentNote': 'A verification email has been sent to your inbox.',
+    'verifyFloater.failedNote': 'Could not send the initial verification email during sign-up. Please open Profile to resend.',
+    'verifyFloater.openProfile': 'Open Profile →',
+    'verifyFloater.close': 'Dismiss notification',
   },
 };

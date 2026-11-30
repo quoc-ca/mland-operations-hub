@@ -36,7 +36,7 @@ public class CartController {
         HttpServletRequest request,
         @Valid @RequestBody CartDtos.AddCartLineRequest body
     ) {
-        RetailMemberActor actor = actorResolver.requireActiveMember(request);
+        RetailMemberActor actor = actorResolver.requireVerifiedMember(request);
         return cartService.addLine(actor.accountId(), body);
     }
 
@@ -46,13 +46,13 @@ public class CartController {
         @PathVariable String lineId,
         @Valid @RequestBody CartDtos.UpdateCartLineRequest body
     ) {
-        RetailMemberActor actor = actorResolver.requireActiveMember(request);
+        RetailMemberActor actor = actorResolver.requireVerifiedMember(request);
         return cartService.updateLine(actor.accountId(), lineId, body);
     }
 
     @DeleteMapping("/lines/{lineId}")
     public ResponseEntity<Void> removeLine(HttpServletRequest request, @PathVariable String lineId) {
-        RetailMemberActor actor = actorResolver.requireActiveMember(request);
+        RetailMemberActor actor = actorResolver.requireVerifiedMember(request);
         cartService.removeLine(actor.accountId(), lineId);
         return ResponseEntity.noContent().build();
     }

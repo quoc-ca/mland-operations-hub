@@ -6,6 +6,10 @@ import edu.fpt.sep490_g22.ppswbs_backend.designreview.web.DesignReviewDtos.*;
 import edu.fpt.sep490_g22.ppswbs_backend.designreview.web.SecurityIdentityExtractor;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.AccountFacade;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.AccountSummary;
+import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.ActorContext;
+import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.ActorRole;
+import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.ActorStatus;
+import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.CurrentAccountActor;
 import edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.dao.CustomOrderRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.service.CustomOrderService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -62,6 +66,7 @@ public class MemberCustomOrderController {
             Authentication authentication
     ) {
         String callerUid = SecurityIdentityExtractor.requireUid(authentication);
+        requireVerifiedMemberActor();
         AccountSummary member = accountFacade.resolveAccount(callerUid)
                 .orElseThrow(() -> DesignReviewException.unauthorized("AUTHENTICATION_REQUIRED", "Không tìm thấy thông tin tài khoản."));
 
@@ -83,6 +88,7 @@ public class MemberCustomOrderController {
             Authentication authentication
     ) {
         String callerUid = SecurityIdentityExtractor.requireUid(authentication);
+        requireVerifiedMemberActor();
         AccountSummary member = accountFacade.resolveAccount(callerUid)
                 .orElseThrow(() -> DesignReviewException.unauthorized("AUTHENTICATION_REQUIRED", "Không tìm thấy thông tin tài khoản."));
 
@@ -112,6 +118,7 @@ public class MemberCustomOrderController {
             Authentication authentication
     ) {
         String callerUid = SecurityIdentityExtractor.requireUid(authentication);
+        requireVerifiedMemberActor();
         AccountSummary member = accountFacade.resolveAccount(callerUid)
                 .orElseThrow(() -> DesignReviewException.unauthorized("AUTHENTICATION_REQUIRED", "Không tìm thấy thông tin tài khoản."));
 
@@ -152,5 +159,20 @@ public class MemberCustomOrderController {
         }).collect(Collectors.toList());
 
         return ResponseEntity.ok(CustomRequestListProjectionDto.builder().items(items).build());
+    }
+
+    private CurrentAccountActor requireVerifiedMemberActor() {
+        CurrentAccountActor actor = ActorContext.getCurrentActor()
+                .orElseThrow(() -> DesignReviewException.unauthorized("AUTHENTICATION_REQUIRED",
+                        "Không tìm thấy thông tin tài khoản."));
+        if (actor.status() != ActorStatus.ACTIVE || actor.role() != ActorRole.MEMBER) {
+            throw DesignReviewException.forbidden("MEMBER_INACTIVE_OR_INVALID",
+                    "Chỉ tài khoản hội viên đang hoạt động mới có thể thực hiện thao tác này.");
+        }
+        if (!actor.emailVerified()) {
+            throw DesignReviewException.forbidden("EMAIL_NOT_VERIFIED",
+                    "Vui lòng xác thực email trước khi thực hiện thao tác đơn hàng thiết kế riêng.");
+        }
+        return actor;
     }
 }

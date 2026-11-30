@@ -50,6 +50,7 @@ public class ConsultationApplicationService {
             String correlationId
     ) {
         validateCallerRole(caller, List.of("MEMBER"));
+        validateMemberEmailVerified(caller);
 
         String actorScope = "MEMBER:" + caller.accountId();
         var replay = idempotencyService.checkReplay(idempotencyKey, "CREATE_CONVERSATION", actorScope, req);
@@ -238,6 +239,7 @@ public class ConsultationApplicationService {
             String correlationId
     ) {
         validateCallerNotAdmin(caller);
+        validateMemberEmailVerified(caller);
         ConsultationConversation conv = findAndAuthorizeConversation(conversationReference, caller);
 
         if (conv.getStatus() == ConsultationStatus.CLOSED) {
@@ -668,6 +670,15 @@ public class ConsultationApplicationService {
         }
         if ("ADMIN".equals(caller.role())) {
             throw ConsultationException.forbidden("CHAT_ACCESS_DENIED", "Tài khoản quản trị viên không có quyền tham gia tư vấn.");
+        }
+    }
+
+    private void validateMemberEmailVerified(AccountActorPort.CallerActor caller) {
+        if ("MEMBER".equals(caller.role()) && !caller.emailVerified()) {
+            throw ConsultationException.forbidden(
+                    "EMAIL_NOT_VERIFIED",
+                    "Vui lòng xác thực email trước khi tạo cuộc trò chuyện hoặc gửi tin nhắn tư vấn."
+            );
         }
     }
 

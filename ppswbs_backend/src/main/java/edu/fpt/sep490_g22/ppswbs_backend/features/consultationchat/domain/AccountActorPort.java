@@ -9,8 +9,13 @@ public interface AccountActorPort {
             Long accountId,
             String role,
             String status,
+            boolean emailVerified,
             List<Long> activeLocationIds
-    ) {}
+    ) {
+        public CallerActor(Long accountId, String role, String status, List<Long> activeLocationIds) {
+            this(accountId, role, status, true, activeLocationIds);
+        }
+    }
 
     Optional<CallerActor> getCurrentCaller();
 
