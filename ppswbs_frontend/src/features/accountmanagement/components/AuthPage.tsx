@@ -231,6 +231,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ mode = 'signin' }) => {
         }
       } finally {
         if (isMounted) {
+          firebaseAuthClient.clearRedirectResult?.();
           setPending(false);
         }
       }
