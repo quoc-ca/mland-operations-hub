@@ -147,17 +147,6 @@ public class TicketFolioController {
         return ResponseEntity.ok(folioApi.confirmCollection(ticketCode, collectionId, idempotencyKey, correlationId, request, actor(authentication)));
     }
 
-    @PostMapping("/folio/handover-exceptions")
-    public ResponseEntity<Void> approveHandover(
-            @PathVariable String ticketCode,
-            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
-            @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
-            @Valid @RequestBody FolioCollectionDtos.ManagerReasonRequest request,
-            Authentication authentication) {
-        folioApi.approveHandoverException(ticketCode, idempotencyKey, correlationId, request, actor(authentication));
-        return ResponseEntity.status(HttpStatus.CREATED).build();
-    }
-
     @PostMapping("/folio/lines/{lineId}/voids")
     public ResponseEntity<TicketFolioDto> voidLine(
             @PathVariable String ticketCode,

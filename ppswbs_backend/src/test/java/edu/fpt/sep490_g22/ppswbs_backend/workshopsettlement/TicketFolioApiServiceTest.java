@@ -671,18 +671,4 @@ class TicketFolioApiServiceTest {
         assertThat(dto.voucherRestoration()).isEqualTo(new edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dto.TicketRemedyDtos.VoucherRestorationDto(false, "EXPIRED"));
     }
 
-    @Test
-    void approveHandoverException_runsThroughIdempotencyWithReason() {
-        when(folioFinalizationService.approveHandoverException("TK-1", 10L, "Khach can gap", "corr"))
-                .thenReturn(SettlementFinalBill.builder().billReference("BILL-1").bookingReference("TK-1").build());
-
-        service.approveHandoverException("TK-1", "KEY-1234567890123456", "corr",
-                new FolioCollectionDtos.ManagerReasonRequest("Khach can gap"), manager);
-
-        verify(idempotency).execute(eq("HANDOVER_EXC:TK-1:KEY-1234567890123456"),
-                eq("HANDOVER_EXC:TK-1:Khach can gap"), any());
-        assertThatThrownBy(() -> service.approveHandoverException("TK-1", "short", "corr",
-                new FolioCollectionDtos.ManagerReasonRequest("x"), manager))
-                .isInstanceOf(WorkshopSettlementValidationException.class);
-    }
 }

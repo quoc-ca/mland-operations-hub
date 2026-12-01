@@ -101,38 +101,8 @@ public class FolioFinalizationService {
                 reason == null ? "UNKNOWN" : reason.name(), correlation);
     }
 
-    /** Whether the product may be handed over: finalized, or a Manager approved the exception (FR-035). */
-    @Transactional(readOnly = true)
-    public boolean mayHandOver(SettlementFinalBill folio) {
-        return SettlementFinalBillLifecycleStatus.FINALIZED.name().equals(folio.getLifecycleStatus())
-                || folio.getHandoverApprovedAt() != null;
-    }
-
-    /**
-     * The Manager-only exception: the product leaves before the money is proven. It records who, why and
-     * when, and does not finalize the folio or touch the balance.
-     */
-    @Transactional
-    public SettlementFinalBill approveHandoverException(String bookingReference, Long managerAccountId, String reason,
-                                                        String correlationReference) {
-        if (reason == null || reason.isBlank()) {
-            throw new WorkshopSettlementValidationException("HANDOVER_REASON_REQUIRED");
-        }
-        SettlementFinalBill folio = lock(bookingReference);
-        if (SettlementFinalBillLifecycleStatus.FINALIZED.name().equals(folio.getLifecycleStatus())) {
-            // Nothing to excuse: a finalized folio already allows handover.
-            return folio;
-        }
-        if (folio.getHandoverApprovedAt() != null) {
-            return folio;
-        }
-        folio.setHandoverApprovedByAccountId(managerAccountId);
-        folio.setHandoverReason(reason.trim());
-        folio.setHandoverApprovedAt(Instant.now());
-        SettlementFinalBill saved = bills.saveAndFlush(folio);
-        audit(saved, "FOLIO_HANDOVER_BEFORE_VERIFICATION", managerAccountId, reason.trim(), correlationReference);
-        return saved;
-    }
+    // Owner decision 2026-12-01 (Hồ Hoàng Quốc): no handover before the money is proven; the product leaves only
+    // with a FINALIZED folio. The Manager handover exception (FR-035) and its endpoint were removed.
 
     /**
      * Records a real debt (`Còn nợ`), Manager-only and with a reason; the amount is the server's balance due at

@@ -3,7 +3,7 @@
 > *Ghi chép lịch sử. OTA/003.4 đã bị loại 2026-11-25, các nội dung OTA dưới đây không còn hiệu lực: [quyết định loại OTA](../../ota-removal-2026-11-25.md).*
 
 **Date created**: 2026-11-02
-**Date updated**: 2026-11-27
+**Date updated**: 2026-12-01
 **Author**: Hồ Hoàng Quốc
 **Last updated by**: Hồ Hoàng Quốc
 
@@ -168,6 +168,13 @@ ids (default) or a backend field with names first; (3) customer wording of the t
 | --- | --- | --- | --- |
 | Customer ticket card, "Đổi lịch" (`GroupTicketList`) | Member, Guest | No "Loại đổi lịch" field; the page always sends `ADVANCE`. A ticket whose chosen session has started shows "Buổi <số> đã bắt đầu nên không đổi lịch trực tuyến được. Vui lòng liên hệ cửa hàng <tên chi nhánh> để được hỗ trợ." (name only when the data has it; the group data has no phone number). When every session has started there is no change button, picker or submit; when only one of two has started the other can still be changed. Under 24 hours and not started: the existing waiting-for-approval notice. | `403 LATE_ARRIVAL_STAFF_ONLY` is not expected from this screen; `409 ADVANCE_CHANGE_WINDOW_EXPIRED` (the session started meanwhile) shows the contact-the-shop message; the ticket is unchanged. |
 | Staff ticket actions, tab `change` (`TicketActionsPage`) | Staff in scope and assigned; Manager | The change-type field stays (`ADVANCE`, `LATE_ARRIVAL`). | Existing `ProblemNotice`. |
+
+## Reaching the Mland remedy answer page (approved 2026-12-01 by Hồ Hoàng Quốc)
+
+| Entry point | Actor | Behavior | Failure and recovery |
+| --- | --- | --- | --- |
+| Remedy offer email (`MLAND_REMEDY_OFFER`) | Buyer | The email carries the action link `/workshop-tickets/<ticketCode>/remedy` (no token, no expiry), shown as the "Mở liên kết" button. The direct-refund email (`MLAND_DIRECT_REFUND`) carries `/workshop-booking/lookup`. The recipient-only email stays without a link (only the buyer answers, FR-043). | Answering still needs the buyer proof of the remedy page. |
+| Attendance roster of a session in `CANCELLATION_REQUESTED` (`OperationsSessionPage`) | Staff, Manager | Each roster row shows the link "Trả lời đề nghị đổi buổi / hoàn tiền" to `/workshop-tickets/<ticket code shown in the row>/remedy`. No link in any other session state. The answer follows the Mland remedy row above (buyer verification code sent to the buyer's email). | A ticket with no offer (direct refund, folio closed) opens the page's existing "no offer" notice. |
 
 ## Session, data handling, and accessibility
 

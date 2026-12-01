@@ -555,25 +555,6 @@ class FolioCollectionServiceTest {
     }
 
     @Test
-    void aHandoverBeforeVerificationIsAManagerExceptionThatDoesNotFinalizeTheFolio() {
-        service.recordBankTransfer(TICKET, 300_000, "BANK-TX-6", null, STAFF, "corr");
-
-        SettlementFinalBill saved = finalization.approveHandoverException(TICKET, MANAGER, "Khach phai di gap",
-                "corr");
-
-        assertThat(saved.getHandoverApprovedByAccountId()).isEqualTo(MANAGER);
-        assertThat(saved.getHandoverReason()).isEqualTo("Khach phai di gap");
-        assertThat(saved.getLifecycleStatus()).isEqualTo(SettlementFinalBillLifecycleStatus.OPEN.name());
-        assertThat(finalization.mayHandOver(saved)).isTrue();
-    }
-
-    @Test
-    void aHandoverExceptionNeedsAReason() {
-        assertThatThrownBy(() -> finalization.approveHandoverException(TICKET, MANAGER, "   ", "corr"))
-                .isInstanceOf(WorkshopSettlementValidationException.class);
-    }
-
-    @Test
     void aDebtIsTheBalanceDueAndIsRecordedAndClosedWithAReason() {
         SettlementFinalBill withDebt = finalization.recordDebt(TICKET, MANAGER, "Khach xin no", "corr");
         assertThat(withDebt.getDebtAmountVnd()).isEqualTo(300_000);

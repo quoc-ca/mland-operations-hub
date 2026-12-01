@@ -278,6 +278,14 @@ self-service (FR-018 and Scope); whole-booking Mland remedy (FR-020, FR-021).
   whether a cash entry was reversed; the buyer's view shows none of the first
   two. The screen offers a debt, close, handover, reversal or add-on action only
   while the server could accept it.
+  *(2026-12-01, owner Hồ Hoàng Quốc; supersedes the handover exception above)*
+  There is no handover before verification any more: the workshop product is
+  handed over only with a `FINALIZED` folio, with no Manager exception. A
+  customer who paid only the deposit could otherwise attend and leave with the
+  product. The route `POST …/folio/handover-exceptions` is removed;
+  `handoverApprovedAt` stays on the operator folio view for folios approved
+  before this date and is never set again. The "Record debt" action is hidden
+  on the operator screen for the council demo (the route stays).
 - **FR-036**: Each branch MUST close its cash book once per working day (Vietnam
   time) when closing: the system totals confirmed cash for the branch and day
   (net of change returned), the closer enters the counted amount, a difference
