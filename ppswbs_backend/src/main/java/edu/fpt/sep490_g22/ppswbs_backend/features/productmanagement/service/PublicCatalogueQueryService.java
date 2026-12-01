@@ -14,7 +14,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigInteger;
 import java.text.Collator;
-import java.text.Normalizer;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -133,13 +132,12 @@ public class PublicCatalogueQueryService {
         }
         boolean onlyBuyable = Boolean.TRUE.equals(filter.canBuy());
 
+        // The keyword is matched here, not in SQL: the column collation ignores every accent and treats "đ" apart from
+        // "d", while a plain letter must match all its forms and a typed mark must be kept (VietnameseNameMatcher).
         List<CandidateRow> rows = publicQueries.findCandidates(new PublicCatalogueQueryRepository.Criteria(
-                keyword == null ? null : "%" + escapeLike(foldCase(keyword)) + "%",
-                categoryId, minimum, maximum, onlyBuyable));
+                null, categoryId, minimum, maximum, onlyBuyable));
         if (keyword != null) {
-            // The database match ignores accents; keep only names that contain the keyword with its accents.
-            String wanted = foldCase(keyword);
-            rows = rows.stream().filter(row -> row.name() != null && foldCase(row.name()).contains(wanted)).toList();
+            rows = rows.stream().filter(row -> VietnameseNameMatcher.matches(row.name(), keyword)).toList();
         }
         if (onlyBuyable) {
             // US10 FR-052/FR-033: buyable at at least one branch, with the same size passing the price filter.
@@ -192,11 +190,6 @@ public class PublicCatalogueQueryService {
                 pageNumber, ManagementProductDtos.PAGE_SIZE, Long.toString(found.getTotalElements()));
     }
 
-    /** Lower case in composed form (NFC), so "Vàng" typed with combining marks still matches; accents are kept. */
-    private static String foldCase(String text) {
-        return Normalizer.normalize(text, Normalizer.Form.NFC).toLowerCase(Locale.ROOT);
-    }
-
     /** Position in the list, or {@link Integer#MAX_VALUE} when absent. */
     private static int rank(List<Long> ids, Long id) {
         int index = ids.indexOf(id);
@@ -233,9 +226,5 @@ public class PublicCatalogueQueryService {
         Collator collator = Collator.getInstance(Locale.forLanguageTag("vi"));
         collator.setStrength(Collator.SECONDARY);
         return collator;
-    }
-
-    private static String escapeLike(String text) {
-        return text.replace("!", "!!").replace("%", "!%").replace("_", "!_");
     }
 }

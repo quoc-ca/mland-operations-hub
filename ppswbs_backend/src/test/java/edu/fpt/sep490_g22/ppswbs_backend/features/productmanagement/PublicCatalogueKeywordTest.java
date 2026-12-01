@@ -69,12 +69,19 @@ class PublicCatalogueKeywordTest {
     }
 
     @Test
-    void theNameOnlyPatternIsSentLowerCase() {
-        search(keyword("  VÀNG "));
+    void theKeywordIsMatchedInJavaNotInSqlAndIgnoresCase() {
+        assertThat(search(keyword("  VÀNG "))).containsExactly(2L, 4L, 1L);
         ArgumentCaptor<PublicCatalogueQueryRepository.Criteria> criteria =
                 ArgumentCaptor.forClass(PublicCatalogueQueryRepository.Criteria.class);
         verify(queries).findCandidates(criteria.capture());
-        assertThat(criteria.getValue().namePattern()).isEqualTo("%vàng%");
+        assertThat(criteria.getValue().namePattern()).isNull();
+    }
+
+    @Test
+    void aPlainKeywordMatchesEveryAccentedForm() {
+        assertThat(search(keyword("va"))).containsExactlyInAnyOrder(1L, 2L, 3L, 4L, 5L);
+        assertThat(search(keyword("vang"))).containsExactlyInAnyOrder(1L, 2L, 3L, 4L, 5L); // 2 holds "vàng"
+        assertThat(search(keyword("văn"))).containsExactly(2L);
     }
 
     @Test
