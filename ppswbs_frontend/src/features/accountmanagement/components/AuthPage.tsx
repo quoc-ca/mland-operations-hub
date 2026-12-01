@@ -9,6 +9,7 @@ import { ApiError } from '../../../shared/api/http';
 import { useT } from '../../../shared/i18n/I18nProvider';
 import { accountMessages } from '../messages';
 import '../accountmanagement.css';
+import { markInteractiveSignIn } from '../../personalization';
 
 export interface AuthPageProps {
   mode?: 'signin' | 'register' | 'forgot';
@@ -188,6 +189,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ mode = 'signin' }) => {
             new URLSearchParams(window.location.search).get('returnTo') ||
             new URLSearchParams(window.location.search).get('redirect');
           const target = afterSignInPath(account?.role, returnParam);
+          markInteractiveSignIn(); // 015 WF-07: lets the personalization prompt appear once after this sign-in
           navigate(target, { replace: true });
         } else if (isGoogleRedirect) {
           // Timed out waiting for auth state after redirect, clean up flag
@@ -392,6 +394,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ mode = 'signin' }) => {
         new URLSearchParams(window.location.search).get('returnTo') ||
         new URLSearchParams(window.location.search).get('redirect');
       const target = afterSignInPath(account?.role, returnParam);
+      markInteractiveSignIn(); // 015 WF-07
       if (isRegister && verificationDispatch) {
         if (typeof window !== 'undefined') {
           window.dispatchEvent(
@@ -426,6 +429,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ mode = 'signin' }) => {
     setRetryableError(false);
     try {
       const account = await accountManagementApiClient.bootstrapOwnAccount();
+      markInteractiveSignIn(); // 015 WF-07
       navigate(afterSignInPath(account?.role, searchParams.get('returnTo')), { replace: true });
     } catch (err: any) {
       if (err instanceof ApiError && err.retryable) {

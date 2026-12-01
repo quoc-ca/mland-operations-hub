@@ -17,8 +17,9 @@ import '../product-management.css';
  * @param standalone true outside 002's pages (home page): adds the 002 theme and shows the cards as a sideways
  *                   strip (three per view on a laptop, like the workshop cards above it) with ‹ › buttons, swipe and
  *                   a link to the whole catalogue
+ * @param caption    optional (product) => text shown under the name of each card (015 recommendation reason line)
  */
-export function PublicProductGrid({ products, standalone = false }) {
+export function PublicProductGrid({ products, standalone = false, caption }) {
   const t = useT(messages);
   const programs = usePublicProductPrograms();
   const [added, setAdded] = useState(null);
@@ -27,7 +28,7 @@ export function PublicProductGrid({ products, standalone = false }) {
       {t('quickAdd.added', { name: added.name })} <Link className="text-link" to="/member/cart">{t('quickAdd.viewCart')}</Link>
     </p>
   );
-  const cards = products.map(product => <PublicProductCard key={product.id} product={product} programs={programs} onAdded={setAdded} />);
+  const cards = products.map(product => <PublicProductCard key={product.id} product={product} programs={programs} onAdded={setAdded} caption={caption?.(product)} />);
   if (!standalone) return <>{notice}<div className="catalogue-grid">{cards}</div></>;
   return (
     <div className="pm-theme pm-public product-grid-standalone">
@@ -72,7 +73,7 @@ function ProductStrip({ children }) {
 /**
  * A card: the image and name open the product page; the cart button opens the quick add over the page.
  */
-export function PublicProductCard({ product, programs, onAdded }) {
+export function PublicProductCard({ product, programs, onAdded, caption }) {
   const t = useT(messages);
   const format = useFormat();
   const [adding, setAdding] = useState(false);
@@ -86,6 +87,7 @@ export function PublicProductCard({ product, programs, onAdded }) {
         {image ? <img className="product-image" src={publicImageUrl(image.url)} alt={image.altText} /> : <div className="ring-visual silver" aria-hidden="true"><span /></div>}
         {product.category && <span className="badge">{product.category.name}</span>}
         <strong>{product.name}</strong>
+        {caption && <span className="product-card-caption">{caption}</span>}
       </Link>
       {/* Price and offers sit right under the name (same gap on every card); only the stock label and the cart
           button are pinned to the bottom, so a card with fewer offer badges does not open a gap above its price. */}

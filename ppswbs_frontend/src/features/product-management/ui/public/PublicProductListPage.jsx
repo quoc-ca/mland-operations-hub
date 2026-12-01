@@ -6,6 +6,7 @@ import { useCatalogueApi } from '../../application/useCatalogueApi';
 import { messages } from '../messages';
 import { serverFieldErrors } from '../../domain/productRules';
 import { PublicProductGrid } from './PublicProductGrid';
+import { usePreferredCategories } from '../../../personalization';
 
 const FILTERS = ['q', 'categoryId', 'minimumPrice', 'maximumPrice', 'canBuy', 'sort'];
 const SORTS = ['', 'name-asc', 'price-asc', 'price-desc', 'newest'];
@@ -35,7 +36,17 @@ export default function PublicProductListPage() {
   // Back/Forward or a shared link changes the URL: show its criteria in the form again.
   useEffect(() => { setDraft(criteria); }, [params.toString()]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const products = useResource(() => api.listPublicProducts({ ...criteria, page: page || undefined }), [params.toString()]);
+  // 015 (thinh 2026-12-01): with the default sort and no category filter, a Member's categories of interest come
+  // first (no note on the page). The list waits for that answer so it does not load twice; failures keep the normal order.
+  const preference = usePreferredCategories();
+  const forYou = !criteria.sort && !criteria.categoryId;
+  const preferredCategoryIds = forYou ? preference.ids.join(',') : '';
+  const preferredProductIds = preferredCategoryIds ? preference.productIds.join(',') : '';
+  const waiting = forYou && !preference.ready;
+  const products = useResource(() => (waiting ? new Promise(() => {}) : api.listPublicProducts({
+    ...criteria, page: page || undefined, preferredCategoryIds: preferredCategoryIds || undefined,
+    preferredProductIds: preferredProductIds || undefined,
+  })), [params.toString(), waiting, preferredCategoryIds, preferredProductIds]);
   const categories = useResource(() => api.listAllPublicCategories(), []);
 
   const apply = event => {

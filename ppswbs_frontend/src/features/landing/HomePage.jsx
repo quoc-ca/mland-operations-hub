@@ -11,6 +11,7 @@ import MainTopbar from '../../shared/ui/MainTopbar';
 import { PackageImage } from '../../workshops/PackageImage';
 import { PublicProductGrid } from '../product-management/ui/public/PublicProductGrid';
 import { offersForPackage, usePublicWorkshopPrograms, WorkshopOfferBadges, WorkshopOfferPrice } from '../loyalty-promotion/publicOffers';
+import { usePreferredCategories } from '../personalization';
 import { landingMessages } from './messages';
 import './landing.css';
 
@@ -230,8 +231,25 @@ export default function HomePage() {
       })
       .catch(() => { });
 
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // 015 (thinh 2026-12-01): a Member with personalization on sees the ready rings in their own order (categories of
+  // interest first, best sellers first inside them), like /products; everyone else keeps the newest rings. The list
+  // waits for that answer so it loads once.
+  const preference = usePreferredCategories();
+  const preferredCategoryIds = preference.ids.join(',');
+  const preferredProductIds = preferredCategoryIds ? preference.productIds.join(',') : '';
+  useEffect(() => {
+    if (!preference.ready) return undefined;
+    let active = true;
+
     // Lấy danh mục sản phẩm nhẫn chế tác sẵn thực tế từ Feature 002
-    listPublicProducts({ page: 0, sort: 'newest' })
+    listPublicProducts(preferredCategoryIds
+      ? { page: 0, preferredCategoryIds, preferredProductIds: preferredProductIds || undefined }
+      : { page: 0, sort: 'newest' })
       .then((res) => {
         if (!active) return;
         const items = Array.isArray(res) ? res : res?.items || [];
@@ -256,7 +274,7 @@ export default function HomePage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [preference.ready, preferredCategoryIds, preferredProductIds]);
 
   // ==========================================================================
   // 2. Tích hợp dữ liệu thành viên khi đăng nhập: Orders (008), Profile (001)

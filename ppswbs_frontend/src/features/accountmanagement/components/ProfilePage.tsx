@@ -8,6 +8,7 @@ import { firebaseAuthClient } from '../auth/FirebaseAuthClient';
 import { useT } from '../../../shared/i18n/I18nProvider';
 import { accountMessages } from '../messages';
 import '../accountmanagement.css';
+import { PrivacySettingsSection } from '../../personalization';
 
 export interface ProfilePageProps {
   initialMode?: 'overview' | 'edit' | 'password' | 'email';
@@ -548,6 +549,9 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
           </Link>
         </div>
       </section>
+
+      {/* SECTION: Privacy (015 FR-018, Members only) */}
+      {profile?.role === 'MEMBER' && <PrivacySettingsSection />}
 
       {/* SECTION 2: Edit Profile Form (screen.md: Edit Profile — form) */}
       <section
