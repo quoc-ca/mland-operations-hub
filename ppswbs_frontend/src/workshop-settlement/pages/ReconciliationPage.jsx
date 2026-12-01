@@ -15,6 +15,8 @@ import { todayInVietnam } from '../../features/manager-dashboard/operations/appl
 const METHODS = ['VNPAY', 'BOOKING_TIME'];
 const STATES = ['CONFIRMED', 'PENDING_VERIFICATION', 'VOIDED', 'EXCESS'];
 
+const stateOrder = state => (STATES.includes(state) ? STATES.indexOf(state) : STATES.length);
+
 const isLatePayment = row => row.method === 'BOOKING_TIME' && row.state === 'PENDING_VERIFICATION' && /late payment/i.test(row.note || '');
 
 /**
@@ -25,7 +27,8 @@ const isLatePayment = row => row.method === 'BOOKING_TIME' && row.state === 'PEN
 export default function ReconciliationPage() {
   const t = useT(messages);
   const fmt = useFormat();
-  const methodLabel = useEnumLabel(messages, 'method');
+  // Both methods are VNPay; the page names them by when and for what they were paid (at booking for the group, at settlement per ticket).
+  const methodLabel = useEnumLabel(messages, 'recon.method');
   const stateLabel = useEnumLabel(messages, 'collectionStatus');
   const http = useHttp();
   const api = createSettlementApi(http);
@@ -53,6 +56,7 @@ export default function ReconciliationPage() {
   const retry = async () => { const out = await command.retry(); if (out?.ok) setRows(asList(out.result)); };
 
   const confirmedTotal = (rows || []).filter(row => row.state === 'CONFIRMED').reduce((sum, row) => sum + Number(row.amount || 0), 0);
+  const stateCounts = (rows || []).reduce((counts, row) => ({ ...counts, [row.state]: (counts[row.state] || 0) + 1 }), {});
   const hasMultiBranch = (rows || []).some(row => row.method === 'BOOKING_TIME' && (row.locationIds || []).length > 1);
   const set = field => event => setFilters(v => ({ ...v, [field]: event.target.value }));
 
@@ -97,6 +101,9 @@ export default function ReconciliationPage() {
           </label>
           <button className="button primary" type="submit" disabled={command.pending || !ready}>{t('recon.show')}</button>
         </form>
+        <p className="muted small">
+          {t('recon.methodHelp')} {t('recon.cashHint')}
+        </p>
       </section>
 
       {command.pending ? <Loading /> : null}
@@ -108,35 +115,57 @@ export default function ReconciliationPage() {
           {hasMultiBranch && (
             <p className="notice warning" role="alert">{t('recon.multiBranch')}</p>
           )}
-          <table className="ops-table">
-            <thead><tr><th>{t('recon.col.ticket')}</th><th>{t('recon.col.group')}</th><th>{t('recon.col.method')}</th><th>{t('recon.col.amount')}</th><th>{t('recon.col.state')}</th><th>{t('recon.col.reference')}</th><th>{t('recon.col.confirmedBy')}</th><th>{t('recon.col.time')}</th><th>{t('recon.col.note')}</th></tr></thead>
+          <p className="recon-counts">
+            {Object.keys(stateCounts).sort((a, b) => stateOrder(a) - stateOrder(b)).map(state => (
+              <span key={state} className={`ops-status recon-state-${state}`}>{stateCounts[state]} {stateLabel(state)}</span>
+            ))}
+          </p>
+          <div className="ops-table-wrap">
+          <table className="ops-table recon-table">
+            <thead><tr><th>{t('recon.col.time')}</th><th>{t('recon.col.groupTickets')}</th><th>{t('recon.col.method')}</th><th className="recon-amount">{t('recon.col.amount')}</th><th>{t('recon.col.state')}</th><th>{t('recon.col.details')}</th></tr></thead>
             <tbody>
-              {rows.map((row, index) => (
-                <tr key={`${row.collectionId || 'excess'}-${index}`}>
-                  <td>{(row.ticketCodes && row.ticketCodes.length > 0 ? row.ticketCodes.join(', ') : row.ticketCode) || '—'}</td>
-                  <td>{row.groupCode}</td>
-                  <td>
-                    {methodLabel(row.method)}
-                    {row.method === 'BOOKING_TIME' && <small className="muted"> {t('recon.wholeGroup')}</small>}
-                    {row.method === 'BOOKING_TIME' && (row.locationIds || []).length > 1 && <small className="muted"> {t('recon.branches', { ids: row.locationIds.join(', ') })}</small>}
-                  </td>
-                  <td>
-                    {fmt.money(row.amount)}
-                    {row.excessAmount ? <small className="muted"> ({t('recon.excess', { amount: fmt.money(row.excessAmount) })}{row.refundRequestReference ? t('recon.excessRefund', { ref: row.refundRequestReference }) : ''})</small> : null}
-                  </td>
-                  <td>
-                    <span className="ops-status">{stateLabel(row.state)}</span>
-                    {row.method === 'BOOKING_TIME' && row.state === 'PENDING_VERIFICATION' && !isLatePayment(row) && <small className="muted"> {t('recon.unverified')}</small>}
-                    {isLatePayment(row) && <small className="muted"> {t('recon.late')}</small>}
-                  </td>
-                  <td>{row.transactionReference || '—'}</td>
-                  <td>{row.confirmedBy || (row.method === 'BOOKING_TIME' ? t('recon.systemIpn') : '—')}</td>
-                  <td>{fmt.dateTime(row.confirmedAt || row.createdAt)}</td>
-                  <td>{row.note || '—'}</td>
-                </tr>
-              ))}
+              {rows.map((row, index) => {
+                const tickets = row.ticketCodes && row.ticketCodes.length > 0 ? row.ticketCodes : (row.ticketCode ? [row.ticketCode] : []);
+                const confirmedBy = row.confirmedBy || (row.method === 'BOOKING_TIME' ? t('recon.systemIpn') : null);
+                return (
+                  <tr key={`${row.collectionId || 'excess'}-${index}`} className={row.state === 'CONFIRMED' ? '' : 'recon-not-counted'}>
+                    <td>{fmt.dateTime(row.confirmedAt || row.createdAt)}</td>
+                    <td className="recon-wrap">
+                      <strong className="recon-group">{row.groupCode}</strong>
+                      {tickets.length === 0 && <small>{t('recon.noTicket')}</small>}
+                      {tickets.length === 1 && <small className="recon-code">{tickets[0]}</small>}
+                      {tickets.length > 1 && (
+                        <details className="recon-tickets">
+                          <summary>{t('recon.ticketCount', { count: tickets.length })}</summary>
+                          <small className="recon-code">{tickets.join(', ')}</small>
+                        </details>
+                      )}
+                    </td>
+                    <td>
+                      {methodLabel(row.method)}
+                      {row.method === 'BOOKING_TIME' && (row.locationIds || []).length > 1 && <small className="muted">{t('recon.branches', { ids: row.locationIds.join(', ') })}</small>}
+                    </td>
+                    <td className="recon-amount">
+                      <strong>{fmt.money(row.amount)}</strong>
+                      {row.excessAmount ? <small className="muted">{t('recon.excess', { amount: fmt.money(row.excessAmount) })}{row.refundRequestReference ? t('recon.excessRefund', { ref: row.refundRequestReference }) : ''}</small> : null}
+                    </td>
+                    <td>
+                      <span className={`ops-status recon-state-${row.state}`}>{stateLabel(row.state)}</span>
+                      {row.method === 'BOOKING_TIME' && row.state === 'PENDING_VERIFICATION' && !isLatePayment(row) && <small className="muted">{t('recon.unverified')}</small>}
+                      {isLatePayment(row) && <small className="muted">{t('recon.late')}</small>}
+                    </td>
+                    <td className="recon-wrap recon-details">
+                      {row.transactionReference && <small>{t('recon.col.reference')}: <span className="recon-code">{row.transactionReference}</span></small>}
+                      {confirmedBy && <small>{t('recon.col.confirmedBy')}: <span>{confirmedBy}</span></small>}
+                      {row.note && <small>{t('recon.col.note')}: <span>{row.note}</span></small>}
+                      {!row.transactionReference && !confirmedBy && !row.note && <small>—</small>}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
+          </div>
         </section>
       )}
     </OpsPage>

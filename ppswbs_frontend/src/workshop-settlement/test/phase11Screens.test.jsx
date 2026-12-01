@@ -216,13 +216,17 @@ describe('Reconciliation list', () => {
     const method = await screen.findByLabelText('Method');
     // Bank transfer is no longer a filter choice (2026-12-01); its old rows still list under "All".
     expect(within(method).queryByRole('option', { name: 'Bank transfer' })).not.toBeInTheDocument();
+    expect(within(method).getByRole('option', { name: 'VNPay at ticket settlement (per ticket)' })).toBeInTheDocument();
     await user.selectOptions(method, 'BOOKING_TIME');
     await show(user);
     expect(await screen.findByText('G-2')).toBeInTheDocument();
     expect(calls.find(call => call.path.endsWith('/workshop-reconciliation-collections')).query).toEqual({ locationId: '3', workingDate: '2026-11-16', method: 'BOOKING_TIME' });
     // 100,000 + 300,000 confirmed; 70,000 unverified, 50,000 late and the excess row do not count.
     expect(screen.getByText('400,000 ₫', { selector: 'strong' })).toBeInTheDocument();
-    expect(screen.getAllByText(/whole group payment/).length).toBe(3);
+    // Both methods are VNPay, named by when they were paid: the option plus the three booking-time rows.
+    expect(screen.getAllByText('VNPay at booking (whole group)').length).toBe(4);
+    // Cash is not reconciled here; the page says it is checked at the cash close.
+    expect(screen.getByText(/checked separately at the end-of-day cash close/)).toBeInTheDocument();
     expect(screen.getByText(/unverified/)).toBeInTheDocument();
     expect(screen.getAllByText(/late payment under review/).length).toBeGreaterThan(0);
     expect(screen.getByText('TK-2, TK-3')).toBeInTheDocument();
@@ -238,7 +242,7 @@ describe('Reconciliation list', () => {
     const view = renderRoutes(settlementRoutes, { language: 'en', path: '/settlement/reconciliation' });
     expect(await screen.findByRole('button', { name: 'Show collections' })).toBeDisabled();
     await show(user);
-    expect(await screen.findByText(/No VNPay or booking-time collection/)).toBeInTheDocument();
+    expect(await screen.findByText(/No VNPay collection for these filters/)).toBeInTheDocument();
     view.unmount();
     clearRoleCache();
 
