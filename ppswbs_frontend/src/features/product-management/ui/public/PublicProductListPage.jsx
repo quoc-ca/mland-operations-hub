@@ -43,7 +43,7 @@ export default function PublicProductListPage() {
   // 015 (thinh 2026-12-01): with the default sort and no category filter, a Member's categories of interest come
   // first (no note on the page). The list waits for that answer so it does not load twice; failures keep the normal order.
   const preference = usePreferredCategories();
-  const forYou = !criteria.sort && !criteria.categoryId;
+  const forYou = !criteria.sort && !criteria.categoryId && !criteria.q; // a search is never reordered
   const preferredCategoryIds = forYou ? preference.ids.join(',') : '';
   const preferredProductIds = preferredCategoryIds ? preference.productIds.join(',') : '';
   const waiting = forYou && !preference.ready;

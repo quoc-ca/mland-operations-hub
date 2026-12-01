@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigInteger;
 import java.text.Collator;
+import java.text.Normalizer;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -26,7 +27,8 @@ import java.util.Map;
  * Public catalogue search, filter, sort and paging (T068, US8, FR-032/033/035). No identity is needed.
  *
  * <ul>
- *   <li>Keyword: trimmed, at most 200 code points, case-insensitive literal substring of name or description.
+ *   <li>Keyword: trimmed, at most 200 code points, case-insensitive literal substring of the product name only, with
+ *       the accents as typed ("vàng" does not match "vầng"; thinh 2026-12-01).
  *       Category must be active. Price bounds are inclusive whole VND, minimum &lt;= maximum.</li>
  *   <li>Price range and "can buy" must hold for the same size (FR-033): a disabled size's price never pairs
  *       with another size's availability.</li>
@@ -116,7 +118,8 @@ public class PublicCatalogueQueryService {
             throw CatalogueException.invalidField("minimumPrice", "The minimum price must not exceed the maximum price.");
         }
         Sort sort = Sort.parse(filter.sort());
-        List<Long> preferred = filter.sort() == null
+        // A keyword search is never reordered by a Member's preferences (thinh 2026-12-01).
+        List<Long> preferred = filter.sort() == null && keyword == null
                 ? preferredIds("preferredCategoryIds", filter.preferredCategoryIds(), MAX_PREFERRED_CATEGORIES)
                 : List.of();
         List<Long> preferredProducts = preferred.isEmpty() ? List.of()
@@ -131,8 +134,13 @@ public class PublicCatalogueQueryService {
         boolean onlyBuyable = Boolean.TRUE.equals(filter.canBuy());
 
         List<CandidateRow> rows = publicQueries.findCandidates(new PublicCatalogueQueryRepository.Criteria(
-                keyword == null ? null : "%" + escapeLike(keyword.toLowerCase(Locale.ROOT)) + "%",
+                keyword == null ? null : "%" + escapeLike(foldCase(keyword)) + "%",
                 categoryId, minimum, maximum, onlyBuyable));
+        if (keyword != null) {
+            // The database match ignores accents; keep only names that contain the keyword with its accents.
+            String wanted = foldCase(keyword);
+            rows = rows.stream().filter(row -> row.name() != null && foldCase(row.name()).contains(wanted)).toList();
+        }
         if (onlyBuyable) {
             // US10 FR-052/FR-033: buyable at at least one branch, with the same size passing the price filter.
             Map<Long, PublicCatalogueProjection.SizeAvailability> availability = projection.availability(rows.stream()
@@ -182,6 +190,11 @@ public class PublicCatalogueQueryService {
                 PageRequest.of(pageNumber, ManagementProductDtos.PAGE_SIZE));
         return new CategoryDtos.CategoryPage(found.getContent().stream().map(ProductCategoryService::view).toList(),
                 pageNumber, ManagementProductDtos.PAGE_SIZE, Long.toString(found.getTotalElements()));
+    }
+
+    /** Lower case in composed form (NFC), so "Vàng" typed with combining marks still matches; accents are kept. */
+    private static String foldCase(String text) {
+        return Normalizer.normalize(text, Normalizer.Form.NFC).toLowerCase(Locale.ROOT);
     }
 
     /** Position in the list, or {@link Integer#MAX_VALUE} when absent. */
