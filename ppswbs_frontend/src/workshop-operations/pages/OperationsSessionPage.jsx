@@ -580,6 +580,10 @@ export default function OperationsSessionPage() {
                         <Link className="text-link roster-late"
                           to={`/settlement/ticket-actions?tab=change&type=LATE_ARRIVAL&ticket=${encodeURIComponent(rosterCodes(row).ticket)}`}>{t('ses.row.lateChange')}</Link>
                       )}
+                      {session.state === 'CANCELLATION_REQUESTED' && (
+                        <Link className="text-link roster-remedy"
+                          to={`/workshop-tickets/${encodeURIComponent(rosterCodes(row).ticket)}/remedy`}>{t('ses.row.remedy')}</Link>
+                      )}
                       <Link className="text-link roster-folio" to={`/settlement?ticket=${encodeURIComponent(rosterCodes(row).ticket)}`}>{t('ses.folio')}</Link>
                     </span>
                   </div>

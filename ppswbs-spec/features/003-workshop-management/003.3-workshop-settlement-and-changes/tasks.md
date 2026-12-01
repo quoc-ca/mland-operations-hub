@@ -3,7 +3,7 @@
 > **OTA đã bị loại 2026-11-25** (chưa có tài khoản/sandbox đối tác): feature 003.4 và mọi hành vi OTA không còn hiệu lực. Phần còn nhắc OTA/003.4 bên dưới (Clarifications, câu "superseded", task đã đóng) chỉ là lịch sử. Xem [quyết định loại OTA](../ota-removal-2026-11-25.md).
 
 **Date created**: 2026-10-24
-**Date updated**: 2026-11-27
+**Date updated**: 2026-12-01
 **Author**: Hồ Hoàng Quốc
 **Last updated by**: Hồ Hoàng Quốc
 
@@ -483,3 +483,12 @@ Mapping: FR-065 → T215, T216.
 - [ ] T220 [Test] Browser check against a live stack as Staff and Manager.
 
 Mapping: FR-036b → T217–T220. Depends: T217 → T218 → T219 → T220.
+
+## Phase 20: Reaching the Mland remedy answer page (FR-043, decided 2026-12-01 by Hồ Hoàng Quốc)
+
+- [x] T221 **Done 2026-12-01** [Spec] `design/ui-flow.md` section "Reaching the Mland remedy answer page": email links and the roster link.
+- [x] T222 **Done 2026-12-01** [BE] `SettlementCustomerNotifier`: the remedy offer email carries `/workshop-tickets/<ticketCode>/remedy` (ticket code URL-encoded, no expiry); the direct-refund email carries `/workshop-booking/lookup`; the recipient-only email stays without a link. Evidence: `SettlementCustomerNotifierTest` 7/7 (3 new), `TicketMlandRemedyServiceTest` 37/37, `SessionCancellationRemedyServiceTest` 5/5; full backend suite not run.
+- [x] T223 **Done 2026-12-01** [FE] `OperationsSessionPage`: each attendance-roster row of a `CANCELLATION_REQUESTED` session links to the ticket's remedy page ("Trả lời đề nghị đổi buổi / hoàn tiền"); no link in other states. Evidence: `attendanceRoster.test.jsx` (2 new), `sessionCancelConfirm.test.jsx`, `languageSwitch.test.jsx`: 13/13 passed; full frontend suite and build not run.
+- [ ] T224 [Test] Browser check on staging after deploy: cancel a session that has an equivalent session, the buyer email shows the button, the roster link opens the remedy page as Manager, answering "refund" puts a request on the refund queue.
+
+Mapping: FR-043 → T221–T224. Depends: T221 → T222, T223 → T224.
