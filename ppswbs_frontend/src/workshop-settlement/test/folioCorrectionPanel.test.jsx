@@ -75,7 +75,6 @@ describe('Manager folio correction on the ticket folio', () => {
     const user = userEvent.setup();
     await fillForm(user, '50000', 'Counter overcharge');
     await submit(user);
-    // The page's own lookup has a button of the same name; take the one under the new correction.
     const result = (await screen.findByText('Correction: CORR-1')).closest('.folio-correction-result');
     await user.click(within(result).getByRole('button', { name: 'View correction' }));
 
