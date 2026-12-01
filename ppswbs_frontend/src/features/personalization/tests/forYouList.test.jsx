@@ -49,8 +49,8 @@ describe('public product list in the Member "for you" order', () => {
     expect(screen.queryByText(OLD_NOTE)).toBeNull();
   });
 
-  it('an explicit sort or a category filter turns the preference off', async () => {
-    for (const path of ['/products?sort=price-asc', '/products?categoryId=7']) {
+  it('an explicit sort, a category filter or a search turns the preference off', async () => {
+    for (const path of ['/products?sort=price-asc', '/products?categoryId=7', '/products?q=b%E1%BA%A1c']) {
       const calls = mockFetch(handlers());
       const { unmount } = renderRoutes(productManagementRoutes, { path });
       await screen.findByText('Nhẫn bạc');

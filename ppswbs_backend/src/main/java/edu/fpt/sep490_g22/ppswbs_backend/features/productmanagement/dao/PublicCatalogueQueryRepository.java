@@ -60,7 +60,8 @@ public class PublicCatalogueQueryRepository {
                         + "v.remainingUnsold ")
                 .append(ELIGIBLE);
         if (criteria.namePattern() != null) {
-            jpql.append(" and (lower(p.name) like :pattern escape '!' or lower(p.description) like :pattern escape '!')");
+            // Name only (thinh 2026-12-01). The column collation ignores accents; the service re-checks them.
+            jpql.append(" and lower(p.name) like :pattern escape '!'");
         }
         if (criteria.categoryId() != null) {
             jpql.append(" and p.categoryId = :categoryId");

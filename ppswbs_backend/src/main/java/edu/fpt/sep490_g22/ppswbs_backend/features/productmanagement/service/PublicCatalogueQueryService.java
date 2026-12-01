@@ -26,7 +26,8 @@ import java.util.Map;
  * Public catalogue search, filter, sort and paging (T068, US8, FR-032/033/035). No identity is needed.
  *
  * <ul>
- *   <li>Keyword: trimmed, at most 200 code points, case-insensitive literal substring of name or description.
+ *   <li>Keyword: trimmed, at most 200 code points, case-insensitive literal substring of the product name only, with
+ *       the accents as typed ("vàng" does not match "vầng"; thinh 2026-12-01).
  *       Category must be active. Price bounds are inclusive whole VND, minimum &lt;= maximum.</li>
  *   <li>Price range and "can buy" must hold for the same size (FR-033): a disabled size's price never pairs
  *       with another size's availability.</li>
@@ -116,7 +117,8 @@ public class PublicCatalogueQueryService {
             throw CatalogueException.invalidField("minimumPrice", "The minimum price must not exceed the maximum price.");
         }
         Sort sort = Sort.parse(filter.sort());
-        List<Long> preferred = filter.sort() == null
+        // A keyword search is never reordered by a Member's preferences (thinh 2026-12-01).
+        List<Long> preferred = filter.sort() == null && keyword == null
                 ? preferredIds("preferredCategoryIds", filter.preferredCategoryIds(), MAX_PREFERRED_CATEGORIES)
                 : List.of();
         List<Long> preferredProducts = preferred.isEmpty() ? List.of()
@@ -130,9 +132,13 @@ public class PublicCatalogueQueryService {
         }
         boolean onlyBuyable = Boolean.TRUE.equals(filter.canBuy());
 
+        // The keyword is matched here, not in SQL: the column collation ignores every accent and treats "đ" apart from
+        // "d", while a plain letter must match all its forms and a typed mark must be kept (VietnameseNameMatcher).
         List<CandidateRow> rows = publicQueries.findCandidates(new PublicCatalogueQueryRepository.Criteria(
-                keyword == null ? null : "%" + escapeLike(keyword.toLowerCase(Locale.ROOT)) + "%",
-                categoryId, minimum, maximum, onlyBuyable));
+                null, categoryId, minimum, maximum, onlyBuyable));
+        if (keyword != null) {
+            rows = rows.stream().filter(row -> VietnameseNameMatcher.matches(row.name(), keyword)).toList();
+        }
         if (onlyBuyable) {
             // US10 FR-052/FR-033: buyable at at least one branch, with the same size passing the price filter.
             Map<Long, PublicCatalogueProjection.SizeAvailability> availability = projection.availability(rows.stream()
@@ -220,9 +226,5 @@ public class PublicCatalogueQueryService {
         Collator collator = Collator.getInstance(Locale.forLanguageTag("vi"));
         collator.setStrength(Collator.SECONDARY);
         return collator;
-    }
-
-    private static String escapeLike(String text) {
-        return text.replace("!", "!!").replace("%", "!%").replace("_", "!_");
     }
 }
