@@ -5,7 +5,6 @@ import { useHttp } from '../../shared/api/useHttp';
 import { useRole } from '../../shared/auth/useRole';
 import { Field, Loading, SuccessNotice, useCommand, useResource } from '../../shared/ui/components';
 import { createSettlementApi } from '../api/settlementApi';
-import FolioCorrectionLookup from '../FolioCorrectionLookup';
 import FolioCorrectionPanel from '../FolioCorrectionPanel';
 import { OpsPage } from '../OpsPage';
 import { useEnumLabel, useFormat, useT } from '../../shared/i18n/I18nProvider';
@@ -163,7 +162,7 @@ export default function SettlementWorkspacePage() {
   const [ticketInput, setTicketInput] = useState(linkedTicket);
   const [ticketCode, setTicketCode] = useState(linkedTicket);
   const [message, setMessage] = useState('');
-  const [collection, setCollection] = useState({ method: 'VNPAY', amount: '', cashReceived: '', reference: '' });
+  const [collection, setCollection] = useState({ method: 'VNPAY', amount: '', reference: '' });
   const [transferRefs, setTransferRefs] = useState({});
   const [checkout, setCheckout] = useState(null);
   const [failing, setFailing] = useState(null);
@@ -230,11 +229,10 @@ export default function SettlementWorkspacePage() {
   const submitCollection = event => {
     event.preventDefault();
     const body = { method: collection.method, amount: collection.amount.trim() };
-    if (collection.method === 'CASH' && collection.cashReceived.trim()) body.cashReceived = collection.cashReceived.trim();
     if (collection.method === 'BANK_TRANSFER' && collection.reference.trim()) body.customerTransactionReference = collection.reference.trim();
     run(key => api.recordCollection(ticketCode, body, key), t('ws.msg.collectionRecorded'), result => {
       setCheckout(result?.paymentUrl ? { url: result.paymentUrl, expiresAt: result.paymentExpiresAt, collectionId: result.collectionId } : null);
-      setCollection(v => ({ ...v, amount: '', cashReceived: '', reference: '' }));
+      setCollection(v => ({ ...v, amount: '', reference: '' }));
     });
   };
 
@@ -442,7 +440,6 @@ export default function SettlementWorkspacePage() {
                   </select>
                 </label>
                 <label>{t('ws.amountVnd')}<input inputMode="numeric" value={collection.amount} onChange={event => setCollection(v => ({ ...v, amount: event.target.value }))} /></label>
-                {collection.method === 'CASH' && <label>{t('ws.cashReceived')}<input inputMode="numeric" value={collection.cashReceived} onChange={event => setCollection(v => ({ ...v, cashReceived: event.target.value }))} /></label>}
                 {collection.method === 'BANK_TRANSFER' && <label>{t('ws.customerTxnRef')}<input value={collection.reference} maxLength={128} onChange={event => setCollection(v => ({ ...v, reference: event.target.value }))} /></label>}
                 {warning && <p className="notice warning" role="alert">{warning}</p>}
                 {overNotice && <p className="notice error" role="alert">{overNotice}</p>}
@@ -509,10 +506,6 @@ export default function SettlementWorkspacePage() {
           )}
 
           {isManager && bill.status === 'FINALIZED' && <FolioCorrectionPanel key={ticketCode} api={api} ticketCode={ticketCode} />}
-
-          <article className="wsp-panel">
-            <FolioCorrectionLookup key={ticketCode} api={api} ticketCode={ticketCode} />
-          </article>
         </section>
       ) : null}
       {ticketCode && !folio.loading && !bill && !folio.error ? <div className="empty-state"><p>{t('ws.noFolio')}</p></div> : null}

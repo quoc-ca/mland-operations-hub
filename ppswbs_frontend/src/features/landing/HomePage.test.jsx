@@ -222,7 +222,7 @@ describe('Landing HomePage (Figma Page 01 · Public & Live Features Integration)
     });
 
     expect(screen.getByText(/Workshop Silver Clay Nung Lò/i)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Chi tiết & Đặt chỗ' })).toHaveAttribute(
+    expect(screen.getAllByRole('link', { name: 'Chi tiết & Đặt chỗ' })[0]).toHaveAttribute(
       'href',
       '/workshops/pkg-live-1',
     );

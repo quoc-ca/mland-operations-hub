@@ -38,7 +38,7 @@ const DEFAULT_WORKSHOP_PACKAGES = [
     isFeatured: true,
     title: 'Silver Clay Workshop',
     price: 690000,
-    actionKey: 'workshops.actionBook',
+    actionKey: 'workshops.actionDetail',
     actionUrl: '/workshops',
   },
   {
@@ -161,7 +161,7 @@ export default function HomePage() {
         sessions: pkg.requiredSessionCount || 1,
       }),
       price: `${format.money(pkg.publicPrice || 490000)} ${t('common.perPerson')}`,
-      actionLabel: idx === 1 ? t('workshops.actionBook') : t('workshops.actionDetail'),
+      actionLabel: t('workshops.actionDetail'),
       actionUrl: `/workshops/${encodeURIComponent(pkg.packageId || '')}`,
     }));
   }, [livePackages, t, format]);
@@ -462,7 +462,7 @@ export default function HomePage() {
                 {/* FR-052: price after the best automatic discount from 006's public gate; plain price when none. */}
                 <p className="landing-workshop-price">
                   <WorkshopOfferPrice offers={pkg.offers} fallback={pkg.price} />
-                  {(pkg.offers?.discounted || pkg.offers?.bestVoucher) ? ` ${t('common.perPerson')}` : null}
+                  {(pkg.offers?.discounted || pkg.offers?.bestVoucher) ? <> <span style={{ whiteSpace: 'nowrap' }}>{t('common.perPerson')}</span></> : null}
                 </p>
                 <WorkshopOfferBadges offers={pkg.offers} />
                 <Link

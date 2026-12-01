@@ -123,11 +123,11 @@ describe('Ticket folio (Staff/Manager)', () => {
     expect(amountInput).toHaveValue('250000');
     await user.clear(amountInput);
     await user.type(amountInput, '300000');
-    await user.type(screen.getByLabelText('Cash received (VND)'), '500000');
     await user.click(screen.getByRole('button', { name: 'Record collection' }));
     expect(await screen.findByText('Collection recorded.')).toBeInTheDocument();
     const post = calls.find(call => call.method === 'POST');
-    expect(post.body).toEqual({ method: 'CASH', amount: '300000', cashReceived: '500000' });
+    expect(post.body).toEqual({ method: 'CASH', amount: '300000' });
+    expect(screen.queryByLabelText('Cash received (VND)')).toBeNull();
     expect(post.headers['Idempotency-Key']).toBeTruthy();
   });
 
