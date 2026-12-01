@@ -118,7 +118,7 @@ export function WorkshopListPage() {
                   <p className="wk-desc">{pkg.description}</p>
                   <div className="wk-chips">
                     <span className="wk-chip">{t('list.sessions', { count: sessionCount })}</span>
-                    <span className="wk-chip">👥 {pkg.minParticipants === pkg.maxParticipants ? t('list.tickets', { count: pkg.maxParticipants }) : t('list.ticketsRange', { min: pkg.minParticipants, max: pkg.maxParticipants })}</span>
+                    {Number(pkg.minParticipants) > 1 && <span className="wk-chip">👥 {t('list.ticketsMin', { min: pkg.minParticipants })}</span>}
                     {/* Only worth saying on the card when the package spans several sessions; the package page has the full rules. */}
                     {sessionCount > 1 && pkg.sameLocationRequired && <span className="wk-chip">{t('list.sameBranch')}</span>}
                   </div>

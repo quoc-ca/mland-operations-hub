@@ -832,13 +832,13 @@ components:
       enum: [DRAFT, PUBLISHED, RETIRED]
     PackageWrite:
       type: object
-      required: [name, description, publicPrice, minParticipants, maxParticipants, requiredSessionCount, sameLocationRequired, minimumSameDaySlotGap, requiredFoundryWorkingDaysBetweenSessions]
+      required: [name, description, publicPrice, minParticipants, requiredSessionCount, sameLocationRequired, minimumSameDaySlotGap, requiredFoundryWorkingDaysBetweenSessions]
       properties:
         name: { type: string }
         description: { type: string }
         publicPrice: { type: integer, format: int64, minimum: 0, description: Public per-participant price in whole VND. }
         minParticipants: { type: integer, minimum: 1 }
-        maxParticipants: { type: integer, minimum: 1, description: Must be greater than or equal to minParticipants. }
+        maxParticipants: { type: integer, minimum: 1, description: "Optional; must be greater than or equal to minParticipants when sent. Not enforced at booking (owner decision 2026-12-01): only session capacity bounds a booking. Omitted means the server stores 100 (the session capacity ceiling)." }
         requiredSessionCount: { type: integer, minimum: 1 }
         sameLocationRequired: { type: boolean }
         minimumSameDaySlotGap: { type: integer, minimum: 0, description: Required number of configured slots between selected sessions on the same local date; 0 disables this rule. }

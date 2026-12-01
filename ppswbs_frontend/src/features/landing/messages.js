@@ -36,7 +36,7 @@ export const landingMessages = {
     'workshops.actionBook': 'Đặt lịch giữ chỗ ngay',
     'workshops.fallbackName': 'Workshop',
     'workshops.fallbackDesc': 'Trải nghiệm tự tay làm nhẫn bạc thủ công tại xưởng.',
-    'workshops.liveMeta': '⏱️ {sessions} buổi | 💎 {min}-{max} người',
+    'workshops.liveMeta': '⏱️ {sessions} buổi',
     'workshops.default.signature.tag': 'Gói 01 · Truyền thống',
     'workshops.default.signature.desc':
       'Uốn bạc thanh, hàn lửa, tạo vân búa và khắc chữ cá nhân hóa. Lựa chọn hoàn hảo cho các cặp đôi.',
@@ -151,7 +151,7 @@ export const landingMessages = {
     'workshops.actionBook': 'Reserve your spot now',
     'workshops.fallbackName': 'Workshop',
     'workshops.fallbackDesc': 'Make a handcrafted silver ring yourself at the studio.',
-    'workshops.liveMeta': '⏱️ {sessions} sessions | 💎 {min}-{max} people',
+    'workshops.liveMeta': '⏱️ {sessions} sessions',
     'workshops.default.signature.tag': 'Package 01 · Traditional',
     'workshops.default.signature.desc':
       'Bend silver bar, torch-solder, hammer-texture and engrave a personal inscription. A perfect choice for couples.',

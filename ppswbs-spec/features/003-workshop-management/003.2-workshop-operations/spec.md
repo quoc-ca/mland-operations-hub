@@ -513,7 +513,7 @@ perform refunds or connect to external sales channels.
   generation or edit with 400 `VALIDATION_ERROR` without changing anything; the
   Manager screens SHOULD show the same rule before sending. Sessions created
   before this rule keep their stored values until next edited.
-- **FR-005d** *(capacity hint, 2026-11-30)*: A session is shared by every
+- **FR-005d** *(capacity hint, 2026-11-30)*: *Withdrawn 2026-12-01 (owner Hồ Hoàng Quốc): `maxParticipants` no longer limits a booking, so there is nothing to warn about; the session forms show no Package warning.* A session is shared by every
   Package sellable at its location (FR-037), so a capacity larger than a
   Package's `maxParticipants` is valid. When the Manager enters such a
   capacity, the session form MUST show a warning naming those Packages and their
@@ -1811,11 +1811,14 @@ audit evidence. A session left running is finalized by the system (FR-059)
   public price, participant constraints or required-session rules applies only
   prospectively; every existing Booking retains its frozen Package and
   financial snapshot.
-  A Package MUST define inclusive `minParticipants` and `maxParticipants` for
-  one booking line *(per line, Clarifications 2026-11-15 Q6; was "one
-  booking")*, with a valid minimum no greater than its maximum. The ticket
-  count of the line MUST be inside that range and still fit every selected
-  required session's authoritative available capacity.
+  A Package MUST define an inclusive `minParticipants` for one booking line
+  *(per line, Clarifications 2026-11-15 Q6; was "one booking")*. The ticket
+  count of the line MUST be at least that minimum and still fit every selected
+  required session's authoritative available capacity. *Owner decision
+  2026-12-01 (Hồ Hoàng Quốc): there is no per-booking maximum; a customer could
+  always book again, so only session capacity bounds a line. `maxParticipants`
+  stays as an optional stored field (default 100, the session capacity ceiling)
+  and is not enforced.*
   A Package MUST expose generic `requiredSessionCount`,
   `sameLocationRequired`, non-negative `minimumSameDaySlotGap` and non-negative
   `requiredFoundryWorkingDaysBetweenSessions` rules. The four Signature/Silver

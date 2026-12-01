@@ -967,7 +967,7 @@ through an approved boundary.
 
 ### Session 2026-11-30 ticket quantity limit shown to the customer (owner Hồ Hoàng Quốc)
 
-- Q: Does the ticket limit follow session capacity only? → A: No. `effectiveMax = min(package.maxParticipants, min(selectedSession.remainingCapacity))` stays. The customer screen MUST say why the limit is what it is: "at most N tickets per booking for this package" when the package bound decides, or "only N seats left in the chosen session(s)" when capacity decides.
+- Q: Does the ticket limit follow session capacity only? → A: No. `effectiveMax = min(package.maxParticipants, min(selectedSession.remainingCapacity))` stays. The customer screen MUST say why the limit is what it is: "at most N tickets per booking for this package" when the package bound decides, or "only N seats left in the chosen session(s)" when capacity decides. *Superseded 2026-12-01 (owner Hồ Hoàng Quốc): yes, session capacity only; `effectiveMax = min(selectedSession.remainingCapacity)` and the screen says "only N seats left in the chosen session(s)". A per-booking maximum was pointless because a customer could book again.*
 - Q: May the customer type a quantity above the limit? → A: No. The package page and the cart MUST block it as it is typed: the value is held at the limit and the reason is shown next to the field. The cart limits the quantity to the package bound and does not trust a larger stored value. The server still rechecks at quote and booking.
 
 ### Session 2026-11-27 ticket QR (owner Hồ Hoàng Quốc)
@@ -1878,12 +1878,12 @@ deadline.
   Before all required sessions are selected, keep the quantity at `1` and do
   not show the quantity control. After the required-session selection is
   complete, use the minimum exact
-  `remainingCapacity` across every selected session, capped by the Package
-  `maxParticipants`: `effectiveMax = min(package.maxParticipants,
-  min(selectedSession.remainingCapacity))`. If no selected session has enough
+  `remainingCapacity` across every selected session:
+  `effectiveMax = min(selectedSession.remainingCapacity)` (owner decision
+  2026-12-01: the Package has no per-booking maximum). If no selected session has enough
   capacity for the Package's `minParticipants` (per booking line, 003.2 Q6, 2026-11-15), show a validation error and
   require another session. This is a customer-facing snapshot hint only;
-  Operations remains authoritative and atomically rechecks the Package bounds
+  Operations remains authoritative and atomically rechecks the Package minimum
   and capacity during quote/booking acceptance.
 
 ## Requirements
@@ -1973,8 +1973,8 @@ deadline.
   `Số vé / số người tham gia`). Before all required sessions are selected, the
   quantity MUST remain `1` and its input MUST NOT be shown. Once the required
   session selection is complete, the form MUST use the minimum exact `remainingCapacity` snapshot
-  among those sessions, subject to the published Package `maxParticipants`,
-  as the displayed/input upper bound. The client
+  among those sessions as the displayed/input upper bound (owner decision
+  2026-12-01: no Package per-booking maximum). The client
   MUST keep the Package's `minParticipants` lower bound (per booking line, 003.2 Q6), show a recoverable
   validation message when the snapshot cannot satisfy that lower bound, and
   MUST NOT treat this snapshot as final authorization; the backend MUST

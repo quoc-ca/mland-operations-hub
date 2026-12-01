@@ -239,7 +239,7 @@ class FacadeOperationsMySqlIT {
     // ---------------------------------------------------------------- T118
 
     @Test
-    @DisplayName("T118: a mixed-package group with one line below its package minimum fails all lines; fixed, it holds every line (min and max inclusive)")
+    @DisplayName("T118: a mixed-package group with one line below its package minimum fails all lines; fixed, it holds every line; the package maximum does not bind")
     void groupBoundsAreCheckedPerLine() {
         WorkshopSession a = session(SessionState.PUBLISHED, 30, 3);
         WorkshopSession b = session(SessionState.PUBLISHED, 30, 4);
@@ -258,10 +258,13 @@ class FacadeOperationsMySqlIT {
         assertThat(holdRepository.findByBookingReference(lineA)).isEmpty();
         assertThat(holdRepository.findByBookingReference(lineB)).as("the valid line holds nothing either").isEmpty();
 
+        // Owner decision 2026-12-01: the package maximum no longer binds; only session capacity does.
+        String lineC = "BK-C-" + UUID.randomUUID();
+        String lineD = "BK-D-" + UUID.randomUUID();
         GroupCapacityOutcome aboveMax = facade.reserveGroupCapacity(group("op-g2-" + UUID.randomUUID(), List.of(
-                line(lineA, minThree, a, 6), line(lineB, anyOneToTwo, b, 3))));
-        assertThat(aboveMax.status()).isEqualTo(OutcomeStatus.REJECTED);
-        assertThat(aboveMax.failingLines()).containsExactly(0, 1);
+                line(lineC, minThree, a, 6), line(lineD, anyOneToTwo, b, 3))));
+        assertThat(aboveMax.status()).isEqualTo(OutcomeStatus.ACCEPTED);
+        assertThat(aboveMax.lineHoldReferences()).hasSize(2);
 
         GroupCapacityOutcome atBounds = facade.reserveGroupCapacity(group("op-g3-" + UUID.randomUUID(), List.of(
                 line(lineA, minThree, a, 3), line(lineB, anyOneToTwo, b, 2))));

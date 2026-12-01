@@ -124,7 +124,7 @@ public class WorkshopCartPricingService {
         if (pkg == null || pkg.packageName() == null || pkg.packageName().isBlank()) {
             throw new BookingConflictException("A package in the cart is not currently available");
         }
-        if (line.participantCount() < pkg.minParticipants() || line.participantCount() > pkg.maxParticipants()
+        if (line.participantCount() < pkg.minParticipants()
                 || references.size() != pkg.requiredSessionCount()) {
             throw new BookingValidationException("PACKAGE_SELECTION_INVALID",
                     "Cart line " + index + " does not match the published package requirements", java.util.List.of(index));

@@ -59,8 +59,9 @@ released in the same transaction as the Package change, through the
 
 Constraints and ownership invariants:
 
-- participant bounds are positive, inclusive and `minParticipants <=
-  maxParticipants`;
+- participant bounds are positive and `minParticipants <= maxParticipants`;
+  `maxParticipants` is optional on write (stored as 100 when omitted) and is
+  not enforced at booking (owner decision 2026-12-01);
 - required session count is positive; `sameLocationRequired` is a rule that
   applies to the customer-selected required-session set, not a storage
   relationship to one or more sessions;
