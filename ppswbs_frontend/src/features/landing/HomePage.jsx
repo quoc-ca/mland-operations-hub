@@ -26,7 +26,6 @@ const DEFAULT_WORKSHOP_PACKAGES = [
   {
     id: 'signature',
     key: 'signature',
-    isFeatured: false,
     title: 'Signature Workshop',
     price: 490000,
     actionKey: 'workshops.actionDetail',
@@ -35,7 +34,6 @@ const DEFAULT_WORKSHOP_PACKAGES = [
   {
     id: 'silver-clay',
     key: 'silverClay',
-    isFeatured: true,
     title: 'Silver Clay Workshop',
     price: 690000,
     actionKey: 'workshops.actionDetail',
@@ -44,7 +42,6 @@ const DEFAULT_WORKSHOP_PACKAGES = [
   {
     id: 'wax-carving',
     key: 'waxCarving',
-    isFeatured: false,
     title: 'Wax Carving Workshop',
     price: 890000,
     actionKey: 'workshops.actionDetail',
@@ -135,10 +132,7 @@ export default function HomePage() {
     if (!livePackages) {
       return DEFAULT_WORKSHOP_PACKAGES.map((pkg) => ({
         id: pkg.id,
-        isFeatured: pkg.isFeatured,
-        tag: pkg.isFeatured
-          ? t('workshops.tagFeatured')
-          : t(`workshops.default.${pkg.key}.tag`),
+        tag: t(`workshops.default.${pkg.key}.tag`),
         title: pkg.title,
         description: t(`workshops.default.${pkg.key}.desc`),
         durationAndMaterial: t(`workshops.default.${pkg.key}.meta`),
@@ -153,8 +147,8 @@ export default function HomePage() {
       publicPrice: pkg.publicPrice,
       branchIds: pkg.branchIds,
       imageMediaId: pkg.imageMediaId,
-      tag: idx === 1 ? t('workshops.tagFeatured') : t('workshops.tagLive', { number: idx + 1 }),
-      isFeatured: idx === 1,
+      // 2026-12-01: no "most popular" badge; nothing backed it (it was always the second package).
+      tag: t('workshops.tagLive', { number: idx + 1 }),
       title: pkg.name || t('workshops.fallbackName'),
       description: pkg.description || t('workshops.fallbackDesc'),
       durationAndMaterial: t('workshops.liveMeta', {
@@ -448,10 +442,10 @@ export default function HomePage() {
             {workshopPackages.map(item => (item.packageId ? { ...item, offers: offersForPackage(item, workshopPrograms) } : item)).map((pkg) => (
               <article
                 key={pkg.id}
-                className={`landing-workshop-card ${pkg.isFeatured ? 'featured' : ''}`}
+                className="landing-workshop-card"
               >
                 <div
-                  className={`landing-workshop-tag ${pkg.isFeatured ? 'featured-tag' : ''}`}
+                  className="landing-workshop-tag"
                 >
                   {pkg.tag}
                 </div>
@@ -467,7 +461,7 @@ export default function HomePage() {
                 <WorkshopOfferBadges offers={pkg.offers} />
                 <Link
                   to={pkg.actionUrl}
-                  className={`landing-workshop-btn ${pkg.isFeatured ? 'primary-action' : ''}`}
+                  className="landing-workshop-btn primary-action"
                 >
                   {pkg.actionLabel}
                 </Link>

@@ -32,7 +32,6 @@ export function createSettlementApi(http) {
     recordAbsorbedUndercharge: (code, body, key) => write(`${ticket(code)}/folio/absorbed-undercharges`, body, key),
     voidAbsorbedUndercharge: (code, reference, body, key) => write(`${ticket(code)}/folio/absorbed-undercharges/${enc(reference)}/voids`, body, key),
     grantChangeAllowance: (code, body, key) => write(`${ticket(code)}/change-allowances`, body, key),
-    allowHandover:(code, body, key) => write(`${ticket(code)}/folio/handover-exceptions`, body, key),
     listAddOns: code => http(`${ticket(code)}/folio/add-ons`),
     addCharge: (code, body, key) => write(`${ticket(code)}/folio/charges`, body, key, { suppressAccessDenied: true }),
     finalize: (code, key) => write(`${ticket(code)}/folio/finalizations`, undefined, key),

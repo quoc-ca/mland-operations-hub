@@ -15,6 +15,9 @@ import { ProblemNotice, ReasonDialog, asList, isWholeVnd, signedMoney } from '..
 const METHOD_ORDER = { BOOKING_TIME: 0, VNPAY: 1, CASH: 2, BANK_TRANSFER: 3 };
 const VNPAY_MINIMUM = 5000;
 const CASH_STEP = 1000; // cash is taken in whole thousands of VND only (2026-12-01)
+// Hidden 2026-12-01 (council demo): Manager "record debt" on an unsettled folio. The dialog and the backend stay;
+// set to true to offer it again. "Allow handover" was removed for good (owner decision 2026-12-01).
+export const SHOW_RECORD_DEBT = false;
 
 // Dev-only: when VITE_PAYMENT_SIMULATOR_BASE_URL (a public tunnel to the backend) is set, the customer scans a QR that
 // opens the backend's fake VNPay page instead of the staff browser being taken to VNPay.
@@ -166,7 +169,7 @@ export default function SettlementWorkspacePage() {
   const [transferRefs, setTransferRefs] = useState({});
   const [checkout, setCheckout] = useState(null);
   const [failing, setFailing] = useState(null);
-  const [dangerous, setDangerous] = useState(null); // { kind: 'debt' | 'closeDebt' | 'handover' }
+  const [dangerous, setDangerous] = useState(null); // { kind: 'debt' | 'closeDebt' }
   const [voiding, setVoiding] = useState(null); // { kind: 'line' | 'collection', id, label }
   const [reversing, setReversing] = useState(null); // the CONFIRMED cash collection of a closed day
   const [undercharge, setUndercharge] = useState(null); // { amount, amountError } while the record dialog is open
@@ -268,11 +271,6 @@ export default function SettlementWorkspacePage() {
       const send = voiding.kind === 'line' ? api.voidLine : api.voidCollection;
       const out = await run(key => send(ticketCode, voiding.id, { reason }, key), voiding.kind === 'line' ? t('ws.msg.lineVoided') : t('ws.msg.collectionVoided'));
       if (out.ok) setVoiding(null);
-    } else if (dangerous?.kind === 'handover') {
-      // T126 (FR-035): the folio is reloaded afterwards, so the balance shown is the server's.
-      const out = await run(key => api.allowHandover(ticketCode, { reason }, key),
-        t('ws.msg.handover'));
-      if (out.ok) setDangerous(null);
     } else if (dangerous) {
       const send = dangerous.kind === 'debt' ? api.recordDebt : api.closeDebt;
       const out = await run(key => send(ticketCode, { reason }, key), dangerous.kind === 'debt' ? t('ws.msg.debtRecorded') : t('ws.msg.debtClosed'));
@@ -306,8 +304,7 @@ export default function SettlementWorkspacePage() {
   const dialogOpen = Boolean(failing || dangerous || voiding);
   const dialogTitle = failing ? t('ws.dlg.failTitle')
     : voiding ? t(voiding.kind === 'line' ? 'ws.dlg.voidLine' : 'ws.dlg.voidCollection')
-      : dangerous?.kind === 'handover' ? t('ws.dlg.handoverTitle')
-        : dangerous?.kind === 'debt' ? t('ws.dlg.debtTitle') : t('ws.dlg.closeDebtTitle');
+      : dangerous?.kind === 'debt' ? t('ws.dlg.debtTitle') : t('ws.dlg.closeDebtTitle');
   const unsettled = Number(bill?.balanceDue) > 0;
   const debtOpen = Boolean(bill?.debt) && !bill.debt.closedAt;
   const notStarted = bill?.sessionStarted === false;
@@ -341,16 +338,14 @@ export default function SettlementWorkspacePage() {
             </div>
             <div className="ops-actions">
               <button className="button primary" type="button" disabled={command.pending || bill.status === 'FINALIZED' || bill.status === 'CLOSED' || bill.sessionStarted === false} onClick={() => run(key => api.finalize(ticketCode, key), t('ws.msg.finalized'))}>{t('ws.finalize')}</button>
-              {isManager && unsettled && <button className="button outline" type="button" onClick={() => setDangerous({ kind: 'debt' })}>{t('ws.recordDebt')}</button>}
+              {SHOW_RECORD_DEBT && isManager && unsettled && <button className="button outline" type="button" onClick={() => setDangerous({ kind: 'debt' })}>{t('ws.recordDebt')}</button>}
               {isManager && debtOpen && <button className="button outline" type="button" onClick={() => setDangerous({ kind: 'closeDebt' })}>{t('ws.closeDebt')}</button>}
-              {isManager && unsettled && !bill.handoverApprovedAt && bill.status !== 'FINALIZED' && <button className="button outline" type="button" onClick={() => setDangerous({ kind: 'handover' })}>{t('ws.allowHandover')}</button>}
               {isManager && bill.status === 'FINALIZED' && <button className="button outline" type="button" onClick={() => setUndercharge({ amount: '', amountError: '' })}>{t('ws.recordUndercharge')}</button>}
             </div>
             {bill.debt && (
               <p role="status">{debtOpen ? t('ws.debtOpen', { amount: fmt.money(bill.debt.amount), time: fmt.dateTime(bill.debt.recordedAt) })
                 : t('ws.debtWasClosed', { amount: fmt.money(bill.debt.amount), time: fmt.dateTime(bill.debt.closedAt) })}</p>
             )}
-            {bill.handoverApprovedAt && <p role="status">{t('ws.handoverApproved', { time: fmt.dateTime(bill.handoverApprovedAt) })}</p>}
             {bill.sessionStarted === false && bill.status === 'OPEN' && <p className="muted" role="note">{t('ws.finalizeNotStarted')}</p>}
           </article>
 
@@ -524,7 +519,7 @@ export default function SettlementWorkspacePage() {
       </ReasonDialog>
       <ReasonDialog open={dialogOpen} title={dialogTitle} confirmLabel={tShared('confirm')} pending={command.pending}
         onCancel={() => { setFailing(null); setDangerous(null); setVoiding(null); }} onConfirm={confirmDangerous}>
-        <p>{dangerous?.kind === 'handover' ? t('ws.dlg.handoverBody') : voiding ? t('ws.dlg.voidBody') : failing ? t('ws.dlg.failBody') : t('ws.dlg.defaultBody')}</p>
+        <p>{voiding ? t('ws.dlg.voidBody') : failing ? t('ws.dlg.failBody') : t('ws.dlg.defaultBody')}</p>
       </ReasonDialog>
     </OpsPage>
   );

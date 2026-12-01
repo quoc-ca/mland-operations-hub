@@ -68,5 +68,41 @@ class SettlementCustomerNotifierTest {
         verify(handoffs).create(org.mockito.ArgumentMatchers.eq("TCAN-1"), org.mockito.ArgumentMatchers.eq("TICKET_CANCELLED_RECIPIENT"),
                 anyString(), org.mockito.ArgumentMatchers.eq("friend@example.test"), anyString(), anyString(), any(), any());
     }
+
+    @Test
+    void mlandRemedyOfferLinksTheBuyerToTheRemedyAnswerPage() {
+        when(booking.notificationRecipient("WT-9")).thenReturn("buyer@example.test");
+        when(handoffs.create(anyString(), anyString(), anyString(), anyString(), anyString(), anyString(), any(), any()))
+                .thenReturn("SETTLE-NOTIF-10");
+
+        String reference = notifier.notifyMlandRemedyOffer("WT-9", "S-1", "03/12 09:30",
+                java.time.Instant.parse("2026-12-02T02:00:00Z"), "CORR-1");
+
+        assertThat(reference).isEqualTo("SETTLE-NOTIF-10");
+        ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
+        verify(handoffs).create(org.mockito.ArgumentMatchers.eq("WT-9"), org.mockito.ArgumentMatchers.eq("MLAND_REMEDY_OFFER"),
+                org.mockito.ArgumentMatchers.eq("CORR-1"), org.mockito.ArgumentMatchers.eq("buyer@example.test"), body.capture(),
+                anyString(), org.mockito.ArgumentMatchers.eq("/workshop-tickets/WT-9/remedy"),
+                org.mockito.ArgumentMatchers.isNull());
+        assertThat(body.getValue()).contains("03/12 09:30").contains("liên kết bên dưới");
+    }
+
+    @Test
+    void mlandDirectRefundLinksTheBuyerToTheTicketLookup() {
+        when(booking.notificationRecipient("WT-9")).thenReturn("buyer@example.test");
+
+        notifier.notifyMlandDirectRefund("WT-9", "S-1", "CORR-1");
+
+        verify(handoffs).create(org.mockito.ArgumentMatchers.eq("WT-9"), org.mockito.ArgumentMatchers.eq("MLAND_DIRECT_REFUND"),
+                org.mockito.ArgumentMatchers.eq("CORR-1"), org.mockito.ArgumentMatchers.eq("buyer@example.test"), anyString(),
+                anyString(), org.mockito.ArgumentMatchers.eq("/workshop-booking/lookup"),
+                org.mockito.ArgumentMatchers.isNull());
+    }
+
+    @Test
+    void theRemedyLinkEncodesTheTicketCode() {
+        assertThat(SettlementCustomerNotifier.remedyAnswerPath(" WT 1/2 "))
+                .isEqualTo("/workshop-tickets/WT%201%2F2/remedy");
+    }
 }
 

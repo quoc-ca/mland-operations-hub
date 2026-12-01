@@ -153,11 +153,23 @@ public class SettlementCustomerNotifier {
         String body = "Rất tiếc, buổi workshop của vé " + ticketCode + " bị hủy. Chúng tôi đề xuất các ca thay thế "
                 + "(chọn một ca, ca phải bắt đầu ít nhất 24 giờ sau khi bạn trả lời):\n"
                 + replacementSession + "\n"
-                + "Vui lòng trả lời trước " + deadline + " để nhận ca thay thế hoặc chọn hoàn tiền.\n"
+                + "Vui lòng trả lời trước " + deadline + " để nhận ca thay thế hoặc chọn hoàn tiền: mở liên kết bên dưới "
+                + "để chọn ca hoặc chọn hoàn tiền.\n"
                 + "Nếu không trả lời trước hạn hoặc không còn ca nào chọn được, MLAND sẽ hoàn 100% số tiền đã thanh toán "
                 + "cho vé này. Điểm thưởng đã dùng và lượt voucher sẽ được trả lại.";
         return handoffs.create(ticketCode, "MLAND_REMEDY_OFFER", correlationReference, recipient, body, subject,
-                null, null);
+                remedyAnswerPath(ticketCode), null);
+    }
+
+    /**
+     * The buyer's answer page for a Mland remedy (T122, {@code MlandRemedyPage}). It carries no token: a Member answers
+     * with the bearer and a Guest with the 003.1 buyer verification, so the link needs no expiry.
+     */
+    public static String remedyAnswerPath(String ticketCode) {
+        return "/workshop-tickets/"
+                + java.net.URLEncoder.encode(ticketCode.trim(), java.nio.charset.StandardCharsets.UTF_8)
+                        .replace("+", "%20")
+                + "/remedy";
     }
 
     /** Template 9 without a replacement (T112): no equivalent session exists, so the 100% bank refund opens at once. */
@@ -177,9 +189,10 @@ public class SettlementCustomerNotifier {
         String subject = "MLAND – Buổi workshop bị hủy, MLAND hoàn tiền vé " + ticketCode;
         String body = "Rất tiếc, buổi workshop của vé " + ticketCode + " bị hủy và hiện chưa có ca thay thế phù hợp. "
                 + "MLAND sẽ hoàn 100% số tiền đã thanh toán cho vé này bằng chuyển khoản ngân hàng. "
-                + "Điểm thưởng đã dùng và lượt voucher sẽ được trả lại.";
+                + "Điểm thưởng đã dùng và lượt voucher sẽ được trả lại. "
+                + "Bạn có thể tra cứu vé qua liên kết bên dưới.";
         return handoffs.create(ticketCode, "MLAND_DIRECT_REFUND", correlationReference, recipient, body, subject,
-                null, null);
+                TICKET_LOOKUP_PATH, null);
     }
 
     /** T112, FR-043: tells the ticket's recipient (if any) the session was cancelled; only the buyer chooses. */
