@@ -220,7 +220,7 @@ const vi = {
   'importCode.EMPTY_ROW_IN_DATA': 'Có dòng trống xen giữa dữ liệu.', 'importCode.INVALID_SIZE_LIST': 'Size phải là một số, một khoảng như 12-20 (từ nhỏ đến lớn) hoặc danh sách như 12,14,16.',
   'import.sizeFormatHint': 'Cột Size nhận một size (12), một khoảng (12-20), một danh sách (12,14,16) hoặc kết hợp (5-9,12). Mọi size trong một dòng dùng chung giá đề xuất và số lượng của dòng; size cần giá riêng thì viết thành dòng khác cùng Mã nhóm.',
 
-  'public.priceInvalid': 'Giá là số nguyên từ 0 trở lên, và Giá từ không được lớn hơn Giá đến.',
+  'public.priceInvalid': 'Giá là số nguyên từ 0 trở lên, dưới 1000000000, và Giá từ không được lớn hơn Giá đến.',
   'customerReview.eyebrow': 'ĐÁNH GIÁ TỪ KHÁCH HÀNG',
   'customerReview.title': 'Trải nghiệm về sản phẩm này',
   'customerReview.titleFor': 'Trải nghiệm về “{name}”',
@@ -529,7 +529,7 @@ const en = {
   'importCode.EMPTY_ROW_IN_DATA': 'Empty row inside the data.', 'importCode.INVALID_SIZE_LIST': 'Size must be one number, a range such as 12-20 (low to high) or a list such as 12,14,16.',
   'import.sizeFormatHint': 'The Size column takes one size (12), a range (12-20), a list (12,14,16) or both (5-9,12). Every size of a row shares the row proposed price and quantity; write a size that needs its own price on another row with the same group key.',
 
-  'public.priceInvalid': 'A price is a whole number of 0 or more, and the minimum may not be above the maximum.',
+  'public.priceInvalid': 'A price is a whole number of 0 or more, under 1000000000, and the minimum may not be above the maximum.',
   'customerReview.eyebrow': 'CUSTOMER REVIEWS',
   'customerReview.title': 'What customers say about this product',
   'customerReview.titleFor': 'What customers say about “{name}”',
