@@ -418,24 +418,6 @@ public class TicketFolioApiService {
     }
 
     @Transactional
-    public void approveHandoverException(String ticketCode, String idempotencyKey, String correlationId,
-                                         FolioCollectionDtos.ManagerReasonRequest request,
-                                         CurrentAccountActor actor) {
-        requireKey(idempotencyKey);
-        CurrentAccountActor manager = authorization.requireManager(actor);
-        if (request == null || request.reason() == null || request.reason().isBlank()) {
-            throw new WorkshopSettlementValidationException("HANDOVER_REASON_REQUIRED");
-        }
-        String code = required(ticketCode, "ticketCode");
-        String correlation = correlation(correlationId);
-        // T119, FR-022d: replay with the same key returns the recorded exception without a second audit row.
-        String op = "HANDOVER_EXC:" + code + ":" + idempotencyKey.trim();
-        String fp = "HANDOVER_EXC:" + code + ":" + request.reason().trim();
-        idempotency.execute(op, fp, () -> folioFinalizationService.approveHandoverException(code,
-                manager.accountId(), request.reason(), correlation).getBillReference());
-    }
-
-    @Transactional
     public TicketFolioDto voidLine(String ticketCode, String lineId, String idempotencyKey,
                                    String correlationId, FolioCollectionDtos.ManagerReasonRequest request,
                                    CurrentAccountActor actor) {

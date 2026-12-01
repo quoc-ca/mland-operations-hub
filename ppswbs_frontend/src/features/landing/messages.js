@@ -30,13 +30,13 @@ export const landingMessages = {
     'story.commitment3': 'Đầy đủ thiết bị đúc nung hiện đại, đồ uống miễn phí và không gian thư giãn ấm cúng.',
 
     'workshops.title': 'CÁC GÓI WORKSHOP CHẾ TÁC NỔI BẬT',
-    'workshops.tagFeatured': 'Được yêu thích nhất',
     'workshops.tagLive': 'Gói 0{number} · Workshop',
     'workshops.actionDetail': 'Chi tiết & Đặt chỗ',
     'workshops.fallbackName': 'Workshop',
     'workshops.fallbackDesc': 'Trải nghiệm tự tay làm nhẫn bạc thủ công tại xưởng.',
     'workshops.liveMeta': '⏱️ {sessions} buổi',
     'workshops.default.signature.tag': 'Gói 01 · Truyền thống',
+    'workshops.default.silverClay.tag': 'Gói 02 · Đất sét bạc',
     'workshops.default.signature.desc':
       'Uốn bạc thanh, hàn lửa, tạo vân búa và khắc chữ cá nhân hóa. Lựa chọn hoàn hảo cho các cặp đôi.',
     'workshops.default.signature.meta': '⏱️ 2.5 - 3h | 💎 Bạc 925',
@@ -144,13 +144,13 @@ export const landingMessages = {
     'story.commitment3': 'Modern casting and firing equipment, free drinks and a cosy, relaxing space.',
 
     'workshops.title': 'FEATURED CRAFTING WORKSHOP PACKAGES',
-    'workshops.tagFeatured': 'Most popular',
     'workshops.tagLive': 'Package 0{number} · Workshop',
     'workshops.actionDetail': 'Details & Booking',
     'workshops.fallbackName': 'Workshop',
     'workshops.fallbackDesc': 'Make a handcrafted silver ring yourself at the studio.',
     'workshops.liveMeta': '⏱️ {sessions} sessions',
     'workshops.default.signature.tag': 'Package 01 · Traditional',
+    'workshops.default.silverClay.tag': 'Package 02 · Silver clay',
     'workshops.default.signature.desc':
       'Bend silver bar, torch-solder, hammer-texture and engrave a personal inscription. A perfect choice for couples.',
     'workshops.default.signature.meta': '⏱️ 2.5 - 3h | 💎 925 silver',

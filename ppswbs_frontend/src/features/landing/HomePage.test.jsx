@@ -178,14 +178,15 @@ describe('Landing HomePage (Figma Page 01 · Public & Live Features Integration)
     expect(screen.getByText(/Đầy đủ thiết bị đúc nung hiện đại/i)).toBeInTheDocument();
   });
 
-  it('renders 3 core workshop packages with correct prices and highlight tag (fallback)', () => {
+  it('renders 3 core workshop packages with correct prices and no unfounded highlight tag (fallback)', () => {
     renderHomePage();
     expect(screen.getByRole('heading', { level: 4, name: 'Signature Workshop' })).toBeInTheDocument();
     expect(screen.getByText('490.000 ₫ / người')).toBeInTheDocument();
 
     expect(screen.getByRole('heading', { level: 4, name: 'Silver Clay Workshop' })).toBeInTheDocument();
     expect(screen.getByText('690.000 ₫ / người')).toBeInTheDocument();
-    expect(screen.getByText('Được yêu thích nhất')).toBeInTheDocument();
+    expect(screen.queryByText('Được yêu thích nhất')).toBeNull();
+    expect(screen.getByText('Gói 02 · Đất sét bạc')).toBeInTheDocument();
 
     expect(screen.getByRole('heading', { level: 4, name: 'Wax Carving Workshop' })).toBeInTheDocument();
     expect(screen.getByText('890.000 ₫ / người')).toBeInTheDocument();

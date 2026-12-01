@@ -241,16 +241,6 @@ paths:
         '403': {$ref: '#/components/responses/Problem'}
         '404': {$ref: '#/components/responses/Problem'}
         '409': {$ref: '#/components/responses/Problem'}
-  /api/v1/workshop-tickets/{ticketCode}/folio/handover-exceptions:
-    post:
-      summary: Manager allows product handover before a payment is verified (FR-035)
-      security: [{bearerAuth: []}]
-      parameters: [{$ref: '#/components/parameters/TicketCode'}, {$ref: '#/components/parameters/IdempotencyKey'}]
-      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/ReasonRequest'}}}}
-      responses:
-        '201': {description: Exception recorded}
-        '401': {$ref: '#/components/responses/Problem'}
-        '403': {$ref: '#/components/responses/Problem'}
   /api/v1/workshop-tickets/{ticketCode}/folio/add-ons:
     get:
       summary: List the catalogue add-ons sellable for this ticket's package and branch (decision 2026-11-14, T106)
@@ -1518,7 +1508,7 @@ components:
             amount: {$ref: '#/components/schemas/Vnd'}
             recordedAt: {type: string, format: date-time}
             closedAt: {type: string, format: date-time, nullable: true}
-        handoverApprovedAt: {type: string, format: date-time, nullable: true, description: "2026-11-29 (additive, FR-035): when a Manager approved handover before verification; operator view only."}
+        handoverApprovedAt: {type: string, format: date-time, nullable: true, description: "Legacy since 2026-12-01: never set again (handover exception removed). 2026-11-29 (additive, FR-035): when a Manager approved handover before verification; operator view only."}
         sessionStarted: {type: boolean, description: "2026-11-29 (additive): a session of the booking line is IN_PROGRESS or ATTENDANCE_FINALIZED; false means the folio cannot be finalized yet (FR-035, 409 SESSION_NOT_STARTED)."}
         charges:
           type: array

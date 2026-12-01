@@ -7,6 +7,7 @@ import { I18nProvider } from '../../shared/i18n/I18nProvider';
 import { visibleGroups } from '../../shared/nav/navModel';
 import { BuyerProof, ProblemNotice } from '../ui';
 import { settlementRoutes } from '../routes';
+import { SHOW_RECORD_DEBT } from '../pages/SettlementWorkspacePage';
 import { asRole, PROFILE, useFreshRole } from './helpers';
 
 vi.mock('../../shared/auth/RouteAccessGuard', () => import('../../test/passThroughGuard'));
@@ -28,16 +29,18 @@ const openFolio = body => {
 };
 
 describe('Bill buttons follow the bill state', () => {
-  it('offers to record a debt while money is owed and to close it only once one is recorded', async () => {
+  it('offers to record a debt while money is owed (unless hidden for the demo) and to close it only once one is recorded', async () => {
     openFolio(folio());
-    expect(await screen.findByRole('button', { name: /record debt/i })).toBeInTheDocument();
+    await screen.findByRole('button', { name: /finalize/i });
+    if (SHOW_RECORD_DEBT) expect(screen.getByRole('button', { name: /record debt/i })).toBeInTheDocument();
+    else expect(screen.queryByRole('button', { name: /record debt/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /close debt/i })).not.toBeInTheDocument();
   });
 
-  it('shows the open debt and the handover exception and offers only to close the debt', async () => {
+  it('shows the open debt and offers only to close it; a legacy handover approval is no longer shown', async () => {
     openFolio(folio({ debt: { amount: '100000', recordedAt: '2026-11-29T02:00:00Z', closedAt: null }, handoverApprovedAt: '2026-11-29T03:00:00Z' }));
     expect(await screen.findByText(/A debt of .* is recorded since/)).toBeInTheDocument();
-    expect(screen.getByText(/allowed handover before verification/)).toBeInTheDocument();
+    expect(screen.queryByText(/allowed handover before verification/)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /close debt/i })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /allow.*hand/i })).not.toBeInTheDocument();
   });
