@@ -33,6 +33,8 @@ public class WorkshopPackageService {
     private final SharedMediaFacade sharedMedia;
 
     private static final String MEDIA_OWNER = "workshopoperations";
+    /** Stored when maxParticipants is omitted: the session capacity ceiling, so it never binds. */
+    static final int UNLIMITED_PARTICIPANTS = 100;
 
     @Transactional
     public PackageResponse createDraft(PackageRequest request, Long actorId, String correlationReference) {
@@ -186,7 +188,9 @@ public class WorkshopPackageService {
         entity.setDescription(request.getDescription());
         entity.setPublicPrice(request.getPublicPrice());
         entity.setMinParticipants(request.getMinParticipants());
-        entity.setMaxParticipants(request.getMaxParticipants());
+        entity.setMaxParticipants(request.getMaxParticipants() != null ? request.getMaxParticipants()
+                : request.getMinParticipants() == null ? null
+                : Math.max(request.getMinParticipants(), UNLIMITED_PARTICIPANTS));
         entity.setRequiredSessionCount(request.getRequiredSessionCount());
         entity.setSameLocationRequired(Boolean.TRUE.equals(request.getSameLocationRequired()));
         entity.setMinimumSameDaySlotGap(request.getMinimumSameDaySlotGap());

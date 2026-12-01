@@ -128,26 +128,29 @@ describe('payment return page', () => {
 describe('cart', () => {
   beforeEach(() => { clearCart(); });
 
-  const line = participantCount => addCartLine({
-    packageId: 5, packageName: 'Gói A', pricePerParticipantVnd: 500000, locationId: 2,
+  // A second line of the same package and session merges (2026-12-01), so other lines use another package.
+  const line = (participantCount, packageId = 5) => addCartLine({
+    packageId, packageName: 'Gói A', pricePerParticipantVnd: 500000, locationId: 2,
     sessionReferences: [SESSION], sessionLabels: ['Thứ Hai 10:00'], participantCount, maxParticipants: 8,
   });
   const sessions = remainingCapacity => ({
     'GET /api/v1/workshop-packages/5/locations': json(200, [{ id: 2, name: 'MLAND Quận 1' }]),
     'GET /api/v1/workshop-packages/5/sessions': json(200, [{ sessionReference: SESSION, customerSelectable: true, remainingCapacity }]),
+    'GET /api/v1/workshop-packages/6/locations': json(200, [{ id: 2, name: 'MLAND Quận 1' }]),
+    'GET /api/v1/workshop-packages/6/sessions': json(200, [{ sessionReference: SESSION, customerSelectable: true, remainingCapacity }]),
   });
   const open = () => renderRoutes(workshopRoutes, { path: '/workshop-booking/cart', session: fakeSession('signed-out') });
 
   it('counts tickets of one session across lines', () => {
     line(6);
-    line(2);
+    line(2, 6);
     expect(cartTicketsBySession(readCart())).toEqual({ [SESSION]: 8 });
   });
 
   it('"Xóa toàn bộ" empties the cart only after the confirmation', async () => {
     const user = userEvent.setup();
     line(1);
-    line(2);
+    line(2, 6);
     mockFetch(sessions(8));
     open();
     await user.click(await screen.findByRole('button', { name: 'Xóa toàn bộ' }));
@@ -164,7 +167,7 @@ describe('cart', () => {
   it('warns when the ticked lines of one session add up beyond its free seats', async () => {
     const user = userEvent.setup();
     line(6);
-    line(6);
+    line(6, 6);
     mockFetch(sessions(8));
     open();
     await user.click(await screen.findByRole('checkbox', { name: 'Chọn dòng 1' }));

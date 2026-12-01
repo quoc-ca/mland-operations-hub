@@ -309,7 +309,6 @@ export function WorkshopDetailPage({ packageId }) {
       }),
       minParticipants,
       maxParticipants: effectiveMax,
-      packageMaxParticipants: Number(pkg.maxParticipants || 0) || null,
     });
     const labels = chosenRefs.map(ref => {
       const found = sessions.find(item => item.sessionReference === ref);
@@ -346,7 +345,9 @@ export function WorkshopDetailPage({ packageId }) {
             <h3 style={{ margin: '0 0 12px', fontSize: '16px' }}>{t('detail.rules.title')}</h3>
             <ul style={{ margin: 0, paddingLeft: '20px', lineHeight: '1.8', fontSize: '14px', color: '#333' }}>
               <li>{t('detail.rules.sessions')} <strong>{t('detail.rules.sessionsValue', { count: pkg.requiredSessionCount || 1 })}</strong></li>
-              <li>{t('detail.rules.tickets')} <strong>{t('detail.rules.ticketsValue', { min: pkg.minParticipants, max: pkg.maxParticipants })}</strong></li>
+              {minParticipants > 1 && (
+                <li>{t('detail.rules.tickets')} <strong>{t('detail.rules.ticketsValue', { min: minParticipants })}</strong></li>
+              )}
               <li>{t('detail.rules.location')} <strong>{pkg.sameLocationRequired ? t('detail.rules.locationSame') : t('detail.rules.locationFlexible')}</strong></li>
               {pkg.minimumSameDaySlotGap > 0 && (
                 <li>{t('detail.rules.gap')} <strong>{t('detail.rules.gapValue', { count: pkg.minimumSameDaySlotGap })}</strong></li>
@@ -494,9 +495,7 @@ export function WorkshopDetailPage({ packageId }) {
                 {!sessionSelectionComplete
                   ? t('detail.hint.pickFirst', { count: requiredSessions })
                   : canChooseCount
-                    ? (effectiveMax < Number(pkg.maxParticipants || 0)
-          ? t('detail.hint.maxSeats', { max: effectiveMax, min: minParticipants, pkgMax: pkg.maxParticipants })
-          : t('detail.hint.maxPackage', { max: effectiveMax, min: minParticipants }))
+                    ? t('detail.hint.maxSeats', { max: effectiveMax })
                     : t('detail.hint.notEnough')}
               </small>
             </div>

@@ -158,8 +158,6 @@ export default function HomePage() {
       description: pkg.description || t('workshops.fallbackDesc'),
       durationAndMaterial: t('workshops.liveMeta', {
         sessions: pkg.requiredSessionCount || 1,
-        min: pkg.minParticipants || 1,
-        max: pkg.maxParticipants || 4,
       }),
       price: `${format.money(pkg.publicPrice || 490000)} ${t('common.perPerson')}`,
       actionLabel: idx === 1 ? t('workshops.actionBook') : t('workshops.actionDetail'),

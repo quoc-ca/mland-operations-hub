@@ -30,6 +30,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -104,6 +106,24 @@ public class TicketSettlementCancellationService {
                     valid ? "VALID_CANCELLATION" : "LATE_CANCELLATION", used, returned, used - returned));
         }
         return new CancellationPreviewListDto(previews);
+    }
+
+    /**
+     * Runs the action once the current transaction has committed (at once when none is active, as in unit tests). The
+     * action must open its own transaction (REQUIRES_NEW): after commit the finished transaction is still bound to the
+     * thread, and plain transactional code would join it and its writes would be lost.
+     */
+    private static void runAfterCommit(Runnable action) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    action.run();
+                }
+            });
+        } else {
+            action.run();
+        }
     }
 
     /** FR-042: at least 24 hours before the first session is a valid cancellation. */
@@ -425,20 +445,28 @@ public class TicketSettlementCancellationService {
 
             // 4f. Tell Booking the ticket is cancelled so lookups stop offering it (FR-050; replay-safe, ticket only).
             // A failure here must not undo the cancellation itself; the ledger above is the source of truth.
-            try {
-                var outcome = booking.recordBookingServiceOutcome(ticketCode, BookingServiceOutcome.CANCELLED,
-                        cancellationReference, "CUST-CANCEL-OUTCOME-" + cancellationReference, correlation);
-                // A refusal is not an exception: Booking answers REJECTED and leaves the ticket as it was, so a ticket that
-                // is cancelled here would keep showing as CONFIRMED. Say so loudly instead of dropping the answer.
-                if (outcome == null || outcome.status() != BookingOutcomeStatus.ACCEPTED) {
-                    log.error("Booking did not mark the ticket CANCELLED; ticket={} cancellation={} correlation={} reason={}",
-                            ticketCode, cancellationReference, correlation, outcome == null ? "NO_ANSWER" : outcome.reason());
+            // It runs AFTER this transaction commits. Booking records the outcome in its own REQUIRES_NEW transaction, and
+            // for the last live ticket of a group it also updates the group row; a buyer proof consumed earlier in this
+            // transaction holds that row locked (FOR UPDATE), so run inside it the update waits for this very transaction
+            // until the lock times out (50 s), then the ticket stays CONFIRMED although the cancellation succeeded.
+            final String cancelledTicketCode = ticketCode;
+            final String cancelledReference = cancellationReference;
+            runAfterCommit(() -> {
+                try {
+                    var outcome = booking.recordBookingServiceOutcome(cancelledTicketCode, BookingServiceOutcome.CANCELLED,
+                            cancelledReference, "CUST-CANCEL-OUTCOME-" + cancelledReference, correlation);
+                    // A refusal is not an exception: Booking answers REJECTED and leaves the ticket as it was, so a ticket
+                    // that is cancelled here would keep showing as CONFIRMED. Say so loudly instead of dropping the answer.
+                    if (outcome == null || outcome.status() != BookingOutcomeStatus.ACCEPTED) {
+                        log.error("Booking did not mark the ticket CANCELLED; ticket={} cancellation={} correlation={} reason={}",
+                                cancelledTicketCode, cancelledReference, correlation, outcome == null ? "NO_ANSWER" : outcome.reason());
+                    }
+                } catch (RuntimeException ex) {
+                    // The full exception is kept: it is the only trace of why a cancelled ticket stays CONFIRMED.
+                    log.error("Failed to notify booking of CANCELLED outcome; ticket={} cancellation={} correlation={}",
+                            cancelledTicketCode, cancelledReference, correlation, ex);
                 }
-            } catch (RuntimeException ex) {
-                // The full exception (not only its class) is kept: this is the only trace of why a cancelled ticket stays CONFIRMED.
-                log.error("Failed to notify booking of CANCELLED outcome; ticket={} cancellation={} correlation={}",
-                        ticketCode, cancellationReference, correlation, ex);
-            }
+            });
 
             // 4g. FR-042a (2026-11-30): email the buyer and the ticket recipient; sent after commit, never undoes it.
             try {

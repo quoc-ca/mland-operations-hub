@@ -8,7 +8,7 @@ const OLD_MANAGER_LINKS = [
   '/design-review-requests', '/operations/consultations', '/review-moderation',
   '/staff/retail-orders', '/manager/retail-payment-reconciliations',
   '/operations/sessions', '/operations/admin?tab=locations', '/operations/packages', '/operations/package-availability', '/operations/package-add-ons',
-  '/settlement', '/settlement/reconciliation',
+  '/settlement',
   '/settlement/ticket-actions', '/settlement/change-requests', '/settlement/refunds',
   
   '/admin/notifications/templates', '/admin/notifications/requests', '/operations/audit',
