@@ -18,6 +18,7 @@ import { managerDashboardRoutes } from '../features/manager-dashboard';
 import { notificationRoutes } from '../features/notification-management';
 import { adminRingDifficultyRoutes } from '../features/admin-ring-difficulty';
 import HomePage from '../features/landing/HomePage';
+import { PersonalizationPromptRoute } from '../features/personalization';
 import AppLayout from './AppLayout';
 import NotImplementedPage from './NotImplementedPage';
 import NotFoundPage from './NotFoundPage';
@@ -26,29 +27,35 @@ export const routes = [
   {
     element: <SessionNavigationBoundary />,
     children: [
-      // 01 · Public Landing Page (Figma Page 01 · Public: 402:2821 / 402:2980) có layout Atelier Light hoàn chỉnh với MainTopbar
-      { path: '/', element: <HomePage /> },
       {
-        element: <AppLayout />,
+        // 015 WF-07: one post-sign-in personalization prompt above every page, also the home page "/".
+        element: <PersonalizationPromptRoute />,
         children: [
-          ...accountManagementRoutes,
-          ...readyRingSalesRoutes,
-          ...workshopRoutes,
-          ...operationsRoutes,
-          ...settlementRoutes,
-          ...operatorHomeRoutes,
-          ...managerHomeRoutes,
-          ...managerDashboardRoutes,
-          ...designReviewRoutes,
-          ...reviewManagementRoutes,
-          ...ringDesignConfigurationRoutes,
-          ...consultationRoutes,
-          ...productManagementRoutes,
-          ...loyaltyPromotionRoutes,
-          ...notificationRoutes,
-          ...adminRingDifficultyRoutes,
-          { path: '/404', element: <NotFoundPage /> },
-          { path: '*', element: <NotFoundPage /> },
+          // 01 · Public Landing Page (Figma Page 01 · Public: 402:2821 / 402:2980) có layout Atelier Light hoàn chỉnh với MainTopbar
+          { path: '/', element: <HomePage /> },
+          {
+            element: <AppLayout />,
+            children: [
+              ...accountManagementRoutes,
+              ...readyRingSalesRoutes,
+              ...workshopRoutes,
+              ...operationsRoutes,
+              ...settlementRoutes,
+              ...operatorHomeRoutes,
+              ...managerHomeRoutes,
+              ...managerDashboardRoutes,
+              ...designReviewRoutes,
+              ...reviewManagementRoutes,
+              ...ringDesignConfigurationRoutes,
+              ...consultationRoutes,
+              ...productManagementRoutes,
+              ...loyaltyPromotionRoutes,
+              ...notificationRoutes,
+              ...adminRingDifficultyRoutes,
+              { path: '/404', element: <NotFoundPage /> },
+              { path: '*', element: <NotFoundPage /> },
+            ],
+          },
         ],
       },
     ],

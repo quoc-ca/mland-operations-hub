@@ -26,6 +26,9 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.productmanagement.facade.Catal
 import edu.fpt.sep490_g22.ppswbs_backend.features.productmanagement.facade.CatalogueSalesException.Reason;
 import edu.fpt.sep490_g22.ppswbs_backend.features.productmanagement.facade.CatalogueSalesFacade;
 import edu.fpt.sep490_g22.ppswbs_backend.features.productmanagement.facade.HeldSnapshot;
+import edu.fpt.sep490_g22.ppswbs_backend.features.productmanagement.facade.ProductCategoryRef;
+import edu.fpt.sep490_g22.ppswbs_backend.features.productmanagement.facade.RecommendableProduct;
+import edu.fpt.sep490_g22.ppswbs_backend.features.productmanagement.facade.RecommendableQuery;
 import edu.fpt.sep490_g22.ppswbs_backend.features.productmanagement.facade.SaleContext;
 import edu.fpt.sep490_g22.ppswbs_backend.features.productmanagement.facade.SaleVariantFact;
 import org.springframework.dao.PessimisticLockingFailureException;
@@ -90,14 +93,16 @@ public class CatalogueSalesService implements CatalogueSalesFacade {
     private final CatalogueCommandReceiptRepository receipts;
     private final CatalogueAuditWriter audit;
     private final ProductBranchStockService branchStock;
+    private final RecommendableCatalogueService recommendable;
 
     public CatalogueSalesService(CatalogueLockCoordinator locks, ProductRepository products,
                                  ProductVariantRepository variants, ProductImageRepository images,
                                  CatalogueMediaRepository media, PublicCatalogueQueryRepository publicQueries,
                                  CatalogueAvailabilityService availability, MediaReferenceService mediaReferences,
                                  CatalogueCommandReceiptRepository receipts, CatalogueAuditWriter audit,
-                                 ProductBranchStockService branchStock) {
+                                 ProductBranchStockService branchStock, RecommendableCatalogueService recommendable) {
         this.branchStock = branchStock;
+        this.recommendable = recommendable;
         this.locks = locks;
         this.products = products;
         this.variants = variants;
@@ -108,6 +113,26 @@ public class CatalogueSalesService implements CatalogueSalesFacade {
         this.mediaReferences = mediaReferences;
         this.receipts = receipts;
         this.audit = audit;
+    }
+
+    // ---- FE-15 read-only methods (015, contracts/facade-extensions.md): see RecommendableCatalogueService ----
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<Long, ProductCategoryRef> categoriesOfProducts(Collection<Long> productIds) {
+        return recommendable.categoriesOfProducts(productIds);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<RecommendableProduct> listRecommendable(RecommendableQuery query) {
+        return recommendable.listRecommendable(query);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<RecommendableProduct> readRecommendable(Collection<Long> productIds) {
+        return recommendable.readRecommendable(productIds);
     }
 
     @Override

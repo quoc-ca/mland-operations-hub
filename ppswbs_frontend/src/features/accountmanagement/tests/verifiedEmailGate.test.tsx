@@ -9,6 +9,12 @@ import { accountManagementApiClient } from '../api/AccountManagementApiClient';
 import { ApiError } from '../../../shared/api/http';
 import { MemoryRouter } from 'react-router';
 
+// 015's Privacy section has its own tests (personalization.test.jsx) and needs the app's AuthProvider.
+vi.mock('../../personalization', async importOriginal => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  PrivacySettingsSection: () => null,
+}));
+
 describe('WF-08 / T051 / T052 Verified Email Gate & Profile Integration', () => {
   beforeEach(() => {
     vi.restoreAllMocks();

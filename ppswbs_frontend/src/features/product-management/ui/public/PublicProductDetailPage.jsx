@@ -9,6 +9,7 @@ import { AddToCartPanel } from './AddToCartPanel';
 import { PriceRange } from './PriceRange';
 import { OfferBadges, OfferPrice, offersForProduct, ProductOfferList, SizeOfferPrice, usePublicProductPrograms } from '../../../loyalty-promotion';
 import ProductReviewSection from './ProductReviewSection';
+import { useRecordProductView } from '../../../personalization';
 
 /**
  * T071: public detail. Reading creates no cart, hold or order; only "Add to cart" (T072, {@link AddToCartPanel})
@@ -24,6 +25,8 @@ export default function PublicProductDetailPage() {
   const programs = usePublicProductPrograms();
   const [chosenVariant, setChosenVariant] = useState(null);
   const [chosenBranch, setChosenBranch] = useState('');
+  // 015 WF-03: a signed-in Member's view of the loaded product is recorded once; failures never touch this page.
+  useRecordProductView(product.data?.id);
 
   // Opening a product (from the list, a card or another product) starts at the top of the page, not at the scroll
   // position the previous page was left at (which landed on the reviews), and on its first image (T229, FR-068).

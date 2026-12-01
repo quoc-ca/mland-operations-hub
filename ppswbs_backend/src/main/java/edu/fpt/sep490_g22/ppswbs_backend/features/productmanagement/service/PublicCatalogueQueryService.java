@@ -17,6 +17,7 @@ import java.text.Collator;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -29,7 +30,8 @@ import java.util.Map;
  *       Category must be active. Price bounds are inclusive whole VND, minimum &lt;= maximum.</li>
  *   <li>Price range and "can buy" must hold for the same size (FR-033): a disabled size's price never pairs
  *       with another size's availability.</li>
- *   <li>Sorts: name A–Z (default), price ascending/descending by the lowest matching size price, newest by
+ *   <li>Sorts: name A–Z (default; with preferred categories, those categories first), price ascending/descending
+ *       by the lowest matching size price, newest by
  *       creation time; ties by product ID. 20 products per page.</li>
  *   <li>The sort keys of every matching product are read first (small scalar rows), filtered and paged; then
  *       only the page's products are loaded. Pages are therefore never short because of filtering.</li>
@@ -63,14 +65,32 @@ public class PublicCatalogueQueryService {
         }
     }
 
+    /**
+     * @param preferredCategoryIds optional comma-separated category IDs, most preferred first (FE-15 "for you" order,
+     *                             supplied by the client from its own interests). Used only with the default sort:
+     *                             products of these categories come first in this order, each group by name; unknown
+     *                             or inactive IDs are ignored. At most {@value #MAX_PREFERRED_CATEGORIES} IDs.
+     * @param preferredProductIds  optional comma-separated product IDs in the order to show them inside a preferred
+     *                             category (FE-15: best sellers of the Member's categories). Only with preferred
+     *                             categories; products not listed follow by name; other categories stay by name.
+     *                             At most {@value #MAX_PREFERRED_PRODUCTS} IDs.
+     */
     public record Filter(String q, String categoryId, String minimumPrice, String maximumPrice, Boolean canBuy,
-                         String sort, Integer page) {
+                         String sort, Integer page, String preferredCategoryIds, String preferredProductIds) {
+
+        public Filter(String q, String categoryId, String minimumPrice, String maximumPrice, Boolean canBuy,
+                      String sort, Integer page) {
+            this(q, categoryId, minimumPrice, maximumPrice, canBuy, sort, page, null, null);
+        }
     }
+
+    static final int MAX_PREFERRED_CATEGORIES = 20;
+    static final int MAX_PREFERRED_PRODUCTS = 50;
 
     /** Vietnamese alphabetical order, ignoring case. */
     private static final Collator NAME_ORDER = vietnameseOrder();
 
-    private record ProductKey(Long productId, String name, Instant createdAt, BigInteger lowestPrice) {
+    private record ProductKey(Long productId, String name, Instant createdAt, Long categoryId, BigInteger lowestPrice) {
     }
 
     private final PublicCatalogueQueryRepository publicQueries;
@@ -96,6 +116,11 @@ public class PublicCatalogueQueryService {
             throw CatalogueException.invalidField("minimumPrice", "The minimum price must not exceed the maximum price.");
         }
         Sort sort = Sort.parse(filter.sort());
+        List<Long> preferred = filter.sort() == null
+                ? preferredIds("preferredCategoryIds", filter.preferredCategoryIds(), MAX_PREFERRED_CATEGORIES)
+                : List.of();
+        List<Long> preferredProducts = preferred.isEmpty() ? List.of()
+                : preferredIds("preferredProductIds", filter.preferredProductIds(), MAX_PREFERRED_PRODUCTS);
         int page = filter.page() == null ? 0 : filter.page();
         if (page < 0) {
             throw CatalogueException.invalidField("page", "Page must be zero or greater.");
@@ -118,10 +143,20 @@ public class PublicCatalogueQueryService {
         }
         Map<Long, ProductKey> keys = new LinkedHashMap<>();
         for (CandidateRow row : rows) {
-            keys.merge(row.productId(), new ProductKey(row.productId(), row.name(), row.createdAt(), row.appliedPrice()),
-                    (a, b) -> a.lowestPrice().compareTo(b.lowestPrice()) <= 0 ? a : b);
+            keys.merge(row.productId(), new ProductKey(row.productId(), row.name(), row.createdAt(), row.categoryId(),
+                    row.appliedPrice()), (a, b) -> a.lowestPrice().compareTo(b.lowestPrice()) <= 0 ? a : b);
         }
-        List<Long> ordered = keys.values().stream().sorted(comparator(sort)).map(ProductKey::productId).toList();
+        Comparator<ProductKey> order = comparator(sort);
+        if (!preferred.isEmpty()) {
+            // Preferred categories first in the given order; inside one of them the listed products (best sellers)
+            // first in the given order; everything else keeps the default order.
+            Comparator<ProductKey> byPreference = Comparator.comparingInt(key -> rank(preferred, key.categoryId()));
+            Comparator<ProductKey> byListedProduct = Comparator.comparingInt(key ->
+                    rank(preferred, key.categoryId()) == Integer.MAX_VALUE ? Integer.MAX_VALUE
+                            : rank(preferredProducts, key.productId()));
+            order = byPreference.thenComparing(byListedProduct).thenComparing(order);
+        }
+        List<Long> ordered = keys.values().stream().sorted(order).map(ProductKey::productId).toList();
         int from = (int) Math.min((long) page * ManagementProductDtos.PAGE_SIZE, ordered.size());
         int to = Math.min(from + ManagementProductDtos.PAGE_SIZE, ordered.size());
         return new PublicCatalogueDtos.PublicProductPage(projection.load(ordered.subList(from, to)), page,
@@ -147,6 +182,28 @@ public class PublicCatalogueQueryService {
                 PageRequest.of(pageNumber, ManagementProductDtos.PAGE_SIZE));
         return new CategoryDtos.CategoryPage(found.getContent().stream().map(ProductCategoryService::view).toList(),
                 pageNumber, ManagementProductDtos.PAGE_SIZE, Long.toString(found.getTotalElements()));
+    }
+
+    /** Position in the list, or {@link Integer#MAX_VALUE} when absent. */
+    private static int rank(List<Long> ids, Long id) {
+        int index = ids.indexOf(id);
+        return index < 0 ? Integer.MAX_VALUE : index;
+    }
+
+    /** Parses "12,14": blank means none; each entry must be an ID; duplicates keep their first position. */
+    private static List<Long> preferredIds(String field, String raw, int max) {
+        if (raw == null || raw.isBlank()) {
+            return List.of();
+        }
+        String[] parts = raw.split(",", -1);
+        if (parts.length > max) {
+            throw CatalogueException.invalidField(field, "At most " + max + " IDs are allowed.");
+        }
+        LinkedHashSet<Long> ids = new LinkedHashSet<>();
+        for (String part : parts) {
+            ids.add(CatalogueValues.parseId(field, part.trim()));
+        }
+        return List.copyOf(ids);
     }
 
     private static Comparator<ProductKey> comparator(Sort sort) {

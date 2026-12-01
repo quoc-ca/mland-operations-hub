@@ -8,6 +8,13 @@ import { firebaseAuthClient } from '../auth/FirebaseAuthClient';
 import { accountManagementApiClient } from '../api/AccountManagementApiClient';
 import type { User } from 'firebase/auth';
 
+// 015's Privacy section has its own tests (personalization.test.jsx) and needs the app's AuthProvider.
+// Plain stand-ins (no importOriginal: loading the real module pulls in other features and the mock was skipped).
+vi.mock('../../personalization', () => ({
+  PrivacySettingsSection: () => null,
+  markInteractiveSignIn: () => {},
+}));
+
 const mockNavigate = vi.fn();
 vi.mock('react-router', async () => {
   const actual = await vi.importActual('react-router');
