@@ -33,7 +33,7 @@ handoff. They are not approval records.
 ### In scope
 
 1. A "You may also like" recommendation strip on the Member cart page only (thinh 2026-12-01: not on the order list page; a home page strip was tried and removed the same day).
-1a. The public product list in the Member's "for you" order: with the default sort and no category filter, the Member's categories of interest come first (added 2026-12-01 with Đặng Thị Khương's agreement).
+1a. The public product list (and the ready-ring carousel on the home page `/`, capped at 9–12 products) in the Member's "for you" order: with the default sort and no category filter, the Member's categories of interest come first (updated 2026-12-03 for the `/` redesign; originally added 2026-12-01 with Đặng Thị Khương's agreement).
 2. Recording a Member's product views on the public product detail page.
 3. A personalization switch and a "delete viewing history" action in the Member profile page.
 3a. A personalization prompt shown right after a Member signs in, until the Member turns personalization on or declines.
@@ -42,7 +42,7 @@ handoff. They are not approval records.
 
 ### Out of scope
 
-- Recommendations on the home page (tried on 2026-12-01 and removed at thinh's request).
+- A separate "You may also like" recommendation strip with reason labels on the home page `/` (removed on 2026-12-01; note that `/` ready-ring carousel ordering by preferred categories is in scope under 1a as of 2026-12-03).
 - A "You may also like" strip on the product detail page.
 - "Recently viewed" strip.
 - "People who viewed this also viewed" (item-to-item) recommendations.

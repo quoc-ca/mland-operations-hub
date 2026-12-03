@@ -119,6 +119,15 @@ Loading, empty, validation, forbidden, duplicate, stale-version, conflict and
 retry states must be represented in the approved locale without mixed-language
 or mojibake text.
 
+On the home page `/` (Laptop redesign baseline 2026-12-03), a public review
+teaser section displays up to 3 randomly selected `PUBLIC` reviews (masked
+display name, 1–5 rating, review text; clicking a card opens
+`/reviews/:reviewId`, and `"Xem thêm"` navigates to `/reviews`). While loading,
+a loader is shown; if 0 `PUBLIC` reviews exist, the section shows `"Hãy là những
+người đánh giá đầu tiên"`; if 1–2 exist, it shows those 1–2 cards; if loading
+exceeds 15 seconds without data, it displays `"Hiện chưa lấy được reviews"` with
+a Retry button.
+
 ## 7. Privacy and non-goals
 
 Feature-011 does not review branches, import/write Google reviews, moderate with
@@ -141,6 +150,7 @@ is allowed.
 8. Admin cannot make business moderation or reply decisions.
 9. Public list and aggregates exclude `HIDDEN` and `REMOVED` reviews.
 10. Public output never exposes private identity or transaction references.
+11. Home page `/` teaser shows a loader while fetching, `"Hãy là những người đánh giá đầu tiên"` when 0 `PUBLIC` reviews exist, up to 3 random `PUBLIC` review cards linking to `/reviews/:reviewId`, `"Hiện chưa lấy được reviews"` + Retry after 15s timeout, and `"Xem thêm"` linking to `/reviews`.
 
 ## 9. Technical Projection for Admin & Audit (C7 Compliance)
 
