@@ -1,193 +1,168 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router';
 import { useAuth } from '../../shared/auth/AuthProvider';
 import { useHttp } from '../../shared/api/useHttp';
 import { useFormat, useLanguage, useT } from '../../shared/i18n/I18nProvider';
 import { useCurrentAccount } from '../accountmanagement/hooks/useCurrentAccount';
-import { firebaseAuthClient } from '../accountmanagement/auth/FirebaseAuthClient';
-import { listWorkshopPackages, listMemberBookingGroups } from '../../api/workshops';
-import { listPublicProducts, publicMediaUrl } from '../../api/catalogue';
-import MainTopbar from '../../shared/ui/MainTopbar';
-import { PackageImage } from '../../workshops/PackageImage';
-import { PublicProductGrid } from '../product-management/ui/public/PublicProductGrid';
+import { listMemberBookingGroups, listWorkshopPackages } from '../../api/workshops';
+import { listPublicProducts } from '../../api/catalogue';
+import { publicImageUrl } from '../product-management/application/useCatalogueApi';
+import { PriceRange } from '../product-management/ui/public/PriceRange';
+import { CartIcon, QuickAddDialog } from '../product-management/ui/public/QuickAddDialog';
+import { OfferBadges, OfferPrice, offersForProduct, usePublicProductPrograms } from '../loyalty-promotion';
 import { offersForPackage, usePublicWorkshopPrograms, WorkshopOfferBadges, WorkshopOfferPrice } from '../loyalty-promotion/publicOffers';
 import { usePreferredCategories } from '../personalization';
+import MainTopbar from '../../shared/ui/MainTopbar';
+import { PackageImage } from '../../workshops/PackageImage';
+import { useReviewManagementApi } from '../reviewmanagement/api/useReviewManagementApi';
+import { formatStars } from '../reviewmanagement/rules';
+import { orderTab } from '../retail-order/ui/orders/MemberOrdersPage';
 import { landingMessages } from './messages';
 import './landing.css';
 
 const LOCALES = { vi: 'vi-VN', en: 'en-US' };
+const HERO_INTERVAL_MS = 10_000;
+const PHONE_CAROUSEL_INTERVAL_MS = 5_000;
+const SESSION_NOTICE_TIMEOUT_MS = 10_000;
+const REVIEW_TIMEOUT_MS = 15_000;
+const MAX_CAROUSEL_PRODUCTS = 12;
 
-/**
- * 3 Gói Workshop cốt lõi từ thiết kế Figma (Node 402:2862)
- * Dùng làm baseline chuẩn và fallback khi chưa có kết nối backend.
- * Chữ hiển thị nằm trong messages.js (khóa `workshops.default.<key>.*`); `price` là giá trị số.
- */
-const DEFAULT_WORKSHOP_PACKAGES = [
-  {
-    id: 'signature',
-    key: 'signature',
-    title: 'Signature Workshop',
-    price: 490000,
-    actionKey: 'workshops.actionDetail',
-    actionUrl: '/workshops',
-  },
-  {
-    id: 'silver-clay',
-    key: 'silverClay',
-    title: 'Silver Clay Workshop',
-    price: 690000,
-    actionKey: 'workshops.actionDetail',
-    actionUrl: '/workshops',
-  },
-  {
-    id: 'wax-carving',
-    key: 'waxCarving',
-    title: 'Wax Carving Workshop',
-    price: 890000,
-    actionKey: 'workshops.actionDetail',
-    actionUrl: '/workshops',
-  },
+function getViewportTier() {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return 'laptop';
+  }
+  if (window.matchMedia('(max-width: 767px)').matches) return 'phone';
+  if (window.matchMedia('(min-width: 768px) and (max-width: 1023px)').matches) return 'tablet';
+  return 'laptop';
+}
+
+const STATIC_WORKSHOP_FALLBACKS = [
+  { id: 'signature-silver-925', key: 'signatureSilver', url: '/workshops' },
+  { id: 'signature-brass', key: 'signatureBrass', url: '/workshops' },
+  { id: 'silver-clay-5g', key: 'silverClay', url: '/workshops' },
 ];
 
-/**
- * Bộ sưu tập Ready Rings bán chạy từ thiết kế Figma (Node 402:2892)
- * Dùng làm baseline chuẩn và fallback khi chưa có dữ liệu sản phẩm
- */
-const DEFAULT_READY_RINGS = [
-  { code: 'ML-R01', key: 'r01', price: 450000, url: '/products' },
-  { code: 'ML-R02', key: 'r02', price: 620000, url: '/products' },
-  { code: 'ML-R03', key: 'r03', price: 850000, url: '/products' },
-  { code: 'ML-R04', key: 'r04', price: 380000, url: '/products' },
+const HERO_SLIDES_META = [
+  { key: 'slide1', layout: 'left', ctaPrimaryTo: '/workshops', ctaSecondaryTo: '/workshop-booking/lookup' },
+  { key: 'slide2', layout: 'split', ctaPrimaryTo: '/design/rings', ctaSecondaryTo: '/workshops' },
+  { key: 'slide3', layout: 'center', ctaPrimaryTo: '/products', ctaSecondaryTo: '/promotions' },
 ];
 
-/**
- * 6 Thẻ dịch vụ Ecosystem Hub (Node 402:2927)
- */
-const ECOSYSTEM_SERVICES = [
-  { id: 'workshops', key: 'workshops', url: '/workshops' },
-  { id: 'products', key: 'products', url: '/products' },
-  { id: 'custom', key: 'custom', url: '/design-requests/new' },
-  { id: 'ai-support', key: 'aiSupport', url: '/ai-support' },
-  { id: 'booking-lookup', key: 'bookingLookup', url: '/workshop-booking/lookup' },
-  { id: 'orders', key: 'orders', url: '/member/orders' },
-];
-
-const MEMBER_SERVICE_IDS = ['custom', 'ai-support', 'orders'];
-
-/**
- * Đánh giá khách hàng thực tế (Node 402:2952)
- */
-const CUSTOMER_REVIEWS = [
-  { n: 1, reviewer: 'Hà My & Quốc Trung' },
-  { n: 2, reviewer: 'Trần Hoàng Long' },
-  { n: 3, reviewer: 'Lê Thuỳ Dung' },
-];
+function pickRandomUpToThree(items) {
+  if (!Array.isArray(items) || items.length <= 3) return items || [];
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy.slice(0, 3);
+}
 
 export default function HomePage() {
   const location = useLocation();
   const [dismissedNotice, setDismissedNotice] = useState(false);
   const sessionNotice = (!dismissedNotice && location.state?.sessionNotice) || null;
+  const [noticePhase, setNoticePhase] = useState('hidden');
+  const noticeTimersRef = useRef([]);
+
+  const t = useT(landingMessages);
+  const format = useFormat();
+  const { language } = useLanguage();
   const { status, getIdToken } = useAuth();
   const http = useHttp();
-  const format = useFormat();
-  const t = useT(landingMessages);
-  const { language } = useLanguage();
   const { account } = useCurrentAccount();
-
-  // Live state kết nối từ các features khác. Lưu dữ liệu thô; chữ hiển thị dựng lúc render theo ngôn ngữ.
-  const [livePackages, setLivePackages] = useState(null);
-  const workshopPrograms = usePublicWorkshopPrograms();
-  const [liveRings, setLiveRings] = useState(null);
-  const [readyProducts, setReadyProducts] = useState([]);
-  const [orderCount, setOrderCount] = useState(1);
-  const [liveFullName, setLiveFullName] = useState('');
+  const reviewApi = useReviewManagementApi();
 
   const isAuthenticated = status === 'signed-in';
-
-  // The Member's next confirmed workshop ticket (real data from their bookings), for the quick bar.
+  const [profileRole, setProfileRole] = useState(null);
+  const [activeOrderCount, setActiveOrderCount] = useState(0);
   const [nextTicket, setNextTicket] = useState(null);
-  const [ticketLookupDone, setTicketLookupDone] = useState(false);
-  const currentUser = firebaseAuthClient.getCurrentUser();
 
-  // Tên hiển thị người dùng thực tế
-  const memberDisplayName =
-    liveFullName ||
-    account?.fullName?.trim() ||
-    currentUser?.displayName?.trim() ||
-    (account?.email ? account.email.split('@')[0] : '') ||
-    (currentUser?.email ? currentUser.email.split('@')[0] : '') ||
-    t('common.memberFallbackName');
-
-  const userRole = isAuthenticated ? account?.role || null : null;
-  const isMember = userRole === 'MEMBER';
-  // Member journeys that a Guest may also start; hidden from every other signed-in role (and until the role is known).
-  const isCustomerView = !isAuthenticated || isMember;
-  const visibleEcosystemServices = ECOSYSTEM_SERVICES.filter(
-    (srv) => isCustomerView || !MEMBER_SERVICE_IDS.includes(srv.id),
+  const slides = useMemo(
+    () =>
+      HERO_SLIDES_META.map((meta) => ({
+        ...meta,
+        eyebrow: t(`hero.slides.${meta.key}.eyebrow`),
+        title: t(`hero.slides.${meta.key}.title`),
+        desc: t(`hero.slides.${meta.key}.desc`),
+        ctaPrimary: t(`hero.slides.${meta.key}.ctaPrimary`),
+        ctaSecondary: t(`hero.slides.${meta.key}.ctaSecondary`),
+      })),
+    [t],
   );
-  const isShopStaff = userRole === 'STAFF' || userRole === 'MANAGER';
-  const hasPortal = isShopStaff || userRole === 'ADMIN';
+  const [heroIndex, setHeroIndex] = useState(0);
 
-  const workshopPackages = useMemo(() => {
-    if (!livePackages) {
-      return DEFAULT_WORKSHOP_PACKAGES.map((pkg) => ({
-        id: pkg.id,
-        tag: t(`workshops.default.${pkg.key}.tag`),
-        title: pkg.title,
-        description: t(`workshops.default.${pkg.key}.desc`),
-        durationAndMaterial: t(`workshops.default.${pkg.key}.meta`),
-        price: `${format.money(pkg.price)} ${t('common.perPerson')}`,
-        actionLabel: t(pkg.actionKey),
-        actionUrl: pkg.actionUrl,
-      }));
-    }
-    return livePackages.map((pkg, idx) => ({
-      id: pkg.packageId || String(idx),
-      packageId: pkg.packageId,
-      publicPrice: pkg.publicPrice,
-      branchIds: pkg.branchIds,
-      imageMediaId: pkg.imageMediaId,
-      // 2026-12-01: no "most popular" badge; nothing backed it (it was always the second package).
-      tag: t('workshops.tagLive', { number: idx + 1 }),
-      title: pkg.name || t('workshops.fallbackName'),
-      description: pkg.description || t('workshops.fallbackDesc'),
-      durationAndMaterial: t('workshops.liveMeta', {
-        sessions: pkg.requiredSessionCount || 1,
-      }),
-      price: `${format.money(pkg.publicPrice || 490000)} ${t('common.perPerson')}`,
-      actionLabel: t('workshops.actionDetail'),
-      actionUrl: `/workshops/${encodeURIComponent(pkg.packageId || '')}`,
-    }));
-  }, [livePackages, t, format]);
+  // Div 2: Featured Workshops
+  const [livePackages, setLivePackages] = useState(null);
+  const workshopPrograms = usePublicWorkshopPrograms();
+  const workshopRefs = useRef([]);
+  const [visibleWorkshops, setVisibleWorkshops] = useState({ 0: true, 1: false, 2: false });
 
-  const readyRings = useMemo(() => {
-    if (!liveRings) {
-      return DEFAULT_READY_RINGS.map((ring) => ({
-        code: ring.code,
-        name: t(`rings.default.${ring.key}.name`),
-        material: t(`rings.default.${ring.key}.material`),
-        price: format.money(ring.price),
-        url: ring.url,
-      }));
-    }
-    return liveRings.map((ring) => ({
-      code: ring.code,
-      name: ring.name,
-      material: ring.material || t('rings.fallbackMaterial'),
-      price: format.money(ring.minPrice || 450000),
-      imageUrl: ring.imageUrl,
-      url: ring.url,
-    }));
-  }, [liveRings, t, format]);
+  // Div 3: Ready Rings Carousel
+  const preference = usePreferredCategories();
+  const productPrograms = usePublicProductPrograms();
+  const [products, setProducts] = useState([]);
+  const [productsLoading, setProductsLoading] = useState(true);
+  const [addedProduct, setAddedProduct] = useState(null);
+  const [quickAddProduct, setQuickAddProduct] = useState(null);
+  const [carouselPage, setCarouselPage] = useState(0);
+  const [viewportTier, setViewportTier] = useState(getViewportTier);
+  const [carouselPaused, setCarouselPaused] = useState(false);
+  const touchStartXRef = useRef(null);
 
+  // Div 4: Customer Reviews
+  const [reviewsState, setReviewsState] = useState({
+    loading: true,
+    timedOut: false,
+    items: [],
+  });
+  const [reviewAttempt, setReviewAttempt] = useState(0);
+
+  const userRole = isAuthenticated ? profileRole || account?.role || null : null;
+  const isMember = userRole === 'MEMBER';
+
+  // Fetch Member active orders count (excluding COMPLETED and CANCELLED)
   useEffect(() => {
-    if (!isAuthenticated || account?.role !== 'MEMBER') { setNextTicket(null); setTicketLookupDone(false); return undefined; }
+    if (!isAuthenticated) {
+      setProfileRole(null);
+      setActiveOrderCount(0);
+      return undefined;
+    }
+    let active = true;
+    http('/api/v1/accounts/me/profile')
+      .then((prof) => {
+        if (!active || !prof) return;
+        setProfileRole(prof.role || null);
+        if (prof.role !== 'MEMBER') return;
+        http('/api/v1/members/me/ready-ring-orders')
+          .then((data) => {
+            if (!active) return;
+            const orders = Array.isArray(data) ? data : data?.items || [];
+            const activeCount = orders.filter((order) => {
+              const tab = orderTab(order);
+              return tab !== 'COMPLETED' && tab !== 'CANCELLED';
+            }).length;
+            setActiveOrderCount(activeCount);
+          })
+          .catch(() => {});
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated, http]);
+
+  // Fetch Member upcoming confirmed workshop ticket
+  useEffect(() => {
+    if (!isAuthenticated || userRole !== 'MEMBER') {
+      setNextTicket(null);
+      return undefined;
+    }
     let active = true;
     (async () => {
       try {
         const token = await getIdToken();
         if (!token) return;
-        // A direct booking is a booking group and attendance belongs to one ticket (003.1 FR-046, FR-050).
         const groups = await listMemberBookingGroups({ authorization: `Bearer ${token}` });
         const now = Date.now();
         const upcoming = [];
@@ -196,458 +171,667 @@ export default function HomePage() {
             if (ticket.ticketStatus !== 'CONFIRMED') continue;
             for (const session of ticket.sessions || []) {
               const start = new Date(session.scheduledStart).getTime();
-              if (!Number.isNaN(start) && start >= now) upcoming.push({ bookingCode: group.groupCode, start });
+              if (!Number.isNaN(start) && start >= now) {
+                upcoming.push({ bookingCode: group.groupCode, start });
+              }
             }
           }
         }
-        upcoming.sort((left, right) => left.start - right.start);
+        upcoming.sort((a, b) => a.start - b.start);
         if (active) setNextTicket(upcoming[0] || null);
       } catch {
         if (active) setNextTicket(null);
-      } finally {
-        if (active) setTicketLookupDone(true);
       }
     })();
-    return () => { active = false; };
-  }, [isAuthenticated, account?.role, getIdToken]);
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated, userRole, getIdToken]);
 
-  // ==========================================================================
-  // 1. Tích hợp dữ liệu công khai: Gói Workshop (Feature 003) & Ready Rings (Feature 002)
-  // ==========================================================================
+  // Hero 10s L -> R auto-advance loop
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setHeroIndex((prev) => (prev + 1) % slides.length);
+    }, HERO_INTERVAL_MS);
+    return () => clearInterval(timer);
+  }, [slides.length]);
+
+  // Fetch top 3 PUBLISHED workshop packages
   useEffect(() => {
     let active = true;
-
-    // Lấy danh sách gói workshop thực tế từ Feature 003
     listWorkshopPackages()
       .then((data) => {
         if (!active || !Array.isArray(data) || data.length === 0) return;
-        setLivePackages(data.slice(0, 3));
+        const published = data.filter((pkg) => !pkg.status || pkg.status === 'PUBLISHED');
+        if (published.length > 0) {
+          setLivePackages(published.slice(0, 3));
+        }
       })
-      .catch(() => { });
-
+      .catch(() => {});
     return () => {
       active = false;
     };
   }, []);
 
-  // 015 (thinh 2026-12-01): a Member with personalization on sees the ready rings in their own order (categories of
-  // interest first, best sellers first inside them), like /products; everyone else keeps the newest rings. The list
-  // waits for that answer so it loads once.
-  const preference = usePreferredCategories();
+  // Scroll-reveal IntersectionObserver for Div 2 workshop boxes
+  useEffect(() => {
+    if (typeof IntersectionObserver === 'undefined') {
+      setVisibleWorkshops({ 0: true, 1: true, 2: true });
+      return undefined;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            const idx = Number(entry.target.getAttribute('data-box-index'));
+            setVisibleWorkshops((prev) => ({ ...prev, [idx]: true }));
+          }
+        });
+      },
+      { threshold: 0.18 },
+    );
+    workshopRefs.current.forEach((el) => {
+      if (el) observer.observe(el);
+    });
+    return () => observer.disconnect();
+  }, [livePackages]);
+
+  // Fetch Ready Rings with Feature 015 preferred categories (max 12 items = 4 carousel pages)
   const preferredCategoryIds = preference.ids.join(',');
   const preferredProductIds = preferredCategoryIds ? preference.productIds.join(',') : '';
+
   useEffect(() => {
     if (!preference.ready) return undefined;
     let active = true;
-
-    // Lấy danh mục sản phẩm nhẫn chế tác sẵn thực tế từ Feature 002
-    listPublicProducts(preferredCategoryIds
-      ? { page: 0, preferredCategoryIds, preferredProductIds: preferredProductIds || undefined }
-      : { page: 0, sort: 'newest' })
+    setProductsLoading(true);
+    listPublicProducts(
+      preferredCategoryIds
+        ? { page: 0, preferredCategoryIds, preferredProductIds: preferredProductIds || undefined }
+        : { page: 0, sort: 'newest' },
+    )
       .then((res) => {
         if (!active) return;
         const items = Array.isArray(res) ? res : res?.items || [];
-        if (items.length === 0) return;
-        // 002 product cards (discount price, offer badges, cart button) in a sideways strip: the whole first page.
-        setReadyProducts(items);
-        const mapped = items.slice(0, 4).map((p, idx) => {
-          const img = p.images?.[0];
-          return {
-            code: p.variants?.[0]?.sku || `ML-R0${idx + 1}`,
-            name: p.name,
-            material: p.category?.name || p.description || '',
-            minPrice: p.priceRange?.minimum || p.variants?.[0]?.appliedPrice,
-            imageUrl: img?.url ? publicMediaUrl(img.url) : null,
-            url: `/products/${encodeURIComponent(p.id)}`,
-          };
-        });
-        setLiveRings(mapped);
+        setProducts(items.slice(0, MAX_CAROUSEL_PRODUCTS));
       })
-      .catch(() => { });
-
+      .catch(() => {
+        if (active) setProducts([]);
+      })
+      .finally(() => {
+        if (active) setProductsLoading(false);
+      });
     return () => {
       active = false;
     };
   }, [preference.ready, preferredCategoryIds, preferredProductIds]);
 
-  // ==========================================================================
-  // 2. Tích hợp dữ liệu thành viên khi đăng nhập: Orders (008), Profile (001)
-  // ==========================================================================
   useEffect(() => {
-    if (!isAuthenticated) return;
-    let active = true;
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return undefined;
+    }
+    const phoneMq = window.matchMedia('(max-width: 767px)');
+    const tabletMq = window.matchMedia('(min-width: 768px) and (max-width: 1023px)');
+    const sync = () => setViewportTier(getViewportTier());
+    sync();
+    phoneMq.addEventListener('change', sync);
+    tabletMq.addEventListener('change', sync);
+    return () => {
+      phoneMq.removeEventListener('change', sync);
+      tabletMq.removeEventListener('change', sync);
+    };
+  }, []);
 
-    // Lấy họ và tên hồ sơ thực tế từ Feature 001 (Account Management)
-    http('/api/v1/accounts/me/profile')
-      .then((prof) => {
+  const cardsPerPage = viewportTier === 'phone' ? 1 : viewportTier === 'tablet' ? 2 : 3;
+
+  const productPages = useMemo(() => {
+    const pages = [];
+    for (let i = 0; i < products.length; i += cardsPerPage) {
+      pages.push(products.slice(i, i + cardsPerPage));
+    }
+    return pages;
+  }, [products, cardsPerPage]);
+
+  useEffect(() => {
+    setCarouselPage(0);
+  }, [cardsPerPage]);
+
+  useEffect(() => {
+    setCarouselPage((prev) => (productPages.length === 0 ? 0 : Math.min(prev, productPages.length - 1)));
+  }, [productPages.length]);
+
+  useEffect(() => {
+    if (viewportTier !== 'phone' || productPages.length <= 1 || carouselPaused || quickAddProduct) {
+      return undefined;
+    }
+    const timer = setInterval(() => {
+      setCarouselPage((prev) => (prev + 1) % productPages.length);
+    }, PHONE_CAROUSEL_INTERVAL_MS);
+    return () => clearInterval(timer);
+  }, [viewportTier, productPages.length, carouselPaused, quickAddProduct]);
+
+  const handleCarouselTouchStart = (event) => {
+    setCarouselPaused(true);
+    touchStartXRef.current = event.touches?.[0]?.clientX ?? null;
+  };
+
+  const handleCarouselTouchEnd = (event) => {
+    setCarouselPaused(false);
+    const startX = touchStartXRef.current;
+    const endX = event.changedTouches?.[0]?.clientX;
+    touchStartXRef.current = null;
+    if (startX === null || typeof endX !== 'number') return;
+    const delta = startX - endX;
+    if (Math.abs(delta) < 40) return;
+    if (delta > 0) {
+      setCarouselPage((prev) => Math.min(prev + 1, Math.max(0, productPages.length - 1)));
+    } else {
+      setCarouselPage((prev) => Math.max(prev - 1, 0));
+    }
+  };
+
+  // Fetch up to 3 random PUBLIC reviews; empty -> immediate message; error/hang -> 15s timeout retry
+  useEffect(() => {
+    let active = true;
+    setReviewsState({ loading: true, timedOut: false, items: [] });
+
+    const timeoutId = setTimeout(() => {
+      if (!active) return;
+      setReviewsState((prev) => (prev.loading ? { loading: false, timedOut: true, items: [] } : prev));
+    }, REVIEW_TIMEOUT_MS);
+
+    reviewApi
+      .listPublicReviews({ limit: 20, sort: 'recent' })
+      .then((res) => {
         if (!active) return;
-        if (prof?.fullName?.trim()) {
-          setLiveFullName(prof.fullName.trim());
-        }
-        // Chỉ lấy đơn hàng nếu người dùng có vai trò MEMBER
-        if (prof?.role === 'MEMBER') {
-          http('/api/v1/members/me/ready-ring-orders')
-            .then((data) => {
-              if (!active) return;
-              const orders = Array.isArray(data) ? data : data?.items || [];
-              setOrderCount(orders.length);
-            })
-            .catch(() => { });
-        }
+        clearTimeout(timeoutId);
+        const rawItems = Array.isArray(res) ? res : res?.items || [];
+        const publicItems = rawItems.filter((item) => !item.status || item.status === 'PUBLIC');
+        setReviewsState({
+          loading: false,
+          timedOut: false,
+          items: pickRandomUpToThree(publicItems),
+        });
       })
-      .catch(() => { });
+      .catch(() => {
+        // Keep loader until 15s timeout so user sees retry UI if service fails
+      });
 
     return () => {
       active = false;
+      clearTimeout(timeoutId);
     };
-  }, [isAuthenticated, http]);
+  }, [reviewAttempt, reviewApi]);
 
-  const nextTicketTime = nextTicket
-    ? new Date(nextTicket.start).toLocaleString(LOCALES[language] || LOCALES.vi, { weekday: 'long', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+  const workshopBoxes = useMemo(() => {
+    if (!livePackages) {
+      return STATIC_WORKSHOP_FALLBACKS.map((item) => ({
+        id: item.id,
+        title: t(`workshops.defaults.${item.key}.title`),
+        description: t(`workshops.defaults.${item.key}.desc`),
+        duration: t(`workshops.defaults.${item.key}.duration`),
+        priceText: t('workshops.pricePending'),
+        actionUrl: item.url,
+        offers: null,
+      }));
+    }
+    return livePackages.map((pkg, idx) => ({
+      id: pkg.packageId || String(idx),
+      packageId: pkg.packageId,
+      imageMediaId: pkg.imageMediaId,
+      publicPrice: pkg.publicPrice,
+      branchIds: pkg.branchIds,
+      title: pkg.name,
+      description: pkg.description,
+      duration: t('workshops.durationLive', { sessions: pkg.requiredSessionCount || 1 }),
+      priceText: pkg.publicPrice != null ? `${format.money(pkg.publicPrice)} ${t('workshops.perPerson')}` : t('workshops.pricePending'),
+      actionUrl: `/workshops/${encodeURIComponent(pkg.packageId || '')}`,
+      offers: pkg.packageId ? offersForPackage(pkg, workshopPrograms) : null,
+    }));
+  }, [livePackages, workshopPrograms, t, format]);
+
+  const nextTicketFormatted = nextTicket
+    ? new Date(nextTicket.start).toLocaleString(LOCALES[language] || LOCALES.vi, {
+        hour: '2-digit',
+        minute: '2-digit',
+        weekday: 'long',
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+      })
     : '';
 
-  return (
-    <div className="landing-page-root">
-      {/* Topbar điều hướng dùng chung chuẩn Atelier Light */}
-      <MainTopbar />
+  const homeUtility = isMember ? (
+    <div className="hd-grid-12 hd-utility-row">
+      {nextTicket ? (
+        <Link
+          to={`/workshop-booking/lookup?code=${encodeURIComponent(nextTicket.bookingCode)}`}
+          className="hd-upcoming-bar"
+        >
+          <span className="hd-upcoming-dot" aria-hidden="true" />
+          <span className="hd-upcoming-text">
+            {t('utility.upcomingWorkshop', { time: nextTicketFormatted })}
+          </span>
+        </Link>
+      ) : null}
 
-      <div className="landing-container" style={{ marginTop: '16px' }}>
-        {sessionNotice && (
+      <div className="hd-orders-col">
+        <Link
+          to="/member/orders"
+          className="hd-orders-fab"
+          aria-label={t('utility.ordersAria', { count: activeOrderCount })}
+        >
+          <span className="hd-orders-fab-label">{t('utility.ordersButton')}</span>
+          <span className="hd-orders-fab-icon" aria-hidden="true">
+            <span className="material-symbols-outlined" style={{ fontSize: 20 }}>inventory_2</span>
+          </span>
+          {activeOrderCount > 0 && (
+            <span className="hd-orders-fab-badge">{activeOrderCount}</span>
+          )}
+        </Link>
+      </div>
+    </div>
+  ) : null;
+
+  useEffect(() => {
+    noticeTimersRef.current.forEach((id) => clearTimeout(id));
+    noticeTimersRef.current = [];
+    if (!sessionNotice) {
+      setNoticePhase('hidden');
+      return undefined;
+    }
+    setNoticePhase('entering');
+    const enterId = setTimeout(() => setNoticePhase('visible'), 16);
+    const leaveId = setTimeout(() => setNoticePhase('leaving'), SESSION_NOTICE_TIMEOUT_MS);
+    const hideId = setTimeout(() => {
+      setDismissedNotice(true);
+      setNoticePhase('hidden');
+    }, SESSION_NOTICE_TIMEOUT_MS + 450);
+    noticeTimersRef.current = [enterId, leaveId, hideId];
+    return () => {
+      noticeTimersRef.current.forEach((id) => clearTimeout(id));
+      noticeTimersRef.current = [];
+    };
+  }, [sessionNotice]);
+
+  const handleDismissSessionNotice = () => {
+    noticeTimersRef.current.forEach((id) => clearTimeout(id));
+    setNoticePhase('leaving');
+    const hideId = setTimeout(() => {
+      setDismissedNotice(true);
+      setNoticePhase('hidden');
+    }, 450);
+    noticeTimersRef.current = [hideId];
+  };
+
+  const sessionNoticeNode = sessionNotice && noticePhase !== 'hidden' ? (
+    <div className="hd-session-notice-wrap">
+      <div
+        className={`hd-session-notice hd-session-notice--${noticePhase}`}
+        role="status"
+        aria-live="polite"
+      >
+        <span>{sessionNotice}</span>
+        <button
+          type="button"
+          className="hd-session-notice-close"
+          onClick={handleDismissSessionNotice}
+          aria-label={t('notice.dismiss')}
+        >
+          ×
+        </button>
+      </div>
+    </div>
+  ) : null;
+
+  return (
+    <div className="hd-root">
+      <MainTopbar homeUtility={homeUtility} homeNotifications={sessionNoticeNode} />
+
+      <main className="hd-grid-12">
+        {/* ==================================================================
+            DIV 1: HERO SLIDESHOW (col 1 -> col 12, 80vh, L -> R loop 10s)
+           ================================================================== */}
+        <section className="hd-hero-section" aria-roledescription="carousel" aria-label="Workshop Slideshow">
           <div
-            className="landing-session-notice"
-            role="status"
-            aria-live="polite"
-            style={{
-              padding: '0.875rem 1.25rem',
-              backgroundColor: '#fef3c7',
-              border: '1px solid #f59e0b',
-              borderRadius: '8px',
-              color: '#92400e',
-              marginBottom: '1rem',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: '1rem',
-              fontWeight: 500,
-            }}
+            className="hd-hero-track"
+            style={{ transform: `translateX(-${heroIndex * 100}%)` }}
           >
-            <span>{sessionNotice}</span>
+            {slides.map((slide, idx) => (
+              <article key={slide.key} className="hd-hero-slide" aria-hidden={heroIndex !== idx}>
+                <div className={`hd-hero-layer1 hd-hero-layer1--${idx % 3}`}>
+                  <img src="/og-image.png" alt="" className="hd-hero-bg-img" />
+                  <div className="hd-hero-scrim" />
+                </div>
+                <div className="hd-hero-layer2">
+                  <div className={`hd-hero-content hd-hero-content--${slide.layout}`}>
+                    <span className="hd-hero-eyebrow">{slide.eyebrow}</span>
+                    <h2 className="hd-hero-title">{slide.title}</h2>
+                    <p className="hd-hero-desc">{slide.desc}</p>
+                    <div className="hd-hero-actions">
+                      <Link to={slide.ctaPrimaryTo} className="hd-btn-accent">
+                        {slide.ctaPrimary}
+                      </Link>
+                      <Link to={slide.ctaSecondaryTo} className="hd-btn-ghost-light">
+                        {slide.ctaSecondary}
+                      </Link>
+                    </div>
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+
+          <div className="hd-hero-controls">
             <button
               type="button"
-              onClick={() => setDismissedNotice(true)}
-              aria-label={t('notice.dismiss')}
-              style={{
-                background: 'none',
-                border: 'none',
-                fontSize: '1.25rem',
-                cursor: 'pointer',
-                color: '#92400e',
-                lineHeight: 1,
-              }}
+              className="hd-hero-arrow"
+              onClick={() => setHeroIndex((prev) => (prev - 1 + slides.length) % slides.length)}
+              aria-label={t('hero.prevSlide')}
             >
-              ×
+              ‹
             </button>
-          </div>
-        )}
-        {/* ================================================================
-            KHỐI 0: MEMBER QUICK-ACTION BAR (KHI ĐÃ ĐĂNG NHẬP)
-            ================================================================ */}
-        {isMember && (
-          <section
-            className="landing-member-quick-bar"
-            aria-label={t('member.barLabel')}
-          >
-            <div className="landing-member-info">
-              <span className="landing-member-badge">{t('member.badge')}</span>
-              <p className="landing-member-greeting">
-                {t('member.greeting', { name: memberDisplayName })}
-                {nextTicket ? (
-                  <>
-                    {' '}{t('member.nextWorkshop')}{' '}
-                    <strong>{nextTicketTime}</strong>
-                  </>
-                ) : (ticketLookupDone ? ` ${t('member.noUpcoming')}` : '')}
-              </p>
-            </div>
-            <div className="landing-member-actions">
-              {nextTicket && (
-                <Link
-                  to={`/workshop-booking/lookup?code=${encodeURIComponent(nextTicket.bookingCode)}`}
-                  className="landing-quick-btn"
-                >
-                  {t('member.viewTicket')}
-                </Link>
-              )}
-              <Link to="/member/orders" className="landing-quick-btn">
-                {t('member.orders', { count: orderCount })}
-              </Link>
-            </div>
-          </section>
-        )}
-
-        {/* ================================================================
-            KHỐI 1: HERO BANNER (TRỌNG TÂM CHUYỂN ĐỔI KÉP)
-            ================================================================ */}
-        <section className="landing-hero" aria-labelledby="hero-title">
-          <div className="landing-eyebrow">
-            {t('hero.eyebrow')}
-          </div>
-          <h2 id="hero-title" className="landing-hero-title">
-            {t('hero.titleLine1')}
-            <br />
-            {t('hero.titleLine2')}
-          </h2>
-          <p className="landing-hero-desc">
-            {t('hero.desc')}
-          </p>
-          <div className="landing-hero-actions">
-            <Link to="/workshops" className="landing-btn-primary">
-              {t('hero.ctaWorkshop')}
-            </Link>
-            <Link to="/products" className="landing-btn-secondary">
-              {t('hero.ctaRings')}
-            </Link>
-          </div>
-        </section>
-
-        {/* ================================================================
-            KHỐI 2: VỀ XƯỞNG KIM HOÀN MLAND (BRAND STORY & COMMITTMENTS)
-            ================================================================ */}
-        <section className="landing-brand-story" aria-labelledby="story-title">
-          <span className="landing-story-eyebrow">{t('story.eyebrow')}</span>
-          <h3 id="story-title" className="landing-story-title">
-            {t('story.title')}
-          </h3>
-          <p className="landing-story-desc">
-            {t('story.desc')}
-          </p>
-          <div className="landing-commitments">
-            {['story.commitment1', 'story.commitment2', 'story.commitment3'].map((key) => (
-              <div key={key} className="landing-commitment-item">
-                <span className="landing-check-icon" aria-hidden="true">✓</span>
-                <span>{t(key)}</span>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        {/* ================================================================
-            KHỐI 3: CÁC GÓI WORKSHOP CỐT LÕI (NỐI FEATURE 003)
-            ================================================================ */}
-        <section className="landing-section" aria-labelledby="workshop-title">
-          <h3 id="workshop-title" className="landing-section-title">
-            {t('workshops.title')}
-          </h3>
-          <div className="landing-workshop-grid">
-            {workshopPackages.map(item => (item.packageId ? { ...item, offers: offersForPackage(item, workshopPrograms) } : item)).map((pkg) => (
-              <article
-                key={pkg.id}
-                className="landing-workshop-card"
-              >
-                <div
-                  className="landing-workshop-tag"
-                >
-                  {pkg.tag}
-                </div>
-                <PackageImage packageId={pkg.packageId} imageMediaId={pkg.imageMediaId} alt={pkg.title} />
-                <h4 className="landing-workshop-name">{pkg.title}</h4>
-                <p className="landing-workshop-desc">{pkg.description}</p>
-                <p className="landing-workshop-meta">{pkg.durationAndMaterial}</p>
-                {/* FR-052: price after the best automatic discount from 006's public gate; plain price when none. */}
-                <p className="landing-workshop-price">
-                  <WorkshopOfferPrice offers={pkg.offers} fallback={pkg.price} />
-                  {(pkg.offers?.discounted || pkg.offers?.bestVoucher) ? <> <span style={{ whiteSpace: 'nowrap' }}>{t('common.perPerson')}</span></> : null}
-                </p>
-                <WorkshopOfferBadges offers={pkg.offers} />
-                <Link
-                  to={pkg.actionUrl}
-                  className="landing-workshop-btn primary-action"
-                >
-                  {pkg.actionLabel}
-                </Link>
-              </article>
-            ))}
-          </div>
-        </section>
-
-        {/* ================================================================
-            KHỐI 4: BỘ SƯU TẬP READY RINGS BÁN CHẠY (NỐI FEATURE 002)
-            ================================================================ */}
-        <section className="landing-section" aria-labelledby="ready-rings-title">
-          <h3 id="ready-rings-title" className="landing-section-title">
-            {t('rings.title')}
-          </h3>
-          {readyProducts.length > 0 ? <PublicProductGrid products={readyProducts} standalone /> : (
-            <div className="landing-rings-grid">
-              {readyRings.map((ring) => (
-                <article key={ring.code} className="landing-ring-card">
-                  {ring.imageUrl ? (
-                    <img
-                      src={ring.imageUrl}
-                      alt={ring.name}
-                      className="landing-ring-thumb"
-                    />
-                  ) : (
-                    <span className="landing-ring-code-tag">{ring.code}</span>
-                  )}
-                  {ring.imageUrl && (
-                    <span className="landing-ring-code-tag">{ring.code}</span>
-                  )}
-                  <h4 className="landing-ring-name">{ring.name}</h4>
-                  <p className="landing-ring-material">{ring.material}</p>
-                  <p className="landing-ring-price">{ring.price}</p>
-                  <Link to={ring.url} className="landing-ring-btn">
-                    {t('rings.detail')}
-                  </Link>
-                </article>
+            <div className="hd-hero-dots">
+              {slides.map((_, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  className={`hd-hero-dot ${heroIndex === idx ? 'is-active' : ''}`}
+                  onClick={() => setHeroIndex(idx)}
+                  aria-label={t('hero.slideDot', { n: idx + 1 })}
+                />
               ))}
             </div>
-          )}
+            <button
+              type="button"
+              className="hd-hero-arrow"
+              onClick={() => setHeroIndex((prev) => (prev + 1) % slides.length)}
+              aria-label={t('hero.nextSlide')}
+            >
+              ›
+            </button>
+          </div>
         </section>
 
-        {/* ================================================================
-            KHỐI 5: ECOSYSTEM HUB — 6 DỊCH VỤ & CỔNG NỘI BỘ (NỐI CÁC TÍNH NĂNG)
-            ================================================================ */}
-        <section className="landing-ecosystem-card" aria-labelledby="ecosystem-title">
-          <h3 id="ecosystem-title" className="landing-section-title">
-            {t('ecosystem.title')}
-          </h3>
-          <div className="landing-services-grid">
-            {visibleEcosystemServices.map((srv) => (
-              <Link
-                key={srv.id}
-                to={srv.url}
-                className="landing-service-tile"
-              >
-                <h4 className="landing-service-title">
-                  {t(`ecosystem.${srv.key}.title`)}
-                  {srv.id === 'orders' && isMember && orderCount > 0 && (
-                    <span className="landing-badge-count">{orderCount}</span>
-                  )}
-                </h4>
-                <p className="landing-service-desc">{t(`ecosystem.${srv.key}.desc`)}</p>
-              </Link>
-            ))}
-          </div>
+        {/* ==================================================================
+            DIV 2: GÓI WORKSHOP NỔI BẬT (col 1 -> col 12, overflow-x: clip)
+           ================================================================== */}
+        <section className="hd-workshops-section" aria-labelledby="hd-workshops-title">
+          <div className="hd-section-inner-12">
+            <h1 id="hd-workshops-title" className="hd-section-h1">
+              {t('workshops.heading')}
+            </h1>
 
-          {/* Internal portals: only for the roles that may open them (route-access-matrix.md). */}
-          {hasPortal && (
-            <div className="landing-portals-bar" role="region" aria-label={t('portals.label')}>
-              <span>🏢 <strong>{t('portals.heading')}</strong></span>
-              {isShopStaff && (
-                <>
-                  <Link
-                    to="/operations/sessions"
-                    className={`landing-portal-link ${userRole === 'STAFF' ? 'active-role' : ''}`}
-                    title={t('portals.staffTitle')}
+            <div className="hd-workshop-stack">
+              {workshopBoxes.map((pkg, idx) => {
+                const isRtl = idx === 1;
+                const isVisible = Boolean(visibleWorkshops[idx]);
+                return (
+                  <article
+                    key={pkg.id}
+                    ref={(el) => {
+                      workshopRefs.current[idx] = el;
+                    }}
+                    data-box-index={idx}
+                    className={`hd-workshop-box ${isRtl ? 'dir-rtl' : 'dir-ltr'} ${isVisible ? 'is-visible' : ''}`}
                   >
-                    {t(userRole === 'STAFF' ? 'portals.mySessions' : 'portals.staff')} {userRole === 'STAFF' && '★'}
-                  </Link>
-                  <span className="landing-portal-separator">|</span>
-                  <Link to="/design-review-requests" className="landing-portal-link active-role" title={t('portals.designTitle')}>
-                    {t('portals.design')} ★
-                  </Link>
-                  <span className="landing-portal-separator">|</span>
-                  <Link
-                    to="/catalogue-management/products"
-                    className={`landing-portal-link ${userRole === 'MANAGER' ? 'active-role' : ''}`}
-                    title={t('portals.catalogueTitle')}
-                  >
-                    {t('portals.catalogue')}
-                  </Link>
-                </>
-              )}
-              {userRole === 'MANAGER' && (
-                <>
-                  <span className="landing-portal-separator">|</span>
-                  <Link to="/promotion-management/programs" className="landing-portal-link active-role" title={t('portals.promotionTitle')}>
-                    {t('portals.promotion')}
-                  </Link>
-                </>
-              )}
-              {userRole === 'ADMIN' && (
-                <Link to="/admin/accounts" className="landing-portal-link active-role" title={t('portals.adminTitle')}>
-                  {t('portals.admin')} ★
-                </Link>
-              )}
+                    <div className="hd-workshop-media">
+                      <PackageImage
+                        packageId={pkg.packageId}
+                        imageMediaId={pkg.imageMediaId}
+                        alt={pkg.title}
+                        fallback={
+                          <div className="hd-workshop-media-fallback">
+                            <span>MLAND ATELIER</span>
+                            <span style={{ fontSize: 12, color: '#ffffff', opacity: 0.8 }}>{pkg.title}</span>
+                          </div>
+                        }
+                      />
+                    </div>
+
+                    <div className="hd-workshop-body">
+                      <h3 className="hd-workshop-title">{pkg.title}</h3>
+                      <p className="hd-workshop-desc">{pkg.description}</p>
+                      <p className="hd-workshop-duration">{pkg.duration}</p>
+                      <div className="hd-workshop-price-row">
+                        <span className="hd-workshop-price">
+                          <WorkshopOfferPrice offers={pkg.offers} fallback={pkg.priceText} />
+                          {(pkg.offers?.discounted || pkg.offers?.bestVoucher) && (
+                            <span> {t('workshops.perPerson')}</span>
+                          )}
+                        </span>
+                        <WorkshopOfferBadges offers={pkg.offers} />
+                      </div>
+                      <div className="hd-workshop-cta-row">
+                        <Link to={pkg.actionUrl} className="hd-btn-dark">
+                          {t('workshops.bookNow')}
+                        </Link>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
             </div>
-          )}
-        </section>
-
-        {/* ================================================================
-            KHỐI 6: ĐÁNH GIÁ THỰC TẾ TỪ KHÁCH HÀNG (SOCIAL PROOF)
-            ================================================================ */}
-        <section className="landing-section" aria-labelledby="reviews-title">
-          <div className="landing-section-heading-row">
-            <h3 id="reviews-title" className="landing-section-title">
-              {t('reviews.title')}
-            </h3>
-            <span className="landing-section-rating">4.9 / 5.0 ★</span>
-          </div>
-          <div className="landing-reviews-grid">
-            {CUSTOMER_REVIEWS.map((rev) => (
-              <article key={rev.n} className="landing-review-card">
-                <blockquote className="landing-review-text">
-                  {t(`reviews.${rev.n}.text`)}
-                </blockquote>
-                <cite className="landing-reviewer-name">{rev.reviewer}</cite>
-                <span className="landing-review-workshop">{t(`reviews.${rev.n}.workshop`)}</span>
-              </article>
-            ))}
           </div>
         </section>
 
-        {/* ================================================================
-            KHỐI 7: SHOWROOM & CHÂN TRANG FOOTER
-            ================================================================ */}
-        <footer className="landing-footer" role="contentinfo">
-          <h4 className="landing-footer-brand">MLAND OPERATIONS HUB</h4>
-          <div className="landing-showrooms">
-            <p className="landing-showroom-line">
-              {t('footer.hanoi')}
-            </p>
-            <p className="landing-showroom-line">
-              {t('footer.hcm')}
-            </p>
-            <p className="landing-showroom-line">
-              {t('footer.hotline')}
-            </p>
+        {/* ==================================================================
+            DIV 3: NHẪN CÓ SẴN (col 1 -> col 12, 3 card/trang, translateX)
+           ================================================================== */}
+        <section className="hd-rings-section" aria-labelledby="hd-rings-title">
+          <div className="hd-section-inner-12">
+            <div className="hd-section-header">
+              <h2 id="hd-rings-title" className="hd-section-h2">{t('rings.heading')}</h2>
+              <Link to="/products" className="hd-view-all-link">{t('rings.viewAll')}</Link>
+            </div>
+
+            {addedProduct && (
+              <div className="hd-notice-added" role="status">
+                <span>{t('rings.addedNotice', { name: addedProduct.name })}</span>
+                <Link to="/cart" className="hd-view-all-link">{t('rings.viewCart')}</Link>
+              </div>
+            )}
+
+            {productsLoading ? (
+              <div className="hd-loader-box" role="status" aria-live="polite">
+                <div className="hd-spinner" aria-hidden="true" />
+                <span>{t('rings.loading')}</span>
+              </div>
+            ) : products.length === 0 ? (
+              <div className="hd-loader-box">{t('rings.empty')}</div>
+            ) : (
+              <div className="hd-carousel-shell">
+                <button
+                  type="button"
+                  className="hd-carousel-arrow hd-carousel-arrow--prev"
+                  onClick={() => setCarouselPage((prev) => Math.max(prev - 1, 0))}
+                  disabled={carouselPage === 0}
+                  aria-label={t('rings.prev')}
+                >
+                  ←
+                </button>
+
+                <div
+                  className="hd-carousel-viewport"
+                  onTouchStart={handleCarouselTouchStart}
+                  onTouchEnd={handleCarouselTouchEnd}
+                >
+                  <div
+                    className="hd-carousel-pages"
+                    style={{ transform: `translateX(-${carouselPage * 100}%)` }}
+                    role="list"
+                  >
+                    {productPages.map((pageItems, pageIdx) => (
+                      <div key={pageIdx} className="hd-carousel-page">
+                        {pageItems.map((product) => {
+                          const image = [...(product.images || [])].sort((a, b) => a.position - b.position)[0];
+                          const offers = offersForProduct(product, productPrograms);
+                          const to = `/products/${encodeURIComponent(product.id)}`;
+                          return (
+                            <article key={product.id} className="hd-ring-card" role="listitem">
+                              <Link to={to} className="hd-ring-card-link">
+                                <div className="hd-ring-img-wrap">
+                                  {image ? (
+                                    <img src={publicImageUrl(image.url)} alt={image.altText || product.name} />
+                                  ) : (
+                                    <span style={{ fontSize: 12, color: '#6b7280' }}>MLAND</span>
+                                  )}
+                                </div>
+                                <h3 className="hd-ring-name">{product.name}</h3>
+                              </Link>
+
+                              <div className="hd-ring-price-block">
+                                <OfferPrice
+                                  offers={offers}
+                                  fallback={<PriceRange range={product.priceRange} format={format} />}
+                                />
+                                <OfferBadges offers={offers} />
+                              </div>
+
+                              <div className="hd-ring-foot">
+                                <span className={`hd-ring-status ${product.canBuy ? 'is-in-stock' : ''}`}>
+                                  {product.canBuy ? t('rings.inStock') : t('rings.outOfStock')}
+                                </span>
+                                <button
+                                  type="button"
+                                  className="hd-ring-cart-btn"
+                                  disabled={!product.canBuy}
+                                  onClick={() => setQuickAddProduct(product)}
+                                  aria-label={t('rings.addToCart')}
+                                  title={t('rings.addToCart')}
+                                >
+                                  <CartIcon />
+                                </button>
+                              </div>
+                            </article>
+                          );
+                        })}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  className="hd-carousel-arrow hd-carousel-arrow--next"
+                  onClick={() => setCarouselPage((prev) => Math.min(prev + 1, Math.max(0, productPages.length - 1)))}
+                  disabled={carouselPage >= productPages.length - 1}
+                  aria-label={t('rings.next')}
+                >
+                  →
+                </button>
+              </div>
+            )}
           </div>
-          <p className="landing-policy-links">
-            {t('footer.policies')}
-          </p>
-          <p className="landing-copyright">
-            {t('footer.copyright')}
-          </p>
+        </section>
+
+        {/* ==================================================================
+            DIV 4: ĐÁNH GIÁ KHÁCH HÀNG (col 1 -> col 12, loader + 0/1-2/3 + 15s)
+           ================================================================== */}
+        <section className="hd-reviews-section" aria-labelledby="hd-reviews-title">
+          <div className="hd-section-inner-12">
+            <div className="hd-section-header">
+              <h2 id="hd-reviews-title" className="hd-section-h2">{t('reviews.heading')}</h2>
+            </div>
+
+            {reviewsState.loading ? (
+              <div className="hd-loader-box" role="status" aria-live="polite">
+                <div className="hd-spinner" aria-hidden="true" />
+                <span>{t('reviews.loading')}</span>
+              </div>
+            ) : reviewsState.timedOut ? (
+              <div className="hd-loader-box" role="alert">
+                <span>{t('reviews.timeoutError')}</span>
+                <button
+                  type="button"
+                  className="hd-btn-dark"
+                  onClick={() => setReviewAttempt((n) => n + 1)}
+                >
+                  {t('reviews.retry')}
+                </button>
+              </div>
+            ) : reviewsState.items.length === 0 ? (
+              <div className="hd-loader-box">{t('reviews.emptyFirst')}</div>
+            ) : (
+              <div className="hd-reviews-content">
+                <div className="hd-reviews-grid">
+                  {reviewsState.items.map((rev, idx) => {
+                    const reviewId = rev.reviewId || rev.id;
+                    const cardContent = (
+                      <>
+                        <div>
+                          <div className="hd-review-stars" aria-label={`${rev.rating || 5} / 5`}>
+                            {formatStars(rev.rating || 5)}
+                          </div>
+                          <p className="hd-review-body" style={{ marginTop: 10 }}>
+                            {rev.bodyText || ''}
+                          </p>
+                        </div>
+                        <span className="hd-review-author">
+                          {rev.maskedDisplayName || t('reviews.anonymous')}
+                        </span>
+                      </>
+                    );
+
+                    return reviewId ? (
+                      <Link
+                        key={reviewId}
+                        to={`/reviews/${encodeURIComponent(reviewId)}`}
+                        className="hd-review-card"
+                      >
+                        {cardContent}
+                      </Link>
+                    ) : (
+                      <article key={idx} className="hd-review-card">
+                        {cardContent}
+                      </article>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div className="hd-reviews-content hd-reviews-footer">
+              <Link to="/reviews" className="hd-btn-dark">
+                {t('reviews.seeMore')}
+              </Link>
+            </div>
+          </div>
+        </section>
+
+        {/* ==================================================================
+            FOOTER (col 1 -> col 12)
+           ================================================================== */}
+        <footer className="hd-footer" role="contentinfo">
+          <div className="hd-section-inner-12">
+            <div className="hd-footer-inner">
+              <div>
+                <h3 className="hd-footer-brand">{t('footer.brand')}</h3>
+                <p className="hd-footer-line">{t('footer.tagline')}</p>
+              </div>
+              <div>
+                <p className="hd-footer-line">{t('footer.hanoi')}</p>
+                <p className="hd-footer-line">{t('footer.hcm')}</p>
+              </div>
+              <div>
+                <p className="hd-footer-line">{t('footer.hotline')}</p>
+              </div>
+            </div>
+            <div className="hd-footer-bottom">{t('footer.copyright')}</div>
+          </div>
         </footer>
-      </div>
+      </main>
 
-      {/* ================================================================
-          MOBILE STICKY BOTTOM NAVIGATION (320px - 768px Viewports)
-          ================================================================ */}
-      <nav className="landing-mobile-bottom-nav" aria-label={t('mobileNav.label')}>
-        <Link to="/" className="landing-mobile-nav-item active">
-          <span className="landing-mobile-nav-icon" aria-hidden="true">⌂</span>
-          <span className="landing-mobile-nav-label">{t('mobileNav.home')}</span>
-        </Link>
-        <Link to="/workshops" className="landing-mobile-nav-item">
-          <span className="landing-mobile-nav-icon" aria-hidden="true">◈</span>
-          <span className="landing-mobile-nav-label">{t('mobileNav.workshop')}</span>
-        </Link>
-        <Link to="/products" className="landing-mobile-nav-item">
-          <span className="landing-mobile-nav-icon" aria-hidden="true">◇</span>
-          <span className="landing-mobile-nav-label">{t('mobileNav.rings')}</span>
-        </Link>
-        <Link to="/workshop-booking/lookup" className="landing-mobile-nav-item">
-          <span className="landing-mobile-nav-icon" aria-hidden="true">🎫</span>
-          <span className="landing-mobile-nav-label">{t('mobileNav.lookup')}</span>
-        </Link>
-        {/* A Carrier has no profile page; password self-service is their only account page. */}
-        <Link to={!isAuthenticated ? '/login' : userRole === 'CARRIER' ? '/security/password' : '/profile'} className="landing-mobile-nav-item">
-          <span className="landing-mobile-nav-icon" aria-hidden="true">👤</span>
-          <span className="landing-mobile-nav-label">{t(isAuthenticated ? 'mobileNav.account' : 'mobileNav.signIn')}</span>
-        </Link>
-      </nav>
+      {quickAddProduct && (
+        <QuickAddDialog
+          product={quickAddProduct}
+          programs={productPrograms}
+          onClose={() => setQuickAddProduct(null)}
+          onAdded={() => {
+            setAddedProduct(quickAddProduct);
+            setQuickAddProduct(null);
+          }}
+        />
+      )}
     </div>
   );
 }

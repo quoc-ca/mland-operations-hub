@@ -12,6 +12,10 @@ import { RoleArea } from '../../shared/auth/RoleArea';
 
 export const ringDesignConfigurationRoutes = [
   {
+    path: '/design/rings',
+    element: <Navigate to="/workshops/PKG-COUPLE-SILVER/design" replace />,
+  },
+  {
     path: '/ring-design',
     element: <Navigate to="/workshops/PKG-COUPLE-SILVER/design" replace />,
   },

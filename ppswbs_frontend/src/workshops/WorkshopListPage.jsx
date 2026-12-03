@@ -63,7 +63,7 @@ export function WorkshopListPage() {
           </span>
         </div>
         <a
-          href="/workshops/PKG-COUPLE-SILVER/design"
+          href="/design/rings"
           className="button outline"
           style={{ height: '36px', fontSize: '13px', whiteSpace: 'nowrap' }}
         >

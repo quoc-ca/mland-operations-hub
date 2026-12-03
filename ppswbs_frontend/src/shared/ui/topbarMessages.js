@@ -1,5 +1,11 @@
 export const topbarMessages = {
   vi: {
+    'brand.full': 'Mland vùng ký ức',
+    'nav.home': 'Trang chủ',
+    'nav.openMenu': 'Mở menu điều hướng',
+    'nav.closeMenu': 'Đóng menu điều hướng',
+    'nav.menuLabel': 'Menu điều hướng',
+    'nav.dismissNotif': 'Đóng thông báo',
     'nav.explore': 'Khám phá',
     'nav.carrier': 'Cổng đối tác vận chuyển',
     'nav.ringConfig': 'Thiết kế nhẫn',
@@ -47,6 +53,12 @@ export const topbarMessages = {
     'verifyFloater.close': 'Đóng thông báo',
   },
   en: {
+    'brand.full': 'Mland Memory Atelier',
+    'nav.home': 'Home',
+    'nav.openMenu': 'Open navigation menu',
+    'nav.closeMenu': 'Close navigation menu',
+    'nav.menuLabel': 'Navigation menu',
+    'nav.dismissNotif': 'Dismiss notification',
     'nav.explore': 'Explore',
     'nav.carrier': 'Carrier portal',
     'nav.ringConfig': 'Ring designer',

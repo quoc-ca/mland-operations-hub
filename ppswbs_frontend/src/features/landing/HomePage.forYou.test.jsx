@@ -63,7 +63,7 @@ describe('home page ready rings in the Member "for you" order', () => {
     const list = vi.spyOn(catalogueApi, 'listPublicProducts').mockResolvedValue({ items: [ring] });
     renderHome();
 
-    await waitFor(() => expect(document.getElementById('hero-title')).not.toBeNull());
+    await waitFor(() => expect(document.querySelector('.hd-hero-title')).not.toBeNull());
     await new Promise(resolve => setTimeout(resolve, 50));
     expect(list).not.toHaveBeenCalled();
   });

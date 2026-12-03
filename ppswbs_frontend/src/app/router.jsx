@@ -18,7 +18,6 @@ import { managerDashboardRoutes } from '../features/manager-dashboard';
 import { notificationRoutes } from '../features/notification-management';
 import { adminRingDifficultyRoutes } from '../features/admin-ring-difficulty';
 import HomePage from '../features/landing/HomePage';
-import HomePageDemo from '../features/landing/HomePageDemo';
 import { PersonalizationPromptRoute } from '../features/personalization';
 import AppLayout from './AppLayout';
 import NotImplementedPage from './NotImplementedPage';
@@ -34,7 +33,6 @@ export const routes = [
         children: [
           // 01 · Public Landing Page (Figma Page 01 · Public: 402:2821 / 402:2980) có layout Atelier Light hoàn chỉnh với MainTopbar
           { path: '/', element: <HomePage /> },
-          { path: '/homepage-demo', element: <HomePageDemo /> },
           {
             element: <AppLayout />,
             children: [
