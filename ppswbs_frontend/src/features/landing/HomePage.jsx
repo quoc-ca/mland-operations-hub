@@ -13,6 +13,7 @@ import { OfferBadges, OfferPrice, offersForProduct, usePublicProductPrograms } f
 import { offersForPackage, usePublicWorkshopPrograms, WorkshopOfferBadges, WorkshopOfferPrice } from '../loyalty-promotion/publicOffers';
 import { usePreferredCategories } from '../personalization';
 import MainTopbar from '../../shared/ui/MainTopbar';
+import SiteFooter from '../../shared/ui/SiteFooter';
 import { PackageImage } from '../../workshops/PackageImage';
 import { useReviewManagementApi } from '../reviewmanagement/api/useReviewManagementApi';
 import { formatStars } from '../reviewmanagement/rules';
@@ -799,26 +800,9 @@ export default function HomePage() {
         </section>
 
         {/* ==================================================================
-            FOOTER (col 1 -> col 12)
+            FOOTER (Shared SiteFooter, col 1 -> col 12)
            ================================================================== */}
-        <footer className="hd-footer" role="contentinfo">
-          <div className="hd-section-inner-12">
-            <div className="hd-footer-inner">
-              <div>
-                <h3 className="hd-footer-brand">{t('footer.brand')}</h3>
-                <p className="hd-footer-line">{t('footer.tagline')}</p>
-              </div>
-              <div>
-                <p className="hd-footer-line">{t('footer.hanoi')}</p>
-                <p className="hd-footer-line">{t('footer.hcm')}</p>
-              </div>
-              <div>
-                <p className="hd-footer-line">{t('footer.hotline')}</p>
-              </div>
-            </div>
-            <div className="hd-footer-bottom">{t('footer.copyright')}</div>
-          </div>
-        </footer>
+        <SiteFooter />
       </main>
 
       {quickAddProduct && (

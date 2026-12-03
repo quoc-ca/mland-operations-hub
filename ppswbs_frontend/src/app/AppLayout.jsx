@@ -1,6 +1,7 @@
 import React from 'react';
 import { Outlet, ScrollRestoration, useLocation } from 'react-router';
 import MainTopbar from '../shared/ui/MainTopbar';
+import SiteFooter from '../shared/ui/SiteFooter';
 import OperationsShell from '../shared/ui/OperationsShell';
 import { isShellPath } from '../shared/nav/navModel';
 
@@ -35,12 +36,7 @@ export default function AppLayout() {
       <main className="app-layout-content">
         <Outlet />
       </main>
-      <footer className="app-layout-footer">
-        <div className="container footer-inner">
-          <strong>MLAND</strong>
-          <span>© MLAND Operations Hub</span>
-        </div>
-      </footer>
+      <SiteFooter />
     </div>
   );
 }

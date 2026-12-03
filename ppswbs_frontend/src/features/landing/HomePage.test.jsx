@@ -259,9 +259,16 @@ describe('Landing HomePage (Atelier Light Redesign)', () => {
 
   it('renders Showroom Footer', () => {
     renderHomePage();
-    expect(screen.getByText(/42 Tràng Tiền, Hoàn Kiếm/i)).toBeInTheDocument();
-    expect(screen.getByText(/185 Nguyễn Trãi, Quận 1/i)).toBeInTheDocument();
-    expect(screen.getByText(/Hotline: 1900 6868/i)).toBeInTheDocument();
+    expect(screen.getByText(/2F, 83 Mã Mây, Hà Nội/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '0362904178' })).toHaveAttribute('href', 'tel:0362904178');
+    expect(screen.getByRole('link', { name: 'https://www.instagram.com/mland_ws/' })).toHaveAttribute(
+      'href',
+      'https://www.instagram.com/mland_ws/',
+    );
+    expect(screen.getByRole('link', { name: 'https://www.facebook.com/vungkyuc.09' })).toHaveAttribute(
+      'href',
+      'https://www.facebook.com/vungkyuc.09',
+    );
   });
 
   it('shows the landing page in English when the language is en', () => {
@@ -269,7 +276,7 @@ describe('Landing HomePage (Atelier Light Redesign)', () => {
     expect(screen.getByText('Handcraft a keepsake that carries your story')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Explore Workshops' })).toHaveAttribute('href', '/workshops');
     expect(screen.getByRole('heading', { level: 1, name: 'Featured Workshop Packages' })).toBeInTheDocument();
-    expect(screen.getByText(/Hanoi: 42 Trang Tien/i)).toBeInTheDocument();
+    expect(screen.getByText(/Branch 1: 2F, 83 Ma May, Hanoi/i)).toBeInTheDocument();
     expect(screen.queryByText(/Gói Workshop nổi bật/)).not.toBeInTheDocument();
   });
 
