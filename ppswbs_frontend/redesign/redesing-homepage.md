@@ -1,8 +1,4 @@
-# Mland Redesign Spec — HomePage (`"/"`)
-
-Spec riêng cho màn hình Trang chủ (`"/"`), kế thừa toàn bộ Grid, Theme, `MainTopbar`, Unified Notification Stack và `FloatingAiChatButton` từ [redesign-shared-layout.md](./redesign-shared-layout.md).
-
----
+# HomePage (`"/"`)
 
 # Laptop (`>= 1024px`)
 

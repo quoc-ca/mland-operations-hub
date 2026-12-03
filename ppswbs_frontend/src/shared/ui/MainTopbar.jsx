@@ -535,7 +535,7 @@ export default function MainTopbar({ homeUtility = null, homeNotifications = nul
       <div className="main-topbar-tools">
         <div className="main-topbar-overlay-account-slot">{accountControl}</div>
         <div className="main-topbar-overlay-utility-tools">
-          <LanguageSwitch />
+          <LanguageSwitch compact />
           {isCustomerView && (
             <Link
               to="/cart"
@@ -556,31 +556,32 @@ export default function MainTopbar({ homeUtility = null, homeNotifications = nul
     <>
       <div className={`main-topbar-wrapper ${isHomeOverlay ? 'main-topbar-wrapper--overlay' : ''} ${isScrolled ? 'is-scrolled' : ''}`}>
         <div className="main-topbar-overlay-grid">{headerElement}</div>
+      </div>
 
-        {/* Tablet & Phone (<= 1023px): Circular Hamburger button at top-left */}
-        <button
-          type="button"
-          className="main-topbar-hamburger"
-          onClick={() => setIsDrawerOpen(true)}
-          aria-label={t('nav.openMenu')}
-          aria-expanded={isDrawerOpen}
-          aria-controls="main-topbar-mobile-drawer"
-        >
-          <span className="material-symbols-outlined" aria-hidden="true">menu</span>
-        </button>
+      {/* Tablet & Phone (<= 1023px): Circular Hamburger button at top-left */}
+      <button
+        type="button"
+        className="main-topbar-hamburger"
+        onClick={() => setIsDrawerOpen(true)}
+        aria-label={t('nav.openMenu')}
+        aria-expanded={isDrawerOpen}
+        aria-controls="main-topbar-mobile-drawer"
+      >
+        <span className="material-symbols-outlined" aria-hidden="true">menu</span>
+      </button>
 
-        {/* Tablet & Phone (<= 1023px): Slide-in Left Drawer */}
-        <div
-          className={`main-topbar-drawer-backdrop ${isDrawerOpen ? 'is-open' : ''}`}
-          onClick={() => setIsDrawerOpen(false)}
-          aria-hidden={!isDrawerOpen}
-        />
-        <aside
-          id="main-topbar-mobile-drawer"
-          className={`main-topbar-drawer ${isDrawerOpen ? 'is-open' : ''}`}
-          aria-label={t('nav.menuLabel')}
-          aria-hidden={!isDrawerOpen}
-        >
+      {/* Tablet & Phone (<= 1023px): Slide-in Left Drawer */}
+      <div
+        className={`main-topbar-drawer-backdrop ${isDrawerOpen ? 'is-open' : ''}`}
+        onClick={() => setIsDrawerOpen(false)}
+        aria-hidden={!isDrawerOpen}
+      />
+      <aside
+        id="main-topbar-mobile-drawer"
+        className={`main-topbar-drawer ${isDrawerOpen ? 'is-open' : ''}`}
+        aria-label={t('nav.menuLabel')}
+        aria-hidden={!isDrawerOpen}
+      >
           {/* Row 1: User name / Login button (2 cols Tablet, 5 cols Phone) + Collapse button */}
           <div className="main-topbar-drawer-head">
             <div className="main-topbar-drawer-user-slot">
@@ -712,10 +713,9 @@ export default function MainTopbar({ homeUtility = null, homeNotifications = nul
 
           {/* Row 5: Language Switch EN / VI */}
           <div className="main-topbar-drawer-lang">
-            <LanguageSwitch />
+            <LanguageSwitch compact />
           </div>
         </aside>
-      </div>
 
       {isHomeOverlay && homeUtility}
 

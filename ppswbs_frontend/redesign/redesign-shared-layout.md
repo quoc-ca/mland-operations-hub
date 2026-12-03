@@ -7,9 +7,7 @@
   - **Tablet:** `768px – 1023px`
   - **Phone:** `<= 767px`
 - **Grid:** Tất cả màn hình chia **12 columns** toàn màn hình, `column-gap: 0`:
-  - **Laptop (`>= 1024px`):** `padding-inline: 0` (`col 1` và `col 12` đóng vai trò lề tự nhiên khi nội dung đặt ở `col 2 → col 11`, riêng các khối full-width như Navbar và Div 2 trang chủ đặt `col 1 → col 12`).
-  - **Tablet (`768px – 1023px`):** Full `col 1 → col 12`, `padding-inline: 15px` mặc định (trừ thành phần full-bleed hoặc có cột mũi tên biên).
-  - **Phone (`<= 767px`):** Full `col 1 → col 12`, `padding-inline: 10px` mặc định (trừ thành phần full-bleed hoặc có cột mũi tên biên).
+  - Các trang con trong `AppLayout` dùng `padding-inline: 10px` mỗi bên trên mọi màn hình (Laptop, Tablet, Phone); bố cục cột bên trong do từng spec màn hình tự quy định.
 - **Theme:** **Atelier Light** (`#FFFFFF` / `#F8F9FA`, chữ `#1A1A1A`, điểm nhấn `#EEDC35`, font `Oswald` + `Inter`).
 - **Scroll & Touch Baseline:**
   - `html { scroll-padding-top: 80px }` trên Laptop (`72px` trên Tablet & Phone).
@@ -33,7 +31,7 @@
      - `Tra cứu` (`/workshop-booking/lookup`)
   3. **Cụm phải (`col 10–12`):**
      - Tài khoản: Chưa đăng nhập hiện nút `Đăng nhập`; đã đăng nhập hiện tên người dùng (mở dropdown mới hiển thị điểm thưởng & các mục cá nhân/nội bộ).
-     - `VI / EN` (`LanguageSwitch`).
+     - `VI / EN` (`LanguageSwitch` dạng nút icon cờ của ngôn ngữ hiện tại — `36×36px`; bấm vào mở danh sách chọn `VN · Tiếng Việt` / `EN · English`).
      - Icon `Cart` + badge số lượng.
 
 ### 2.2. Tablet (`768px – 1023px`) & Phone (`<= 767px`)
@@ -54,7 +52,7 @@
        - `Nhẫn có sẵn` (`/products`)
        - `Kho Voucher` (`/promotions`)
        - `Tra cứu` (`/workshop-booking/lookup`)
-    5. **Cuối:** Bộ chuyển ngôn ngữ `EN / VI`.
+    5. **Cuối:** Bộ chuyển ngôn ngữ dạng nút icon cờ của ngôn ngữ hiện tại (`36×36px`); bấm vào mở danh sách chọn `VN · Tiếng Việt` / `EN · English`.
 
 ---
 
@@ -72,7 +70,7 @@
 
 ## 4. Floating AI Chat & `AppLayout` Subpages
 - **Floating Chat Button (`FloatingAiChatButton`):** Giữ cố định ở góc dưới phải (tách làm sibling ngoài `.main-topbar-wrapper` để không bị `backdrop-filter` làm sai containing block khi scroll).
-- **`AppLayout` (các trang con trên `<= 1023px`):** `.app-layout-content` và `.app-layout-footer` dùng full `col 1 → col 12`, `padding-inline: 15px` (Tablet) / `10px` (Phone), kèm `padding-top` né nút Hamburger (`72px` Tablet / `68px` Phone).
+- **`AppLayout` (các trang con):** `.app-layout-content` dùng `padding-inline: 10px` mỗi bên trên mọi màn hình; ở `<= 1023px` bổ sung `padding-top` né nút Hamburger (`72px` Tablet / `68px` Phone). Bố cục cột nội dung bên trong do spec từng màn hình tự quyết định.
 
 ---
 

@@ -490,11 +490,12 @@ html {
 
 .main-topbar--12col .main-topbar-tools {
   grid-column: 10 / 13;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  display: flex;
   align-items: center;
-  column-gap: 8px;
+  justify-content: flex-end;
+  gap: 10px;
   padding-right: 24px;
+  min-width: 0;
 }
 
 /* Subpages in AppLayout: 12-column grid with content & footer aligned col 2 -> col 11 */
@@ -509,8 +510,9 @@ html {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
   column-gap: 0;
-  padding-inline: 0;
+  padding-inline: 10px;
   width: 100%;
+  box-sizing: border-box;
 }
 
 .app-layout-content > * {
@@ -536,10 +538,11 @@ html {
 }
 
 .main-topbar-overlay-account-slot {
-  grid-column: 1 / 3;
+  flex: 1 1 auto;
   display: flex;
   justify-content: flex-end;
   min-width: 0;
+  max-width: 190px;
 }
 
 .main-topbar-overlay-account-slot .main-topbar-login-btn,
@@ -554,11 +557,80 @@ html {
 }
 
 .main-topbar-overlay-utility-tools {
-  grid-column: 3 / 4;
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: flex-end;
+  gap: 6px;
+}
+
+/* Compact Icon Language Switch (Laptop Navbar) */
+.language-switch-menu {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.language-switch-icon-btn {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 8px;
+  border: 1px solid #e5e7eb;
+  background: #f8f9fa;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.language-switch-icon-btn:hover,
+.language-switch-icon-btn[aria-expanded="true"] {
+  border-color: #1a1a1a;
+  background: #ffffff;
+}
+
+.language-switch-dropdown {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  min-width: 156px;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.12);
+  padding: 6px;
+  z-index: 120;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.language-switch-option {
+  display: flex;
+  align-items: center;
   gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: #1a1a1a;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.language-switch-option:hover {
+  background: #f3f4f6;
+}
+
+.language-switch-option.is-active {
+  background: rgba(238, 220, 53, 0.28);
+  font-weight: 700;
 }
 
 .main-topbar-dropdown-points {
@@ -695,18 +767,9 @@ html {
   }
 
   .main-topbar-wrapper,
-  .main-topbar-wrapper--overlay {
-    background: transparent;
-    border-bottom: none;
-    box-shadow: none;
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-    padding: 0;
-    position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    pointer-events: none;
+  .main-topbar-wrapper--overlay,
+  .main-topbar-wrapper.is-scrolled {
+    display: none;
   }
 
   .main-topbar-overlay-grid {
@@ -744,7 +807,7 @@ html {
     display: block;
     position: fixed;
     inset: 0;
-    z-index: 120;
+    z-index: 200;
     background: rgba(17, 24, 39, 0.52);
     opacity: 0;
     pointer-events: none;
@@ -765,7 +828,7 @@ html {
     top: 0;
     left: 0;
     bottom: 0;
-    z-index: 130;
+    z-index: 210;
     width: calc(4 / 12 * 100%);
     min-width: 256px;
     background: #ffffff;
@@ -944,6 +1007,13 @@ html {
     align-items: center;
   }
 
+  .main-topbar-drawer-lang .language-switch-dropdown {
+    top: auto;
+    bottom: calc(100% + 8px);
+    left: 0;
+    right: auto;
+  }
+
   /* Unified Top-Right 9-column Notification Stack (Tablet & Phone) */
   .main-topbar-notifications,
   .main-topbar-notifications.has-orders-fab {
@@ -958,14 +1028,13 @@ html {
     pointer-events: none;
   }
 
-  /* AppLayout subpages on Tablet: full col 1 -> col 12 with 15px padding-inline */
+  /* AppLayout subpages on Tablet: full col 1 -> col 12 (uses 10px padding-inline from .app-layout-content) */
   .app-layout-content {
     padding-top: 72px;
   }
 
   .app-layout-content > * {
     grid-column: 1 / 13;
-    padding-inline: 15px;
   }
 
   .app-layout-footer > .footer-inner {
@@ -1008,14 +1077,6 @@ html {
 
   .app-layout-content {
     padding-top: 68px;
-  }
-
-  .app-layout-content > * {
-    padding-inline: 10px;
-  }
-
-  .app-layout-footer > .footer-inner {
-    padding-inline: 10px;
   }
 }
 
