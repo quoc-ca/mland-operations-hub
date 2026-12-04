@@ -123,9 +123,11 @@ describe('003.1 FR-052 discounted price on the public package surfaces', () => {
     addCartLine({ packageId: 7, packageName: 'Silverclay 2 phiên', pricePerParticipantVnd: 500000, sessionReferences: ['s-1'], participantCount: 2 });
     addCartLine({ packageId: 8, packageName: 'Wax Casting', pricePerParticipantVnd: 300000, sessionReferences: ['s-2'], participantCount: 1 });
     renderPage(<WorkshopCartPage />, promotions([auto()]));
-    const [first, second] = await screen.findAllByRole('listitem').then(items => items.filter(item => item.querySelector('strong')));
-    await expectDiscounted(first);
-    expect(within(second.querySelector('.cart-unit')).getByText(/300[.,\s]?000/)).toBeInTheDocument();
+    const rows = await screen.findAllByRole('row');
+    const [, first, second] = rows;
+    expect(await within(first).findByText(/900[.,\s]?000/)).toBeInTheDocument();
+    expect(first.querySelector('s')?.textContent).toMatch(/1[.,\s]?000[.,\s]?000/);
+    expect(within(second).getByText(/300[.,\s]?000/)).toBeInTheDocument();
     expect(second.querySelector('s')).toBeNull();
   });
 

@@ -538,7 +538,7 @@ export default function MainTopbar({ homeUtility = null, homeNotifications = nul
           <LanguageSwitch compact />
           {isCustomerView && (
             <Link
-              to="/cart"
+              to="/workshop-booking/cart"
               className="main-topbar-cart"
               aria-label={t('cart.label', cartCounts)}
               title={t('cart.title', cartCounts)}
@@ -665,7 +665,7 @@ export default function MainTopbar({ homeUtility = null, homeNotifications = nul
           {/* Row 3: Cart + item count */}
           {isCustomerView && (
             <Link
-              to="/cart"
+              to="/workshop-booking/cart"
               className="main-topbar-drawer-cart"
               onClick={() => setIsDrawerOpen(false)}
               aria-label={t('cart.label', cartCounts)}
