@@ -188,10 +188,10 @@
 .bulk-image select,.bulk-image input{padding:6px;border:1px solid #b8b8b8;border-radius:0;font-weight:400;min-width:0}
 
 /* Public catalogue per Figma "002-006" frames 07–08: same tokens as the management screens, no side menu. */
-.pm-public{background:transparent;padding:72px 0 88px}
-.pm-theme.pm-public .eyebrow{color:var(--pm-muted);font-size:10px;font-weight:600;letter-spacing:.04em;margin:0 0 12px}
+.pm-public{background:transparent;padding:36px 0 56px}
+.pm-theme.pm-public .eyebrow{color:#5b636e;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;margin:0 0 8px}
 .pm-public .eyebrow a:hover{color:var(--pm-ink)}
-.pm-theme.pm-public h1{font-size:30px;font-weight:700;margin:0 0 32px;color:var(--pm-ink)}
+.pm-theme.pm-public h1{font-family:'Oswald',sans-serif;font-size:36px;font-weight:700;line-height:1.15;letter-spacing:.02em;text-transform:uppercase;margin:0 0 24px;color:#1a1a1a}
 .pm-public .filter-bar{background:#fff;margin:0 0 24px}
 .pm-public .filter-bar .check{flex-direction:row;align-items:center;gap:8px;font-weight:400}
 .pm-public>.muted{font-size:12px;margin:0 0 16px}

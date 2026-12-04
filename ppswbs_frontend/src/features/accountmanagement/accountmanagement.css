@@ -1,17 +1,28 @@
 /* Account Management Stylesheet (FE-001) - Mland Design System */
 
 .account-page-container {
-  max-width: 1000px;
-  margin: 1.5rem auto 3rem auto;
-  padding: 0 1rem;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 36px 0 56px;
   font-family: inherit;
   color: #1a1a1a;
+  box-sizing: border-box;
 }
 
 .account-page-header {
   margin-bottom: 1.5rem;
-  border-bottom: 1px solid #eceef1;
+  border-bottom: 1px solid #e5e7eb;
   padding-bottom: 1rem;
+}
+
+.account-page-header h1 {
+  font-family: 'Oswald', sans-serif;
+  font-size: 36px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: #1a1a1a;
 }
 
 .account-auth-brand-logo {

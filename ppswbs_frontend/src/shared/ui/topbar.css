@@ -516,10 +516,25 @@ html {
 }
 
 .app-layout-content > * {
-  grid-column: 2 / 12;
+  grid-column: 1 / 13;
   width: 100%;
   max-width: none;
   margin-inline: 0;
+  box-sizing: border-box;
+}
+
+/* Override legacy centered container caps inside AppLayout so all member pages span col 1 -> col 12 */
+.app-layout-content > .container,
+.app-layout-content > .design-container,
+.app-layout-content > .review-container,
+.app-layout-content > .ring-design-container,
+.app-layout-content > .account-page-container,
+.app-layout-content > .consultation-layout {
+  width: 100%;
+  max-width: none;
+  margin-inline: 0;
+  padding-inline: 0;
+  box-sizing: border-box;
 }
 
 .app-layout-footer {
