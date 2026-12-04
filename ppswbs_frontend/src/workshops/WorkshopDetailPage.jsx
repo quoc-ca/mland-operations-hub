@@ -586,11 +586,17 @@ export function WorkshopDetailPage({ packageId }) {
           <div className="wkd-price-row">
             <span className="wkd-info-label">{t('detail.priceLabel')}</span>
             <span className="wkd-price-value">
-              <WorkshopOfferPrice
-                offers={offers}
-                fallback={<span className="wkd-price-plain">{format.money(String(Math.round(Number(pkg.publicPrice || 0))))}</span>}
-              />
-              <span className="wkd-price-unit">{t('detail.perTicket')}</span>
+              {pkg.publicPrice != null ? (
+                <>
+                  <WorkshopOfferPrice
+                    offers={offers}
+                    fallback={<span className="wkd-price-plain">{format.money(String(Math.round(Number(pkg.publicPrice))))}</span>}
+                  />
+                  <span className="wkd-price-unit">{t('detail.perTicket')}</span>
+                </>
+              ) : (
+                <span className="wkd-price-plain">{t('detail.pricePending')}</span>
+              )}
             </span>
           </div>
           <p className="wkd-price-note">{t('detail.priceNote')}</p>

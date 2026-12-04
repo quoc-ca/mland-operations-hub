@@ -9,6 +9,8 @@ import { listPublicProducts } from '../../api/catalogue';
 import { publicImageUrl } from '../product-management/application/useCatalogueApi';
 import { PriceRange } from '../product-management/ui/public/PriceRange';
 import { CartIcon, QuickAddDialog } from '../product-management/ui/public/QuickAddDialog';
+import { hasProductOffers, ProductOfferModal } from '../product-management/ui/public/ProductOfferModal';
+import { messages as pmMessages } from '../product-management/ui/messages';
 import { OfferBadges, OfferPrice, offersForProduct, usePublicProductPrograms } from '../loyalty-promotion';
 import { offersForPackage, usePublicWorkshopPrograms, WorkshopOfferBadges, WorkshopOfferPrice } from '../loyalty-promotion/publicOffers';
 import { usePreferredCategories } from '../personalization';
@@ -106,6 +108,8 @@ export default function HomePage() {
   const [productsLoading, setProductsLoading] = useState(true);
   const [addedProduct, setAddedProduct] = useState(null);
   const [quickAddProduct, setQuickAddProduct] = useState(null);
+  const [activeOfferModal, setActiveOfferModal] = useState(null);
+  const tPm = useT(pmMessages);
   const [carouselPage, setCarouselPage] = useState(0);
   const [viewportTier, setViewportTier] = useState(getViewportTier);
   const [carouselPaused, setCarouselPaused] = useState(false);
@@ -301,14 +305,14 @@ export default function HomePage() {
   }, [productPages.length]);
 
   useEffect(() => {
-    if (viewportTier !== 'phone' || productPages.length <= 1 || carouselPaused || quickAddProduct) {
+    if (viewportTier !== 'phone' || productPages.length <= 1 || carouselPaused || quickAddProduct || activeOfferModal) {
       return undefined;
     }
     const timer = setInterval(() => {
       setCarouselPage((prev) => (prev + 1) % productPages.length);
     }, PHONE_CAROUSEL_INTERVAL_MS);
     return () => clearInterval(timer);
-  }, [viewportTier, productPages.length, carouselPaused, quickAddProduct]);
+  }, [viewportTier, productPages.length, carouselPaused, quickAddProduct, activeOfferModal]);
 
   const handleCarouselTouchStart = (event) => {
     setCarouselPaused(true);
@@ -685,7 +689,17 @@ export default function HomePage() {
                                   offers={offers}
                                   fallback={<PriceRange range={product.priceRange} format={format} />}
                                 />
-                                <OfferBadges offers={offers} />
+                                {hasProductOffers(offers) && (
+                                  <button
+                                    type="button"
+                                    className="pm-offer-trigger"
+                                    onClick={() => setActiveOfferModal({ product, offers })}
+                                    aria-label={tPm('offerModal.tapHint')}
+                                    title={tPm('offerModal.tapHint')}
+                                  >
+                                    <OfferBadges offers={offers} />
+                                  </button>
+                                )}
                               </div>
 
                               <div className="hd-ring-foot">
@@ -814,6 +828,14 @@ export default function HomePage() {
             setAddedProduct(quickAddProduct);
             setQuickAddProduct(null);
           }}
+        />
+      )}
+
+      {activeOfferModal && (
+        <ProductOfferModal
+          product={activeOfferModal.product}
+          offers={activeOfferModal.offers}
+          onClose={() => setActiveOfferModal(null)}
         />
       )}
     </div>

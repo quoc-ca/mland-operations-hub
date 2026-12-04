@@ -150,11 +150,17 @@ export function WorkshopListPage() {
                   </div>
 
                   <p className="wk-price">
-                    <WorkshopOfferPrice
-                      offers={offers}
-                      fallback={format.money(String(Math.round(Number(pkg.publicPrice || 0))))}
-                    />{' '}
-                    <small>{t('list.perPerson')}</small>
+                    {pkg.publicPrice != null ? (
+                      <>
+                        <WorkshopOfferPrice
+                          offers={offers}
+                          fallback={format.money(String(Math.round(Number(pkg.publicPrice))))}
+                        />{' '}
+                        <small>{t('list.perPerson')}</small>
+                      </>
+                    ) : (
+                      <span>{t('list.pricePending')}</span>
+                    )}
                   </p>
 
                   {hasOffers && (
