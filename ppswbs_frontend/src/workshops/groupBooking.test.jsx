@@ -102,7 +102,7 @@ describe('003.1 FR-045 booking a group: pick on the package page, "Đặt ngay" 
     expect(quoteCall.body).toEqual({ lines: [{ packageId: 5, sessionReferences: [SESSION_ONE], participantCount: 2 }] });
 
     // FR-037: each ticket is labelled and the booking-time payment is stated as non-refundable.
-    expect(await screen.findByText('Báo giá đặt ngay')).toBeInTheDocument();
+    expect(await screen.findByText('Xác nhận vé')).toBeInTheDocument();
     expect(screen.getAllByText('Cọc').length).toBe(2);
     expect(screen.getByText(/không được hoàn lại nếu bạn tự hủy hoặc không tham dự/i)).toBeInTheDocument();
 
@@ -156,8 +156,8 @@ describe('003.1 FR-045 booking a group: pick on the package page, "Đặt ngay" 
     const calls = mockFetch({ ...discoveryHandlers(), 'POST /api/v1/workshop-cart-quotes': json(201, QUOTE) });
     renderRoutes(workshopRoutes, { path: `/workshops/5/book?locationId=2&session=${SESSION_ONE}&participants=2`, session: fakeSession('signed-out') });
 
-    expect(await screen.findByText('Báo giá đặt ngay')).toBeInTheDocument();
-    expect(screen.getByText('1. Ca workshop đã chọn')).toBeInTheDocument();
+    expect(await screen.findByText('Xác nhận vé')).toBeInTheDocument();
+    expect(screen.getByText('Xác nhận ca đã chọn')).toBeInTheDocument();
     expect(screen.getByText('MLAND Quận 1')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Thêm vào giỏ' })).toBeNull();
     const quoteCalls = calls.filter(call => call.path === '/api/v1/workshop-cart-quotes');

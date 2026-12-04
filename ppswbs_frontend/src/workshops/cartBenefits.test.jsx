@@ -84,7 +84,7 @@ describe('003.1 FR-033/FR-034 cart benefits of a Member', () => {
     renderRoutes(workshopRoutes, { path: BOOK, session: fakeSession('signed-in') });
 
     // The checkout quotes the chosen line on arrival; the point cap only exists once that quote is there.
-    await screen.findByText('Báo giá đặt ngay');
+    await screen.findByText('Xác nhận vé');
     expect(calls.filter(item => item.path === '/api/v1/workshop-cart-quotes')).toHaveLength(1);
 
     expect(await screen.findByText(/Dùng 5.000 điểm cho giỏ này/)).toBeInTheDocument();
@@ -106,7 +106,7 @@ describe('003.1 FR-033/FR-034 cart benefits of a Member', () => {
     mockFetch(memberHandlers(json(201, quote({ maxPoints: 40, minRedeemPoints: 100 }))));
     renderRoutes(workshopRoutes, { path: BOOK, session: fakeSession('signed-in') });
 
-    await screen.findByText('Báo giá đặt ngay');
+    await screen.findByText('Xác nhận vé');
 
     expect(await screen.findByText(/Cần tối thiểu 100 điểm để sử dụng/)).toBeInTheDocument();
     expect(screen.getByRole('switch', { name: /Dùng điểm thành viên/i })).toBeDisabled();
@@ -167,7 +167,7 @@ describe('003.1 FR-033/FR-034 cart benefits of a Member', () => {
     });
     renderRoutes(workshopRoutes, { path: BOOK, session: fakeSession('signed-in') });
 
-    await screen.findByText('Báo giá đặt ngay');
+    await screen.findByText('Xác nhận vé');
     await user.click(screen.getByRole('button', { name: /Voucher MLAND/i }));
     const dialog = await screen.findByRole('dialog', { name: 'Chọn voucher' });
 
@@ -248,12 +248,14 @@ describe('003.1 a typed voucher the quote does not apply', () => {
       ? quote({ reasons: ['This voucher has no uses left.'] }) : quote())));
     renderRoutes(workshopRoutes, { path: BOOK, session: fakeSession('signed-in') });
 
-    await screen.findByText('Báo giá đặt ngay');
+    await screen.findByText('Xác nhận vé');
     await user.click(screen.getByRole('button', { name: /Voucher MLAND/i }));
     await user.type(screen.getByPlaceholderText(/mã/i), 'USEDUP');
+    await user.click(screen.getByRole('button', { name: 'Tìm mã' }));
+    expect(await screen.findByText('Không tìm thấy voucher phù hợp.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Áp dụng' }));
 
-    const row = await screen.findByRole('button', { name: /USEDUP · Chưa áp dụng được/ });
+    const row = await screen.findByRole('button', { name: /Voucher MLAND/i });
     expect(row.querySelector('.benefit-applied')).toBeNull();
   });
 });

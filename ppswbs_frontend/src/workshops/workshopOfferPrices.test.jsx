@@ -113,7 +113,7 @@ describe('003.1 FR-052 discounted price on the public package surfaces', () => {
       'GET /api/v1/workshop-packages/7/locations': json(200, [{ id: 1, name: 'Thủ Đức' }]),
       ...promotions([auto()]),
     });
-    expect(await screen.findByRole('heading', { name: PACKAGE.name })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Checkout' })).toBeInTheDocument();
     expect(screen.queryByText(/Đơn giá:/)).toBeNull();
     expect(screen.queryByText('Giảm 10%')).toBeNull();
     expect(calls.some(call => call.path === '/api/v1/workshop-cart-quotes')).toBe(false);

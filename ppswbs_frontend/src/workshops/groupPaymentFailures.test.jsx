@@ -349,7 +349,7 @@ describe('003.1 FR-031/FR-045 503 DEPENDENCY_UNAVAILABLE on quote and group crea
     expect(calls.filter(call => call.path === '/api/v1/workshop-booking-groups')).toHaveLength(1);
     expect(screen.getByLabelText(/Email nhận vé/i)).toHaveValue('guest@mland.vn');
     expect(screen.getByLabelText(/Số điện thoại liên hệ/i)).toHaveValue('0901234567');
-    expect(screen.getByText('Báo giá đặt ngay')).toBeInTheDocument();
+    expect(screen.getByText('Xác nhận vé')).toBeInTheDocument();
     expect(screen.queryByText(GROUP_CODE)).toBeNull();
   });
 });
