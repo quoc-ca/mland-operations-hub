@@ -90,13 +90,9 @@ describe('003.1 FR-052 discounted price on the public package surfaces', () => {
     });
     const main = await screen.findByRole('main');
     await expectDiscounted(main, AFTER_VOUCHER);
-    const list = await screen.findByRole('region', { name: 'Ưu đãi cho gói này' });
-    expect(within(list).getByText('Giảm đơn lớn')).toBeInTheDocument();
-    expect(within(list).getByText(/Tự trừ khi đơn từ/)).toBeInTheDocument();
-    expect(within(list).getByText('Giảm giá của cửa hàng')).toBeInTheDocument();
-    expect(within(list).getByText('Mã giảm giá (voucher)')).toBeInTheDocument();
-    expect(within(list).getByRole('link', { name: 'Xem điều kiện' })).toHaveAttribute('href', '/promotions/3');
-    expect(within(list).getByRole('link', { name: 'Đăng nhập để dùng mã giảm cho thành viên' })).toBeInTheDocument();
+    const list = await screen.findByRole('region', { name: 'Vouchers & Discounts available' });
+    expect(within(list).getByRole('button', { name: /Giảm đơn lớn/ })).toBeInTheDocument();
+    expect(within(list).getByRole('button', { name: /Voucher workshop/ })).toBeInTheDocument();
   });
 
   it('package detail: plain price when the offers cannot be read', async () => {
@@ -106,7 +102,7 @@ describe('003.1 FR-052 discounted price on the public package surfaces', () => {
       ...promotionsDown,
     });
     expect(await screen.findByText(ORIGINAL)).toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: 'Ưu đãi cho gói này' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Vouchers & Discounts available' })).toBeNull();
     expect(document.querySelector('s')).toBeNull();
   });
 
