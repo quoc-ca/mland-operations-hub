@@ -17,6 +17,8 @@ import { usePreferredCategories } from '../personalization';
 import MainTopbar from '../../shared/ui/MainTopbar';
 import SiteFooter from '../../shared/ui/SiteFooter';
 import { PackageImage } from '../../workshops/PackageImage';
+import { hasWorkshopOffers, WorkshopOfferModal } from '../../workshops/WorkshopOfferModal';
+import { messages as workshopMessages } from '../../workshops/messages';
 import { useReviewManagementApi } from '../reviewmanagement/api/useReviewManagementApi';
 import { formatStars } from '../reviewmanagement/rules';
 import { orderTab } from '../retail-order/ui/orders/MemberOrdersPage';
@@ -98,6 +100,8 @@ export default function HomePage() {
   // Div 2: Featured Workshops
   const [livePackages, setLivePackages] = useState(null);
   const workshopPrograms = usePublicWorkshopPrograms();
+  const [activeWorkshopOfferModal, setActiveWorkshopOfferModal] = useState(null);
+  const tWorkshop = useT(workshopMessages);
   const workshopRefs = useRef([]);
   const [visibleWorkshops, setVisibleWorkshops] = useState({ 0: true, 1: false, 2: false });
 
@@ -604,7 +608,17 @@ export default function HomePage() {
                             <span> {t('workshops.perPerson')}</span>
                           )}
                         </span>
-                        <WorkshopOfferBadges offers={pkg.offers} />
+                        {hasWorkshopOffers(pkg.offers) && (
+                          <button
+                            type="button"
+                            className="wk-offer-trigger hd-workshop-offer-trigger"
+                            onClick={() => setActiveWorkshopOfferModal({ pkg, offers: pkg.offers })}
+                            aria-label={tWorkshop('list.offerTapHint')}
+                            title={tWorkshop('list.offerTapHint')}
+                          >
+                            <WorkshopOfferBadges offers={pkg.offers} />
+                          </button>
+                        )}
                       </div>
                       <div className="hd-workshop-cta-row">
                         <Link to={pkg.actionUrl} className="hd-btn-dark">
@@ -836,6 +850,14 @@ export default function HomePage() {
           product={activeOfferModal.product}
           offers={activeOfferModal.offers}
           onClose={() => setActiveOfferModal(null)}
+        />
+      )}
+
+      {activeWorkshopOfferModal && (
+        <WorkshopOfferModal
+          pkg={activeWorkshopOfferModal.pkg}
+          offers={activeWorkshopOfferModal.offers}
+          onClose={() => setActiveWorkshopOfferModal(null)}
         />
       )}
     </div>

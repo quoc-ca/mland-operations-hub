@@ -11,12 +11,7 @@ import {
   WorkshopOfferBadges,
   WorkshopOfferPrice,
 } from '../features/loyalty-promotion/publicOffers';
-
-function formatDiscountValue(discount, format) {
-  if (!discount) return '';
-  if (discount.kind === 'PERCENT') return `${discount.percentage}%`;
-  return format.money(discount.amount);
-}
+import { hasWorkshopOffers, WorkshopOfferModal } from './WorkshopOfferModal';
 
 export function WorkshopListPage() {
   const t = useT(messages);
@@ -43,38 +38,6 @@ export function WorkshopListPage() {
   useEffect(() => {
     fetchPackages();
   }, []);
-
-  useEffect(() => {
-    if (!activeOfferModal) return undefined;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    const onKeyDown = (event) => {
-      if (event.key === 'Escape') {
-        setActiveOfferModal(null);
-      }
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.body.style.overflow = prevOverflow;
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [activeOfferModal]);
-
-  const modalEntries = activeOfferModal
-    ? [
-        ...(activeOfferModal.offers?.auto?.program
-          ? [{ kind: 'auto', program: activeOfferModal.offers.auto.program }]
-          : []),
-        ...(activeOfferModal.offers?.autoForBiggerOrder || []).map((program) => ({
-          kind: 'auto',
-          program,
-        })),
-        ...(activeOfferModal.offers?.vouchers || []).map((program) => ({
-          kind: 'voucher',
-          program,
-        })),
-      ]
-    : [];
 
   return (
     <main className="wk-page">
@@ -108,12 +71,7 @@ export function WorkshopListPage() {
             const sessionCount = pkg.requiredSessionCount || 1;
             const durationHours = sessionCount * 2;
             const offers = offersForPackage(pkg, programs);
-            const hasOffers = Boolean(
-              offers &&
-                (offers.auto ||
-                  (offers.autoForBiggerOrder && offers.autoForBiggerOrder.length > 0) ||
-                  (offers.vouchers && offers.vouchers.length > 0)),
-            );
+            const hasOffers = hasWorkshopOffers(offers);
 
             return (
               <article className="wk-card" key={pkg.packageId}>
@@ -191,79 +149,11 @@ export function WorkshopListPage() {
       )}
 
       {activeOfferModal && (
-        <div
-          className="wk-modal-backdrop"
-          onClick={() => setActiveOfferModal(null)}
-          role="presentation"
-        >
-          <div
-            className="wk-modal-dialog"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="wk-voucher-modal-title"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="wk-modal-head">
-              <h2 id="wk-voucher-modal-title" className="wk-modal-title">
-                {t('list.popupTitle', { name: activeOfferModal.pkg.name })}
-              </h2>
-              <button
-                type="button"
-                className="wk-modal-close"
-                onClick={() => setActiveOfferModal(null)}
-                aria-label={t('list.popupClose')}
-              >
-                ×
-              </button>
-            </div>
-
-            <ul className="wk-modal-list">
-              {modalEntries.map(({ kind, program }) => {
-                const minAmt = Number(program.minimumEligibleAmount || 0);
-                return (
-                  <li key={`${kind}-${program.id}`} className="wk-modal-item">
-                    <div className="wk-modal-item-top">
-                      <span className={`wk-modal-tag ${kind === 'voucher' ? 'is-voucher' : 'is-auto'}`}>
-                        {kind === 'voucher' ? t('list.popupVoucher') : t('list.popupAuto')}
-                      </span>
-                      <strong className="wk-modal-discount">
-                        -{formatDiscountValue(program.discount, format)}
-                      </strong>
-                    </div>
-                    <div className="wk-modal-item-name">{program.name}</div>
-                    {program.code && (
-                      <div className="wk-modal-item-meta">
-                        {t('list.popupCode', { code: program.code })}
-                      </div>
-                    )}
-                    <div className="wk-modal-item-meta">
-                      {minAmt > 0
-                        ? t('list.popupMinSpend', { amount: format.money(program.minimumEligibleAmount) })
-                        : t('list.popupNoMin')}
-                    </div>
-                  </li>
-                );
-              })}
-            </ul>
-
-            <div className="wk-modal-foot">
-              <Link
-                to="/promotions"
-                className="wk-modal-link"
-                onClick={() => setActiveOfferModal(null)}
-              >
-                {t('list.popupViewAll')}
-              </Link>
-              <button
-                type="button"
-                className="wk-modal-close-btn"
-                onClick={() => setActiveOfferModal(null)}
-              >
-                {t('list.popupClose')}
-              </button>
-            </div>
-          </div>
-        </div>
+        <WorkshopOfferModal
+          pkg={activeOfferModal.pkg}
+          offers={activeOfferModal.offers}
+          onClose={() => setActiveOfferModal(null)}
+        />
       )}
     </main>
   );
