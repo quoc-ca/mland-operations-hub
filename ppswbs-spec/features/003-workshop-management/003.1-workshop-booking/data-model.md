@@ -3,7 +3,7 @@
 > **OTA đã bị loại 2026-11-25** (chưa có tài khoản/sandbox đối tác): feature 003.4 và mọi hành vi OTA không còn hiệu lực. Phần còn nhắc OTA/003.4 bên dưới (Clarifications, câu "superseded") chỉ là lịch sử. Xem [quyết định loại OTA](../ota-removal-2026-11-25.md).
 
 **Date created**: 2026-10-07
-**Date updated**: 2026-11-25
+**Date updated**: 2026-12-07
 **Author**: Hồ Hoàng Quốc
 **Last updated by**: Hồ Hoàng Quốc
 
@@ -284,6 +284,27 @@ evidence goes to the late-payment review. How it is stored is decided:
 ## FE-001 MEMBER replacement inventory (decision 2026-11-25)
 
 No table, column or migration is added. The inventory is a read-only projection of existing rows by `buyer_member_account_id` (spec FR-059–FR-061); `sourceVersion` is derived from the `version` of the groups read.
+
+## Configurable deposit and booking window (2026-12-07, FR-065–FR-069, proposed)
+
+The settings record `workshop_booking_settings` belongs to 003.2
+([data-model](../003.2-workshop-operations/data-model.md)); 003.1 stores no copy.
+
+One new append-only migration replaces `ck_tps_kind` of V113 on
+`ticket_price_snapshots` (drop the check, add it again under the same name):
+
+| `collection_kind` | Rule |
+| --- | --- |
+| `FREE` | `final_price_vnd = 0` and `collected_at_booking_vnd = 0` (unchanged) |
+| `FULL` | `final_price_vnd BETWEEN 1 AND 10000000` and collected = final |
+| `DEPOSIT` | `collected_at_booking_vnd BETWEEN 5000 AND 10000000` and `final_price_vnd > collected_at_booking_vnd` |
+| `DEFERRED_BELOW_VNPAY_MINIMUM` | unchanged |
+
+Every existing row satisfies the new rule, so no data change or backfill. The
+database no longer proves which `D` applied; the allocator and its tests do. The
+amount a ticket recorded is its `collected_at_booking_vnd`; no column is added.
+`ck_tps_amounts` is unchanged. Rollback: restoring the V113 check is possible only
+while no row used another `D`.
 
 ## Migration boundary
 

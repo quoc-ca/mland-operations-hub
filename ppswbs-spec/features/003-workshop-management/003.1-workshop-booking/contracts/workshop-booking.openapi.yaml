@@ -13,6 +13,13 @@ info:
     and a cart quote nests its tickets under `lines[].tickets[]` instead of one
     flat ticket list. Shared VNPay provider ingress is documented in
     ../../contracts/vnpay-payment-ingress.openapi.yaml.
+    Booking window and deposit (2026-12-07, FR-065-FR-069, proposed): no route or schema of this
+    file changes. A session is selectable until its start plus the late booking limit, and only when
+    its start is not later than now plus the furthest-ahead value; otherwise the quote and group
+    creation answer their existing 409 refusals. The deposit per ticket is the configured value; a quote made under
+    another value is refused with QUOTE_CHANGED. Late-payment START_TIME means a session is past
+    start plus the late limit. The values are read from GET /api/v1/workshop-booking-settings
+    (003.2 contract).
     
 paths:
   /api/v1/workshop-cart-quotes:

@@ -3,7 +3,7 @@
 > **OTA đã bị loại 2026-11-25** (chưa có tài khoản/sandbox đối tác): feature 003.4 và mọi hành vi OTA không còn hiệu lực. Phần còn nhắc OTA/003.4 bên dưới (Clarifications, câu "superseded") chỉ là lịch sử. Xem [quyết định loại OTA](../ota-removal-2026-11-25.md).
 
 **Date created**: 2026-10-24
-**Date updated**: 2026-11-30
+**Date updated**: 2026-12-07
 **Author**: Hồ Hoàng Quốc
 **Last updated by**: Hồ Hoàng Quốc
 
@@ -531,6 +531,25 @@ by code (as seeded by `V161__add_data.sql`); the next free version after `V177`
 is chosen at implementation after fetching `origin/develop`. Audit action
 `WORKSHOP_PACKAGE_AVAILABILITY_CHANGED` (free-text column, `session_id` null). Rollback: drop the table (no
 other table depends on it); data loss is limited to the matrix itself.
+
+## Booking settings (2026-12-07, FR-075, proposed)
+
+`workshop_booking_settings`, exactly one row:
+
+| Column | Type | Rule |
+| --- | --- | --- |
+| `id` | TINYINT PK | `CHECK (id = 1)` |
+| `late_booking_limit_minutes` | INT NOT NULL | 0–120, seed 20 |
+| `furthest_booking_days` | INT NOT NULL | 1–90, seed 90 |
+| `deposit_per_ticket_vnd` | BIGINT NOT NULL | 5,000–10,000,000, seed 200,000 |
+| `version` | BIGINT NOT NULL | optimistic lock, seed 0 |
+| `updated_at` | DATETIME(6) NOT NULL | |
+| `updated_by_account_id` | BIGINT NULL | NULL for the seed |
+
+Each range is a CHECK constraint and a Bean Validation rule. One append-only
+migration creates and seeds it (next free version at implementation). The row is
+never inserted or deleted by the application. History is the audit trail
+(`operations_audit_events`), not this table. Rollback: drop the table.
 
 ## Migration Rules
 
