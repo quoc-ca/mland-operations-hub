@@ -201,7 +201,7 @@ class LatePaymentReviewIT {
     }
 
     @Test
-    @DisplayName("T128: evidence after the earliest session started -> condition 2 fails, refund only, 24h after the evidence")
+    @DisplayName("T128: evidence after the late booking limit of a started session -> condition 2 fails, refund only, 24h after the evidence")
     void evidenceAfterTheSessionStarted_failsConditionTwoAndKeepsA24HourLimit() throws Exception {
         WorkshopSession session = session(Duration.ofDays(3), 10);
         Fixture group = pendingGroup(session, 1, Duration.ofMinutes(10), BUYER_EMAIL);
@@ -457,6 +457,34 @@ class LatePaymentReviewIT {
     }
 
     @Test
+    @DisplayName("FR-068: a running session inside the late booking limit is re-held and confirmed automatically")
+    void runningSessionInsideTheLateLimit_isReconfirmed() {
+        WorkshopSession session = session(Duration.ofDays(3), 10);
+        Fixture group = pendingGroup(session, 1, Duration.ofMinutes(10), BUYER_EMAIL);
+        startedAgo(session, Duration.ofMinutes(19), SessionState.IN_PROGRESS);
+
+        apply(group);
+
+        assertThat(onlyReview().getOutcome()).isEqualTo(LatePaymentReview.AUTO_RECONFIRMED);
+        assertThat(groups.findByGroupCode(group.code()).orElseThrow().getGroupStatus()).isEqualTo(BookingStatus.CONFIRMED);
+    }
+
+    @Test
+    @DisplayName("FR-068: a paused session cannot be re-held, so the Manager decides")
+    void pausedSession_goesToTheManager() {
+        WorkshopSession session = session(Duration.ofDays(3), 10);
+        Fixture group = pendingGroup(session, 1, Duration.ofMinutes(10), BUYER_EMAIL);
+        WorkshopSession current = sessions.findById(session.getId()).orElseThrow();
+        current.setState(SessionState.SALES_PAUSED);
+        sessions.save(current);
+
+        apply(group);
+
+        assertThat(onlyReview().getOutcome()).isEqualTo(LatePaymentReview.PENDING_MANAGER);
+        assertThat(groups.findByGroupCode(group.code()).orElseThrow().getGroupStatus()).isEqualTo(BookingStatus.EXPIRED);
+    }
+
+    @Test
     @DisplayName("T094-6: Manager CONFIRM is refused when capacity is gone now or condition 2 failed")
     void managerConfirm_refusedWhenConditionsOneToThreeFail() throws Exception {
         WorkshopSession session = session(Duration.ofDays(3), 1);
@@ -472,8 +500,9 @@ class LatePaymentReviewIT {
                 .isEqualTo(LatePaymentReview.PENDING_MANAGER);
         assertThat(groups.findByGroupCode(group.code()).orElseThrow().getGroupStatus()).isEqualTo(BookingStatus.EXPIRED);
 
-        WorkshopSession soon = session(Duration.ofMinutes(90), 10);
+        WorkshopSession soon = session(Duration.ofDays(3), 10);
         Fixture early = pendingGroup(soon, 1, Duration.ofMinutes(5), "early@example.com");
+        startedAgo(soon, Duration.ofMinutes(30), SessionState.IN_PROGRESS);
         apply(early);
         LatePaymentReview earlyReview = reviews.findAll().stream()
                 .filter(r -> r.getVerifiedEvidenceReference().equals(early.merchant())).findFirst().orElseThrow();
@@ -486,8 +515,9 @@ class LatePaymentReviewIT {
     @Test
     @DisplayName("T094-7: Manager REFUND opens one durable bank-refund request and never calls VNPay Refund")
     void managerRefund_opensDurableBankRefund_once() throws Exception {
-        WorkshopSession session = session(Duration.ofHours(1), 10);
+        WorkshopSession session = session(Duration.ofDays(3), 10);
         Fixture group = pendingGroup(session, 1, Duration.ofMinutes(5), BUYER_EMAIL);
+        startedAgo(session, Duration.ofMinutes(30), SessionState.IN_PROGRESS);
         apply(group);
         LatePaymentReview review = onlyReview();
         String key = key();
@@ -723,6 +753,13 @@ class LatePaymentReviewIT {
     private int count(String fromClause) {
         Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM " + fromClause, Integer.class);
         return n == null ? 0 : n;
+    }
+
+    private void startedAgo(WorkshopSession session, Duration ago, SessionState state) {
+        WorkshopSession current = sessions.findById(session.getId()).orElseThrow();
+        current.setScheduledStartAt(Instant.now().minus(ago));
+        current.setState(state);
+        sessions.save(current);
     }
 
     private WorkshopSession session(Duration startsIn, int capacity) {

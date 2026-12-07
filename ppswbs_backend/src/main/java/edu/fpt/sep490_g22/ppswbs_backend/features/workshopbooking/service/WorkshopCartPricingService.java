@@ -47,12 +47,14 @@ public class WorkshopCartPricingService {
      * @param lines      the cart in cart order, priced from the current published snapshots
      * @param allocation per-ticket allocation and collection, tickets in cart order (line, then ordinal)
      * @param grossVnd   the cart total before any benefit
+     * @param depositVnd the deposit per ticket read for this request (003.1 FR-069)
      */
-    public record PricedCart(List<PricedLine> lines, TicketBenefitAllocator.GroupResult allocation, long grossVnd) {
+    public record PricedCart(List<PricedLine> lines, TicketBenefitAllocator.GroupResult allocation, long grossVnd,
+                             long depositVnd) {
 
         /** The same cart with the benefits 006 decided allocated over its tickets (003.1 FR-033, FR-034). */
         public PricedCart withAllocation(TicketBenefitAllocator.GroupResult allocated) {
-            return new PricedCart(lines, allocated, grossVnd);
+            return new PricedCart(lines, allocated, grossVnd, depositVnd);
         }
 
         /** The allocation result of one ticket, addressed by its line and 1-based ordinal within the line. */
@@ -107,7 +109,10 @@ public class WorkshopCartPricingService {
         if (!unavailable.isEmpty()) {
             throw new CartHoldRejectedException("CART_LINE_UNAVAILABLE", firstUnavailable, unavailable);
         }
-        return new PricedCart(List.copyOf(priced), TicketBenefitAllocator.allocate(tickets, 0, 0, 0), gross);
+        long deposit = DependencyGuard.call("Workshop Operations", operations::getBookingSettings)
+                .depositPerTicketVnd();
+        return new PricedCart(List.copyOf(priced), TicketBenefitAllocator.allocate(tickets, 0, 0, 0, deposit), gross,
+                deposit);
     }
 
     private PricedLine priceLine(int index, LineInput line) {

@@ -71,6 +71,8 @@ class LatePaymentReviewServiceTest {
         auditEvidence = mock(BookingAuditEvidenceRepository.class);
         confirmation = mock(GroupConfirmationService.class);
         operations = mock(WorkshopOperationsAdapter.class);
+        when(operations.getBookingSettings()).thenReturn(
+                new edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.facade.BookingSettingsSnapshot(20, 90, 200_000L));
         notifications = mock(GroupNotificationService.class);
         refunds = mock(LatePaymentRefundPort.class);
         authorization = mock(WorkshopBookingAuthorizationService.class);
@@ -219,7 +221,7 @@ class LatePaymentReviewServiceTest {
         assertThat(service.queue("Bearer m", null)).singleElement()
                 .satisfies(row -> assertThat(row.confirmAllowed()).isTrue());
 
-        Instant started = Instant.now().minus(Duration.ofMinutes(1));
+        Instant started = Instant.now().minus(Duration.ofMinutes(21));
         when(operations.getSaleEligibility(SESSION_UUID)).thenReturn(new SaleEligibilitySnapshot(SESSION_UUID, true,
                 "AVAILABLE", 10L, started, started.plus(Duration.ofHours(2)), 10, LocalDate.now()));
 

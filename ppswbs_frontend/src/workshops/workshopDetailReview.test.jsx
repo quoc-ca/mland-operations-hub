@@ -149,3 +149,18 @@ describe('"Đặt ngay" carries the chosen session to the checkout', () => {
     expect(router.state.location.search).toMatch(/^\?locationId=1&session=s-1&participants=2&from=\d{4}-\d{2}-\d{2}&to=\d{4}-\d{2}-\d{2}$/);
   });
 });
+
+describe('deposit in force (003.1 FR-069)', () => {
+  it('shows the amount read from the booking settings', async () => {
+    renderPage(1, { 'GET /api/v1/workshop-booking-settings': json(200, { depositPerTicketVnd: 350000 }) });
+
+    expect(await screen.findByText(/đặt cọc tối đa 350\.000\s₫ mỗi vé/)).toBeInTheDocument();
+  });
+
+  it('shows no number when the settings cannot be read', async () => {
+    renderPage(1, { 'GET /api/v1/workshop-booking-settings': json(503, { code: 'DEPENDENCY_UNAVAILABLE' }) });
+
+    expect(await screen.findByText(/đặt cọc mỗi vé giữ chỗ/)).toBeInTheDocument();
+    expect(screen.queryByText(/200\.000/)).toBeNull();
+  });
+});

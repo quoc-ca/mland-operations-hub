@@ -1194,6 +1194,7 @@ components:
             - IDEMPOTENCY_IN_PROGRESS
             - STAFF_NOT_ELIGIBLE
             - LAST_STAFF_ASSIGNMENT_CONFIRMATION_REQUIRED
+            - BOOKING_SETTINGS_VERSION_CONFLICT   # spec FR-075 (409 on PUT with a stale version)
             - REDELIVERY_THROTTLED
             - INTERNAL_ERROR
             - DEPENDENCY_UNAVAILABLE

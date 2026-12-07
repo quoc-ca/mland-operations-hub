@@ -57,7 +57,6 @@ public class LatePaymentReviewService {
     private static final List<String> ORDER = List.of(CAPACITY, START_TIME, AMOUNT, ARRIVAL_WINDOW, DUPLICATE_BOOKING);
     private static final Set<String> MANAGER_CONFIRMABLE = Set.of(ARRIVAL_WINDOW, DUPLICATE_BOOKING);
 
-    static final Duration MIN_LEAD = Duration.ofHours(2);
     static final Duration ARRIVAL_LIMIT = Duration.ofMinutes(60);
     static final Duration RESULT_LIMIT = Duration.ofHours(24);
 
@@ -81,7 +80,7 @@ public class LatePaymentReviewService {
 
     private static final Map<String, String> CONDITION_LABELS = Map.of(
             CAPACITY, "Hết chỗ",
-            START_TIME, "Còn dưới 2 giờ trước buổi đầu",
+            START_TIME, "Đã quá thời hạn đặt trễ của buổi",
             AMOUNT, "Số tiền không khớp giá đã ghi nhận",
             ARRIVAL_WINDOW, "Tiền về sau hơn 60 phút",
             DUPLICATE_BOOKING, "Khách đã có đặt chỗ khác trùng buổi");
@@ -332,6 +331,8 @@ public class LatePaymentReviewService {
         if (demand.isEmpty()) {
             failed.add(CAPACITY);
         }
+        // FR-068: a session may still be confirmed up to its start plus the late booking limit.
+        Duration lateLimit = Duration.ofMinutes(operations.getBookingSettings().lateBookingLimitMinutes());
         for (Map.Entry<String, Integer> entry : demand.entrySet()) {
             SaleEligibilitySnapshot snapshot;
             try {
@@ -348,7 +349,7 @@ public class LatePaymentReviewService {
                 failed.add(CAPACITY);
             }
             Instant start = snapshot.scheduledStart();
-            if (start == null || start.isBefore(now.plus(MIN_LEAD))) {
+            if (start == null || now.isAfter(start.plus(lateLimit))) {
                 failed.add(START_TIME);
             }
             if (start != null && (earliest == null || start.isBefore(earliest))) {
@@ -490,7 +491,8 @@ public class LatePaymentReviewService {
         }
 
         // Recalculate automatic discount as of review time
-        WorkshopCartPricingService.PricedCart cart = new WorkshopCartPricingService.PricedCart(pricedLines, null, 0L);
+        WorkshopCartPricingService.PricedCart cart = new WorkshopCartPricingService.PricedCart(pricedLines, null, 0L,
+                0L);
         long recalculatedDiscount;
         try {
             WorkshopCartBenefitService.CartBenefits recalculated = benefits.preview(

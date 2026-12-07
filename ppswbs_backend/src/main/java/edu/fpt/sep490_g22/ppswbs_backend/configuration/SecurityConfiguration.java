@@ -74,6 +74,8 @@ public class SecurityConfiguration {
                         // Public package list and detail for booking discovery
                         .requestMatchers(HttpMethod.GET, "/api/v1/workshop-packages").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/workshop-packages/*").permitAll()
+                        // 003.2 FR-075: the booking settings are public to read; PUT stays authenticated
+                        .requestMatchers(HttpMethod.GET, "/api/v1/workshop-booking-settings").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/ai-support/messages").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/ai-support/quota").permitAll()
                         // 003.1 FR-031, FR-045, FR-047, FR-048: the group booking journey is open to a

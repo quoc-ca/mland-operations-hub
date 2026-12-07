@@ -86,6 +86,11 @@ async function request(path, { params = {}, method = 'GET', headers = {}, body =
   return response.json();
 }
 
+/** The booking window and deposit settings in force (003.2 FR-075). */
+export async function getBookingSettings() {
+  return request('/api/v1/workshop-booking-settings');
+}
+
 /** Public discovery owned by Workshop Operations (003.2); capacity is only a snapshot. */
 export async function listWorkshopPackages() {
   return request('/api/v1/workshop-packages');

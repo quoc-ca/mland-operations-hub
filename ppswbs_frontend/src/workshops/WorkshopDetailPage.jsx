@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
-import { getWorkshopPackage, listWorkshopLocations, listWorkshopSessions } from '../api/workshops';
+import { getBookingSettings, getWorkshopPackage, listWorkshopLocations, listWorkshopSessions } from '../api/workshops';
 import { getEffectiveParticipantMax } from './bookingCapacity';
 import { buildCheckoutPath, parseSelection, selectionProblem } from './bookingSelection';
 import { useFormat, useLanguage, useT } from '../shared/i18n/I18nProvider';
@@ -160,6 +160,16 @@ export function WorkshopDetailPage({ packageId }) {
   const [sessions, setSessions] = useState([]);
   const [loadingSessions, setLoadingSessions] = useState(false);
   const [sessionsError, setSessionsError] = useState(null);
+
+  // 003.1 FR-069: no number is shown until the deposit in force has been read.
+  const [depositVnd, setDepositVnd] = useState(null);
+  useEffect(() => {
+    let active = true;
+    getBookingSettings()
+      .then(settings => { if (active) setDepositVnd(settings?.depositPerTicketVnd ?? null); })
+      .catch(() => {});
+    return () => { active = false; };
+  }, []);
 
   const [reviewsState, setReviewsState] = useState({
     items: [],
@@ -623,7 +633,10 @@ export function WorkshopDetailPage({ packageId }) {
           )}
 
           <p className="wkd-info-line">
-            <strong>{t('detail.paymentLabel')}</strong> {t('detail.paymentText')}
+            <strong>{t('detail.paymentLabel')}</strong>{' '}
+            {depositVnd === null
+              ? t('detail.paymentTextNoAmount')
+              : t('detail.paymentText', { amount: format.money(depositVnd) })}
           </p>
         </div>
       </aside>
