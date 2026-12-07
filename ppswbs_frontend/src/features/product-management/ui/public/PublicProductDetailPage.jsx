@@ -78,7 +78,7 @@ export default function PublicProductDetailPage() {
           {/* The big price is the chosen size's price (after offers); before a size is chosen it is the product's range. */}
           <div className="detail-price">
             {chosenVariant
-              ? <SizeOfferPrice size={offers.sizes[chosenVariant.id]} fallback={<span className="price">{format.money(chosenVariant.appliedPrice)}</span>} />
+              ? <SizeOfferPrice size={offers.sizes[chosenVariant.id]} fallback={<span className="price">{chosenVariant.appliedPrice != null ? format.money(chosenVariant.appliedPrice) : t('public.pricePending')}</span>} />
               : <OfferPrice offers={offers} fallback={<PriceRange range={data.priceRange} format={format} />} />}
           </div>
           <OfferBadges offers={offers} />

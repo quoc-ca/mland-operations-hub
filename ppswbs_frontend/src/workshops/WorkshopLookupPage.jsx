@@ -18,7 +18,9 @@ import {
 import { PhoneInput } from './PhoneInput';
 import { useBookingIdentity } from './useBookingIdentity';
 import { useReviewManagementApi } from '../features/reviewmanagement/api/useReviewManagementApi';
+import { groupStatusLabel } from './groupDisplay';
 import './figmaPublicShell.css';
+import './workshopLookup.css';
 
 const GROUP_POLL_MS = 20000;
 // BUG-E2E-0053: a Guest lookup counts against the backend limit (30 per group + client in 15 min, GroupRecoveryRateLimiter), so a Guest page
@@ -91,6 +93,20 @@ export function WorkshopLookupPage() {
   const [error, setError] = useState(null);
   const [group, setGroup] = useState(null);
   const detailsRef = useRef(null);
+
+  useEffect(() => {
+    if (!group) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = event => {
+      if (event.key === 'Escape') setGroup(null);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [group]);
 
   const [searchParams] = useSearchParams();
   const requestedCode = searchParams.get('code');
@@ -211,25 +227,21 @@ export function WorkshopLookupPage() {
   }, [lookupMode, group?.groupCode]);
 
   return (
-    <main className="public-page figma-public-page">
-      <p className="eyebrow">{t('lookup.eyebrow')}</p>
-      <h1>{t('lookup.title')}</h1>
+    <main className="wkl-page">
+      {/* DIV 1: H1 Tra cứu vé Workshop */}
+      <header className="wkl-div1">
+        <h1 className="wkl-title">{t('lookup.title')}</h1>
+      </header>
 
-      <div role="status" style={{ marginTop: '20px', marginBottom: '24px', padding: '12px 16px', border: '1px solid #dcdfe6', background: '#f8fafc', color: '#002967' }}>
-        {authStatus === 'loading' || profileLoading
-          ? t('lookup.identity.loading')
-          : lookupMode === 'MEMBER'
-            ? t('lookup.identity.member')
-            : lookupMode === 'GUEST'
-              ? t('lookup.identity.guest')
-              : t('lookup.identity.unknown')}
-      </div>
-      {lookupMode === null && authStatus === 'signed-in' && (
-        <p style={{ color: '#b00', marginBottom: '16px' }}>
-          {profileError || t('lookup.noMemberRole')}
-        </p>
+      {lookupMode === null && authStatus === 'signed-in' && !profileLoading && (
+        <div className="wkl-card" style={{ borderColor: '#b91c1c', background: '#fff5f5' }}>
+          <p style={{ color: '#b91c1c', margin: 0, fontWeight: 600 }}>
+            {profileError || t('lookup.noMemberRole')}
+          </p>
+        </div>
       )}
 
+      {/* DIV 2: Member sees Vé của tôi; Guest sees Lookup form */}
       {lookupMode === 'MEMBER' && (
         <MyBookingGroupsList
           groups={myGroups}
@@ -241,12 +253,11 @@ export function WorkshopLookupPage() {
         />
       )}
 
-      {/* A signed-in Member picks a group from the list above, so only Guests (and the unknown-role state) type a code. */}
-      <section className="workspace-card lookup-panel" style={lookupMode === 'MEMBER' && !error ? { display: 'none' } : undefined}>
-        {lookupMode !== 'MEMBER' && (
+      {lookupMode !== 'MEMBER' && (
+        <section className="wkl-card lookup-panel">
           <form onSubmit={handleLookup}>
-            <fieldset disabled={authStatus === 'loading' || profileLoading || lookupMode === null} style={{ border: 0, padding: 0, margin: 0, minInlineSize: 0 }}>
-              <label style={{ display: 'block', marginBottom: '14px' }}>
+            <fieldset disabled={authStatus === 'loading' || profileLoading || lookupMode === null} style={{ border: 0, padding: 0, margin: 0, minInlineSize: 0, display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              <label className="wkl-form-field">
                 {t('lookup.groupCode')}
                 <input
                   type="text"
@@ -255,17 +266,16 @@ export function WorkshopLookupPage() {
                   onChange={event => setGroupCode(event.target.value.toUpperCase())}
                   disabled={loading}
                   required
-                  style={{ width: '100%', marginTop: '6px' }}
                 />
               </label>
 
               {lookupMode === 'GUEST' && (
-                <div style={{ padding: '14px', background: '#fafafa', border: '1px solid #e3e3e3', marginBottom: '16px' }}>
-                  <p style={{ margin: '0 0 10px', fontSize: '13px', fontWeight: 'bold' }}>
+                <div className="wkl-verify-box">
+                  <p style={{ margin: 0, fontSize: '13px', fontWeight: 700 }}>
                     {t('lookup.verifyHint')}
                   </p>
-                  <div className="form-grid" style={{ margin: 0 }}>
-                    <label>
+                  <div className="wkl-verify-grid">
+                    <label className="wkl-form-field">
                       {t('lookup.email')}
                       <input
                         type="email"
@@ -275,10 +285,9 @@ export function WorkshopLookupPage() {
                         aria-invalid={emailFieldError ? 'true' : undefined}
                         disabled={loading}
                       />
-                      {emailFieldError && <small style={{ color: '#b00' }}>{emailFieldError}</small>}
+                      {emailFieldError && <small style={{ color: '#b91c1c', fontWeight: 500 }}>{emailFieldError}</small>}
                     </label>
-                    {/* A div, not a label: a label around the country select would name it like the phone field. */}
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                    <div className="wkl-form-field">
                       <label htmlFor="lookup-contact-phone">{t('lookup.phone')}</label>
                       <PhoneInput
                         id="lookup-contact-phone"
@@ -289,37 +298,76 @@ export function WorkshopLookupPage() {
                         onBlur={touch('phone')}
                         disabled={loading}
                       />
-                      {phoneFieldError && <small style={{ color: '#b00' }}>{phoneFieldError}</small>}
+                      {phoneFieldError && <small style={{ color: '#b91c1c', fontWeight: 500 }}>{phoneFieldError}</small>}
                     </div>
                   </div>
                 </div>
               )}
 
-              <button type="submit" className="button primary" disabled={loading} style={{ width: '100%' }}>
-                {loading ? t('lookup.searching') : t('lookup.search')}
-              </button>
+              <div>
+                <button type="submit" className="wkl-btn-dark" disabled={loading} style={{ width: '100%' }}>
+                  {loading ? t('lookup.searching') : t('lookup.search')}
+                </button>
+              </div>
             </fieldset>
           </form>
-        )}
 
-        {error && <p role="alert" style={{ color: '#b00', marginTop: '14px', fontSize: '14px' }}>{say(error)}</p>}
-      </section>
+          {error && <p role="alert" style={{ color: '#b91c1c', margin: 0, fontSize: '14px', fontWeight: 600 }}>{say(error)}</p>}
+        </section>
+      )}
+
+      {lookupMode === 'MEMBER' && error && (
+        <div className="wkl-card">
+          <p role="alert" style={{ color: '#b91c1c', margin: 0, fontSize: '14px', fontWeight: 600 }}>{say(error)}</p>
+        </div>
+      )}
 
       {group && (
-        <div ref={detailsRef}>
-          <GroupDetailCard
-            group={group}
-            authorization={lookupMode === 'MEMBER' ? cardAuthorization : null}
-            proof={lookupMode === 'GUEST' ? guestProof : undefined}
-            onRefresh={refresh}
-            allowManualRefresh={false}
-            onTicketUpdated={refresh}
-            renderTicketAction={ticket => (lookupMode === 'MEMBER' ? (
-              <div style={{ marginTop: '12px' }}>
-                <ReviewCta ticket={ticket} sources={reviewSources} onReview={startReview} />
+        <div
+          className="wkl-modal-backdrop"
+          role="presentation"
+          onClick={event => {
+            if (event.target === event.currentTarget) setGroup(null);
+          }}
+        >
+          <div
+            ref={detailsRef}
+            className="wkl-modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="wkl-modal-group-code"
+          >
+            <div className="wkl-modal-head">
+              <div className="wkl-modal-head-left">
+                <h2 id="wkl-modal-group-code">{group.groupCode}</h2>
+                <span className={`wkl-status-pill${group.groupStatus === 'CONFIRMED' ? ' ok' : ''}`}>
+                  {groupStatusLabel(group.groupStatus, language) || group.groupStatus}
+                </span>
               </div>
-            ) : null)}
-          />
+              <button
+                type="button"
+                className="wkl-modal-close"
+                aria-label={t('list.popupClose')}
+                onClick={() => setGroup(null)}
+              >
+                ×
+              </button>
+            </div>
+            <div className="wkl-modal-body">
+              <GroupDetailCard
+                group={group}
+                hideHeader
+                authorization={lookupMode === 'MEMBER' ? cardAuthorization : null}
+                proof={lookupMode === 'GUEST' ? guestProof : undefined}
+                onRefresh={refresh}
+                allowManualRefresh={false}
+                onTicketUpdated={refresh}
+                renderTicketAction={ticket => (lookupMode === 'MEMBER' ? (
+                  <ReviewCta ticket={ticket} sources={reviewSources} onReview={startReview} />
+                ) : null)}
+              />
+            </div>
+          </div>
         </div>
       )}
     </main>

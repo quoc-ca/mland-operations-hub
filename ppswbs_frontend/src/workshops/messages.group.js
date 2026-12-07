@@ -90,7 +90,7 @@ export const messagesGroup = {
     'group.release.agree': 'Đồng ý hủy',
     'group.close': 'Đóng',
     // MyBookingGroupsList
-    'mybookings.title': 'Đặt chỗ của tôi',
+    'mybookings.title': 'Vé của tôi',
     'mybookings.count': '{count} nhóm đặt chỗ',
     'mybookings.loading': 'Đang tải đặt chỗ của bạn…',
     'mybookings.retry': 'Thử lại',
@@ -335,7 +335,7 @@ export const messagesGroup = {
     'group.release.cancelling': 'Releasing...',
     'group.release.agree': 'Yes, release',
     'group.close': 'Close',
-    'mybookings.title': 'My bookings',
+    'mybookings.title': 'My tickets',
     'mybookings.count': '{count} booking group(s)',
     'mybookings.loading': 'Loading your bookings…',
     'mybookings.retry': 'Try again',

@@ -16,6 +16,7 @@ export const messages = {
     // Starting points
     chooseStartingPoint: 'Chọn điểm bắt đầu thiết kế',
     modelChoiceTitle: 'Mẫu gợi ý theo gói',
+    'models.pricePending': '— · Đang cập nhật giá',
     modelChoiceDesc: 'Bắt đầu từ một mẫu thiết kế có sẵn đã được các nghệ nhân chế tác chuẩn hóa.',
     blankChoiceTitle: 'Tự thiết kế từ phôi trắng',
     blankChoiceDesc: 'Khởi đầu từ phôi nhẫn trơn cơ bản và tự do tùy chỉnh toàn bộ thông số theo ý muốn.',
@@ -160,6 +161,7 @@ export const messages = {
 
     chooseStartingPoint: 'Choose a Starting Point',
     modelChoiceTitle: 'Package Suggested Models',
+    'models.pricePending': '— · Price updating',
     modelChoiceDesc: 'Begin from an artisan-approved standard template curated for this package.',
     blankChoiceTitle: 'Start from Blank Design',
     blankChoiceDesc: 'Start from a plain ring band and freely customize all dimensions.',

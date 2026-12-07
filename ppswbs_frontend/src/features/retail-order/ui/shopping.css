@@ -1,13 +1,13 @@
-.retail-shopping{padding-top:48px;padding-bottom:96px;color:#1a1a1a}
-.retail-page-heading{display:flex;align-items:end;justify-content:space-between;gap:24px;margin:0 0 32px}
-.retail-shopping .retail-page-heading h1{font-size:32px;line-height:1.2;margin:6px 0 8px;letter-spacing:-.03em}
+.retail-shopping{padding:36px 0 56px;color:#1a1a1a}
+.retail-page-heading{display:flex;align-items:end;justify-content:space-between;gap:24px;margin:0 0 24px}
+.retail-shopping .retail-page-heading h1{font-family:'Oswald',sans-serif;font-size:36px;font-weight:700;line-height:1.15;margin:6px 0 8px;letter-spacing:.02em;text-transform:uppercase;color:#1a1a1a}
 .retail-page-heading p:not(.retail-kicker){margin:0;color:#6b7280;font-size:14px}
 .retail-kicker{font-size:10px;font-weight:700;letter-spacing:.1em;color:#7b6e00;margin:0}
 .retail-back-link,.retail-summary-link{font-size:13px;font-weight:600;color:#333;text-decoration:none}
 .retail-back-link:hover,.retail-summary-link:hover{text-decoration:underline}
 .retail-cart-layout,.retail-checkout-layout{grid-template-columns:minmax(0,1fr) 340px;gap:24px}
 .retail-cart-groups{display:grid;gap:16px;min-width:0}
-.retail-branch-card,.retail-shopping .workspace-card,.retail-shopping .retail-summary{background:#fff;border:1px solid #e5e7eb;border-radius:10px}
+.retail-branch-card,.retail-shopping .workspace-card,.retail-shopping .retail-summary{background:#fff;border:1px solid #e5e7eb;border-radius:14px}
 .retail-branch-card{padding:0 24px}
 .retail-branch-heading{display:flex;align-items:center;gap:12px;padding:20px 0;border-bottom:1px solid #eee}
 .retail-branch-heading>div{display:grid;gap:3px}.retail-branch-heading strong{font-size:14px}.retail-branch-heading small{color:#6b7280;font-size:12px}
@@ -23,8 +23,8 @@
 .retail-shopping .retail-summary>div:not(.notice){font-size:13px;color:#606771}
 .retail-shopping .retail-summary>div strong{color:#1a1a1a}.retail-shopping .retail-summary .retail-summary-total,.retail-shopping .retail-summary .retail-total{padding-top:18px;border-top:1px solid #e5e7eb;color:#1a1a1a}
 .retail-shopping .retail-summary-total strong,.retail-shopping .retail-total strong{font-size:18px}
-.retail-shopping .button.primary{background:#eedc35;border-color:#eedc35;color:#1a1a1a;border-radius:7px;min-height:44px;font-weight:700}
-.retail-shopping .button.outline{border:1px solid #d9d9d9;border-radius:7px;color:#1a1a1a;background:#fff;min-height:44px}
+.retail-shopping .button.primary{background:#1a1a1a;border-color:#1a1a1a;color:#fff;border-radius:999px;min-height:44px;font-weight:700}
+.retail-shopping .button.outline{border:1px solid #d1d5db;border-radius:999px;color:#1a1a1a;background:#fff;min-height:44px}
 .retail-shopping .retail-summary .button{width:100%;display:flex;justify-content:center;align-items:center;gap:14px}
 .retail-shopping .retail-summary-link{text-align:center}.retail-shopping .retail-summary .notice{display:block;overflow-wrap:anywhere;font-size:13px}
 .retail-shopping .workspace-card{padding:24px}.retail-card-title{margin-bottom:18px}.retail-card-title h2{margin-top:6px!important}
@@ -44,7 +44,7 @@ img.retail-product-placeholder{object-fit:cover;background:#f3f4f6;padding:0}
 /* Session 2026-11-24: "Giỏ hàng", "Đơn mua của tôi" and checkout in the homepage palette (landing.css --ml-*): yellow
    #eedc35 with dark text for the active/primary, gold #c59a27 for accents. Scoped to .retail-shopping so the Staff
    and GHTK carrier pages that share retail-orders.css keep their navy. */
-.retail-shopping .button.primary:hover:not(:disabled){background:#d6c526;border-color:#d6c526;color:#1a1a1a}
+.retail-shopping .button.primary:hover:not(:disabled){background:#eedc35;border-color:#eedc35;color:#1a1a1a}
 .retail-shopping .button.outline:hover:not(:disabled){border-color:#c59a27;color:#8a6a12;background:#fff7df}
 .retail-shopping .order-tabs button:hover{color:#1a1a1a}
 .retail-shopping .order-tabs button.active{color:#1a1a1a;border-bottom-color:#eedc35;font-weight:700}

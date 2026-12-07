@@ -17,7 +17,9 @@ export function useWorkshopDesignOptions(packageReference, branchReference) {
       if (data) {
         const rawModels = (data.models || []).filter((m) => m.modelReference !== 'MOD-WS-TRON-TRON-LAZER');
         const existingRefs = new Set(rawModels.map((m) => m.modelReference));
-        const additional = SUGGESTED_RING_MODELS.filter((m) => !existingRefs.has(m.modelReference) && m.modelReference !== 'MOD-WS-TRON-TRON-LAZER');
+        const additional = SUGGESTED_RING_MODELS
+          .filter((m) => !existingRefs.has(m.modelReference) && m.modelReference !== 'MOD-WS-TRON-TRON-LAZER')
+          .map((m) => ({ ...m, isStaticFallback: true }));
         setOptions({
           ...data,
           models: [...additional, ...rawModels],
