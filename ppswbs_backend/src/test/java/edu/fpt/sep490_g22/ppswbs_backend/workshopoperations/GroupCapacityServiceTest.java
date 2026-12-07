@@ -59,7 +59,7 @@ class GroupCapacityServiceTest {
     @BeforeEach
     void setUp() {
         service = new GroupCapacityService(sessions, holds, snapshots, entitlements, audits, idempotency, policy,
-                new ObjectMapper().findAndRegisterModules());
+                new ObjectMapper().findAndRegisterModules(), TestBookingWindows.policy());
         a = session(1L, sessionA, 5);
         b = session(2L, sessionB, 5);
         when(idempotency.acquireClaim(anyString(), anyString(), anyString(), anyString()))
@@ -178,6 +178,7 @@ class GroupCapacityServiceTest {
         s.setId(id);
         s.setReference(reference.toString());
         s.setState(SessionState.PUBLISHED);
+        s.setScheduledStartAt(Instant.now().plus(Duration.ofDays(1)));
         s.setCapacity(capacity);
         return s;
     }

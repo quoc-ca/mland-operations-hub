@@ -68,6 +68,11 @@ public class IdentityGateFilter extends OncePerRequestFilter {
             return true;
         }
 
+        // 003.2 FR-075: public read of the booking settings.
+        if ("GET".equalsIgnoreCase(request.getMethod()) && "/api/v1/workshop-booking-settings".equals(path)) {
+            return true;
+        }
+
         if ("GET".equalsIgnoreCase(request.getMethod())
                 && "/api/v1/integrations/payments/vnpay/events".equals(path)) {
             return true;

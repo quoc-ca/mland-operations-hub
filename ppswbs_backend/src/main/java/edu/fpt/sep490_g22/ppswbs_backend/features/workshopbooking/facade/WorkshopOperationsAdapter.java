@@ -55,6 +55,11 @@ public class WorkshopOperationsAdapter {
                                                 staffAccountId, lineReference));
         }
 
+        /** 003.2 FR-075: the booking window and deposit values in force. */
+        public edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.facade.BookingSettingsSnapshot getBookingSettings() {
+                return workshopOperationsFacade.getBookingSettings();
+        }
+
         public SaleEligibilitySnapshot getSaleEligibility(UUID sessionReference) {
                 log.debug("WorkshopOperationsAdapter.getSaleEligibility: sessionReference={}", sessionReference);
                 return workshopOperationsFacade.getSaleEligibility(new SaleEligibilityQuery(sessionReference));

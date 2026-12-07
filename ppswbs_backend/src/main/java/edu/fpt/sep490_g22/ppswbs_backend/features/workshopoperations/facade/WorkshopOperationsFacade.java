@@ -5,6 +5,9 @@ public interface WorkshopOperationsFacade {
     /** Returns null when the UUID session reference is unknown; numeric Operations IDs never cross this boundary. */
     SaleEligibilitySnapshot getSaleEligibility(SaleEligibilityQuery query);
 
+    /** 003.2 FR-075: the current stored booking settings. */
+    BookingSettingsSnapshot getBookingSettings();
+
     PublishedPackageSelectionSnapshot getPublishedPackageSelection(PublishedPackageSelectionQuery query);
 
     /** Returns null unless this UUID add-on is active for the published package and active location. */

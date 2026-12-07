@@ -41,6 +41,7 @@ public class WorkshopPackageReservationPolicy {
     private final WorkshopSlotRepository slotRepository;
     private final WorkshopBookingPackagePolicySnapshotRepository bookingPolicySnapshotRepository;
     private final WorkshopPackageAvailabilityService availabilityService;
+    private final BookingWindowPolicy bookingWindowPolicy;
 
     @Transactional(readOnly = true)
     public PublishedPackageSelectionSnapshot readPublishedSnapshot(PublishedPackageSelectionQuery query) {
@@ -137,9 +138,8 @@ public class WorkshopPackageReservationPolicy {
             }
         }
 
-        Instant now = Instant.now();
-        if (ordered.stream().anyMatch(session -> session.getState() != SessionState.PUBLISHED
-                || session.getScheduledStartAt() == null || !session.getScheduledStartAt().isAfter(now))) {
+        BookingWindowPolicy.Window window = bookingWindowPolicy.current();
+        if (ordered.stream().anyMatch(session -> !window.allows(session))) {
             return RejectionReason.SALE_NOT_ELIGIBLE;
         }
 
