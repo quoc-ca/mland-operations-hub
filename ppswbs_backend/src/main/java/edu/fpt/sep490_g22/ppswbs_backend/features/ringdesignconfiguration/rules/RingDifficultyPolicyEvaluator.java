@@ -38,6 +38,7 @@ public class RingDifficultyPolicyEvaluator {
             String rulesVersion,
             BigDecimal engravingBonus,
             BigDecimal customImageBonusPerImage,
+            BigDecimal multiSectorBonus,
             BigDecimal easyMax,
             BigDecimal mediumMax,
             BigDecimal hardMax,
@@ -49,6 +50,10 @@ public class RingDifficultyPolicyEvaluator {
         public BigDecimal scoreOf(OptionScoreKind kind, String reference) {
             if (reference == null) return null;
             return optionScores.get(new OptionKey(kind, reference));
+        }
+
+        public BigDecimal effectiveMultiSectorBonus() {
+            return multiSectorBonus != null ? multiSectorBonus : new BigDecimal("0.2500");
         }
     }
 

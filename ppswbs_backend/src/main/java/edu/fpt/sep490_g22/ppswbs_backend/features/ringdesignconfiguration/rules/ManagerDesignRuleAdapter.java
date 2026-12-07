@@ -192,14 +192,61 @@ public class ManagerDesignRuleAdapter implements DesignOptionRulesPort {
         }
 
         // Validate Shape
+        boolean is3d = "3D".equalsIgnoreCase(request.getRenderMode());
         if (request.getShapeReference() == null || request.getShapeReference().isBlank()) {
-            reasons.add("Dáng nhẫn (shapeReference) không được để trống.");
+            if (!is3d) {
+                reasons.add("Dáng nhẫn (shapeReference) không được để trống.");
+            }
         } else {
             Optional<RingShape> shpOpt = shapeRepository.findByShapeCode(request.getShapeReference());
             if (shpOpt.isEmpty() || !Boolean.TRUE.equals(shpOpt.get().getIsActive())) {
                 reasons.add("Dáng nhẫn không tồn tại hoặc đã ngừng hoạt động: " + request.getShapeReference());
-            } else if (policy != null && policy.scoreOf(OptionScoreKind.SHAPE, request.getShapeReference()) == null) {
+            } else if (!is3d && policy != null && policy.scoreOf(OptionScoreKind.SHAPE, request.getShapeReference()) == null) {
                 reasons.add("DIFFICULTY_SCORE_PENDING: Dáng nhẫn chưa được chấm điểm độ khó: " + request.getShapeReference());
+            }
+        }
+
+        // Validate 3D Sectors when renderMode == 3D
+        if (is3d) {
+            Integer sectorCount = request.getSectorCount();
+            List<RingSectorDto> sectors = request.getSectors();
+            if (sectorCount == null || sectorCount < 1 || sectorCount > 8) {
+                reasons.add("SECTOR_CONFIGURATION_INVALID: Số phần nhẫn 3D (sectorCount) phải từ 1 đến 8.");
+            } else if (sectors == null || sectors.size() != sectorCount) {
+                reasons.add("SECTOR_CONFIGURATION_INVALID: Danh sách sectors phải khớp với sectorCount (" + sectorCount + ").");
+            } else {
+                for (int i = 0; i < sectors.size(); i++) {
+                    RingSectorDto s = sectors.get(i);
+                    if (s.getThicknessMm() == null || s.getThicknessMm().doubleValue() < 1.0 || s.getThicknessMm().doubleValue() > 3.0) {
+                        reasons.add("SECTOR_CONFIGURATION_INVALID: Độ dày sector " + (i + 1) + " phải trong khoảng 1.0 - 3.0 mm.");
+                    }
+                    if (s.getBandWidthMm() == null || s.getBandWidthMm().doubleValue() < 1.5 || s.getBandWidthMm().doubleValue() > 6.0) {
+                        reasons.add("SECTOR_CONFIGURATION_INVALID: Bản rộng sector " + (i + 1) + " phải trong khoảng 1.5 - 6.0 mm.");
+                    }
+                    String prof = s.getProfileShape() != null ? s.getProfileShape().trim().toLowerCase() : "";
+                    if (!RingSurfaceMath3d.SUPPORTED_PROFILES.contains(prof)) {
+                        reasons.add("SECTOR_CONFIGURATION_INVALID: Mặt cắt 3D không hợp lệ ở sector " + (i + 1) + ": " + s.getProfileShape());
+                    } else if (policy != null && policy.scoreOf(OptionScoreKind.PROFILE_3D, prof) == null) {
+                        reasons.add("DIFFICULTY_SCORE_PENDING: Mặt cắt 3D chưa được chấm điểm độ khó: " + prof);
+                    }
+                    String tex = s.getSurfaceTexture() != null ? s.getSurfaceTexture().trim().toLowerCase() : "";
+                    if (!RingSurfaceMath3d.SUPPORTED_TEXTURES.contains(tex)) {
+                        reasons.add("SECTOR_CONFIGURATION_INVALID: Bề mặt 3D không hợp lệ ở sector " + (i + 1) + ": " + s.getSurfaceTexture());
+                    } else if (policy != null && policy.scoreOf(OptionScoreKind.TEXTURE_3D, tex) == null) {
+                        reasons.add("DIFFICULTY_SCORE_PENDING: Bề mặt 3D chưa được chấm điểm độ khó: " + tex);
+                    }
+                }
+            }
+            if (request.getPreviewImageUrl() != null && !request.getPreviewImageUrl().isBlank()) {
+                String url = request.getPreviewImageUrl().trim();
+                boolean validPrefix = url.startsWith("data:image/png;base64,")
+                        || url.startsWith("data:image/jpeg;base64,")
+                        || url.startsWith("data:image/webp;base64,")
+                        || url.startsWith("/api/")
+                        || url.startsWith("https://");
+                if (!validPrefix || url.length() > 210000) {
+                    reasons.add("Ảnh snapshot 3D không đúng định dạng hoặc vượt quá giới hạn dung lượng 150 KB.");
+                }
             }
         }
 
@@ -326,14 +373,15 @@ public class ManagerDesignRuleAdapter implements DesignOptionRulesPort {
                 }
             }
 
-            // Check conflict: Cannot engrave outer band if stones are mounted on outer band
+            // Check conflict: 2D blocks outer engraving whenever stones exist;
+            // 3D allows outer engraving alongside stones if all clearances >= 5.0mm
             int totalGemstones = 0;
             if (request.getComponents() != null) {
                 totalGemstones = request.getComponents().stream()
                         .mapToInt(c -> c.getQuantity() != null ? c.getQuantity() : 1)
                         .sum();
             }
-            if (totalGemstones > 0 && request.getEngraving() != null) {
+            if (!is3d && totalGemstones > 0 && request.getEngraving() != null) {
                 boolean outerEngravingRequested = false;
                 if (request.getEngraving().getItems() != null) {
                     outerEngravingRequested = request.getEngraving().getItems().stream()
@@ -372,6 +420,27 @@ public class ManagerDesignRuleAdapter implements DesignOptionRulesPort {
             }
         }
 
+        // Validate 3D spacing (>= 5.0mm gemstone-gemstone & gemstone-outer engraving)
+        if (is3d && request.getSectors() != null && !request.getSectors().isEmpty()
+                && STANDARD_SIZES.contains(request.getRingSize() != null ? request.getRingSize().trim() : "")) {
+            int expectedGemTotal = request.getComponents() != null
+                    ? request.getComponents().stream().mapToInt(c -> c.getQuantity() != null ? c.getQuantity() : 1).sum()
+                    : 0;
+            List<Gemstone3dPlacementDto> gems3d = request.getGemstones3d() != null ? request.getGemstones3d() : List.of();
+            if (gems3d.size() != expectedGemTotal) {
+                reasons.add("SECTOR_CONFIGURATION_INVALID: Số lượng tọa độ đá 3D (" + gems3d.size()
+                        + ") không khớp tổng số đá đã chọn (" + expectedGemTotal + ").");
+            } else {
+                for (Gemstone3dPlacementDto g : gems3d) {
+                    Optional<RingGemstone> gOpt = gemstoneRepository.findByGemstoneCode(g.getReference());
+                    if (gOpt.isEmpty() || !Boolean.TRUE.equals(gOpt.get().getIsActive())) {
+                        reasons.add("Đá quý 3D không tồn tại hoặc đã ngừng hoạt động: " + g.getReference());
+                    }
+                }
+                reasons.addAll(RingSurfaceMath3d.validateClearance3d(request));
+            }
+        }
+
         // Branch-specific compatibility check (if branch specified)
         if (branchReference != null && !branchReference.isBlank()) {
             if ("BRANCH-RESTRICTED-VANG".equalsIgnoreCase(branchReference)
@@ -404,12 +473,26 @@ public class ManagerDesignRuleAdapter implements DesignOptionRulesPort {
             } catch (NumberFormatException ignored) {
             }
         }
-        double perimeterMm = sizeNum + 40.0;
-        double thicknessMm = request.getThicknessMm() != null ? request.getThicknessMm().doubleValue() : 1.8;
-        double bandWidthMm = request.getBandWidthMm() != null ? request.getBandWidthMm().doubleValue() : 3.5;
+        boolean is3d = "3D".equalsIgnoreCase(request.getRenderMode())
+                && request.getSectors() != null
+                && !request.getSectors().isEmpty();
 
-        double volumeMm3 = (perimeterMm + Math.PI * thicknessMm) * thicknessMm * bandWidthMm;
-        double volumeCm3 = volumeMm3 / 1000.0;
+        double perimeterMm = sizeNum + 40.0;
+        double volumeCm3;
+        if (is3d) {
+            double totalVolumeMm3 = 0.0;
+            for (RingSectorDto sec : request.getSectors()) {
+                double t = sec.getThicknessMm() != null ? sec.getThicknessMm().doubleValue() : 1.8;
+                double w = sec.getBandWidthMm() != null ? sec.getBandWidthMm().doubleValue() : 3.5;
+                totalVolumeMm3 += (perimeterMm + Math.PI * t) * t * w;
+            }
+            volumeCm3 = (totalVolumeMm3 / request.getSectors().size()) / 1000.0;
+        } else {
+            double thicknessMm = request.getThicknessMm() != null ? request.getThicknessMm().doubleValue() : 1.8;
+            double bandWidthMm = request.getBandWidthMm() != null ? request.getBandWidthMm().doubleValue() : 3.5;
+            double volumeMm3 = (perimeterMm + Math.PI * thicknessMm) * thicknessMm * bandWidthMm;
+            volumeCm3 = volumeMm3 / 1000.0;
+        }
 
         String matRef = request.getMaterialReference() != null ? request.getMaterialReference().trim()
                 : "MAT-SILVER-925";
@@ -439,8 +522,31 @@ public class ManagerDesignRuleAdapter implements DesignOptionRulesPort {
             }
         }
 
-        // Shape adjustment & difficulty
-        if (request.getShapeReference() != null) {
+        // Shape / 3D Sector Profile & Texture adjustment + difficulty
+        if (is3d) {
+            BigDecimal maxSectorScore = BigDecimal.ZERO;
+            Set<String> distinctSignatures = new HashSet<>();
+            for (RingSectorDto sec : request.getSectors()) {
+                String prof = sec.getProfileShape() != null ? sec.getProfileShape().trim().toLowerCase() : "domed";
+                String tex = sec.getSurfaceTexture() != null ? sec.getSurfaceTexture().trim().toLowerCase() : "polished";
+                BigDecimal profScore = resolveScore(policy, OptionScoreKind.PROFILE_3D, prof, defaultProfile3dScore(prof));
+                BigDecimal texScore = resolveScore(policy, OptionScoreKind.TEXTURE_3D, tex, defaultTexture3dScore(tex));
+                BigDecimal pair = (profScore != null ? profScore : BigDecimal.ZERO)
+                        .add(texScore != null ? texScore : BigDecimal.ZERO);
+                if (pair.compareTo(maxSectorScore) > 0) {
+                    maxSectorScore = pair;
+                }
+                distinctSignatures.add(
+                        (sec.getBandWidthMm() != null ? sec.getBandWidthMm().setScale(2, RoundingMode.HALF_UP) : "3.50") + "|"
+                                + (sec.getThicknessMm() != null ? sec.getThicknessMm().setScale(2, RoundingMode.HALF_UP) : "1.80") + "|"
+                                + prof + "|" + tex);
+            }
+            totalDifficulty = totalDifficulty.add(maxSectorScore);
+            if (request.getSectors().size() > 1 && distinctSignatures.size() > 1) {
+                totalDifficulty = totalDifficulty.add(
+                        policy.effectiveMultiSectorBonus().multiply(BigDecimal.valueOf(distinctSignatures.size() - 1)));
+            }
+        } else if (request.getShapeReference() != null) {
             Optional<RingShape> shpOpt = shapeRepository.findByShapeCode(request.getShapeReference());
             if (shpOpt.isPresent()) {
                 totalEstimate = totalEstimate.add(shpOpt.get().getPriceAdjustment());
@@ -526,9 +632,12 @@ public class ManagerDesignRuleAdapter implements DesignOptionRulesPort {
         totalEstimate = totalEstimate.add(engravingCost);
 
         String shapeRef = request.getShapeReference() != null ? request.getShapeReference().trim() : "";
-        if (hasOuterEngraving && TEXTURED_SURFACE_SHAPES.contains(shapeRef)) {
+        boolean hasRough3dTexture = is3d && request.getSectors().stream()
+                .anyMatch(s -> s.getSurfaceTexture() != null
+                        && RingSurfaceMath3d.ROUGH_TEXTURES.contains(s.getSurfaceTexture().trim().toLowerCase()));
+        if (hasOuterEngraving && (hasRough3dTexture || (!is3d && TEXTURED_SURFACE_SHAPES.contains(shapeRef)))) {
             warnings.add(
-                    "Lưu ý: Mặt ngoài đai nhẫn có thiết kế kết cấu bề mặt gồ ghề (đập búa / búa bi / xoắn / lượn sóng). Hình khắc ở mặt ngoài có thể không đạt độ sắc nét hoặc bị biến dạng so với mong muốn.");
+                    "Lưu ý: Mặt ngoài đai nhẫn có thiết kế kết cấu bề mặt gồ ghề (đập búa / búa bi / khía / rãnh). Hình khắc ở mặt ngoài có thể không đạt độ sắc nét hoặc bị biến dạng so với mong muốn.");
         }
 
         int customImgCount = (request.getEngraving() != null && request.getEngraving().getCustomImages() != null)
@@ -575,11 +684,33 @@ public class ManagerDesignRuleAdapter implements DesignOptionRulesPort {
         return legacyFallback;
     }
 
+    private BigDecimal defaultProfile3dScore(String prof) {
+        return switch (prof) {
+            case "comfort" -> new BigDecimal("1.2000");
+            case "beveled" -> new BigDecimal("1.3000");
+            case "concave" -> new BigDecimal("1.4000");
+            case "knife-edge" -> new BigDecimal("1.5000");
+            default -> new BigDecimal("1.0000");
+        };
+    }
+
+    private BigDecimal defaultTexture3dScore(String tex) {
+        return switch (tex) {
+            case "matte" -> new BigDecimal("0.3000");
+            case "brushed" -> new BigDecimal("0.4000");
+            case "ribbed" -> new BigDecimal("0.7000");
+            case "hammered", "ball-peen" -> new BigDecimal("0.8000");
+            case "knurled" -> new BigDecimal("0.9000");
+            default -> BigDecimal.ZERO.setScale(4, RoundingMode.HALF_UP);
+        };
+    }
+
     private PolicySnapshot defaultFallbackSnapshot() {
         return new PolicySnapshot(
                 CURRENT_RULES_VERSION,
                 new BigDecimal("0.5000"),
                 new BigDecimal("0.3000"),
+                new BigDecimal("0.2500"),
                 new BigDecimal("3.0000"),
                 new BigDecimal("6.0000"),
                 new BigDecimal("9.0000"),

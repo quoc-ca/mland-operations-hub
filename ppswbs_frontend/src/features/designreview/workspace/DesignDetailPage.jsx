@@ -13,7 +13,8 @@ import {
 import DesignImage from '../components/DesignImage';
 import Design3dDetailModal from '../components/Design3dDetailModal';
 import RingPreview from '../../ringdesignconfiguration/ui/RingPreview';
-import { derivePreviewModel, getRingCircumferenceMm, getRingDiameterMm } from '../../ringdesignconfiguration/domain/designPreview';
+import RingCanvas3D from '../../ringdesignconfiguration/ui/threed/RingCanvas3D';
+import { derivePreviewModel, derive3dPreviewModel, getRingCircumferenceMm, getRingDiameterMm } from '../../ringdesignconfiguration/domain/designPreview';
 import { messages as ringMessages } from '../../ringdesignconfiguration/messages';
 import { designReviewMessages } from '../messages';
 import { sharedMessages } from '../../../shared/ui/messages';
@@ -144,10 +145,13 @@ export default function DesignDetailPage() {
     }
   }, [api, data?.id, data?.requestReference]);
 
+  const is3dMode = data?.designSnapshot?.renderMode === '3D';
   const previewModel = useMemo(() => {
     if (!data?.designSnapshot && !data?.designReference) return null;
-    return derivePreviewModel(data?.designSnapshot, (k) => ringMessages.vi[k] || k);
-  }, [data]);
+    return is3dMode
+      ? derive3dPreviewModel(data?.designSnapshot, (k) => ringMessages.vi[k] || k)
+      : derivePreviewModel(data?.designSnapshot, (k) => ringMessages.vi[k] || k);
+  }, [data, is3dMode]);
 
   const clarificationImages = useMemo(() => {
     if (serverClarificationImages && serverClarificationImages.length > 0) {
@@ -641,12 +645,21 @@ export default function DesignDetailPage() {
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))', gap: '1.5rem', alignItems: 'start' }}>
-            {/* SVG Ring Preview */}
+            {/* SVG / 3D Ring Preview */}
             <div style={{ background: '#f8fafc', padding: '1rem', borderRadius: 8, border: '1px solid #e2e8f0' }} data-testid="ring-svg-preview-container">
               <h4 style={{ margin: '0 0 0.5rem 0', fontSize: '0.9rem', color: '#475569' }}>
-                Bản vẽ trực quan 2D / SVG:
+                {is3dMode ? 'Mô hình nhẫn 3D tương tác (360°):' : 'Bản vẽ trực quan 2D / SVG:'}
               </h4>
-              <RingPreview previewModel={previewModel} readOnly={true} />
+              {is3dMode ? (
+                <RingCanvas3D
+                  config={data.designSnapshot}
+                  readOnly={true}
+                  fallbackImageUrl={data.designSnapshot?.previewImageUrl}
+                  height={320}
+                />
+              ) : (
+                <RingPreview previewModel={previewModel} readOnly={true} />
+              )}
             </div>
 
             {/* Specifications Details */}
@@ -664,7 +677,9 @@ export default function DesignDetailPage() {
                 <div style={{ background: '#f8fafc', padding: '0.5rem 0.75rem', borderRadius: 6, border: '1px solid #f1f5f9' }}>
                   <span style={{ fontSize: '0.75rem', color: '#64748b', display: 'block' }}>Dáng nhẫn:</span>
                   <strong style={{ fontSize: '0.9rem', color: '#0f172a' }}>
-                    {previewModel?.shape?.label || data.designSnapshot?.shapeReference || 'Tròn cổ điển'}
+                    {is3dMode
+                      ? `3D (${data.designSnapshot?.sectorCount || data.designSnapshot?.sectors?.length || 1} phần)`
+                      : (previewModel?.shape?.label || data.designSnapshot?.shapeReference || 'Tròn cổ điển')}
                   </strong>
                 </div>
                 <div style={{ background: '#f8fafc', padding: '0.5rem 0.75rem', borderRadius: 6, border: '1px solid #f1f5f9' }}>

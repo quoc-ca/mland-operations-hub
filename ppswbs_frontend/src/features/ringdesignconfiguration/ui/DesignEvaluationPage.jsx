@@ -13,7 +13,8 @@ import { useLanguage, useT, useFormat, useEnumLabel } from '../../../shared/i18n
 import { wholeMoney } from '../domain/designFormat';
 import { listWorkshopPackages } from '../../../api/workshops';
 import RingPreview from './RingPreview';
-import { derivePreviewModel, getDifficultyMeta } from '../domain/designPreview';
+import RingCanvas3D from './threed/RingCanvas3D';
+import { derivePreviewModel, derive3dPreviewModel, getDifficultyMeta } from '../domain/designPreview';
 import { getErrorMessage } from '../domain/designErrors';
 import { messages } from '../messages';
 import '../ring-design.css';
@@ -66,10 +67,13 @@ export default function DesignEvaluationPage() {
   const fmt = useFormat();
   const statusLabel = useEnumLabel(messages, 'status');
 
+  const is3dMode = design?.componentSnapshot?.renderMode === '3D';
   const previewModel = useMemo(() => {
     if (!design?.componentSnapshot) return derivePreviewModel(null, t);
-    return derivePreviewModel(design.componentSnapshot, t);
-  }, [design, t]);
+    return is3dMode
+      ? derive3dPreviewModel(design.componentSnapshot, t)
+      : derivePreviewModel(design.componentSnapshot, t);
+  }, [design, is3dMode, t]);
 
   const recommendation = useMemo(() => {
     const evalData = design?.evaluation || {};
@@ -382,8 +386,24 @@ export default function DesignEvaluationPage() {
               </div>
               <div className="ring-summary-item">
                 <span className="ring-summary-label">{t.shapeSummary}</span>
-                <span className="ring-summary-value">{previewModel.shape?.label}</span>
+                <span className="ring-summary-value">
+                  {is3dMode
+                    ? `Thiết kế 3D (${previewModel.sectorCount} phần)`
+                    : previewModel.shape?.label}
+                </span>
               </div>
+              {is3dMode && previewModel.sectors?.length > 0 && (
+                <div className="ring-summary-item">
+                  <span className="ring-summary-label">Chi tiết từng phần</span>
+                  <div className="ring-summary-value" style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
+                    {previewModel.sectors.map((s, idx) => (
+                      <div key={idx} style={{ fontSize: '0.8rem', color: '#334155' }}>
+                        Phần {idx + 1}: {s.profileShape} · {s.surfaceTexture} ({s.thicknessMm}×{s.bandWidthMm} mm)
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
               <div className="ring-summary-item">
                 <span className="ring-summary-label">{t.sizeSummary}</span>
                 <span className="ring-summary-value">Size {previewModel.ringSize} ({previewModel.circumferenceMm} mm)</span>
@@ -508,7 +528,16 @@ export default function DesignEvaluationPage() {
 
         {/* Right Column: Preview & Final Actions */}
         <div className="ring-preview-panel">
-          <RingPreview previewModel={previewModel} readOnly={true} />
+          {is3dMode ? (
+            <RingCanvas3D
+              config={design.componentSnapshot}
+              readOnly={true}
+              fallbackImageUrl={design.componentSnapshot?.previewImageUrl}
+              height={420}
+            />
+          ) : (
+            <RingPreview previewModel={previewModel} readOnly={true} />
+          )}
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', marginTop: '1rem' }}>
             <div
@@ -564,7 +593,7 @@ export default function DesignEvaluationPage() {
                 className="ring-btn-secondary"
                 onClick={() =>
                   navigate(
-                    `/workshops/${encodeURIComponent(packageReference)}/design/configure?mode=EDIT&designId=${encodeURIComponent(
+                    `/workshops/${encodeURIComponent(packageReference)}/design/${is3dMode ? 'configure-3d' : 'configure'}?mode=EDIT&designId=${encodeURIComponent(
                       designId
                     )}`
                   )

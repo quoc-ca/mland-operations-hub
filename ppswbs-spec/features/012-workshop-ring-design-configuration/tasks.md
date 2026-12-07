@@ -138,4 +138,16 @@ markers above do not prove this scope exists or passes verification.
 - [ ] T035 Enforce `emailVerified == true` (`403 EMAIL_NOT_VERIFIED`) on Member design write endpoints in `ringdesignconfiguration` (`create`, `saveVersion`, `evaluate`, `archive`, `restore`, `attach-to-booking` if present) and add backend unit/integration tests.
 - [ ] T036 Keep the Feature-012 configurator viewable for unverified Members, block action initiation (Save/Evaluate/Archive/Restore) with a verification-required notification, and handle `403 EMAIL_NOT_VERIFIED` in `ppswbs_frontend/src/features/ringdesignconfiguration/`.
 
+## Phase 11 — Interactive 3D Configurator & 2D Parity Integration (2026-12-08 — Approved)
+
+- [x] T037 Update Feature-012 specs, formulas, data model, OpenAPI contracts (`workshop-ring-design.openapi.yaml`, `admin-ring-difficulty.openapi.yaml`), and `frontend-handoff.md` for `renderMode: '3D'`.
+- [x] T038 Create append-only Flyway migration `V219__ring_3d_configuration_and_policy_scores.sql` adding `multi_sector_bonus` and seeding policy `'2026.12-v2.0'` with `PROFILE_3D` (6) & `TEXTURE_3D` (7 incl. `ball-peen`).
+- [x] T039 Implement `RingSurfaceMath3d.java`, extend `OptionScoreKind`, `RingDifficultyPolicyVersion`, Policy DTOs, `AdminRingDifficultyService`, `SaveDesignVersionRequest`, `ManagerDesignRuleAdapter`, `WorkshopRingDesignApplicationService`, and `WorkshopRingDesignFacadeImpl` (`toConsultationOption`, `getTechnicalProjection`).
+- [x] T040 Add backend tests (`RingSurfaceMath3dTest`, `RingDesign3dRuleAndFacadeTest`, `RingDesign3dIntegrationTest`) covering 3D mass, `multiSectorBonus`, `5.0 mm` spacing, `OUTER_BAND` engraving clearance, and `2D` non-regression (58/58 Maven Surefire tests passing).
+- [x] T041 Install `three@^0.174.0` in `ppswbs_frontend` and build `engine3d/` (`profiles3d.js`, `ringGeometry3d.js`, `proceduralTextures3d.js`, `attachments3d.js`, `engraving3d.js`, `gemstones3d.js`, `RingSceneManager3d.js`).
+- [x] T042 Implement `RingConfiguration3DPage.jsx`, `ui/threed/*` components, `designDraft.js`/`designPreview.js` 3D extensions, `/configure-3d` routes, 3-card `RingDesignEntryPage.jsx`, and update `DesignEvaluationPage.jsx` & `MemberDesignHistoryPage.jsx`.
+- [x] T043 Update `admin-ring-difficulty` UI (`OPTION_KINDS`, `multiSectorBonus`, `policyValidation.js`, `RingDifficultyPolicyPage.jsx`, `messages.js`).
+- [x] T044 Update downstream Feature-004 (`Design3dDetailModal.jsx`, `DesignWorkspacePage.jsx`, `DesignDetailPage.jsx`, `CustomOrderDetailPage.jsx`) and Feature-013 (`AttachedRingHoverRecap.jsx`) for `'3D'` snapshots.
+- [ ] T045 Add Vitest suites (`engine3d.test.js`, `screens3d.test.jsx` — 21 files / 157 tests passing) & `npm run build` (passing); live Chrome Browser E2E pending Chrome remote-debugging + MySQL 8+ runtime / staging backend deployment.
+
 

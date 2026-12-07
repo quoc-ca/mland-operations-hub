@@ -4,6 +4,7 @@ import { RequireSession } from '../../shared/auth/RequireSession';
 import RingDesignEntryPage from './ui/RingDesignEntryPage';
 import RingModelSelectionPage from './ui/RingModelSelectionPage';
 import RingConfigurationPage from './ui/RingConfigurationPage';
+import RingConfiguration3DPage from './ui/RingConfiguration3DPage';
 import DesignEvaluationPage from './ui/DesignEvaluationPage';
 import BranchCompatibilityPage from './ui/BranchCompatibilityPage';
 import MemberDesignHistoryPage from './ui/MemberDesignHistoryPage';
@@ -38,6 +39,10 @@ export const ringDesignConfigurationRoutes = [
   {
     path: '/workshops/:packageReference/design/configure',
     element: <RingConfigurationPage />,
+  },
+  {
+    path: '/workshops/:packageReference/design/configure-3d',
+    element: <RingConfiguration3DPage />,
   },
   {
     path: '/workshops/:packageReference/design/recovery',

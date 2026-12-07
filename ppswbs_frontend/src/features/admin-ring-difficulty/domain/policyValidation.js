@@ -1,5 +1,5 @@
 export const DECIMAL_SCORE_PATTERN = /^(0|[1-9][0-9]{0,5})(\.[0-9]{1,4})?$/;
-export const OPTION_KINDS = ['MATERIAL', 'SHAPE', 'GEMSTONE', 'ATTACHMENT'];
+export const OPTION_KINDS = ['MATERIAL', 'SHAPE', 'GEMSTONE', 'ATTACHMENT', 'PROFILE_3D', 'TEXTURE_3D'];
 
 /**
  * Normalizes a policy version or candidate into a clean PolicyValues payload
@@ -11,6 +11,7 @@ export function toPolicyValues(source) {
       optionScores: [],
       engravingBonus: '0',
       customImageBonusPerImage: '0',
+      multiSectorBonus: '0.2500',
       thresholds: {
         easyMax: '3',
         mediumMax: '6',
@@ -29,6 +30,9 @@ export function toPolicyValues(source) {
     })),
     engravingBonus: String(source.engravingBonus ?? '').trim(),
     customImageBonusPerImage: String(source.customImageBonusPerImage ?? '').trim(),
+    multiSectorBonus: source.multiSectorBonus !== undefined && source.multiSectorBonus !== null && String(source.multiSectorBonus).trim() !== ''
+      ? String(source.multiSectorBonus).trim()
+      : '0.2500',
     thresholds: {
       easyMax: String(source.thresholds?.easyMax ?? '').trim(),
       mediumMax: String(source.thresholds?.mediumMax ?? '').trim(),
@@ -100,6 +104,9 @@ export function validatePolicyCandidate(candidate) {
   if (!isValidDecimalScore(candidate.customImageBonusPerImage)) {
     fieldErrors.customImageBonusPerImage = 'validation.decimalInvalid';
   }
+  if (candidate.multiSectorBonus !== undefined && candidate.multiSectorBonus !== '' && !isValidDecimalScore(candidate.multiSectorBonus)) {
+    fieldErrors.multiSectorBonus = 'validation.decimalInvalid';
+  }
 
   const th = candidate.thresholds || {};
   const decimalThresholdKeys = ['easyMax', 'mediumMax', 'hardMax', 'veryHardMax', 'waxAbove'];
@@ -160,6 +167,7 @@ export function countChangedFields(activePolicy, candidate) {
 
   if (String(activePolicy.engravingBonus) !== String(candidate.engravingBonus).trim()) count += 1;
   if (String(activePolicy.customImageBonusPerImage) !== String(candidate.customImageBonusPerImage).trim()) count += 1;
+  if (String(activePolicy.multiSectorBonus ?? '0.2500') !== String(candidate.multiSectorBonus ?? '0.2500').trim()) count += 1;
 
   const aTh = activePolicy.thresholds || {};
   const cTh = candidate.thresholds || {};

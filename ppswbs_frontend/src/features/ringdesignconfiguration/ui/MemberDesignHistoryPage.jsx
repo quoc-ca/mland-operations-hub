@@ -430,8 +430,11 @@ export default function MemberDesignHistoryPage() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
             {paginatedDesigns.map((d) => {
               const snapshot = d.componentSnapshot || {};
+              const is3d = snapshot.renderMode === '3D';
               const matLabel = MATERIAL_PALETTES[snapshot.materialReference]?.label || snapshot.materialReference || 'Bạc Ý 925';
-              const shapeLabel = SHAPE_STROKES[snapshot.shapeReference]?.label || snapshot.shapeReference || 'Tròn cổ điển';
+              const shapeLabel = is3d
+                ? `3D · ${snapshot.sectorCount || snapshot.sectors?.length || 1} phần`
+                : (SHAPE_STROKES[snapshot.shapeReference]?.label || snapshot.shapeReference || 'Tròn cổ điển');
               const sizeVal = snapshot.ringSize || '8';
               const price = d.evaluation?.estimatedPrice || d.estimatedPrice || '0.00';
               const gemCount = (snapshot.components || []).reduce((sum, c) => sum + (Number(c.quantity) || 1), 0);
@@ -451,9 +454,21 @@ export default function MemberDesignHistoryPage() {
                   }}
                   data-testid={`design-item-${d.designId}`}
                 >
+                  {is3d && snapshot.previewImageUrl && (
+                    <img
+                      src={snapshot.previewImageUrl}
+                      alt={`3D ${d.designId}`}
+                      style={{ width: '64px', height: '48px', borderRadius: '8px', objectFit: 'cover', flexShrink: 0, border: '1px solid #cbd5e1', background: '#0f172a' }}
+                    />
+                  )}
                   <div style={{ flex: '1 1 auto', minWidth: 0, overflow: 'hidden' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.35rem' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.35rem', flexWrap: 'wrap' }}>
                       <span style={{ fontWeight: 700, fontSize: '1.1rem', color: '#0f172a' }}>{d.designId}</span>
+                      {is3d && (
+                        <span style={{ padding: '0.15rem 0.5rem', borderRadius: '999px', background: '#0f172a', color: '#fbbf24', fontSize: '0.72rem', fontWeight: 700 }}>
+                          3D · {snapshot.sectorCount || snapshot.sectors?.length || 1} phần
+                        </span>
+                      )}
                       <span className={`ring-status-badge ${d.status?.toLowerCase()}`}>{t[d.status] || d.status}</span>
                       <span style={{ fontSize: '0.85rem', color: '#64748b' }}>
                         {t.versionLabel} {d.designVersion}
@@ -504,7 +519,7 @@ export default function MemberDesignHistoryPage() {
                         style={{ whiteSpace: 'nowrap', flexShrink: 0 }}
                         onClick={() =>
                           navigate(
-                            `/workshops/${encodeURIComponent(d.packageReference)}/design/configure?mode=EDIT&designId=${encodeURIComponent(
+                            `/workshops/${encodeURIComponent(d.packageReference || 'PKG-COUPLE-SILVER')}/design/${is3d ? 'configure-3d' : 'configure'}?mode=EDIT&designId=${encodeURIComponent(
                               d.designId
                             )}`
                           )

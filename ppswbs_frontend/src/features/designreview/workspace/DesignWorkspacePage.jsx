@@ -27,17 +27,24 @@ import {
 function formatDesignOptionLabel(d) {
   if (!d) return '';
   const snap = d.componentSnapshot || {};
+  const is3d = snap.renderMode === '3D';
   const preview = derivePreviewModel(snap);
 
   const mat = preview.material?.label || 'Bạc Ý 925';
-  const shape = preview.shape?.label || 'Tròn cổ điển';
+  const shape = is3d
+    ? `[3D · ${snap.sectorCount || snap.sectors?.length || 1} phần]`
+    : (preview.shape?.label || 'Tròn cổ điển');
   const size = `Size ${preview.ringSize || '8'} (${preview.circumferenceMm || 48}mm)`;
 
   const totalGems = (snap.components || []).reduce((sum, c) => sum + (Number(c.quantity) || 1), 0);
   const gemsText = totalGems > 0 ? `${totalGems} đá quý` : 'Không đính đá';
 
-  const hasTextEngraving = Boolean(snap.engravingText || (snap.engravings && snap.engravings.length > 0));
-  const hasImgEngraving = Boolean(snap.customImages && snap.customImages.length > 0);
+  const hasTextEngraving = Boolean(
+    snap.engravingText || (snap.engravings && snap.engravings.length > 0) || (snap.engraving?.enabled && snap.engraving?.items?.length > 0)
+  );
+  const hasImgEngraving = Boolean(
+    (snap.customImages && snap.customImages.length > 0) || (snap.engraving?.customImages?.length > 0)
+  );
   let engravingText = 'Không khắc';
   if (hasTextEngraving && hasImgEngraving) {
     engravingText = 'Khắc chữ + ảnh';

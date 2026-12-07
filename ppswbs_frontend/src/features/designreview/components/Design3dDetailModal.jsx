@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
 import RingPreview from '../../ringdesignconfiguration/ui/RingPreview';
-import { derivePreviewModel, getRingCircumferenceMm, getRingDiameterMm } from '../../ringdesignconfiguration/domain/designPreview';
+import RingCanvas3D from '../../ringdesignconfiguration/ui/threed/RingCanvas3D';
+import { derivePreviewModel, derive3dPreviewModel, getRingCircumferenceMm, getRingDiameterMm } from '../../ringdesignconfiguration/domain/designPreview';
 import { messages } from '../../ringdesignconfiguration/messages';
 
 const formatVnd = (amt) => Number(Math.round(Number(amt) || 0)).toLocaleString('vi-VN') + ' đ';
@@ -21,9 +22,12 @@ export default function Design3dDetailModal({
   const effectiveSnapshot = snapshot || designSnapshot;
   const effectiveRef = reference || designReference || '';
 
+  const is3dMode = effectiveSnapshot?.renderMode === '3D';
   const previewModel = useMemo(() => {
-    return derivePreviewModel(effectiveSnapshot, (k) => t[k] || k);
-  }, [effectiveSnapshot, t]);
+    return is3dMode
+      ? derive3dPreviewModel(effectiveSnapshot, (k) => t[k] || k)
+      : derivePreviewModel(effectiveSnapshot, (k) => t[k] || k);
+  }, [effectiveSnapshot, is3dMode, t]);
 
   const ringSize = effectiveSnapshot?.ringSize || previewModel?.ringSize || 12;
   const circMm = getRingCircumferenceMm(ringSize);
@@ -137,13 +141,24 @@ export default function Design3dDetailModal({
               }}
             >
               <h4 style={{ margin: '0 0 0.5rem 0', fontSize: '0.9rem', color: '#475569', textTransform: 'uppercase' }}>
-                Mô hình trực quan bản vẽ nhẫn
+                {is3dMode ? 'Mô hình nhẫn 3D tương tác (360°)' : 'Mô hình trực quan bản vẽ nhẫn'}
               </h4>
               <div style={{ width: '100%', minHeight: '260px' }}>
-                <RingPreview previewModel={previewModel} readOnly={true} />
+                {is3dMode ? (
+                  <RingCanvas3D
+                    config={effectiveSnapshot}
+                    readOnly={true}
+                    fallbackImageUrl={effectiveSnapshot?.previewImageUrl}
+                    height={270}
+                  />
+                ) : (
+                  <RingPreview previewModel={previewModel} readOnly={true} />
+                )}
               </div>
               <span style={{ fontSize: '0.78rem', color: '#64748b', textAlign: 'center', marginTop: '0.75rem', lineHeight: 1.4 }}>
-                💡 Mô phỏng trực quan tương tác tỉ lệ thực tế theo góc nhìn trực diện.
+                {is3dMode
+                  ? '💡 Kéo để xoay 360° và cuộn để phóng to chi tiết từng phần nhẫn 3D.'
+                  : '💡 Mô phỏng trực quan tương tác tỉ lệ thực tế theo góc nhìn trực diện.'}
               </span>
             </div>
           </div>
@@ -160,7 +175,10 @@ export default function Design3dDetailModal({
                   <strong>Chất liệu:</strong> {previewModel.material?.label || effectiveSnapshot?.metalType || 'Bạc Ý 925'}
                 </div>
                 <div>
-                  <strong>Dáng đai:</strong> {previewModel.shape?.label || 'Comfort Fit'}
+                  <strong>Dáng đai:</strong>{' '}
+                  {is3dMode
+                    ? `Thiết kế 3D (${effectiveSnapshot?.sectorCount || effectiveSnapshot?.sectors?.length || 1} phần)`
+                    : (previewModel.shape?.label || 'Comfort Fit')}
                 </div>
                 <div>
                   <strong>Size nhẫn:</strong> Size {ringSize} ({circMm} mm)

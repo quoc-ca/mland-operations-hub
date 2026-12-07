@@ -106,3 +106,10 @@ idempotency and authorization. A static check of the 12 seed models found all
 this is not runtime verification. The current code and historical test results
 are evidence of existing behavior only. Artisan ratings are a later
 calibration input; no accuracy improvement is asserted by this release.
+
+## 3D Interactive Configurator & 2D Parity Plan — 2026-12-08 (Approved)
+
+- Parallel `renderMode: '2D' | '3D'` entry on Feature-012 without 2D↔3D conversion.
+- Append-only migration `V219__ring_3d_configuration_and_policy_scores.sql` adding `ring_difficulty_policy_versions.multi_sector_bonus` (`0.2500`), seeding policy `'2026.12-v2.0'` with `PROFILE_3D` (6 items) and `TEXTURE_3D` (7 items including `ball-peen`), updating the effective policy pointer and audit row.
+- Pure-Java `RingSurfaceMath3d` mirroring frontend `engine3d` math for `evaluateOuterSurfacePoint`, auto-fitted engraving box (`H_safe = 0.78 * H(theta)`, `|v| <= 0.40`), and `>= 5.0 mm` 3D spacing (gemstone↔gemstone and gemstone↔outer-engraving `3×3` patch grid).
+- React Three.js (`three@^0.174.0`) lazy configurator with real 3D attachment meshes (`ATT-BEAD-EDGE`, `ATT-SATIN-FINISH`, `ATT-HEART-EMBOSS`), interactive gemstone + engraving dragging, compressed `320×240` snapshot export (`previewImageUrl`), and downstream Feature-004 / Feature-013 rendering.

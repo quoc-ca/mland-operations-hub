@@ -5,8 +5,29 @@ import { OPTION_KINDS } from '../domain/policyValidation';
 import { adminRingDifficultyMessages } from '../messages';
 import '../admin-ring-difficulty.css';
 
+const PROFILE_3D_LABELS = {
+  flat: { name: 'Đai phẳng 3D (Flat)' },
+  domed: { name: 'Vòm tròn 3D (Domed)' },
+  comfort: { name: 'Lòng mo 3D (Comfort)' },
+  beveled: { name: 'Vát cạnh 3D (Beveled)' },
+  'knife-edge': { name: 'Sống dao 3D (Knife-Edge)' },
+  concave: { name: 'Lõm giữa 3D (Concave)' },
+};
+
+const TEXTURE_3D_LABELS = {
+  polished: { name: 'Đánh bóng gương (Polished)' },
+  matte: { name: 'Nhám lì (Matte)' },
+  brushed: { name: 'Phay xước (Brushed)' },
+  hammered: { name: 'Đập búa (Hammered)' },
+  'ball-peen': { name: 'Búa bi (Ball-Peen)' },
+  knurled: { name: 'Khía kim cương (Knurled)' },
+  ribbed: { name: 'Kẻ gân (Ribbed)' },
+};
+
 function buildOptionNameLookup(catalogueOptions) {
   const map = new Map();
+  Object.entries(PROFILE_3D_LABELS).forEach(([k, v]) => map.set(`PROFILE_3D:${k}`, v));
+  Object.entries(TEXTURE_3D_LABELS).forEach(([k, v]) => map.set(`TEXTURE_3D:${k}`, v));
   if (!catalogueOptions) return map;
   for (const m of catalogueOptions.materials || []) map.set(`MATERIAL:${m.reference}`, m);
   for (const s of catalogueOptions.shapes || []) map.set(`SHAPE:${s.reference}`, s);
@@ -70,7 +91,7 @@ export default function RingDifficultyPolicyPage() {
 
   // Merge active policy optionScores with any newly active unscored options from catalogueOptions
   const mergedOptionsByKind = useMemo(() => {
-    const groups = { MATERIAL: [], SHAPE: [], GEMSTONE: [], ATTACHMENT: [] };
+    const groups = { MATERIAL: [], SHAPE: [], GEMSTONE: [], ATTACHMENT: [], PROFILE_3D: [], TEXTURE_3D: [] };
     const seen = new Set();
 
     for (const item of candidate?.optionScores || []) {
@@ -402,6 +423,7 @@ export default function RingDifficultyPolicyPage() {
           {[
             { key: 'engravingBonus', label: t('field.engravingBonus') },
             { key: 'customImageBonusPerImage', label: t('field.customImageBonusPerImage') },
+            { key: 'multiSectorBonus', label: t('field.multiSectorBonus') },
           ].map(({ key, label }) => {
             const errKey = localValidation.fieldErrors[key];
             const errId = `err-${key}`;

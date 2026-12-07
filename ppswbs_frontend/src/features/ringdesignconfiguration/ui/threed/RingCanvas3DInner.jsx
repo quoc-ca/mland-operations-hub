@@ -1,0 +1,176 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { RingSceneManager3d } from '../../engine3d/RingSceneManager3d';
+
+function isWebGLSupported() {
+  if (typeof document === 'undefined') return false;
+  try {
+    const canvas = document.createElement('canvas');
+    return Boolean(window.WebGLRenderingContext && (canvas.getContext('webgl2') || canvas.getContext('webgl')));
+  } catch {
+    return false;
+  }
+}
+
+export default function RingCanvas3DInner({
+  config,
+  readOnly = false,
+  selectedGemstoneId = null,
+  selectedEngravingKey = null,
+  onSelectGemstone,
+  onSelectEngraving,
+  onGemstoneMove,
+  onEngravingMove,
+  onDragBlockedChange,
+  captureSnapshotRef,
+  fallbackImageUrl = null,
+  height = 460,
+}) {
+  const containerRef = useRef(null);
+  const managerRef = useRef(null);
+  const [webglError, setWebglError] = useState(false);
+
+  const callbacksRef = useRef({
+    onSelectGemstone,
+    onSelectEngraving,
+    onGemstoneMove,
+    onEngravingMove,
+    onDragBlockedChange,
+  });
+
+  useEffect(() => {
+    callbacksRef.current = {
+      onSelectGemstone,
+      onSelectEngraving,
+      onGemstoneMove,
+      onEngravingMove,
+      onDragBlockedChange,
+    };
+  }, [onSelectGemstone, onSelectEngraving, onGemstoneMove, onEngravingMove, onDragBlockedChange]);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || !isWebGLSupported()) {
+      setWebglError(true);
+      return;
+    }
+
+    let manager = null;
+    try {
+      manager = new RingSceneManager3d(
+        el,
+        config,
+        {
+          onSelectGemstone: (id) => callbacksRef.current.onSelectGemstone?.(id),
+          onSelectEngraving: (key) => callbacksRef.current.onSelectEngraving?.(key),
+          onGemstoneMove: (id, theta, v) => callbacksRef.current.onGemstoneMove?.(id, theta, v),
+          onEngravingMove: (id, isCustom, theta, v) => callbacksRef.current.onEngravingMove?.(id, isCustom, theta, v),
+          onDragBlockedChange: (b) => callbacksRef.current.onDragBlockedChange?.(b),
+        },
+        { readOnly },
+      );
+      managerRef.current = manager;
+      if (captureSnapshotRef) {
+        captureSnapshotRef.current = () => managerRef.current?.captureSnapshotDataUrl() || null;
+      }
+      setWebglError(false);
+    } catch (err) {
+      console.error('WebGL initialization failed:', err);
+      setWebglError(true);
+    }
+
+    return () => {
+      if (captureSnapshotRef) captureSnapshotRef.current = null;
+      manager?.dispose();
+      managerRef.current = null;
+    };
+  }, [readOnly]);
+
+  useEffect(() => {
+    managerRef.current?.updateRing(config);
+  }, [config]);
+
+  useEffect(() => {
+    managerRef.current?.setSelectedGemstone(selectedGemstoneId);
+  }, [selectedGemstoneId]);
+
+  useEffect(() => {
+    managerRef.current?.setSelectedEngraving(selectedEngravingKey);
+  }, [selectedEngravingKey]);
+
+  if (webglError) {
+    return (
+      <div
+        data-testid="ring-canvas-3d-fallback"
+        style={{
+          height: `${height}px`,
+          borderRadius: '12px',
+          background: '#0f172a',
+          color: '#e2e8f0',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: '1.5rem',
+          textAlign: 'center',
+          border: '1px solid #334155',
+        }}
+      >
+        {fallbackImageUrl ? (
+          <img
+            src={fallbackImageUrl}
+            alt="3D Ring Preview"
+            style={{ maxWidth: '100%', maxHeight: '75%', borderRadius: '8px', objectFit: 'contain' }}
+          />
+        ) : (
+          <div style={{ fontSize: '2.5rem', marginBottom: '0.5rem' }}>💍</div>
+        )}
+        <p style={{ fontSize: '0.85rem', marginTop: '0.5rem', color: '#94a3b8' }}>
+          Mô hình nhẫn 3D ({config?.sectors?.length || config?.sectorCount || 1} phần)
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ position: 'relative', width: '100%', height: `${height}px`, borderRadius: '12px', overflow: 'hidden' }}>
+      <div ref={containerRef} style={{ width: '100%', height: '100%' }} data-testid="ring-canvas-3d-webgl" />
+      <button
+        type="button"
+        onClick={() => managerRef.current?.resetCamera()}
+        style={{
+          position: 'absolute',
+          top: '0.65rem',
+          right: '0.65rem',
+          padding: '0.35rem 0.7rem',
+          borderRadius: '8px',
+          border: '1px solid rgba(255,255,255,0.2)',
+          background: 'rgba(15, 23, 42, 0.78)',
+          color: '#f8fafc',
+          fontSize: '0.78rem',
+          fontWeight: 600,
+          cursor: 'pointer',
+        }}
+        data-testid="reset-3d-camera-btn"
+      >
+        ↺ Đặt lại góc nhìn
+      </button>
+      <div
+        style={{
+          position: 'absolute',
+          bottom: '0.55rem',
+          left: '0.65rem',
+          padding: '0.25rem 0.6rem',
+          borderRadius: '6px',
+          background: 'rgba(15, 23, 42, 0.72)',
+          color: '#cbd5e1',
+          fontSize: '0.72rem',
+          pointerEvents: 'none',
+        }}
+      >
+        {readOnly
+          ? 'Kéo để xoay 360° · Cuộn để thu phóng'
+          : 'Kéo để xoay · Cuộn để thu phóng · Kéo trực tiếp viên đá hoặc nội dung khắc'}
+      </div>
+    </div>
+  );
+}

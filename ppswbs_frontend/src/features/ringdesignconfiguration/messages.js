@@ -20,6 +20,9 @@ export const messages = {
     modelChoiceDesc: 'Bắt đầu từ một mẫu thiết kế có sẵn đã được các nghệ nhân chế tác chuẩn hóa.',
     blankChoiceTitle: 'Tự thiết kế từ phôi trắng',
     blankChoiceDesc: 'Khởi đầu từ phôi nhẫn trơn cơ bản và tự do tùy chỉnh toàn bộ thông số theo ý muốn.',
+    threeDChoiceTitle: 'Thiết kế nhẫn 3D tương tác',
+    threeDChoiceDesc: 'Xoay 360°, chia 1–8 phần đai nhẫn, chạm khắc bề mặt PBR, gắn đá và khắc laser 3D trực tiếp.',
+    start3DConfiguring: 'Bắt đầu thiết kế 3D',
     startConfiguring: 'Bắt đầu cấu hình',
     selectModel: 'Chọn mẫu này',
 
@@ -90,6 +93,7 @@ export const messages = {
     outerBand: 'Mặt ngoài nhẫn (Nổi bật)',
 
     // Actions
+    // Eng Fallback
     saveAndEvaluate: 'Lưu & Thẩm định',
     saving: 'Đang lưu & thẩm định...',
     saveAndGoToHistory: 'Lưu & Xem danh sách đã lưu',
@@ -232,6 +236,10 @@ export const messages = {
     innerBand: 'Inner band (Discreet)',
     outerBand: 'Outer band (Prominent)',
 
+    // English Fallback Actions
+    threeDChoiceTitle: 'Interactive 3D Ring Designer',
+    threeDChoiceDesc: 'Rotate 360°, split into 1–8 band sectors, apply PBR textures, gemstones and 3D laser engraving.',
+    start3DConfiguring: 'Start 3D Designer',
     saveAndEvaluate: 'Save & Evaluate',
     saving: 'Saving & Evaluating...',
     saveAndGoToHistory: 'Save & View in Saved Designs',

@@ -1,11 +1,11 @@
 # Feature-012 — Workshop Ring Design Configuration
 
 **Date created**: 2026-11-01
-**Date updated**: 2026-11-30
+**Date updated**: 2026-12-08
 **Author**: Ngô Tiến Đạt
 **Last updated by**: Phan Sơn
 
-Status: `APPROVED — MEMBER-ONLY REBASELINE + ADMIN DIFFICULTY POLICY APPROVED (Ngô Tiến Đạt, 2026-11-26)`
+Status: `APPROVED — MEMBER-ONLY REBASELINE + ADMIN DIFFICULTY POLICY + 3D CONFIGURATOR INTEGRATION`
 
 ## 1. Purpose and boundary
 
@@ -76,6 +76,11 @@ chooses one explicitly; a recommendation never silently selects it. The four
 currently seeded Copper/Steel models remain in general discovery and lead to
 consultation rather than an incompatible Silver workshop package.
 
+### 3.1 Parallel 3D Mode (`renderMode: '2D' | '3D'`)
+
+- The Entry Screen presents three cards in parallel: (1) Published Workshop Models (`MODEL` / 2D), (2) Blank 2D Design (`BLANK` / 2D), and (3) Interactive 3D Ring Designer (`BLANK_3D` / 3D).
+- A persisted design is strictly either `'2D'` or `'3D'`; no cross-mode conversion (`2D ↔ 3D`) is permitted. Editing a saved design routes directly to its matching configurator (`configure` vs `configure-3d`).
+
 ## 4. Parameters and validation
 
 The backend validates active options, package compatibility when a package was
@@ -92,6 +97,23 @@ workshop package price, payment or manufacturing quote. The Signature Silver
 925 workshop includes 3g of silver. A heavier design remains valid and shows
 the estimated excess-material amount; the workshop process confirms any amount
 actually payable.
+
+### 4.2 Interactive 3D Parameters & 2D Parity Boundaries
+
+When `renderMode == '3D'`, the configurator shares active materials (`MAT-SILVER-925`, `MAT-COPPER`, `MAT-STAINLESS-STEEL`), VN ring sizes (`6..29`, $P = \text{size} + 40\text{ mm}$, $R_{\text{inner}} = P / 2\pi$), physical bounds per sector (`thicknessMm: 1.0..3.0`, `bandWidthMm: 1.5..6.0`), the 4 gemstone SKUs (`GEM-CZ-*-2MM` rendered at `2.0 mm`, `GEM-MOISSANITE-3MM` at `3.0 mm`), and all 3 catalogue attachments (`ATT-BEAD-EDGE`, `ATT-SATIN-FINISH`, `ATT-HEART-EMBOSS`), with the following 3D-specific rules:
+
+1. **Sectors (`1..8`)**: The ring circumference divides cleanly into `sectorCount` equal angular segments (`1..8`) with $C^1$ smoothstep blending (`BLEND_HALF = 0.18`).
+2. **2D ↔ 3D Scope Boundary**:
+   - Supported in 3D: 6 cross-section profiles (`flat`, `domed`, `comfort`, `beveled`, `knife-edge`, `concave`) and 7 procedural PBR surface textures (`polished`, `matte`, `brushed`, `hammered`, **`ball-peen`**, `knurled`, `ribbed`), plus real 3D geometry/material rendering for all 3 attachments (`ATT-BEAD-EDGE` milgrain bead rim via instanced spheres, `ATT-SATIN-FINISH` satin metal brush shader modifier, `ATT-HEART-EMBOSS` 3D extruded heart relief on the outer band).
+   - Retained in 2D only: Wave/twist shapes (`SHP-TWISTED`, `SHP-SINGLE-TWIST`, `SHP-WAVE`) remain 2D-only to avoid structural multi-sector mesh distortion.
+3. **3D Gemstone Spacing & Limits**: Enforces both aggregate quantity `<= 10` (plus per-type `maxQuantity`) AND minimum `5.0 mm` 3D Euclidean center-to-center distance between any two gemstones on the outer surface. Interactive dragging uses hard-freeze collision rejection.
+4. **3D Laser Engraving Transform, Auto-Resize & Clearance**:
+   - Retains the 2D quota limits (`<= 2 TEXT`, `<= 2 SYMBOL`, `<= 2 CUSTOM_IMAGE` at `160×160` monochrome B&W with `contrast`/`sharpness` in `0..100`).
+   - Adds per-item 3D surface placement controls (`theta`, `vOffset`, `rotationDeg`, `scale`) to move, rotate, and resize directly on either `INNER_BAND` or `OUTER_BAND`.
+   - Enforces **single-face isolation and automatic downscaling**: the projected bounding height $H_{\text{proj}} = w_s |\sin\alpha| + h_s |\cos\alpha|$ automatically scales down to fit within $0.78 \cdot H(\theta)$ and `vOffset` is clamped so `|v| <= 0.40`, preventing any overflow onto the opposite ring face.
+   - **Relaxed Outer Engraving with Gemstones (3D only)**: Unlike 2D (which blocks all `OUTER_BAND` engraving when `totalGemstones > 0`), 3D permits `OUTER_BAND` engraving alongside gemstones provided every point on a `3×3` grid across the fitted engraving quad keeps a 3D Euclidean distance `>= 5.0 mm` from every gemstone center.
+   - **Rough-Texture Technical Warning**: Placing any `OUTER_BAND` engraving on a ring where at least one sector uses `hammered`, `ball-peen`, `knurled`, or `ribbed` emits an advisory technical surface warning.
+5. **Thumbnail Snapshot**: The 3D editor captures a compressed `320×240` WebP/PNG snapshot (`previewImageUrl`, `<= 150 KB`) persisted in `componentSnapshot` so history cards and Consultation Chat hover previews render without extra WebGL contexts, while detail modals use live interactive `<RingCanvas3D readOnly />`.
 
 ### 4.1 Admin-owned difficulty policy — proposed 2026-11-26
 
@@ -305,6 +327,6 @@ state. No unauthenticated retry may create or mutate a design.
 > - **DTO phía Backend:** `WorkshopRingDesignTechnicalProjectionDto` (`edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.dto.WorkshopRingDesignTechnicalProjectionDto`).
 > - **Nguyên lý Phân tách Trách nhiệm (Separation of Duties):**
 >   - Admin có nhiệm vụ kiểm toán kỹ thuật, giám sát cấu hình nhẫn và đối soát quy tắc (rule version, độ khó difficulty score), nhưng **tuyệt đối không được can thiệp thương mại** hoặc xem thông tin cá nhân khách hàng.
->   - Do đó, Technical Projection **loại bỏ/mask** toàn bộ: giá ước tính thương mại (`estimatedPrice`, tiền tệ), thông tin người sở hữu (`ownerReference`, `ownerType`), và dữ liệu nhạy cảm khắc laser của khách (base64 hình ảnh hoặc text khắc riêng tư).
->   - Technical Projection **chỉ cung cấp** các thông số kỹ thuật phục vụ kiểm toán: `designId`, `packageReference`, `designVersion`, `designType`, `status`, `materialReference`, `shapeReference`, `ringSize`, `difficultyScore`, `rulesVersion`, `isLocked`, `createdAt`, `updatedAt`.
+>   - Do đó, Technical Projection **loại bỏ/mask** toàn bộ: giá ước tính thương mại (`estimatedPrice`, tiền tệ), thông tin người sở hữu (`ownerReference`, `ownerType`), ảnh `previewImageUrl` có thể chứa khắc cá nhân, và dữ liệu nhạy cảm khắc laser của khách (base64 hình ảnh hoặc text khắc riêng tư).
+>   - Technical Projection **chỉ cung cấp** các thông số kỹ thuật phục vụ kiểm toán: `designId`, `packageReference`, `designVersion`, `designType`, `renderMode`, `sectorCount`, `status`, `materialReference`, `shapeReference`, `ringSize`, `difficultyScore`, `rulesVersion`, `isLocked`, `createdAt`, `updatedAt`.
 > - **Khi tích hợp Frontend Admin/Audit:** Khi phát triển màn hình kiểm toán mẫu nhẫn cho Admin, frontend gọi trực tiếp endpoint `GET /api/v1/workshop-designs/{designId}/technical-projection`, không gọi endpoint thương mại `/api/v1/workshop-designs/{designId}`.
