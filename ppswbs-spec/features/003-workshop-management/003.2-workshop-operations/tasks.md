@@ -3,7 +3,7 @@
 > **OTA đã bị loại 2026-11-25** (chưa có tài khoản/sandbox đối tác): feature 003.4 và mọi hành vi OTA không còn hiệu lực. Phần còn nhắc OTA/003.4 bên dưới (Clarifications, câu "superseded") chỉ là lịch sử. Xem [quyết định loại OTA](../ota-removal-2026-11-25.md).
 
 **Date created**: 2026-10-24
-**Date updated**: 2026-11-27
+**Date updated**: 2026-12-07
 **Author**: Hồ Hoàng Quốc
 **Last updated by**: Hồ Hoàng Quốc
 
@@ -715,3 +715,16 @@ Mapping: FR-070 → T203, T206. FR-071 → T204, T206. FR-072 → T205, T206, T2
 - [ ] T219 [Test] Browser check against a live stack as Manager and Guest, with a real upload.
 
 Mapping: FR-073 → T216–T219. Depends: T216 → T217 → T218 → T219.
+
+## Booking settings and booking window (FR-074, FR-075; 003.1 FR-065–FR-069)
+
+*Design: plan.md "Booking settings and booking window". Approved for
+implementation 2026-12-07 (003.1 and 003.2 approval.md).*
+
+- [ ] T220 [BE] Migration, entity, repository, `WorkshopBookingSettingsService` read and facade `getBookingSettings()` with `BookingSettingsSnapshot`. Traces to FR-075. Check: JUnit for seed values and CHECK ranges.
+- [ ] T221 [BE] `WorkshopBookingSettingsController` `GET` (public: `SecurityConfiguration`, `IdentityGateFilter`) and `PUT` (Manager, `Idempotency-Key`, `version`), audit events, `AuditMetadataWhitelist` keys, error code `BOOKING_SETTINGS_VERSION_CONFLICT`. Traces to FR-075. Depends T220. Check: JUnit/IT for 403, 400 ranges, 409, audit rows, no-op.
+- [ ] T222 [BE] `BookingWindowPolicy` applied in `getSaleEligibility`, `GroupCapacityService`, `CapacityHoldService`, `WorkshopPackageReservationPolicy.validate`, `WorkshopPackageDiscoveryService`. Traces to FR-074. Depends T220. Check: policy boundary tests; `SALES_PAUSED` refused; replacement-rule tests unchanged.
+- [ ] T223 [FE] Page `/operations/booking-settings`, API client, route, navigation, VI/EN messages. Traces to FR-075. Depends T221. Check: Vitest.
+- [ ] T224 [Test] `-Dtest=**/workshopoperations/**`, `ModulithArchitectureTests`, `npx vitest run src/workshop-operations`; browser check goes with 003.1 T222.
+
+Mapping: FR-074 → T222, T224; FR-075 → T220, T221, T223.

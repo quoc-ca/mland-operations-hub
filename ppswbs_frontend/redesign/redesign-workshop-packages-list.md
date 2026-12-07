@@ -3,7 +3,7 @@
 Kế thừa Navbar, Drawer, Notification Stack, `FloatingAiChatButton`, Shared Footer và `padding-inline: 10px` của `AppLayout` từ [redesign-shared-layout.md](./redesign-shared-layout.md).
 
 ## Cấu trúc nội dung & Dữ liệu
-- **Thành phần trên trang:** Chỉ giữ **`h1` ("Các gói Workshop")** và **danh sách các card workshop** (bỏ `eyebrow`, `lead`, banner vàng thiết kế nhẫn, `Paginator` và `PackageReviewSummary`).
+- **Thành phần trên trang:** Gồm **`h1` ("Các gói Workshop")**, **danh sách các card workshop** và **khối đánh giá `PackageReviewSummary`** ở cuối trang (bỏ `eyebrow`, `lead`, banner vàng thiết kế nhẫn và `Paginator`). *(2026-12-07, Hồ Hoàng Quốc: giữ khối đánh giá.)*
 - **Thông tin mỗi Card (từ trên xuống):**
   1. **Ảnh:** `aspect-ratio: 4 / 3`, `object-fit: cover` (`PackageImage` + fallback Atelier Light).
   2. **Tên gói:** `h2` (`Oswald`).

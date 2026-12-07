@@ -491,4 +491,6 @@ Mapping: FR-036b → T217–T220. Depends: T217 → T218 → T219 → T220.
 - [x] T223 **Done 2026-12-01** [FE] `OperationsSessionPage`: each attendance-roster row of a `CANCELLATION_REQUESTED` session links to the ticket's remedy page ("Trả lời đề nghị đổi buổi / hoàn tiền"); no link in other states. Evidence: `attendanceRoster.test.jsx` (2 new), `sessionCancelConfirm.test.jsx`, `languageSwitch.test.jsx`: 13/13 passed; full frontend suite and build not run.
 - [ ] T224 [Test] Browser check on staging after deploy: cancel a session that has an equivalent session, the buyer email shows the button, the roster link opens the remedy page as Manager, answering "refund" puts a request on the refund queue.
 
-Mapping: FR-043 → T221–T224. Depends: T221 → T222, T223 → T224.
+- [x] T225 **Done 2026-12-01** [BE] Bug found on staging: a Guest or Staff/Manager answer on the remedy page got `VALIDATION_ERROR` because `TicketRemedyAnswerRequestDto` required `buyerVerificationReference` to match `^bvr-[0-9a-f]{16,64}$` while 003.1 issues a UUID. The field now only has `@Size(max = 256)`, as in `TicketCancellationDtos`; 003.1 still validates and consumes the reference. Evidence: `TicketMlandRemedyControllerTest` 4/4 (1 new: UUID accepted, 257 characters refused), `TicketMlandRemedyServiceTest` 37/37.
+
+Mapping: FR-043 → T221–T225. Depends: T221 → T222, T223 → T224; T225 → T224.

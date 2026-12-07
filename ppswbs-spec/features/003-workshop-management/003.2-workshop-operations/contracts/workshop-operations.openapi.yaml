@@ -92,7 +92,7 @@ paths:
   /workshop-packages/{packageId}/sessions:
     parameters: [ { $ref: '#/components/parameters/PackageId' } ]
     get:
-      summary: Discover customer-selectable future sessions for one published Workshop Package at one location
+      summary: Discover customer-selectable sessions inside the booking window for one published Workshop Package at one location
       security: []
       parameters:
         - { name: locationId, in: query, required: true, schema: { type: integer, format: int64 } }
@@ -103,6 +103,26 @@ paths:
         '400': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }   # PACKAGE_NOT_AVAILABLE_AT_LOCATION (spec FR-039, proposed 2026-11-17): Package is INACTIVE at the requested location
+  /workshop-booking-settings:
+    get:
+      summary: Read the system-wide booking settings (spec FR-075, proposed 2026-12-07)
+      security: []
+      responses:
+        '200': { description: Current settings, content: { application/json: { schema: { $ref: '#/components/schemas/BookingSettings' } } } }
+    put:
+      summary: Replace the booking settings as an active Manager (spec FR-075, proposed 2026-12-07)
+      description: >-
+        Active Manager only. All three values are sent with the version that was read. A stale version
+        answers 409 BOOKING_SETTINGS_VERSION_CONFLICT and changes nothing. Values apply to later requests.
+      parameters: [ { $ref: '#/components/parameters/IdempotencyKey' } ]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/BookingSettings' } } } }
+      responses:
+        '200': { description: Saved settings with the new version, content: { application/json: { schema: { $ref: '#/components/schemas/BookingSettings' } } } }
+        '400': { $ref: '#/components/responses/Problem' }
+        '401': { $ref: '#/components/responses/Problem' }
+        '403': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }   # BOOKING_SETTINGS_VERSION_CONFLICT / IDEMPOTENCY_CONFLICT / IDEMPOTENCY_IN_PROGRESS
+        '503': { $ref: '#/components/responses/Problem' }
   /workshop-package-availability:
     get:
       summary: Read the Package x location availability matrix as an active Manager (spec FR-038, proposed 2026-11-17)
@@ -777,6 +797,14 @@ components:
       description: Whole seconds (rounded up, at least 1) until the 15-minute resend window counted from its first request ends.
       schema: { type: integer, minimum: 1 }
   schemas:
+    BookingSettings:
+      type: object
+      required: [lateBookingLimitMinutes, furthestBookingDays, depositPerTicketVnd, version]
+      properties:
+        lateBookingLimitMinutes: { type: integer, minimum: 0, maximum: 120 }
+        furthestBookingDays: { type: integer, minimum: 1, maximum: 90 }
+        depositPerTicketVnd: { type: integer, format: int64, minimum: 5000, maximum: 10000000 }
+        version: { type: integer, format: int64, minimum: 0 }
     AssignableStaff:
       type: object
       required: [accountId]
@@ -905,7 +933,7 @@ components:
         locationName: { type: string, description: 'Location display name (spec FR-044, proposed 2026-11-17).' }
         scheduledStart: { type: string, format: date-time }
         scheduledEnd: { type: string, format: date-time }
-        saleState: { type: string, description: "Customer discovery returns only future PUBLISHED sessions" }
+        saleState: { type: string, description: "PUBLISHED or IN_PROGRESS: discovery returns sessions inside the booking window (spec FR-074, proposed 2026-12-07)" }
         customerSelectable: { type: boolean }
         remainingCapacity: { type: integer, minimum: 0, description: Exact current availability snapshot; reserve remains authoritative. }
     PackageAvailabilityState:

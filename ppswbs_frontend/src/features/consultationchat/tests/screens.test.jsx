@@ -28,7 +28,7 @@ describe('Feature-013 Consultation UI Screens', () => {
         <MemberConsultationPage />
       </MemoryRouter>
     );
-    expect(screen.getByText('Tư vấn thiết kế')).toBeInTheDocument();
+    expect(screen.getByText('Hỗ trợ với nhân viên')).toBeInTheDocument();
     expect(screen.getByText('+ Tạo cuộc tư vấn mới')).toBeInTheDocument();
   });
 
@@ -59,7 +59,7 @@ describe('Feature-013 Consultation UI Screens', () => {
         </MemoryRouter>
       </I18nProvider>
     );
-    expect(screen.getByText('Design Consultation')).toBeInTheDocument();
+    expect(screen.getByText('Staff Support')).toBeInTheDocument();
     expect(screen.getByText('+ New Consultation')).toBeInTheDocument();
   });
 

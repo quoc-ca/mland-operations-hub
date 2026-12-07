@@ -3,9 +3,9 @@
 > *Ghi chép lịch sử. OTA/003.4 đã bị loại 2026-11-25, các nội dung OTA dưới đây không còn hiệu lực: [quyết định loại OTA](../ota-removal-2026-11-25.md).*
 
 **Date created**: 2026-11-17
-**Date updated**: 2026-12-01
+**Date updated**: 2026-12-07
 **Author**: Hồ Hoàng Quốc
-**Last updated by**: Phan Sơn
+**Last updated by**: Hồ Hoàng Quốc
 
 ## Approval status
 
@@ -102,3 +102,24 @@ Open after this approval: BUG-E2E-0053 (Guest lookup page stale after a recipien
 - **Approved by (Tech Lead):** **Phan Sơn**
 - **Approval date:** `2026-11-30`
 - **Approved paths & scope:** `ppswbs-spec/features/003-workshop-management/003.1-workshop-booking/spec.md` (`Session 2026-11-30`, `FR-064`), `plan.md` (updated `2026-11-30`), and `tasks.md` (`T202`–`T204`). Enforce `emailVerified == true` (`WorkshopBookingProblemException(HttpStatus.FORBIDDEN, "EMAIL_NOT_VERIFIED", ...)`) for authenticated `MEMBER` callers in `WorkshopBookingAuthorizationService` across booking cart-quote, group creation, and Member payment initiation without holding capacity/benefits; keep Guest contact-proof / Magic-Link bookings exempt; on FE keep booking pages viewable and block action initiation with `001` auto-recheck + verification-required notification. Does not assert code or tests are complete yet.
+
+## Tech Lead Approval 2026-12-07 — booking window and deposit settings
+
+- **Decision state:** **APPROVED FOR IMPLEMENTATION**.
+- **Approved by (Tech Lead):** Hồ Hoàng Quốc (owner Feature 003), direct statement in session: "tôi duyệt với tư cách Tech Lead, ghi vào approval.md kèm hash".
+- **Approval date:** 2026-12-07
+- **Design revision:** working tree on commit `097dff72` (branch `quoc`), changes not committed.
+- **Scope:** 003.1 FR-065–FR-069; tasks T216–T222.
+- **Decisions covered:** ranges 0–120 minutes, 1–90 days, 5,000–10,000,000 VND; OD-1–OD-4 as recorded in 003.1 `plan.md`.
+- **Not verified at approval:** the OpenAPI files were not parsed (no YAML parser found); `$speckit-analyze` not run; no `design/ui-flow.md` for the settings page (only the plan description); no code or tests.
+
+SHA-256 of the LF-normalised file, first 12 hex (paths relative to `003-workshop-management/`). A later substantive edit needs the affected part reviewed again.
+
+| File | Hash |
+| --- | --- |
+| `003.1-workshop-booking/spec.md` | `374a5e4af9c2` |
+| `003.1-workshop-booking/plan.md` | `aabd83451bf2` |
+| `003.1-workshop-booking/data-model.md` | `9e394b3ef3e8` |
+| `003.1-workshop-booking/contracts/workshop-booking.openapi.yaml` | `e1e32e805712` |
+| `003.1-workshop-booking/tasks.md` | `f3a29f72be97` |
+| `contracts/workshop-interfeature-facades.md` | `1d3b4cb98c1b` |
