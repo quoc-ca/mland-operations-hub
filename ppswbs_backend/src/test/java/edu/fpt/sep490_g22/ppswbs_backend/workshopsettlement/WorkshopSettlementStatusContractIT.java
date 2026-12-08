@@ -183,15 +183,11 @@ class WorkshopSettlementStatusContractIT {
                 post("/api/v1/workshop-tickets/T-1/folio/collections/C-1/failures", reason),
                 post("/api/v1/workshop-tickets/T-1/folio/collections/C-1/confirmations",
                         "{\"bankTransactionReference\":\"FT-1\"}"),
-                post("/api/v1/workshop-tickets/T-1/folio/debts", reason),
-                post("/api/v1/workshop-tickets/T-1/folio/debts/closures", reason),
                 post("/api/v1/workshop-tickets/T-1/folio/collections/C-1/cash-reversals", reason),
                 post("/api/v1/workshop-tickets/T-1/folio/absorbed-undercharges",
                         "{\"amountVnd\":\"1000\",\"reason\":\"Contract test\"}"),
                 post("/api/v1/workshop-tickets/T-1/folio/absorbed-undercharges/U-1/voids", reason),
                 post("/api/v1/workshop-cash-closes/CLOSE-1/difference-confirmations", reason),
-                MockMvcRequestBuilders.get("/api/v1/workshop-reconciliation-collections")
-                        .param("locationId", "1").param("workingDate", "2026-11-16"),
                 MockMvcRequestBuilders.get("/api/v1/workshop-absorbed-undercharges")
                         .param("locationId", "1").param("from", "2026-11-01").param("to", "2026-11-16"),
                 MockMvcRequestBuilders.get("/api/v1/workshop-refund-requests").param("waiting", "true"),

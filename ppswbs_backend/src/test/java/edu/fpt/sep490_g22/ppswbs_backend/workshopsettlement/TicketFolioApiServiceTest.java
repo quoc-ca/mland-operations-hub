@@ -104,11 +104,11 @@ class TicketFolioApiServiceTest {
     }
 
     @Test
-    void readFolio_debtAndHandoverAreShownToTheOperatorOnly() {
+    void readFolio_handoverIsShownToTheOperatorOnly() {
         TicketFolioContext ctx = new TicketFolioContext("TK-1", "GRP-1", "LINE-1", "PKG-1", 1L, List.of("SES-1"), 30L);
         SettlementFinalBill folio = SettlementFinalBill.builder().billReference("BILL-1").bookingReference("TK-1")
                 .lifecycleStatus("OPEN").postPromotionAmountVnd(100_000L).acceptedDepositAmountVnd(0L)
-                .remainingAmountVnd(100_000L).debtAmountVnd(100_000L).debtRecordedAt(java.time.Instant.now())
+                .remainingAmountVnd(100_000L)
                 .handoverApprovedAt(java.time.Instant.now()).build();
         when(booking.getTicketFolioContext("TK-1")).thenReturn(Optional.of(ctx));
         when(bills.findByBookingReference("TK-1")).thenReturn(Optional.of(folio));
@@ -117,10 +117,7 @@ class TicketFolioApiServiceTest {
         TicketFolioDto operator = service.readFolio("TK-1", manager);
         TicketFolioDto buyer = service.readFolio("TK-1", memberBuyer);
 
-        assertThat(operator.debt().amount()).isEqualTo("100000");
-        assertThat(operator.debt().closedAt()).isNull();
         assertThat(operator.handoverApprovedAt()).isNotNull();
-        assertThat(buyer.debt()).isNull();
         assertThat(buyer.handoverApprovedAt()).isNull();
     }
 

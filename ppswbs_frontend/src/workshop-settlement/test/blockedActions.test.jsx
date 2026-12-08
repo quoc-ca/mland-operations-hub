@@ -7,7 +7,6 @@ import { I18nProvider } from '../../shared/i18n/I18nProvider';
 import { visibleGroups } from '../../shared/nav/navModel';
 import { BuyerProof, ProblemNotice } from '../ui';
 import { settlementRoutes } from '../routes';
-import { SHOW_RECORD_DEBT } from '../pages/SettlementWorkspacePage';
 import { asRole, PROFILE, useFreshRole } from './helpers';
 
 vi.mock('../../shared/auth/RouteAccessGuard', () => import('../../test/passThroughGuard'));
@@ -29,21 +28,6 @@ const openFolio = body => {
 };
 
 describe('Bill buttons follow the bill state', () => {
-  it('offers to record a debt while money is owed (unless hidden for the demo) and to close it only once one is recorded', async () => {
-    openFolio(folio());
-    await screen.findByRole('button', { name: /finalize/i });
-    if (SHOW_RECORD_DEBT) expect(screen.getByRole('button', { name: /record debt/i })).toBeInTheDocument();
-    else expect(screen.queryByRole('button', { name: /record debt/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /close debt/i })).not.toBeInTheDocument();
-  });
-
-  it('shows the open debt and offers only to close it; a legacy handover approval is no longer shown', async () => {
-    openFolio(folio({ debt: { amount: '100000', recordedAt: '2026-11-29T02:00:00Z', closedAt: null }, handoverApprovedAt: '2026-11-29T03:00:00Z' }));
-    expect(await screen.findByText(/A debt of .* is recorded since/)).toBeInTheDocument();
-    expect(screen.queryByText(/allowed handover before verification/)).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /close debt/i })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /allow.*hand/i })).not.toBeInTheDocument();
-  });
 
   it('does not offer to reverse a cash entry that was already reversed, and locks add-ons before the start', async () => {
     openFolio(folio({
@@ -98,7 +82,7 @@ describe('Buyer proof', () => {
 });
 
 describe('Refusal wording', () => {
-  it.each(['SESSION_ALREADY_STARTED', 'TICKET_ALREADY_CANCELLED', 'CASH_DAY_ALREADY_CLOSED', 'NO_DEBT_RECORDED',
+  it.each(['SESSION_ALREADY_STARTED', 'TICKET_ALREADY_CANCELLED', 'CASH_DAY_ALREADY_CLOSED',
     'RESCHEDULE_QUOTA_EXHAUSTED', 'CHANGE_REQUEST_PENDING', 'REFUND_NOT_UNREACHABLE_YET', 'CASH_DIFFERENCE_REASON_REQUIRED',
     'TRANSACTION_REFERENCE_REQUIRED', 'AMOUNT_BELOW_MINIMUM'])('explains %s instead of the generic refusal', code => {
     const status = /REASON|REFERENCE|MINIMUM/.test(code) ? 422 : 409;

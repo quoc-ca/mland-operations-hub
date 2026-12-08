@@ -2,8 +2,10 @@
 
 > **OTA đã bị loại 2026-11-25** (chưa có tài khoản/sandbox đối tác): feature 003.4 và mọi hành vi OTA không còn hiệu lực. Phần còn nhắc OTA/003.4 bên dưới (Clarifications, câu "superseded", task đã đóng) chỉ là lịch sử. Xem [quyết định loại OTA](../ota-removal-2026-11-25.md).
 
+> **Gỡ 2026-12-09** (Hồ Hoàng Quốc): bỏ ghi nhận/đóng công nợ (phần công nợ của FR-035) và danh sách đối soát thu tiền (FR-056). Các đoạn cũ nhắc các chức năng này không còn hiệu lực. Cột công nợ trong database được giữ nguyên.
+
 **Date created**: 2026-10-24
-**Date updated**: 2026-11-30
+**Date updated**: 2026-12-09
 **Author**: Hồ Hoàng Quốc
 **Last updated by**: Hồ Hoàng Quốc
 
@@ -932,7 +934,7 @@ them. T106 adds them to
 
 ### Transfer/VNPay reconciliation list and absorbed undercharge (clarified 2026-11-15)
 
-- **FR-056 — Transfer/VNPay reconciliation list.** A Manager MUST be able to
+- **FR-056 — Transfer/VNPay reconciliation list.** *(Removed 2026-12-09; the text below is history.)* A Manager MUST be able to
   list a branch's folio collections paid by transfer or VNPay, filtered by
   branch (`locationId`), Vietnam working day, method (`BANK_TRANSFER`, `VNPAY`, `BOOKING_TIME`; `BOOKING_TIME` added 2026-11-16, A04)
   and state (`CONFIRMED`, `PENDING_VERIFICATION`, `VOIDED`, `EXCESS`; clarified 2026-11-15, so every real transfer or VNPay money that can appear on the bank statement or VNPay Merchant Admin is visible, a voided collection flagged as such and VNPay money that settled no part flagged `EXCESS`; a `FAILED` collection carries no money and is not listed), without paging (one branch

@@ -10,7 +10,6 @@ import TicketActionsPage from './pages/TicketActionsPage';
 import RefundAccountPage from './pages/RefundAccountPage';
 import MlandRemedyPage from './pages/MlandRemedyPage';
 import CustomerFolioPage from './pages/CustomerFolioPage';
-import ReconciliationPage from './pages/ReconciliationPage';
 import AbsorbedUnderchargesPage from './pages/AbsorbedUnderchargesPage';
 import RefundAccountKeyReplacementPage from './pages/RefundAccountKeyReplacementPage';
 installStackedTableLabels();
@@ -21,7 +20,6 @@ export const settlementRoutes = [
   { path: '/settlement/cases', element: <StaffArea><SettlementCasesPage /></StaffArea> },
   { path: '/settlement/cash-close', element: <StaffArea><CashClosePage /></StaffArea> },
   { path: '/settlement/refunds', element: <StaffArea><RefundQueuePage /></StaffArea> },
-  { path: '/settlement/reconciliation', element: <StaffArea><ReconciliationPage /></StaffArea> },
   { path: '/settlement/absorbed-undercharges', element: <StaffArea><AbsorbedUnderchargesPage /></StaffArea> },
   { path: '/settlement/change-requests', element: <StaffArea><ChangeRequestsPage /></StaffArea> },
   { path: '/settlement/ticket-actions', element: <StaffArea><TicketActionsPage /></StaffArea> },

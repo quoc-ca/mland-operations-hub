@@ -13,9 +13,8 @@ import java.time.LocalDate;
 /**
  * HTTP-facing rules of the folio collections and the cash close (003.3 T094-T096).
  *
- * <p>Who may do what: taking money at the counter and closing the cash book are Manager or Staff of that
- * branch; confirming a direct transfer, recording or closing a debt
- * and confirming a cash difference are Manager-only. The transfer confirmation is deliberately kept away from
+ * <p>Who may do what: taking money at the counter is Manager or Staff of that
+ * branch; confirming a direct transfer,  is Manager-only. The transfer confirmation is deliberately kept away from
  * the person who took the money (FR-032), which is the split the gateway gets for free from its signature.
  */
 @Service
@@ -48,18 +47,6 @@ public class FolioCollectionApiService {
                                                   CurrentAccountActor actor) {
         CurrentAccountActor manager = authorization.requireManager(actor);
         return response(collections.confirmBankTransfer(collectionReference, manager.accountId(), correlation));
-    }
-
-    public void recordDebt(String bookingReference, ManagerReasonRequest request, String correlation,
-                           CurrentAccountActor actor) {
-        CurrentAccountActor manager = authorization.requireManager(actor);
-        finalization.recordDebt(bookingReference, manager.accountId(), request.reason(), correlation);
-    }
-
-    public void closeDebt(String bookingReference, ManagerReasonRequest request, String correlation,
-                          CurrentAccountActor actor) {
-        CurrentAccountActor manager = authorization.requireManager(actor);
-        finalization.closeDebt(bookingReference, manager.accountId(), request.reason(), correlation);
     }
 
     /**

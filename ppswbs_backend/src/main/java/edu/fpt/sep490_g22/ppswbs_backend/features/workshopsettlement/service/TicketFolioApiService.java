@@ -281,36 +281,6 @@ public class TicketFolioApiService {
     }
 
     @Transactional
-    public void recordDebt(String ticketCode, String idempotencyKey, String correlationId,
-                           FolioCollectionDtos.ManagerReasonRequest request, CurrentAccountActor actor) {
-        requireKey(idempotencyKey);
-        CurrentAccountActor manager = authorization.requireManager(actor);
-        String code = required(ticketCode, "ticketCode");
-        String correlation = correlation(correlationId);
-        String op = "DEBT:" + code + ":" + idempotencyKey.trim();
-        String fp = "DEBT:" + code + ":" + request.reason().trim();
-        idempotency.execute(op, fp, () -> {
-            folioFinalizationService.recordDebt(code, manager.accountId(), request.reason(), correlation);
-            return "DEBT-RECORDED";
-        });
-    }
-
-    @Transactional
-    public void closeDebt(String ticketCode, String idempotencyKey, String correlationId,
-                          FolioCollectionDtos.ManagerReasonRequest request, CurrentAccountActor actor) {
-        requireKey(idempotencyKey);
-        CurrentAccountActor manager = authorization.requireManager(actor);
-        String code = required(ticketCode, "ticketCode");
-        String correlation = correlation(correlationId);
-        String op = "CLOSE_DEBT:" + code + ":" + idempotencyKey.trim();
-        String fp = "CLOSE_DEBT:" + code + ":" + request.reason().trim();
-        idempotency.execute(op, fp, () -> {
-            folioFinalizationService.closeDebt(code, manager.accountId(), request.reason(), correlation);
-            return "DEBT-CLOSED";
-        });
-    }
-
-    @Transactional
     public CollectionDto recordCollection(String ticketCode, String idempotencyKey, String correlationId,
                                           TicketCollectionRequest request, CurrentAccountActor actor) {
         return recordCollection(ticketCode, idempotencyKey, correlationId, request, null, actor);
@@ -554,9 +524,6 @@ public class TicketFolioApiService {
                 chargeDtos,
                 voucherRestorationOf(folio.getBookingReference()),
                 folioFinalizationService.serviceStarted(folio.getBookingReference()),
-                isOperator && folio.getDebtRecordedAt() != null
-                        ? new DebtDto(String.valueOf(folio.getDebtAmountVnd()), folio.getDebtRecordedAt(), folio.getDebtClosedAt())
-                        : null,
                 isOperator ? folio.getHandoverApprovedAt() : null
         );
     }

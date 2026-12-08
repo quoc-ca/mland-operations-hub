@@ -97,7 +97,6 @@ export const GROUPS = [
       { id: 'folio', vi: 'Hóa đơn vé', en: 'Ticket bill', to: '/settlement', match: ['/settlement'], visible: staffOrManager },
       // Cash close tab hidden 2026-12-01 (council demo); the route /settlement/cash-close and the backend stay.
       // Late payments tab hidden 2026-12-01 (council demo); the route /operations/late-payments and the backend stay.
-      // Collection reconciliation tab hidden 2026-12-01 (council demo); the route /settlement/reconciliation and the backend stay.
       // Absorbed undercharges tab hidden 2026-12-01 (council demo); the route /settlement/absorbed-undercharges and the backend stay.
     ],
   },

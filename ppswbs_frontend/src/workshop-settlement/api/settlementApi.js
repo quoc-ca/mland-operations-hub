@@ -35,8 +35,6 @@ export function createSettlementApi(http) {
     listAddOns: code => http(`${ticket(code)}/folio/add-ons`),
     addCharge: (code, body, key) => write(`${ticket(code)}/folio/charges`, body, key, { suppressAccessDenied: true }),
     finalize: (code, key) => write(`${ticket(code)}/folio/finalizations`, undefined, key),
-    recordDebt: (code, body, key) => write(`${ticket(code)}/folio/debts`, body, key),
-    closeDebt: (code, body, key) => write(`${ticket(code)}/folio/debts/closures`, body, key),
     createFolioCorrection: (code, body, key) => write(`${ticket(code)}/folio/corrections`, body, key),
     getFolioCorrection: (code, ref) => http(`${ticket(code)}/folio/corrections/${enc(ref)}`),
 
@@ -51,7 +49,6 @@ export function createSettlementApi(http) {
     confirmCashDifference: (cashCloseId, body, key) => write(`/api/v1/workshop-cash-closes/${enc(cashCloseId)}/difference-confirmations`, body, key),
 
     // Manager read-only lists (FR-056, FR-057).
-    listReconciliation: query => http('/api/v1/workshop-reconciliation-collections', { query }),
     listAbsorbedUndercharges: query => http('/api/v1/workshop-absorbed-undercharges', { query }),
 
     // Bank refunds.

@@ -51,8 +51,6 @@ class WorkshopSettlementContractIT {
                 "GET /api/v1/workshop-tickets/{ticketCode}/folio/previous-location-add-ons",
                 "POST /api/v1/workshop-tickets/{ticketCode}/folio/charges",
                 "POST /api/v1/workshop-tickets/{ticketCode}/folio/finalizations",
-                "POST /api/v1/workshop-tickets/{ticketCode}/folio/debts",
-                "POST /api/v1/workshop-tickets/{ticketCode}/folio/debts/closures",
                 "POST /api/v1/workshop-tickets/{ticketCode}/folio/corrections",
                 "GET /api/v1/workshop-tickets/{ticketCode}/folio/corrections/{correctionReference}",
                 "POST /api/v1/workshop-tickets/{ticketCode}/folio/collections",

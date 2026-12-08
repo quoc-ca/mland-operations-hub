@@ -104,54 +104,6 @@ public class FolioFinalizationService {
     // Owner decision 2026-12-01 (Hồ Hoàng Quốc): no handover before the money is proven; the product leaves only
     // with a FINALIZED folio. The Manager handover exception (FR-035) and its endpoint were removed.
 
-    /**
-     * Records a real debt (`Còn nợ`), Manager-only and with a reason; the amount is the server's balance due at
-     * this moment (FR-035). There is deliberately no reminder, no deadline and no booking block: a Manager
-     * follows it up and closes it by hand.
-     */
-    @Transactional
-    public SettlementFinalBill recordDebt(String bookingReference, Long managerAccountId, String reason,
-                                          String correlationReference) {
-        if (reason == null || reason.isBlank()) {
-            throw new WorkshopSettlementValidationException("DEBT_REASON_REQUIRED");
-        }
-        SettlementFinalBill folio = lock(bookingReference);
-        FolioBalanceService.FolioBalance balance = balances.balanceOf(folio);
-        if (balance.balanceDue() <= 0) {
-            throw new WorkshopSettlementValidationException("DEBT_AMOUNT_INVALID");
-        }
-        folio.setDebtAmountVnd(balance.balanceDue());
-        folio.setDebtReason(reason.trim());
-        folio.setDebtRecordedByAccountId(managerAccountId);
-        folio.setDebtRecordedAt(Instant.now());
-        folio.setDebtClosedByAccountId(null);
-        folio.setDebtClosedAt(null);
-        SettlementFinalBill saved = bills.saveAndFlush(folio);
-        audit(saved, "FOLIO_DEBT_RECORDED", managerAccountId, reason.trim(), correlationReference);
-        return saved;
-    }
-
-    /** Closes a recorded debt, Manager-only and with a reason. The balance itself is settled by a collection. */
-    @Transactional
-    public SettlementFinalBill closeDebt(String bookingReference, Long managerAccountId, String reason,
-                                         String correlationReference) {
-        if (reason == null || reason.isBlank()) {
-            throw new WorkshopSettlementValidationException("DEBT_REASON_REQUIRED");
-        }
-        SettlementFinalBill folio = lock(bookingReference);
-        if (folio.getDebtRecordedAt() == null) {
-            throw new WorkshopSettlementConflictException("NO_DEBT_RECORDED");
-        }
-        if (folio.getDebtClosedAt() != null) {
-            return folio;
-        }
-        folio.setDebtClosedByAccountId(managerAccountId);
-        folio.setDebtClosedAt(Instant.now());
-        SettlementFinalBill saved = bills.saveAndFlush(folio);
-        audit(saved, "FOLIO_DEBT_CLOSED", managerAccountId, reason.trim(), correlationReference);
-        return saved;
-    }
-
     private SettlementFinalBill lock(String bookingReference) {
         if (bookingReference == null || bookingReference.isBlank()) {
             throw new WorkshopSettlementValidationException("BOOKING_REFERENCE_REQUIRED");

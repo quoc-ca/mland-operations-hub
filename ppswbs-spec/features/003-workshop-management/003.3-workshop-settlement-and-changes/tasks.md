@@ -494,3 +494,11 @@ Mapping: FR-036b → T217–T220. Depends: T217 → T218 → T219 → T220.
 - [x] T225 **Done 2026-12-01** [BE] Bug found on staging: a Guest or Staff/Manager answer on the remedy page got `VALIDATION_ERROR` because `TicketRemedyAnswerRequestDto` required `buyerVerificationReference` to match `^bvr-[0-9a-f]{16,64}$` while 003.1 issues a UUID. The field now only has `@Size(max = 256)`, as in `TicketCancellationDtos`; 003.1 still validates and consumes the reference. Evidence: `TicketMlandRemedyControllerTest` 4/4 (1 new: UUID accepted, 257 characters refused), `TicketMlandRemedyServiceTest` 37/37.
 
 Mapping: FR-043 → T221–T225. Depends: T221 → T222, T223 → T224; T225 → T224.
+
+## Removal of debt recording and the collection reconciliation list (decided 2026-12-09 by Hồ Hoàng Quốc)
+
+- [x] T226 **Done 2026-12-09** [BE] Remove the folio debt endpoints, services and `debt` field, and `GET /workshop-reconciliation-collections` with its service and DTOs. Database columns stay.
+- [x] T227 **Done 2026-12-09** [FE] Remove the debt buttons, dialog and notice, and the `/settlement/reconciliation` page.
+- [x] T228 **Done 2026-12-09** [Spec] Contract and spec note.
+
+Mapping: removes FR-056 and the debt part of FR-035 → T226–T228.

@@ -543,7 +543,7 @@ class FolioCollectionServiceTest {
         assertThat(outcome.balanceDue()).isZero();
     }
 
-    // ---- finalization, handover and debt (T095) ----
+    // ---- finalization and handover (T095) ----
 
     @Test
     void anUnprovenPartKeepsTheFolioOpenUntilItIsConfirmed() {
@@ -554,22 +554,4 @@ class FolioCollectionServiceTest {
         assertThat(afterRecord.getLifecycleStatus()).isEqualTo(SettlementFinalBillLifecycleStatus.OPEN.name());
     }
 
-    @Test
-    void aDebtIsTheBalanceDueAndIsRecordedAndClosedWithAReason() {
-        SettlementFinalBill withDebt = finalization.recordDebt(TICKET, MANAGER, "Khach xin no", "corr");
-        assertThat(withDebt.getDebtAmountVnd()).isEqualTo(300_000);
-        assertThat(withDebt.getDebtRecordedByAccountId()).isEqualTo(MANAGER);
-
-        assertThatThrownBy(() -> finalization.recordDebt(TICKET, MANAGER, "  ", "corr"))
-                .isInstanceOf(WorkshopSettlementValidationException.class);
-
-        SettlementFinalBill closed = finalization.closeDebt(TICKET, MANAGER, "Khach da tra", "corr");
-        assertThat(closed.getDebtClosedAt()).isNotNull();
-    }
-
-    @Test
-    void closingADebtThatWasNeverRecordedIsRefused() {
-        assertThatThrownBy(() -> finalization.closeDebt(TICKET, MANAGER, "Khong co no", "corr"))
-                .isInstanceOf(WorkshopSettlementConflictException.class);
-    }
 }

@@ -345,30 +345,6 @@ paths:
         '401': {$ref: '#/components/responses/Problem'}
         '403': {$ref: '#/components/responses/Problem'}
         '409': {$ref: '#/components/responses/Problem'}
-  /api/v1/workshop-tickets/{ticketCode}/folio/debts:
-    post:
-      summary: Manager records a real debt on the ticket folio (FR-035)
-      description: Moves the code route POST /workshop-folios/{bookingReference}/debt to this path (T106).
-      security: [{bearerAuth: []}]
-      parameters: [{$ref: '#/components/parameters/TicketCode'}, {$ref: '#/components/parameters/IdempotencyKey'}]
-      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/ReasonRequest'}}}}
-      responses:
-        '201': {description: Debt recorded}
-        '401': {$ref: '#/components/responses/Problem'}
-        '403': {$ref: '#/components/responses/Problem'}
-        '409': {$ref: '#/components/responses/Problem'}
-  /api/v1/workshop-tickets/{ticketCode}/folio/debts/closures:
-    post:
-      summary: Manager closes the ticket folio's debt (FR-035)
-      description: Moves the code route POST /workshop-folios/{bookingReference}/debt/close to this path (T106).
-      security: [{bearerAuth: []}]
-      parameters: [{$ref: '#/components/parameters/TicketCode'}, {$ref: '#/components/parameters/IdempotencyKey'}]
-      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/ReasonRequest'}}}}
-      responses:
-        '201': {description: Debt closed}
-        '401': {$ref: '#/components/responses/Problem'}
-        '403': {$ref: '#/components/responses/Problem'}
-        '409': {$ref: '#/components/responses/Problem'}
   /api/v1/workshop-tickets/{ticketCode}/folio/corrections:
     post:
       summary: Manager opens a post-FINALIZED overcharge correction on a ticket folio (FR-004c, D7–D10, T106)
@@ -1474,7 +1450,7 @@ components:
         createdAt: {type: string, format: date-time}
         cashDayClosed: {type: boolean, description: 'Read-only (2026-11-15 fix A17): true when the collection is CASH and the counted amount of its working day has been submitted (both PENDING_MANAGER_CONFIRMATION and CLOSED, the FR-036 cut-off; R04, 2026-11-16), so the Manager sees "Reverse cash entry" (FR-036/FR-053, T144) instead of "Void"; false otherwise.'}
         cashReversed: {type: boolean, description: '2026-11-29 (additive): a cash reversal entry (FR-036) already exists for this collection.'}
-        method: {type: string, enum: [BOOKING_TIME, VNPAY, CASH, BANK_TRANSFER], description: 'BOOKING_TIME on a folio Collection is a per-ticket allocation of the booking-time payment, view only (R14, 2026-11-16); the ReconciliationCollection BOOKING_TIME is the whole group payment, a different meaning.'}
+        method: {type: string, enum: [BOOKING_TIME, VNPAY, CASH, BANK_TRANSFER], description: 'BOOKING_TIME on a folio Collection is a per-ticket allocation of the booking-time payment, view only (R14, 2026-11-16).'}
         amount: {$ref: '#/components/schemas/Vnd'}
         status: {type: string, enum: [PENDING_VERIFICATION, CONFIRMED, FAILED, VOIDED]}
         changeReturned: {$ref: '#/components/schemas/Vnd'}
@@ -1499,15 +1475,6 @@ components:
         balanceDue: {$ref: '#/components/schemas/Vnd'}
         collections: {type: array, items: {$ref: '#/components/schemas/Collection'}}
         voucherRestoration: {allOf: [{$ref: '#/components/schemas/VoucherRestoration'}], nullable: true, description: "T155/T163 (2026-11-16, additive): what the group voucher did when this ticket was Mland-cancelled and its refund request opened or its answer recorded; absent or null when nothing was triggered. The customer folio shows the expired-voucher notice only when reason is EXPIRED."}
-        debt:
-          type: object
-          nullable: true
-          description: "2026-11-29 (additive, FR-035): the recorded debt, operator view only; null or absent for the buyer or when none was recorded."
-          required: [amount, recordedAt]
-          properties:
-            amount: {$ref: '#/components/schemas/Vnd'}
-            recordedAt: {type: string, format: date-time}
-            closedAt: {type: string, format: date-time, nullable: true}
         handoverApprovedAt: {type: string, format: date-time, nullable: true, description: "Legacy since 2026-12-01: never set again (handover exception removed). 2026-11-29 (additive, FR-035): when a Manager approved handover before verification; operator view only."}
         sessionStarted: {type: boolean, description: "2026-11-29 (additive): a session of the booking line is IN_PROGRESS or ATTENDANCE_FINALIZED; false means the folio cannot be finalized yet (FR-035, 409 SESSION_NOT_STARTED)."}
         charges:
