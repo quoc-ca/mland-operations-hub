@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { useT } from '../../../../shared/i18n/I18nProvider';
+import { messages } from '../../messages';
 import LaserEngravingImageCropper from '../LaserEngravingImageCropper';
 import {
   computeAutoFittedEngravingMetrics,
@@ -16,6 +18,7 @@ export default function EngravingControls3D({
   onAutoPlaceOuterEngraving,
   showSurfaceTextureWarning,
 }) {
+  const t = useT(messages);
   const [imageNotice, setImageNotice] = useState('');
   const [placementNotice, setPlacementNotice] = useState('');
   const eng = draft.engraving || { enabled: false, items: [], customImages: [] };
@@ -64,7 +67,7 @@ export default function EngravingControls3D({
       if (target) {
         const validSlot = onAutoPlaceOuterEngraving(target, false);
         if (!validSlot) {
-          setPlacementNotice('Mặt ngoài hiện không còn khoảng trống cách đá >= 5.0 mm. Hãy di chuyển đá hoặc chọn mặt trong.');
+          setPlacementNotice(t('threed.engNoOuterSlot'));
           return;
         }
         patch = { ...patch, transform: validSlot };
@@ -114,7 +117,7 @@ export default function EngravingControls3D({
       if (target) {
         const validSlot = onAutoPlaceOuterEngraving(target, true);
         if (!validSlot) {
-          setPlacementNotice('Mặt ngoài hiện không còn khoảng trống cách đá >= 5.0 mm cho ảnh khắc này.');
+          setPlacementNotice(t('threed.engNoOuterImgSlot'));
           return;
         }
         patch = { ...patch, transform: validSlot };
@@ -139,26 +142,26 @@ export default function EngravingControls3D({
       <div style={{ marginTop: '0.6rem', padding: '0.65rem', borderRadius: '8px', background: '#ffffff', border: '1px solid #cbd5e1' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.4rem', marginBottom: '0.45rem' }}>
           <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#334155' }}>
-            Điều chỉnh trên bề mặt nhẫn ({entry.placement === 'OUTER_BAND' ? 'Mặt ngoài' : 'Mặt trong'})
+            {t('threed.engSurfaceHeading', { face: entry.placement === 'OUTER_BAND' ? t('threed.engOuterFace') : t('threed.engInnerFace') })}
           </span>
           {metrics.autoResized && (
             <span
               data-testid={`auto-resize-badge-${entry.id}`}
               style={{ fontSize: '0.72rem', fontWeight: 600, color: '#0369a1', background: '#e0f2fe', padding: '0.15rem 0.45rem', borderRadius: '6px' }}
             >
-              Auto-resize: thu còn {(metrics.effectiveScale * 100).toFixed(0)}% để vừa đai {metrics.bandWidthAtTheta.toFixed(1)}mm
+              {t('threed.engAutoResizeBadge', { pct: (metrics.effectiveScale * 100).toFixed(0), width: metrics.bandWidthAtTheta.toFixed(1) })}
             </span>
           )}
           {conflict && (
             <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#dc2626', background: '#fef2f2', padding: '0.15rem 0.45rem', borderRadius: '6px' }}>
-              ⚠️ Gần đá &lt; 5.0 mm
+              {t('threed.engNearStone')}
             </span>
           )}
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.55rem' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(145px, 1fr))', gap: '0.55rem' }}>
           <label style={{ fontSize: '0.75rem', color: '#475569' }}>
-            Vị trí vòng tròn ({thetaDeg}°)
+            {t('threed.engTheta', { deg: thetaDeg })}
             <input
               type="range"
               min="0"
@@ -174,7 +177,7 @@ export default function EngravingControls3D({
             />
           </label>
           <label style={{ fontSize: '0.75rem', color: '#475569' }}>
-            Cao / Thấp ({Number(tr.vOffset || 0).toFixed(2)})
+            {t('threed.engVOffset', { v: Number(tr.vOffset || 0).toFixed(2) })}
             <input
               type="range"
               min="-0.38"
@@ -189,7 +192,7 @@ export default function EngravingControls3D({
             />
           </label>
           <label style={{ fontSize: '0.75rem', color: '#475569' }}>
-            Xoay góc ({Math.round(Number(tr.rotationDeg) || 0)}°)
+            {t('threed.engRotation', { deg: Math.round(Number(tr.rotationDeg) || 0) })}
             <input
               type="range"
               min="-180"
@@ -204,7 +207,7 @@ export default function EngravingControls3D({
             />
           </label>
           <label style={{ fontSize: '0.75rem', color: '#475569' }}>
-            Kích cỡ ({Number(tr.scale || 1).toFixed(2)}×)
+            {t('threed.engScale', { scale: Number(tr.scale || 1).toFixed(2) })}
             <input
               type="range"
               min="0.4"
@@ -226,7 +229,7 @@ export default function EngravingControls3D({
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }} data-testid="engraving-controls-3d">
       <div style={{ fontSize: '0.82rem', color: '#475569', background: '#f8fafc', padding: '0.6rem 0.85rem', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-        ℹ️ Trên mô hình 3D, bạn có thể khắc <strong>Mặt trong</strong> hoặc <strong>Mặt ngoài</strong> (khi cách mọi viên đá tối thiểu <strong>5.0 mm</strong>), đồng thời di chuyển, xoay góc và phóng to/thu nhỏ trực tiếp không tràn sang mặt đối diện.
+        ℹ️ {t('threed.engBanner')}
       </div>
 
       {placementNotice && (
@@ -237,7 +240,7 @@ export default function EngravingControls3D({
 
       {showSurfaceTextureWarning && (
         <div role="note" data-testid="surface-texture-warning-3d" style={{ padding: '0.65rem 0.85rem', borderRadius: '8px', background: '#fffbeb', border: '1px solid #fcd34d', color: '#92400e', fontSize: '0.82rem' }}>
-          ⚠️ Lưu ý: Một hoặc nhiều phần nhẫn đang dùng bề mặt gồ ghề (đập búa / búa bi / khía / rãnh). Hình khắc ở mặt ngoài có thể giảm độ sắc nét.
+          {t('threed.engRoughWarning')}
         </div>
       )}
 
@@ -250,7 +253,7 @@ export default function EngravingControls3D({
             onChange={(e) => toggleEnabled(e.target.checked)}
             data-testid="toggle-standard-engraving-3d"
           />
-          <span>Khắc chữ &amp; biểu tượng tiêu chuẩn (+80.000 đ) — tối đa 2 vị trí ({items.length}/2)</span>
+          <span>{t('threed.engStdTitle', { count: items.length })}</span>
         </label>
 
         {eng.enabled && (
@@ -264,7 +267,7 @@ export default function EngravingControls3D({
                 data-testid="add-text-engraving-3d"
                 style={{ fontSize: '0.8rem', padding: '0.35rem 0.7rem' }}
               >
-                + Thêm chữ ({textCount}/2)
+                {t('threed.engAddText', { count: textCount })}
               </button>
               <button
                 type="button"
@@ -274,7 +277,7 @@ export default function EngravingControls3D({
                 data-testid="add-symbol-engraving-3d"
                 style={{ fontSize: '0.8rem', padding: '0.35rem 0.7rem' }}
               >
-                + Thêm biểu tượng ({symbolCount}/2)
+                {t('threed.engAddSymbol', { count: symbolCount })}
               </button>
             </div>
 
@@ -299,7 +302,7 @@ export default function EngravingControls3D({
                       maxLength={50}
                       value={item.content || ''}
                       onChange={(e) => updateItemField(item.id, { content: e.target.value })}
-                      placeholder="Nhập chữ hoặc chọn biểu tượng..."
+                      placeholder={t('threed.engPlaceholder')}
                       data-testid={`engraving-content-input-${idx}`}
                       style={{ flex: '1 1 180px', padding: '0.4rem 0.6rem', borderRadius: '6px', border: '1px solid #cbd5e1' }}
                     />
@@ -309,8 +312,8 @@ export default function EngravingControls3D({
                       data-testid={`engraving-placement-select-${idx}`}
                       style={{ padding: '0.4rem 0.6rem', borderRadius: '6px', border: '1px solid #cbd5e1' }}
                     >
-                      <option value="INNER_BAND">Mặt trong (Lòng nhẫn)</option>
-                      <option value="OUTER_BAND">Mặt ngoài (Thân nhẫn)</option>
+                      <option value="INNER_BAND">{t('threed.engInnerOption')}</option>
+                      <option value="OUTER_BAND">{t('threed.engOuterOption')}</option>
                     </select>
                     <button
                       type="button"
@@ -320,7 +323,7 @@ export default function EngravingControls3D({
                       }}
                       style={{ padding: '0.35rem 0.6rem', borderRadius: '6px', border: '1px solid #fecaca', background: '#fef2f2', color: '#b91c1c', fontSize: '0.78rem', cursor: 'pointer' }}
                     >
-                      Xóa
+                      {t('threed.engRemove')}
                     </button>
                   </div>
                   {(item.type || 'TEXT').toUpperCase() === 'SYMBOL' && (
@@ -349,9 +352,9 @@ export default function EngravingControls3D({
       <div style={{ border: '1px solid #e2e8f0', borderRadius: '10px', padding: '0.9rem' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
           <div>
-            <div style={{ fontWeight: 700, fontSize: '0.92rem' }}>Khắc hình ảnh cá nhân hóa (+100.000 đ / ảnh)</div>
+            <div style={{ fontWeight: 700, fontSize: '0.92rem' }}>{t('threed.engImgTitle')}</div>
             <div style={{ fontSize: '0.78rem', color: '#64748b' }}>
-              Khung đen trắng laser 160×160 px ({customImages.length}/2 ảnh). Ảnh tự co kích thước vừa mặt nhẫn 3D.
+              {t('threed.engImgDesc', { count: customImages.length })}
             </div>
           </div>
           <label
@@ -366,7 +369,7 @@ export default function EngravingControls3D({
               cursor: customImages.length >= 2 ? 'not-allowed' : 'pointer',
             }}
           >
-            + Tải ảnh khắc ({customImages.length}/2)
+            {t('threed.engImgUploadBtn', { count: customImages.length })}
             <input
               type="file"
               accept="image/*"
@@ -389,7 +392,7 @@ export default function EngravingControls3D({
               style={{ padding: '0.75rem', borderRadius: '8px', border: selectedEngravingKey === `image:${img.id}` ? '2px solid #b45309' : '1px solid #cbd5e1', background: '#f8fafc' }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem', gap: '0.5rem', flexWrap: 'wrap' }}>
-                <strong>Ảnh laser #{idx + 1}</strong>
+                <strong>{t('threed.engImgLabel', { idx: idx + 1 })}</strong>
                 <div style={{ display: 'flex', gap: '0.5rem' }}>
                   <select
                     value={img.placement || 'INNER_BAND'}
@@ -397,15 +400,15 @@ export default function EngravingControls3D({
                     data-testid={`custom-image-placement-${idx}`}
                     style={{ padding: '0.3rem 0.5rem', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.8rem' }}
                   >
-                    <option value="INNER_BAND">Mặt trong (Lòng nhẫn)</option>
-                    <option value="OUTER_BAND">Mặt ngoài (Thân nhẫn)</option>
+                    <option value="INNER_BAND">{t('threed.engInnerOption')}</option>
+                    <option value="OUTER_BAND">{t('threed.engOuterOption')}</option>
                   </select>
                   <button
                     type="button"
                     onClick={() => removeImage(img.id)}
                     style={{ padding: '0.3rem 0.6rem', borderRadius: '6px', border: '1px solid #fecaca', background: '#fef2f2', color: '#b91c1c', fontSize: '0.78rem', cursor: 'pointer' }}
                   >
-                    Xóa ảnh
+                    {t('threed.engImgDelete')}
                   </button>
                 </div>
               </div>
@@ -431,7 +434,7 @@ export default function EngravingControls3D({
       </div>
 
       <div style={{ fontSize: '0.78rem', color: '#64748b' }}>
-        💡 Để có thể khắc lazer vân tay, các bạn hãy đến cửa hàng lấy vân tay trực tiếp nhé.
+        {t('threed.engFingerprintTip')}
       </div>
     </div>
   );

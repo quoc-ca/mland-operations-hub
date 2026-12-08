@@ -1,6 +1,7 @@
 package edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.dto;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.validation.constraints.DecimalMax;
 import jakarta.validation.constraints.DecimalMin;
 import lombok.*;
@@ -18,6 +19,7 @@ public class EngravingTransform3dDto {
     @DecimalMin("-0.40")
     @DecimalMax("0.40")
     @Builder.Default
+    @JsonProperty("vOffset")
     private Double vOffset = 0.0;
 
     @DecimalMin("-180.0")

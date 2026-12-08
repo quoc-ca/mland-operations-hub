@@ -1,5 +1,6 @@
 package edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.dto.*;
 import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.facade.WorkshopRingDesignFacade;
 import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.service.RingDesignException;
@@ -130,5 +131,32 @@ class RingDesign3dIntegrationTest {
         WorkshopRingDesignTechnicalProjectionDto tech = designService.getTechnicalProjection(draft.getDesignId());
         assertThat(tech.getRenderMode()).isEqualTo("3D");
         assertThat(tech.getSectorCount()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("Jackson JSON deserialization preserves vOffset property for gemstones3d and engraving transform")
+    void jacksonDeserialization_PreservesVOffsetFor3dDtos() throws Exception {
+        ObjectMapper mapper = new ObjectMapper();
+        String json = """
+                {
+                  "renderMode": "3D",
+                  "materialReference": "MAT-SILVER-925",
+                  "shapeReference": "SHP-BALL-PEEN",
+                  "ringSize": "14",
+                  "sectorCount": 1,
+                  "sectors": [{"sectorIndex":0,"bandWidthMm":3.5,"thicknessMm":1.8,"profileShape":"domed","surfaceTexture":"polished"}],
+                  "components": [{"reference":"GEM-CZ-WHITE-2MM","quantity":1,"placement":"CUSTOM"}],
+                  "gemstones3d": [{"id":"gem-1","reference":"GEM-CZ-WHITE-2MM","theta":0.0,"vOffset":0.15}],
+                  "attachments": [],
+                  "engraving": {
+                    "enabled": true,
+                    "items": [{"id":"eng-1","type":"TEXT","content":"UAT","placement":"OUTER_BAND","transform":{"theta":3.14,"vOffset":-0.12,"rotationDeg":15.0,"scale":1.0}}]
+                  }
+                }
+                """;
+        SaveDesignVersionRequest parsed = mapper.readValue(json, SaveDesignVersionRequest.class);
+        assertThat(parsed.getGemstones3d()).hasSize(1);
+        assertThat(parsed.getGemstones3d().get(0).getVOffset()).isEqualTo(0.15);
+        assertThat(parsed.getEngraving().getItems().get(0).getTransform().getVOffset()).isEqualTo(-0.12);
     }
 }

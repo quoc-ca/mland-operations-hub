@@ -1,4 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { useT } from '../../../../shared/i18n/I18nProvider';
+import { messages } from '../../messages';
 import { RingSceneManager3d } from '../../engine3d/RingSceneManager3d';
 
 function isWebGLSupported() {
@@ -25,6 +27,7 @@ export default function RingCanvas3DInner({
   fallbackImageUrl = null,
   height = 460,
 }) {
+  const t = useT(messages);
   const containerRef = useRef(null);
   const managerRef = useRef(null);
   const [webglError, setWebglError] = useState(false);
@@ -125,7 +128,7 @@ export default function RingCanvas3DInner({
           <div style={{ fontSize: '2.5rem', marginBottom: '0.5rem' }}>💍</div>
         )}
         <p style={{ fontSize: '0.85rem', marginTop: '0.5rem', color: '#94a3b8' }}>
-          Mô hình nhẫn 3D ({config?.sectors?.length || config?.sectorCount || 1} phần)
+          {t('threed.canvasFallback', { count: config?.sectors?.length || config?.sectorCount || 1 })}
         </p>
       </div>
     );
@@ -152,7 +155,7 @@ export default function RingCanvas3DInner({
         }}
         data-testid="reset-3d-camera-btn"
       >
-        ↺ Đặt lại góc nhìn
+        {t('threed.canvasReset')}
       </button>
       <div
         style={{
@@ -168,8 +171,8 @@ export default function RingCanvas3DInner({
         }}
       >
         {readOnly
-          ? 'Kéo để xoay 360° · Cuộn để thu phóng'
-          : 'Kéo để xoay · Cuộn để thu phóng · Kéo trực tiếp viên đá hoặc nội dung khắc'}
+          ? t('threed.canvasHintReadOnly')
+          : t('threed.canvasHintInteractive')}
       </div>
     </div>
   );

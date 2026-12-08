@@ -1,22 +1,24 @@
 import React, { useMemo } from 'react';
+import { useT } from '../../../../shared/i18n/I18nProvider';
+import { messages } from '../../messages';
 
 export const PROFILE_OPTIONS_3D = [
-  { id: 'domed', label: 'Vòm tròn (Domed)' },
-  { id: 'flat', label: 'Đai phẳng (Flat)' },
-  { id: 'comfort', label: 'Lòng mo (Comfort)' },
-  { id: 'beveled', label: 'Vát cạnh (Beveled)' },
-  { id: 'knife-edge', label: 'Sống dao (Knife-Edge)' },
-  { id: 'concave', label: 'Lõm giữa (Concave)' },
+  { id: 'domed', labelKey: 'threed.profile.domed', label: 'Vòm tròn (Domed)' },
+  { id: 'flat', labelKey: 'threed.profile.flat', label: 'Đai phẳng (Flat)' },
+  { id: 'comfort', labelKey: 'threed.profile.comfort', label: 'Lòng mo (Comfort)' },
+  { id: 'beveled', labelKey: 'threed.profile.beveled', label: 'Vát cạnh (Beveled)' },
+  { id: 'knife-edge', labelKey: 'threed.profile.knife-edge', label: 'Sống dao (Knife-Edge)' },
+  { id: 'concave', labelKey: 'threed.profile.concave', label: 'Lõm giữa (Concave)' },
 ];
 
 export const TEXTURE_OPTIONS_3D = [
-  { id: 'polished', label: 'Đánh bóng gương' },
-  { id: 'matte', label: 'Nhám lì (Matte)' },
-  { id: 'brushed', label: 'Phay xước (Brushed)' },
-  { id: 'hammered', label: 'Đập búa (Hammered)' },
-  { id: 'ball-peen', label: 'Búa bi (Ball-Peen)' },
-  { id: 'knurled', label: 'Khía kim cương (Knurled)' },
-  { id: 'ribbed', label: 'Kẻ gân (Ribbed)' },
+  { id: 'polished', labelKey: 'threed.texture.polished', label: 'Đánh bóng gương' },
+  { id: 'matte', labelKey: 'threed.texture.matte', label: 'Nhám lì (Matte)' },
+  { id: 'brushed', labelKey: 'threed.texture.brushed', label: 'Phay xước (Brushed)' },
+  { id: 'hammered', labelKey: 'threed.texture.hammered', label: 'Đập búa (Hammered)' },
+  { id: 'ball-peen', labelKey: 'threed.texture.ball-peen', label: 'Búa bi (Ball-Peen)' },
+  { id: 'knurled', labelKey: 'threed.texture.knurled', label: 'Khía kim cương (Knurled)' },
+  { id: 'ribbed', labelKey: 'threed.texture.ribbed', label: 'Kẻ gân (Ribbed)' },
 ];
 
 export default function SectorControls3D({
@@ -27,6 +29,7 @@ export default function SectorControls3D({
   onSetSectorCount,
   onUpdateSectors,
 }) {
+  const t = useT(messages);
   const safeSelected = useMemo(() => {
     const valid = selectedIndices.filter((i) => i >= 0 && i < sectors.length);
     return valid.length > 0 ? valid : [0];
@@ -64,7 +67,7 @@ export default function SectorControls3D({
       {/* Sector Count 1..8 */}
       <div>
         <div style={{ fontSize: '0.85rem', fontWeight: 600, color: '#0f172a', marginBottom: '0.4rem' }}>
-          Số phần chia đai nhẫn (1–8 phần)
+          {t('threed.sectorCountHeading')}
         </div>
         <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
           {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
@@ -84,7 +87,7 @@ export default function SectorControls3D({
                 fontSize: '0.85rem',
               }}
             >
-              {n} phần
+              {t('threed.sectorUnit', { n })}
             </button>
           ))}
         </div>
@@ -95,7 +98,7 @@ export default function SectorControls3D({
         <div>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.4rem' }}>
             <span style={{ fontSize: '0.82rem', color: '#475569' }}>
-              Chọn phần chỉnh sửa (giữ hoặc bấm nút để chọn nhiều phần):
+              {t('threed.selectSectorsHelp')}
             </span>
             <button
               type="button"
@@ -110,7 +113,7 @@ export default function SectorControls3D({
                 cursor: 'pointer',
               }}
             >
-              Chọn tất cả
+              {t('threed.selectAll')}
             </button>
           </div>
           <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
@@ -133,7 +136,7 @@ export default function SectorControls3D({
                     cursor: 'pointer',
                   }}
                 >
-                  Phần {idx + 1}
+                  {t('threed.sectorTab', { n: idx + 1 })}
                 </button>
               );
             })}
@@ -142,12 +145,12 @@ export default function SectorControls3D({
       )}
 
       {/* Thickness & Width sliders */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '1rem' }}>
         <div>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.83rem', fontWeight: 600 }}>
-            <span>Độ dày (1.0 – 3.0 mm)</span>
+            <span>{t('threed.thicknessRange')}</span>
             <span>
-              {isMixedThick ? <em style={{ color: '#b45309' }}>Hỗn hợp</em> : `${Number(first.thicknessMm).toFixed(1)} mm`}
+              {isMixedThick ? <em style={{ color: '#b45309' }}>{t('threed.mixed')}</em> : `${Number(first.thicknessMm).toFixed(1)} mm`}
             </span>
           </div>
           <input
@@ -164,9 +167,9 @@ export default function SectorControls3D({
 
         <div>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.83rem', fontWeight: 600 }}>
-            <span>Bản rộng (1.5 – 6.0 mm)</span>
+            <span>{t('threed.bandWidthRange')}</span>
             <span>
-              {isMixedWidth ? <em style={{ color: '#b45309' }}>Hỗn hợp</em> : `${Number(first.bandWidthMm).toFixed(1)} mm`}
+              {isMixedWidth ? <em style={{ color: '#b45309' }}>{t('threed.mixed')}</em> : `${Number(first.bandWidthMm).toFixed(1)} mm`}
             </span>
           </div>
           <input
@@ -185,8 +188,8 @@ export default function SectorControls3D({
       {/* Profile shapes (6) */}
       <div>
         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem', fontWeight: 600, marginBottom: '0.4rem' }}>
-          <span>Tiết diện mặt cắt đai</span>
-          {isMixedProfile && <span style={{ fontSize: '0.75rem', color: '#b45309' }}>Đang chọn nhiều kiểu khác nhau</span>}
+          <span>{t('threed.profileHeading')}</span>
+          {isMixedProfile && <span style={{ fontSize: '0.75rem', color: '#b45309' }}>{t('threed.mixedProfile')}</span>}
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: '0.45rem' }}>
           {PROFILE_OPTIONS_3D.map((prof) => {
@@ -209,7 +212,7 @@ export default function SectorControls3D({
                   cursor: 'pointer',
                 }}
               >
-                {prof.label}
+                {t(prof.labelKey)}
               </button>
             );
           })}
@@ -219,8 +222,8 @@ export default function SectorControls3D({
       {/* Surface textures (7 incl. ball-peen) */}
       <div>
         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.85rem', fontWeight: 600, marginBottom: '0.4rem' }}>
-          <span>Hiệu ứng bề mặt kim loại (PBR)</span>
-          {isMixedTexture && <span style={{ fontSize: '0.75rem', color: '#b45309' }}>Đang chọn nhiều bề mặt</span>}
+          <span>{t('threed.textureHeading')}</span>
+          {isMixedTexture && <span style={{ fontSize: '0.75rem', color: '#b45309' }}>{t('threed.mixedTexture')}</span>}
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: '0.45rem' }}>
           {TEXTURE_OPTIONS_3D.map((tex) => {
@@ -243,7 +246,7 @@ export default function SectorControls3D({
                   cursor: 'pointer',
                 }}
               >
-                {tex.label}
+                {t(tex.labelKey)}
               </button>
             );
           })}

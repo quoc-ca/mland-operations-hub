@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { useT } from '../../../../shared/i18n/I18nProvider';
+import { messages } from '../../messages';
 import { findViolatingGemstoneIds } from '../../engine3d/gemstones3d';
 import { wholeMoney } from '../../domain/designFormat';
 
@@ -12,6 +14,7 @@ export default function GemstoneControls3D({
   onRemoveGemstone,
   fmt,
 }) {
+  const t = useT(messages);
   const [feedback, setFeedback] = useState(null);
   const gemstones3d = draft.gemstones3d || [];
   const totalCount = gemstones3d.length;
@@ -26,11 +29,11 @@ export default function GemstoneControls3D({
     const res = onAddGemstone(opt.reference, opt.maxQuantity || 10);
     if (!res.added) {
       if (res.reason === 'TOTAL_LIMIT') {
-        setFeedback('Đã đạt giới hạn tối đa 10 viên đá quý trên nhẫn.');
+        setFeedback(t('threed.gemLimitTotal'));
       } else if (res.reason === 'TYPE_LIMIT') {
-        setFeedback(`Loại đá ${opt.name} đã đạt giới hạn tối đa (${opt.maxQuantity || 10}).`);
+        setFeedback(t('threed.gemLimitType', { name: opt.name, max: opt.maxQuantity || 10 }));
       } else {
-        setFeedback('Không còn vị trí trống cách đá khác và vùng khắc mặt ngoài ít nhất 5.0 mm.');
+        setFeedback(t('threed.gemNoSlot'));
       }
     } else {
       setFeedback(null);
@@ -42,7 +45,7 @@ export default function GemstoneControls3D({
     <div style={{ display: 'flex', flexDirection: 'column', gap: '0.9rem' }} data-testid="gemstone-controls-3d">
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
         <span style={{ fontSize: '0.85rem', color: '#475569' }}>
-          Khoảng cách tối thiểu giữa các viên đá và chi tiết khắc mặt ngoài là <strong>5.0 mm</strong>. Kéo trực tiếp viên đá trên nhẫn 3D để dời vị trí.
+          {t('threed.gemSpacingGuide')}
         </span>
         <span
           data-testid="gemstone-3d-total-badge"
@@ -55,7 +58,7 @@ export default function GemstoneControls3D({
             fontWeight: 700,
           }}
         >
-          Tổng số đá: {totalCount}/10
+          {t('threed.gemTotalBadge', { count: totalCount })}
         </span>
       </div>
 
@@ -67,7 +70,7 @@ export default function GemstoneControls3D({
 
       {violatingIds.size > 0 && (
         <div role="alert" style={{ padding: '0.6rem 0.8rem', borderRadius: '8px', background: '#fff7ed', border: '1px solid #fed7aa', color: '#9a3412', fontSize: '0.82rem' }}>
-          ⚠️ Một hoặc nhiều viên đá đang ở khoảng cách dưới 5.0 mm (do thu nhỏ size hoặc thêm khắc ngoài). Vui lòng kéo giãn khoảng cách trước khi lưu.
+          {t('threed.gemViolatingWarning')}
         </div>
       )}
 
@@ -95,11 +98,11 @@ export default function GemstoneControls3D({
               <div>
                 <div style={{ fontWeight: 600, fontSize: '0.9rem', color: '#0f172a' }}>{opt.name}</div>
                 <div style={{ fontSize: '0.78rem', color: '#64748b' }}>
-                  {wholeMoney(fmt, opt.unitPrice)} / viên · Đã gắn: <strong>{count}</strong>/{maxQ}
+                  {t('threed.gemPerStone', { price: wholeMoney(fmt, opt.unitPrice) })} <strong>{count}</strong>/{maxQ}
                 </div>
                 {!opt.selectable && (
                   <div style={{ fontSize: '0.75rem', color: '#b45309', marginTop: '0.2rem' }}>
-                    Chờ Admin cấu hình điểm độ khó
+                    {t('threed.pendingDifficulty')}
                   </div>
                 )}
               </div>
@@ -111,7 +114,7 @@ export default function GemstoneControls3D({
                 className="ring-btn-secondary"
                 style={{ width: '100%', padding: '0.4rem 0.65rem', fontSize: '0.82rem' }}
               >
-                + Gắn viên đá này
+                {t('threed.gemAddBtn')}
               </button>
             </div>
           );
@@ -122,7 +125,7 @@ export default function GemstoneControls3D({
       {gemstones3d.length > 0 && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem', marginTop: '0.3rem' }}>
           <div style={{ fontSize: '0.84rem', fontWeight: 600, color: '#334155' }}>
-            Danh sách viên đá đã gắn ({gemstones3d.length}):
+            {t('threed.gemPlacedHeading', { count: gemstones3d.length })}
           </div>
           {gemstones3d.map((g, idx) => {
             const isSel = g.id === selectedGemstoneId;
@@ -147,7 +150,7 @@ export default function GemstoneControls3D({
                 }}
               >
                 <div style={{ fontSize: '0.82rem' }}>
-                  <strong>Đá #{idx + 1}</strong> · góc {thetaDeg}° · độ lệch v: {Number(g.vOffset || 0).toFixed(2)}
+                  <strong>{t('threed.gemPlacedItem', { idx: idx + 1, deg: thetaDeg, v: Number(g.vOffset || 0).toFixed(2) })}</strong>
                   {isViolating && <span style={{ color: '#dc2626', marginLeft: '0.4rem', fontWeight: 600 }}>(&lt; 5mm)</span>}
                 </div>
                 <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }} onClick={(e) => e.stopPropagation()}>
@@ -179,7 +182,7 @@ export default function GemstoneControls3D({
                       cursor: 'pointer',
                     }}
                   >
-                    Gỡ
+                    {t('threed.gemRemoveBtn')}
                   </button>
                 </div>
               </div>

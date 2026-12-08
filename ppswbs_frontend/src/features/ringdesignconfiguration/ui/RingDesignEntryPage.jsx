@@ -24,7 +24,13 @@ export default function RingDesignEntryPage() {
         {!isAuthenticated && (
           <div className="ring-notice-banner" role="note" style={{ background: '#eff6ff', borderColor: '#bfdbfe', color: '#1e40af', marginTop: '0.75rem' }}>
             <span>💡</span>
-            <span>Bạn đang trải nghiệm với tư cách Khách. Bạn có thể xem trước mẫu nhẫn, vui lòng <a href={`/login?returnTo=${encodeURIComponent(window.location.pathname)}`} style={{ color: '#2563eb', fontWeight: 600 }}>đăng nhập</a> để lưu trữ mẫu thiết kế.</span>
+            <span>
+              {t('entry.guestBannerBefore')}
+              <a href={`/login?returnTo=${encodeURIComponent(window.location.pathname)}`} style={{ color: '#2563eb', fontWeight: 600 }}>
+                {t('entry.guestBannerLink')}
+              </a>
+              {t('entry.guestBannerAfter')}
+            </span>
           </div>
         )}
       </div>

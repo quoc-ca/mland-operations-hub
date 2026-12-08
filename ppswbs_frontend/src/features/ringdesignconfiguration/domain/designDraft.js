@@ -252,7 +252,7 @@ export function validate3dDraftClient(draft, t = viT) {
 
   const sectors = draft.sectors || [];
   if (sectors.length < 1 || sectors.length > 8) {
-    errors.sectors = 'Số phần đai 3D phải từ 1 đến 8.';
+    errors.sectors = t('validation.sectorsRange3d');
   }
 
   const gemstones3d = draft.gemstones3d || [];
@@ -263,7 +263,7 @@ export function validate3dDraftClient(draft, t = viT) {
 
   const violatingGems = findViolatingGemstoneIds(draft);
   if (violatingGems.size > 0) {
-    errors.gemstoneSpacing = 'Khoảng cách giữa các viên đá và chi tiết khắc mặt ngoài tối thiểu 5.0 mm.';
+    errors.gemstoneSpacing = t('validation.gemstoneSpacing3d');
   }
 
   const customImages = draft.engraving?.customImages || [];
@@ -277,7 +277,7 @@ export function validate3dDraftClient(draft, t = viT) {
       errors[`customImage_sharpness_${idx}`] = t('validation.sharpness');
     }
     if (!isOuterEngravingPositionValid(img, draft, true)) {
-      errors.engraving = 'Ảnh khắc mặt ngoài phải cách mỗi viên đá tối thiểu 5.0 mm.';
+      errors.engraving = t('validation.engravingImageOuterStone');
     }
   });
 
@@ -300,7 +300,7 @@ export function validate3dDraftClient(draft, t = viT) {
         errors.engravingText = t('validation.engravingItemLong');
       }
       if (!isOuterEngravingPositionValid(it, draft, false)) {
-        errors.engraving = `Chữ khắc mặt ngoài "${it.content || ''}" phải cách mỗi viên đá tối thiểu 5.0 mm.`;
+        errors.engraving = t('validation.engravingTextOuterStone', { content: it.content || '' });
       }
     }
   }

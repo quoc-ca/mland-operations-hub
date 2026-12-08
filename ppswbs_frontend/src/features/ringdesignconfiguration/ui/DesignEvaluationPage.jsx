@@ -278,7 +278,7 @@ export default function DesignEvaluationPage() {
         <div className="ring-controls-panel">
           {/* Card: Advisory Price & Difficulty */}
           <div className="ring-section-card">
-            <h2 className="ring-section-title">Chỉ số ước tính kỹ thuật</h2>
+            <h2 className="ring-section-title">{t('eval.metricsHeading')}</h2>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '1rem', marginTop: '1rem' }}>
               <div style={{ background: '#f8fafc', padding: '1.25rem', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
                 <div style={{ fontSize: '0.85rem', color: '#64748b', marginBottom: '0.35rem' }}>
@@ -287,28 +287,33 @@ export default function DesignEvaluationPage() {
                 <div style={{ fontSize: '1.5rem', fontWeight: 700, color: '#b45309' }}>
                   {evalData.estimatedPrice
                     ? wholeMoney(fmt, evalData.estimatedPrice)
-                    : (t('eval.perPackage') || 'Theo gói')}
+                    : t('eval.perPackage')}
                 </div>
                 <div style={{ fontSize: '0.75rem', color: '#94a3b8', marginTop: '0.25rem' }}>
-                  {t.advisoryBadge} (Không đổi cọc gói)
+                  {t.advisoryBadge} {t('eval.depositUnchanged')}
                 </div>
               </div>
 
-              <div style={{ background: '#f8fafc', padding: '1.25rem', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-                <div style={{ fontSize: '0.85rem', color: '#64748b', marginBottom: '0.35rem' }}>
-                  Khối lượng ước tính
-                </div>
-                <div style={{ fontSize: '1.5rem', fontWeight: 700, color: '#0f172a' }}>
-                  {evalData.estimatedWeightGrams
-                    ? `${evalData.estimatedWeightGrams} g`
-                    : `${previewModel.estimatedWeightGrams?.toFixed(2) || '3.00'} g`}
-                </div>
-                <div style={{ fontSize: '0.75rem', color: evalData.excessMaterialCost && Number(evalData.excessMaterialCost) > 0 ? '#b45309' : '#166534', marginTop: '0.25rem' }}>
-                  {evalData.excessMaterialCost && Number(evalData.excessMaterialCost) > 0
-                    ? `Vượt mức (+${Number(evalData.excessMaterialCost).toLocaleString('vi-VN')} đ)`
-                    : 'Trong định mức chuẩn (≤ 3.0g)'}
-                </div>
-              </div>
+              {(() => {
+                const effExcessCost = Number(evalData.excessMaterialCost || previewModel.excessMaterialCost || 0);
+                return (
+                  <div style={{ background: '#f8fafc', padding: '1.25rem', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+                    <div style={{ fontSize: '0.85rem', color: '#64748b', marginBottom: '0.35rem' }}>
+                      {t.weightSummary}
+                    </div>
+                    <div style={{ fontSize: '1.5rem', fontWeight: 700, color: '#0f172a' }}>
+                      {evalData.estimatedWeightGrams
+                        ? `${evalData.estimatedWeightGrams} g`
+                        : `${previewModel.estimatedWeightGrams?.toFixed(2) || '3.00'} g`}
+                    </div>
+                    <div style={{ fontSize: '0.75rem', color: effExcessCost > 0 ? '#b45309' : '#166534', marginTop: '0.25rem' }}>
+                      {effExcessCost > 0
+                        ? t('eval.overQuota', { amount: wholeMoney(fmt, effExcessCost) })
+                        : t('eval.withinQuota')}
+                    </div>
+                  </div>
+                );
+              })()}
 
               {(() => {
                 const diffMeta = getDifficultyMeta(evalData.difficultyScore, t);
@@ -342,15 +347,15 @@ export default function DesignEvaluationPage() {
                     <div style={{ fontSize: '0.75rem', color: '#475569', marginTop: '0.35rem', lineHeight: 1.4 }} data-testid="difficulty-note">
                       {diffMeta.isVeryHard ? (
                         <span style={{ color: '#b91c1c', fontWeight: 600 }}>
-                          ⚠️ Ghi chú: {diffMeta.note}
+                          ⚠️ {t('eval.note')}: {diffMeta.note}
                         </span>
                       ) : (
-                        <span>Ghi chú: {diffMeta.note}</span>
+                        <span>{t('eval.note')}: {diffMeta.note}</span>
                       )}
                     </div>
                     {evalData.rulesVersion && (
                       <div style={{ fontSize: '0.7rem', color: '#94a3b8', marginTop: '0.25rem' }}>
-                        Quy tắc: {evalData.rulesVersion}
+                        {t.rulesVersionLabel}: {evalData.rulesVersion}
                       </div>
                     )}
                     {diffMeta.isVeryHard && (
@@ -367,7 +372,7 @@ export default function DesignEvaluationPage() {
                         }}
                         data-testid="difficulty-very-hard-warning"
                       >
-                        💡 <strong>Khuyến cáo:</strong> {diffMeta.advice}
+                        💡 <strong>{t('eval.advicePrefix')}</strong> {diffMeta.advice}
                       </div>
                     )}
                   </div>
@@ -388,17 +393,23 @@ export default function DesignEvaluationPage() {
                 <span className="ring-summary-label">{t.shapeSummary}</span>
                 <span className="ring-summary-value">
                   {is3dMode
-                    ? `Thiết kế 3D (${previewModel.sectorCount} phần)`
+                    ? t('eval.design3dBadge', { count: previewModel.sectorCount })
                     : previewModel.shape?.label}
                 </span>
               </div>
               {is3dMode && previewModel.sectors?.length > 0 && (
                 <div className="ring-summary-item">
-                  <span className="ring-summary-label">Chi tiết từng phần</span>
+                  <span className="ring-summary-label">{t('eval.sectorDetailsTitle')}</span>
                   <div className="ring-summary-value" style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
                     {previewModel.sectors.map((s, idx) => (
                       <div key={idx} style={{ fontSize: '0.8rem', color: '#334155' }}>
-                        Phần {idx + 1}: {s.profileShape} · {s.surfaceTexture} ({s.thicknessMm}×{s.bandWidthMm} mm)
+                        {t('eval.sectorLine', {
+                          idx: idx + 1,
+                          profile: t(`threed.profile.${s.profileShape}`) || s.profileShape,
+                          texture: t(`threed.texture.${s.surfaceTexture}`) || s.surfaceTexture,
+                          thickness: s.thicknessMm,
+                          width: s.bandWidthMm,
+                        })}
                       </div>
                     ))}
                   </div>
@@ -420,9 +431,9 @@ export default function DesignEvaluationPage() {
                 <span className="ring-summary-label">{t.weightSummary}</span>
                 <span className="ring-summary-value">
                   {evalData.estimatedWeightGrams || previewModel.estimatedWeightGrams?.toFixed(2)} g
-                  {evalData.excessMaterialCost && Number(evalData.excessMaterialCost) > 0 && (
+                  {(Number(evalData.excessMaterialCost || previewModel.excessMaterialCost || 0) > 0) && (
                     <span style={{ fontSize: '0.8rem', color: '#b45309', display: 'block' }}>
-                      (Phụ phí khối lượng: +{Number(evalData.excessMaterialCost).toLocaleString('vi-VN')} đ)
+                      {t('eval.excessSurcharge', { amount: wholeMoney(fmt, evalData.excessMaterialCost || previewModel.excessMaterialCost) })}
                     </span>
                   )}
                 </span>
@@ -698,7 +709,7 @@ export default function DesignEvaluationPage() {
                 data-testid="workshop-recommendation-card"
               >
                 <div style={{ fontWeight: 700, fontSize: '1rem', color: '#0f172a' }}>
-                  Recommended
+                  {t('rec.heading')}
                 </div>
                 <button
                   type="button"

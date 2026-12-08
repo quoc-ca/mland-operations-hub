@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback } from 'react';
+import { useState, useMemo, useCallback, useRef } from 'react';
 import { translate } from '../../../shared/i18n/I18nProvider';
 import { messages } from '../messages';
 import {
@@ -30,7 +30,15 @@ export function useWorkshopDesign3dDraft(
   packageReference,
   t = (key, params) => translate(messages, 'vi', key, params),
 ) {
-  const [draft, setDraft] = useState(() => createDefault3dDraft(packageReference));
+  const [draft, setDraftState] = useState(() => createDefault3dDraft(packageReference));
+  const draftRef = useRef(draft);
+  const setDraft = useCallback((updaterOrValue) => {
+    setDraftState((prev) => {
+      const next = typeof updaterOrValue === 'function' ? updaterOrValue(prev) : updaterOrValue;
+      draftRef.current = next;
+      return next;
+    });
+  }, []);
   const [isDirty, setIsDirty] = useState(false);
 
   const previewModel = useMemo(() => derive3dPreviewModel(draft, t), [draft, t]);
@@ -85,39 +93,35 @@ export function useWorkshopDesign3dDraft(
   }, []);
 
   const addGemstone = useCallback((reference, maxQuantityForRef = 10) => {
-    let outcome = { added: false, reason: null, gemstone: null };
-    setDraft((prev) => {
-      const gems = prev.gemstones3d || [];
-      if (gems.length >= 10) {
-        outcome = { added: false, reason: 'TOTAL_LIMIT' };
-        return prev;
-      }
-      const sameTypeCount = gems.filter((g) => g.reference === reference).length;
-      if (sameTypeCount >= maxQuantityForRef) {
-        outcome = { added: false, reason: 'TYPE_LIMIT' };
-        return prev;
-      }
-      const slot = findNextValidGemstoneSlot(prev);
-      if (!slot) {
-        outcome = { added: false, reason: 'NO_SPACE_5MM' };
-        return prev;
-      }
-      const newGem = {
-        id: `gem-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-        reference,
-        theta: slot.theta,
-        vOffset: slot.vOffset,
-      };
-      const nextGems = [...gems, newGem];
-      outcome = { added: true, gemstone: newGem };
-      return {
-        ...prev,
-        gemstones3d: nextGems,
-        components: recomputeComponentsFromGems(nextGems),
-      };
-    });
-    if (outcome.added) setIsDirty(true);
-    return outcome;
+    const prev = draftRef.current;
+    const gems = prev.gemstones3d || [];
+    if (gems.length >= 10) {
+      return { added: false, reason: 'TOTAL_LIMIT', gemstone: null };
+    }
+    const sameTypeCount = gems.filter((g) => g.reference === reference).length;
+    if (sameTypeCount >= maxQuantityForRef) {
+      return { added: false, reason: 'TYPE_LIMIT', gemstone: null };
+    }
+    const slot = findNextValidGemstoneSlot(prev);
+    if (!slot) {
+      return { added: false, reason: 'NO_SPACE_5MM', gemstone: null };
+    }
+    const newGem = {
+      id: `gem-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      reference,
+      theta: slot.theta,
+      vOffset: slot.vOffset,
+    };
+    const nextGems = [...gems, newGem];
+    const nextDraft = {
+      ...prev,
+      gemstones3d: nextGems,
+      components: recomputeComponentsFromGems(nextGems),
+    };
+    draftRef.current = nextDraft;
+    setDraftState(nextDraft);
+    setIsDirty(true);
+    return { added: true, reason: null, gemstone: newGem };
   }, []);
 
   const moveGemstone = useCallback((gemId, theta, vOffset) => {

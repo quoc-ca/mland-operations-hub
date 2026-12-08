@@ -105,4 +105,41 @@ class RingSurfaceMath3dTest {
         assertThat(RingSurfaceMath3d.validateClearance3d(closeGemsReq))
                 .anyMatch(msg -> msg.contains("GEMSTONE_SPACING_TOO_CLOSE"));
     }
+
+    @Test
+    @DisplayName("UTC-012-005: Rejects two gemstones closer than 5.0mm and accepts spacing >= 5.0mm")
+    void validateClearance3d_RejectsGemstonesCloserThan5Mm() {
+        List<RingSectorDto> sectors = List.of(RingSectorDto.builder()
+                .sectorIndex(0)
+                .bandWidthMm(new BigDecimal("4.0"))
+                .thicknessMm(new BigDecimal("2.0"))
+                .profileShape("domed")
+                .surfaceTexture("polished")
+                .build());
+
+        SaveDesignVersionRequest closeReq = SaveDesignVersionRequest.builder()
+                .renderMode("3D")
+                .ringSize("10")
+                .sectorCount(1)
+                .sectors(sectors)
+                .gemstones3d(List.of(
+                        Gemstone3dPlacementDto.builder().id("g1").reference("GEM-CZ-WHITE-2MM").theta(0.0).vOffset(0.0).build(),
+                        Gemstone3dPlacementDto.builder().id("g2").reference("GEM-CZ-BLUE-2MM").theta(0.35).vOffset(0.0).build()))
+                .engraving(EngravingInputDto.builder().enabled(false).build())
+                .build();
+        assertThat(RingSurfaceMath3d.validateClearance3d(closeReq))
+                .anyMatch(m -> m.contains("GEMSTONE_SPACING_TOO_CLOSE"));
+
+        SaveDesignVersionRequest spacedReq = SaveDesignVersionRequest.builder()
+                .renderMode("3D")
+                .ringSize("10")
+                .sectorCount(1)
+                .sectors(sectors)
+                .gemstones3d(List.of(
+                        Gemstone3dPlacementDto.builder().id("g1").reference("GEM-CZ-WHITE-2MM").theta(0.0).vOffset(0.0).build(),
+                        Gemstone3dPlacementDto.builder().id("g2").reference("GEM-CZ-BLUE-2MM").theta(Math.PI).vOffset(0.0).build()))
+                .engraving(EngravingInputDto.builder().enabled(false).build())
+                .build();
+        assertThat(RingSurfaceMath3d.validateClearance3d(spacedReq)).isEmpty();
+    }
 }

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useParams, useSearchParams, useNavigate } from 'react-router';
-import { useLanguage, useT } from '../../../shared/i18n/I18nProvider';
+import { useLanguage, useT, useFormat } from '../../../shared/i18n/I18nProvider';
 import { useWorkshopDesignOptions } from '../application/useWorkshopDesignOptions';
 import { useWorkshopDesign3dDraft } from '../application/useWorkshopDesign3dDraft';
 import { useWorkshopDesignCommand } from '../application/useWorkshopDesignCommand';
@@ -32,7 +32,7 @@ export default function RingConfiguration3DPage() {
   const lang = language === 'en' ? 'en' : 'vi';
   const tFn = useT(messages);
   const t = Object.assign((key, params) => tFn(key, params), messages[lang]);
-  const fmt = lang === 'en' ? 'en-US' : 'vi-VN';
+  const fmt = useFormat();
 
   const targetDesignId = searchParams.get('designId') || null;
   const api = useWorkshopRingDesignApi();
@@ -132,7 +132,7 @@ export default function RingConfiguration3DPage() {
   if (optionsLoading || initialLoading) {
     return (
       <div className="ring-design-container" style={{ textAlign: 'center', padding: '4rem' }}>
-        <p>Đang khởi tạo trình cấu hình nhẫn 3D...</p>
+        <p>{t('threed.loading')}</p>
       </div>
     );
   }
@@ -157,13 +157,13 @@ export default function RingConfiguration3DPage() {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
-              <h1 className="ring-design-title">Thiết kế nhẫn 3D tương tác</h1>
+              <h1 className="ring-design-title">{t('threed.title')}</h1>
               <span style={{ padding: '0.2rem 0.6rem', borderRadius: '999px', background: '#0f172a', color: '#fbbf24', fontSize: '0.75rem', fontWeight: 700 }}>
-                3D Studio · {draft.sectorCount} phần
+                {t('threed.studioBadge', { count: draft.sectorCount })}
               </span>
             </div>
             <p className="ring-design-subtitle">
-              Tùy chỉnh từng phần đai nhẫn 3D, đính đá quý khoảng cách chuẩn 5.0 mm và khắc laser tự co kích thước.
+              {t('threed.subtitle')}
             </p>
           </div>
           <button
@@ -171,7 +171,7 @@ export default function RingConfiguration3DPage() {
             className="ring-btn-secondary"
             onClick={() => navigate(`/workshops/${encodeURIComponent(packageReference)}/design`)}
           >
-            ← Quay lại điểm bắt đầu
+            {t('threed.backToStart')}
           </button>
         </div>
       </div>
@@ -182,7 +182,7 @@ export default function RingConfiguration3DPage() {
         </div>
       )}
 
-      <div className="ring-config-layout">
+      <div className="ring-configurator-layout">
         {/* Left column: Controls */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
           {/* 1. Material */}
@@ -211,11 +211,11 @@ export default function RingConfiguration3DPage() {
                   >
                     <div style={{ fontWeight: 700, fontSize: '0.92rem' }}>{m.name}</div>
                     <div style={{ fontSize: '0.8rem', color: '#b45309', fontWeight: 600 }}>
-                      {wholeMoney(fmt, m.unitPrice)} (định mức 3g)
+                      {wholeMoney(fmt, m.unitPrice)} {t('threed.perQuota')}
                     </div>
                     {!m.selectable && (
                       <div style={{ fontSize: '0.73rem', color: '#9a3412', marginTop: '0.2rem' }}>
-                        Chờ Admin chấm điểm độ khó
+                        {t('threed.pendingDifficulty')}
                       </div>
                     )}
                   </button>
@@ -226,8 +226,8 @@ export default function RingConfiguration3DPage() {
 
           {/* 2. Ring Size + Multi-Sector Shape/Texture/Dimensions */}
           <section className="ring-section-card">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
-              <h2 className="ring-section-title" style={{ margin: 0 }}>2. Size nhẫn, Tiết diện &amp; Phần đai 3D</h2>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem', flexWrap: 'wrap', gap: '0.5rem' }}>
+              <h2 className="ring-section-title" style={{ margin: 0 }}>{t('threed.sizeSectionTitle')}</h2>
               <button
                 type="button"
                 className="ring-btn-secondary"
@@ -235,13 +235,13 @@ export default function RingConfiguration3DPage() {
                 onClick={() => setShowSizeGuideModal(true)}
                 data-testid="open-size-guide-3d"
               >
-                📏 Hướng dẫn đo size
+                {t('threed.sizeGuideBtn')}
               </button>
             </div>
 
             <div style={{ marginBottom: '1rem' }}>
               <div style={{ fontSize: '0.84rem', fontWeight: 600, marginBottom: '0.4rem' }}>
-                Size nhẫn VN: <strong>Size {draft.ringSize}</strong> (Chu vi {getRingCircumferenceMm(draft.ringSize)} mm · Đường kính trong {getRingDiameterMm(draft.ringSize)} mm)
+                {t('threed.sizeMeta', { size: draft.ringSize, circ: getRingCircumferenceMm(draft.ringSize), diam: getRingDiameterMm(draft.ringSize) })}
               </div>
               <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap' }}>
                 {sizes.map((sz) => (
@@ -295,7 +295,7 @@ export default function RingConfiguration3DPage() {
           {/* 4. Attachments */}
           <section className="ring-section-card">
             <h2 className="ring-section-title">{t.attachmentSection}</h2>
-            <p className="ring-section-desc">Các phụ kiện đều hiển thị hiệu ứng 3D trực tiếp trên nhẫn.</p>
+            <p className="ring-section-desc">{t('threed.attachmentsDesc')}</p>
             <AttachmentControls3D
               attachmentOptions={attachments}
               selectedAttachments={draft.attachments}
@@ -336,7 +336,7 @@ export default function RingConfiguration3DPage() {
                 fontWeight: 600,
               }}
             >
-              ⛔ Giữ nguyên vị trí hợp lệ: Khoảng cách tối thiểu giữa đá và đá/khắc mặt ngoài là 5.0 mm!
+              {t('threed.dragBlockedBanner')}
             </div>
           )}
 
@@ -355,28 +355,32 @@ export default function RingConfiguration3DPage() {
 
           <div className="ring-summary-box" style={{ marginTop: '1rem' }}>
             <div className="ring-summary-item">
-              <span className="ring-summary-label">Chất liệu</span>
+              <span className="ring-summary-label">{t('threed.summaryMaterial')}</span>
               <span className="ring-summary-value">{previewModel.material?.label}</span>
             </div>
             <div className="ring-summary-item">
-              <span className="ring-summary-label">Cấu trúc 3D</span>
-              <span className="ring-summary-value">{draft.sectorCount} phần · Size {draft.ringSize} ({previewModel.circumferenceMm} mm)</span>
+              <span className="ring-summary-label">{t('threed.summaryStructure')}</span>
+              <span className="ring-summary-value">{t('threed.summaryStructureValue', { count: draft.sectorCount, size: draft.ringSize, circ: previewModel.circumferenceMm })}</span>
             </div>
             <div className="ring-summary-item">
-              <span className="ring-summary-label">Khối lượng tích phân ước tính</span>
+              <span className="ring-summary-label">{t('threed.summaryWeight')}</span>
               <span className="ring-summary-value">
                 <strong>{previewModel.estimatedWeightGrams.toFixed(2)} g</strong>
                 {previewModel.excessMaterialCost > 0 && (
                   <span style={{ color: '#b45309', fontSize: '0.78rem', display: 'block' }}>
-                    (+{wholeMoney(fmt, previewModel.excessMaterialCost)} vượt định mức 3.0g)
+                    {t('threed.overQuota', { amount: wholeMoney(fmt, previewModel.excessMaterialCost) })}
                   </span>
                 )}
               </span>
             </div>
             <div className="ring-summary-item">
-              <span className="ring-summary-label">Đá quý / Phụ kiện / Khắc</span>
+              <span className="ring-summary-label">{t('threed.summarySpecs')}</span>
               <span className="ring-summary-value">
-                {(draft.gemstones3d || []).length} đá · {(draft.attachments || []).length} phụ kiện · {(draft.engraving?.enabled ? (draft.engraving?.items || []).length : 0) + (draft.engraving?.customImages || []).length} mục khắc
+                {t('threed.summarySpecsValue', {
+                  gems: (draft.gemstones3d || []).length,
+                  atts: (draft.attachments || []).length,
+                  engs: (draft.engraving?.enabled ? (draft.engraving?.items || []).length : 0) + (draft.engraving?.customImages || []).length,
+                })}
               </span>
             </div>
           </div>
@@ -400,7 +404,7 @@ export default function RingConfiguration3DPage() {
 
           {!isAuthenticated && (
             <p style={{ fontSize: '0.78rem', color: '#64748b', textAlign: 'center', marginTop: '0.5rem' }}>
-              💡 Khách cần đăng nhập để lưu &amp; thẩm định mẫu 3D.
+              {t('threed.guestSaveHint')}
             </p>
           )}
         </div>
@@ -434,16 +438,16 @@ export default function RingConfiguration3DPage() {
             onClick={(e) => e.stopPropagation()}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
-              <h3 style={{ margin: 0 }}>Bảng quy đổi Size nhẫn tiêu chuẩn VN (6–29)</h3>
-              <button type="button" className="ring-btn-secondary" onClick={() => setShowSizeGuideModal(false)}>Đóng</button>
+              <h3 style={{ margin: 0 }}>{t('threed.sizeGuideModalTitle')}</h3>
+              <button type="button" className="ring-btn-secondary" onClick={() => setShowSizeGuideModal(false)}>{t('threed.close')}</button>
             </div>
             <img
               src="/size-guide/bang-size.jpg"
-              alt="Bảng quy đổi size nhẫn"
+              alt={t('threed.sizeGuideModalTitle')}
               style={{ width: '100%', borderRadius: '8px', marginBottom: '0.75rem' }}
             />
             <p style={{ fontSize: '0.85rem', color: '#475569' }}>
-              Chu vi nhẫn (mm) = Số Size + 40. Bạn có thể cuộn dây quanh ngón tay để đo chu vi tính bằng milimét và chọn size tương ứng.
+              {t('threed.sizeGuideFormula')}
             </p>
           </div>
         </div>
