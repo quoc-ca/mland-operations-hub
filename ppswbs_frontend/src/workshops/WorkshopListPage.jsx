@@ -5,6 +5,7 @@ import { listWorkshopPackages } from '../api/workshops';
 import { useFormat, useT } from '../shared/i18n/I18nProvider';
 import { messages } from './messages';
 import { PackageImage } from './PackageImage';
+import PackageReviewSummary from '../features/reviewmanagement/ui/PackageReviewSummary';
 import {
   offersForPackage,
   usePublicWorkshopPrograms,
@@ -155,6 +156,8 @@ export function WorkshopListPage() {
           onClose={() => setActiveOfferModal(null)}
         />
       )}
+
+      <PackageReviewSummary allPackages />
     </main>
   );
 }

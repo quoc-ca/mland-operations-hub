@@ -212,7 +212,8 @@ describe('Revision R-SL: Shared Browser Session Lifecycle & Router Boundary (FR-
         // Dismiss button removes the flash notice
         const dismissBtn = screen.getByRole('button', { name: /đóng thông báo/i });
         fireEvent.click(dismissBtn);
-        expect(screen.queryByText('Đã đăng xuất')).not.toBeInTheDocument();
+        // The notice leaves with a short animation before it is removed.
+        await waitFor(() => expect(screen.queryByText('Đã đăng xuất')).not.toBeInTheDocument());
       });
 
       it('Topbar logout failure keeps control in place, enables retry, and does not navigate', async () => {

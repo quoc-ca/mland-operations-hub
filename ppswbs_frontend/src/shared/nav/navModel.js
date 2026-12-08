@@ -88,6 +88,7 @@ export const GROUPS = [
       },
       { id: 'availability', vi: 'Chi nhánh áp dụng gói', en: 'Package locations', to: '/operations/package-availability', match: ['/operations/package-availability*'], visible: manager },
       { id: 'add-ons', vi: 'Dịch vụ thêm của gói', en: 'Package add-ons', to: '/operations/package-add-ons', match: ['/operations/package-add-ons*'], visible: manager },
+      { id: 'booking-settings', vi: 'Cấu hình đặt vé', en: 'Booking settings', to: '/operations/booking-settings', match: ['/operations/booking-settings*'], visible: manager },
     ],
   },
   {

@@ -31,7 +31,8 @@ const filtered = link => FILTERED[link] || link;
 describe('navigation model', () => {
   it('has the nine groups plus the two GHTK groups, each with at most five tabs, and unique ids', () => {
     expect(GROUPS.map(group => group.id)).toEqual(['home', 'products', 'promotions', 'customers', 'retail', 'workshop', 'collect', 'tickets', 'system', 'carrier-orders', 'carrier-stats']);
-    GROUPS.forEach(group => expect(group.tabs.length).toBeLessThanOrEqual(5));
+    // Owner decision 2026-12-07 (Hồ Hoàng Quốc): Workshop holds a sixth tab, the booking settings.
+    GROUPS.forEach(group => expect(group.tabs.length).toBeLessThanOrEqual(group.id === 'workshop' ? 6 : 5));
     const keys = GROUPS.flatMap(group => group.tabs.map(tab => tabKey(group, tab)));
     expect(new Set(keys).size).toBe(keys.length);
   });

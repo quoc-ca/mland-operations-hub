@@ -3,9 +3,9 @@
 > **OTA đã bị loại 2026-11-25** (chưa có tài khoản/sandbox đối tác): feature 003.4 và mọi hành vi OTA không còn hiệu lực. Phần còn nhắc OTA/003.4 bên dưới (Clarifications, câu "superseded") chỉ là lịch sử. Xem [quyết định loại OTA](../ota-removal-2026-11-25.md).
 
 **Date created**: 2026-10-07
-**Date updated**: 2026-12-01
+**Date updated**: 2026-12-08
 **Author**: Hồ Hoàng Quốc
-**Last updated by**: Phan Sơn
+**Last updated by**: Hồ Hoàng Quốc
 
 **Input**: [spec.md](./spec.md), [research.md](./research.md), [plan.md](./plan.md),
 [data-model.md](./data-model.md), [quickstart.md](./quickstart.md), the
@@ -509,3 +509,23 @@ Mapping: FR-041b → T183, T190; FR-041c → T183, T192; FR-041d → T186, T191,
 - [x] T213 **Done 2026-12-01:** `WorkshopLookupPage.jsx` blur check per field; `guestContactSession.js` saved by `GroupHoldPanel` before the VNPay redirect (Guest only), read by `WorkshopPaymentReturnPage.jsx` which fills the field and reads the group. `guestFeedback.test.jsx`. [FE] Lookup page checks email/phone on blur (as `CartQuotePanel`); payment start saves the Guest contact for the group in the tab's `sessionStorage` and the payment return page fills it in and reads the group. Traces to Clarifications 2026-12-01, FR-048. Check: Vitest.
 - [x] T214 **Done 2026-12-01:** `WorkshopCartPage.jsx` "Xóa toàn bộ" + `ConfirmDialog`; `WorkshopDetailPage.jsx` add-to-cart refuses beyond the seats left after the cart's tickets of the same session (`cartTicketsBySession`); the cart warns above the quote button when ticked lines of one session add up beyond its free seats (`useCartAvailabilityDetails`). The single-line stepper keeps the existing NOT_ENOUGH row check. `guestFeedback.test.jsx`. [FE] Cart: "Xóa toàn bộ" with confirm dialog (`clearCart()`); adding to the cart counts the tickets of the same session already in the cart against its free seats; the quote step warns when cart lines of one session together exceed its free seats. Traces to Clarifications 2026-12-01. Check: Vitest.
 - [x] T215 **Done 2026-12-01 (browser check open):** `-Dtest=**/workshopbooking/**` 475 tests, 473 pass; `BookingGroupRecoveryMySqlIT` and `BookingTimePaymentListMySqlIT` failed once on group creation (409 instead of 201, before any limit) and pass alone (5/5, 9/9): shared-database order effect, not these changes. FE `npx vitest run src/workshops src/api src/workshop-operations src/workshop-settlement` 601/601, `npm run build` OK. Browser check not run. [Test] Narrow backend tests and `npx vitest run src/workshops src/api`, `npm run build`; browser check on local left for the owner's run.
+
+## Booking window and deposit settings (FR-065–FR-069, decided 2026-12-07 by Hồ Hoàng Quốc)
+
+*Design: plan.md "Booking window and deposit settings". Approved for
+implementation 2026-12-07 (approval.md). OD-1–OD-4 were decided by Hồ Hoàng
+Quốc 2026-12-07 (plan.md).*
+
+**Order** (this file's T216–T222 unless marked 003.2): T216 first; T217 after
+T216 and 003.2 T220; T218 after 003.2 T220 and T222; T219 after 003.2 T221; T220
+after T217 and 003.2 T222; T221 after T216–T220; T222 last, after 003.2 T223.
+
+- [x] T216 **Done 2026-12-07:** V218; range and existing-snapshot check in `GroupBookingFlowMySqlIT`. [BE] New migration (next free version after fetching `origin/develop`; V216 is the latest seen 2026-12-07) replacing `ck_tps_kind` as in data-model; V113 untouched. Traces to FR-069. Check: migration runs on a database with existing snapshots; inserts with `D` = 5,000 and 10,000,000 pass, collected 4,999 `DEPOSIT` fails.
+- [x] T217 **Done 2026-12-07:** `TicketBenefitAllocatorTest`, `WorkshopCartBookingTest`. [BE] `TicketBenefitAllocator.allocate` takes `depositVnd` (remove `DEPOSIT_VND`); `WorkshopCartPricingService` reads `getBookingSettings()` once per request through `WorkshopOperationsAdapter` and carries it in `PricedCart`; `WorkshopCartBenefitService.allocate` uses that value. Traces to FR-069, FR-035. Check: allocator cases at final price 0, `D`, `D+1`, group under 5,000; stored tickets unchanged after a change of `D`; open quote then change of `D` → 409 `QUOTE_CHANGED`.
+- [x] T218 **Done 2026-12-07:** `LatePaymentReviewIT`, `LatePaymentReviewServiceTest`. [BE] `LatePaymentReviewService`: remove `MIN_LEAD`, `START_TIME` when `now > start + L` for any session; new label; `resultDue` unchanged. Traces to FR-068, FR-040a. Decision OD-1. Check: `LatePaymentReviewIT` at `start + L`, after it, `IN_PROGRESS` inside the window auto-reconfirms, `SALES_PAUSED` goes to the Manager.
+- [x] T219 **Done 2026-12-07:** the deposit line on the page is now `detail.paymentText` (`depositValue` is unused since the page redesign), so both take `{amount}`; Vitest. [FE] `messages.detail.js` `detail.rules.depositValue` with `{amount}` (VI/EN), `WorkshopDetailPage.jsx` reads the settings (client in `api/workshops.js`), no number when the read fails; `messages.audit.js` `lateCondition.START_TIME` without "2 hours". Traces to FR-069, FR-068. Check: Vitest.
+- [x] T220 **Done 2026-12-07:** `GroupBookingFlowMySqlIT`. [BE] Integration: quote, group creation and capacity hold on an `IN_PROGRESS` session inside the window are accepted and confirm with tickets; past the window, beyond the furthest value, and a multi-session line with one session outside are refused; a hold taken inside the window confirms after it (OD-2). Traces to FR-066, FR-067. Check: MySQL integration.
+- [x] T221 **Done 2026-12-07:** see 003.2 T224; `TicketRecipientIT` passes with `WORKSHOP_BOOKING_RECOVERY_RATE_LIMIT_MAX_ATTEMPTS=30` (local `.env` overrides it). Vitest src/workshops, src/api, src/workshop-operations, src/shared and `npm run build` passed. [Test] `-Dtest=**/workshopbooking/**`, `WorkshopBookingContractIT`, `ModulithArchitectureTests`; 003.3 ticket-change tests still refuse a started target. `npx vitest run src/workshops src/api src/workshop-operations`, `npm run build`.
+- [x] T222 [Test] Browser check with a live stack: Manager changes the three values; Guest sees the new deposit, books a session that started inside the limit, and no longer sees one beyond the furthest value; handover to `ppswbs-testing/`. **Done 2026-12-08:** local browser check passed (settings 60/30/150,000 then furthest 7; Guest hold GRP-0A95AC065E554583BE8F on a started session, which was temporarily re-timed in the local DB and restored; payment not exercised); handover `ppswbs-testing/TEST-HANDOFF-2026-12-08--feature-003-booking-settings.md`.
+
+Mapping: FR-065 → 003.2 T220, T221, T223; FR-066/FR-067 → 003.2 T222, this file T220, T222; FR-068 → T218, T219; FR-069 → T216, T217, T219.
