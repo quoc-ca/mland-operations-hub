@@ -7,6 +7,7 @@ import RingConfigurationPage from './ui/RingConfigurationPage';
 import DesignEvaluationPage from './ui/DesignEvaluationPage';
 import BranchCompatibilityPage from './ui/BranchCompatibilityPage';
 import MemberDesignHistoryPage from './ui/MemberDesignHistoryPage';
+import ManagerRingModelsPage from './ui/ManagerRingModelsPage';
 import './ring-design.css';
 import { RoleArea } from '../../shared/auth/RoleArea';
 
@@ -52,6 +53,14 @@ export const ringDesignConfigurationRoutes = [
     element: (
       <RoleArea roles={['MEMBER']} requiredText="Bạn cần đăng nhập để tiếp tục.">
         <MemberDesignHistoryPage />
+      </RoleArea>
+    ),
+  },
+  {
+    path: '/catalogue-management/ring-models',
+    element: (
+      <RoleArea roles={['MANAGER']}>
+        <ManagerRingModelsPage />
       </RoleArea>
     ),
   },

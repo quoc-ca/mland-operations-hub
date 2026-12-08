@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState } from 'react';
+import React, { createContext, useContext, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router';
 import { useAuth } from '../auth/AuthProvider';
@@ -181,12 +181,13 @@ export default function OperationsShell() {
   const [slot, setSlot] = useState(null);
   const isVi = language === 'vi';
 
-  const [collapsed, setCollapsed] = useState(readCollapsed);
-  const toggle = () => setCollapsed(prev => {
-    const next = !prev;
-    try { window.localStorage.setItem(COLLAPSE_KEY, next ? '1' : '0'); } catch { /* preference is optional */ }
-    return next;
-  });
+  const [collapsed, setCollapsed] = useState(false);
+  const toggle = () => setCollapsed(prev => !prev);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+
+  useEffect(() => {
+    setDrawerOpen(false);
+  }, [pathname]);
 
   const here = locate(pathname);
   const groups = visibleGroups(role);
@@ -196,7 +197,14 @@ export default function OperationsShell() {
   const isCarrier = role === 'CARRIER';
 
   return (
-    <div className={`ops-shell${collapsed ? ' collapsed' : ''}${isCarrier ? ' carrier-theme' : ''}`}>
+    <div className={`ops-shell${collapsed ? ' collapsed' : ''}${drawerOpen ? ' drawer-open' : ''}${isCarrier ? ' carrier-theme' : ''}`}>
+      {drawerOpen && (
+        <div
+          className="ops-drawer-backdrop"
+          onClick={() => setDrawerOpen(false)}
+          aria-hidden="true"
+        />
+      )}
       <aside className="ops-rail" aria-label={t('railLabel')}>
         {isCarrier
           ? <Link to="/carrier" className="ops-logo ops-logo-ghtk" aria-label="GHTK">G</Link>
@@ -216,6 +224,7 @@ export default function OperationsShell() {
                 className={`ops-rail-item${current ? ' active' : ''}`}
                 aria-current={current ? 'true' : undefined}
                 aria-label={Number.isInteger(total) && total > 0 ? `${label}, ${total}` : label}
+                onClick={() => setDrawerOpen(false)}
               >
                 <Icon name={group.icon} />
                 <span className="ops-label">{label}</span>
@@ -230,6 +239,17 @@ export default function OperationsShell() {
       <div className="ops-page">
         {here && (
           <header className="ops-header">
+            <button
+              type="button"
+              className="ops-hamburger"
+              onClick={() => setDrawerOpen(true)}
+              aria-label="Mở menu điều hướng"
+              aria-expanded={drawerOpen}
+            >
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                <path d="M4 6h16M4 12h16M4 18h16" />
+              </svg>
+            </button>
             {isCarrier && <CarrierTopRight />}
             <BackButton tabTo={here.tab.to} />
             <nav className="ops-crumb" aria-label={t('breadcrumb')}>

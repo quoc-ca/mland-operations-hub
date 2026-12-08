@@ -13,6 +13,15 @@ public interface SharedMediaFacade {
     record Content(String contentType, InputStream content) {
     }
 
+    record UploadResult(UUID mediaId, String state, String contentType, long byteCount) {
+    }
+
+    /**
+     * Non-transactional upload of a JPEG/PNG/WebP image with UUID command idempotency key (016/012).
+     * Callers must open a transaction afterwards to {@link #attachOwned} if ownership is required immediately.
+     */
+    UploadResult upload(String actorId, UUID commandId, String contentType, byte[] bytes);
+
     /** Joins the caller's transaction. The image must be READY and uploaded by {@code actorId}. */
     void attachOwned(String actorId, String ownerModule, String ownerRecordRef, UUID mediaId);
 

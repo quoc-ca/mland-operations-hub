@@ -51,6 +51,8 @@ public class WorkshopOperationsFacadeImpl implements WorkshopOperationsFacade {
     private final edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.dao.SessionStaffAssignmentRepository staffAssignmentRepository;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private WorkshopLocationRepository locationRepository;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private WorkshopPackageRepository packageRepository;
 
     @Override
     @Transactional(readOnly = true)
@@ -408,6 +410,15 @@ public class WorkshopOperationsFacadeImpl implements WorkshopOperationsFacade {
         if (locationRepository == null) return List.of();
         return locationRepository.findByActiveTrue().stream()
                 .map(loc -> new WorkshopLocationSnapshot(loc.getId(), loc.getCode(), loc.getDisplayName(), loc.isActive()))
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<PublishedPackageRef> listPublishedPackages() {
+        if (packageRepository == null) return List.of();
+        return packageRepository.findByStateOrderByIdAsc(WorkshopPackageState.PUBLISHED).stream()
+                .map(pkg -> new PublishedPackageRef(String.valueOf(pkg.getId()), pkg.getName()))
                 .toList();
     }
 }
