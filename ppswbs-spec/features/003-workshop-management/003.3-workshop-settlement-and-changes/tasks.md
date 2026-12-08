@@ -502,3 +502,9 @@ Mapping: FR-043 → T221–T225. Depends: T221 → T222, T223 → T224; T225 →
 - [x] T228 **Done 2026-12-09** [Spec] Contract and spec note.
 
 Mapping: removes FR-056 and the debt part of FR-035 → T226–T228.
+
+## Removal of the absorbed-undercharge record (decided 2026-12-09 by Hồ Hoàng Quốc)
+
+- [x] T229 **Done 2026-12-09** [BE/FE/Spec] Remove the record, void and list of absorbed undercharges (API, page, folio buttons, contract). The table `settlement_absorbed_undercharges` stays. A folio correction that leaves an undercharge is still never collected.
+
+Mapping: removes FR-057 → T229.

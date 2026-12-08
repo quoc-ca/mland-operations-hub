@@ -29,8 +29,6 @@ export function createSettlementApi(http) {
     voidLine: (code, lineId, body, key) => write(`${ticket(code)}/folio/lines/${enc(lineId)}/voids`, body, key),
     voidCollection: (code, collectionId, body, key) => write(`${ticket(code)}/folio/collections/${enc(collectionId)}/voids`, body, key),
     reverseCashCollection: (code, collectionId, body, key) => write(`${ticket(code)}/folio/collections/${enc(collectionId)}/cash-reversals`, body, key),
-    recordAbsorbedUndercharge: (code, body, key) => write(`${ticket(code)}/folio/absorbed-undercharges`, body, key),
-    voidAbsorbedUndercharge: (code, reference, body, key) => write(`${ticket(code)}/folio/absorbed-undercharges/${enc(reference)}/voids`, body, key),
     grantChangeAllowance: (code, body, key) => write(`${ticket(code)}/change-allowances`, body, key),
     listAddOns: code => http(`${ticket(code)}/folio/add-ons`),
     addCharge: (code, body, key) => write(`${ticket(code)}/folio/charges`, body, key, { suppressAccessDenied: true }),
@@ -49,7 +47,6 @@ export function createSettlementApi(http) {
     confirmCashDifference: (cashCloseId, body, key) => write(`/api/v1/workshop-cash-closes/${enc(cashCloseId)}/difference-confirmations`, body, key),
 
     // Manager read-only lists (FR-056, FR-057).
-    listAbsorbedUndercharges: query => http('/api/v1/workshop-absorbed-undercharges', { query }),
 
     // Bank refunds.
     listRefunds: query => http('/api/v1/workshop-refund-requests', { query }),

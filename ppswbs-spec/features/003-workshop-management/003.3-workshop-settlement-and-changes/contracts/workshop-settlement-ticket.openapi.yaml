@@ -389,64 +389,6 @@ paths:
         '401': {$ref: '#/components/responses/Problem'}
         '403': {$ref: '#/components/responses/Problem'}
         '404': {$ref: '#/components/responses/Problem'}
-  /api/v1/workshop-tickets/{ticketCode}/folio/absorbed-undercharges:
-    post:
-      summary: Manager records an undercharge Mland absorbs on a FINALIZED ticket folio (FR-057, planned)
-      description: >-
-        FR-056/FR-057, added 2026-11-15, SERVED 2026-11-16 (task T135). Manager
-        only; reason and Idempotency-Key required; audited. Allowed only on a
-        FINALIZED ticket folio (409 FOLIO_NOT_FINALIZED otherwise). Documentation only: it collects nothing, does not reopen or
-        change the folio, its lines, balance or Loyalty earn, does not touch
-        confirmed or closed cash, and names no employee. The record is
-        immutable; a mistake is voided once and a correct amount is recorded
-        as a new record. A replay with the same Idempotency-Key returns the
-        stored record; a changed reuse is 409 IDEMPOTENCY_CONFLICT.
-        Cap (decided 2026-11-15, CHK009): amountVnd may not exceed the ticket's
-        folio total (price plus add-ons and variable charges, voided lines
-        excluded), and the non-voided records of one ticket together may not
-        exceed it either; a larger amount is 422 (code UNDERCHARGE_EXCEEDS_FOLIO_TOTAL, T156).
-      security: [{bearerAuth: []}]
-      parameters: [{$ref: '#/components/parameters/TicketCode'}, {$ref: '#/components/parameters/IdempotencyKey'}]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [amountVnd, reason]
-              properties:
-                amountVnd: {allOf: [{$ref: '#/components/schemas/Vnd'}], pattern: '^[1-9][0-9]*$', description: 'Whole VND string above 0 (Vnd without the value 0).'}
-                reason: {type: string, minLength: 1, maxLength: 1000}
-      responses:
-        '201': {description: Recorded, content: {application/json: {schema: {$ref: '#/components/schemas/AbsorbedUndercharge'}}}}
-        '400': {$ref: '#/components/responses/Problem'}
-        '401': {$ref: '#/components/responses/Problem'}
-        '403': {$ref: '#/components/responses/Problem'}
-        '404': {$ref: '#/components/responses/Problem'}
-        '409': {$ref: '#/components/responses/Problem'}
-        '422': {$ref: '#/components/responses/Problem'}
-  /api/v1/workshop-tickets/{ticketCode}/folio/absorbed-undercharges/{underchargeReference}/voids:
-    post:
-      summary: Manager voids a mistaken absorbed-undercharge record once (FR-057, planned)
-      description: >-
-        FR-056/FR-057, added 2026-11-15, SERVED 2026-11-16 (task T135). Manager
-        only; reason and Idempotency-Key required; audited. The record keeps
-        its original content, becomes VOIDED and no longer counts in totals. A
-        record already voided is 409; a replay with the same Idempotency-Key
-        returns the stored record.
-      security: [{bearerAuth: []}]
-      parameters:
-        - {$ref: '#/components/parameters/TicketCode'}
-        - {name: underchargeReference, in: path, required: true, schema: {type: string}}
-        - {$ref: '#/components/parameters/IdempotencyKey'}
-      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/ReasonRequest'}}}}
-      responses:
-        '200': {description: Voided, content: {application/json: {schema: {$ref: '#/components/schemas/AbsorbedUndercharge'}}}}
-        '400': {$ref: '#/components/responses/Problem'}
-        '401': {$ref: '#/components/responses/Problem'}
-        '403': {$ref: '#/components/responses/Problem'}
-        '404': {$ref: '#/components/responses/Problem'}
-        '409': {$ref: '#/components/responses/Problem'}
   /api/v1/workshop-refund-account-key-replacements:
     post:
       summary: Manager replaces the refund-account encryption key operationally (FR-040)

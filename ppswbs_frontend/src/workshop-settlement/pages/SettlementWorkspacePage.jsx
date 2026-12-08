@@ -31,10 +31,10 @@ export function simulatorLink(paymentUrl, baseUrl = SIMULATOR_BASE_URL) {
     return ref ? `${baseUrl.replace(/\/$/, '')}/api/v1/integrations/payments/simulator/${encodeURIComponent(ref)}` : '';
   } catch { return ''; }
 }
-// T145: the 409 codes of a cash reversal (FR-036/FR-053) and of an absorbed undercharge; their text is ws.problem.<CODE>.
+// T145: the 409 codes of a cash reversal (FR-036/FR-053); their text is ws.problem.<CODE>.
 const WORKSPACE_PROBLEMS = [
   'FINAL_BILL_NOT_OPEN', 'COLLECTION_UNDER_REFUND', 'CASH_DAY_NOT_CLOSED', 'COLLECTION_NOT_CASH', 'COLLECTION_ALREADY_VOIDED',
-  'COLLECTION_ALREADY_REVERSED', 'COLLECTION_NOT_CONFIRMED', 'VNPAY_COLLECTION_NOT_VOIDABLE', 'FOLIO_NOT_FINALIZED', 'UNDERCHARGE_EXCEEDS_FOLIO_TOTAL',
+  'COLLECTION_ALREADY_REVERSED', 'COLLECTION_NOT_CONFIRMED', 'VNPAY_COLLECTION_NOT_VOIDABLE',
 ];
 
 /** Collections in the order VNPay, cash, bank transfer (booking-time payment first); the amounts are the server's. */
@@ -167,9 +167,6 @@ export default function SettlementWorkspacePage() {
   const [failing, setFailing] = useState(null);
   const [voiding, setVoiding] = useState(null); // { kind: 'line' | 'collection', id, label }
   const [reversing, setReversing] = useState(null); // the CONFIRMED cash collection of a closed day
-  const [undercharge, setUndercharge] = useState(null); // { amount, amountError } while the record dialog is open
-  const [voidingUndercharge, setVoidingUndercharge] = useState(null);
-  const [undercharges, setUndercharges] = useState([]); // records made or voided on this screen for this ticket
   const [addOn, setAddOn] = useState([]); // catalogue references the customer agreed to
   const [consent, setConsent] = useState(false);
   const [charge, setCharge] = useState({ description: '', amount: '', reason: '' });
@@ -222,7 +219,7 @@ export default function SettlementWorkspacePage() {
     return out;
   }
 
-  const lookup = event => { event.preventDefault(); setSearchParams(ticketInput.trim() ? { ticket: ticketInput.trim() } : {}, { replace: true }); setTicketCode(ticketInput.trim()); setCheckout(null); setMessage(''); setUndercharges([]); command.reset(); };
+  const lookup = event => { event.preventDefault(); setSearchParams(ticketInput.trim() ? { ticket: ticketInput.trim() } : {}, { replace: true }); setTicketCode(ticketInput.trim()); setCheckout(null); setMessage(''); command.reset(); };
 
   const submitCollection = event => {
     event.preventDefault();
@@ -243,19 +240,6 @@ export default function SettlementWorkspacePage() {
     const out = await run(key => api.reverseCashCollection(ticketCode, reversing.collectionId, { reason }, key), t('ws.msg.cashReversed'),
       result => setMessage(t('ws.msg.cashReversedDetail', { amount: signedMoney(fmt, result?.amountVnd), date: result?.workingDate })));
     if (out.ok) setReversing(null);
-  };
-
-  const confirmUndercharge = async reason => {
-    if (!isWholeVnd(undercharge.amount)) { setUndercharge(v => ({ ...v, amountError: t('ws.underAmountError') })); return; }
-    const out = await run(key => api.recordAbsorbedUndercharge(ticketCode, { amountVnd: undercharge.amount.trim(), reason }, key), t('ws.msg.underRecorded'),
-      result => result && setUndercharges(list => [...list, result]));
-    if (out.ok) setUndercharge(null);
-  };
-
-  const confirmVoidUndercharge = async reason => {
-    const out = await run(key => api.voidAbsorbedUndercharge(ticketCode, voidingUndercharge.underchargeReference, { reason }, key), t('ws.msg.underVoided'),
-      result => result && setUndercharges(list => list.map(item => (item.underchargeReference === result.underchargeReference ? result : item))));
-    if (out.ok) setVoidingUndercharge(null);
   };
 
   const confirmDangerous = async reason => {
@@ -326,7 +310,6 @@ export default function SettlementWorkspacePage() {
             </div>
             <div className="ops-actions">
               <button className="button primary" type="button" disabled={command.pending || bill.status === 'FINALIZED' || bill.status === 'CLOSED' || bill.sessionStarted === false} onClick={() => run(key => api.finalize(ticketCode, key), t('ws.msg.finalized'))}>{t('ws.finalize')}</button>
-              {isManager && bill.status === 'FINALIZED' && <button className="button outline" type="button" onClick={() => setUndercharge({ amount: '', amountError: '' })}>{t('ws.recordUndercharge')}</button>}
             </div>
             {bill.sessionStarted === false && bill.status === 'OPEN' && <p className="muted" role="note">{t('ws.finalizeNotStarted')}</p>}
           </article>
@@ -461,26 +444,6 @@ export default function SettlementWorkspacePage() {
             </article>
           )}
 
-          {isManager && undercharges.length > 0 && (
-            <article className="wsp-panel" aria-label={t('ws.underAria')}>
-              <div className="wsp-panel-head"><h2>{t('ws.underTitle')}</h2><span className="muted">{t('ws.underHint')}</span></div>
-              <table className="ops-table">
-                <thead><tr><th>{t('ws.col.reference')}</th><th>{t('ws.col.amount')}</th><th>{t('ws.col.reason')}</th><th>{t('ws.col.status')}</th><th /></tr></thead>
-                <tbody>
-                  {undercharges.map(record => (
-                    <tr key={record.underchargeReference}>
-                      <td>{record.underchargeReference}</td>
-                      <td>{fmt.money(record.amountVnd)}</td>
-                      <td>{record.reason}</td>
-                      <td><span className="ops-status">{underStatus(record.status)}</span></td>
-                      <td>{record.status === 'ACTIVE' && <button type="button" className="button outline" onClick={() => setVoidingUndercharge(record)}>{t('ws.voidRecord')}</button>}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              <p className="muted small">{t('ws.underNote')}</p>
-            </article>
-          )}
 
           {isManager && bill.status === 'FINALIZED' && <FolioCorrectionPanel key={ticketCode} api={api} ticketCode={ticketCode} />}
         </section>
@@ -489,15 +452,6 @@ export default function SettlementWorkspacePage() {
 
       <ReasonDialog open={Boolean(reversing)} title={t('ws.reverseTitle')} confirmLabel={t('ws.reverseCash')} pending={command.pending} onCancel={() => setReversing(null)} onConfirm={confirmReversal}>
         <p>{t('ws.reverseBody')}</p>
-      </ReasonDialog>
-      <ReasonDialog open={Boolean(undercharge)} title={t('ws.underDialogTitle')} confirmLabel={t('ws.underDialogConfirm')} pending={command.pending} onCancel={() => setUndercharge(null)} onConfirm={confirmUndercharge}>
-        <p>{t('ws.underDialogBody')}</p>
-        <Field label={t('ws.amountVnd')} error={undercharge?.amountError || undefined}>
-          <input inputMode="numeric" value={undercharge?.amount || ''} onChange={event => setUndercharge(v => ({ ...v, amount: event.target.value, amountError: '' }))} />
-        </Field>
-      </ReasonDialog>
-      <ReasonDialog open={Boolean(voidingUndercharge)} title={t('ws.voidUnderTitle')} confirmLabel={t('ws.voidRecord')} pending={command.pending} onCancel={() => setVoidingUndercharge(null)} onConfirm={confirmVoidUndercharge}>
-        <p>{t('ws.voidUnderBody')}</p>
       </ReasonDialog>
       <ReasonDialog open={dialogOpen} title={dialogTitle} confirmLabel={tShared('confirm')} pending={command.pending}
         onCancel={() => { setFailing(null); setVoiding(null); }} onConfirm={confirmDangerous}>
