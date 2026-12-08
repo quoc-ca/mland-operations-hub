@@ -2,16 +2,13 @@ package edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.service;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.AccountSummary;
 import edu.fpt.sep490_g22.ppswbs_backend.features.loyaltypromotion.facade.BenefitSelection;
 import edu.fpt.sep490_g22.ppswbs_backend.features.loyaltypromotion.facade.SelectionChoice;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.dao.*;
-import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.dto.LatePaymentReviewResponse;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.entity.*;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.facade.LatePaymentRefundPort;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.facade.LatePaymentRefundPort.LatePaymentRefundOutcome;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.facade.LatePaymentRefundPort.OpenLatePaymentRefundCommand;
-import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.facade.LatePaymentReviewQueued;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.facade.WorkshopOperationsAdapter;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.facade.GroupCapacityOutcome;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.facade.OutcomeStatus;
@@ -20,13 +17,9 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.facade.Rese
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.facade.SaleEligibilitySnapshot;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.math.BigInteger;
 import java.time.Duration;
@@ -37,12 +30,11 @@ import java.time.temporal.ChronoUnit;
 import java.util.*;
 
 /**
- * 003.1 FR-040/FR-040a / T094 (decision 2026-11-13). A verified group payment that lands after the hold gets one
- * review per payment (the attempt's merchant reference, shared by IPN and QueryDR). When all five conditions hold
- * the group is re-confirmed as a new acceptance, all or none; otherwise the review waits for a Manager, the payer is
- * told by email, and a reference-only {@link LatePaymentReviewQueued} is published. A Manager may CONFIRM only
- * when the arrival window and/or a duplicate booking alone failed and conditions 1–3 still hold, or REFUND through
- * {@link LatePaymentRefundPort} in the same transaction. Money is never moved to another booking.
+ * 003.1 FR-040 (changed 2026-12-09). A verified group payment that lands after the hold gets one review record per
+ * payment (the attempt's merchant reference, shared by IPN and QueryDR). When all five conditions hold the group is
+ * re-confirmed as a new acceptance, all or none; otherwise a 100% bank refund is opened at once through
+ * {@link LatePaymentRefundPort} in the same transaction, with no Manager decision. Money is never moved to another
+ * booking.
  */
 @Service
 @RequiredArgsConstructor
@@ -55,7 +47,6 @@ public class LatePaymentReviewService {
     public static final String ARRIVAL_WINDOW = "ARRIVAL_WINDOW";
     public static final String DUPLICATE_BOOKING = "DUPLICATE_BOOKING";
     private static final List<String> ORDER = List.of(CAPACITY, START_TIME, AMOUNT, ARRIVAL_WINDOW, DUPLICATE_BOOKING);
-    private static final Set<String> MANAGER_CONFIRMABLE = Set.of(ARRIVAL_WINDOW, DUPLICATE_BOOKING);
 
     static final Duration ARRIVAL_LIMIT = Duration.ofMinutes(60);
     static final Duration RESULT_LIMIT = Duration.ofHours(24);
@@ -70,53 +61,9 @@ public class LatePaymentReviewService {
     private final WorkshopOperationsAdapter operations;
     private final GroupNotificationService notifications;
     private final LatePaymentRefundPort refunds;
-    private final WorkshopBookingAuthorizationService authorization;
-    private final BookingIdempotencyService idempotency;
-    private final ApplicationEventPublisher events;
     private final ObjectMapper mapper;
-    private final ManagerAlertService managerAlerts;
     private final WorkshopCartQuoteRepository quotes;
     private final WorkshopCartBenefitService benefits;
-
-    private static final Map<String, String> CONDITION_LABELS = Map.of(
-            CAPACITY, "Hết chỗ",
-            START_TIME, "Đã quá thời hạn đặt trễ của buổi",
-            AMOUNT, "Số tiền không khớp giá đã ghi nhận",
-            ARRIVAL_WINDOW, "Tiền về sau hơn 60 phút",
-            DUPLICATE_BOOKING, "Khách đã có đặt chỗ khác trùng buổi");
-    private static final java.time.format.DateTimeFormatter DISPLAY_TIME = java.time.format.DateTimeFormatter
-            .ofPattern("HH:mm dd/MM/yyyy").withZone(java.time.ZoneId.of("Asia/Ho_Chi_Minh"));
-
-    /**
-     * FR-040a: alerts every active Manager at once by internal email (template 13, decision 2026-11-13). The email
-     * carries no buyer contact or payment data; the Manager works from the queue.
-     */
-    private void alertManagers(BookingGroup group, List<BookingGroupLine> groupLines, LatePaymentReview review,
-                               String correlationReference) {
-        Set<String> failed = parse(review.getFailedConditions());
-        String due = review.getResultDueAt() == null ? "" : DISPLAY_TIME.format(review.getResultDueAt());
-        String subject = "MLAND – [Cần xử lý trước " + due + "] Tiền về sau hạn, đơn " + group.getGroupCode();
-        String reasons = String.join("; ", failed.stream().map(c -> CONDITION_LABELS.getOrDefault(c, c)).toList());
-        String earliest = review.getEarliestSessionAt() == null ? "chưa xác định"
-                : DISPLAY_TIME.format(review.getEarliestSessionAt());
-        String action = MANAGER_CONFIRMABLE.containsAll(failed)
-                ? "Có thể xác nhận chỗ nếu khách vẫn muốn tham gia và còn chỗ tại thời điểm duyệt."
-                : "Chỉ có thể hoàn tiền 100% qua chuyển khoản ngân hàng.";
-        String body = "Đơn " + group.getGroupCode() + " vừa nhận " + vnd(review.getAmountVnd())
-                + " sau khi thời gian giữ chỗ kết thúc và hệ thống không tự xác nhận lại được.\n\n"
-                + "Lý do: " + reasons + "\n"
-                + "Buổi sớm nhất: " + earliest + "\n"
-                + "Hạn gửi kết quả cho khách: " + due + " (24 giờ kể từ khi tiền về, hoặc trước giờ bắt đầu buổi "
-                + "sớm nhất nếu sớm hơn)\n\n"
-                + action + "\n\n"
-                + "Mở hàng chờ \"Tiền về sau hạn\" trong màn hình quản lý để xử lý.";
-        managerAlerts.alert(group, GroupNotificationService.KIND_LATE_PAYMENT_MANAGER_ALERT,
-                review.getReviewReference(), subject, body, correlationReference);
-    }
-
-    private static String vnd(long amountVnd) {
-        return String.format(Locale.ROOT, "%,d", amountVnd).replace(',', '.') + " VND";
-    }
 
     /** Is this group past its hold, so that a verified payment for it is a late payment? Caller holds the lock. */
     public boolean isLate(BookingGroup group, Instant now) {
@@ -154,7 +101,7 @@ public class LatePaymentReviewService {
             confirmation.releaseExpiredGroup(groupCode, "LATE-" + groupCode, correlationReference);
         }
         List<BookingGroupLine> groupLines = lines.findByGroupIdOrderByLineIndexAsc(group.getId());
-        Evaluation evaluation = evaluate(group, groupLines, amountVnd, arrivedAt, now, true);
+        Evaluation evaluation = evaluate(group, groupLines, amountVnd, arrivedAt, now);
 
         LatePaymentReview review = reviews.save(LatePaymentReview.builder()
                 .reviewReference(UUID.randomUUID().toString())
@@ -182,132 +129,28 @@ public class LatePaymentReviewService {
         }
         review.setFailedConditions(join(failed));
         reviews.save(review);
-        audit(group, groupLines, "SYSTEM", null, "LATE_PAYMENT_REVIEW_QUEUED", correlationReference, review.getFailedConditions());
+        openRefund(group, review, correlationReference);
+        audit(group, groupLines, "SYSTEM", null, "LATE_PAYMENT_REFUND", correlationReference, review.getFailedConditions());
         notifications.queue(group, null, GroupNotificationService.KIND_LATE_PAYMENT_PENDING, group.getContactEmail(),
                 "MLAND – Thanh toán cho đơn " + group.getGroupCode() + " đến sau thời hạn",
-                pendingBody(group, amountVnd), List.of(), null, correlationReference);
-        alertManagers(group, groupLines, review, correlationReference);
-        LatePaymentReviewQueued queued = new LatePaymentReviewQueued(review.getReviewReference(), group.getGroupCode(),
-                review.getEarliestSessionAt(), review.getResultDueAt(), correlationReference);
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    try {
-                        events.publishEvent(queued);
-                    } catch (RuntimeException ex) {
-                        log.warn("Late-payment queue event {} failed: {}", queued.reviewReference(), ex.getClass().getSimpleName());
-                    }
-                }
-            });
-        } else {
-            try {
-                events.publishEvent(queued);
-            } catch (RuntimeException ex) {
-                log.warn("Late-payment queue event {} failed: {}", queued.reviewReference(), ex.getClass().getSimpleName());
-            }
-        }
-        log.info("Late payment for group {} queued for a Manager: {}", groupCode, review.getFailedConditions());
+                refundBody(group, amountVnd), List.of(), null, correlationReference);
+        log.info("Late payment for group {} is being refunded: {}", groupCode, review.getFailedConditions());
         return review;
     }
 
-    /** FR-040a: the Manager queue, earliest session first. Manager only; no buyer contact data. */
-    @Transactional(readOnly = true)
-    public List<LatePaymentReviewResponse> queue(String authorizationHeader, String outcome) {
-        requireManager(authorizationHeader);
-        String status = outcome == null || outcome.isBlank() ? LatePaymentReview.PENDING_MANAGER : outcome.trim();
-        if (!Set.of(LatePaymentReview.AUTO_RECONFIRMED, LatePaymentReview.PENDING_MANAGER,
-                LatePaymentReview.MANAGER_CONFIRMED, LatePaymentReview.REFUND_REQUESTED).contains(status)) {
-            throw new BookingValidationException("Unknown late-payment review status");
+    /** A refusal throws, so the evidence is not consumed and the provider notification or QueryDR retries it. */
+    private void openRefund(BookingGroup group, LatePaymentReview review, String correlationReference) {
+        LatePaymentRefundOutcome outcome = refunds.openLatePaymentRefund(new OpenLatePaymentRefundCommand(
+                group.getGroupCode(), review.getReviewReference(), review.getVerifiedEvidenceReference(),
+                review.getAmountVnd(), "LPR-REFUND-" + review.getReviewReference(), correlationReference));
+        if (outcome == null || !outcome.opened() || outcome.refundRequestReference() == null) {
+            throw new IllegalStateException("Late-payment refund was not opened: "
+                    + (outcome == null || outcome.reason() == null ? "UNKNOWN" : outcome.reason()));
         }
-        Instant now = Instant.now();
-        return reviews.findQueue(status).stream().map(review -> {
-            LatePaymentReviewResponse stored = response(review);
-            return stored.confirmAllowed() && !holdsNow(review, now) ? stored.withoutConfirm() : stored;
-        }).toList();
-    }
-
-    /** The conditions a CONFIRM re-checks at decision time (start time, amount, capacity), as they stand now. */
-    private boolean holdsNow(LatePaymentReview review, Instant now) {
-        List<BookingGroupLine> groupLines = lines.findByGroupIdOrderByLineIndexAsc(review.getGroup().getId());
-        Set<String> failed = evaluate(review.getGroup(), groupLines, review.getAmountVnd(), review.getArrivedAt(), now,
-                false).failed();
-        return !failed.contains(START_TIME) && !failed.contains(AMOUNT) && !failed.contains(CAPACITY);
-    }
-
-    /** Same, but a refusal of a known caller leaves a denied-attempt audit entry on the group (FR-017b7, T143). */
-    public AccountSummary requireManager(String authorizationHeader, String groupCode, String correlationReference) {
-        AccountSummary account = authorization.authenticate(authorizationHeader);
-        if (!authorization.isManager(account)) {
-            authorization.recordDeniedAttempt(groupCode, 0L, account.role().name(), account.accountId(),
-                    "LATE_PAYMENT_DECISION", correlationReference, "Manager role required");
-            throw new WorkshopBookingForbiddenException("Late-payment reviews are handled by a Manager");
-        }
-        return account;
-    }
-
-    public AccountSummary requireManager(String authorizationHeader) {
-        AccountSummary account = authorization.authenticate(authorizationHeader);
-        if (!authorization.isManager(account)) {
-            throw new WorkshopBookingForbiddenException("Late-payment reviews are handled by a Manager");
-        }
-        return account;
-    }
-
-    /** A Manager decision (FR-040). Any refusal rolls back every effect, including capacity and refund. */
-    @Transactional
-    public LatePaymentReviewResponse decide(String groupCode, String reviewReference, String decision, String reason,
-                                            AccountSummary manager, String correlationReference,
-                                            BookingIdempotencyClaim claim) {
-        LatePaymentReview review = reviews.findByReviewReferenceForUpdate(reviewReference)
-                .filter(r -> r.getGroup().getGroupCode().equals(groupCode))
-                .orElseThrow(() -> new WorkshopBookingProblemException(HttpStatus.NOT_FOUND,
-                        "LATE_PAYMENT_REVIEW_NOT_FOUND", "Late-payment review not found"));
-        if (!LatePaymentReview.PENDING_MANAGER.equals(review.getOutcome())) {
-            throw new WorkshopBookingProblemException(HttpStatus.CONFLICT, "LATE_PAYMENT_REVIEW_ALREADY_DECIDED",
-                    "This late-payment review was already decided");
-        }
-        BookingGroup group = groups.findByGroupCodeForUpdate(groupCode).orElseThrow();
-        List<BookingGroupLine> groupLines = lines.findByGroupIdOrderByLineIndexAsc(group.getId());
-        Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
-        if ("CONFIRM".equals(decision)) {
-            Set<String> failedOnArrival = parse(review.getFailedConditions());
-            if (!MANAGER_CONFIRMABLE.containsAll(failedOnArrival)) {
-                throw notAllowed();
-            }
-            Evaluation now13 = evaluate(group, groupLines, review.getAmountVnd(), review.getArrivedAt(), now, false);
-            if (now13.failed().contains(START_TIME) || now13.failed().contains(AMOUNT)
-                    || now13.failed().contains(CAPACITY)) {
-                throw notAllowed();
-            }
-            if (!reheldAndConfirmed(group, groupLines, review, "LATE_PAYMENT_MANAGER_CONFIRMED", correlationReference)) {
-                throw notAllowed();
-            }
-            review.setOutcome(LatePaymentReview.MANAGER_CONFIRMED);
-        } else if ("REFUND".equals(decision)) {
-            LatePaymentRefundOutcome outcome = refunds.openLatePaymentRefund(new OpenLatePaymentRefundCommand(
-                    group.getGroupCode(), review.getReviewReference(), review.getVerifiedEvidenceReference(),
-                    review.getAmountVnd(), "LPR-REFUND-" + review.getReviewReference(), correlationReference));
-            if (outcome == null || !outcome.opened() || outcome.refundRequestReference() == null) {
-                throw new WorkshopBookingProblemException(HttpStatus.CONFLICT, "LATE_PAYMENT_REFUND_REJECTED",
-                        "The bank refund could not be opened: "
-                                + (outcome == null || outcome.reason() == null ? "UNKNOWN" : outcome.reason()));
-            }
-            review.setOutcome(LatePaymentReview.REFUND_REQUESTED);
-            review.setRefundRequestReference(outcome.refundRequestReference());
-        } else {
-            throw new BookingValidationException("decision must be CONFIRM or REFUND");
-        }
-        review.setDecision(decision);
-        review.setDecisionReason(reason.trim());
-        review.setDecidedByAccountId(manager.accountId());
-        review.setDecidedAt(now);
+        review.setOutcome(LatePaymentReview.REFUND_REQUESTED);
+        review.setRefundRequestReference(outcome.refundRequestReference());
+        review.setDecidedAt(Instant.now().truncatedTo(ChronoUnit.MICROS));
         reviews.save(review);
-        audit(group, groupLines, "MANAGER", manager.accountId(), "LATE_PAYMENT_" + decision, correlationReference,
-                reason.trim());
-        LatePaymentReviewResponse response = response(review);
-        idempotency.completeClaimWithinTransaction(claim.recordId(), claim.claimVersion(), 200, json(response));
-        return response;
     }
 
     // ---------------------------------------------------------------- conditions
@@ -319,7 +162,7 @@ public class LatePaymentReviewService {
      * whole group's demand); the binding all-or-none hold is taken only when confirming.
      */
     private Evaluation evaluate(BookingGroup group, List<BookingGroupLine> groupLines, long amountVnd,
-                                Instant arrivedAt, Instant now, boolean includeArrivalAndDuplicate) {
+                                Instant arrivedAt, Instant now) {
         Set<String> failed = new LinkedHashSet<>();
         Map<String, Integer> demand = new LinkedHashMap<>();
         Instant earliest = null;
@@ -359,15 +202,13 @@ public class LatePaymentReviewService {
         if (!amountMatches(group, groupLines, amountVnd)) {
             failed.add(AMOUNT);
         }
-        if (includeArrivalAndDuplicate) {
-            if (group.getHoldExpiresAt() == null || arrivedAt.isAfter(group.getHoldExpiresAt().plus(ARRIVAL_LIMIT))) {
-                failed.add(ARRIVAL_WINDOW);
-            }
-            long duplicates = groups.countActiveSameBuyerOnSessions(group.getId(), demand.keySet(),
-                    group.getBuyerMemberAccountId(), EmailMasking.normalize(group.getContactEmail()), now);
-            if (duplicates > 0) {
-                failed.add(DUPLICATE_BOOKING);
-            }
+        if (group.getHoldExpiresAt() == null || arrivedAt.isAfter(group.getHoldExpiresAt().plus(ARRIVAL_LIMIT))) {
+            failed.add(ARRIVAL_WINDOW);
+        }
+        long duplicates = groups.countActiveSameBuyerOnSessions(group.getId(), demand.keySet(),
+                group.getBuyerMemberAccountId(), EmailMasking.normalize(group.getContactEmail()), now);
+        if (duplicates > 0) {
+            failed.add(DUPLICATE_BOOKING);
         }
         Set<String> ordered = new LinkedHashSet<>();
         ORDER.stream().filter(failed::contains).forEach(ordered::add);
@@ -531,7 +372,7 @@ public class LatePaymentReviewService {
                     line.getTicketCount()));
         }
         // Short references: Operations keeps operation references within 64 characters, line suffix included.
-        String operation = "LPR-" + review.getId() + (auditAction.contains("MANAGER") ? "-M" : "-A");
+        String operation = "LPR-" + review.getId() + "-A";
         GroupCapacityOutcome outcome = operations.reserveGroupCapacity(group.getGroupCode(), commandLines,
                 operation, correlationReference);
         if (outcome == null || outcome.status() != OutcomeStatus.ACCEPTED
@@ -566,11 +407,6 @@ public class LatePaymentReviewService {
 
     // ---------------------------------------------------------------- helpers
 
-    private static WorkshopBookingProblemException notAllowed() {
-        return new WorkshopBookingProblemException(HttpStatus.CONFLICT, "LATE_PAYMENT_CONFIRM_NOT_ALLOWED",
-                "Confirming needs conditions 1-3 to hold and only the arrival window or a duplicate booking to fail");
-    }
-
     static Instant resultDue(Instant arrivedAt, Instant earliestSessionAt) {
         Instant byDay = arrivedAt.plus(RESULT_LIMIT);
         // FR-040a (T128): a session that already started bounds nothing, the limit is then 24 hours after the evidence.
@@ -580,21 +416,6 @@ public class LatePaymentReviewService {
 
     private static String join(Set<String> failed) {
         return failed.isEmpty() ? null : String.join(",", failed);
-    }
-
-    private static Set<String> parse(String failed) {
-        if (failed == null || failed.isBlank()) return Set.of();
-        return new LinkedHashSet<>(Arrays.asList(failed.split(",")));
-    }
-
-    static LatePaymentReviewResponse response(LatePaymentReview review) {
-        Set<String> failed = parse(review.getFailedConditions());
-        return new LatePaymentReviewResponse(review.getReviewReference(), review.getGroup().getGroupCode(),
-                review.getOutcome(), Long.toString(review.getAmountVnd()), review.getArrivedAt(), List.copyOf(failed),
-                LatePaymentReview.PENDING_MANAGER.equals(review.getOutcome()) && MANAGER_CONFIRMABLE.containsAll(failed),
-                review.getEarliestSessionAt(), review.getResultDueAt(), review.getDecidedAt(),
-                review.getRefundRequestReference(),
-                LatePaymentReview.DELIVERY_MANUAL_CONTACT.equals(review.getResultDeliveryState()));
     }
 
     private void audit(BookingGroup group, List<BookingGroupLine> groupLines, String actorType, Long actorId,
@@ -614,18 +435,10 @@ public class LatePaymentReviewService {
                 .build());
     }
 
-    private String json(LatePaymentReviewResponse response) {
-        try {
-            return mapper.writeValueAsString(response);
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException("Late-payment decision response could not be stored", e);
-        }
-    }
-
-    private static String pendingBody(BookingGroup group, long amountVnd) {
+    private static String refundBody(BookingGroup group, long amountVnd) {
         return "Chúng tôi đã nhận " + String.format(Locale.ROOT, "%,d", amountVnd).replace(',', '.') + " VND cho đơn "
-                + group.getGroupCode() + " sau khi thời gian giữ chỗ kết thúc. Nhân viên MLAND sẽ liên hệ với bạn trong "
-                + "vòng 24 giờ (hoặc trước giờ bắt đầu buổi workshop nếu buổi đó diễn ra sớm hơn) để xác nhận chỗ (nếu "
-                + "còn) hoặc hoàn lại toàn bộ số tiền qua chuyển khoản ngân hàng. Bạn không cần thanh toán lại.";
+                + group.getGroupCode() + " sau khi thời gian giữ chỗ kết thúc nên không thể giữ chỗ cho bạn. MLAND sẽ "
+                + "hoàn lại toàn bộ số tiền qua chuyển khoản ngân hàng. Vui lòng mở email yêu cầu tài khoản nhận hoàn "
+                + "tiền và điền thông tin theo liên kết trong đó. Bạn không cần thanh toán lại.";
     }
 }

@@ -2,7 +2,6 @@ package edu.fpt.sep490_g22.ppswbs_backend.workshopbooking;
 
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.controller.BookingGroupRecoveryController;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.controller.GroupPaymentController;
-import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.controller.LatePaymentReviewController;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.controller.TicketRecipientController;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.controller.WorkshopBookingGroupController;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.controller.WorkshopCartQuoteController;
@@ -50,8 +49,7 @@ class WorkshopBookingContractIT {
             WorkshopBookingGroupController.class,
             GroupPaymentController.class,
             BookingGroupRecoveryController.class,
-            TicketRecipientController.class,
-            LatePaymentReviewController.class);
+            TicketRecipientController.class);
 
     /** Paths FR-046 deleted; none of them may come back into the contract. */
     private static final List<String> REMOVED_BY_FR_046 = List.of(

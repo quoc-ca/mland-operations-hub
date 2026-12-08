@@ -53,7 +53,7 @@ describe('navigation model', () => {
     ['/operations/sessions', '/catalogue-management/products', '/design-review-requests', '/staff/retail-orders', '/settlement', '/settlement/change-requests']
       .forEach(link => expect(shown).toContain(filtered(link)));
     ['/promotion-management/programs', '/operations/packages', '/operations/package-availability', '/operations/package-add-ons', '/operations/admin?tab=locations',
-      '/settlement/cases?tab=cases', '/admin/notifications/templates', '/operations/audit', '/operations/late-payments']
+      '/settlement/cases?tab=cases', '/admin/notifications/templates', '/operations/audit']
       .forEach(link => expect(shown).not.toContain(link));
     const sessions = locate('/operations/sessions').tab;
     expect(tabLabel(sessions, 'vi', 'STAFF')).toBe('Ca của tôi');

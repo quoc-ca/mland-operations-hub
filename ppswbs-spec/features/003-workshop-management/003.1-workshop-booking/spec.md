@@ -2,8 +2,10 @@
 
 > **OTA đã bị loại 2026-11-25** (chưa có tài khoản/sandbox đối tác): feature 003.4 và mọi hành vi OTA không còn hiệu lực. Phần còn nhắc OTA/003.4 bên dưới (Clarifications, câu "superseded") chỉ là lịch sử. Xem [quyết định loại OTA](../ota-removal-2026-11-25.md).
 
+> **Đổi 2026-12-09** (Hồ Hoàng Quốc): thanh toán trễ không đủ điều kiện tự xác nhận lại (FR-040) được **tự động mở yêu cầu hoàn 100%**, không còn chờ Manager. Bỏ hàng chờ, quyết định CONFIRM/REFUND và email báo Manager (FR-040a). Các đoạn cũ nhắc những việc này không còn hiệu lực.
+
 **Date created**: 2026-10-06
-**Date updated**: 2026-12-07
+**Date updated**: 2026-12-09
 **Author**: Hồ Hoàng Quốc
 **Last updated by**: Hồ Hoàng Quốc
 
@@ -288,7 +290,7 @@ are kept for history and are read through this section.
 
 ### Late payment after the hold expired
 
-- **FR-040**: On signed VNPay evidence (IPN or matching QueryDR) for an expired
+- **FR-040** *(2026-12-09: wherever the text below queues the payment for a Manager, the system instead opens the 100% bank refund at once)*: On signed VNPay evidence (IPN or matching QueryDR) for an expired
   group, the system MUST re-confirm the group automatically only when all of
   these hold: *(2026-12-07: condition (2) is replaced by FR-068.)* (1) every ticket still has capacity and channel quota, held
   atomically for the whole group (a `SALES_PAUSED` session refuses new holds in 003.2, so this condition fails and the review goes to the Manager); (2) no session has started and the earliest
@@ -346,7 +348,7 @@ are kept for history and are read through this section.
     received the verified evidence (CHK006), so condition 4 passes. A group
     that used a voucher or points still fails condition 3 (V1, decided
     2026-11-13), so its outcome is the 100% bank refund under 003.3.
-- **FR-040a** *(2026-11-12; 2026-11-29: the queue reports `confirmAllowed: false` also while the start time, amount or capacity fails at the time of reading, and the screen says why instead of offering confirmation)*: A late payment waiting for a Manager MUST reach
+- **FR-040a** *(Removed 2026-12-09; the text below is history.)* *(2026-11-12; 2026-11-29: the queue reports `confirmAllowed: false` also while the start time, amount or capacity fails at the time of reading, and the screen says why instead of offering confirmation)*: A late payment waiting for a Manager MUST reach
   the buyer with a result within 24 hours of the evidence, or before the
   earliest session of the group starts if that is sooner. The result is the
   confirmation email or the refund-account request email (003.3 FR-040); a

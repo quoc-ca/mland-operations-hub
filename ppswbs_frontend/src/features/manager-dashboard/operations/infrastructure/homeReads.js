@@ -35,8 +35,6 @@ export const OPERATIONS_AUDIT = '/api/v1/workshop-audit/operations-events';
 
 export function createHomeReads(http) {
   return {
-    /** Late payments waiting for a Manager (owner default `PENDING_MANAGER`). */
-    countLatePayments: async () => asList(await http('/api/v1/late-payment-reviews', { query: { status: 'PENDING_MANAGER' } })).length,
     /** Ticket change requests awaiting a decision (owner default `PENDING`). */
     countChangeRequests: async () => asList(await http('/api/v1/workshop-change-requests', { query: { status: 'PENDING' } })).length,
     /** Customer designs awaiting review (`NEED_REVIEW`; a Manager sees all). */
