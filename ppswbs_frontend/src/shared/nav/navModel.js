@@ -105,7 +105,7 @@ export const GROUPS = [
       { id: 'change-requests', vi: 'Yêu cầu đổi vé', en: 'Change requests', to: '/settlement/change-requests?status=PENDING', match: ['/settlement/change-requests*'], visible: notAdmin },
       { id: 'ticket-actions', vi: 'Hỗ trợ đổi vé và hủy', en: 'Change & cancellation support', to: '/settlement/ticket-actions', match: ['/settlement/ticket-actions*'], visible: staffOrManager },
       { id: 'refunds', vi: 'Hàng đợi hoàn tiền', en: 'Refund queue', to: '/settlement/refunds?status=WAITING', toStaff: '/settlement/refunds', match: ['/settlement/refunds*'], visible: staffOrManager },
-      // Settlement cases tab hidden 2026-12-01 (council demo); the route /settlement/cases and the backend stay.
+      { id: 'cases', vi: 'Hồ sơ quyết toán', en: 'Settlement cases', to: '/settlement/cases?tab=cases', match: ['/settlement/cases*'], visible: manager },
       // Refund key tab hidden 2026-12-01 (council demo); the route /settlement/refund-account-key and the backend stay.
     ],
   },
