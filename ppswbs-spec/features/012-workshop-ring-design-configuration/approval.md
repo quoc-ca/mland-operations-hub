@@ -1,13 +1,13 @@
 # Feature-012 Approval Record
 
 **Date created**: 2026-11-08
-**Date updated**: 2026-11-30
+**Date updated**: 2026-12-08
 **Author**: Ngô Tiến Đạt
 **Last updated by**: Phan Sơn
 
 ## Status
 
-**Current approval status:** `APPROVED — 2026-11-26 FULL-SCOPE REBASELINE APPROVED`
+**Current approval status:** `APPROVED — 2026-11-26 FULL-SCOPE REBASELINE APPROVED (Ngô Tiến Đạt); 2026-11-30 T035–T036 APPROVED (Phan Sơn); 2026-12-08 PHASE 11 MANAGER SUGGESTED-MODEL CRUD APPROVED (Phan Sơn)`
 
 > Tech Lead Ngô Tiến Đạt approved the 2026-11-26 full-scope rebaseline via
 > `review-for-approval.md` (covering Member-only flow, retired Guest/booking
@@ -142,3 +142,24 @@ Model/blank selection: 457:1698
 Validation/estimate: 457:1749
 Branch recovery: 457:1795
 ```
+
+---
+
+## Approved 2026-12-08 — Phase 11 Manager Suggested-Model CRUD (`T037`–`T044`)
+
+- **Decision state:** **APPROVED FOR IMPLEMENTATION of `T037`–`T044`**.
+- **Approved by (Tech Lead):** **Phan Sơn**
+- **Approval date:** `2026-12-08`
+- **Design revision** (SHA-256 prefixes):
+  - `ppswbs-spec/features/012-workshop-ring-design-configuration/spec.md` (`1feeb7054ac3b602`)
+  - `ppswbs-spec/features/012-workshop-ring-design-configuration/plan.md` (`8836c32ad4a3ce89`)
+  - `ppswbs-spec/features/012-workshop-ring-design-configuration/data-model.md` (`799eb583ccedcee0`)
+  - `ppswbs-spec/features/012-workshop-ring-design-configuration/contracts/manager-ring-models.openapi.yaml` (`84755081b9092924`)
+  - `ppswbs-spec/features/012-workshop-ring-design-configuration/design/architecture.md` (`eff098d203013a5b`)
+  - `ppswbs-spec/features/012-workshop-ring-design-configuration/design/workflows.md` (`3c51cfc85f9d935a`)
+  - `ppswbs-spec/features/012-workshop-ring-design-configuration/design/ui-flow.md` (`ae430a582d55fe1e`)
+- **Approved scope & key decisions**:
+  - Manager CRUD on `ring_catalogue_models` (`W15`–`W17`, `T038`–`T044`, migration `V218__ring_model_manager_crud.sql`), keeping Admin difficulty policy ownership exclusive (`009`/`012` §4.1).
+  - `packageReference` supports both the 4 canonical `012` design-package contexts (`PKG-COUPLE-SILVER`, `PKG-SIGNATURE-BRASS`, `PKG-SILVER-CLAY`, `PKG-WAX-CASTING`) and published `003.2` workshop packages via `WorkshopOperationsFacade.listPublishedPackages()` (non-blocking `stalePackageWarning` if a `003.2` package is later unpublished).
+  - Pessimistic `UPDATING` edit lock (canonical decimal MySQL `accountId`, no TTL), header-authenticated `fetch` SSE streaming (`Authorization: Bearer`, zero query-string token), 30s periodic auto-save + per-user `localStorage` fallback, `SharedMediaFacade.upload(...)` (non-transactional UUID `Idempotency-Key` prior to `attachOwned` separating `model-draft:<modelCode>` vs `model:<modelCode>`), `IdentityGateFilter` + `SecurityConfiguration` allowlisting with 7-day HTTP cache on `/api/v1/workshop-design-models/*/image`, and retirement of FE `suggestedModels.js` + `MOD-WS-TRON-TRON-LAZER` hardcoded exclusion.
+- **Pre-coding DB number check**: Verify applied `flyway_schema_history` after `016` (`V217`) before finalizing `V218__ring_model_manager_crud.sql` (no fabricated mock UUIDs on unseeded DBs).

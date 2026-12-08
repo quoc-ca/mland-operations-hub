@@ -1,7 +1,7 @@
 # Feature-012 Workflows — Workshop Ring Design Configuration
 
 **Date created**: 2026-11-08
-**Date updated**: 2026-11-26
+**Date updated**: 2026-12-08
 **Author**: Ngô Tiến Đạt
 **Last updated by**: Phan Sơn
 
@@ -183,3 +183,22 @@ option absent from the captured policy remains visible in option reads but
 disabled with `DIFFICULTY_SCORE_PENDING`; it cannot enter a new saved version.
 An active published model cannot reference it: catalogue publication and policy
 publication reject that state instead of silently disabling the model.
+
+## W15 — Manager Suggested Ring Model Create, Evaluation & Activation (proposed 2026-12-05)
+
+1. Active Manager submits `POST /api/v1/catalogue-management/ring-models` with unique `modelCode`, metadata, `defaultComponents`, optional `packageReference`, and uploaded `imageMediaId` (attached via `SharedMediaFacade`).
+2. `ManagerRingModelService` checks `modelCode` uniqueness (`409` on duplicate), verifies optional `packageReference` against the 4 canonical `012` contexts (`PKG-COUPLE-SILVER`, `PKG-SIGNATURE-BRASS`, `PKG-SILVER-CLAY`, `PKG-WAX-CASTING`) or `WorkshopOperationsFacade.listPublishedPackages()` if numeric, validates component rules (`≤ 10` gemstones, `maxQuantity`, placements), and calls `ManagerDesignRuleAdapter` at default size `8` (`1.8mm`/`3.5mm`) under active Admin policy. (Media upload runs non-transactionally via `SharedMediaFacade.upload` with UUID `Idempotency-Key` prior to `attachOwned`.)
+3. If `active == true`: requires non-null `imageMediaId`, full scoring, and score `<= TOO_RISKY` (`422 DESIGN_MODEL_ACTIVATION_INVALID` otherwise). Saving with `active == false` succeeds even without image or when unscored/`TOO_RISKY` so Manager can continue refining.
+4. Persists entity + `MediaReference` + `RingCatalogueModelAuditEvent` and returns `ManagerRingModelDto` with live calculated score/estimate.
+
+## W16 — Pessimistic Edit Lock (`UPDATING`), SSE Broadcast & Commit/Cancel (proposed 2026-12-05)
+
+1. Manager A clicks "Xác nhận sửa" → `POST .../ring-models/{modelCode}/edit-lock`. Service verifies `editStatus == IDLE` (or already `lockedBy == Manager A`, canonical decimal MySQL `accountId`), sets `editStatus = UPDATING`, `lockedBy = Manager A`, records audit, and broadcasts `RingModelLockEvent` via SSE (`RingModelSseService`).
+2. Other connected Managers receive the SSE event immediately via `fetch` streaming (`Authorization: Bearer` header, never query-string tokens) and see the row locked (`Manager A đang chỉnh sửa`) with Edit/Delete disabled; direct API writes from Manager B return `409 DESIGN_MODEL_LOCK_CONFLICT`.
+3. While editing, Manager A's changes auto-save periodically (every 30s) or manually via `PUT .../draft` into `pending_draft_json` alongside a per-user browser `localStorage` fallback (no TTL), and newly uploaded draft images attach to `model-draft:<modelCode>`. If Manager A tries to close the tab, `beforeunload` prompts to save or cancel; if Manager A closes the browser, `UPDATING` lock + `pending_draft_json` stay preserved for resume, while public `GET /api/v1/workshop-design-options` continues returning the committed active fields (and Admin policy preview §4.1 continues evaluating committed active fields).
+4. Manager A clicks Save (`PUT .../ring-models/{modelCode}`): server verifies `UPDATING && lockedBy == Manager A`, re-evaluates against the latest effective Admin policy, applies activation/difficulty/media guards, promotes `model-draft:<modelCode>` to `model:<modelCode>` (releasing any prior image ref), commits fields, clears `pending_draft_json` & lock (`IDLE`), broadcasts SSE unlock, and writes audit. Cancel (`DELETE .../edit-lock`) clears lock, releases `model-draft:` media, and drops `pending_draft_json` without changing committed fields.
+
+## W17 — Model Deactivation vs Hard Deletion (proposed 2026-12-05)
+
+1. Deactivation (`isActive = false` via edit flow) is always permitted and removes the model from public `GET /workshop-design-options`.
+2. Hard deletion (`DELETE .../ring-models/{modelCode}`) checks lock ownership and verifies zero rows in `ring_designs` reference `modelCode` (`409 DESIGN_MODEL_CONFLICT` if referenced, directing Manager to deactivate instead), then deletes the row, releases `SharedMediaFacade` ref, and logs audit.

@@ -1,7 +1,7 @@
 # Readiness Review — Feature-012 Full-Scope Rebaseline
 
 **Date created**: 2026-11-26
-**Date updated**: 2026-11-26
+**Date updated**: 2026-12-08
 **Author**: Phan Sơn
 **Last updated by**: Phan Sơn
 
@@ -48,6 +48,14 @@ does not approve the new scope.
    must survive while retained designs need them. Physical expiry cleanup for
    preview proofs and any later deletion of unreferenced policy/audit data still
    require migration and operational review.
+5. *(Approved 2026-12-08 by Tech Lead Phan Sơn in `approval.md`)* Phase 11 Manager
+   Suggested-Model CRUD (`spec.md` §4.2, `data-model.md` §9,
+   `contracts/manager-ring-models.openapi.yaml`, `design/*` §10/W15–W17,
+   `V218__ring_model_manager_crud.sql`, pessimistic `UPDATING` SSE lock via
+   header-authenticated `fetch` streaming, `IdentityGateFilter` public image
+   allowlist, canonical `012` `PKG-*` + `003.2` `WorkshopPackage` validation,
+   and non-transactional `SharedMediaFacade.upload(...)`) is approved for
+   implementation (`T037`–`T044`).
 
 The condition to reconsider readiness is an approval record with the exact
 artifact revision, approved scope, date and named Tech Lead, plus closure of

@@ -1,11 +1,11 @@
 # Feature-012 Plan — Member Ring Design and Admin Difficulty Policy Rebaseline
 
 **Date created**: 2026-11-26
-**Date updated**: 2026-11-30
+**Date updated**: 2026-12-08
 **Author**: Phan Sơn
 **Last updated by**: Phan Sơn
 
-**Status:** DRAFT/PROPOSED; requires Tech Lead contract, migration and visual approval.
+**Status:** APPROVED FOR IMPLEMENTATION (2026-11-26 Admin difficulty rebaseline approved by Ngô Tiến Đạt; 2026-12-08 Phase 11 Manager Suggested-Model CRUD approved by Phan Sơn).
 
 ## Objective and ownership
 
@@ -106,3 +106,10 @@ idempotency and authorization. A static check of the 12 seed models found all
 this is not runtime verification. The current code and historical test results
 are evidence of existing behavior only. Artisan ratings are a later
 calibration input; no accuracy improvement is asserted by this release.
+
+## Manager Suggested-Model CRUD Extension (Proposed 2026-12-05 — pending approval)
+
+- **Scope**: Extend `ringdesignconfiguration` so an active **Manager** performs full CRUD on `ring_catalogue_models` via [manager-ring-models.openapi.yaml](contracts/manager-ring-models.openapi.yaml) under the `products/ring-models` tab (`014`), while Admin retains exclusive control over difficulty policy parameters (`009`/`012` §4.1).
+- **Concurrency & Real-time Lock**: Replace silent concurrent overwrites with an explicit **Confirm Edit** pessimistic lock (`edit_status = UPDATING`, `locked_by` Manager ID, no TTL), broadcasted via **SSE** (`SseEmitter`) to other Managers, with working-draft auto-save (`pending_draft_json`) so closing the browser mid-edit preserves edits and keeps the lock while public customer reads continue serving the last saved active configuration.
+- **Media & Migration**: Append-only migration (`V218__ring_model_manager_crud.sql` after `016`'s `V217`) adds `image_media_id`, `edit_status`, `locked_by`, `locked_by_name`, `locked_at`, `pending_draft_json`, and `ring_catalogue_model_audit_events`. Existing seeded `img_url` values migrate to `002` `SharedMediaFacade` (`ownerModule = "ringdesignconfiguration"`) where matching `catalogue_media_objects` exist, or set `image_media_id = NULL` and `is_active = FALSE` on unseeded/empty DBs (never fabricating fake mock UUIDs). `MOD-WS-TRON-TRON-LAZER` is deactivated (`is_active = FALSE`) in DB, and static frontend `SUGGESTED_RING_MODELS` (`suggestedModels.js`) is retired.
+- **Validation**: Server auto-evaluates difficulty/price at default size `8` (`1.8mm`/`3.5mm`), enforces `012` component limits (`≤ 10` gemstones, `maxQuantity`, valid placements), validates optional `packageReference` against the 4 canonical `012` design-package contexts (`PKG-COUPLE-SILVER`, `PKG-SIGNATURE-BRASS`, `PKG-SILVER-CLAY`, `PKG-WAX-CASTING`) OR published `003.2` workshop packages via `WorkshopOperationsFacade.listPublishedPackages()` (no material-to-package restriction), runs `SharedMediaFacade.upload(...)` non-transactionally with UUID `Idempotency-Key` before transactional `attachOwned`, allows Inactive Draft saves without image or with unscored/`TOO_RISKY` status, and requires image + valid score `<= TOO_RISKY` for `isActive = TRUE`.

@@ -1,0 +1,497 @@
+openapi: 3.1.0
+info:
+  title: Feature-012 Manager Suggested Ring Models API — proposed
+  version: 0.1.0
+  description: >-
+    Draft contract for Manager CRUD, pessimistic edit-locking (UPDATING + SSE),
+    in-progress draft preservation on browser close, SharedMedia image management,
+    and public model image streaming. Pending Tech Lead approval.
+servers:
+  - url: /api/v1
+tags:
+  - name: Public Design Model Media
+  - name: Manager Suggested Ring Models
+paths:
+  /workshop-design-models/{modelCode}/image:
+    get:
+      tags: [Public Design Model Media]
+      operationId: getPublicRingModelImage
+      summary: Stream the active suggested ring model image (public, unauthenticated; supports ?v=imageMediaId for 7-day HTTP cache)
+      parameters:
+        - name: modelCode
+          in: path
+          required: true
+          schema:
+            type: string
+            maxLength: 64
+        - name: v
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Image bytes (Cache-Control public, max-age=604800)
+          content:
+            image/*:
+              schema:
+                type: string
+                format: binary
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+  /catalogue-management/ring-models:
+    get:
+      tags: [Manager Suggested Ring Models]
+      security:
+        - bearerAuth: []
+      operationId: listManagerRingModels
+      summary: List all suggested ring models (active, inactive, lock state, and server-evaluated difficulty/estimate)
+      responses:
+        '200':
+          description: Model list with evaluation and lock projection
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ManagerRingModelDto'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+    post:
+      tags: [Manager Suggested Ring Models]
+      security:
+        - bearerAuth: []
+      operationId: createRingModel
+      summary: Create a new suggested ring model (immutable modelCode; evaluates active Admin difficulty policy)
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateRingModelRequest'
+      responses:
+        '201':
+          description: Created model with computed score/estimate
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManagerRingModelDto'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+        '422':
+          $ref: '#/components/responses/ErrorResponse'
+  /catalogue-management/ring-models/events:
+    get:
+      tags: [Manager Suggested Ring Models]
+      security:
+        - bearerAuth: []
+      operationId: streamRingModelLockEvents
+      summary: Server-Sent Events stream broadcasting UPDATING lock/unlock transitions (authenticated strictly via Authorization Bearer header using fetch streaming, never query token)
+      responses:
+        '200':
+          description: text/event-stream of RingModelLockEvent payloads
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+  /catalogue-management/ring-models/media-uploads:
+    post:
+      tags: [Manager Suggested Ring Models]
+      security:
+        - bearerAuth: []
+      operationId: uploadRingModelMedia
+      summary: Upload a model image via SharedMediaFacade.upload (non-transactional UUID command)
+      parameters:
+        - $ref: '#/components/parameters/MediaUploadIdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          description: Uploaded media metadata
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [mediaId, contentType, byteSize]
+                properties:
+                  mediaId:
+                    type: string
+                    format: uuid
+                  contentType:
+                    type: string
+                  byteSize:
+                    type: integer
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+  /catalogue-management/ring-models/media/{mediaId}:
+    get:
+      tags: [Manager Suggested Ring Models]
+      security:
+        - bearerAuth: []
+      operationId: previewRingModelMedia
+      summary: Authenticated Manager preview stream for a model image (including draft/inactive models)
+      parameters:
+        - name: mediaId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Image bytes
+          content:
+            image/*:
+              schema:
+                type: string
+                format: binary
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+  /catalogue-management/ring-models/{modelCode}/edit-lock:
+    post:
+      tags: [Manager Suggested Ring Models]
+      security:
+        - bearerAuth: []
+      operationId: acquireRingModelEditLock
+      summary: Confirm Edit — transitions model to UPDATING locked to caller Manager ID and broadcasts SSE
+      parameters:
+        - name: modelCode
+          in: path
+          required: true
+          schema:
+            type: string
+            maxLength: 64
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Lock acquired; returns model plus any preserved in-progress draft payload
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManagerRingModelDto'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      tags: [Manager Suggested Ring Models]
+      security:
+        - bearerAuth: []
+      operationId: cancelRingModelEditLock
+      summary: Cancel editing — releases UPDATING lock held by caller, drops pending draft payload, and broadcasts SSE
+      parameters:
+        - name: modelCode
+          in: path
+          required: true
+          schema:
+            type: string
+            maxLength: 64
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Lock released
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManagerRingModelDto'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+  /catalogue-management/ring-models/{modelCode}/draft:
+    put:
+      tags: [Manager Suggested Ring Models]
+      security:
+        - bearerAuth: []
+      operationId: saveRingModelWorkingDraft
+      summary: Persist in-progress edits while caller holds UPDATING lock without exposing changes to customers
+      parameters:
+        - name: modelCode
+          in: path
+          required: true
+          schema:
+            type: string
+            maxLength: 64
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateRingModelRequest'
+      responses:
+        '200':
+          description: Working draft saved under UPDATING lock
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManagerRingModelDto'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+  /catalogue-management/ring-models/{modelCode}:
+    put:
+      tags: [Manager Suggested Ring Models]
+      security:
+        - bearerAuth: []
+      operationId: commitRingModelUpdate
+      summary: Save and publish changes (requires model in UPDATING state locked by caller); releases lock and broadcasts SSE
+      parameters:
+        - name: modelCode
+          in: path
+          required: true
+          schema:
+            type: string
+            maxLength: 64
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateRingModelRequest'
+      responses:
+        '200':
+          description: Model updated and lock released
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ManagerRingModelDto'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+        '422':
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      tags: [Manager Suggested Ring Models]
+      security:
+        - bearerAuth: []
+      operationId: hardDeleteRingModel
+      summary: Hard-delete model only when zero saved Member designs reference modelCode and model is not locked by another Manager
+      parameters:
+        - name: modelCode
+          in: path
+          required: true
+          schema:
+            type: string
+            maxLength: 64
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '204':
+          description: Deleted permanently
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+        minLength: 8
+        maxLength: 128
+    MediaUploadIdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: UUID v4 command key required by SharedMediaFacade.upload(...)
+      schema:
+        type: string
+        format: uuid
+  responses:
+    ErrorResponse:
+      description: Typed error response
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [code, message, correlationId]
+            properties:
+              code:
+                type: string
+                enum:
+                  - DESIGN_MODEL_MANAGEMENT_DENIED
+                  - DESIGN_MODEL_NOT_FOUND
+                  - DESIGN_MODEL_CONFLICT
+                  - DESIGN_MODEL_LOCK_CONFLICT
+                  - DESIGN_MODEL_ACTIVATION_INVALID
+                  - DESIGN_MODEL_VALIDATION_FAILED
+              message:
+                type: string
+              correlationId:
+                type: string
+  schemas:
+    ComponentDefaultDto:
+      type: object
+      required: [reference, quantity]
+      properties:
+        reference:
+          type: string
+        quantity:
+          type: integer
+          minimum: 1
+        placement:
+          type: string
+          nullable: true
+    DefaultComponentsPayload:
+      type: object
+      properties:
+        components:
+          type: array
+          items:
+            $ref: '#/components/schemas/ComponentDefaultDto'
+        attachments:
+          type: array
+          items:
+            $ref: '#/components/schemas/ComponentDefaultDto'
+    CreateRingModelRequest:
+      type: object
+      required: [modelCode, name, materialReference, shapeReference, active]
+      properties:
+        modelCode:
+          type: string
+          maxLength: 64
+        packageReference:
+          type: string
+          maxLength: 128
+          nullable: true
+        name:
+          type: string
+          maxLength: 255
+        description:
+          type: string
+          nullable: true
+        materialReference:
+          type: string
+          maxLength: 64
+        shapeReference:
+          type: string
+          maxLength: 64
+        defaultComponents:
+          $ref: '#/components/schemas/DefaultComponentsPayload'
+        imageMediaId:
+          type: string
+          format: uuid
+          nullable: true
+        active:
+          type: boolean
+    UpdateRingModelRequest:
+      type: object
+      required: [name, materialReference, shapeReference, active]
+      properties:
+        packageReference:
+          type: string
+          maxLength: 128
+          nullable: true
+        name:
+          type: string
+          maxLength: 255
+        description:
+          type: string
+          nullable: true
+        materialReference:
+          type: string
+          maxLength: 64
+        shapeReference:
+          type: string
+          maxLength: 64
+        defaultComponents:
+          $ref: '#/components/schemas/DefaultComponentsPayload'
+        imageMediaId:
+          type: string
+          format: uuid
+          nullable: true
+        active:
+          type: boolean
+    ManagerRingModelDto:
+      type: object
+      required: [modelCode, name, materialReference, shapeReference, active, editStatus, referencedByDesigns, selectable, stalePackageWarning]
+      properties:
+        modelCode:
+          type: string
+        packageReference:
+          type: string
+          nullable: true
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        materialReference:
+          type: string
+        shapeReference:
+          type: string
+        defaultComponents:
+          $ref: '#/components/schemas/DefaultComponentsPayload'
+        imageMediaId:
+          type: string
+          format: uuid
+          nullable: true
+        active:
+          type: boolean
+        editStatus:
+          type: string
+          enum: [IDLE, UPDATING]
+        lockedBy:
+          type: string
+          nullable: true
+        lockedByName:
+          type: string
+          nullable: true
+        lockedAt:
+          type: string
+          format: date-time
+          nullable: true
+        pendingDraft:
+          $ref: '#/components/schemas/UpdateRingModelRequest'
+          nullable: true
+        difficultyScore:
+          type: string
+          nullable: true
+        difficultyLevel:
+          type: string
+          nullable: true
+        estimatedPrice:
+          type: string
+          nullable: true
+        recommendationCode:
+          type: string
+          nullable: true
+        selectable:
+          type: boolean
+        unavailableReason:
+          type: string
+          nullable: true
+        referencedByDesigns:
+          type: boolean
+        stalePackageWarning:
+          type: boolean

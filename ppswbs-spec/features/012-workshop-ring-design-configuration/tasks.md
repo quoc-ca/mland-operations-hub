@@ -1,7 +1,7 @@
 # Feature-012 Tasks: Workshop Ring Design Configuration
 
 **Date created**: 2026-11-08
-**Date updated**: 2026-11-30
+**Date updated**: 2026-12-08
 **Author**: Ngô Tiến Đạt
 **Last updated by**: Phan Sơn
 
@@ -137,5 +137,16 @@ markers above do not prove this scope exists or passes verification.
 
 - [ ] T035 Enforce `emailVerified == true` (`403 EMAIL_NOT_VERIFIED`) on Member design write endpoints in `ringdesignconfiguration` (`create`, `saveVersion`, `evaluate`, `archive`, `restore`, `attach-to-booking` if present) and add backend unit/integration tests.
 - [ ] T036 Keep the Feature-012 configurator viewable for unverified Members, block action initiation (Save/Evaluate/Archive/Restore) with a verification-required notification, and handle `403 EMAIL_NOT_VERIFIED` in `ppswbs_frontend/src/features/ringdesignconfiguration/`.
+
+## Phase 11 — Proposed Manager Suggested-Model CRUD (`2026-12-05` — pending Tech Lead approval)
+
+- [x] T037 Design approval gate (no Phase 11 code before Tech Lead approval): review `spec.md` §4.2, `data-model.md` §9, `contracts/manager-ring-models.openapi.yaml`, and `design/*` §10/W15–W17, and record Tech Lead approval in `ppswbs-spec/features/012-workshop-ring-design-configuration/approval.md`. *(Approved 2026-12-08 by Tech Lead Phan Sơn)*
+- [ ] T038 Create append-only Flyway migration `ppswbs_backend/src/main/resources/db/migration/V218__ring_model_manager_crud.sql` adding `image_media_id` (`CHAR(36)`), `edit_status` (`IDLE|UPDATING`), `locked_by`, `locked_by_name`, `locked_at`, `pending_draft_json`, and `ring_catalogue_model_audit_events`; link matching `catalogue_media_objects` for legacy `img_url` rows or set `image_media_id = NULL` + `is_active = FALSE` when missing (no mock UUIDs); set `MOD-WS-TRON-TRON-LAZER` to `is_active = FALSE`.
+- [ ] T039 Implement `RingModelSseService.java`, `RingCatalogueModelAuditEvent.java`, `RingCatalogueModelAuditRepository.java`, and `ManagerRingModelService.java` in `ppswbs_backend/src/main/java/.../features/ringdesignconfiguration/` enforcing `MANAGER` auth, `UPDATING` + `lockedBy` (canonical MySQL `accountId`, no TTL), `pending_draft_json` draft storage, `012` component & Admin-policy activation guards (size `8`, `1.8mm`/`3.5mm`; Commit Save re-evaluates latest policy while §4.1 Admin preview inspects committed state), `packageReference` validation supporting the 4 canonical `012` contexts (`PKG-COUPLE-SILVER`, `PKG-SIGNATURE-BRASS`, `PKG-SILVER-CLAY`, `PKG-WAX-CASTING`) plus `WorkshopOperationsFacade.listPublishedPackages()` + `stalePackageWarning` (non-blocking for `003.2`), non-transactional `SharedMediaFacade.upload` (UUID `Idempotency-Key`) + transactional `attachOwned` separating `model-draft:<modelCode>` vs `model:<modelCode>` and `release`, and hard-delete reference check.
+- [ ] T040 Implement `ManagerRingModelController.java` and DTOs matching `contracts/manager-ring-models.openapi.yaml` (CRUD, `/edit-lock`, `/draft`, `/events` SSE via `Authorization: Bearer` header, `/media-uploads` via `SharedMediaFacade.upload`, `/media/{mediaId}` `Cache-Control: no-store`, and public `/api/v1/workshop-design-models/{modelCode}/image` with `Cache-Control: public, max-age=604800`), register public `/api/v1/workshop-design-models/*/image` in BOTH `SecurityConfiguration` and `IdentityGateFilter.isPublicRoute`, and add unit, SSE, lock-conflict (`409`), and MockMvc integration tests.
+- [ ] T041 Implement `managerRingModelApi.js`, `useManagerRingModels.js` (`fetch` ReadableStream SSE lock sync using `Authorization` header with reconnect backoff — no query-string token, 30s periodic auto-save + per-user `localStorage` working fallback, `beforeunload` prompt, `stalePackageWarning` notice), `RingModelImage.jsx`, and `ManagerRingModelsPage.jsx`, registering `/catalogue-management/ring-models` directly in `ringdesignconfiguration/routes.jsx` → `src/app/router.jsx` (Manager-only guard masked to `/404` for non-Managers, zero cross-feature import from `product-management`).
+- [ ] T042 Retire static fallback `SUGGESTED_RING_MODELS` (`ppswbs_frontend/src/features/ringdesignconfiguration/domain/suggestedModels.js`) and remove hardcoded `MOD-WS-TRON-TRON-LAZER` exclusion from `useWorkshopDesignOptions.js` so `/api/v1/workshop-design-options` is the sole model source of truth.
+- [ ] T043 Add Vitest tests for `ManagerRingModelsPage.jsx`, SSE lock state transitions, activation validation feedback, and retirement of `suggestedModels.js` in `ppswbs_frontend/src/features/ringdesignconfiguration/tests/`.
+- [ ] T044 Run `ModulithArchitectureTests`, empty-DB Flyway migration check (`V218`), `npm test`, and `npm run build`, then hand off Manager model CRUD E2E scenarios to `ppswbs-testing/`.
 
 
