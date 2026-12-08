@@ -16,7 +16,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
-@RestControllerAdvice(basePackages = "edu.fpt.sep490_g22.ppswbs_backend")
+@RestControllerAdvice(basePackages = "edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement")
 @Slf4j
 public class AccountExceptionHandler {
 
@@ -116,6 +116,11 @@ public class AccountExceptionHandler {
     @ExceptionHandler(SetupProviderUnavailableException.class)
     public ResponseEntity<ErrorResponse> handleSetupProviderUnavailable(SetupProviderUnavailableException ex, HttpServletRequest request) {
         return buildResponse(HttpStatus.SERVICE_UNAVAILABLE, "SERVICE_UNAVAILABLE", ex.getMessage(), request, null);
+    }
+
+    @ExceptionHandler(org.springframework.web.context.request.async.AsyncRequestNotUsableException.class)
+    public void handleClientAbort(org.springframework.web.context.request.async.AsyncRequestNotUsableException ex) {
+        log.debug("Client aborted response stream: {}", ex.getMessage());
     }
 
     @ExceptionHandler(Exception.class)

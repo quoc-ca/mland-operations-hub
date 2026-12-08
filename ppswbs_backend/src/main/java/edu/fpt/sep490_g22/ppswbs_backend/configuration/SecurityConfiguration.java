@@ -133,6 +133,11 @@ public class SecurityConfiguration {
                         .requestMatchers(HttpMethod.GET, "/api/v1/reviews/**").permitAll()
                         // Feature-012 Public Catalogue Options (public read-only for configurator options)
                         .requestMatchers(HttpMethod.GET, "/api/v1/workshop-design-options/**").permitAll()
+                        // Feature-012 Phase 11 Public Suggested-Model Image
+                        .requestMatchers(HttpMethod.GET, "/api/v1/workshop-design-models/*/image").permitAll()
+                        // Feature-016 Public Homepage Banners & Published Media
+                        .requestMatchers(HttpMethod.GET, "/api/v1/homepage-banners").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/homepage-banners/media/*").permitAll()
                         // Feature-001 R-INV Internal Account Invitation public exchange
                         .requestMatchers(HttpMethod.POST, "/api/v1/internal-account-invitations/exchanges").permitAll()
                         .requestMatchers("/api/**").authenticated()

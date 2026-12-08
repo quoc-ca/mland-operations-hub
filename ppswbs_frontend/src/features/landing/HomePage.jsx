@@ -17,14 +17,21 @@ import { usePreferredCategories } from '../personalization';
 import MainTopbar from '../../shared/ui/MainTopbar';
 import SiteFooter from '../../shared/ui/SiteFooter';
 import { PackageImage } from '../../workshops/PackageImage';
+import { hasWorkshopOffers, WorkshopOfferModal } from '../../workshops/WorkshopOfferModal';
+import { messages as workshopMessages } from '../../workshops/messages';
 import { useReviewManagementApi } from '../reviewmanagement/api/useReviewManagementApi';
 import { formatStars } from '../reviewmanagement/rules';
 import { orderTab } from '../retail-order/ui/orders/MemberOrdersPage';
+import {
+  BannerCarousel,
+  DEFAULT_FALLBACK_SLIDES,
+  HomepageSplashGate,
+  useHomepageBanners,
+} from '../homepage-banners';
 import { landingMessages } from './messages';
 import './landing.css';
 
 const LOCALES = { vi: 'vi-VN', en: 'en-US' };
-const HERO_INTERVAL_MS = 10_000;
 const PHONE_CAROUSEL_INTERVAL_MS = 5_000;
 const SESSION_NOTICE_TIMEOUT_MS = 10_000;
 const REVIEW_TIMEOUT_MS = 15_000;
@@ -43,12 +50,6 @@ const STATIC_WORKSHOP_FALLBACKS = [
   { id: 'signature-silver-925', key: 'signatureSilver', url: '/workshops' },
   { id: 'signature-brass', key: 'signatureBrass', url: '/workshops' },
   { id: 'silver-clay-5g', key: 'silverClay', url: '/workshops' },
-];
-
-const HERO_SLIDES_META = [
-  { key: 'slide1', layout: 'left', ctaPrimaryTo: '/workshops', ctaSecondaryTo: '/workshop-booking/lookup' },
-  { key: 'slide2', layout: 'split', ctaPrimaryTo: '/design/rings', ctaSecondaryTo: '/workshops' },
-  { key: 'slide3', layout: 'center', ctaPrimaryTo: '/products', ctaSecondaryTo: '/promotions' },
 ];
 
 function pickRandomUpToThree(items) {
@@ -83,7 +84,7 @@ export default function HomePage() {
 
   const slides = useMemo(
     () =>
-      HERO_SLIDES_META.map((meta) => ({
+      DEFAULT_FALLBACK_SLIDES.map((meta) => ({
         ...meta,
         eyebrow: t(`hero.slides.${meta.key}.eyebrow`),
         title: t(`hero.slides.${meta.key}.title`),
@@ -93,11 +94,12 @@ export default function HomePage() {
       })),
     [t],
   );
-  const [heroIndex, setHeroIndex] = useState(0);
 
   // Div 2: Featured Workshops
   const [livePackages, setLivePackages] = useState(null);
   const workshopPrograms = usePublicWorkshopPrograms();
+  const [activeWorkshopOfferModal, setActiveWorkshopOfferModal] = useState(null);
+  const tWorkshop = useT(workshopMessages);
   const workshopRefs = useRef([]);
   const [visibleWorkshops, setVisibleWorkshops] = useState({ 0: true, 1: false, 2: false });
 
@@ -112,6 +114,7 @@ export default function HomePage() {
   const tPm = useT(pmMessages);
   const [carouselPage, setCarouselPage] = useState(0);
   const [viewportTier, setViewportTier] = useState(getViewportTier);
+  const bannerState = useHomepageBanners({ search: location.search, viewportTier });
   const [carouselPaused, setCarouselPaused] = useState(false);
   const touchStartXRef = useRef(null);
 
@@ -192,14 +195,6 @@ export default function HomePage() {
       active = false;
     };
   }, [isAuthenticated, userRole, getIdToken]);
-
-  // Hero 10s L -> R auto-advance loop
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setHeroIndex((prev) => (prev + 1) % slides.length);
-    }, HERO_INTERVAL_MS);
-    return () => clearInterval(timer);
-  }, [slides.length]);
 
   // Fetch top 3 PUBLISHED workshop packages
   useEffect(() => {
@@ -490,72 +485,23 @@ export default function HomePage() {
 
   return (
     <div className="hd-root">
+      <HomepageSplashGate phase={bannerState.splashPhase} />
       <MainTopbar homeUtility={homeUtility} homeNotifications={sessionNoticeNode} />
 
       <main className="hd-grid-12">
         {/* ==================================================================
             DIV 1: HERO SLIDESHOW (col 1 -> col 12, 80vh, L -> R loop 10s)
            ================================================================== */}
-        <section className="hd-hero-section" aria-roledescription="carousel" aria-label="Workshop Slideshow">
-          <div
-            className="hd-hero-track"
-            style={{ transform: `translateX(-${heroIndex * 100}%)` }}
-          >
-            {slides.map((slide, idx) => (
-              <article key={slide.key} className="hd-hero-slide" aria-hidden={heroIndex !== idx}>
-                <div className={`hd-hero-layer1 hd-hero-layer1--${idx % 3}`}>
-                  <img src="/og-image.png" alt="" className="hd-hero-bg-img" />
-                  <div className="hd-hero-scrim" />
-                </div>
-                <div className="hd-hero-layer2">
-                  <div className={`hd-hero-content hd-hero-content--${slide.layout}`}>
-                    <span className="hd-hero-eyebrow">{slide.eyebrow}</span>
-                    <h2 className="hd-hero-title">{slide.title}</h2>
-                    <p className="hd-hero-desc">{slide.desc}</p>
-                    <div className="hd-hero-actions">
-                      <Link to={slide.ctaPrimaryTo} className="hd-btn-accent">
-                        {slide.ctaPrimary}
-                      </Link>
-                      <Link to={slide.ctaSecondaryTo} className="hd-btn-ghost-light">
-                        {slide.ctaSecondary}
-                      </Link>
-                    </div>
-                  </div>
-                </div>
-              </article>
-            ))}
-          </div>
-
-          <div className="hd-hero-controls">
-            <button
-              type="button"
-              className="hd-hero-arrow"
-              onClick={() => setHeroIndex((prev) => (prev - 1 + slides.length) % slides.length)}
-              aria-label={t('hero.prevSlide')}
-            >
-              ‹
-            </button>
-            <div className="hd-hero-dots">
-              {slides.map((_, idx) => (
-                <button
-                  key={idx}
-                  type="button"
-                  className={`hd-hero-dot ${heroIndex === idx ? 'is-active' : ''}`}
-                  onClick={() => setHeroIndex(idx)}
-                  aria-label={t('hero.slideDot', { n: idx + 1 })}
-                />
-              ))}
-            </div>
-            <button
-              type="button"
-              className="hd-hero-arrow"
-              onClick={() => setHeroIndex((prev) => (prev + 1) % slides.length)}
-              aria-label={t('hero.nextSlide')}
-            >
-              ›
-            </button>
-          </div>
-        </section>
+        <BannerCarousel
+          source={bannerState.source}
+          publishedSlides={bannerState.slides}
+          fallbackSlides={slides}
+          viewportTier={viewportTier}
+          onImageError={bannerState.handleImageError}
+          prevAriaLabel={t('hero.prevSlide')}
+          nextAriaLabel={t('hero.nextSlide')}
+          dotAriaLabel={(n) => t('hero.slideDot', { n })}
+        />
 
         {/* ==================================================================
             DIV 2: GÓI WORKSHOP NỔI BẬT (col 1 -> col 12, overflow-x: clip)
@@ -604,7 +550,17 @@ export default function HomePage() {
                             <span> {t('workshops.perPerson')}</span>
                           )}
                         </span>
-                        <WorkshopOfferBadges offers={pkg.offers} />
+                        {hasWorkshopOffers(pkg.offers) && (
+                          <button
+                            type="button"
+                            className="wk-offer-trigger hd-workshop-offer-trigger"
+                            onClick={() => setActiveWorkshopOfferModal({ pkg, offers: pkg.offers })}
+                            aria-label={tWorkshop('list.offerTapHint')}
+                            title={tWorkshop('list.offerTapHint')}
+                          >
+                            <WorkshopOfferBadges offers={pkg.offers} />
+                          </button>
+                        )}
                       </div>
                       <div className="hd-workshop-cta-row">
                         <Link to={pkg.actionUrl} className="hd-btn-dark">
@@ -836,6 +792,14 @@ export default function HomePage() {
           product={activeOfferModal.product}
           offers={activeOfferModal.offers}
           onClose={() => setActiveOfferModal(null)}
+        />
+      )}
+
+      {activeWorkshopOfferModal && (
+        <WorkshopOfferModal
+          pkg={activeWorkshopOfferModal.pkg}
+          offers={activeWorkshopOfferModal.offers}
+          onClose={() => setActiveWorkshopOfferModal(null)}
         />
       )}
     </div>

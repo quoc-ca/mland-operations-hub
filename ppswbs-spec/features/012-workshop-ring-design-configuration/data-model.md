@@ -1,11 +1,11 @@
 # Feature-012 Data Model — Workshop Ring Design Configuration
 
 **Date created**: 2026-11-08
-**Date updated**: 2026-11-26
+**Date updated**: 2026-12-07
 **Author**: Ngô Tiến Đạt
 **Last updated by**: Phan Sơn
 
-**Status:** Historical implemented baseline plus proposed 2026-11-26 Admin difficulty model; lifecycle and policy changes pending approval/implementation.
+**Status:** Historical implemented baseline plus proposed 2026-11-26 Admin difficulty model and proposed 2026-12-05 Manager suggested-model CRUD schema; pending approval/implementation.
 
 ## 1. Ownership boundary
 
@@ -425,3 +425,19 @@ design results without mass recalculation. A failed schema or seed step leaves
 the old runtime baseline until a separately approved deployment/cutover;
 physical cleanup of unreferenced policy and audit rows remains a separate
 retention operation.
+
+## 9. Proposed Manager Suggested-Model CRUD, Edit-Lock & Audit Schema — 2026-12-05
+
+- **Existing `ring_catalogue_models` additions (proposed `V218__ring_model_manager_crud.sql`)**:
+  - `image_media_id` (`CHAR(36)`, nullable): `CatalogueMediaObject.id` managed through `002` `SharedMediaFacade` (`ownerModule = "ringdesignconfiguration"`, committed `ownerRecordRef = "model:" + modelCode`, draft `UPDATING` uploads under `"model-draft:" + modelCode`). Legacy `img_url` is retired after migration: matching UUIDs in `catalogue_media_objects` link `image_media_id` + `MediaReference`; missing rows on empty/dev DBs leave `image_media_id = NULL` and set `is_active = FALSE` (no mock UUIDs). `MOD-WS-TRON-TRON-LAZER` is set to `is_active = FALSE`.
+  - `edit_status` (`VARCHAR(16)`, not null, default `'IDLE'`): `'IDLE' | 'UPDATING'`.
+  - `locked_by` (`VARCHAR(128)`, nullable): Canonical decimal MySQL `accountId` of Manager holding the pessimistic edit lock (no TTL).
+  - `locked_by_name` (`VARCHAR(160)`, nullable): Display name shown to other Managers.
+  - `locked_at` (`TIMESTAMP(6)`, nullable): UTC timestamp when lock was acquired.
+  - `pending_draft_json` (`JSON`, nullable): Working copy saved while `edit_status = 'UPDATING'` (including across browser close) so customers keep reading the committed columns until explicit Save (`PUT /ring-models/{modelCode}`).
+- **New `ring_catalogue_model_audit_events`**: Append-only table (`id`, `model_code`, `action_type` in `{CREATE, LOCK_ACQUIRED, DRAFT_SAVED, LOCK_CANCELLED, UPDATED, ACTIVATED, DEACTIVATED, HARD_DELETED}`, `actor_id`, `outcome`, `summary`, `created_at`).
+- **Invariants**:
+  - `model_code` is unique and immutable after insert.
+  - Activation (`is_active = TRUE`) requires `image_media_id != NULL`, active options obeying `012` limits (`total gemstones <= 10`, `maxQuantity`, valid placements), existing `package_reference` if non-null, full Admin policy scoring, and score `<= TOO_RISKY`.
+  - All mutations on an existing model verify `edit_status = 'UPDATING'` AND `locked_by == callerManagerId`.
+  - Hard delete is rejected whenever `ring_designs` references `model_code`.

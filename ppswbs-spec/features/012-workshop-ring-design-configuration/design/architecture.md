@@ -1,7 +1,7 @@
 # Feature-012 Architecture Design — Workshop Ring Design Configuration
 
 **Date created**: 2026-11-08
-**Date updated**: 2026-11-26
+**Date updated**: 2026-12-07
 **Author**: Ngô Tiến Đạt
 **Last updated by**: Phan Sơn
 
@@ -310,3 +310,17 @@ current DB baseline verification, revised customer contract, general catalogue
 entry and written Admin-screen visual approval are dependencies. This section is
 `PROPOSED`, not implementation authority. Historical Feature-012 approval does
 not approve these units, API fields, authorization or schema.
+
+## 10. Proposed Manager Suggested-Model CRUD Architecture — 2026-12-05
+
+| Production unit and location | Status/source | Responsibility and proposed boundary |
+| --- | --- | --- |
+| `controller/ManagerRingModelController.java` | Proposed (`contracts/manager-ring-models.openapi.yaml`) | Expose Manager CRUD, upload/preview media, `edit-lock`, `draft`, SSE `/events`, and public `/workshop-design-models/{modelCode}/image`. |
+| `service/ManagerRingModelService.java` | Proposed (`spec.md` §4.2) | Enforce `MANAGER` auth, `UPDATING` + `lockedBy` lock checks, `012` rule evaluation (at default size `8`, `1.8mm`/`3.5mm`), `WorkshopOperationsFacade` package check, `SharedMediaFacade` attach/release, hard-delete reference guard, and audit logging. |
+| `service/RingModelSseService.java` | Proposed (reuses `ConsultationSseService` `SseEmitter` pattern) | Broadcast lock/unlock events to active Manager studio subscribers. |
+| `dao/RingCatalogueModelAuditRepository.java`, `entity/RingCatalogueModelAuditEvent.java` | Proposed (`data-model.md` §9) | Append-only audit persistence for model CRUD & lock events. |
+| `ppswbs_frontend/src/features/ringdesignconfiguration/api/managerRingModelApi.js` & `application/useManagerRingModels.js` | Proposed (`spec.md` §4.2) | Manage Manager model CRUD, `fetch` SSE stream lock sync (header `Authorization`, zero query token), 30s auto-save + `localStorage` fallback, and `beforeunload` prompt. |
+| `ppswbs_frontend/src/features/ringdesignconfiguration/ui/ManagerRingModelsPage.jsx`, `RingModelImage.jsx`, `routes.jsx` | Proposed (`ui-flow.md` §10) | Route `/catalogue-management/ring-models` registered directly in `ringdesignconfiguration/routes.jsx` → `src/app/router.jsx` (`products/ring-models`, Manager-only, masked `/404`); authenticated blob preview, `stalePackageWarning`, and public `?v=` cached model image URL. |
+| `ppswbs_frontend/src/features/ringdesignconfiguration/domain/suggestedModels.js` & `application/useWorkshopDesignOptions.js` | Existing → retire static fallback (`spec.md` §4.2) | Remove `SUGGESTED_RING_MODELS` static array and hardcoded `MOD-WS-TRON-TRON-LAZER` exclusion. |
+
+Data flow: `ManagerRingModelsPage → useManagerRingModels → managerRingModelApi → ManagerRingModelController → ManagerRingModelService → (ManagerDesignRuleAdapter + SharedMediaFacade + WorkshopOperationsFacade + RingCatalogueModelRepository + RingModelSseService)`.

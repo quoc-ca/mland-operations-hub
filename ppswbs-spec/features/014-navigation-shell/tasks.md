@@ -15,9 +15,9 @@
 | T020 | Dropped (no review-moderation queue) |
 
 **Date created**: 2026-11-18
-**Date updated**: 2026-11-28
+**Date updated**: 2026-12-05
 **Author**: Hồ Hoàng Quốc
-**Last updated by**: Hồ Hoàng Quốc
+**Last updated by**: Phan Sơn
 
 **Input**: Design documents from `ppswbs-spec/features/014-navigation-shell/`
 
@@ -194,3 +194,9 @@ FE = `ppswbs_frontend/src`. Task numbers continue from T037.
 
 - [x] T048 **Done 2026-11-28** [FE] Renamed eleven tabs and kept the Sessions section of the administration page under `locations` (`shared/nav/navModel.js`, `shared/ui/OperationsShell.jsx`, spec "Session 2026-11-28"). Evidence: `npx vitest run --maxWorkers=2 --testTimeout=20000` 175 files, 1457 tests passed; `npm run build` passed; no browser check. Same day: the Vietnamese wording inside the pages was aligned with the new names (including "add-on" to "dịch vụ thêm") and the English retail and activity-filter labels; full run after that change: 175 files, 1457 tests passed, build passed.
 - [x] T049 **Done 2026-11-28** [FE] Aligned the names outside the tab bar (top menu, public home, Staff home, page headings, member, carrier and retail-order labels) and renamed "Tổng quan", "Nhập từ Excel" and "Vận đơn" (spec "Session 2026-11-28"). Evidence: `npx vitest run --maxWorkers=2 --testTimeout=20000` 175 files, 1457 tests passed; `npm run build` passed; no browser check.
+
+## Proposed 2026-12-05 — Manager Tabs for 012 & 016 (pending Tech Lead approval)
+
+- [ ] T050 *(Proposed 2026-12-05)* Sync `system/ring-difficulty` (Admin-only, already in `navModel.js`) documentation and add `products/ring-models` (`Mẫu nhẫn gợi ý` / `Suggested ring models`, `to: '/catalogue-management/ring-models'`, `visible: manager`, 3/5 tabs in `products`) and `system/banners` (`Banner trang chủ` / `Homepage banners`, `to: '/operations/banners'`, `visible: manager`, 5/5 tabs in `system`) to `ppswbs_frontend/src/shared/nav/navModel.js` (per `014` spec FR-001, FR-002, Session 2026-12-05).
+- [ ] T051 *(Proposed 2026-12-05)* Add Manager-only route access guards masking `/catalogue-management/ring-models` and `/operations/banners` to `/404` for `STAFF`, `ADMIN`, `MEMBER`, and `CARRIER` before page fetch in `ppswbs_frontend/src/app/router.jsx` and feature `routes.jsx` files.
+- [ ] T052 *(Proposed 2026-12-05)* Update `navModel.test.js` and route-masking Vitest tests to verify per-tab visibility (`Staff` sees only `list`/`categories` in `products`; `Admin` sees only `email-templates`/`delivery-logs`/`ring-difficulty` in `system`; `Manager` sees both new tabs).

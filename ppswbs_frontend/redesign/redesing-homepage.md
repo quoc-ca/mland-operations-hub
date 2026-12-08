@@ -21,11 +21,12 @@
 
 ### Div 2: Gói Workshop nổi bật
 - Độ rộng: `col 1 → col 12` (`padding-inline: 0`, chỉ giữ khoảng cách dọc trên/dưới `64px 0`; bọc `overflow-x: clip` để tránh tràn ngang khi chạy animation).
-- Căn cột nội dung: Tiêu đề `h1` và stack 3 box nằm trong **`col 1 → col 12`** (giữ cấu trúc 10 cột và `padding: 24px` nội bộ của từng box).
+- Căn cột nội dung: Tiêu đề `h1` và stack 3 box nằm trong **`col 2 → col 11`** (giữ cấu trúc 10 cột và `padding: 24px` nội bộ của từng box).
 - Tiêu đề `h1`: `"Gói Workshop nổi bật"`
 - Dữ liệu: Lấy tối đa **3 gói `PUBLISHED` đầu tiên từ API** (kèm Giá & Badge ưu đãi nếu có theo Feature 006); nếu API lỗi hoặc rỗng thì dùng 3 gói fallback tĩnh (`Signature Workshop - Silver 925`, `Signature Workshop - Brass`, `Silver Clay Workshop - 5g`) với **ký tự `"—"` / `"Đang cập nhật giá"` thay cho giá cứng**.
 - Cấu trúc mỗi box (3 box xếp dọc từ trên xuống):
   - Ảnh (`width: 3 columns`), `H3` tên workshop, mô tả ngắn gọn, thời gian làm, giá gói & badge ưu đãi (nếu có), button `"Đặt chỗ"`.
+  - **Popup chi tiết ưu đãi / mã giảm (`WorkshopOfferModal`):** Bấm vào cụm badge ưu đãi (`WorkshopOfferBadges`) mở Popup chi tiết (rộng **`col 3 → col 10`** / `8 columns` trên Laptop, `8 columns` trên Tablet; hiển thị tên chương trình, mã code, mức giảm, đơn tối thiểu, link `/promotions`, đóng bằng `×` / `Escape` / backdrop; khóa scroll trang bên ngoài khi mở).
 - Bố cục & Transition khi scroll:
   - Box 1, 3: nội dung từ trái sang phải; scroll xuống transition `L → R`.
   - Box 2: nội dung từ phải sang trái; scroll xuống transition `R → L`.
@@ -67,11 +68,11 @@
 - **Typography & CTA:** Tablet Hero title `36px`; Phone Hero title `28px`; nút `min-height: 44px`, `padding: 10px 18px` (Tablet) / `10px 16px` (Phone).
 
 ### Div 2: Gói Workshop nổi bật
-- **Tablet (`768px – 1023px`):** Giữ nguyên bố cục 10-col xen kẽ LTR/RTL, transition trượt và `padding` nội bộ box (`24px`) như Laptop; section `padding: 48px 15px`, `h1` `30px` (`margin-bottom: 24px`), stack `gap: 20px`.
-- **Phone (`<= 767px`):** Section `padding: 36px 10px`, `h1` `24px` (`margin-bottom: 20px`), stack `gap: 16px`, box `padding: 14px`.
-  - Bố cục mỗi box xếp **dọc 1 cột**: `Ảnh → Tên workshop → Mô tả → Thời gian → Giá → Nút "Đặt chỗ"` (full-width `100%`, `min-height: 44px`).
-  - **Lược bớt badge mã giảm (`WorkshopOfferBadges`)** trên Phone (giữ giá sau giảm nếu có).
-  - **Không có scroll transition trượt ngang** trên Phone (`opacity: 1; transform: none`).
+- **Tablet (`768px – 1023px`):** Giữ `col 1 → col 12` (trong `padding: 48px 15px`), bố cục 10-col xen kẽ LTR/RTL, transition trượt, bấm badge ưu đãi mở Popup chi tiết và `padding` nội bộ box (`24px`) như Laptop; `h1` `30px` (`margin-bottom: 24px`), stack `gap: 20px`.
+- **Phone (`<= 767px`):** Section `padding: 36px 10px` (`col 1 → col 12`), `h1` `24px` (`margin-bottom: 20px`), stack `gap: 16px`, box `padding: 14px`.
+  - Bố cục mỗi box xếp **dọc 1 cột**, cả 3 box **thống nhất căn trái (`left-aligned`)** (không so le L–R–L như Tablet/Laptop): `Ảnh → Tên workshop → Mô tả → Thời gian → Giá → Nút "Đặt chỗ"` (full-width `100%`, `min-height: 44px`).
+  - **Lược bớt badge mã giảm (`WorkshopOfferBadges`)** trên Phone (giữ giá sau giảm nếu có; popup ưu đãi chỉ bấm từ Laptop và Tablet).
+  - **Scroll transition:** Cả 3 box dùng thống nhất hiệu ứng trượt **từ trái sang phải (`L → R`)** khi scroll (không dùng hiệu ứng so le L–R–L).
 
 ### Div 3: Nhẫn có sẵn (Carousel)
 - **Tablet (`768px – 1023px`):** Section `padding: 48px 0` (Header `padding-inline: 15px`, `margin-bottom: 24px`, `h2` `26px`). Hiển thị **2 card / trang**, mỗi card **`5 columns`** (`col 2 → col 11`, `gap: 16px`), nút `← / →` đặt ở `col 1` và `col 12` như Laptop; card `padding: 16px`.

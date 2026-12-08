@@ -20,7 +20,7 @@ Kế thừa Navbar, Drawer, Notification Stack, `FloatingAiChatButton`, Shared F
 - **Độ rộng:** `col 1 → col 12` (trong `padding-inline: 10px` của `AppLayout`).
 - **Spacing & Typography:** `padding-block: 36px 56px`; `h1` `"Các gói Workshop"` `36px` (`Oswald`, `margin-bottom: 24px`).
 - **Grid Card:** **3 cột** (`gap: 24px`), `.wk-body` `padding: 15px`.
-- **Popup Voucher:** Rộng **`4 columns`** (`33.33%`), `padding: 15px`.
+- **Popup Voucher:** Rộng **`col 3 → col 10`** (`8 columns`, `66.67%`), `padding: 15px`.
 
 ## Tablet (`768px – 1023px`)
 - **Độ rộng:** `col 1 → col 12` (trong `padding-inline: 10px` của `AppLayout`).

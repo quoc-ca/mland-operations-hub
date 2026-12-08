@@ -7,6 +7,7 @@ import HomePage from './HomePage';
 import { AuthProvider } from '../../shared/auth/AuthProvider';
 import * as workshopApi from '../../api/workshops';
 import * as catalogueApi from '../../api/catalogue';
+import { json, mockFetch } from '../../test/render';
 import { firebaseAuthClient } from '../accountmanagement/auth/FirebaseAuthClient';
 import * as useCurrentAccountModule from '../accountmanagement/hooks/useCurrentAccount';
 
@@ -301,5 +302,54 @@ describe('Landing HomePage (Atelier Light Redesign)', () => {
     } else {
       expect(screen.getByRole('banner').querySelector('.main-topbar-brand')).toHaveAttribute('href', '/carrier');
     }
+  });
+
+  it('opens WorkshopOfferModal when clicking workshop offer badges in Div 2 and closes via close button or Escape', async () => {
+    vi.spyOn(workshopApi, 'listWorkshopPackages').mockResolvedValue([
+      {
+        packageId: 7,
+        name: 'Silverclay 2 phiên',
+        description: 'Mô tả workshop',
+        publicPrice: 500000,
+        requiredSessionCount: 1,
+        status: 'PUBLISHED',
+      },
+    ]);
+    mockFetch({
+      'GET /api/v1/promotions': json(200, {
+        items: [
+          {
+            id: 'ws-v1',
+            kind: 'VOUCHER',
+            scope: 'WORKSHOP',
+            name: 'Ưu đãi Workshop cuối tuần',
+            code: 'MLWS2026',
+            createdAt: '2026-11-01T00:00:00Z',
+            discount: { kind: 'PERCENT', percentage: '20', maxDiscountAmount: '100000' },
+            minimumEligibleAmount: '0',
+            targets: { packageIds: ['7'] },
+          },
+        ],
+      }),
+    });
+
+    renderHomePage();
+
+    const trigger = await screen.findByRole('button', { name: /Bấm để xem chi tiết voucher & ưu đãi/i });
+    fireEvent.click(trigger);
+
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText(/Ưu đãi & Voucher: Silverclay 2 phiên/i)).toBeInTheDocument();
+    expect(within(dialog).getByText('Ưu đãi Workshop cuối tuần')).toBeInTheDocument();
+    expect(within(dialog).getByText(/Mã:\s*MLWS2026/i)).toBeInTheDocument();
+    expect(within(dialog).getByRole('link', { name: /Mở Kho Voucher/i })).toHaveAttribute('href', '/promotions');
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    fireEvent.click(trigger);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole('dialog')).getAllByRole('button', { name: 'Đóng' })[0]);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });

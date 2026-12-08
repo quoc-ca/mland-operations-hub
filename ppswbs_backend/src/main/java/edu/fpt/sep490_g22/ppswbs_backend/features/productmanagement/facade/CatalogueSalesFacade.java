@@ -136,4 +136,11 @@ public interface CatalogueSalesFacade {
      * this; the image is deleted later only if nothing else references it.
      */
     void releaseMediaReferences(String ownerRecordRef, Collection<UUID> mediaIds);
+
+    /** Minimal published product reference for CTA target allowlisting (016). */
+    record PublishedProductRef(String productId, String name) {
+    }
+
+    /** Read-only list of currently published, publicly eligible products (016). */
+    List<PublishedProductRef> listPublishedProducts();
 }

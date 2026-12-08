@@ -164,6 +164,17 @@ public class IdentityGateFilter extends OncePerRequestFilter {
         if ("GET".equalsIgnoreCase(request.getMethod()) && path.startsWith("/api/v1/workshop-design-options")) {
             return true;
         }
+        // Feature-012 Phase 11 Public Suggested-Model Image
+        if ("GET".equalsIgnoreCase(request.getMethod())
+                && path.matches("/api/v1/workshop-design-models/[^/]+/image")) {
+            return true;
+        }
+        // Feature-016 Public Homepage Banners & Published Media
+        if ("GET".equalsIgnoreCase(request.getMethod())
+                && ("/api/v1/homepage-banners".equals(path)
+                        || path.matches("/api/v1/homepage-banners/media/[^/]+"))) {
+            return true;
+        }
 
         // Feature-001 R-INV Internal Account Invitation public secret exchange
         if ("POST".equalsIgnoreCase(request.getMethod())

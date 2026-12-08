@@ -42,6 +42,7 @@ export const GROUPS = [
         ],
       },
       { id: 'categories', vi: 'Danh mục', en: 'Categories', to: '/catalogue-management/categories', match: ['/catalogue-management/categories*'], visible: staffOrManager },
+      { id: 'ring-models', vi: 'Mẫu nhẫn gợi ý', en: 'Suggested ring models', to: '/catalogue-management/ring-models', match: ['/catalogue-management/ring-models*'], visible: manager },
     ],
   },
   {
@@ -117,6 +118,7 @@ export const GROUPS = [
       { id: 'delivery-logs', vi: 'Nhật ký gửi email', en: 'Email delivery logs', to: '/admin/notifications/requests', match: ['/admin/notifications/requests*'], visible: managerOrAdmin },
       { id: 'ring-difficulty', vi: 'Độ khó thiết kế nhẫn', en: 'Ring difficulty policy', to: '/admin/ring-difficulty', match: ['/admin/ring-difficulty*'], visible: admin },
       { id: 'audit', vi: 'Lịch sử thao tác', en: 'Activity history', to: '/operations/audit', match: ['/operations/audit*'], visible: manager },
+      { id: 'banners', vi: 'Banner trang chủ', en: 'Homepage banners', to: '/operations/banners', match: ['/operations/banners*'], visible: manager },
     ],
   },
   // GHTK partner portal (CARRIER only, Session 2026-11-23): home is the "home" group's carrier tab.

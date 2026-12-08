@@ -17,6 +17,7 @@ import { managerHomeRoutes } from '../features/manager-dashboard/operations/rout
 import { managerDashboardRoutes } from '../features/manager-dashboard';
 import { notificationRoutes } from '../features/notification-management';
 import { adminRingDifficultyRoutes } from '../features/admin-ring-difficulty';
+import { homepageBannerRoutes } from '../features/homepage-banners/routes';
 import HomePage from '../features/landing/HomePage';
 import { PersonalizationPromptRoute } from '../features/personalization';
 import AppLayout from './AppLayout';
@@ -52,6 +53,7 @@ export const routes = [
               ...loyaltyPromotionRoutes,
               ...notificationRoutes,
               ...adminRingDifficultyRoutes,
+              ...homepageBannerRoutes,
               { path: '/404', element: <NotFoundPage /> },
               { path: '*', element: <NotFoundPage /> },
             ],

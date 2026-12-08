@@ -776,11 +776,15 @@ public class ManagerDesignRuleAdapter implements DesignOptionRulesPort {
         BigDecimal rounded = eval.roundScore(total);
         DifficultyLevel level = eval.classify(rounded, effective);
 
+        String resolvedImageUrl = mod.getImageMediaId() != null
+                ? "/api/v1/workshop-design-models/" + mod.getModelCode() + "/image?v=" + mod.getImageMediaId()
+                : mod.getImgUrl();
+
         return DesignOptionsResponseDto.ModelOptionDto.builder()
                 .modelReference(mod.getModelCode())
                 .name(mod.getName())
                 .description(mod.getDescription())
-                .imageUrl(mod.getImgUrl())
+                .imageUrl(resolvedImageUrl)
                 .materialReference(mod.getMaterialReference())
                 .shapeReference(mod.getShapeReference())
                 .defaultComponents(defaultComponents)

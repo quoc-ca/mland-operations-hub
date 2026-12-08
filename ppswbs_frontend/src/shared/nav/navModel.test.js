@@ -91,7 +91,14 @@ describe('navigation model', () => {
     const staffGroups = visibleGroups('STAFF').map(entry => entry.group.id);
     expect(staffGroups).not.toContain('promotions');
     expect(staffGroups).not.toContain('system');
-    expect(visibleTabs(GROUPS.find(group => group.id === 'system'), 'MANAGER')).toHaveLength(3);
+    expect(visibleTabs(GROUPS.find(group => group.id === 'system'), 'MANAGER')).toHaveLength(4);
+    expect(visibleTabs(GROUPS.find(group => group.id === 'system'), 'ADMIN').map(t => t.id)).toEqual(['email-templates', 'delivery-logs', 'ring-difficulty']);
+    expect(visibleTabs(GROUPS.find(group => group.id === 'products'), 'STAFF').map(t => t.id)).toEqual(['list', 'categories']);
+    expect(visibleTabs(GROUPS.find(group => group.id === 'products'), 'MANAGER').map(t => t.id)).toEqual(['list', 'categories', 'ring-models']);
+    expect(links('MANAGER')).toContain('/catalogue-management/ring-models');
+    expect(links('MANAGER')).toContain('/operations/banners');
+    expect(links('STAFF')).not.toContain('/catalogue-management/ring-models');
+    expect(links('ADMIN')).not.toContain('/operations/banners');
   });
 
   it('puts create and detail pages in their tab with the right title and actions', () => {

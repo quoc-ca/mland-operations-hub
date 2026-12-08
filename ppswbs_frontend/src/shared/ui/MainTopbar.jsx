@@ -168,6 +168,16 @@ export default function MainTopbar({ homeUtility = null, homeNotifications = nul
   const isCustomerView = !isAuthenticated || isMember;
   const isCarrier = userRole === 'CARRIER';
   const isInternal = ['STAFF', 'MANAGER', 'ADMIN'].includes(userRole);
+  const workHomeTo =
+    userRole === 'MANAGER'
+      ? '/manager/dashboard'
+      : userRole === 'STAFF'
+        ? '/staff/home'
+        : userRole === 'ADMIN'
+          ? '/admin/accounts'
+          : userRole === 'CARRIER'
+            ? '/carrier'
+            : '/home';
 
   useEffect(() => {
     if (location.state?.verificationDispatch) {
@@ -346,13 +356,13 @@ export default function MainTopbar({ homeUtility = null, homeNotifications = nul
             )}
           </div>
 
-          {isCarrier ? (
+          {isInternal || isCarrier ? (
             <>
-              <Link to="/carrier" className="main-topbar-dropdown-item" role="menuitem">
-                <span>🚚</span> {t('menu.carrierPortal')}
+              <Link to={workHomeTo} className="main-topbar-dropdown-item" role="menuitem">
+                <span>{isCarrier ? '🚚' : '🏢'}</span> {isCarrier ? t('menu.carrierPortal') : t('menu.workPortal')}
               </Link>
-              <Link to="/security/password" className="main-topbar-dropdown-item" role="menuitem">
-                <span>🔑</span> {t('menu.changePassword')}
+              <Link to="/profile" className="main-topbar-dropdown-item" role="menuitem">
+                <span>👤</span> {t('menu.profile')}
               </Link>
             </>
           ) : (
@@ -384,93 +394,6 @@ export default function MainTopbar({ homeUtility = null, homeNotifications = nul
                 <Link to="/me/saved-vouchers" className="main-topbar-dropdown-item" role="menuitem">
                   <span>🎟️</span> {t('menu.myVouchers')}
                 </Link>
-              )}
-
-              {/* Lối tắt quản trị cho nhân sự nội bộ */}
-              {isInternal && (
-                <>
-                  <div className="main-topbar-dropdown-divider" />
-                  <span className="main-topbar-dropdown-section-title">
-                    {t('menu.workPortal')}
-                  </span>
-                  {userRole === 'STAFF' && (
-                    <>
-                      <Link
-                        to="/operations/sessions"
-                        className="main-topbar-dropdown-item"
-                        role="menuitem"
-                      >
-                        <span>🏢</span> {t('menu.staffOps')}
-                      </Link>
-                      <Link
-                        to="/staff/retail-orders"
-                        className="main-topbar-dropdown-item"
-                        role="menuitem"
-                      >
-                        <span>🏪</span> {t('menu.branchRetail')}
-                      </Link>
-                    </>
-                  )}
-                  {userRole === 'MANAGER' && (
-                    <>
-                      <Link
-                        to="/catalogue-management/products"
-                        className="main-topbar-dropdown-item"
-                        role="menuitem"
-                      >
-                        <span>🛍️</span> {t('menu.productAdmin')}
-                      </Link>
-                      <Link
-                        to="/promotion-management/programs"
-                        className="main-topbar-dropdown-item"
-                        role="menuitem"
-                      >
-                        <span>🏷️</span> {t('menu.promotionAdmin')}
-                      </Link>
-                      <Link
-                        to="/manager/retail-payment-reconciliations"
-                        className="main-topbar-dropdown-item"
-                        role="menuitem"
-                      >
-                        <span>💳</span> {t('menu.reconciliation')}
-                      </Link>
-                    </>
-                  )}
-                  {(userRole === 'STAFF' || userRole === 'MANAGER') && (
-                    <>
-                      <Link
-                        to="/design-review-requests"
-                        className="main-topbar-dropdown-item"
-                        role="menuitem"
-                      >
-                        <span>🔨</span> {t('menu.designReviewQuote')}
-                      </Link>
-                      <Link
-                        to="/staff/custom-orders"
-                        className="main-topbar-dropdown-item"
-                        role="menuitem"
-                      >
-                        <span>⚙️</span> {t('menu.customOrdersOps')}
-                      </Link>
-                      <Link
-                        to="/review-moderation"
-                        className="main-topbar-dropdown-item"
-                        role="menuitem"
-                      >
-                        <span>⭐</span> {t('menu.reviewModeration')}
-                      </Link>
-                    </>
-                  )}
-                  {userRole === 'ADMIN' && (
-                    <Link
-                      to="/admin/accounts"
-                      className="main-topbar-dropdown-item"
-                      role="menuitem"
-                    >
-                      <span>👥</span> {t('menu.adminAccounts')}
-                    </Link>
-                  )}
-                </>
               )}
             </>
           )}
@@ -625,22 +548,13 @@ export default function MainTopbar({ homeUtility = null, homeNotifications = nul
                     {t('menu.myOrders')}
                   </Link>
                 )}
-                {isInternal && (
+                {(isInternal || isCarrier) && (
                   <Link
-                    to={userRole === 'MANAGER' || userRole === 'ADMIN' ? '/manager' : '/staff'}
+                    to={workHomeTo}
                     className="main-topbar-drawer-sublink"
                     onClick={() => setIsDrawerOpen(false)}
                   >
-                    {t('menu.workPortal')}
-                  </Link>
-                )}
-                {isCarrier && (
-                  <Link
-                    to="/carrier"
-                    className="main-topbar-drawer-sublink"
-                    onClick={() => setIsDrawerOpen(false)}
-                  >
-                    {t('menu.carrierPortal')}
+                    {isCarrier ? t('menu.carrierPortal') : t('menu.workPortal')}
                   </Link>
                 )}
                 <Link

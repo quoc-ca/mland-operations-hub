@@ -1,4 +1,4 @@
--- V219__ring_3d_configuration_and_policy_scores.sql
+-- V221__ring_3d_configuration_and_policy_scores.sql
 -- Feature-012 / FE-09: Add 3D multi-sector bonus column and seed immutable policy '2026.12-v2.0'
 -- with PROFILE_3D (6 profiles) and TEXTURE_3D (7 textures including ball-peen).
 
@@ -88,7 +88,7 @@ SELECT
     'SYSTEM_SEED',
     ep.policy_version_id,
     new_v.id,
-    'MIGRATION-V219',
+    'MIGRATION-V221',
     'Seed 3D multi-sector policy scores (PROFILE_3D, TEXTURE_3D, multi_sector_bonus)',
     JSON_OBJECT('rulesVersion', old_v.rules_version),
     '{"rulesVersion":"2026.12-v2.0","multiSectorBonus":"0.2500"}',
