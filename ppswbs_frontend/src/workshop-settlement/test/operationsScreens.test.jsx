@@ -159,7 +159,7 @@ describe('Refund queue', () => {
     const user = userEvent.setup();
     renderRoutes(settlementRoutes, { language: 'en', path: '/settlement/refunds' });
     await user.click(await screen.findByText('R-1'));
-    await user.type(await screen.findByLabelText('Bank code'), 'VCB');
+    await user.selectOptions(await screen.findByLabelText('Bank'), 'VCB');
     await user.type(screen.getByLabelText('Account number'), '0123456789');
     await user.type(screen.getByLabelText(/Holder name/), 'NGUYEN VAN A');
     await user.click(screen.getByRole('button', { name: 'Review details' }));

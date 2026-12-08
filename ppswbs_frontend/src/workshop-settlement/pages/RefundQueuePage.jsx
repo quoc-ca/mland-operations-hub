@@ -5,6 +5,8 @@ import { useHttp } from '../../shared/api/useHttp';
 import { useRole } from '../../shared/auth/useRole';
 import { Loading, SuccessNotice, useCommand, useResource } from '../../shared/ui/components';
 import { createSettlementApi } from '../api/settlementApi';
+import BankSelect from '../BankSelect';
+import { bankLabel } from '../bankList';
 import { OpsPage } from '../OpsPage';
 import { useEnumLabel, useFormat, useT } from '../../shared/i18n/I18nProvider';
 import { messages } from '../messages';
@@ -167,7 +169,7 @@ export default function RefundQueuePage() {
                 pending={command.pending} submitLabel={t('refund.saveAccount')} onSubmit={enterAccount} />
             ) : (
             <form className="wsp-form" aria-label={t('refund.counterAccountAria')} onSubmit={reviewAccount}>
-              <label>{t('refund.bankCode')}<input value={account.bankCode} maxLength={32} onChange={event => setAccount(v => ({ ...v, bankCode: event.target.value }))} /></label>
+              <label>{t('refund.bankCode')}<BankSelect value={account.bankCode} placeholder={t('refund.bankPlaceholder')} onChange={bankCode => setAccount(v => ({ ...v, bankCode }))} /></label>
               <label>{t('refund.accountNumber')}<input inputMode="numeric" autoComplete="off" value={account.accountNumber} maxLength={32} onChange={event => setAccount(v => ({ ...v, accountNumber: event.target.value }))} /></label>
               <label>{t('refund.holderLabel')}<input autoComplete="off" value={account.holderName} maxLength={128} onChange={event => setAccount(v => ({ ...v, holderName: event.target.value }))} /></label>
               <button className="button primary" type="submit" disabled={command.pending || !account.bankCode.trim() || !account.accountNumber.trim() || !account.holderName.trim()}>{t('refund.reviewDetails')}</button>
@@ -189,7 +191,7 @@ export default function RefundQueuePage() {
           )}
           {revealed && (
             <dl className="ops-facts" aria-label={t('refund.recipientAria')}>
-              <div><dt>{t('refund.bank')}</dt><dd>{revealed.bankCode || '—'}</dd></div>
+              <div><dt>{t('refund.bank')}</dt><dd>{bankLabel(revealed.bankCode) || '—'}</dd></div>
               <div><dt>{t('refund.accountNumberFull')}</dt><dd>{revealed.accountNumber}</dd></div>
               <div><dt>{t('refund.holder')}</dt><dd>{revealed.holderName || '—'}</dd></div>
               <div><dt /><dd><button type="button" className="button outline" onClick={() => setRevealed(null)}>{t('refund.hide')}</button></dd></div>

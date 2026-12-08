@@ -269,7 +269,7 @@ describe('Reconciliation list', () => {
 describe('Account entry confirmation', () => {
   const LINK = '/api/v1/refund-account-links/tok-1';
   async function fill(user) {
-    await user.type(await screen.findByLabelText('Bank'), 'BIDV');
+    await user.selectOptions(await screen.findByLabelText('Bank'), 'BIDV');
     await user.type(screen.getByLabelText('Account number'), '12345678901');
     await user.type(screen.getByLabelText('Account holder name'), 'NGUYEN VAN A');
     await user.click(screen.getByRole('button', { name: 'Review details' }));
@@ -355,7 +355,7 @@ describe('Return to account entry and the optional receipt image (refund queue)'
     const user = userEvent.setup();
     renderRoutes(settlementRoutes, { language: 'en', path: '/settlement/refunds' });
     await user.click(await screen.findByText('R-1'));
-    await user.type(await screen.findByLabelText('Bank code'), 'VCB');
+    await user.selectOptions(await screen.findByLabelText('Bank'), 'VCB');
     await user.type(screen.getByLabelText('Account number'), '0123456789');
     await user.type(screen.getByLabelText(/Holder name/), 'NGUYEN VAN A');
     await user.click(screen.getByRole('button', { name: 'Review details' }));
