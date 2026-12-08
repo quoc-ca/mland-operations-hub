@@ -33,8 +33,6 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.Settlem
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementTicketChangeRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementTicketChangeRequestRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementTicketMlandRemedyRepository;
-import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dto.FolioCollectionDtos.CashCloseRequest;
-import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dto.FolioCollectionDtos.CashCloseResponse;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dto.FolioCorrectionDtos;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dto.TicketCancellationDtos.CancellationRequestDto;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dto.TicketCancellationDtos.TicketCancellationDto;
@@ -54,7 +52,6 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.entity.Sett
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.entity.SettlementRefundRequest;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.entity.SettlementTicketMlandRemedy;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.service.BankRefundService;
-import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.service.CashDayCloseService;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.service.FolioCollectionApiService;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.service.FolioCollectionService;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.service.FolioCorrectionService;
@@ -129,7 +126,6 @@ class WorkshopSettlementMysqlIT {
     @Autowired SettlementTicketChangeRequestRepository changeRequests;
     @Autowired FolioCollectionService collectionService;
     @Autowired FolioCollectionApiService collectionApi;
-    @Autowired CashDayCloseService cashClose;
     @Autowired BankRefundService bankRefunds;
     @Autowired FolioCorrectionService corrections;
     @Autowired TicketSettlementCancellationService cancellations;
@@ -260,36 +256,6 @@ class WorkshopSettlementMysqlIT {
         assertThat(owed).isPresent();
         assertThat(owed.get().getAmountVnd()).isEqualTo(20_000L);
         assertThat(owed.get().getStatus().name()).isEqualTo("PENDING_ACCOUNT");
-    }
-
-    // ---- cash day close ----------------------------------------------------------------------------------
-
-    @Test
-    @DisplayName("cash day close: a difference needs a reason, replays by Idempotency-Key, a Manager confirms it")
-    void cashDayCloseDifferenceAndReplay() {
-        String ticket = unique("T-CASH-");
-        folio(ticket, "G-CASH", 0, 200_000, "OPEN");
-        ctx(ticket, "G-CASH", null, null, Instant.now().plus(72, ChronoUnit.HOURS), 0, List.of());
-        long branch = 9_200_000L + SEQ.incrementAndGet();
-        collectionService.collectCash(ticket, 120_000L, 120_000L, "RCPT-" + ticket, "payer", branch, 300L, "CORR");
-        LocalDate today = LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"));
-        assertThat(cashClose.expectedCash(branch, today)).isEqualTo(120_000L);
-
-        assertThatThrownBy(() -> collectionApi.closeCashDay(new CashCloseRequest(branch, today, "100000", null), key(), "CORR", MANAGER))
-                .isInstanceOf(WorkshopSettlementValidationException.class).hasMessageContaining("CASH_DIFFERENCE_REASON_REQUIRED");
-
-        String closeKey = key();
-        CashCloseRequest request = new CashCloseRequest(branch, today, "100000", "Counted 20,000 short");
-        CashCloseResponse closed = collectionApi.closeCashDay(request, closeKey, "CORR", MANAGER);
-        assertThat(closed.differenceVnd()).isEqualTo(-20_000L);
-        assertThat(closed.status()).isEqualTo("PENDING_MANAGER_CONFIRMATION");
-        assertThat(collectionApi.closeCashDay(request, closeKey, "CORR", MANAGER).closeReference())
-                .isEqualTo(closed.closeReference());
-        assertThatThrownBy(() -> collectionApi.closeCashDay(request, key(), "CORR", MANAGER))
-                .isInstanceOf(WorkshopSettlementConflictException.class).hasMessageContaining("CASH_DAY_ALREADY_CLOSED");
-
-        CashCloseResponse confirmed = collectionApi.confirmCashDifference(branch, today, "CORR", MANAGER);
-        assertThat(confirmed.status()).isEqualTo("CLOSED");
     }
 
     // ---- US7: refund lifecycle and Mland remedy folio -----------------------------------------------------

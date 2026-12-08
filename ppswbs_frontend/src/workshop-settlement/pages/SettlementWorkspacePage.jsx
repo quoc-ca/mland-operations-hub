@@ -10,7 +10,7 @@ import { OpsPage } from '../OpsPage';
 import { useEnumLabel, useFormat, useT } from '../../shared/i18n/I18nProvider';
 import { sharedMessages } from '../../shared/ui/messages';
 import { messages } from '../messages';
-import { ProblemNotice, ReasonDialog, asList, isWholeVnd, signedMoney } from '../ui';
+import { ProblemNotice, ReasonDialog, asList, isWholeVnd } from '../ui';
 
 const METHOD_ORDER = { BOOKING_TIME: 0, VNPAY: 1, CASH: 2, BANK_TRANSFER: 3 };
 const VNPAY_MINIMUM = 5000;
@@ -31,10 +31,10 @@ export function simulatorLink(paymentUrl, baseUrl = SIMULATOR_BASE_URL) {
     return ref ? `${baseUrl.replace(/\/$/, '')}/api/v1/integrations/payments/simulator/${encodeURIComponent(ref)}` : '';
   } catch { return ''; }
 }
-// T145: the 409 codes of a cash reversal (FR-036/FR-053); their text is ws.problem.<CODE>.
+// The 409 codes of the folio commands; their text is ws.problem.<CODE>.
 const WORKSPACE_PROBLEMS = [
-  'FINAL_BILL_NOT_OPEN', 'COLLECTION_UNDER_REFUND', 'CASH_DAY_NOT_CLOSED', 'COLLECTION_NOT_CASH', 'COLLECTION_ALREADY_VOIDED',
-  'COLLECTION_ALREADY_REVERSED', 'COLLECTION_NOT_CONFIRMED', 'VNPAY_COLLECTION_NOT_VOIDABLE',
+  'FINAL_BILL_NOT_OPEN', 'COLLECTION_UNDER_REFUND', 'COLLECTION_ALREADY_VOIDED',
+  'COLLECTION_NOT_CONFIRMED', 'VNPAY_COLLECTION_NOT_VOIDABLE',
 ];
 
 /** Collections in the order VNPay, cash, bank transfer (booking-time payment first); the amounts are the server's. */
@@ -166,7 +166,6 @@ export default function SettlementWorkspacePage() {
   const [checkout, setCheckout] = useState(null);
   const [failing, setFailing] = useState(null);
   const [voiding, setVoiding] = useState(null); // { kind: 'line' | 'collection', id, label }
-  const [reversing, setReversing] = useState(null); // the CONFIRMED cash collection of a closed day
   const [addOn, setAddOn] = useState([]); // catalogue references the customer agreed to
   const [consent, setConsent] = useState(false);
   const [charge, setCharge] = useState({ description: '', amount: '', reason: '' });
@@ -235,12 +234,6 @@ export default function SettlementWorkspacePage() {
     key => api.confirmTransfer(ticketCode, item.collectionId, { bankTransactionReference: (transferRefs[item.collectionId] || '').trim() }, key),
     t('ws.msg.transferConfirmed'),
   );
-
-  const confirmReversal = async reason => {
-    const out = await run(key => api.reverseCashCollection(ticketCode, reversing.collectionId, { reason }, key), t('ws.msg.cashReversed'),
-      result => setMessage(t('ws.msg.cashReversedDetail', { amount: signedMoney(fmt, result?.amountVnd), date: result?.workingDate })));
-    if (out.ok) setReversing(null);
-  };
 
   const confirmDangerous = async reason => {
     if (failing) {
@@ -342,10 +335,7 @@ export default function SettlementWorkspacePage() {
                           <button type="button" className="button danger" onClick={() => setFailing(item)}>{t('ws.markFailed')}</button>
                         )}
                         {item.status === 'PENDING_VERIFICATION' && !isManager && <small className="muted">{t('ws.managerVerifies')}</small>}
-                        {open && isManager && item.status === 'CONFIRMED' && item.method === 'CASH' && item.cashDayClosed && !item.cashReversed && (
-                          <button type="button" className="button outline" onClick={() => setReversing(item)}>{t('ws.reverseCash')}</button>
-                        )}
-                        {open && isManager && item.method !== 'BOOKING_TIME' && item.method !== 'VNPAY' && item.status === 'CONFIRMED' && !item.cashDayClosed && (
+                        {open && isManager && item.method !== 'BOOKING_TIME' && item.method !== 'VNPAY' && item.status === 'CONFIRMED' && (
                           <button type="button" className="button outline" onClick={() => setVoiding({ kind: 'collection', id: item.collectionId })}>{t('ws.void')}</button>
                         )}
                       </td>
@@ -450,9 +440,6 @@ export default function SettlementWorkspacePage() {
       ) : null}
       {ticketCode && !folio.loading && !bill && !folio.error ? <div className="empty-state"><p>{t('ws.noFolio')}</p></div> : null}
 
-      <ReasonDialog open={Boolean(reversing)} title={t('ws.reverseTitle')} confirmLabel={t('ws.reverseCash')} pending={command.pending} onCancel={() => setReversing(null)} onConfirm={confirmReversal}>
-        <p>{t('ws.reverseBody')}</p>
-      </ReasonDialog>
       <ReasonDialog open={dialogOpen} title={dialogTitle} confirmLabel={tShared('confirm')} pending={command.pending}
         onCancel={() => { setFailing(null); setVoiding(null); }} onConfirm={confirmDangerous}>
         <p>{voiding ? t('ws.dlg.voidBody') : failing ? t('ws.dlg.failBody') : t('ws.dlg.defaultBody')}</p>

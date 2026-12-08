@@ -2,7 +2,7 @@
 
 > **OTA đã bị loại 2026-11-25** (chưa có tài khoản/sandbox đối tác): feature 003.4 và mọi hành vi OTA không còn hiệu lực. Phần còn nhắc OTA/003.4 bên dưới (Clarifications, câu "superseded", task đã đóng) chỉ là lịch sử. Xem [quyết định loại OTA](../ota-removal-2026-11-25.md).
 
-> **Gỡ 2026-12-09** (Hồ Hoàng Quốc): bỏ ghi nhận/đóng công nợ (phần công nợ của FR-035), danh sách đối soát thu tiền (FR-056) và ghi nhận khoản thiếu Mland chịu (FR-057). Các đoạn cũ nhắc các chức năng này không còn hiệu lực. Cột công nợ trong database được giữ nguyên.
+> **Gỡ 2026-12-09** (Hồ Hoàng Quốc): bỏ ghi nhận/đóng công nợ (phần công nợ của FR-035), danh sách đối soát thu tiền (FR-056), ghi nhận khoản thiếu Mland chịu (FR-057), chốt sổ tiền mặt (FR-036, FR-036a, FR-036b) và đảo bút toán tiền mặt. Hủy bỏ khoản thu tiền mặt (FR-053) không còn bị chặn bởi ngày đã chốt. Các đoạn cũ nhắc các chức năng này không còn hiệu lực. Cột công nợ trong database được giữ nguyên.
 
 **Date created**: 2026-10-24
 **Date updated**: 2026-12-09
@@ -288,7 +288,7 @@ self-service (FR-018 and Scope); whole-booking Mland remedy (FR-020, FR-021).
   `handoverApprovedAt` stays on the operator folio view for folios approved
   before this date and is never set again. The "Record debt" action is hidden
   on the operator screen for the council demo (the route stays).
-- **FR-036**: Each branch MUST close its cash book once per working day (Vietnam
+- **FR-036** *(Removed 2026-12-09; the text below is history.)*: Each branch MUST close its cash book once per working day (Vietnam
   time) when closing: the system totals confirmed cash for the branch and day
   (net of change returned), the closer enters the counted amount, a difference
   requires a reason and Manager confirmation, and cash collected after the close
@@ -313,7 +313,7 @@ self-service (FR-018 and Scope); whole-booking Mland remedy (FR-020, FR-021).
   contains the branch; the session-assignment rule does not apply because the
   close is per branch, not per session. The closer is recorded on the close
   record, and only a Manager confirms a difference.
-- **FR-036a** *(cash-close screen, 2026-11-27)*: The screen MUST offer the branch
+- **FR-036a** *(cash-close screen, 2026-11-27; removed 2026-12-09, history)*: The screen MUST offer the branch
   by name from the server's branch list, preselect the first, show branch names
   in the confirmation queue, and MUST NOT keep a figure or a draft count after
   the branch or working day changes. The server's scope check is unchanged.
@@ -322,7 +322,7 @@ self-service (FR-018 and Scope); whole-booking Mland remedy (FR-020, FR-021).
   entries of the new branch and day at once (FR-036b). A failed read shows no
   figure and offers a retry.
 
-- **FR-036b** *(expected cash and its entries, 2026-11-27)*: Opening the
+- **FR-036b** *(expected cash and its entries, 2026-11-27; removed 2026-12-09, history)*: Opening the
   cash-close screen MUST show, without a further action, the expected cash of the
   preselected branch for today, with the list of entries that make it up: each
   confirmed cash collection counted on that working day (ticket code, amount net
@@ -914,6 +914,7 @@ them. T106 adds them to
   end: the Manager records the cash reversal entry of FR-036 on the current
   working day instead, which is the only correction path for a wrongly recorded
   cash collection of a closed day.
+  *(2026-12-09)* With the cash close removed, a cash collection is voided like any other while the folio is OPEN; no closed-day refusal and no reversal remain. Reversals recorded before stay and still count.
   *(2026-11-29, bug fix)* A reversed cash collection also stops counting as
   collected money for the refund cap (FR-038) and the folio correction (FR-050).
   A new CASH collection for a ticket Mland cancelled with a refund (FR-043) is

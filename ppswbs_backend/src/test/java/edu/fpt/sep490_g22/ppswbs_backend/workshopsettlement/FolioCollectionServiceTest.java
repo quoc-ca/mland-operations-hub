@@ -40,7 +40,6 @@ class FolioCollectionServiceTest {
 
     private SettlementFinalBillRepository bills;
     private SettlementFolioCollectionRepository collections;
-    private SettlementCashDayCloseRepository cashCloses;
     private SettlementChargeRepository charges;
     private SettlementEvidenceConclusionRepository evidence;
     private FolioCollectionService service;
@@ -58,7 +57,6 @@ class FolioCollectionServiceTest {
     void setUp() {
         bills = mock(SettlementFinalBillRepository.class);
         collections = mock(SettlementFolioCollectionRepository.class);
-        cashCloses = mock(SettlementCashDayCloseRepository.class);
         charges = mock(SettlementChargeRepository.class);
         evidence = mock(SettlementEvidenceConclusionRepository.class);
         audits = mock(SettlementBusinessAuditRepository.class);
@@ -99,7 +97,7 @@ class FolioCollectionServiceTest {
         checkout = mock(PaymentGatewayCheckoutPort.class);
         when(checkout.createFinalPaymentUrl(anyString(), anyString(), anyLong(), any(), any(), anyString()))
                 .thenAnswer(invocation -> "https://pay.example/" + invocation.getArgument(0));
-        service = new FolioCollectionService(bills, collections, cashCloses, audits, balances, finalization,
+        service = new FolioCollectionService(bills, collections, audits, balances, finalization,
                 bankRefunds, paymentOwners, checkout, booking,
                 new MlandCancelledFolioCloser(mlandRemedies,
                         mock(edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementRefundRequestRepository.class),
@@ -248,17 +246,6 @@ class FolioCollectionServiceTest {
         // 300,000 - 297,000 = 3,000: whole thousand, collectable in cash.
         service.collectCash(TICKET, 297_000, 297_000, "R-D", null, BRANCH, STAFF, "corr");
         assertThat(rows).hasSize(1);
-    }
-
-    @Test
-    void cashTakenAfterTheBranchClosedBelongsToTheNextDay() {
-        LocalDate today = LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh"));
-        when(cashCloses.findByBranchIdAndBusinessDay(BRANCH, today))
-                .thenReturn(Optional.of(SettlementCashDayClose.builder().branchId(BRANCH).businessDay(today).build()));
-
-        service.collectCash(TICKET, 300_000, 300_000, "RECEIPT-3", null, BRANCH, STAFF, "corr");
-
-        assertThat(rows.get(0).getCashBusinessDay()).isEqualTo(today.plusDays(1));
     }
 
     @Test

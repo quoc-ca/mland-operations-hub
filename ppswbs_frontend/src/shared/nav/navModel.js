@@ -95,7 +95,6 @@ export const GROUPS = [
     id: 'collect', icon: 'cash', vi: 'Thu tiền', en: 'Collections',
     tabs: [
       { id: 'folio', vi: 'Hóa đơn vé', en: 'Ticket bill', to: '/settlement', match: ['/settlement'], visible: staffOrManager },
-      // Cash close tab hidden 2026-12-01 (council demo); the route /settlement/cash-close and the backend stay.
     ],
   },
   {

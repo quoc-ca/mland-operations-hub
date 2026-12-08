@@ -3,7 +3,6 @@ import { installStackedTableLabels } from '../workshop-operations/stackedTables'
 import { StaffArea } from '../workshop-operations/routes';
 import SettlementWorkspacePage from './pages/SettlementWorkspacePage';
 import SettlementCasesPage from './pages/SettlementCasesPage';
-import CashClosePage from './pages/CashClosePage';
 import RefundQueuePage from './pages/RefundQueuePage';
 import ChangeRequestsPage from './pages/ChangeRequestsPage';
 import TicketActionsPage from './pages/TicketActionsPage';
@@ -17,7 +16,6 @@ installStackedTableLabels();
 export const settlementRoutes = [
   { path: '/settlement', element: <StaffArea><SettlementWorkspacePage /></StaffArea> },
   { path: '/settlement/cases', element: <StaffArea><SettlementCasesPage /></StaffArea> },
-  { path: '/settlement/cash-close', element: <StaffArea><CashClosePage /></StaffArea> },
   { path: '/settlement/refunds', element: <StaffArea><RefundQueuePage /></StaffArea> },
   { path: '/settlement/change-requests', element: <StaffArea><ChangeRequestsPage /></StaffArea> },
   { path: '/settlement/ticket-actions', element: <StaffArea><TicketActionsPage /></StaffArea> },

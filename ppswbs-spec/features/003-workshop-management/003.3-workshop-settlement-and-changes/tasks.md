@@ -508,3 +508,9 @@ Mapping: removes FR-056 and the debt part of FR-035 → T226–T228.
 - [x] T229 **Done 2026-12-09** [BE/FE/Spec] Remove the record, void and list of absorbed undercharges (API, page, folio buttons, contract). The table `settlement_absorbed_undercharges` stays. A folio correction that leaves an undercharge is still never collected.
 
 Mapping: removes FR-057 → T229.
+
+## Removal of the cash close and the cash reversal (decided 2026-12-09 by Hồ Hoàng Quốc)
+
+- [x] T230 **Done 2026-12-09** [BE/FE/Spec] Remove `/workshop-cash-closes*`, `POST .../folio/collections/{collectionId}/cash-reversals`, the cash-close page and the reverse button, the dashboard count and the `cashDayClosed` field. A cash collection is voided while the folio is OPEN without a closed-day check. The tables `settlement_cash_day_close` and `settlement_cash_reversal` stay; old reversals are still read by the balance, the refund cap and the folio correction (`cashReversed` stays).
+
+Mapping: removes FR-036, FR-036a, FR-036b and the closed-day part of FR-053 → T230.

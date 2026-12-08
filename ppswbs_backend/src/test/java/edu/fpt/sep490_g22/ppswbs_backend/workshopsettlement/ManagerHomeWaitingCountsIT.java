@@ -11,12 +11,9 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.service.Veri
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.facade.WorkshopBookingFacade;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.notificationfacade.WorkshopBookingNotificationFacade;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementBusinessAuditRepository;
-import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementCashDayCloseRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementRefundRequestRepository;
-import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.entity.CashDayCloseStatus;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.entity.RefundReason;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.entity.RefundRequestStatus;
-import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.entity.SettlementCashDayClose;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.entity.SettlementRefundRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -52,14 +49,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class ManagerHomeWaitingCountsIT {
 
     private static final String REFUNDS = "/api/v1/workshop-refund-requests";
-    private static final String CASH_CLOSES = "/api/v1/workshop-cash-closes/awaiting-confirmation-count";
     private static final String MANAGER = "Bearer test-uid:manager";
     private static final String STAFF = "Bearer test-uid:staff";
     private static final ObjectMapper JSON = new ObjectMapper();
 
     @Autowired private MockMvc mockMvc;
     @Autowired private SettlementRefundRequestRepository refunds;
-    @Autowired private SettlementCashDayCloseRepository cashCloses;
     @Autowired private SettlementBusinessAuditRepository audits;
     @MockBean private AccountFacade accountFacade;
     @MockBean private TokenVerificationService tokenVerificationService;
@@ -94,16 +89,6 @@ class ManagerHomeWaitingCountsIT {
                 .bankTransferReference(refunded ? "IT-BANK" : null)
                 .confirmedByAccountId(refunded ? 10L : null).confirmedAt(refunded ? now : null)
                 .closedByAccountId(closed ? 10L : null).closedAt(closed ? now : null).closureReason(closed ? "it" : null).build());
-    }
-
-    private void cashClose(CashDayCloseStatus status, long branchId, LocalDate day) {
-        Instant now = Instant.now();
-        cashCloses.saveAndFlush(SettlementCashDayClose.builder().closeReference("IT-CC-" + UUID.randomUUID())
-                .branchId(branchId).businessDay(day).expectedCashVnd(1_000).countedCashVnd(900).differenceVnd(-100)
-                .differenceReason("it").status(status)
-                .confirmedByAccountId(status == CashDayCloseStatus.CLOSED ? 10L : null)
-                .confirmedAt(status == CashDayCloseStatus.CLOSED ? now : null).closedByAccountId(10L).closedAt(now).createdAt(now)
-                .updatedAt(now).build());
     }
 
     private JsonNode body(String url, String token, int expected) throws Exception {
@@ -147,24 +132,4 @@ class ManagerHomeWaitingCountsIT {
         body(REFUNDS + "/waiting-count", null, 401);
     }
 
-    @Test
-    @DisplayName("R-3: the cash-close count counts only PENDING_MANAGER_CONFIRMATION, is Manager only and writes no audit row")
-    void cashCloseCountCountsOnlyDifferencesAwaitingAManager() throws Exception {
-        long before = body(CASH_CLOSES, MANAGER, 200).get("waiting").asLong();
-        long auditsBefore = audits.count();
-        long branch = 900_000L + (System.nanoTime() % 90_000L);
-
-        cashClose(CashDayCloseStatus.PENDING_MANAGER_CONFIRMATION, branch, LocalDate.of(2026, 11, 1));
-        cashClose(CashDayCloseStatus.PENDING_MANAGER_CONFIRMATION, branch, LocalDate.of(2026, 11, 2));
-        cashClose(CashDayCloseStatus.CLOSED, branch, LocalDate.of(2026, 11, 3));
-
-        assertThat(body(CASH_CLOSES, MANAGER, 200).get("waiting").asLong() - before).isEqualTo(2);
-        assertThat(audits.count()).as("a successful read writes no audit row").isEqualTo(auditsBefore);
-        long counted = body(CASH_CLOSES, MANAGER, 200).get("waiting").asLong();
-        JsonNode list = body("/api/v1/workshop-cash-closes?awaitingConfirmation=true", MANAGER, 200);
-        assertThat(list).as("the card number equals the list it opens").hasSize((int) counted);
-        list.forEach(row -> assertThat(row.get("status").asText()).isEqualTo("PENDING_MANAGER_CONFIRMATION"));
-        assertThat(body("/api/v1/workshop-cash-closes?awaitingConfirmation=true", STAFF, 403).isArray()).isFalse();
-        assertThat(body(CASH_CLOSES, STAFF, 403).has("waiting")).isFalse();
-    }
 }

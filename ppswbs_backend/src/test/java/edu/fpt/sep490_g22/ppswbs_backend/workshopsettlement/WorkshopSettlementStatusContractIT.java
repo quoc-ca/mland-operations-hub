@@ -14,7 +14,6 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.Settlem
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementRefundReceiptImageRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementRefundRequestRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementCashReversalRepository;
-import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementCashDayCloseRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.entity.RefundReason;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.entity.RefundRequestStatus;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.entity.SettlementRefundRequest;
@@ -83,7 +82,6 @@ class WorkshopSettlementStatusContractIT {
     @Autowired SettlementChargeRepository charges;
     @Autowired SettlementFolioCollectionRepository collections;
     @Autowired SettlementCashReversalRepository cashReversals;
-    @Autowired SettlementCashDayCloseRepository cashCloses;
     @Autowired SettlementRefundReceiptImageRepository receiptImages;
     @MockBean TokenVerificationService tokens;
     @MockBean SettlementReceiptStoragePort receiptStorage;
@@ -181,8 +179,6 @@ class WorkshopSettlementStatusContractIT {
                 post("/api/v1/workshop-tickets/T-1/folio/collections/C-1/failures", reason),
                 post("/api/v1/workshop-tickets/T-1/folio/collections/C-1/confirmations",
                         "{\"bankTransactionReference\":\"FT-1\"}"),
-                post("/api/v1/workshop-tickets/T-1/folio/collections/C-1/cash-reversals", reason),
-                post("/api/v1/workshop-cash-closes/CLOSE-1/difference-confirmations", reason),
                 MockMvcRequestBuilders.get("/api/v1/workshop-refund-requests").param("waiting", "true"),
                 post("/api/v1/workshop-refund-requests/R-1/transitions", "{\"action\":\"APPROVE\",\"reason\":\"x\"}"),
                 MockMvcRequestBuilders.get("/api/v1/workshop-refund-requests/R-1/account-number"),
@@ -261,8 +257,7 @@ class WorkshopSettlementStatusContractIT {
     // ---- helpers ----
 
     private long rowCount() {
-        return bills.count() + charges.count() + collections.count() + refunds.count() + cashReversals.count()
-                + cashCloses.count() + receiptImages.count();
+        return bills.count() + charges.count() + collections.count() + refunds.count() + cashReversals.count() + receiptImages.count();
     }
 
     private void expect401(Operation op, String token, String expectedCode) throws Exception {

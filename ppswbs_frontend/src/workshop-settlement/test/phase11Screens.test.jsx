@@ -14,7 +14,7 @@ useFreshRole();
 const FOLIO = '/api/v1/workshop-tickets/TK-1/folio';
 const folio = (over = {}) => json(200, {
   ticketCode: 'TK-1', status: 'OPEN', totalAmount: '450000', paidAmount: '100000', pendingAmount: '0', balanceDue: '350000',
-  collections: [{ collectionId: 'c-cash', method: 'CASH', amount: '100000', status: 'CONFIRMED', cashDayClosed: true }],
+  collections: [{ collectionId: 'c-cash', method: 'CASH', amount: '100000', status: 'CONFIRMED' }],
   ...over,
 });
 async function openFolio(user) {
@@ -22,67 +22,6 @@ async function openFolio(user) {
   await user.click(screen.getByRole('button', { name: 'Open bill' }));
 }
 
-// T145 (FR-036, FR-053): the button comes from the server's cashDayClosed.
-describe('Cash reversal on the ticket folio', () => {
-  const REVERSE = `POST ${FOLIO}/collections/c-cash/cash-reversals`;
-  const base = { 'GET /api/v1/workshop-tickets/TK-1/folio/add-ons': json(200, []) };
-
-  it('offers "Reverse cash entry" for a cash collection of a closed day, sends a reason and a key, and shows the server answer', async () => {
-    const calls = mockFetch({
-      ...base, [PROFILE]: asRole('MANAGER'), [`GET ${FOLIO}`]: folio(),
-      [REVERSE]: json(201, { reversalReference: 'REV-1', ticketCode: 'TK-1', collectionId: 'c-cash', amountVnd: '-100000', workingDate: '2026-11-17', originalWorkingDate: '2026-11-16', reason: 'typo', recordedBy: 'm', recordedAt: '2026-11-17T01:00:00Z' }),
-    });
-    const user = userEvent.setup();
-    renderRoutes(settlementRoutes, { language: 'en', path: '/settlement' });
-    await openFolio(user);
-    expect(screen.queryByRole('button', { name: 'Void' })).not.toBeInTheDocument();
-    await user.click(await screen.findByRole('button', { name: 'Reverse cash entry' }));
-    const dialog = screen.getByRole('dialog');
-    await user.click(within(dialog).getByRole('button', { name: 'Reverse cash entry' }));
-    expect(within(dialog).getByText('A reason is required.')).toBeInTheDocument();
-    expect(calls.some(call => call.method === 'POST')).toBe(false);
-    await user.type(within(dialog).getByLabelText('Reason (required)'), 'typed twice');
-    await user.click(within(dialog).getByRole('button', { name: 'Reverse cash entry' }));
-    expect(await screen.findByText(/Cash entry reversed: -100\,000 ₫ recorded on working day 2026-11-17/)).toBeInTheDocument();
-    const post = calls.find(call => call.method === 'POST');
-    expect(post.body).toEqual({ reason: 'typed twice' });
-    expect(post.headers['Idempotency-Key']).toBeTruthy();
-  });
-
-  it('keeps "Void" for a cash collection of an open day and hides the reversal from Staff', async () => {
-    mockFetch({ ...base, [PROFILE]: asRole('MANAGER'), [`GET ${FOLIO}`]: folio({ collections: [{ collectionId: 'c-cash', method: 'CASH', amount: '100000', status: 'CONFIRMED', cashDayClosed: false }] }) });
-    const user = userEvent.setup();
-    const view = renderRoutes(settlementRoutes, { language: 'en', path: '/settlement' });
-    await openFolio(user);
-    expect(await screen.findByRole('button', { name: 'Void' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Reverse cash entry' })).not.toBeInTheDocument();
-    view.unmount();
-    clearRoleCache();
-
-    mockFetch({ ...base, [PROFILE]: asRole('STAFF'), [`GET ${FOLIO}`]: folio() });
-    const staff = userEvent.setup();
-    renderRoutes(settlementRoutes, { language: 'en', path: '/settlement' });
-    await openFolio(staff);
-    await screen.findByText('Collections');
-    expect(screen.queryByRole('button', { name: 'Reverse cash entry' })).not.toBeInTheDocument();
-  });
-
-  it.each([
-    ['FINAL_BILL_NOT_OPEN', /FINALIZED or CLOSED/],
-    ['COLLECTION_UNDER_REFUND', /refund request already exists/],
-    ['CASH_DAY_NOT_CLOSED', /Use Void/],
-  ])('explains the 409 %s', async (code, text) => {
-    mockFetch({ ...base, [PROFILE]: asRole('MANAGER'), [`GET ${FOLIO}`]: folio(), [REVERSE]: json(409, { code, correlationId: 'c-1' }) });
-    const user = userEvent.setup();
-    renderRoutes(settlementRoutes, { language: 'en', path: '/settlement' });
-    await openFolio(user);
-    await user.click(await screen.findByRole('button', { name: 'Reverse cash entry' }));
-    const dialog = screen.getByRole('dialog');
-    await user.type(within(dialog).getByLabelText('Reason (required)'), 'why');
-    await user.click(within(dialog).getByRole('button', { name: 'Reverse cash entry' }));
-    expect(await screen.findByText(text)).toBeInTheDocument();
-  });
-});
 // T151 (FR-040, CHK005/006): confirmation step before an account is sent.
 describe('Account entry confirmation', () => {
   const LINK = '/api/v1/refund-account-links/tok-1';
