@@ -742,7 +742,7 @@ describe('F04-REVIEW-DETAIL Screen (/design-review-requests/:id)', () => {
     expect(await screen.findByText(/25\.000\.000 đ/)).toBeInTheDocument();
     expect(screen.getByText(/Chờ Quản lý \(Manager\) duyệt/)).toBeInTheDocument();
 
-    const approveBtn = await screen.findByRole('button', { name: 'Phê duyệt Báo giá (Manager Approve)' });
+    const approveBtn = await screen.findByRole('button', { name: 'Phê duyệt' });
     await user.click(approveBtn);
 
     const dialog = await screen.findByRole('dialog');
@@ -753,7 +753,7 @@ describe('F04-REVIEW-DETAIL Screen (/design-review-requests/:id)', () => {
 
     expect(await screen.findByText(/Đã phê duyệt báo giá thành công!/)).toBeInTheDocument();
     expect(screen.getByText(/Quản lý đã duyệt/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Phê duyệt Báo giá (Manager Approve)' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Phê duyệt' })).toBeNull();
   });
 
   it('allows Manager to reject pending quote on ReviewDetailPage without requiring price', async () => {
@@ -793,7 +793,7 @@ describe('F04-REVIEW-DETAIL Screen (/design-review-requests/:id)', () => {
     open('/design-review-requests/rev-quote-reject', { session: fakeSession('signed-in') });
 
     expect(await screen.findByText('QUO-PENDING-02')).toBeInTheDocument();
-    const rejectBtn = await screen.findByRole('button', { name: 'Từ chối Thiết kế & Báo giá (Manager Reject)' });
+    const rejectBtn = await screen.findByRole('button', { name: 'Từ chối' });
     await user.click(rejectBtn);
 
     const dialog = await screen.findByRole('dialog');

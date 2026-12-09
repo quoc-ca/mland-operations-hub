@@ -463,15 +463,16 @@ export default function ReviewDetailPage() {
     setConfirmOpen(false);
     await command.run(async () => {
       const effectiveReason =
-        reason.trim() ||
-        (decision === 'ACCEPTED'
-          ? 'Thiết kế đạt tiêu chuẩn chế tác, đã duyệt gửi báo giá cho khách hàng.'
-          : '');
+        decision === 'ACCEPTED'
+          ? quoteReason.trim() ||
+            reason.trim() ||
+            'Thiết kế đạt tiêu chuẩn chế tác, đã duyệt gửi báo giá cho khách hàng.'
+          : reason.trim();
       const result = await api.recordReviewDecision(reviewRequestId, {
         decision,
         designVersion: data?.requestVersion || 1,
         explanation: effectiveReason,
-        reason: decision === 'ACCEPTED' ? quoteReason.trim() || effectiveReason : effectiveReason,
+        reason: effectiveReason,
         ...(decision === 'ACCEPTED'
           ? {
               quotedAmount: Number(quoteAmount),
@@ -536,6 +537,8 @@ export default function ReviewDetailPage() {
     data.latestManagerRejectionReason ||
     (quoteData?.status === 'REJECTED_BY_MANAGER' ? quoteData?.managerReason : '') ||
     '';
+  const isRejectedByManager =
+    quoteData?.status === 'REJECTED_BY_MANAGER' || Boolean(data.latestManagerRejectionReason);
   const explanation = data.decisionExplanation || data.safeExplanation || '';
   const sampleImages = Array.isArray(data.images) ? data.images : [];
 
@@ -705,8 +708,8 @@ export default function ReviewDetailPage() {
             </div>
           )}
 
-          {/* H3: Manager Rejection Banner (only when NEED_REVIEW without newer customer clarification) */}
-          {!isManager && !isTerminal && !isClarificationRequired && !isQuotePending && !customerClarification && managerRejectionNote && (
+          {/* H3: Manager Rejection Banner (only when NEED_REVIEW and latest quote was rejected by Manager) */}
+          {!isManager && !isTerminal && !isClarificationRequired && !isQuotePending && isRejectedByManager && managerRejectionNote && (
             <div
               className="rd-context-card"
               data-testid="manager-rejection-banner"
@@ -720,11 +723,11 @@ export default function ReviewDetailPage() {
             </div>
           )}
 
-          {/* H3: Quote Section (shown when QUOTE_PENDING, ACCEPTED, or REJECTED_BY_MANAGER before clarification) */}
+          {/* H3: Quote Section (shown when QUOTE_PENDING, ACCEPTED, or REJECTED_BY_MANAGER in NEED_REVIEW) */}
           {(isQuotePending ||
             isAccepted ||
             (quoteSubmitted && !isClarificationRequired) ||
-            (quoteData?.status === 'REJECTED_BY_MANAGER' && !isClarificationRequired && !customerClarification)) &&
+            (!isClarificationRequired && !isTerminal && isRejectedByManager)) &&
             (() => {
               const activeQuoteRef = quoteData?.quoteReference || data.quoteReference;
               const hasQuote = Boolean(quoteSubmitted || activeQuoteRef || isQuotePending);
@@ -733,7 +736,7 @@ export default function ReviewDetailPage() {
               const isAwaitingManagerApproval = isQuotePending && quoteData?.status === 'QUOTE_PENDING';
               const quoteGen = quoteData?.quoteGeneration;
               const displayAmount = quoteData?.totalAmount || quoteAmount;
-              const displayReason = quoteData?.managerReason || quoteReason;
+              const displayReason = quoteReason || explanation || quoteData?.managerReason;
               const displayExpiry = quoteData?.expiresAt;
 
               return (
@@ -743,7 +746,7 @@ export default function ReviewDetailPage() {
                 >
                   <h3 style={{ color: '#1e40af' }}>
                     <span className="material-symbols-outlined" aria-hidden="true">receipt_long</span>
-                    <span>Báo giá Gia công Tùy chỉnh (Custom Quote)</span>
+                    <span>Báo giá Gia công</span>
                   </h3>
 
                   {quoteError && (
@@ -784,15 +787,15 @@ export default function ReviewDetailPage() {
                         </div>
                       )}
 
-                      {displayExpiry && (
-                        <div style={{ fontSize: '0.85rem', color: '#64748b', marginBottom: '0.4rem' }}>
-                          Hạn chót thanh toán: <strong>{new Date(displayExpiry).toLocaleString('vi-VN')}</strong>
+                      {displayReason && (
+                        <div style={{ fontSize: '0.875rem', color: '#334155', background: '#f8fafc', padding: '0.5rem 0.75rem', borderRadius: 4, margin: '0.4rem 0' }}>
+                          <strong>Giải thích / Căn cứ tính giá của nhân viên:</strong> {displayReason}
                         </div>
                       )}
 
-                      {displayReason && (
-                        <div style={{ fontSize: '0.875rem', color: '#334155', background: '#f8fafc', padding: '0.5rem 0.75rem', borderRadius: 4, marginTop: '0.4rem' }}>
-                          <strong>Ghi chú / Căn cứ tính giá:</strong> {displayReason}
+                      {displayExpiry && (
+                        <div style={{ fontSize: '0.85rem', color: '#64748b', marginBottom: '0.4rem' }}>
+                          Hạn chót thanh toán: <strong>{new Date(displayExpiry).toLocaleString('vi-VN')}</strong>
                         </div>
                       )}
 
@@ -805,7 +808,7 @@ export default function ReviewDetailPage() {
                             disabled={command.pending}
                             style={{ backgroundColor: '#16a34a', color: '#ffffff', padding: '0.5rem 1.25rem' }}
                           >
-                            {command.pending ? 'Đang duyệt...' : 'Phê duyệt Báo giá (Manager Approve)'}
+                            {command.pending ? 'Đang duyệt...' : 'Phê duyệt'}
                           </button>
                           <button
                             type="button"
@@ -814,7 +817,7 @@ export default function ReviewDetailPage() {
                             disabled={command.pending}
                             style={{ backgroundColor: '#dc2626', color: '#ffffff', padding: '0.5rem 1.25rem' }}
                           >
-                            {command.pending ? 'Đang xử lý...' : 'Từ chối Thiết kế & Báo giá (Manager Reject)'}
+                            {command.pending ? 'Đang xử lý...' : 'Từ chối'}
                           </button>
                         </div>
                       )}
@@ -887,8 +890,8 @@ export default function ReviewDetailPage() {
               );
             })()}
 
-          {/* H3: Customer Clarification Response (shown in NEED_REVIEW after customer replies) */}
-          {!isClarificationRequired && !isQuotePending && !isTerminal && customerClarification && (
+          {/* H3: Customer Clarification Response (shown in NEED_REVIEW when NOT returned by Manager rejection) */}
+          {!isClarificationRequired && !isQuotePending && !isTerminal && !isRejectedByManager && customerClarification && (
             <div
               className="rd-context-card"
               data-testid="customer-clarification-response-box"
