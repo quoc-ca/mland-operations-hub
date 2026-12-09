@@ -110,6 +110,10 @@ paths:
         and paymentExpiresAt; any customerTransactionReference sent with VNPAY
         is ignored. CASH for a ticket that Mland cancelled with a refund (FR-043) is
         refused with 409 TICKET_MLAND_CANCELLED (2026-11-29).
+        FR-033 (decided 2026-12-01 by Hồ Hoàng Quốc): CASH takes whole thousands
+        of VND only, otherwise 422 CASH_AMOUNT_NOT_ROUND; a VNPAY or CASH amount
+        that would leave a remainder above 0, under 5,000 and not a whole
+        thousand is 422 COLLECTION_LEAVES_UNCOLLECTABLE_REMAINDER.
       security: [{bearerAuth: []}]
       parameters: [{$ref: '#/components/parameters/TicketCode'}, {$ref: '#/components/parameters/IdempotencyKey'}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/CollectionRequest'}}}}

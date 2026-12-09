@@ -220,11 +220,18 @@ self-service (FR-018 and Scope); whole-booking Mland remedy (FR-020, FR-021).
   screenshot is never enough. A `PENDING_VERIFICATION` collection does not
   reduce the balance. *(The direct-transfer confirmation by a Manager was removed
   2026-12-09 with the transfer method.)*
-- **FR-033**: The VNPay minimum of 5,000 VND applies to each VNPay collection;
-  cash has no system minimum or maximum. A balance of 1–4,999 VND is collected
-  by cash. When a split would
-  leave a VNPay part under 5,000 the screen MUST say so before collecting. The
-  system MUST NOT raise an amount, waive a remainder or hide a remainder.
+- **FR-033** *(amended 2026-12-09, decision of 2026-12-01 by Hồ Hoàng Quốc)*:
+  The VNPay minimum of 5,000 VND applies to each VNPay collection. Cash is
+  collected in whole thousands of VND only and has no other system minimum or
+  maximum; a cash amount that is not a multiple of 1,000 is refused with 422
+  `CASH_AMOUNT_NOT_ROUND`, and the odd part goes through VNPay. A VNPay or cash
+  collection MUST NOT leave a remainder that neither method can take (above 0,
+  under 5,000 and not a whole thousand); it is refused with 422
+  `COLLECTION_LEAVES_UNCOLLECTABLE_REMAINDER`. The screen MUST say so and
+  suggest the split before collecting. The system MUST NOT raise an amount,
+  waive a remainder or hide a remainder. A balance that is already under 5,000
+  and not a whole thousand has no rule yet (Open: ask the owner); rounding with
+  a notice is deferred until accounting confirms it.
 - **FR-034**: Creating a collection MUST lock the folio and consider confirmed
   and pending collections so one balance is never assigned twice. Switching
   method for a part with a pending VNPay attempt MUST first reconcile that
@@ -1077,6 +1084,11 @@ rescheduling, or serve external sales channels.
 ### Session 2026-12-09 removal of the folio direct transfer (owner Hồ Hoàng Quốc)
 
 - Q: Does a folio still accept a direct bank transfer? → A: No. A folio is collected by VNPay or cash only; the transfer recording, its Manager confirmation route and the `BANK_TRANSFER` method value are removed. Existing transfer collections were test data and are deleted by a migration, which then limits the column to `VNPAY` and `CASH`. Marking a pending part failed stays for VNPay. Bank refunds (FR-039) are unchanged (FR-031–FR-034, T239–T241).
+
+### Session 2026-12-09 cash in whole thousands (owner Hồ Hoàng Quốc, decided 2026-12-01)
+
+- Q: May cash be collected for an odd amount such as 1,746,666 VND? → A: No. Cash is taken in whole thousands of VND only, since the counter cannot give back the odd part; the odd part is paid by VNPay. Rounding with a notice was considered and deferred until accounting confirms it (FR-033).
+- Q: What if a collection would leave a remainder nobody can take? → A: It is refused. After a VNPay or cash collection the remainder MUST be 0, at least 5,000, or a whole thousand; otherwise the screen suggests taking the whole remainder by VNPay (FR-033).
 
 ### Session 2026-12-09 rail badge of the ticket bill tab (owner Hồ Hoàng Quốc)
 

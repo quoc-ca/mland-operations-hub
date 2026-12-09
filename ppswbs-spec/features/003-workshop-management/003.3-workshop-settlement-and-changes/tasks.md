@@ -435,7 +435,7 @@ Mapping: FR-058 → T183, T189; FR-059 → T184, T189; FR-060 → T186, T187; FR
 - [x] T195 **Done 2026-11-18 (BE):** [BE] `TicketChangeNotifier` builds old/new schedule and branch name text (Asia/Ho_Chi_Minh) and never throws; called from `TicketChangeService.recordAppliedChange` (the one step shared by the self-approved change, `applyApproved` from the queue and `GroupTicketChangeService`), `TicketChangeRequestService.decide` (REJECT) and `TicketChangeService.expire`. `TicketChangeServiceTest` 32, `TicketChangeRequestServiceTest` 12, `GroupTicketChangeServiceTest` 9.
 - [x] T196 **Done 2026-11-18 (BE):** [BE] `TicketChangeRequestExpiryScheduler` + `TicketChangeService.expireIfDue` (row lock, re-check, one audit and one email); the queue listing now uses `expireIfDue`.
 - [x] T197 **Done 2026-11-18:** [BE] 003.4 delivery path checked: the existing settlement composer uses the handoff's own subject, so `notificationmanagement` (`BookingMailDeliveryService`, `SettlementMailComposer`) needed no change.
-- [ ] T198 [Test] MySQL integration on the approved environment: a self-approved change, a queue approval, a rejection and an expiry each create the expected handoffs (buyer and recipient) and none on replay; the failing-mail case leaves the change committed. Not run yet.
+- [x] T198 **Done 2026-12-09** [Test] MySQL integration on the approved environment: a self-approved change, a queue approval, a rejection and an expiry each create the expected handoffs (buyer and recipient) and none on replay; the failing-mail case leaves the change committed. Evidence: `WorkshopSettlementMysqlIT.ticketChangeEmailHandoffs` (mail dispatch made to fail after every commit; 8 handoffs left pending, change counts unchanged), class 10/10 on the local MySQL test database.
 - [x] T199 **Done 2026-11-18 (QA doc):** [QA] `ppswbs-testing/master-e2e/JOURNEY-PHASE-2--workshop-booking-and-fulfillment.md` P2-S05b/c/d now assert the emails. Not executed yet (needs a mail capture on the test environment).
 
 Mapping: FR-064 → T194–T199.
@@ -540,3 +540,10 @@ Mapping: FR-066 → T236–T238. Depends: T236 → T237 → T238. Follow-up (not
 - [x] T241 **Done 2026-12-09** [FE] Remove the transfer confirmation on the folio page, `confirmTransfer` of the API client, the transfer reference input and the transfer messages. Tests updated. Evidence: vitest `src/workshop-settlement`, `src/shared/i18n`, `src/shared/nav`, `src/features/operatorhome` 184/184; full frontend suite and build not run.
 
 Mapping: FR-031–FR-034 (amended 2026-12-09) → T239–T241. Depends: T239 → T240 → T241.
+
+## Cash in whole thousands (decided 2026-12-01 by Hồ Hoàng Quốc, recorded 2026-12-09)
+
+- [x] T242 **Done 2026-12-09** [Spec] FR-033 amended and Session 2026-12-09 "cash in whole thousands"; contract `POST .../folio/collections` lists `CASH_AMOUNT_NOT_ROUND` and `COLLECTION_LEAVES_UNCOLLECTABLE_REMAINDER` (422). The code was built 2026-12-01: `FolioCollectionService.collectCash` (`CASH_STEP_VND`) and `requireFreeAmount`, with the screen notice in `SettlementWorkspacePage.jsx`; tests `FolioCollectionServiceTest`, `TicketFolioApiServiceTest`, `ticketFolio.test.jsx`.
+- [ ] T243 [Spec] Owner rule for a balance that is already under 5,000 and not a whole thousand (neither VNPay nor cash can take it); rounding with a notice waits for accounting.
+
+Mapping: FR-033 (amended 2026-12-09) → T242, T243.

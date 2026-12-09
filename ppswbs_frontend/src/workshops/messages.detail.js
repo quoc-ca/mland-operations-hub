@@ -56,7 +56,7 @@ export const messagesDetail = {
     'detail.hint.notEnough': 'Các ca đã chọn không còn đủ số vé tối thiểu của gói. Vui lòng chọn ca khác.',
     'detail.addToCart': 'Thêm vào giỏ',
     'detail.buyNow': 'Đặt ngay',
-    'detail.offersHeading': 'Vouchers & Discounts available',
+    'detail.offersHeading': 'Ưu đãi và voucher hiện có',
     'detail.offerAutoBadge': 'Tự động giảm {value} - {name}',
     'detail.offerVoucherBadge': 'Mã giảm {value} - {name}',
     'detail.offerClaimBadge': 'Lưu mã giảm {value} - {name}',

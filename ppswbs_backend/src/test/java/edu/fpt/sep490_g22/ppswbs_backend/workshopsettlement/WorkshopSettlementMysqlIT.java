@@ -114,6 +114,9 @@ class WorkshopSettlementMysqlIT {
     @MockitoBean WorkshopOperationsFacade operationsFacade;
     @MockitoBean LoyaltyFacade loyalty;
     @MockitoBean WorkshopBookingFacade bookingFacade;
+    /** T198: delivery is stubbed out; a test makes it fail to show the change stays committed. */
+    @MockitoBean edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.service.SettlementNotificationEventDispatcher mailDispatcher;
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
     @MockitoBean edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.notificationfacade.WorkshopBookingNotificationFacade bookingNotifications;
 
     @Autowired SettlementFinalBillRepository bills;
@@ -491,6 +494,71 @@ class WorkshopSettlementMysqlIT {
         assertThat(decision.status()).isEqualTo("APPROVED");
         assertThat(changes.countByTicketCodeAndCountedTrueAndAppliedTrue(ticket)).isEqualTo(2L);
         assertThat(changes.countByTicketCodeAndChangeTypeAndAppliedTrue(ticket, "MANAGER_GRANTED")).isEqualTo(1L);
+    }
+
+    @Test
+    @DisplayName("T198: a self-approved change, a queue approval, a rejection and an expiry each hand one email to the buyer and one to the recipient, none on replay; failing mail leaves the change committed")
+    void ticketChangeEmailHandoffs() {
+        String group = unique("G-T198-");
+        String ticket = unique("T-T198-");
+        String buyerMail = ticket.toLowerCase() + "-buyer@example.com";
+        String friendMail = ticket.toLowerCase() + "-friend@example.com";
+        UUID opsRef = UUID.randomUUID();
+        UUID from = UUID.randomUUID();
+        UUID target = UUID.randomUUID();
+        folio(ticket, group, 100_000, 100_000, "OPEN");
+        ctx(ticket, group, 100L, opsRef, Instant.now().plus(72, ChronoUnit.HOURS), 0, List.of(from.toString()));
+        when(operationsFacade.getSaleEligibility(any())).thenReturn(new SaleEligibilitySnapshot(target, true, "ACTIVE", 20L,
+                Instant.now().plus(96, ChronoUnit.HOURS), Instant.now().plus(98, ChronoUnit.HOURS), 5, LocalDate.now().plusDays(4)));
+        when(loyalty.checkTicketVoucherScope(any())).thenReturn(new TicketVoucherScope(true, false, java.math.BigInteger.ZERO));
+        when(operationsFacade.replaceTicketSessions(any())).thenReturn(TicketSessionReplacementOutcome.accepted());
+        when(bookingFacade.getSettlementNotificationRecipient(any())).thenReturn(buyerMail);
+        when(bookingFacade.getTicketRecipientEmail(ticket)).thenReturn(friendMail);
+        // The mail delivery itself fails after every commit; the change and its pending handoff must survive it.
+        org.mockito.Mockito.doThrow(new IllegalStateException("mail down")).when(mailDispatcher).dispatch(anyString());
+        CurrentAccountActor buyer = new CurrentAccountActor(100L, ActorRole.MEMBER, ActorStatus.ACTIVE, true, List.of());
+
+        // 1. Self-approved change, then its replay with the same key.
+        String selfKey = key();
+        TicketChangeRequestDto change = new TicketChangeRequestDto(TicketChangeType.ADVANCE, List.of(target), List.of(from), true, null, null);
+        assertThat(changeService.changeTicketSessions(ticket, change, selfKey, "CORR", buyer).applied()).isTrue();
+        changeService.changeTicketSessions(ticket, change, selfKey, "CORR", buyer);
+        assertMails(buyerMail, friendMail, "TICKET_CHANGED", 1);
+        assertThat(changes.countByTicketCodeAndCountedTrueAndAppliedTrue(ticket)).as("committed although mail failed").isEqualTo(1L);
+
+        // 2. Queue approval, then the same decision replayed.
+        String approveKey = key();
+        String approved = changeService.changeTicketSessions(ticket, change, key(), "CORR", buyer).changeRequestReference();
+        ChangeRequestDecisionDto approve = new ChangeRequestDecisionDto(ChangeRequestDecision.APPROVE, "Customer called the shop");
+        assertThat(changeRequestService.decide(approved, approve, approveKey, "CORR", MANAGER).status()).isEqualTo("APPROVED");
+        changeRequestService.decide(approved, approve, approveKey, "CORR", MANAGER);
+        assertMails(buyerMail, friendMail, "TICKET_CHANGED", 2);
+        assertThat(changes.countByTicketCodeAndChangeTypeAndAppliedTrue(ticket, "MANAGER_GRANTED")).isEqualTo(1L);
+
+        // 3. Rejection, then the same decision replayed.
+        String rejectKey = key();
+        String rejected = changeService.changeTicketSessions(ticket, change, key(), "CORR", buyer).changeRequestReference();
+        ChangeRequestDecisionDto reject = new ChangeRequestDecisionDto(ChangeRequestDecision.REJECT, "No seat at the counter");
+        assertThat(changeRequestService.decide(rejected, reject, rejectKey, "CORR", MANAGER).status()).isEqualTo("REJECTED");
+        changeRequestService.decide(rejected, reject, rejectKey, "CORR", MANAGER);
+        assertMails(buyerMail, friendMail, "TICKET_CHANGE_REJECTED", 1);
+
+        // 4. Expiry, run twice.
+        String expiring = changeService.changeTicketSessions(ticket, change, key(), "CORR", buyer).changeRequestReference();
+        jdbc.update("UPDATE settlement_ticket_change_requests SET expires_at = ? WHERE request_reference = ?",
+                java.sql.Timestamp.from(Instant.now().minus(1, ChronoUnit.MINUTES)), expiring);
+        assertThat(changeService.expireIfDue(expiring, Instant.now())).isTrue();
+        assertThat(changeService.expireIfDue(expiring, Instant.now())).isFalse();
+        assertMails(buyerMail, friendMail, "TICKET_CHANGE_EXPIRED", 1);
+
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM settlement_notification_handoffs WHERE stored_recipient IN (?, ?) AND dispatched_at IS NULL",
+                Long.class, buyerMail, friendMail)).as("left pending for the retry scheduler").isEqualTo(8L);
+    }
+
+    private void assertMails(String buyerMail, String friendMail, String kind, long expected) {
+        String sql = "SELECT COUNT(*) FROM settlement_notification_handoffs WHERE stored_recipient = ? AND notification_kind = ?";
+        assertThat(jdbc.queryForObject(sql, Long.class, buyerMail, kind)).as(kind + " to the buyer").isEqualTo(expected);
+        assertThat(jdbc.queryForObject(sql, Long.class, friendMail, kind + "_RECIPIENT")).as(kind + " to the recipient").isEqualTo(expected);
     }
 
     @Test

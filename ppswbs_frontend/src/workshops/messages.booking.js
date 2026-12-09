@@ -27,7 +27,7 @@ export const messagesBooking = {
     'booking.branchNotSold': 'Gói này hiện không còn bán tại chi nhánh bạn đã chọn. Vui lòng chọn chi nhánh khác.',
     'booking.otherBranch': 'Chọn chi nhánh khác',
     'booking.back': '← Quay lại chọn lịch và số vé',
-    'booking.checkoutTitle': 'Checkout',
+    'booking.checkoutTitle': 'Đặt vé',
     'booking.branchLabel': 'Chi nhánh:',
     'booking.qtyLabel': 'Số lượng vé:',
     'booking.guestBenefitsPrompt': 'Đăng nhập bằng tài khoản Thành viên (Member) để sử dụng Voucher và Điểm thưởng cho đơn đặt chỗ này.',

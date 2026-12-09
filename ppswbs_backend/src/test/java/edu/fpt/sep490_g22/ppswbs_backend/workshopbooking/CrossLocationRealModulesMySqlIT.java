@@ -36,6 +36,9 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dto.TicketC
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dto.TicketChangeDtos.TicketChangeType;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.service.FolioCollectionService;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.service.TicketChangeService;
+import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.service.TicketSettlementCancellationService;
+import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dto.TicketCancellationDtos.CancellationRequestDto;
+import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.entity.BookingStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -62,6 +65,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.doReturn;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -80,6 +84,8 @@ class CrossLocationRealModulesMySqlIT {
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final CurrentAccountActor MANAGER =
             new CurrentAccountActor(300L, ActorRole.MANAGER, ActorStatus.ACTIVE, true, List.of());
+    private static final CurrentAccountActor BUYER =
+            new CurrentAccountActor(501L, ActorRole.MEMBER, ActorStatus.ACTIVE, true, List.of());
 
     @Autowired private MockMvc mockMvc;
     @Autowired private JdbcTemplate jdbc;
@@ -97,6 +103,7 @@ class CrossLocationRealModulesMySqlIT {
     @Autowired private SettlementFolioCollectionRepository collections;
     @Autowired private SettlementTicketChangeRepository changes;
     @Autowired private SettlementBusinessAuditRepository settlementAudits;
+    @Autowired private TicketSettlementCancellationService cancellations;
 
     @Autowired private PlatformTransactionManager transactionManager;
     @SpyBean private WorkshopBookingFacade booking;
@@ -224,6 +231,36 @@ class CrossLocationRealModulesMySqlIT {
                 "xloc-" + UUID.randomUUID(), "CORR-REAL-4", MANAGER)).hasMessageContaining("PACKAGE_NOT_AVAILABLE_AT_LOCATION");
         assertThat(changes.countByTicketCodeAndCountedTrueAndAppliedTrue(ticket)).isZero();
         assertThat(booking.getTicketFolioContext(ticket).orElseThrow().locationReference()).isEqualTo(locationA.getId());
+    }
+
+    @Test
+    @DisplayName("Todo E2E #1/#2 (2026-12-01): the buyer cancels both tickets of a group one after the other; Booking marks each CANCELLED and then the group, without waiting on the group lock")
+    void buyerCancelsBothTicketsOfAGroupInTurn() throws Exception {
+        Long pkg = newPackage(1, false);
+        sellAt(pkg, locationA);
+        WorkshopSession atA = session(locationA, 10);
+        String group = confirmedGroup(pkg, List.of(atA), 2);
+        String first = ticketsOf(group).get(0).getTicketCode();
+        String second = ticketsOf(group).get(1).getTicketCode();
+        awaitFolio(first);
+        awaitFolio(second);
+        // The real proof check: for the owning Member it locks the group row (FOR UPDATE) in the cancel transaction.
+        jdbc.update("UPDATE booking_groups SET buyer_member_account_id = ? WHERE group_code = ?", BUYER.accountId(), group);
+        new TransactionTemplate(transactionManager).executeWithoutResult(status ->
+                doCallRealMethod().when(booking).consumeBuyerProof(any()));
+
+        long started = System.nanoTime();
+        cancellations.cancelTicket(first, new CancellationRequestDto("Plans changed", null), "cancel-" + UUID.randomUUID(), "CORR-C1", BUYER);
+        assertThat(ticketsOf(group).get(0).getTicketStatus()).isEqualTo(BookingStatus.CANCELLED);
+        assertThat(ticketsOf(group).get(1).getTicketStatus()).isEqualTo(BookingStatus.CONFIRMED);
+
+        cancellations.cancelTicket(second, new CancellationRequestDto("Plans changed", null), "cancel-" + UUID.randomUUID(), "CORR-C2", BUYER);
+        long seconds = Duration.ofNanos(System.nanoTime() - started).toSeconds();
+
+        assertThat(ticketsOf(group)).extracting(TicketBooking::getTicketStatus)
+                .containsOnly(BookingStatus.CANCELLED);
+        assertThat(groups.findByGroupCode(group).orElseThrow().getGroupStatus()).isEqualTo(BookingStatus.CANCELLED);
+        assertThat(seconds).as("no wait on the group row lock").isLessThan(20);
     }
 
     // ---- helpers ----
