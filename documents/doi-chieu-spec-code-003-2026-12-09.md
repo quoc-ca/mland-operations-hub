@@ -1,6 +1,10 @@
 # Đối chiếu spec ↔ code — Feature 003 (003.1–003.3) — 2026-12-09
 
-> **Cập nhật 2026-12-09 (lượt 2):** đã khảo sát hết phần 003.3 còn thiếu (FR-058–063, tasks phase 3-13, plan/quickstart) và đã SỬA 4 lệch nghiêm trọng bên dưới (mục 1.1, 2.1, 2.2, 3.4-mới). Test liên quan đã chạy pass. Chưa commit.
+> **Cập nhật 2026-12-09 (lượt 2):** đã khảo sát hết phần 003.3 còn thiếu (FR-058–063, tasks phase 3-13, plan/quickstart) và đã SỬA 4 lệch nghiêm trọng bên dưới (mục 1.1, 2.1, 2.2, 3.4-mới). Test liên quan đã chạy pass, full suite feature 003 (1713 test) pass. Đã commit + push lên nhánh `quoc` (c19ddfdd).
+>
+> **Cập nhật 2026-12-09 (lượt 3 — quét nốt phần còn lại của 003.3):** đã đối chiếu dòng-theo-dòng FR-052–055, FR-064–065, toàn bộ thư mục `design/`, và toàn bộ task Phase 10-20 còn lại (T128-T172, T194-T229) với code thật. Không phát hiện lỗi hành vi/dữ liệu mới. Chỉ có 1 lệch tài liệu (mục 3.5 — FR-052 chưa ghi "Removed 2026-12-09") **đã sửa**. Còn vài ghi chú tasks.md lỗi thời (T160, T213, T217-T219) — chỉ là vấn đề tài liệu, không phải bug code, **chưa sửa**, để người phụ trách quyết định.
+>
+> **Cập nhật 2026-12-09 (lượt 4 — khép các điểm nhỏ còn sót):** đã đối chiếu xong checklist refund-account (design/ui-flow.md dòng 111-115), "Who may change which way" (FR-044b), và T164/T129/T143. Tất cả khớp, không phát hiện lệch mới ngoài 1 điểm câu chữ tự mâu thuẫn ở T143 (mục 3.8, chưa sửa). **003.3 coi như đã đối chiếu xong hoàn toàn, không còn phần nào "chưa đọc".** Xem mục 3.5–3.8.
 
 Phạm vi: 003.1-workshop-booking, 003.2-workshop-operations, 003.3-workshop-settlement-and-changes.
 Không gồm: 003.4 (OTA) — đã loại khỏi dự án 2026-11-25. Không gồm T174–T178 (đổi người nhận vé) — đã thống nhất hoãn với Phan Sơn.
@@ -151,6 +155,40 @@ Lượt khảo sát thứ 2 đọc hết spec.md dòng 673-2555, plan.md, quicks
 
 ---
 
+### 3.5 [NGHIÊM TRỌNG — ĐÃ SỬA] FR-052 trong spec.md chưa ghi "Removed 2026-12-09"
+- **Spec:** `spec.md:916-925` mô tả FR-052 (`POST /api/v1/workshop-cash-closes/{cashCloseId}/difference-confirmations`) như route Manager-only **đang có hiệu lực**, không có ghi chú "Removed" — khác với các FR láng giềng FR-036/FR-056/FR-057 đã được ghi "(Removed 2026-12-09; the text below is history.)" đúng mẫu.
+- **Contract:** `contracts/workshop-settlement-ticket.openapi.yaml:19-20` đã ghi rõ "Removed 2026-12-09 (T230): the cash close (/workshop-cash-closes*) ... are no longer served."
+- **Code:** grep toàn bộ `ppswbs_backend/src/main/java` không còn `CashClose`, `cash-close`, `cash-day`, `difference-confirmation` — route đã bị xóa sạch.
+- **Mức độ:** Nghiêm trọng (spec.md mô tả một API không còn tồn tại như yêu cầu MUST đang hiệu lực, dễ gây hiểu nhầm).
+- **Đã sửa:** Thêm chú thích "(Removed 2026-12-09; the text below is history — ... see contracts/workshop-settlement-ticket.openapi.yaml, task T230.)" vào FR-052 trong `spec.md`, đúng mẫu các FR láng giềng.
+
+### 3.6 [Nhỏ, chưa sửa] tasks.md có vài dòng mô tả tính năng đã gỡ nhưng không ghi "superseded"
+- **T160:** mô tả Done 2026-11-16 đúng lúc đó, nhưng class test `CashCloseCloserAuthorityTest` không còn tồn tại trong repo (đã bị xóa cùng lúc tính năng cash-close bị gỡ bởi T226-T230).
+- **T213, T217-T219:** mô tả vẫn còn nguyên nội dung cũ (cash-close/expected-cash) dù tính năng đã bị gỡ; không có ghi chú "(Superseded...)" như cách T098/T099 đã làm cho các dòng tương tự khác trong cùng file.
+- **Đề xuất:** Thêm ghi chú lịch sử tương tự cho các dòng này trong tasks.md, cho nhất quán với phần khác của file. Đây là việc tài liệu, không phải bug code — **chưa sửa**, để người phụ trách quyết định cách ghi.
+
+### 3.7 Phần đã kiểm và khớp tốt (lượt 3)
+- **FR-053** (void line/collection khi folio OPEN): khớp — `TicketFolioController.java:117-136`, `TicketFolioApiService.java:360-445`.
+- **FR-054** (Manager-granted extra change): khớp — `TicketChangeController.java:89-97`, `TicketChangeService.java:216-257`.
+- **FR-055** (Staff-on-behalf change): khớp — `TicketChangeController.java:41-55`, `TicketChangeService.java:531-555`.
+- **FR-064** (email đổi lịch + scheduler 60s): khớp — `SettlementCustomerNotifier.java:272-394`, `TicketChangeRequestExpiryScheduler.java:26`.
+- **FR-065** (form sửa folio FINALIZED trên `/settlement?ticket=…`): khớp — `FolioCorrectionService.java:117-126`, `SettlementWorkspacePage.jsx:442`, `routes.jsx:17`.
+- **design/open-folio-lifecycle-proposal** (D7-D10, flow sửa folio): khớp `FolioCorrectionService.java`.
+- **design/ui-flow.md** (case-type filter, case status filter): khớp `SettlementCasesPage.jsx:34-36,42`.
+- **design/t040-direct-mland-addon-blocker**, **design/frontend-evidence**: đã tự đánh dấu "Superseded"/lịch sử trong file, không cần đối chiếu.
+- **Tasks T128-T172 và T194-T229** (trừ các task chưa Done T138/T210/T214/T216/T220/T224): khớp hầu hết có file:dòng cụ thể; các task liên quan tính năng đã gỡ 2026-12-09 (T131-T136, T144-T145, T172, T213 phần cash-close, T217-T219) xác nhận đã gỡ sạch đúng kế hoạch, không còn sót code. Không phát hiện code "lạ" thiếu task tương ứng, không phát hiện bug hành vi mới.
+### 3.8 Checklist refund-account, FR-044b, T164/T129/T143 — đã kiểm hết, khớp
+- **Account entry confirmation / Return to account entry / Optional receipt image** (design/ui-flow.md:111-113): khớp. `AccountReviewStep` (`ui.jsx:178-198`), `BankRefundService.java:578-581` (422 `ACCOUNT_CONFIRMATION_REQUIRED`), `RefundRequestController.java:217-231` (403 Staff chưa assign), `RefundQueuePage.jsx:122-125,193,232-234` (Return to account entry, Manager-only, reason required), giới hạn ảnh JPEG/PNG/WebP ≤ 5.000.000 byte (`RefundQueuePage.jsx:16-18`).
+- **Ảnh biên lai: "Manager (transferring actor)"** (design/ui-flow.md:113): khớp — `RefundReceiptImageController.java:54,71` dùng `requireManager()`. "Transferring actor" trong design là tên gọi của chính Manager ghi nhận chuyển khoản trong V1, không phải vai trò riêng cần phân quyền thêm — không lệch.
+- **Voucher not restored notice** (design/ui-flow.md:114, FR-042/043, T163): khớp đủ ở cả 3 nơi spec liệt kê — `VoucherNotRestoredNotice` dùng tại `TicketActionsPage.jsx:249`, `MlandRemedyPage.jsx:86`, `CustomerFolioPage.jsx:30`.
+- **PENDING_ACCOUNT sau transfer thất bại** (design/ui-flow.md:115, T146/T151): khớp — dùng chung cơ chế `BankRefundService.returnToPendingAccount` (dòng 395), đã xác nhận khớp task T146 ở lượt kiểm Phase 10-13.
+- **"Who may change which way" / FR-044b** (design/ui-flow.md:160-165): khớp đầy đủ — `GroupTicketList.jsx:342` hard-code `CHANGE_TYPE='ADVANCE'` cho khách (không có field chọn loại), `TicketActionsPage.jsx:60,147,167-171` vẫn có `<select>` 2 option `ADVANCE`/`LATE_ARRIVAL` cho Staff/Manager; không tìm thấy FE khách hàng nào gửi `LATE_ARRIVAL` — đúng rule 403 `LATE_ARRIVAL_STAFF_ONLY`.
+- **T164**: khớp — chỉ mở rộng QA list của T138, đối chiếu với nội dung ui-flow.md:117-119 đúng như mô tả.
+- **T129**: tuân thủ — migration đã lên tới V224, không có version trùng/renumber migration đã áp dụng.
+- **T143 — [Nhỏ, chưa sửa]:** dòng task trong `tasks.md:325` tự mâu thuẫn: ghi "Done 2026-11-16: owner... reviewed and approved User Stories 11, 12, 13" nhưng cùng dòng còn sót note cũ "*(Note 2026-11-16, R24: tick after the owner reviews US 11-13; not ticked here.)*" — hai câu lệch nhau tại chỗ (note R24 viết trước khi duyệt, chưa xóa sau khi task Done). Nội dung User Story 11/12/13 (spec.md:1853,1877,1908) đã đúng như T143 mô tả, không ảnh hưởng code/spec thật. **Đề xuất:** xóa/cập nhật note R24 trong tasks.md cho khớp trạng thái Done — việc tài liệu, chưa sửa.
+
+**Kết luận: 003.3 đã đối chiếu xong hoàn toàn, không còn phần nào "chưa đọc".**
+
 ## Tổng hợp mức độ nghiêm trọng — đã xử lý
 
 | # | Feature | Vấn đề | Mức độ | Trạng thái |
@@ -159,7 +197,10 @@ Lượt khảo sát thứ 2 đọc hết spec.md dòng 673-2555, plan.md, quicks
 | 2.1 | 003.2 | FR-034 cửa sổ 7 ngày áp sai phạm vi (chặn nhầm CUSTOMER_ADVANCE) | Nghiêm trọng | **Đã sửa** — `TicketReplacementRules.checkLateArrivalWindow` |
 | 2.2 | 003.2 | Audit availability-changed bị whitelist xóa metadata | Nghiêm trọng | **Đã sửa** — `AuditMetadataWhitelist` + test IT |
 | 3.4 | 003.3 | `data-model.md` chưa đồng bộ với đợt gỡ bỏ 2026-12-09 | Nghiêm trọng | **Đã sửa** — chú thích "removed 2026-12-09" |
+| 3.5 | 003.3 | `spec.md` FR-052 chưa ghi "Removed 2026-12-09" (route cash-close không còn tồn tại) | Nghiêm trọng | **Đã sửa** — chú thích "removed 2026-12-09" |
 
-Đã chạy test liên quan (`AuditReviewIT`, `PerTicketChangeIT`, `TicketChangeOptionsServiceTest`, `TicketSessionReplacementReplayTest`, `TicketChangeServiceTest`, `TicketChangeOptionsApiServiceTest`, `GroupTicketChangeServiceTest`) — toàn bộ pass sau khi sửa. **Chưa chạy full test suite, chưa commit.**
+Đã chạy toàn bộ test feature 003 (`workshopbooking`/`workshopoperations`/`workshopsettlement`): **BUILD SUCCESS, 1713 test, 0 fail, 0 error**. Đã commit (`c19ddfdd`) và push lên nhánh `quoc`. Sửa FR-052 ở lượt 3 (mục 3.5) phát sinh sau commit đó — **chưa commit lần này**.
+
+Lượt 3 (quét FR-052–055/064–065, `design/`, tasks Phase 10-20 còn lại) không phát hiện thêm bug hành vi/dữ liệu nào ngoài mục 3.5. Phạm vi 003.3 coi như đã quét gần hết; còn vài chi tiết nhỏ chưa đối chiếu sâu (mục 3.7, cuối) không ảnh hưởng mức độ tin cậy chung.
 
 Các mục còn lại (hình thức contract lệch nhỏ, comment/câu chữ spec-tasks lỗi thời, task-status.md lỗi thời, các điểm "cần xác minh thêm") **chưa sửa** — cần người phụ trách xác nhận hướng trước khi đổi spec hoặc code, xem chi tiết từng mục ở trên.

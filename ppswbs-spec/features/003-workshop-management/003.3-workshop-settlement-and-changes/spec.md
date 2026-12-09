@@ -913,7 +913,10 @@ are not internal-only, because the Staff/Manager screens of T102 must call
 them. T106 adds them to
 `contracts/workshop-settlement-ticket.openapi.yaml`:
 
-- **FR-052 — Manager confirmation of a cash-close difference.** The canonical
+- **FR-052 — Manager confirmation of a cash-close difference.** *(Removed
+  2026-12-09; the text below is history — the cash-close resource and every
+  `/workshop-cash-closes*`/`/workshop-cash-days*` route are no longer served,
+  see `contracts/workshop-settlement-ticket.openapi.yaml`, task T230.)* The canonical
   path family is the cash-close resource:
   `POST /api/v1/workshop-cash-closes/{cashCloseId}/difference-confirmations`,
   Manager only, `Idempotency-Key` required (FR-022d), replay returns the stored
