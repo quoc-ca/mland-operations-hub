@@ -22,6 +22,8 @@ export function createSettlementApi(http) {
 
     // Ticket folio (operator view with the bearer; Guest customer view through folio-lookups).
     getFolio: (code, opts) => http(`${ticket(code)}/folio`, opts),
+    // FR-066a: one page (20) of the folios the rail badge counts; work ALL|COLLECT|FINALIZE, locationId, page from 0.
+    listWaitingFolios: (query = {}) => http('/api/v1/workshop-ticket-folios/waiting', { query }),
     lookupFolio: (code, proof) => http(`${ticket(code)}/folio-lookups`, { method: 'POST', body: proof, auth: false }),
     recordCollection: (code, body, key) => write(`${ticket(code)}/folio/collections`, body, key),
     failCollection: (code, collectionId, body, key) => write(`${ticket(code)}/folio/collections/${enc(collectionId)}/failures`, body, key),

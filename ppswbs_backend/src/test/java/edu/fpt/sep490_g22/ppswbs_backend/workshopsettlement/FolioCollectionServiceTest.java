@@ -195,6 +195,50 @@ class FolioCollectionServiceTest {
                 .hasMessageContaining("CASH_AMOUNT_NOT_ROUND");
     }
 
+    // ---- T243 (2026-12-09): the last odd balance under 5,000 is taken as cash rounded up to the next thousand ----
+
+    private void owe(long remainingVnd) {
+        folio = SettlementFinalBill.builder().billReference(BILL).bookingReference(TICKET)
+                .postPromotionAmountVnd(200_000L + remainingVnd).acceptedDepositAmountVnd(200_000L)
+                .remainingAmountVnd(remainingVnd).currencyCode("VND")
+                .lifecycleStatus(SettlementFinalBillLifecycleStatus.OPEN.name()).build();
+        when(bills.findByBookingReferenceForUpdate(TICKET)).thenReturn(Optional.of(folio));
+    }
+
+    @Test
+    void theWholeOddBalanceUnderFiveThousandIsTakenAsCashRoundedUpAndTheRoundingIsKept() {
+        owe(3_333);
+
+        var outcome = service.collectCash(TICKET, 3_333, 5_000, "R", null, BRANCH, STAFF, "corr");
+
+        assertThat(outcome.amountVnd()).isEqualTo(3_333);
+        assertThat(outcome.excessVnd()).isZero();
+        assertThat(outcome.balanceDue()).isZero();
+        assertThat(rows.get(0).getRoundingVnd()).isEqualTo(667);
+        assertThat(rows.get(0).getCashReceivedVnd()).isEqualTo(5_000);
+        assertThat(rows.get(0).getCashChangeVnd()).isEqualTo(1_000);
+        assertThat(outcome.folioStatus()).isEqualTo(SettlementFinalBillLifecycleStatus.FINALIZED.name());
+        verifyNoInteractions(bankRefunds);
+        assertThat(FolioCollectionService.cashToHandOver(3_333)).isEqualTo(4_000);
+        assertThat(FolioCollectionService.cashToHandOver(4_000)).isEqualTo(4_000);
+    }
+
+    @Test
+    void anOddCashAmountUnderFiveThousandThatIsNotTheWholeBalanceIsStillRefused() {
+        assertThatThrownBy(() -> service.collectCash(TICKET, 3_333, 4_000, "R", null, BRANCH, STAFF, "corr"))
+                .hasMessageContaining("CASH_AMOUNT_NOT_ROUND");
+        assertThat(rows).isEmpty();
+    }
+
+    @Test
+    void roundedCashBelowTheNextThousandIsRefused() {
+        owe(3_333);
+
+        assertThatThrownBy(() -> service.collectCash(TICKET, 3_333, 3_500, "R", null, BRANCH, STAFF, "corr"))
+                .hasMessageContaining("CASH_RECEIVED_BELOW_APPLIED_AMOUNT");
+        assertThat(rows).isEmpty();
+    }
+
     @Test
     void cashNeedsABranchBecauseItMustLandInThatBranchesCashBook() {
         assertThatThrownBy(() -> service.collectCash(TICKET, 300_000, 300_000, "R", null, null, STAFF, "corr"))

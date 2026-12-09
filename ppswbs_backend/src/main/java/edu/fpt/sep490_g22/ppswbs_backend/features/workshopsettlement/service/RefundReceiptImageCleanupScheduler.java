@@ -1,5 +1,8 @@
 package edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.service;
 
+import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.entity.RefundRequestStatus;
+import org.springframework.data.domain.PageRequest;
+
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementRefundReceiptImageRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.entity.SettlementRefundReceiptImage;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.service.receipt.SettlementReceiptStoragePort;
@@ -12,8 +15,10 @@ import java.time.Instant;
 /**
  * 003.3 T154: removes receipt images that were uploaded but never attached to a recorded transfer within 24 hours
  * ({@code UPLOADED} to {@code DELETE_PENDING}, signed destroy, {@code DELETED}). An {@code ATTACHED} image is never
- * touched here, also after a return to the pending-account state or after {@code REFUNDED}: its deletion is the
- * 5-year job (T166, after V1). A destroy that fails leaves the row {@code DELETE_PENDING} and is retried.
+ * touched by that rule, also after a return to the pending-account state or after {@code REFUNDED}. T166: an
+ * {@code ATTACHED} image is destroyed 5 years after its request reached {@code REFUNDED} or
+ * {@code CLOSED_UNREACHABLE}; its row and metadata stay. A destroy that fails leaves the row {@code DELETE_PENDING}
+ * and is retried.
  */
 @Service
 @Slf4j
@@ -45,6 +50,16 @@ public class RefundReceiptImageCleanupScheduler {
                 service.markDeletePending(stale.getId(), now);
             } catch (RuntimeException failure) {
                 log.warn("Receipt image {} could not be marked for deletion ({})", stale.getId(),
+                        failure.getClass().getSimpleName());
+            }
+        }
+        for (SettlementRefundReceiptImage due : images.findAttachedPastRetention(SettlementRefundReceiptImage.ATTACHED,
+                RefundRequestStatus.REFUNDED, RefundRequestStatus.CLOSED_UNREACHABLE,
+                RefundReceiptImageService.attachedRetentionCutoff(now), PageRequest.of(0, 100))) {
+            try {
+                service.markAttachedDeletePending(due.getId(), now);
+            } catch (RuntimeException failure) {
+                log.warn("Attached receipt image {} could not be marked for deletion ({})", due.getId(),
                         failure.getClass().getSimpleName());
             }
         }

@@ -307,7 +307,8 @@ public class TicketFolioApiService {
             FolioCollectionService.CollectionOutcome result;
             if ("CASH".equals(method)) {
                 long rcvd = request.cashReceivedVnd() != null ? request.cashReceivedVnd()
-                        : (request.cashReceived() != null ? Long.parseLong(request.cashReceived().trim()) : amt);
+                        : (request.cashReceived() != null ? Long.parseLong(request.cashReceived().trim())
+                                : FolioCollectionService.cashToHandOver(amt));
                 String receipt = request.customerTransactionReference() != null && !request.customerTransactionReference().isBlank()
                         ? request.customerTransactionReference().trim() : "CASH-" + UUID.randomUUID();
                 result = folioCollectionService.collectCash(code, amt, rcvd, receipt, request.payerLabel(),
@@ -510,7 +511,8 @@ public class TicketFolioApiService {
                 c.getCashChangeVnd() == null ? null : String.valueOf(c.getCashChangeVnd()),
                 payable ? c.getPaymentUrlSnapshot() : null,
                 payable ? c.getPaymentExpiresAt().toString() : null,
-                c.getMethod() == FolioCollectionMethod.CASH && cashReversals.existsByCollectionId(c.getId())
+                c.getMethod() == FolioCollectionMethod.CASH && cashReversals.existsByCollectionId(c.getId()),
+                c.getRoundingVnd() > 0 ? String.valueOf(c.getRoundingVnd()) : null
         );
     }
 

@@ -255,6 +255,26 @@ class WorkshopSettlementMysqlIT {
         assertThat(owed.get().getStatus().name()).isEqualTo("PENDING_ACCOUNT");
     }
 
+    @Test
+    @DisplayName("T243: the last odd balance under 5,000 is taken as the next thousand and the rounding is stored")
+    void lastOddBalanceIsRoundedUpInCash() {
+        String ticket = unique("T-RND-");
+        folio(ticket, "G-RND", 0, 3_333, "OPEN");
+        ctx(ticket, "G-RND", null, null, Instant.now().plus(72, ChronoUnit.HOURS), 0, List.of());
+
+        var outcome = collectionService.collectCash(ticket, 3_333L, 5_000L, "RCPT-" + ticket, "payer",
+                9_200_000L + SEQ.incrementAndGet(), 300L, "CORR");
+
+        assertThat(outcome.excessVnd()).isZero();
+        assertThat(status(ticket)).isEqualTo("FINALIZED");
+        assertThat(jdbc.queryForMap("SELECT amount_vnd, cash_received_vnd, cash_change_vnd, rounding_vnd "
+                + "FROM settlement_folio_collections WHERE collection_reference = ?", outcome.collectionReference()))
+                .containsEntry("amount_vnd", 3_333L).containsEntry("cash_received_vnd", 5_000L)
+                .containsEntry("cash_change_vnd", 1_000L).containsEntry("rounding_vnd", 667L);
+        assertThat(refunds.findByReasonAndSourceReference(RefundReason.EXCESS_OR_DUPLICATE_MONEY,
+                outcome.collectionReference())).isEmpty();
+    }
+
     // ---- US7: refund lifecycle and Mland remedy folio -----------------------------------------------------
 
     @Test
