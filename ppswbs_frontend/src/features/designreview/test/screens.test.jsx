@@ -384,10 +384,62 @@ describe('F04-REVIEW-QUEUE Screen (/design-review-requests)', () => {
 
     open('/design-review-requests', { session: fakeSession('signed-in') });
 
-    expect(await screen.findByText(/Danh sách các yêu cầu thiết kế đang chờ nhân sự thẩm duyệt/)).toBeInTheDocument();
-    expect(screen.getByText('rev-01')).toBeInTheDocument();
-    expect(screen.getByText('DR-001')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Thẩm duyệt' })).toHaveAttribute('href', '/design-review-requests/rev-01');
+    expect(await screen.findByRole('heading', { name: 'Các yêu cầu' })).toBeInTheDocument();
+    const table = screen.getByTestId('review-queue-table');
+    expect(within(table).queryByText('rev-01')).toBeNull();
+    expect(within(table).getByRole('link', { name: 'DR-001' })).toHaveAttribute('href', '/design-review-requests/rev-01');
+  });
+
+  it('sorts queue newest-first, filters by reference prefix first then contains, and navigates on row click', async () => {
+    const user = userEvent.setup();
+    mockFetch({
+      'GET /api/v1/design-review-requests': json(200, {
+        items: [
+          {
+            id: 'rev-old',
+            requestReference: 'DR-2026-010',
+            createdAt: '2026-11-01T08:00:00Z',
+            reviewStatus: 'NEED_REVIEW',
+            description: 'Cũ nhất',
+          },
+          {
+            id: 'rev-mid',
+            requestReference: 'XX-DR-999',
+            createdAt: '2026-11-05T08:00:00Z',
+            reviewStatus: 'NEED_REVIEW',
+            description: 'Chứa DR',
+          },
+          {
+            id: 'rev-new',
+            requestReference: 'DR-2026-020',
+            createdAt: '2026-11-10T08:00:00Z',
+            reviewStatus: 'NEED_REVIEW',
+            description: 'Mới nhất',
+          },
+        ],
+      }),
+    });
+
+    open('/design-review-requests', { session: fakeSession('signed-in') });
+
+    const table = await screen.findByTestId('review-queue-table');
+    const rowsBefore = within(table).getAllByRole('row').slice(1);
+    expect(rowsBefore[0]).toHaveTextContent('DR-2026-020');
+    expect(rowsBefore[1]).toHaveTextContent('XX-DR-999');
+    expect(rowsBefore[2]).toHaveTextContent('DR-2026-010');
+
+    // Search "DR" -> startsWith (DR-2026-020, DR-2026-010) prioritized before contains (XX-DR-999)
+    const searchInput = screen.getByTestId('queue-search-input');
+    await user.type(searchInput, 'dr');
+    const rowsAfter = within(table).getAllByRole('row').slice(1);
+    expect(rowsAfter[0]).toHaveTextContent('DR-2026-020');
+    expect(rowsAfter[1]).toHaveTextContent('DR-2026-010');
+    expect(rowsAfter[2]).toHaveTextContent('XX-DR-999');
+
+    // No match shows filter empty state with reset button
+    await user.clear(searchInput);
+    await user.type(searchInput, 'KHONG-TON-TAI');
+    expect(screen.getByTestId('queue-filter-empty')).toBeInTheDocument();
   });
 
   it('renders empty queue state when no requests exist', async () => {

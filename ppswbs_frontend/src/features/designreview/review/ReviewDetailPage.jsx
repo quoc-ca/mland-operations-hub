@@ -32,35 +32,35 @@ function getStatusMeta(reviewStatus, requestStatus) {
   switch (status) {
     case 'ACCEPTED':
       return {
-        label: 'Đã chấp thuận (ACCEPTED)',
+        label: 'Đã chấp thuận',
         headingClass: 'rd-status-heading--accepted',
         icon: 'check_circle',
         isClosed: true,
       };
     case 'REJECTED':
       return {
-        label: 'Đã từ chối (REJECTED)',
+        label: 'Đã từ chối',
         headingClass: 'rd-status-heading--rejected',
         icon: 'cancel',
         isClosed: true,
       };
     case 'CLARIFICATION_REQUIRED':
       return {
-        label: 'Cần làm rõ thông tin (CLARIFICATION_REQUIRED)',
+        label: 'Cần làm rõ thông tin',
         headingClass: 'rd-status-heading--need-clarify',
         icon: 'hourglass_top',
         isClosed: reqClosed,
       };
     case 'QUOTE_PENDING':
       return {
-        label: 'Chờ Quản lý phê duyệt báo giá (QUOTE_PENDING)',
+        label: 'Chờ Quản lý phê duyệt báo giá',
         headingClass: 'rd-status-heading--quote-pending',
         icon: 'pending_actions',
         isClosed: reqClosed,
       };
     default:
       return {
-        label: 'Chờ thẩm duyệt (NEED_REVIEW)',
+        label: 'Chờ thẩm duyệt',
         headingClass: 'rd-status-heading--need-review',
         icon: 'rate_review',
         isClosed: reqClosed,
@@ -487,6 +487,10 @@ export default function ReviewDetailPage() {
           `Đã thẩm duyệt thiết kế và gửi báo giá ${Number(quoteAmount).toLocaleString('vi-VN')} đ (${quoteHours || 72} giờ) cho Quản lý phê duyệt!`
         );
       } else {
+        setQuoteSubmitted(false);
+        setQuoteData(null);
+        setQuoteSuccess('');
+        setQuoteError('');
         setSuccessMsg(t('reviewDetail.success'));
       }
 
@@ -667,7 +671,7 @@ export default function ReviewDetailPage() {
                 <span className="material-symbols-outlined" aria-hidden="true">
                   {isAccepted ? 'task_alt' : 'block'}
                 </span>
-                <span>Quyết định: {isAccepted ? 'Chấp thuận (ACCEPTED)' : 'Từ chối (REJECTED)'}</span>
+                <span>Quyết định: {isAccepted ? 'Chấp thuận' : 'Từ chối'}</span>
               </h3>
               {explanation && (
                 <p style={{ margin: '0.25rem 0 0', whiteSpace: 'pre-wrap', lineHeight: 1.6, fontSize: '0.92rem' }}>
@@ -682,25 +686,25 @@ export default function ReviewDetailPage() {
             <div
               className="rd-context-card"
               data-testid="awaiting-clarification-box"
-              style={{ borderColor: '#fcd34d', background: '#fffbeb', color: '#92400e' }}
+              style={{ borderColor: '#ddd6fe', background: '#f5f3ff', color: '#5b21b6' }}
             >
-              <h3 style={{ color: '#b45309' }}>
+              <h3 style={{ color: '#6d28d9' }}>
                 <span className="material-symbols-outlined" aria-hidden="true">hourglass_top</span>
-                <span>Đang chờ Hội viên phản hồi bổ sung thông tin (CLARIFICATION_REQUIRED)</span>
+                <span>Đang chờ Hội viên phản hồi bổ sung thông tin</span>
               </h3>
               <p style={{ margin: 0, fontSize: '0.9rem' }}>
                 Yêu cầu đã được gửi lại cho khách hàng. Bạn sẽ có thể thẩm định và báo giá lại sau khi khách hàng gửi phản hồi làm rõ.
               </p>
               {explanation && (
-                <div style={{ marginTop: '0.65rem', padding: '0.6rem 0.75rem', background: '#ffffff', borderRadius: 6, border: '1px solid #fde68a', fontSize: '0.88rem', color: '#334155' }}>
+                <div style={{ marginTop: '0.65rem', padding: '0.6rem 0.75rem', background: '#ffffff', borderRadius: 6, border: '1px solid #ddd6fe', fontSize: '0.88rem', color: '#334155' }}>
                   <strong>Nội dung đã yêu cầu khách làm rõ:</strong> {explanation}
                 </div>
               )}
             </div>
           )}
 
-          {/* H3: Manager Rejection Banner (for Staff) */}
-          {!isManager && managerRejectionNote && (
+          {/* H3: Manager Rejection Banner (only when NEED_REVIEW without newer customer clarification) */}
+          {!isManager && !isTerminal && !isClarificationRequired && !isQuotePending && !customerClarification && managerRejectionNote && (
             <div
               className="rd-context-card"
               data-testid="manager-rejection-banner"
@@ -714,12 +718,11 @@ export default function ReviewDetailPage() {
             </div>
           )}
 
-          {/* H3: Quote Section (QUOTE_PENDING / ACCEPTED / Manager Actions) */}
+          {/* H3: Quote Section (shown when QUOTE_PENDING, ACCEPTED, or REJECTED_BY_MANAGER before clarification) */}
           {(isQuotePending ||
             isAccepted ||
-            quoteSubmitted ||
-            quoteData?.status === 'REJECTED_BY_MANAGER' ||
-            Boolean(quoteSuccess)) &&
+            (quoteSubmitted && !isClarificationRequired) ||
+            (quoteData?.status === 'REJECTED_BY_MANAGER' && !isClarificationRequired && !customerClarification)) &&
             (() => {
               const activeQuoteRef = quoteData?.quoteReference || data.quoteReference;
               const hasQuote = Boolean(quoteSubmitted || activeQuoteRef || isQuotePending);
@@ -882,8 +885,8 @@ export default function ReviewDetailPage() {
               );
             })()}
 
-          {/* H3: Customer Clarification Response */}
-          {customerClarification && (
+          {/* H3: Customer Clarification Response (shown in NEED_REVIEW after customer replies) */}
+          {!isClarificationRequired && !isQuotePending && !isTerminal && customerClarification && (
             <div
               className="rd-context-card"
               data-testid="customer-clarification-response-box"
