@@ -596,7 +596,7 @@ paths:
       summary: Authorised exception check-in for an eligible ticket at the same session and location
       requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CheckInOverrideRequest' } } } }
       responses:
-        '200': { $ref: '#/components/responses/Ticket' }
+        '200': { $ref: '#/components/responses/CheckInResult' }
         '401': { $ref: '#/components/responses/Problem' }
         '403': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }

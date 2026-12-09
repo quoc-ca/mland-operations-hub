@@ -675,6 +675,22 @@ components:
           description: Display only. Null before attendance is finalized; NO_SHOW_PENDING while a recorded no-show is still inside the 24-hour correction window. ticketStatus still changes only on the final 003.3 conclusion.
         qrReference: {type: string, nullable: true, description: "FR-049. Opaque scan reference issued by Workshop Operations; returned in the buyer projection (Member owner, Guest lookup, Magic Link) only while the ticket is active and, since 2026-11-30 (Q2), has no recipient (null while recipientEmailMasked is set)."}
         ticketReference: {type: string, nullable: true, description: "FR-049 (FR-021c carried over). Opaque; only in the owning Member's projection, for Feature 011 review matching; never displayed."}
+        currentTotalVnd:
+          allOf: [{$ref: '#/components/schemas/Vnd'}]
+          nullable: true
+          description: "The ticket folio's current total (add-ons and later payments included); null when the ticket has no folio yet, in which case the booking-time figures are all there is."
+        currentAddOnVnd:
+          allOf: [{$ref: '#/components/schemas/Vnd'}]
+          nullable: true
+          description: "The ticket folio's current add-on amount; null when the ticket has no folio yet."
+        currentPaidVnd:
+          allOf: [{$ref: '#/components/schemas/Vnd'}]
+          nullable: true
+          description: "The ticket folio's current paid amount; null when the ticket has no folio yet."
+        currentBalanceDueVnd:
+          allOf: [{$ref: '#/components/schemas/Vnd'}]
+          nullable: true
+          description: "The ticket folio's current balance due; null when the ticket has no folio yet."
         sessions: {type: array, items: {$ref: '#/components/schemas/TicketSession'}}
     TicketSession:
       type: object
