@@ -9,60 +9,81 @@
 > hiện có 54 task, cả 54 đã đóng). Lần chạy 2026-11-15 thêm 003.1 T115, 003.3 T126, T127;
 > 003.2 không thêm task. Cả 3 task này đã làm xong cùng ngày.
 
+> **Snapshot 2026-12-09 (cập nhật số liệu):** đếm lại trực tiếp từ `tasks.md` của từng sub-feature (cùng regex trên) vì
+> sau 2026-11-15 nhiều phase mới được thêm (T128–T224, gồm các gói FR-056…FR-075 và quyết định gỡ 2026-12-09). Mục 1–3
+> dưới đây đã cập nhật theo số thật hiện tại; mục 4–6 (quyết định/lịch sử trước 2026-11-15) giữ nguyên làm lịch sử.
+
 ## 1. Tổng quan
 
 | Sub-feature | Tổng | Đã xong | Còn mở | Tỷ lệ xong |
 | --- | ---: | ---: | ---: | ---: |
-| 003.1 Workshop booking | 83 | 81 | 2 | 97,6% |
-| 003.2 Workshop operations | 104 | 104 | 0 | 100% |
-| 003.3 Settlement and changes | 80 | 78 | 2 | 97,5% |
-| **Tổng** | **267** | **263** | **4** | **98,5%** |
+| 003.1 Workshop booking | 189 | 182 | 7 | 96,3% |
+| 003.2 Workshop operations | 207 | 198 | 9 | 95,7% |
+| 003.3 Settlement and changes | 199 | 191 | 8 | 96,0% |
+| **Tổng** | **595** | **571** | **24** | **96,0%** |
 
-Tỷ lệ tính theo số dòng task, không theo effort. Cả 4 task mở đều bị chặn bởi bên ngoài repo (VNPay);
-không còn task nào làm được trong repo.
+Tỷ lệ tính theo số dòng task, không theo effort. Task bị thay thế (superseded) được tính là đã đóng.
 
-### Còn mở: task cũ và task convergence
+### Còn mở theo loại (24)
 
-| Sub-feature | Task cũ | Convergence | Tổng mở |
-| --- | ---: | ---: | ---: |
-| 003.1 | 2 | 0 | 2 |
-| 003.2 | 0 | 0 | 0 |
-| 003.3 | 2 | 0 | 2 |
-| **Tổng** | **4** | **0** | **4** |
+| Loại | Số task | Ghi chú |
+| --- | ---: | --- |
+| Bị chặn bởi bên ngoài (VNPay, T005/T046/T035) | 4 | Không làm được trong repo |
+| Hoãn theo quyết định chủ sở hữu (003.1 T174–T178, member replacement) | 5 | Thống nhất hoãn với Phan Sơn (2026-12-01); xem `003-1-member-replacement-deferred` |
+| Cần chạy tay trên môi trường thật ("browser check against a live stack") | 15 | 003.2: T167, T168, T174, T180, T184, T189, T200, T206, T219; 003.3: T138, T210, T214, T216, T220, T224 |
+| **Tổng** | **24** | |
 
-## 2. Còn mở theo nhóm làm việc (4)
+## 2. Còn mở theo nhóm làm việc (24)
 
 | Nhóm | Nội dung | Số task | Ghi chú |
 | --- | --- | ---: | --- |
-| A | Settlement: tiền, quyền, MySQL IT (003.3) | 0 | Xong 2026-11-14 (T103, T108–T121) |
-| C | Vận hành và đặt chỗ, backend + dọn legacy (003.1, 003.2) | 0 | Nhóm C xong 2026-11-14; 003.1 T115 xong 2026-11-15 |
-| D | Frontend (003.1, 003.2, 003.3) | 0 | Đã xong 003.1 T106, 003.2 T108/T112/T113, 003.3 T102/T122/T124/T125/T126/T127 |
-| E | Contract và tài liệu | 0 | Xong 2026-11-15: 003.3 T123, đồng bộ sau analyze/converge |
-| F | Còn chờ chủ sở hữu chốt | 0 task | Không task nào bị chặn; các điểm cần quyết định ở mục 4 |
 | X | Bị chặn bởi bên ngoài (VNPay) | 4 | Không làm được trong repo |
-| | **Tổng** | **4** | |
+| Y | Hoãn theo quyết định chủ sở hữu (003.1 member replacement) | 5 | Hoãn, chưa huỷ; chờ lịch làm lại |
+| Z | Cần kiểm tra bằng tay trên môi trường thật (browser/staging) | 15 | Không phải thiết kế thiếu; chờ chạy kiểm chứng thủ công |
+| | **Tổng** | **24** | |
 
-## 3. Toàn bộ 4 task còn mở
+## 3. Toàn bộ 24 task còn mở
 
-Loại: ngoài = phụ thuộc bên ngoài. Task cũ không có mức nên ghi "–".
+Loại: ngoài = phụ thuộc bên ngoài; hoãn = hoãn theo quyết định chủ sở hữu; thủ-công = chờ chạy kiểm tra tay trên môi trường thật.
 
-### 003.1 Workshop booking (2)
+### 003.1 Workshop booking (7)
 
-| Task | Gốc | Loại | Mức | Nhóm | Việc |
-| --- | --- | --- | --- | --- | --- |
-| T005 | cũ | ngoài | – | X | Cấu hình VNPay thật (merchant, secret, IPN, QueryDR/refund) |
-| T046 | cũ | ngoài | – | X | Review evidence cấu hình T005 trước khi bật VNPay thật |
+| Task | Loại | Nhóm | Việc |
+| --- | --- | --- | --- |
+| T005 | ngoài | X | Cấu hình VNPay thật (merchant, secret, IPN, QueryDR/refund) |
+| T046 | ngoài | X | Review evidence cấu hình T005 trước khi bật VNPay thật |
+| T174 | hoãn | Y | Chốt với FE-001 (Phan Sơn) trạng thái "đang rời" trên `AccountFacade` |
+| T175 | hoãn | Y | `WorkshopMemberReplacementReader` đọc trạng thái MEMBER đang rời |
+| T176 | hoãn | Y | Chặn tạo booking group cho MEMBER đang rời (FR-062) |
+| T177 | hoãn | Y | Test bảng mọi blocker/CLEAR của FR-060 |
+| T178 | hoãn | Y | Đồng bộ contract/plan/data-model sau T174 |
 
-### 003.2 Workshop operations (0)
+### 003.2 Workshop operations (9)
 
-Không còn task mở.
+| Task | Loại | Nhóm | Việc |
+| --- | --- | --- | --- |
+| T167 | thủ-công | Z | FE gate + so khớp Figma 1440/375px trước bàn giao |
+| T168 | thủ-công | Z | Chạy thật trên backend thật + seed, kiểm ma trận gói × chi nhánh |
+| T174 | thủ-công | Z | *Một phần đã làm 2026-11-18* (999 test + build pass); còn thiếu chạy backend thật, 375px, FR-055, SC-013 |
+| T180 | thủ-công | Z | Kiểm tab/thứ tự/màu trên môi trường thật (Staff, Manager) |
+| T184 | thủ-công | Z | Kiểm quét camera + roster trên môi trường thật |
+| T189 | thủ-công | Z | Kiểm trên môi trường thật *(đã sửa ghi chú 2026-12-09: auto-finalize đã bật sẵn trên infra)* |
+| T200 | thủ-công | Z | Kiểm trang phiên trên môi trường thật (mọi state) |
+| T206 | thủ-công | Z | Kiểm bộ chọn khôi phục trên môi trường thật *(đã sửa ghi chú 2026-12-09: hàng chờ Manager đã bị gỡ)* |
+| T219 | thủ-công | Z | Kiểm trên môi trường thật, có upload thật |
 
-### 003.3 Settlement and changes (2)
+### 003.3 Settlement and changes (8)
 
-| Task | Gốc | Loại | Mức | Nhóm | Việc |
-| --- | --- | --- | --- | --- | --- |
-| T005 | cũ | ngoài | – | X | Cấu hình VNPay thật, phía settlement |
-| T035 | cũ | ngoài | – | X | Review evidence cấu hình T005 |
+| Task | Loại | Nhóm | Việc |
+| --- | --- | --- | --- |
+| T005 | ngoài | X | Cấu hình VNPay thật, phía settlement |
+| T035 | ngoài | X | Review evidence cấu hình T005 |
+| T138 | thủ-công | Z | Kiểm WCAG 2.2 AA + 3 trình duyệt cho mọi màn 003.3 |
+| T210 | thủ-công | Z | Chạy `quickstart.md` "Change types" trên môi trường thật |
+| T214 | thủ-công | Z | Kiểm hàng chờ đổi vé trên môi trường thật + full backend suite |
+| T216 | thủ-công | Z | Kiểm sửa folio đã chốt sổ trên môi trường thật (Manager) |
+| T220 | thủ-công | Z | Kiểm trên môi trường thật (Staff, Manager) |
+| T224 | thủ-công | Z | Kiểm trên staging sau deploy (hủy ca, email, remedy, refund queue) |
 
 ## 4. Điểm cần chủ sở hữu quyết định
 
