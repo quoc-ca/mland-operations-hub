@@ -280,10 +280,10 @@ describe('Clarification Required Flow & Status Correction on DesignDetailPage', 
       </AuthContext.Provider>
     );
 
-    // Verify clarification images grid is rendered inside customer clarification response
+    // Verify clarification images grid is rendered in Sub div 3 gallery
     const imagesGrid = await screen.findByTestId('clarification-images-grid');
     expect(imagesGrid).toBeInTheDocument();
-    expect(screen.getByText(/Hình ảnh đính kèm theo phản hồi/)).toBeInTheDocument();
+    expect(screen.getByText(/Hình ảnh mẫu & đính kèm/)).toBeInTheDocument();
 
     // Verify thumbnail is present
     const thumb = screen.getByTestId('clarification-image-thumb-0');

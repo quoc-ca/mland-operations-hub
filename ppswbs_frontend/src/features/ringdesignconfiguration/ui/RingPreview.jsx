@@ -14,6 +14,7 @@ export default function RingPreview({
   onBandWidthChange,
   onGemstoneMove,
   readOnly = false,
+  viewMode = 'both',
 }) {
   const [draggingStoneId, setDraggingStoneId] = React.useState(null);
   const svgRef = React.useRef(null);
@@ -114,12 +115,16 @@ export default function RingPreview({
     };
   }, [draggingStoneId, onGemstoneMove]);
 
+  const showFront = viewMode !== 'side';
+  const showSide = viewMode !== 'front';
+  const showSliders = viewMode === 'both';
+
   return (
     <div className="ring-preview-dual-wrapper" data-testid="ring-preview-container">
       {/* =========================================================================
           VIEW 1: CỬA SỔ MẶT CHÍNH DIỆN (TOP / FRONT VIEW)
           ========================================================================= */}
-      <div className="ring-view-card">
+      {showFront && <div className="ring-view-card">
         <div className="ring-view-header">
           <span className="ring-view-badge">{t('topViewLabel')}</span>
           <span className="ring-view-meta">
@@ -364,12 +369,12 @@ export default function RingPreview({
             </text>
           </svg>
         </div>
-      </div>
+      </div>}
 
       {/* =========================================================================
           VIEW 2: CỬA SỔ MẶT CẠNH / TIẾT DIỆN (SIDE VIEW)
           ========================================================================= */}
-      <div className="ring-view-card" data-testid="ring-side-view-card">
+      {showSide && <div className="ring-view-card" data-testid="ring-side-view-card">
         <div className="ring-view-header">
           <span className="ring-view-badge">{t('sideViewLabel')}</span>
           <span className="ring-view-meta">
@@ -609,12 +614,12 @@ export default function RingPreview({
             </g>
           </svg>
         </div>
-      </div>
+      </div>}
 
       {/* =========================================================================
           2 SLIDERS ĐIỀU CHỈNH ĐỘ DÀY & ĐỘ RỘNG NHẪN
           ========================================================================= */}
-      <div className="ring-dimension-sliders-card" data-testid="ring-dimension-sliders">
+      {showSliders && <div className="ring-dimension-sliders-card" data-testid="ring-dimension-sliders">
         <h4 className="ring-dimension-title">{t('dimensionsHeading')}</h4>
 
         {/* Slider 1: Độ dày nhẫn (1.0mm - 3.0mm, step 0.1) */}
@@ -676,12 +681,12 @@ export default function RingPreview({
             <span>6.0 mm ({t('preview.wide')})</span>
           </div>
         </div>
-      </div>
+      </div>}
 
       {/* =========================================================================
           BẢN XEM TRƯỚC KHẮC LASER 160x160 (KHI CÓ ẢNH UPLOAD)
           ========================================================================= */}
-      {customImages.length > 0 && (
+      {showSliders && customImages.length > 0 && (
         <div
           style={{
             marginTop: '1rem',
