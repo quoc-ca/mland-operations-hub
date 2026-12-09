@@ -1,12 +1,4 @@
 /* Modern Atelier Workspace Cards & Layout */
-.design-container {
-  width: 100%;
-  max-width: none;
-  margin: 0;
-  padding: 36px 0 56px;
-  box-sizing: border-box;
-}
-
 .design-workspace-header {
   margin-bottom: 2rem;
   border-bottom: 1px solid #e5e7eb;
@@ -575,6 +567,7 @@
   grid-template-columns: repeat(12, minmax(0, 1fr));
   gap: 1.5rem;
   width: 100%;
+  padding: 20px 0 48px;
   box-sizing: border-box;
   position: relative;
 }
@@ -1353,6 +1346,7 @@
   grid-template-columns: repeat(12, minmax(0, 1fr));
   gap: 1.25rem;
   width: 100%;
+  padding: 20px 0 48px;
   box-sizing: border-box;
 }
 
@@ -1586,7 +1580,8 @@
 }
 
 /* Ensure ConfirmDialog always renders above Div 4 drawer (overrides ui.css z-index: 20) */
-.design-container .dialog-backdrop {
+.main-content .dialog-backdrop,
+.rd-page ~ .dialog-backdrop {
   z-index: 2000;
 }
 

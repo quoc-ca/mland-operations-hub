@@ -504,15 +504,17 @@ export default function ReviewDetailPage() {
 
   if (loading) {
     return (
-      <div className="design-container">
-        <Loading />
+      <div className="rd-page">
+        <div style={{ gridColumn: '1 / -1' }}><Loading /></div>
       </div>
     );
   }
   if (error) {
     return (
-      <div className="design-container">
-        <ErrorNotice error={error} messages={designReviewMessages} onReload={reload} />
+      <div className="rd-page">
+        <div style={{ gridColumn: '1 / -1' }}>
+          <ErrorNotice error={error} messages={designReviewMessages} onReload={reload} />
+        </div>
       </div>
     );
   }
@@ -621,7 +623,7 @@ export default function ReviewDetailPage() {
   const activePopupImage = previewPopup?.images?.[previewPopup.index] || null;
 
   return (
-    <div className="design-container">
+    <>
       <div className="rd-page" ref={pageRef}>
         {/* =====================================================================
             DIV 1 (col 1 - col 12): Title + Metadata + Active/Closed Breakline
@@ -1761,6 +1763,6 @@ export default function ReviewDetailPage() {
           Yêu cầu sẽ quay về hàng đợi Nhân viên (không hủy đơn của Hội viên).
         </p>
       </ConfirmDialog>
-    </div>
+    </>
   );
 }

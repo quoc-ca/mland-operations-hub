@@ -66,8 +66,7 @@ export default function ReviewQueuePage() {
   };
 
   return (
-    <div className="design-container">
-      <div className="rq-page">
+    <div className="rq-page">
         {/* Div 1 (col 1 - col 12): H1 Các yêu cầu */}
         <header className="rq-div1">
           <h1 className="rq-div1-title">Các yêu cầu</h1>
@@ -260,6 +259,5 @@ export default function ReviewQueuePage() {
           )}
         </section>
       </div>
-    </div>
   );
 }

@@ -156,9 +156,10 @@ function BackButton({ tabTo }) {
   const t = useT(operationsShellMessages);
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  // The browser router numbers its history entries; 0 (or none) is the first page of the visit.
+  // Only show Back when deeper than the active tab route (e.g., detail page under a tab).
+  const baseTabPath = tabTo.split('?')[0];
+  if (pathname === baseTabPath) return null;
   const hasPrevious = window.history.state?.idx > 0;
-  if (!hasPrevious && pathname === tabTo.split('?')[0]) return null;
   return (
     <button type="button" className="ops-back" onClick={() => (hasPrevious ? navigate(-1) : navigate(tabTo))}>
       <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 12H4M10 6l-6 6 6 6" /></svg>
@@ -239,54 +240,66 @@ export default function OperationsShell() {
       <div className="ops-page">
         {here && (
           <header className="ops-header">
-            <button
-              type="button"
-              className="ops-hamburger"
-              onClick={() => setDrawerOpen(true)}
-              aria-label="Mở menu điều hướng"
-              aria-expanded={drawerOpen}
-            >
-              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-                <path d="M4 6h16M4 12h16M4 18h16" />
-              </svg>
-            </button>
-            {isCarrier && <CarrierTopRight />}
-            <BackButton tabTo={here.tab.to} />
-            <nav className="ops-crumb" aria-label={t('breadcrumb')}>
-              <span>{isCarrier ? 'GHTK × MLAND' : 'MLAND'}</span>
-              <span aria-hidden="true">/</span>
-              <span>{groupLabel(here.group, language, role)}</span>
-              {tabs.length > 1 && <><span aria-hidden="true">/</span><span>{tabLabel(here.tab, language, role)}</span></>}
-            </nav>
-            <div className="ops-titlebar">
-              <h1>{pageTitle(here, pathname, language, role)}</h1>
-              <div className="ops-actions">
-                {actions.map(action => (
-                  <Link key={action.id} to={action.to} className={`button${action.primary ? ' primary' : ' outline'}`}>{isVi ? action.vi : action.en}</Link>
-                ))}
-                <div className="ops-actions-slot" ref={setSlot} />
+            <div className="ops-subnav-div1">
+              <div className="ops-subnav-top">
+                <button
+                  type="button"
+                  className="ops-hamburger"
+                  onClick={() => setDrawerOpen(true)}
+                  aria-label="Mở menu điều hướng"
+                  aria-expanded={drawerOpen}
+                >
+                  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                    <path d="M4 6h16M4 12h16M4 18h16" />
+                  </svg>
+                </button>
+                {isCarrier && <CarrierTopRight />}
+              </div>
+              <nav className="ops-crumb" aria-label={t('breadcrumb')}>
+                <span>{isCarrier ? 'GHTK × MLAND' : 'MLAND'}</span>
+                <span aria-hidden="true">/</span>
+                <span>{groupLabel(here.group, language, role)}</span>
+                {tabs.length > 1 && <><span aria-hidden="true">/</span><span>{tabLabel(here.tab, language, role)}</span></>}
+              </nav>
+              <div className="ops-titlebar">
+                <h1>{pageTitle(here, pathname, language, role)}</h1>
+                <div className="ops-actions">
+                  {actions.map(action => (
+                    <Link key={action.id} to={action.to} className={`button${action.primary ? ' primary' : ' outline'}`}>{isVi ? action.vi : action.en}</Link>
+                  ))}
+                  <div className="ops-actions-slot" ref={setSlot} />
+                </div>
               </div>
             </div>
             {tabs.length > 1 && (
-              <div className="ops-tabs" role="navigation" aria-label={t('groupPages')}>
-                {tabs.map(tab => {
-                  const active = tab.id === here.tab.id;
-                  const total = count(tabKey(here.group, tab));
-                  return (
-                    <Link key={tab.id} to={tab.to} className={`ops-tab${active ? ' active' : ''}`} aria-current={active ? 'page' : undefined}>
-                      {tabLabel(tab, language, role)}
-                      <Badge count={total} label={t('waiting', { count: total })} />
-                    </Link>
-                  );
-                })}
+              <div className="ops-subnav-div2">
+                <div className="ops-tabs" role="navigation" aria-label={t('groupPages')}>
+                  {tabs.map(tab => {
+                    const active = tab.id === here.tab.id;
+                    const total = count(tabKey(here.group, tab));
+                    return (
+                      <Link key={tab.id} to={tab.to} className={`ops-tab${active ? ' active' : ''}`} aria-current={active ? 'page' : undefined}>
+                        {tabLabel(tab, language, role)}
+                        <Badge count={total} label={t('waiting', { count: total })} />
+                      </Link>
+                    );
+                  })}
+                </div>
               </div>
             )}
           </header>
         )}
         <div className="ops-content">
-          <ActionSlotContext.Provider value={slot}>
-            <Outlet />
-          </ActionSlotContext.Provider>
+          <div className="main-content">
+            {here && pathname !== here.tab.to.split('?')[0] && (
+              <div className="main-content-backbar">
+                <BackButton tabTo={here.tab.to} />
+              </div>
+            )}
+            <ActionSlotContext.Provider value={slot}>
+              <Outlet />
+            </ActionSlotContext.Provider>
+          </div>
         </div>
       </div>
     </div>

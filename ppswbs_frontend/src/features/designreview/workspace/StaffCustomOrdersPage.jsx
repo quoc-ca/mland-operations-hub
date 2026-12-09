@@ -173,16 +173,7 @@ export default function StaffCustomOrdersPage() {
   };
 
   return (
-    <div className="wsp-workspace" style={{ padding: '1.5rem 2rem', maxWidth: 1200, margin: '0 auto' }}>
-      {/* Top Breadcrumb & Heading */}
-      <div className="wsp-topline" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
-        <span style={{ fontSize: '0.85rem', color: '#64748b' }}>
-          <Link to="/home" style={{ color: '#0284c7', textDecoration: 'none' }}>Trang chủ</Link>
-          {' '}/ Đơn gia công
-        </span>
-        <span style={{ fontSize: '0.85rem', color: '#16a34a', fontWeight: 500 }}>● Đã xác thực nội bộ</span>
-      </div>
-
+    <div style={{ padding: '20px 0 48px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '1rem', marginBottom: '1.5rem' }}>
         <div>
           <h1 style={{ fontSize: '1.75rem', fontWeight: 700, color: '#0f172a', margin: '0 0 0.25rem 0' }}>
