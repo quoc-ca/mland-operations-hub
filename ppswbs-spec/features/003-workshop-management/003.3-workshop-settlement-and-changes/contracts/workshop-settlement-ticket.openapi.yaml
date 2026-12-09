@@ -114,6 +114,11 @@ paths:
         of VND only, otherwise 422 CASH_AMOUNT_NOT_ROUND; a VNPAY or CASH amount
         that would leave a remainder above 0, under 5,000 and not a whole
         thousand is 422 COLLECTION_LEAVES_UNCOLLECTABLE_REMAINDER.
+        T243 (decided 2026-12-09): CASH for the whole balance still owed when
+        it is under 5,000 and not a whole thousand is accepted; the cash handed
+        over must reach the next whole thousand (default when cashReceived is
+        omitted), otherwise 422 CASH_RECEIVED_BELOW_APPLIED_AMOUNT. Only the
+        balance is applied; the difference is returned as roundingKept.
       security: [{bearerAuth: []}]
       parameters: [{$ref: '#/components/parameters/TicketCode'}, {$ref: '#/components/parameters/IdempotencyKey'}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/CollectionRequest'}}}}
@@ -1219,6 +1224,10 @@ components:
         amount: {$ref: '#/components/schemas/Vnd'}
         status: {type: string, enum: [PENDING_VERIFICATION, CONFIRMED, FAILED, VOIDED]}
         changeReturned: {$ref: '#/components/schemas/Vnd'}
+        roundingKept:
+          allOf: [{$ref: '#/components/schemas/Vnd'}]
+          nullable: true
+          description: 'T243: cash kept above the applied amount because the last odd balance under 5,000 was rounded up to the next thousand (1-999). Null otherwise.'
         paymentUrl:
           type: string
           nullable: true

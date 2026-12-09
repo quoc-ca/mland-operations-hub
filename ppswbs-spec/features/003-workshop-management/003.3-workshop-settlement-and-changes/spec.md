@@ -229,9 +229,16 @@ self-service (FR-018 and Scope); whole-booking Mland remedy (FR-020, FR-021).
   under 5,000 and not a whole thousand); it is refused with 422
   `COLLECTION_LEAVES_UNCOLLECTABLE_REMAINDER`. The screen MUST say so and
   suggest the split before collecting. The system MUST NOT raise an amount,
-  waive a remainder or hide a remainder. A balance that is already under 5,000
-  and not a whole thousand has no rule yet (Open: ask the owner); rounding with
-  a notice is deferred until accounting confirms it.
+  waive a remainder or hide a remainder. *(T243, decided 2026-12-09 by Hồ Hoàng
+  Quốc)* A balance still owed that is already under 5,000 and not a whole
+  thousand is taken in cash as the next whole thousand: the cash amount MUST be
+  that whole balance (any other odd cash amount stays 422
+  `CASH_AMOUNT_NOT_ROUND`), the cash handed over MUST reach the next thousand
+  (otherwise 422 `CASH_RECEIVED_BELOW_APPLIED_AMOUNT`), only the balance is
+  applied to the folio, and the difference (1–999 VND) is recorded on the
+  collection as rounding, kept, never given back and never opened as a refund.
+  The screen MUST show the cash to take and the rounding before collecting, and
+  the collection shows the rounding kept.
 - **FR-034**: Creating a collection MUST lock the folio and consider confirmed
   and pending collections so one balance is never assigned twice. Switching
   method for a part with a pending VNPay attempt MUST first reconcile that
@@ -1096,6 +1103,10 @@ rescheduling, or serve external sales channels.
 
 - Q: May cash be collected for an odd amount such as 1,746,666 VND? → A: No. Cash is taken in whole thousands of VND only, since the counter cannot give back the odd part; the odd part is paid by VNPay. Rounding with a notice was considered and deferred until accounting confirms it (FR-033).
 - Q: What if a collection would leave a remainder nobody can take? → A: It is refused. After a VNPay or cash collection the remainder MUST be 0, at least 5,000, or a whole thousand; otherwise the screen suggests taking the whole remainder by VNPay (FR-033).
+
+### Session 2026-12-09 last odd balance under 5,000 (owner Hồ Hoàng Quốc, T243)
+
+- Q: The balance still owed is already under 5,000 and not a whole thousand (for example 3,333 VND), so neither VNPay nor whole-thousand cash can take it. What happens? → A: The counter takes cash rounded up to the next thousand (4,000 VND). Only 3,333 is applied to the folio; the 667 difference is recorded on the collection as rounding, kept and not given back, and the screen says so before collecting. This applies only when the cash amount is the whole balance still owed (FR-033).
 
 ### Session 2026-12-09 rail badge of the ticket bill tab (owner Hồ Hoàng Quốc)
 

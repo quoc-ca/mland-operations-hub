@@ -59,10 +59,17 @@ public final class TicketFolioDtos {
             String changeReturned,
             String paymentUrl,
             String paymentExpiresAt,
-            boolean cashReversed
+            boolean cashReversed,
+            /** T243: cash kept above the applied amount when the last odd balance under 5,000 was rounded up. */
+            String roundingKept
     ) {
         public CollectionDto(String collectionId, String method, String amount, String status, String changeReturned) {
-            this(collectionId, method, amount, status, changeReturned, null, null, false);
+            this(collectionId, method, amount, status, changeReturned, null, null, false, null);
+        }
+
+        public CollectionDto(String collectionId, String method, String amount, String status, String changeReturned,
+                             String paymentUrl, String paymentExpiresAt, boolean cashReversed) {
+            this(collectionId, method, amount, status, changeReturned, paymentUrl, paymentExpiresAt, cashReversed, null);
         }
     }
 

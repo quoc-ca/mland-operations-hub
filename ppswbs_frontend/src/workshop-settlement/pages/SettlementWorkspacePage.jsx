@@ -90,10 +90,11 @@ export function overBalanceNotice(amountText, unassigned, t, fmtMoney) {
  * (at least 5,000). Returns '' when the amount is fine, else the notice: the reason plus what the counter can do.
  * `fmtMoney` formats a VND number. The screen never changes the amount; it only blocks the cash submit and says why.
  */
-export function cashRoundNotice(method, amountText, t, fmtMoney) {
+export function cashRoundNotice(method, amountText, t, fmtMoney, unassigned) {
   if (method !== 'CASH' || !isWholeVnd(amountText)) return '';
   const amount = Number(amountText);
   if (amount <= 0 || amount % CASH_STEP === 0) return '';
+  if (cashRounding(method, amountText, unassigned)) return '';
   const lines = [t('ws.cashRound.notRound', { amount: fmtMoney(amount) })];
   // The most cash in whole thousands that still leaves at least 5,000 for VNPay.
   const cash = Math.floor((amount - VNPAY_MINIMUM) / CASH_STEP) * CASH_STEP;
@@ -101,6 +102,19 @@ export function cashRoundNotice(method, amountText, t, fmtMoney) {
   else if (amount >= VNPAY_MINIMUM) lines.push(t('ws.cashRound.vnpayOnly'));
   else lines.push(t('ws.cashRound.noOption'));
   return lines.join(' ');
+}
+
+/**
+ * T243 (2026-12-09): the whole balance still owed is under 5,000 and not a whole thousand, so neither VNPay nor
+ * whole-thousand cash can take it. Cash is then taken as the next whole thousand and the difference is kept.
+ * Returns { cash, rounding } in VND, or null when this is not that case.
+ */
+export function cashRounding(method, amountText, unassigned) {
+  if (method !== 'CASH' || !isWholeVnd(amountText)) return null;
+  const amount = Number(amountText);
+  if (amount <= 0 || amount >= VNPAY_MINIMUM || amount % CASH_STEP === 0 || amount !== Number(unassigned)) return null;
+  const cash = Math.ceil(amount / CASH_STEP) * CASH_STEP;
+  return { cash, rounding: cash - amount };
 }
 
 /**
@@ -177,10 +191,10 @@ export default function SettlementWorkspacePage() {
 
   const bill = folio.data;
   const warning = vnpayWarning(collection.method, collection.amount, bill?.balanceDue, t);
-  const cashNotice = cashRoundNotice(collection.method, collection.amount, t, value => fmt.money(String(value)));
-
   // The amount defaults to what is still unassigned (balance due minus pending parts), so it is never typed by hand.
   const unassignedDue = bill ? Math.max(0, Number(bill.balanceDue) - Number(bill.pendingAmount || 0)) : 0;
+  const cashNotice = cashRoundNotice(collection.method, collection.amount, t, value => fmt.money(String(value)), unassignedDue);
+  const rounding = cashRounding(collection.method, collection.amount, unassignedDue);
   // Cash is judged against the whole balance due (the server records cash in full), VNPay against what is unassigned.
   const amountLimit = collection.method === 'CASH' ? (bill ? Number(bill.balanceDue) : 0) : unassignedDue;
   const overNotice = overBalanceNotice(collection.amount, amountLimit, t, value => fmt.money(String(value)));
@@ -315,7 +329,7 @@ export default function SettlementWorkspacePage() {
                   {orderedCollections(bill.collections).map(item => (
                     <tr key={item.collectionId}>
                       <td colSpan={2}>{methodLabel(item.method)}{item.method === 'BOOKING_TIME' && <small className="muted"> {t('ws.bookingTimeNote')}</small>}</td>
-                      <td>{fmt.money(item.amount)}{item.changeReturned && item.changeReturned !== '0' ? <small> ({t('ws.change', { amount: fmt.money(item.changeReturned) })})</small> : null}</td>
+                      <td>{fmt.money(item.amount)}{item.changeReturned && item.changeReturned !== '0' ? <small> ({t('ws.change', { amount: fmt.money(item.changeReturned) })})</small> : null}{item.roundingKept ? <small> ({t('ws.roundingKept', { amount: fmt.money(item.roundingKept) })})</small> : null}</td>
                       <td>
                         <span className="ops-status">{collectionStatus(item.status)}</span>
                         {item.cashReversed ? <small className="muted"> {t('ws.cashWasReversed')}</small> : null}
@@ -383,6 +397,7 @@ export default function SettlementWorkspacePage() {
                 {warning && <p className="notice warning" role="alert">{warning}</p>}
                 {overNotice && <p className="notice error" role="alert">{overNotice}</p>}
                 {cashNotice && <p className="notice error" role="alert">{cashNotice}</p>}
+                {rounding && <p className="notice" role="status">{t('ws.cashRound.roundUp', { cash: fmt.money(String(rounding.cash)), amount: fmt.money(collection.amount), rounding: fmt.money(String(rounding.rounding)) })}</p>}
                 {stuckNotice && <p className="notice error" role="alert">{stuckNotice}</p>}
                 <p className="muted small">{t('ws.collectionNote')}</p>
                 <button className="button primary" type="submit" disabled={command.pending || !isWholeVnd(collection.amount) || Boolean(cashNotice) || Boolean(overNotice) || Boolean(stuckNotice)}>{t('ws.recordCollectionAria')}</button>
