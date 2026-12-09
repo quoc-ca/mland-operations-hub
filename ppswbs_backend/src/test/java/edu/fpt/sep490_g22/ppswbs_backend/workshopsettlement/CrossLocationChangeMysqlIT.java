@@ -223,19 +223,23 @@ class CrossLocationChangeMysqlIT {
         LocalDate today = LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"));
 
         ticketAt(ticket, group, a, ops, sessions);
-        collectionService.recordBankTransfer(ticket, 100_000L, "TXN-A-" + ticket, "payer", 300L, "CORR");
         collectionService.collectCash(ticket, 60_000L, 60_000L, "RCPT-A-" + ticket, "payer", a, 300L, "CORR");
+        var vnpayA = collectionService.recordGatewayAttempt(ticket, 100_000L, "127.0.0.1", 300L, "CORR");
+        // The paid part frees the counter for the next cash collection (a pending VNPay part would hold it).
+        collectionService.confirmGatewayCollection(collectionsOf(ticket).stream()
+                .filter(r -> r.getCollectionReference().equals(vnpayA.collectionReference()))
+                .findFirst().orElseThrow().getExternalReference(), 100_000L, "CORR");
 
         // 003.1 now reads the new current session: the ticket belongs to B.
         ticketAt(ticket, group, b, ops, sessions);
-        collectionService.recordBankTransfer(ticket, 50_000L, "TXN-B-" + ticket, "payer", 300L, "CORR");
         collectionService.collectCash(ticket, 40_000L, 40_000L, "RCPT-B-" + ticket, "payer", b, 300L, "CORR");
+        var vnpayB = collectionService.recordGatewayAttempt(ticket, 50_000L, "127.0.0.1", 300L, "CORR");
 
         List<SettlementFolioCollection> rows = collectionsOf(ticket);
         assertThat(rows).hasSize(4);
-        assertThat(rows).filteredOn(r -> r.getExternalReference() != null && r.getExternalReference().startsWith("TXN-A-"))
+        assertThat(rows).filteredOn(r -> r.getCollectionReference().equals(vnpayA.collectionReference()))
                 .singleElement().satisfies(r -> assertThat(r.getBranchId()).as("before the move").isEqualTo(a));
-        assertThat(rows).filteredOn(r -> r.getExternalReference() != null && r.getExternalReference().startsWith("TXN-B-"))
+        assertThat(rows).filteredOn(r -> r.getCollectionReference().equals(vnpayB.collectionReference()))
                 .singleElement().satisfies(r -> assertThat(r.getBranchId()).as("after the move").isEqualTo(b));
         assertThat(rows).filteredOn(r -> r.getBranchId() != null && r.getBranchId() == b).hasSize(2);
         assertThat(collectionsOf(ticket)).filteredOn(r -> r.getBranchId() != null && r.getBranchId() == a).hasSize(2);

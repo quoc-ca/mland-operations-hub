@@ -1520,3 +1520,23 @@ Mọi lỗi phát hiện trong quá trình kiểm thử Unit, Integration hoặc
   1. Trong Consultation Chat, popup `AttachedRingHoverRecap` phân tích sai `summary` dạng 3D (`"Thiết kế 3D (2 phần) · MAT-SILVER-925 · Size 14"`), làm hiển thị nhầm `"1 phần"` và `"Ni 8"` khi `contextSnapshot.componentSnapshot` chưa điền đầy đủ.
   2. Nút nổi `.floating-ai-chat-btn` ở góc dưới bên phải che đè lên nút `"Gửi"` trong trang Chat Tư vấn Hội viên (`/member/consultations`), chặn thao tác bấm gửi tin nhắn.
 - Sửa & Kiểm lại (2026-12-08 UAT Run #4): Cập nhật regex fallback 3D trong `AttachedRingHoverRecap.jsx` và ẩn `FloatingAiChatButton` trên `/member/consultations`. Kiểm lại popup hiển thị đúng `3D (2 phần)` · `Ni 14` và gửi tin nhắn thành công (`sentVisible: true`). Trạng thái: **CLOSED**.
+
+## BUG-E2E-0066 — CLOSED
+
+- Ngày: 2026-12-09
+- Phát hiện bởi: QA Agent (T117)
+- Feature: 003-workshop-management/003.1-workshop-booking
+- Kịch bản liên quan: [E2E-003-001](../ppswbs-spec/features/003-workshop-management/003.1-workshop-booking/test-results/E2E-003-001--guest-reach-booking-entry-within-three-steps.md) Bước 2
+- Mức độ nghiêm trọng: MINOR
+- Phân loại / Gán cho: Frontend 003.1 (i18n)
+- Mô tả lỗi: Ở ngôn ngữ Tiếng Việt, hai tiêu đề trên luồng đặt vé của khách vẫn là tiếng Anh: tiêu đề khối ưu đãi trên trang gói là "VOUCHERS & DISCOUNTS AVAILABLE" và tiêu đề màn hình đặt vé sau "Đặt ngay" là "CHECKOUT", trong khi các khối còn lại cùng màn hình đã là tiếng Việt ("XÁC NHẬN CA ĐÃ CHỌN", "ƯU ĐÃI VÀ ĐIỂM THƯỞNG", "XÁC NHẬN VÉ").
+- Các bước tái hiện:
+  1. Mở trang chủ ẩn danh, ngôn ngữ Tiếng Việt, bấm "Workshop" trên menu.
+  2. Bấm "Đặt chỗ" ở thẻ "Signature Workshop - Silver 925" → thấy "VOUCHERS & DISCOUNTS AVAILABLE".
+  3. Chọn một ca còn chỗ, bấm "Đặt ngay" → tiêu đề màn hình là "CHECKOUT".
+- Kết quả mong đợi: Tiêu đề hiển thị tiếng Việt khi chọn Tiếng Việt (ví dụ "Ưu đãi và voucher hiện có", "Đặt vé").
+- Thực tế quan sát: Hai tiêu đề tiếng Anh lẫn trong giao diện tiếng Việt. Không chặn luồng đặt vé.
+- Bằng chứng:
+  - Screenshot: ![Trang gói](../ppswbs-spec/features/003-workshop-management/003.1-workshop-booking/test-results/screenshots/E2E-003-001--step2-a-package-page.jpg)
+  - Screenshot: ![Màn hình đặt vé](../ppswbs-spec/features/003-workshop-management/003.1-workshop-booking/test-results/screenshots/E2E-003-001--step2-c-dat-ngay-booking-screen.jpg)
+- Sửa & Kiểm lại (2026-12-09): đổi giá trị `vi` của `booking.checkoutTitle` thành "Đặt vé" (`ppswbs_frontend/src/workshops/messages.booking.js`) và `detail.offersHeading` thành "Ưu đãi và voucher hiện có" (`messages.detail.js`); bản `en` giữ nguyên. Cập nhật kỳ vọng tên heading/region trong `emailVerificationGate.test.jsx` và `workshopOfferPrices.test.jsx`; Vitest `src/workshops` 29 file / 184 test PASS. Kiểm lại trên trình duyệt (Guest, tiếng Việt): trang gói hiện "ƯU ĐÃI VÀ VOUCHER HIỆN CÓ", màn hình sau "Đặt ngay" hiện "ĐẶT VÉ". Ảnh: `test-results/screenshots/BUG-E2E-0066--retest-package-page.jpg`, `BUG-E2E-0066--retest-booking-screen.jpg`. Trạng thái: **CLOSED**.

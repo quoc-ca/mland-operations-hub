@@ -93,7 +93,7 @@ public final class TicketFolioDtos {
     }
 
     /**
-     * {@code customerTransactionReference} is the customer's bank reference of a transfer or the cash receipt;
+     * {@code customerTransactionReference} is the cash receipt;
      * it is ignored for VNPAY, whose merchant reference only the server creates (T108).
      */
     public record TicketCollectionRequest(
@@ -105,10 +105,6 @@ public final class TicketFolioDtos {
             String customerTransactionReference,
             String payerLabel,
             Long branchId
-    ) {}
-
-    public record ConfirmBankTransferRequest(
-            @NotBlank @Size(max = 128) String bankTransactionReference
     ) {}
 
     public record CatalogueAddOnOptionDto(

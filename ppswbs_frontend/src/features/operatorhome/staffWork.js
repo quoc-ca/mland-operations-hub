@@ -100,17 +100,28 @@ export async function countPaidCustomOrders(http) {
   return listOf(result).filter(order => getOrderStage(order) === 'PAID').length;
 }
 
+/**
+ * Ticket folios waiting for an operator (003.3 FR-066): OPEN, service started, money left to collect or ready to
+ * finalize. The backend counts only the folios the caller may open (a Manager: every location).
+ */
+export async function countWaitingFolios(http) {
+  const value = (await http('/api/v1/workshop-ticket-folios/waiting-count'))?.waiting;
+  if (!Number.isInteger(value) || value < 0) throw new Error('WAITING_COUNT_INVALID');
+  return value;
+}
+
 // Which counted tabs make up the count of each rail group, for a Staff. A group count exists only when every one of its
 // counted tabs was read, so a badge never understates the waiting work.
 const STAFF_GROUPS = {
   workshop: ['workshop/sessions'],
   retail: ['retail/orders'],
   tickets: ['tickets/change-requests'],
+  collect: ['collect/folio'],
   customers: ['customers/design-review', 'customers/custom-orders-ops', 'customers/consultations'],
 };
 
 export async function readStaffNavCounts(http, now = Date.now()) {
-  const [sessions, retail, changes, designs, consultations, customOrders] = await Promise.allSettled([
+  const [sessions, retail, changes, designs, consultations, customOrders, folios] = await Promise.allSettled([
     createOperationsApi(http).listSessions({ from: dateInVietnam(now - DAY_MS), to: dateInVietnam(now) }),
     Promise.all([
       http('/api/v1/staff/retail-pickups'),
@@ -122,6 +133,7 @@ export async function readStaffNavCounts(http, now = Date.now()) {
     http('/api/v1/design-review-requests'),
     countUnclaimedConsultations(http),
     countPaidCustomOrders(http),
+    countWaitingFolios(http),
   ]);
   const counts = {};
   if (sessions.status === 'fulfilled') counts['workshop/sessions'] = workshopTasks(sessions.value, now).length;
@@ -133,6 +145,7 @@ export async function readStaffNavCounts(http, now = Date.now()) {
   if (designs.status === 'fulfilled') counts['customers/design-review'] = listOf(designs.value).length;
   if (consultations.status === 'fulfilled') counts['customers/consultations'] = consultations.value;
   if (customOrders.status === 'fulfilled') counts['customers/custom-orders-ops'] = customOrders.value;
+  if (folios.status === 'fulfilled') counts['collect/folio'] = folios.value;
   Object.entries(STAFF_GROUPS).forEach(([groupId, keys]) => {
     if (keys.every(key => Number.isInteger(counts[key]))) counts[groupId] = keys.reduce((sum, key) => sum + counts[key], 0);
   });

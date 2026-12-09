@@ -177,8 +177,6 @@ class WorkshopSettlementStatusContractIT {
                 post("/api/v1/workshop-tickets/T-1/folio/lines/L-1/voids", reason),
                 post("/api/v1/workshop-tickets/T-1/folio/collections/C-1/voids", reason),
                 post("/api/v1/workshop-tickets/T-1/folio/collections/C-1/failures", reason),
-                post("/api/v1/workshop-tickets/T-1/folio/collections/C-1/confirmations",
-                        "{\"bankTransactionReference\":\"FT-1\"}"),
                 MockMvcRequestBuilders.get("/api/v1/workshop-refund-requests").param("waiting", "true"),
                 post("/api/v1/workshop-refund-requests/R-1/transitions", "{\"action\":\"APPROVE\",\"reason\":\"x\"}"),
                 MockMvcRequestBuilders.get("/api/v1/workshop-refund-requests/R-1/account-number"),

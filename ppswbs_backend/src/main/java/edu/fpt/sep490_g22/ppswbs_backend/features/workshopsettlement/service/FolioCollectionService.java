@@ -28,10 +28,9 @@ import java.util.UUID;
  *       balance is read and assigned, so the same balance is never assigned twice;</li>
  *   <li>only a CONFIRMED collection reduces the balance; a PENDING_VERIFICATION one reserves its part;</li>
  *   <li>cash is confirmed by the Staff who took it, recording what was handed over and returned, and only
- *       the applied amount reaches the folio; a direct transfer is confirmed only by a Manager who has seen
- *       the money in the shop account; VNPay is confirmed only from signed gateway evidence, never by a
+ *       the applied amount reaches the folio; VNPay is confirmed only from signed gateway evidence, never by a
  *       person, and never under 5,000 VND;</li>
- *   <li>the same bank transaction or cash receipt cannot be recorded twice;</li>
+ *   <li>the same VNPay transaction or cash receipt cannot be recorded twice (direct transfer was removed 2026-12-09);</li>
  *   <li>a pending VNPay part must be reconciled before another method is used for it; closing the QR is not
  *       proof of failure;</li>
  *   <li>money that arrives above the balance is kept in full and flagged as excess owed back, never waived,
@@ -46,7 +45,7 @@ import java.util.UUID;
 @Slf4j
 public class FolioCollectionService {
 
-    /** The VNPay floor of a single collection (FR-033). Cash and transfer have no floor of their own. */
+    /** The VNPay floor of a single collection (FR-033). Cash has no floor of its own. */
     public static final long VNPAY_MINIMUM_VND = 5_000;
     /** Cash is collected in whole thousands of VND only (2026-12-01). */
     public static final long CASH_STEP_VND = 1_000;
@@ -124,39 +123,6 @@ public class FolioCollectionService {
     }
 
     /**
-     * FR-031: the customer transfers to the shop account and leaves the reference. Nothing is proven yet, so
-     * the balance does not move and the product is not handed over.
-     */
-    @Transactional
-    public CollectionOutcome recordBankTransfer(String bookingReference, long amountVnd,
-                                                String customerTransactionReference, String payerLabel,
-                                                Long actorAccountId, String correlationReference) {
-        if (customerTransactionReference == null || customerTransactionReference.isBlank()) {
-            throw new WorkshopSettlementValidationException("TRANSFER_REFERENCE_REQUIRED");
-        }
-        SettlementFinalBill folio = lockOpenFolio(bookingReference);
-        requireNoPendingGatewayPart(folio);
-        requireFreeAmount(folio, amountVnd, FolioCollectionMethod.BANK_TRANSFER);
-        requireNotRecordedTwice(FolioCollectionMethod.BANK_TRANSFER, customerTransactionReference);
-
-        SettlementFolioCollection collection = collections.saveAndFlush(SettlementFolioCollection.builder()
-                .collectionReference(reference())
-                .billReference(folio.getBillReference())
-                .bookingReference(folio.getBookingReference())
-                .method(FolioCollectionMethod.BANK_TRANSFER)
-                .branchId(branchOf(folio))
-                .amountVnd(amountVnd)
-                .status(FolioCollectionStatus.PENDING_VERIFICATION)
-                .externalReference(customerTransactionReference.trim())
-                .payerLabel(blankToNull(payerLabel))
-                .recordedByAccountId(actorAccountId)
-                .currencyCode("VND")
-                .build());
-        audit(folio, "FOLIO_TRANSFER_RECORDED", actorAccountId, collection, correlationReference);
-        return outcome(folio, collection);
-    }
-
-    /**
      * Reserves the part a VNPay attempt is about, so no other method may take it meanwhile (FR-034), and builds
      * its checkout (T108, FR-031, FR-049). The merchant reference is created here, never taken from the client,
      * and is the only key signed evidence can settle this part by. The checkout stops accepting payment
@@ -203,18 +169,6 @@ public class FolioCollectionService {
 
     // ---- verifying ----
 
-    /**
-     * FR-032: a direct transfer becomes real money only when an actor who can see the shop account says so.
-     * The caller has already checked that authority; remote confirmation is allowed.
-     */
-    @Transactional
-    public CollectionOutcome confirmBankTransfer(String collectionReference, Long confirmingAccountId,
-                                                 String correlationReference) {
-        SettlementFolioCollection collection = requirePending(collectionReference,
-                FolioCollectionMethod.BANK_TRANSFER);
-        return confirmCollection(collection, confirmingAccountId, "FOLIO_TRANSFER_CONFIRMED", correlationReference);
-    }
-
     /** FR-032: VNPay is confirmed from signed gateway evidence only, so no account id is recorded. */
     @Transactional
     public CollectionOutcome confirmGatewayCollection(String merchantReference, long verifiedAmountVnd,
@@ -235,7 +189,7 @@ public class FolioCollectionService {
     }
 
     /**
-     * T109, FR-031/FR-034: a Manager reconciles a pending VNPay or transfer part as not paid, with a reason,
+     * T109, FR-031/FR-034: a Manager reconciles a pending VNPay part as not paid, with a reason,
      * which is what frees the balance for another method. Closing the QR or the screen is not proof of failure,
      * so only this reconciled decision or the provider's own failure reaches {@code FAILED}. Money that still
      * arrives for the part afterwards is owed back in full (T110).
@@ -491,18 +445,6 @@ public class FolioCollectionService {
             log.warn("Branch of ticket {} unresolved for a new collection: {}", ticketCode, e.toString());
             return null;
         }
-    }
-
-    private SettlementFolioCollection requirePending(String collectionReference, FolioCollectionMethod method) {
-        SettlementFolioCollection collection = collections.findByCollectionReference(collectionReference)
-                .orElseThrow(WorkshopSettlementNotFoundException::new);
-        if (collection.getMethod() != method) {
-            throw new WorkshopSettlementConflictException("COLLECTION_METHOD_MISMATCH");
-        }
-        if (!collection.isPending()) {
-            throw new WorkshopSettlementConflictException("COLLECTION_NOT_PENDING");
-        }
-        return collection;
     }
 
     private CollectionOutcome outcome(SettlementFinalBill folio, SettlementFolioCollection collection) {

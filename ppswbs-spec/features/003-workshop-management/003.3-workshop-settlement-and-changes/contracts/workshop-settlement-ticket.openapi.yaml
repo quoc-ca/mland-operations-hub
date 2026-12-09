@@ -101,16 +101,19 @@ paths:
       summary: Record a counter collection (FR-031–FR-034)
       description: >-
         VNPAY starts a VNPay attempt (≥ 5,000) and is confirmed only by signed
-        evidence; CASH is confirmed by the collecting Staff; BANK_TRANSFER is
-        created PENDING_VERIFICATION and confirmed by the holder of
-        workshop.payment.transfer.confirm, which in V1 is a Manager (decision
-        2026-11-12; per-person grants wait for FE-001). The folio is locked; a
+        evidence; CASH is confirmed by the collecting Staff. BANK_TRANSFER was
+        removed 2026-12-09 (owner Hồ Hoàng Quốc): a folio is collected by VNPay or
+        cash only, and its Manager confirmation route is gone. The folio is locked; a
         pending VNPay part must be reconciled before switching method.
         T108 (2026-11-14): for VNPAY the server creates the merchant reference
         and the checkout URL (valid 10 minutes) and returns them as paymentUrl
         and paymentExpiresAt; any customerTransactionReference sent with VNPAY
         is ignored. CASH for a ticket that Mland cancelled with a refund (FR-043) is
         refused with 409 TICKET_MLAND_CANCELLED (2026-11-29).
+        FR-033 (decided 2026-12-01 by Hồ Hoàng Quốc): CASH takes whole thousands
+        of VND only, otherwise 422 CASH_AMOUNT_NOT_ROUND; a VNPAY or CASH amount
+        that would leave a remainder above 0, under 5,000 and not a whole
+        thousand is 422 COLLECTION_LEAVES_UNCOLLECTABLE_REMAINDER.
       security: [{bearerAuth: []}]
       parameters: [{$ref: '#/components/parameters/TicketCode'}, {$ref: '#/components/parameters/IdempotencyKey'}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/CollectionRequest'}}}}
@@ -120,31 +123,9 @@ paths:
         '403': {$ref: '#/components/responses/Problem'}
         '409': {$ref: '#/components/responses/Problem'}
         '422': {$ref: '#/components/responses/Problem'}
-  /api/v1/workshop-tickets/{ticketCode}/folio/collections/{collectionId}/confirmations:
-    post:
-      summary: Confirm a pending bank transfer after seeing it in the shop account
-      security: [{bearerAuth: []}]
-      parameters:
-        - {$ref: '#/components/parameters/TicketCode'}
-        - {name: collectionId, in: path, required: true, schema: {type: string}}
-        - {$ref: '#/components/parameters/IdempotencyKey'}
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [bankTransactionReference]
-              properties:
-                bankTransactionReference: {type: string, maxLength: 128}
-      responses:
-        '200': {description: Confirmed, content: {application/json: {schema: {$ref: '#/components/schemas/Collection'}}}}
-        '401': {$ref: '#/components/responses/Problem'}
-        '403': {$ref: '#/components/responses/Problem'}
-        '409': {$ref: '#/components/responses/Problem'}
   /api/v1/workshop-tickets/{ticketCode}/folio/collections/{collectionId}/failures:
     post:
-      summary: Manager reconciles a stuck pending VNPay or transfer part as not paid (T109, FR-031, FR-034)
+      summary: Manager reconciles a stuck pending VNPay part as not paid (T109, FR-031, FR-034)
       description: >-
         Manager only, reason required, audited. Sets a PENDING_VERIFICATION part
         of this ticket's folio to FAILED so another method can take the balance;
@@ -434,6 +415,20 @@ paths:
       description: >-
         PENDING_ACCOUNT, PENDING_APPROVAL, PENDING_TRANSFER and PENDING_RECONCILIATION; REFUNDED and CLOSED_UNREACHABLE are
         not waiting. Equals the size of GET /workshop-refund-requests?waiting=true. Manager only; read-only; no audit row.
+      security: [{bearerAuth: []}]
+      responses:
+        '200': {description: Waiting count, content: {application/json: {schema: {type: object, required: [waiting], properties: {waiting: {type: integer, minimum: 0}}}}}}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+  /api/v1/workshop-ticket-folios/waiting-count:
+    get:
+      summary: Count ticket folios waiting for an operator (rail badge of the ticket bill tab, FR-066, decided 2026-12-09)
+      description: >-
+        A folio counts when it is OPEN, the service of its ticket has started (an active session of the booking line is
+        IN_PROGRESS or ATTENDANCE_FINALIZED, no date limit) and the operator still has something to do: the balance due is
+        greater than the parts waiting for verification, or the balance due is 0 and no part is waiting. A Manager counts
+        every location; a Staff member counts only folios of an active location of theirs whose booking holds a ticket for
+        a session they are assigned to (the scope of GET /folio). Staff or Manager only; read-only; no audit row.
       security: [{bearerAuth: []}]
       responses:
         '200': {description: Waiting count, content: {application/json: {schema: {type: object, required: [waiting], properties: {waiting: {type: integer, minimum: 0}}}}}}
@@ -1168,7 +1163,7 @@ components:
       type: object
       required: [method, amount]
       properties:
-        method: {type: string, enum: [VNPAY, CASH, BANK_TRANSFER]}
+        method: {type: string, enum: [VNPAY, CASH], description: 'BANK_TRANSFER removed 2026-12-09.'}
         amount: {$ref: '#/components/schemas/Vnd'}
         cashReceived: {$ref: '#/components/schemas/Vnd'}
         customerTransactionReference: {type: string, maxLength: 128}
@@ -1179,7 +1174,7 @@ components:
         collectionId: {type: string}
         createdAt: {type: string, format: date-time}
         cashReversed: {type: boolean, description: '2026-11-29 (additive): a cash reversal entry (FR-036) already exists for this collection. Since 2026-12-09 no new reversal is recorded; true only for old data.'}
-        method: {type: string, enum: [BOOKING_TIME, VNPAY, CASH, BANK_TRANSFER], description: 'BOOKING_TIME on a folio Collection is a per-ticket allocation of the booking-time payment, view only (R14, 2026-11-16).'}
+        method: {type: string, enum: [BOOKING_TIME, VNPAY, CASH], description: 'BANK_TRANSFER removed 2026-12-09. BOOKING_TIME on a folio Collection is a per-ticket allocation of the booking-time payment, view only (R14, 2026-11-16).'}
         amount: {$ref: '#/components/schemas/Vnd'}
         status: {type: string, enum: [PENDING_VERIFICATION, CONFIRMED, FAILED, VOIDED]}
         changeReturned: {$ref: '#/components/schemas/Vnd'}

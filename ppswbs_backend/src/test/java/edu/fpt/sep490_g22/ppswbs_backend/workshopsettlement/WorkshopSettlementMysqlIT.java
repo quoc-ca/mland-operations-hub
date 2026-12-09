@@ -114,6 +114,9 @@ class WorkshopSettlementMysqlIT {
     @MockitoBean WorkshopOperationsFacade operationsFacade;
     @MockitoBean LoyaltyFacade loyalty;
     @MockitoBean WorkshopBookingFacade bookingFacade;
+    /** T198: delivery is stubbed out; a test makes it fail to show the change stays committed. */
+    @MockitoBean edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.service.SettlementNotificationEventDispatcher mailDispatcher;
+    @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
     @MockitoBean edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.notificationfacade.WorkshopBookingNotificationFacade bookingNotifications;
 
     @Autowired SettlementFinalBillRepository bills;
@@ -193,7 +196,7 @@ class WorkshopSettlementMysqlIT {
     // ---- US5: collections ---------------------------------------------------------------------------------
 
     @Test
-    @DisplayName("mixed collection: cash, then transfer, then VNPay on one folio; VNPay under 5,000 is refused")
+    @DisplayName("mixed collection: cash, then VNPay on one folio; VNPay under 5,000 is refused")
     void mixedCollectionAndVnpayMinimum() {
         String ticket = unique("T-MIX-");
         folio(ticket, "G-MIX", 0, 300_000, "OPEN");
@@ -204,21 +207,18 @@ class WorkshopSettlementMysqlIT {
         assertThat(cash.status()).isEqualTo(FolioCollectionStatus.CONFIRMED);
         assertThat(cash.balanceDue()).isEqualTo(200_000L);
 
-        var transfer = collectionService.recordBankTransfer(ticket, 100_000L, "TXN-" + ticket, "payer", 300L, "CORR");
-        assertThat(transfer.status()).isEqualTo(FolioCollectionStatus.PENDING_VERIFICATION);
-
         assertThatThrownBy(() -> collectionService.recordGatewayAttempt(ticket, 4_999L, "127.0.0.1", 300L, "CORR"))
                 .isInstanceOf(WorkshopSettlementValidationException.class).hasMessageContaining("VNPAY_BELOW_MINIMUM");
 
         var gateway = collectionService.recordGatewayAttempt(ticket, 5_000L, "127.0.0.1", 300L, "CORR");
         assertThat(gateway.status()).isEqualTo(FolioCollectionStatus.PENDING_VERIFICATION);
-        assertThat(collections.findByBillReferenceOrderByIdAsc("BILL-" + ticket)).hasSize(3);
+        assertThat(collections.findByBillReferenceOrderByIdAsc("BILL-" + ticket)).hasSize(2);
         assertThat(status(ticket)).isEqualTo("OPEN");
     }
 
     @Test
-    @DisplayName("transfer confirmation settles the right ticket folio, replays are refused, a duplicate bank reference is refused")
-    void bankTransferConfirmationAndDuplicateReference() {
+    @DisplayName("cash settles the right ticket folio and the same receipt is refused on another ticket")
+    void cashSettlesItsOwnFolioAndDuplicateReceiptIsRefused() {
         String ticketA = unique("T-BNK-A-");
         String ticketB = unique("T-BNK-B-");
         folio(ticketA, "G-BNK", 0, 80_000, "OPEN");
@@ -227,16 +227,13 @@ class WorkshopSettlementMysqlIT {
         ctx(ticketB, "G-BNK", null, null, Instant.now().plus(72, ChronoUnit.HOURS), 0, List.of());
         String reference = "BANK-" + SEQ.incrementAndGet();
 
-        var pending = collectionService.recordBankTransfer(ticketA, 80_000L, reference, "payer", 300L, "CORR");
-        assertThatThrownBy(() -> collectionService.recordBankTransfer(ticketB, 80_000L, reference, "payer", 300L, "CORR"))
+        long branch = 9_000_000L + SEQ.incrementAndGet();
+        var cash = collectionService.collectCash(ticketA, 80_000L, 80_000L, reference, "payer", branch, 300L, "CORR");
+        assertThat(cash.status()).isEqualTo(FolioCollectionStatus.CONFIRMED);
+        assertThatThrownBy(() -> collectionService.collectCash(ticketB, 80_000L, 80_000L, reference, "payer", branch, 300L, "CORR"))
                 .isInstanceOf(WorkshopSettlementConflictException.class).hasMessageContaining("COLLECTION_ALREADY_RECORDED");
-
-        var confirmed = collectionService.confirmBankTransfer(pending.collectionReference(), 300L, "CORR");
-        assertThat(confirmed.status()).isEqualTo(FolioCollectionStatus.CONFIRMED);
         assertThat(status(ticketA)).isEqualTo("FINALIZED");
         assertThat(status(ticketB)).isEqualTo("OPEN");
-        assertThatThrownBy(() -> collectionService.confirmBankTransfer(pending.collectionReference(), 300L, "CORR"))
-                .isInstanceOf(WorkshopSettlementConflictException.class).hasMessageContaining("COLLECTION_NOT_PENDING");
     }
 
     @Test
@@ -497,6 +494,71 @@ class WorkshopSettlementMysqlIT {
         assertThat(decision.status()).isEqualTo("APPROVED");
         assertThat(changes.countByTicketCodeAndCountedTrueAndAppliedTrue(ticket)).isEqualTo(2L);
         assertThat(changes.countByTicketCodeAndChangeTypeAndAppliedTrue(ticket, "MANAGER_GRANTED")).isEqualTo(1L);
+    }
+
+    @Test
+    @DisplayName("T198: a self-approved change, a queue approval, a rejection and an expiry each hand one email to the buyer and one to the recipient, none on replay; failing mail leaves the change committed")
+    void ticketChangeEmailHandoffs() {
+        String group = unique("G-T198-");
+        String ticket = unique("T-T198-");
+        String buyerMail = ticket.toLowerCase() + "-buyer@example.com";
+        String friendMail = ticket.toLowerCase() + "-friend@example.com";
+        UUID opsRef = UUID.randomUUID();
+        UUID from = UUID.randomUUID();
+        UUID target = UUID.randomUUID();
+        folio(ticket, group, 100_000, 100_000, "OPEN");
+        ctx(ticket, group, 100L, opsRef, Instant.now().plus(72, ChronoUnit.HOURS), 0, List.of(from.toString()));
+        when(operationsFacade.getSaleEligibility(any())).thenReturn(new SaleEligibilitySnapshot(target, true, "ACTIVE", 20L,
+                Instant.now().plus(96, ChronoUnit.HOURS), Instant.now().plus(98, ChronoUnit.HOURS), 5, LocalDate.now().plusDays(4)));
+        when(loyalty.checkTicketVoucherScope(any())).thenReturn(new TicketVoucherScope(true, false, java.math.BigInteger.ZERO));
+        when(operationsFacade.replaceTicketSessions(any())).thenReturn(TicketSessionReplacementOutcome.accepted());
+        when(bookingFacade.getSettlementNotificationRecipient(any())).thenReturn(buyerMail);
+        when(bookingFacade.getTicketRecipientEmail(ticket)).thenReturn(friendMail);
+        // The mail delivery itself fails after every commit; the change and its pending handoff must survive it.
+        org.mockito.Mockito.doThrow(new IllegalStateException("mail down")).when(mailDispatcher).dispatch(anyString());
+        CurrentAccountActor buyer = new CurrentAccountActor(100L, ActorRole.MEMBER, ActorStatus.ACTIVE, true, List.of());
+
+        // 1. Self-approved change, then its replay with the same key.
+        String selfKey = key();
+        TicketChangeRequestDto change = new TicketChangeRequestDto(TicketChangeType.ADVANCE, List.of(target), List.of(from), true, null, null);
+        assertThat(changeService.changeTicketSessions(ticket, change, selfKey, "CORR", buyer).applied()).isTrue();
+        changeService.changeTicketSessions(ticket, change, selfKey, "CORR", buyer);
+        assertMails(buyerMail, friendMail, "TICKET_CHANGED", 1);
+        assertThat(changes.countByTicketCodeAndCountedTrueAndAppliedTrue(ticket)).as("committed although mail failed").isEqualTo(1L);
+
+        // 2. Queue approval, then the same decision replayed.
+        String approveKey = key();
+        String approved = changeService.changeTicketSessions(ticket, change, key(), "CORR", buyer).changeRequestReference();
+        ChangeRequestDecisionDto approve = new ChangeRequestDecisionDto(ChangeRequestDecision.APPROVE, "Customer called the shop");
+        assertThat(changeRequestService.decide(approved, approve, approveKey, "CORR", MANAGER).status()).isEqualTo("APPROVED");
+        changeRequestService.decide(approved, approve, approveKey, "CORR", MANAGER);
+        assertMails(buyerMail, friendMail, "TICKET_CHANGED", 2);
+        assertThat(changes.countByTicketCodeAndChangeTypeAndAppliedTrue(ticket, "MANAGER_GRANTED")).isEqualTo(1L);
+
+        // 3. Rejection, then the same decision replayed.
+        String rejectKey = key();
+        String rejected = changeService.changeTicketSessions(ticket, change, key(), "CORR", buyer).changeRequestReference();
+        ChangeRequestDecisionDto reject = new ChangeRequestDecisionDto(ChangeRequestDecision.REJECT, "No seat at the counter");
+        assertThat(changeRequestService.decide(rejected, reject, rejectKey, "CORR", MANAGER).status()).isEqualTo("REJECTED");
+        changeRequestService.decide(rejected, reject, rejectKey, "CORR", MANAGER);
+        assertMails(buyerMail, friendMail, "TICKET_CHANGE_REJECTED", 1);
+
+        // 4. Expiry, run twice.
+        String expiring = changeService.changeTicketSessions(ticket, change, key(), "CORR", buyer).changeRequestReference();
+        jdbc.update("UPDATE settlement_ticket_change_requests SET expires_at = ? WHERE request_reference = ?",
+                java.sql.Timestamp.from(Instant.now().minus(1, ChronoUnit.MINUTES)), expiring);
+        assertThat(changeService.expireIfDue(expiring, Instant.now())).isTrue();
+        assertThat(changeService.expireIfDue(expiring, Instant.now())).isFalse();
+        assertMails(buyerMail, friendMail, "TICKET_CHANGE_EXPIRED", 1);
+
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM settlement_notification_handoffs WHERE stored_recipient IN (?, ?) AND dispatched_at IS NULL",
+                Long.class, buyerMail, friendMail)).as("left pending for the retry scheduler").isEqualTo(8L);
+    }
+
+    private void assertMails(String buyerMail, String friendMail, String kind, long expected) {
+        String sql = "SELECT COUNT(*) FROM settlement_notification_handoffs WHERE stored_recipient = ? AND notification_kind = ?";
+        assertThat(jdbc.queryForObject(sql, Long.class, buyerMail, kind)).as(kind + " to the buyer").isEqualTo(expected);
+        assertThat(jdbc.queryForObject(sql, Long.class, friendMail, kind + "_RECIPIENT")).as(kind + " to the recipient").isEqualTo(expected);
     }
 
     @Test

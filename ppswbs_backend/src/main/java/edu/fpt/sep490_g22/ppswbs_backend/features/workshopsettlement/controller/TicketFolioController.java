@@ -114,17 +114,6 @@ public class TicketFolioController {
                 request, actor(authentication)));
     }
 
-    @PostMapping("/folio/collections/{collectionId}/confirmations")
-    public ResponseEntity<CollectionDto> confirmCollection(
-            @PathVariable String ticketCode,
-            @PathVariable String collectionId,
-            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
-            @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
-            @Valid @RequestBody ConfirmBankTransferRequest request,
-            Authentication authentication) {
-        return ResponseEntity.ok(folioApi.confirmCollection(ticketCode, collectionId, idempotencyKey, correlationId, request, actor(authentication)));
-    }
-
     @PostMapping("/folio/lines/{lineId}/voids")
     public ResponseEntity<TicketFolioDto> voidLine(
             @PathVariable String ticketCode,

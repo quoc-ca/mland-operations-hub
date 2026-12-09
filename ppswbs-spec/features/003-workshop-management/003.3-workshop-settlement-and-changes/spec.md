@@ -4,6 +4,8 @@
 
 > **Gỡ 2026-12-09** (Hồ Hoàng Quốc): bỏ ghi nhận/đóng công nợ (phần công nợ của FR-035), danh sách đối soát thu tiền (FR-056), ghi nhận khoản thiếu Mland chịu (FR-057), chốt sổ tiền mặt (FR-036, FR-036a, FR-036b) và đảo bút toán tiền mặt. Hủy bỏ khoản thu tiền mặt (FR-053) không còn bị chặn bởi ngày đã chốt. Các đoạn cũ nhắc các chức năng này không còn hiệu lực. Cột công nợ trong database được giữ nguyên.
 
+> **Gỡ 2026-12-09** (Hồ Hoàng Quốc): bỏ hẳn phương thức thu folio bằng chuyển khoản trực tiếp (`BANK_TRANSFER`): ghi nhận, Manager xác nhận chuyển khoản (`POST .../folio/collections/{id}/confirmations`) và giá trị `BANK_TRANSFER` của cột `method`. Các khoản chuyển khoản cũ chỉ là dữ liệu test và bị xóa bằng migration. Folio chỉ thu bằng VNPay hoặc tiền mặt. Đánh dấu thất bại (`/failures`) vẫn giữ cho VNPay. Hoàn tiền qua ngân hàng (FR-039) không bị ảnh hưởng. Các đoạn cũ nhắc chuyển khoản như một cách thu folio không còn hiệu lực.
+
 **Date created**: 2026-10-24
 **Date updated**: 2026-12-09
 **Author**: Hồ Hoàng Quốc
@@ -202,10 +204,11 @@ self-service (FR-018 and Scope); whole-booking Mland remedy (FR-020, FR-021).
 
 ### Counter collection
 
-- **FR-031**: The remaining balance and add-ons MAY be paid by VNPay, cash or
-  direct bank transfer to the shop account, in several collections and mixed
-  methods on one folio. The checkout screen MUST offer them in this order:
-  VNPay, cash, direct transfer. Each collection records method, amount, status
+- **FR-031**: The remaining balance and add-ons MAY be paid by VNPay or cash, in
+  several collections and mixed methods on one folio. The checkout screen MUST
+  offer them in this order: VNPay, cash. *(Amended 2026-12-09, owner decision
+  Hồ Hoàng Quốc: direct bank transfer is no longer a folio collection method;
+  existing transfer rows were test data and are deleted.)* Each collection records method, amount, status
   (`PENDING_VERIFICATION`, `CONFIRMED`, `FAILED`, `VOIDED`), reference, payer,
   confirming actor and time, and belongs to one ticket folio.
 - **FR-032**: Verification: VNPay only by signed IPN/QueryDR (never marked by
@@ -213,29 +216,30 @@ self-service (FR-018 and Scope); whole-booking Mland remedy (FR-020, FR-021).
   scope contains the ticket's location and who is actively assigned to a
   session the ticket holds, per the 2026-11-06 session-assignment rule; a
   Manager is global), recording amount received
-  and change returned, with only the applied amount on the folio; direct
-  transfer only by an actor holding `workshop.payment.transfer.confirm` after
-  seeing the money in the shop account (remote confirmation allowed). A
-  customer screenshot is never enough. A `PENDING_VERIFICATION` collection does
-  not reduce the balance. *(V1, decision 2026-11-12: the codebase has roles,
-  not named permissions, so the holder of `workshop.payment.transfer.confirm`
-  is a Manager and transfer confirmation is Manager-only; per-person grants
-  wait for FE-001.)*
-- **FR-033**: The VNPay minimum of 5,000 VND applies to each VNPay collection;
-  cash and direct transfer have no system minimum or maximum: a transfer
-  collection is any amount above 0 up to the ticket's remaining balance, and
-  money that arrives beyond it follows FR-034 (bank transfer limits are
-  outside the system; clarified 2026-11-15). A
-  balance of 1–4,999 VND is collected by cash or transfer. When a split would
-  leave a VNPay part under 5,000 the screen MUST say so before collecting. The
-  system MUST NOT raise an amount, waive a remainder or hide a remainder.
+  and change returned, with only the applied amount on the folio. A customer
+  screenshot is never enough. A `PENDING_VERIFICATION` collection does not
+  reduce the balance. *(The direct-transfer confirmation by a Manager was removed
+  2026-12-09 with the transfer method.)*
+- **FR-033** *(amended 2026-12-09, decision of 2026-12-01 by Hồ Hoàng Quốc)*:
+  The VNPay minimum of 5,000 VND applies to each VNPay collection. Cash is
+  collected in whole thousands of VND only and has no other system minimum or
+  maximum; a cash amount that is not a multiple of 1,000 is refused with 422
+  `CASH_AMOUNT_NOT_ROUND`, and the odd part goes through VNPay. A VNPay or cash
+  collection MUST NOT leave a remainder that neither method can take (above 0,
+  under 5,000 and not a whole thousand); it is refused with 422
+  `COLLECTION_LEAVES_UNCOLLECTABLE_REMAINDER`. The screen MUST say so and
+  suggest the split before collecting. The system MUST NOT raise an amount,
+  waive a remainder or hide a remainder. A balance that is already under 5,000
+  and not a whole thousand has no rule yet (Open: ask the owner); rounding with
+  a notice is deferred until accounting confirms it.
 - **FR-034**: Creating a collection MUST lock the folio and consider confirmed
   and pending collections so one balance is never assigned twice. Switching
   method for a part with a pending VNPay attempt MUST first reconcile that
   attempt; closing the QR or screen is not proof of failure. Money that arrives
   twice or exceeds the balance MUST be recorded in full and routed to a Manager
   refund (FR-039); it never finalizes or earns twice. The same bank transaction
-  or cash confirmation cannot be recorded twice. *(decided 2026-11-15,
+  or cash confirmation cannot be recorded twice. *(Since 2026-12-09 a bank
+  transaction only reaches a folio through VNPay.)* *(decided 2026-11-15,
   checklist CHK003)* A collection still `PENDING_VERIFICATION` when Mland
   cancels the ticket (FR-043) does not block the cancellation: a Manager
   confirms it or marks it `FAILED`; a part confirmed after the cancellation is
@@ -1076,6 +1080,43 @@ does not create sessions, perform normal check-in, provide customer self-service
 rescheduling, or serve external sales channels.
 
 ## Clarifications
+
+### Session 2026-12-09 removal of the folio direct transfer (owner Hồ Hoàng Quốc)
+
+- Q: Does a folio still accept a direct bank transfer? → A: No. A folio is collected by VNPay or cash only; the transfer recording, its Manager confirmation route and the `BANK_TRANSFER` method value are removed. Existing transfer collections were test data and are deleted by a migration, which then limits the column to `VNPAY` and `CASH`. Marking a pending part failed stays for VNPay. Bank refunds (FR-039) are unchanged (FR-031–FR-034, T239–T241).
+
+### Session 2026-12-09 cash in whole thousands (owner Hồ Hoàng Quốc, decided 2026-12-01)
+
+- Q: May cash be collected for an odd amount such as 1,746,666 VND? → A: No. Cash is taken in whole thousands of VND only, since the counter cannot give back the odd part; the odd part is paid by VNPay. Rounding with a notice was considered and deferred until accounting confirms it (FR-033).
+- Q: What if a collection would leave a remainder nobody can take? → A: It is refused. After a VNPay or cash collection the remainder MUST be 0, at least 5,000, or a whole thousand; otherwise the screen suggests taking the whole remainder by VNPay (FR-033).
+
+### Session 2026-12-09 rail badge of the ticket bill tab (owner Hồ Hoàng Quốc)
+
+- Q: Which folios are the waiting work of the "Hóa đơn vé" tab (rail group "Thu tiền", spec 014 navigation decision of 2026-11-22)? → A: An `OPEN` folio whose ticket has a started session and on which the operator still has something to do: money left to collect, or a balance of 0 not yet finalized (FR-066).
+- Q: How old may the started session be? → A: No limit. A folio left open after an old session counts until it is finalized or closed (no-show and Mland cancellation close it by themselves) (FR-066).
+- Q: Does a folio whose remaining balance is covered by a part waiting for verification count? → A: No. Since 2026-12-01 a new collection is VNPay or cash, and cash is confirmed at once, so a waiting part is a VNPay payment in progress (direct transfer was removed 2026-12-09). The operator only waits; the folio counts again if the part fails, or when it is confirmed but not finalized (FR-066).
+- Q: Which folios does a Staff member count? → A: The ones `GET /folio` lets the Staff member open: the booking's location is in the Staff member's active locations AND the Staff member is assigned to a session the booking holds a ticket for (decision 2026-11-06) (FR-066).
+- Q: Does a Manager see the badge? → A: Yes, with the same definition across every location (FR-066).
+- Q: What does the count endpoint return? → A: `{"waiting": n}`, like `/workshop-refund-requests/waiting-count` (FR-066).
+- Q: The ticket bill page only looks up one ticket; is a list of the waiting folios needed? → A: Not now. Only the count is built; a list of waiting folios is a follow-up (FR-066).
+
+- **FR-066** *(rail badge of the ticket bill tab, decided 2026-12-09, owner Hồ Hoàng Quốc; tasks T236–T238)*:
+  `GET /api/v1/workshop-ticket-folios/waiting-count` MUST return `{"waiting": n}`, the number of ticket folios
+  that are waiting for an operator. A folio is waiting when all of these hold:
+  1. its lifecycle is `OPEN`;
+  2. the service of its ticket has started: at least one active session of the ticket's booking line is
+     `IN_PROGRESS` or `ATTENDANCE_FINALIZED` (the same check as finalization, FR-035), with no date limit;
+  3. the operator has something to do: the balance due is greater than the parts waiting for verification
+     (`PENDING_VERIFICATION`, which do not lower the balance, FR-032), or the balance due is 0 and no part is
+     waiting (ready to finalize).
+
+  The endpoint is read-only and writes no audit row. Only an active Staff member or Manager may call it; any other
+  caller is refused 403 (401 without a session). A Manager counts every location. A Staff member counts only the
+  folios they may open with `GET /folio`: the booking's location is in their active locations AND they are assigned
+  to a session the booking holds a ticket for. The navigation rail shows the count on the tab `collect/folio`
+  ("Hóa đơn vé") and in the group `collect` for Staff and Manager; a count that cannot be read shows no badge.
+  The count does not rely on debt, the reconciliation list, absorbed undercharges or the cash close, removed on
+  2026-12-09. A list of the waiting folios on the ticket bill page is not part of this requirement (follow-up).
 
 ### Session 2026-11-30 cancellation notice and late-cancellation confirmation (owner Hồ Hoàng Quốc)
 

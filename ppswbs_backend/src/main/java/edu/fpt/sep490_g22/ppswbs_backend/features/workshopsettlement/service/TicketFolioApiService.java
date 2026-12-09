@@ -312,12 +312,6 @@ public class TicketFolioApiService {
                         ? request.customerTransactionReference().trim() : "CASH-" + UUID.randomUUID();
                 result = folioCollectionService.collectCash(code, amt, rcvd, receipt, request.payerLabel(),
                         branchId, staff.accountId(), correlation);
-            } else if ("BANK_TRANSFER".equals(method)) {
-                if (request.customerTransactionReference() == null || request.customerTransactionReference().isBlank()) {
-                    throw new WorkshopSettlementValidationException("TRANSACTION_REFERENCE_REQUIRED");
-                }
-                result = folioCollectionService.recordBankTransfer(code, amt, request.customerTransactionReference().trim(),
-                        request.payerLabel(), staff.accountId(), correlation);
             } else if ("VNPAY".equals(method)) {
                 // T108: the merchant reference and checkout URL are created by the server; a client value is ignored.
                 result = folioCollectionService.recordGatewayAttempt(code, amt, clientIp, staff.accountId(), correlation);
@@ -332,32 +326,8 @@ public class TicketFolioApiService {
         return toCollectionDto(col);
     }
 
-    @Transactional
-    public CollectionDto confirmCollection(String ticketCode, String collectionId, String idempotencyKey,
-                                           String correlationId, ConfirmBankTransferRequest request,
-                                           CurrentAccountActor actor) {
-        requireKey(idempotencyKey);
-        CurrentAccountActor manager = authorization.requireManager(actor);
-        String code = required(ticketCode, "ticketCode");
-        // T119, FR-031: the part must belong to this ticket's own folio, otherwise it is not found.
-        SettlementFinalBill folio = bills.findByBookingReference(code)
-                .orElseThrow(WorkshopSettlementNotFoundException::new);
-        SettlementFolioCollection col = findCollection(required(collectionId, "collectionId"));
-        if (!folio.getBillReference().equals(col.getBillReference())) {
-            throw new WorkshopSettlementNotFoundException();
-        }
-        String correlation = correlation(correlationId);
-        String op = "CONFIRM_COLL:" + code + ":" + col.getCollectionReference() + ":" + idempotencyKey.trim();
-        String fp = "CONFIRM_COLL:" + code + ":" + col.getCollectionReference();
-        var outcome = idempotency.execute(op, fp, () -> folioCollectionService.confirmBankTransfer(
-                col.getCollectionReference(), manager.accountId(), correlation).collectionReference());
-        SettlementFolioCollection confirmed = collections.findByCollectionReference(outcome.outcomeReference())
-                .orElseThrow(WorkshopSettlementNotFoundException::new);
-        return toCollectionDto(confirmed);
-    }
-
     /**
-     * T109, FR-031/FR-034: a Manager reconciles a stuck pending part of this ticket's folio (VNPay or transfer) as
+     * T109, FR-031/FR-034: a Manager reconciles a stuck pending VNPay part of this ticket's folio as
      * not paid, with a reason, so another method can take the balance. Idempotent per key; the part must belong
      * to this ticket's folio, otherwise it is not found.
      */
