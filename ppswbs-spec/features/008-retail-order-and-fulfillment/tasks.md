@@ -5,9 +5,9 @@ description: "Dependency-ordered implementation tasks for FE-08"
 # Tasks: Retail Order and Fulfillment
 
 **Date created**: 2026-10-24
-**Date updated**: 2026-11-30
+**Date updated**: 2026-12-09
 **Author**: thinh
-**Last updated by**: Phan Sơn
+**Last updated by**: thinh
 
 **Input**: Design documents in ppswbs-spec/features/008-retail-order-and-fulfillment/
 
@@ -203,3 +203,46 @@ callbacks, secrets, and expired recipient PII are absent.
 - [ ] T091 Enforce `emailVerified == true` (`403 EMAIL_NOT_VERIFIED` — updating `RetailAuthorization` and `RetailExceptionHandler` so unverified Members return `code: "EMAIL_NOT_VERIFIED"` rather than hardcoded `"FORBIDDEN"`) on Member retail write endpoints in `readyringsales` (cart line add/update/delete, shipping quote, grouped checkout creation, VNPay payment initiation, unpaid checkout/order cancellation) and add backend unit/integration tests.
 - [ ] T092 Keep `/member/cart`, `/member/checkout`, `/member/orders` viewable for unverified Members, block action initiation (add to cart, checkout/place order, pay, cancel) with a verification-required notification, and handle `403 EMAIL_NOT_VERIFIED` in `ppswbs_frontend/src/features/retail-order/`.
 
+
+## Phase 13: Session 2026-12-09 — Delivery redesign (spec FR-08-053 to FR-08-078)
+
+Design: spec.md Session 2026-12-09, User Stories 7–8; proposed schema and API in
+data-model.md "Delivery redesign". Each slice is meant for its own session. Tests
+per slice: backend unit tests for every rule and refusal, MySQL integration test
+for migrations and concurrency, Vitest for the pages.
+
+Slice A — zone, fee and checkout
+
+- [ ] T093 Migration: `retail_branch_delivery_zones` (seed province per branch), `retail_inner_city_wards`, new `retail_orders` columns (`delivery_window`, `pickup_deadline`, `switched_to_pickup_at`, `cancellation_cause`, `cancelled_at`, `benefit_restoration_state`) and quote-branch method/window (FR-08-053, FR-08-055).
+- [ ] T094 Zone service + `GET`/`PUT /api/v1/manager/retail-delivery-zones/{locationId}`: delegated Manager only, suggestions = `WARD` of the branch province, refuse other types/provinces/unknown codes, version check (FR-08-054).
+- [ ] T095 [P] Manager page "Vùng giao nội thành" `/manager/retail-delivery-zones` with searchable ward suggestions and route guard (FR-08-054, FR-08-078).
+- [ ] T096 Checkout: derive `SHOP_DELIVERY`/`GHTK` from the address commune, flat 30,000 VND fee without GHTK call, refuse `GHTK` over 20,000,000 VND goods value, delivery window, VNPay only for delivery, re-derive at acceptance (FR-08-053, FR-08-056 to FR-08-058).
+- [ ] T097 [P] Checkout page: "Nhận tại cửa hàng"/"Giao hàng", show "Shop giao nội thành — 30.000đ" or "Giao qua GHTK — fee" or "Chỉ nhận tại cửa hàng" with reason, window picker, drop "Nhanh" (`checkout.fast`).
+
+Slice B — inner-city delivery lifecycle
+
+- [ ] T098 Migration + `RetailShipmentStatus`: new statuses, shipper/appointment/counter columns, history reason/attempt/appointment (FR-08-059).
+- [ ] T099 Staff transitions `PACKED`, `TAKE`, `SCHEDULE`, `RESCHEDULE_CUSTOMER`, `RESCHEDULE_SHOP`, `DEPART`, `DELIVERED`, `FAIL` with window/slot/3-day checks, any Staff of the branch records (actual actor stored, Member sees the Staff in charge), receiver name + order code check, reschedule and attempt counting (FR-08-060 to FR-08-064, FR-08-076).
+- [ ] T100 [P] Staff page tabs Chờ nhận giao, Đơn tôi giao and the per-state actions (FR-08-077).
+- [ ] T101 [P] Member order card delivery facts (FR-08-075) and tab mapping (FR-08-050 note).
+
+Slice C — cancellation, refund, stock
+
+- [ ] T102 Refund requests: creation per cause with the FR-08-071 amounts, Manager list and `POST .../refunded` with code (FR-08-071, FR-08-072); Manager page `/manager/retail-refunds`.
+- [ ] T103 Third failure and failed inspection cancel the branch order and move the shipment to `RETURNING` (FR-08-065, FR-08-067).
+- [ ] T104 `RECEIVED_BACK` returns stock once; tab Chờ nhận lại hàng (FR-08-073).
+- [ ] T105 Pickup deadline on ready-for-pickup and the 72-hour cancel job with stock return and refund request (FR-08-069).
+- [ ] T106 Member switch to pickup with fee-refund rule (FR-08-068).
+- [ ] T107 Carrier portal actions `CARRIER_RETURNED`, `INSPECTION_FAILED` (FR-08-070).
+
+Slice D — withdrawn
+
+- [x] T108 **Withdrawn** (Thinh, 2026-12-09): no third-attempt fee; the 30,000 VND covers all three attempts (FR-08-066).
+
+Cross-feature and documents
+
+- [ ] T109 **Blocked on FE-06 (Khương)**: outcome for a retail branch order cancelled after payment (give back used points, voucher if valid, take back earned points); FE-08 records `benefit_restoration_state = PENDING` until then (FR-08-074).
+- [ ] T110 FE-10: exclude cancelled paid branch orders from revenue and show refunds (FR-08-078).
+- [ ] T111 Update contracts/retail-order-and-fulfillment.openapi.yaml with the endpoints of data-model.md once Slices A–D settle them.
+- [ ] T112 Synchronize Report 3 (delivery use cases and business rules) and the route-access matrix with Session 2026-12-09.
+- [x] T113 Decided (Thinh, 2026-12-09): the Member always sees the Staff in charge and any Staff of the branch may record the steps (FR-08-060); handover to another person who gives the order code (FR-08-064); no third-attempt fee (FR-08-066).
