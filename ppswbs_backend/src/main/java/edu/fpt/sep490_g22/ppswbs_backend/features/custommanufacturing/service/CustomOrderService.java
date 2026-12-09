@@ -70,9 +70,11 @@ public class CustomOrderService {
             "PAID", "IN_PRODUCTION", "READY_FOR_FULFILMENT", "READY_FOR_CARRIER", "DELIVERING", "CLOSED");
 
     private static void requireQuoteUnlocked(CustomOrder order) {
-        if (QUOTE_LOCKED_STATUSES.contains(order.getStatus())) {
+        if (QUOTE_LOCKED_STATUSES.contains(order.getStatus())
+                || "FULL_PAYMENT_PENDING".equalsIgnoreCase(order.getStatus())
+                || "CANCELLED".equalsIgnoreCase(order.getStatus())) {
             throw DesignReviewException.conflict("CUSTOM_ORDER_QUOTE_LOCKED",
-                    "Đơn hàng đã thanh toán, không thể thay đổi báo giá.");
+                    "Đơn hàng đã chốt báo giá hoặc đã thanh toán/hủy, không thể thay đổi báo giá.");
         }
     }
 
@@ -135,6 +137,12 @@ public class CustomOrderService {
         if (validityHours < 24 || validityHours > 72) {
             throw DesignReviewException.badRequest("QUOTE_VALIDITY_INVALID",
                     "Thời hạn hiệu lực báo giá phải từ 24 đến 72 giờ.");
+        }
+
+        if (designRequest.getReviewStatus() == ReviewStatus.ACCEPTED
+                || designRequest.getReviewStatus() == ReviewStatus.REJECTED) {
+            throw DesignReviewException.conflict("CUSTOM_ORDER_QUOTE_LOCKED",
+                    "Yêu cầu thiết kế đã có quyết định cuối cùng, không thể thay đổi báo giá.");
         }
 
         customOrderRepository.findByDesignRequestId(designRequest.getId())
