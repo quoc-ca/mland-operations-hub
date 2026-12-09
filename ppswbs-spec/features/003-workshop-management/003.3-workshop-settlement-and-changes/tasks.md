@@ -3,7 +3,7 @@
 > **OTA đã bị loại 2026-11-25** (chưa có tài khoản/sandbox đối tác): feature 003.4 và mọi hành vi OTA không còn hiệu lực. Phần còn nhắc OTA/003.4 bên dưới (Clarifications, câu "superseded", task đã đóng) chỉ là lịch sử. Xem [quyết định loại OTA](../ota-removal-2026-11-25.md).
 
 **Date created**: 2026-10-24
-**Date updated**: 2026-12-01
+**Date updated**: 2026-12-09
 **Author**: Hồ Hoàng Quốc
 **Last updated by**: Hồ Hoàng Quốc
 
@@ -514,3 +514,13 @@ Mapping: removes FR-057 → T229.
 - [x] T230 **Done 2026-12-09** [BE/FE/Spec] Remove `/workshop-cash-closes*`, `POST .../folio/collections/{collectionId}/cash-reversals`, the cash-close page and the reverse button, the dashboard count and the `cashDayClosed` field. A cash collection is voided while the folio is OPEN without a closed-day check. The tables `settlement_cash_day_close` and `settlement_cash_reversal` stay; old reversals are still read by the balance, the refund cap and the folio correction (`cashReversed` stays).
 
 Mapping: removes FR-036, FR-036a, FR-036b and the closed-day part of FR-053 → T230.
+
+## Customer emails of the Mland-cancellation refund (decided 2026-12-09 by Hồ Hoàng Quốc, found in the E2E run of 2026-12-09)
+
+- [x] T231 **Done 2026-12-09** [BE] When `confirmRefunded` moves a bank refund to `REFUNDED`, send one `BANK_REFUND_COMPLETED` email to the booking contact (amount, ticket or order, reason, bank code and masked account, bank reference, confirmation time in Vietnam time; no link, no full account number). A deduplicated confirmation sends nothing. Tests: `SettlementCustomerNotifierTest`, `RefundAccountMysqlIT`.
+- [x] T232 **Done 2026-12-09** [BE] Remedy-offer email (`MLAND_REMEDY_OFFER`): list only sessions starting at least 24 hours after sending, at most the 10 earliest, as "dd/MM/yyyy HH:mm - HH:mm (location)" without session references, then "và N ca khác"; show the answer deadline as "HH:mm dd/MM/yyyy (giờ Việt Nam)". The stored offer keeps every session. Tests: `TicketMlandRemedyServiceTest`, `SettlementCustomerNotifierTest`.
+- [x] T233 **Done 2026-12-09** [BE] The 003.1 buyer-verification code email no longer says it is for managing ticket recipients; it names the actions the code confirms (choose a replacement or refund, change, cancel, change recipient).
+- [x] T234 **Done 2026-12-09** [FE] `RefundQueuePage`: "Xác nhận đã hoàn tiền" opens a confirmation dialog with the amount and masked account; cancelling sends nothing. Test: `operationsScreens.test.jsx`.
+- [x] T235 **Done 2026-12-09** [FE] Session page recovery note label uses its own key `ses.recovery.noteOptional`; it had pointed at `late.noteOptional`, removed with the late-payment queue.
+
+Mapping: FR-039 → T231, T234; FR-043 → T232; 003.1 FR-041 buyer proof → T233.

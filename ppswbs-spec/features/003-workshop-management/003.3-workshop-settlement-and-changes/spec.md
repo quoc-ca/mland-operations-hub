@@ -378,7 +378,12 @@ self-service (FR-018 and Scope); whole-booking Mland remedy (FR-020, FR-021).
   the same moment cannot together pass the cap; a request whose remainder
   would be 0 is not created and the existing request is returned.
 - **FR-038a** *(removed 2026-11-25: refund of the OTA shop add-on bill)*.
-- **FR-039**: Refund request lifecycle: `PENDING_ACCOUNT` → `PENDING_APPROVAL` →
+- **FR-039**: *(Amended 2026-12-09, owner decision Hồ Hoàng Quốc: when a bank refund becomes `REFUNDED` the payer's
+  contact email receives one "Đã hoàn" email with the amount, the ticket or order, the reason, the bank code and masked
+  account, the bank reference and the confirmation time in Vietnam time; no link and never the full account number. A
+  repeated confirmation sends nothing. In the UI the Manager confirms `REFUNDED` through a dialog that states the amount
+  and masked account and that the step cannot be undone.)*
+  Refund request lifecycle: `PENDING_ACCOUNT` → `PENDING_APPROVAL` →
   `PENDING_TRANSFER` → `PENDING_RECONCILIATION` → `REFUNDED`, plus
   `CLOSED_UNREACHABLE` (reopenable). A Manager approves reason, amount and
   recipient. *(Decided 2026-11-29, owner Hồ Hoàng Quốc)* Approval needs no
@@ -526,7 +531,11 @@ self-service (FR-018 and Scope); whole-booking Mland remedy (FR-020, FR-021).
 
 ### Mland cancellation per ticket
 
-- **FR-043**: *(Amended 2026-11-25, owner decision Hồ Hoàng Quốc: besides the buyer, an in-scope Staff member or
+- **FR-043**: *(Amended 2026-12-09, owner decision Hồ Hoàng Quốc: the remedy-offer email lists only sessions that
+  start at least 24 hours after it is sent, at most the 10 earliest, each as start-end time and location without any
+  internal session reference, followed by "và N ca khác" when more exist; the answer deadline is shown in Vietnam time.
+  The stored offer and the answer page still hold every offered session.)*
+  *(Amended 2026-11-25, owner decision Hồ Hoàng Quốc: besides the buyer, an in-scope Staff member or
   a Manager may submit the buyer's choice at the counter with the same single-use buyer proof, channel STAFF.)*
   When Mland cancels or moves a session, only tickets with that
   session are affected; a two-session ticket losing one session is handled as a

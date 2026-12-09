@@ -84,7 +84,50 @@ class SettlementCustomerNotifierTest {
                 org.mockito.ArgumentMatchers.eq("CORR-1"), org.mockito.ArgumentMatchers.eq("buyer@example.test"), body.capture(),
                 anyString(), org.mockito.ArgumentMatchers.eq("/workshop-tickets/WT-9/remedy"),
                 org.mockito.ArgumentMatchers.isNull());
-        assertThat(body.getValue()).contains("03/12 09:30").contains("liên kết bên dưới");
+        assertThat(body.getValue()).contains("03/12 09:30").contains("liên kết bên dưới")
+                .contains("trước 09:00 02/12/2026 (giờ Việt Nam)").doesNotContain("2026-12-02T02:00:00Z");
+    }
+
+    @Test
+    void bankRefundCompletedTellsThePayerTheMaskedAccountAndBankReference() {
+        when(booking.notificationRecipient("GRP-1-L0-T1")).thenReturn("buyer@example.test");
+        when(handoffs.create(anyString(), anyString(), anyString(), anyString(), anyString(), anyString(), any(), any()))
+                .thenReturn("SETTLE-NOTIF-20");
+        var request = new edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.entity.SettlementRefundRequest();
+        request.setRequestReference("REFUND-1");
+        request.setBookingReference("GRP-1-L0-T1");
+        request.setGroupReference("GRP-1");
+        request.setAmountVnd(200_000L);
+        request.setReason(edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.entity.RefundReason.MLAND_CANCELLATION);
+        request.setRecipientBankCode("VCB");
+        request.setRecipientAccountMasked("****7890");
+        request.setBankTransferReference("FT-1");
+        request.setConfirmedAt(java.time.Instant.parse("2026-12-09T03:06:36Z"));
+
+        assertThat(notifier.notifyBankRefundCompleted(request, "CORR-9")).isEqualTo("SETTLE-NOTIF-20");
+
+        ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<String> subject = ArgumentCaptor.forClass(String.class);
+        verify(handoffs).create(org.mockito.ArgumentMatchers.eq("REFUND-1"),
+                org.mockito.ArgumentMatchers.eq("BANK_REFUND_COMPLETED"), org.mockito.ArgumentMatchers.eq("CORR-9"),
+                org.mockito.ArgumentMatchers.eq("buyer@example.test"), body.capture(), subject.capture(),
+                org.mockito.ArgumentMatchers.isNull(), org.mockito.ArgumentMatchers.isNull());
+        assertThat(subject.getValue()).contains("Đã hoàn 200.000 VND").contains("GRP-1");
+        assertThat(body.getValue()).contains("vé GRP-1-L0-T1").contains("MLAND hủy buổi workshop")
+                .contains("VCB ****7890").contains("FT-1").contains("10:06 09/12/2026");
+    }
+
+    @Test
+    void bankRefundCompletedIsSkippedWithoutContactEmail() {
+        when(booking.notificationRecipient("GRP-1-L0-T1")).thenReturn(" ");
+        var request = new edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.entity.SettlementRefundRequest();
+        request.setRequestReference("REFUND-1");
+        request.setBookingReference("GRP-1-L0-T1");
+        request.setAmountVnd(1L);
+
+        assertThat(notifier.notifyBankRefundCompleted(request, "CORR-9")).isNull();
+        verify(handoffs, never()).create(anyString(), anyString(), anyString(), anyString(), anyString(), anyString(),
+                any(), any());
     }
 
     @Test

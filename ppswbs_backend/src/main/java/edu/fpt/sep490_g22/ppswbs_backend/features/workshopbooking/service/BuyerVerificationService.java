@@ -397,8 +397,10 @@ public class BuyerVerificationService {
 
     private static String otpBody(String groupCode, String otp, Duration ttl) {
         return "Xin chào,\n\n"
-                + "Mã xác minh để quản lý người nhận vé của đặt chỗ " + groupCode + " là:\n\n"
+                + "Mã xác minh người mua của đặt chỗ " + groupCode + " là:\n\n"
                 + otp + "\n\n"
+                + "Nhập mã này trên trang bạn đang mở để xác nhận thao tác với đặt chỗ, ví dụ chọn ca thay thế hoặc "
+                + "hoàn tiền, đổi lịch, hủy vé hay thay người nhận vé.\n\n"
                 + "Mã có hiệu lực trong " + ttl.toMinutes() + " phút và chỉ dùng được một lần. Mã này là riêng của bạn, đừng chia sẻ cho "
                 + "người khác; nhân viên MLAND chỉ hỏi mã khi bạn đang ở quầy.\n\n"
                 + "Nếu bạn không yêu cầu mã, hãy bỏ qua email này; đặt chỗ của bạn không thay đổi.";

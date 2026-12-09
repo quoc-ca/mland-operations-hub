@@ -66,6 +66,27 @@ describe('Refund queue', () => {
     expect(calls.find(call => call.method === 'POST').body).toEqual({ action: 'RECORD_TRANSFER', bankTransactionReference: 'FT123' });
   });
 
+  it('confirming REFUNDED asks first; cancelling sends nothing, confirming sends CONFIRM_REFUNDED', async () => {
+    const calls = mockFetch({
+      [PROFILE]: asRole('MANAGER'),
+      'GET /api/v1/workshop-refund-requests': json(200, [refund({ status: 'PENDING_RECONCILIATION' })]),
+      'POST /api/v1/workshop-refund-requests/R-1/transitions': json(200, refund({ status: 'REFUNDED' })),
+    });
+    const user = userEvent.setup();
+    renderRoutes(settlementRoutes, { language: 'en', path: '/settlement/refunds' });
+    await user.click(await screen.findByText('R-1'));
+    await user.click(await screen.findByRole('button', { name: 'Confirm refunded' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(/200,000 ₫ transfer to account \*\*\*\*1234/)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(calls.some(call => call.method === 'POST')).toBe(false);
+
+    await user.click(screen.getByRole('button', { name: 'Confirm refunded' }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Confirm refunded' }));
+    expect(await screen.findByText('Refund confirmed as REFUNDED.')).toBeInTheDocument();
+    expect(calls.find(call => call.method === 'POST').body).toEqual({ action: 'CONFIRM_REFUNDED' });
+  });
+
   it('closing as unreachable needs a confirmation with a reason, and a 409 is explained', async () => {
     const calls = mockFetch({
       [PROFILE]: asRole('MANAGER'),
