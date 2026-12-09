@@ -737,7 +737,7 @@ export default function OperationsSessionPage() {
             </select>
           </label>
           <label className="full-width">
-            {t('ses.recovery.note', { mark: recoveryReasonCode === 'OTHER_REQUIRES_NOTE' ? '*' : t('late.noteOptional') })}
+            {t('ses.recovery.note', { mark: recoveryReasonCode === 'OTHER_REQUIRES_NOTE' ? '*' : t('ses.recovery.noteOptional') })}
             <textarea
               value={incidentNote}
               onChange={e => setIncidentNote(e.target.value)}
