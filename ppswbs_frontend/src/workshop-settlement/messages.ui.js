@@ -34,7 +34,6 @@ export const messagesUi = {
     'problem.DIFFERENCE_CONFIRMATION_REASON_REQUIRED': 'Cần nhập lý do khi xác nhận chênh lệch.',
     'problem.COUNTED_CASH_INVALID': 'Số tiền đếm được không hợp lệ.',
     'problem.BUSINESS_DAY_IN_THE_FUTURE': 'Không chốt sổ cho ngày trong tương lai.',
-    'problem.TRANSFER_REFERENCE_REQUIRED': 'Chuyển khoản cần mã giao dịch của khách.',
     'problem.TRANSACTION_REFERENCE_REQUIRED': 'Chuyển khoản cần mã giao dịch của khách.',
     'problem.BANK_TRANSACTION_REFERENCE_REQUIRED': 'Cần mã giao dịch ngân hàng của lần chuyển tiền.',
     'problem.VNPAY_BELOW_MINIMUM': 'VNPay không nhận khoản dưới 5.000 đ. Thu bằng cách khác.',
@@ -113,7 +112,6 @@ export const messagesUi = {
     'collectionStatus.REVERSED': 'Đã đảo bút toán',
     'method.VNPAY': 'VNPay',
     'method.CASH': 'Tiền mặt',
-    'method.BANK_TRANSFER': 'Chuyển khoản',
     'method.BOOKING_TIME': 'Thanh toán lúc đặt chỗ',
   },
   en: {
@@ -148,7 +146,6 @@ export const messagesUi = {
     'problem.DIFFERENCE_CONFIRMATION_REASON_REQUIRED': 'A reason is required to confirm a difference.',
     'problem.COUNTED_CASH_INVALID': 'The counted amount is not valid.',
     'problem.BUSINESS_DAY_IN_THE_FUTURE': 'A future day cannot be closed.',
-    'problem.TRANSFER_REFERENCE_REQUIRED': 'A bank transfer needs the customer transaction reference.',
     'problem.TRANSACTION_REFERENCE_REQUIRED': 'A bank transfer needs the customer transaction reference.',
     'problem.BANK_TRANSACTION_REFERENCE_REQUIRED': 'The bank transaction reference of the transfer is required.',
     'problem.VNPAY_BELOW_MINIMUM': 'VNPay does not take a part under 5,000 VND. Collect it another way.',
@@ -221,7 +218,6 @@ export const messagesUi = {
     'collectionStatus.REVERSED': 'Reversed',
     'method.VNPAY': 'VNPay',
     'method.CASH': 'Cash',
-    'method.BANK_TRANSFER': 'Bank transfer',
     'method.BOOKING_TIME': 'Booking-time payment',
   },
 };

@@ -24,7 +24,6 @@ export function createSettlementApi(http) {
     getFolio: (code, opts) => http(`${ticket(code)}/folio`, opts),
     lookupFolio: (code, proof) => http(`${ticket(code)}/folio-lookups`, { method: 'POST', body: proof, auth: false }),
     recordCollection: (code, body, key) => write(`${ticket(code)}/folio/collections`, body, key),
-    confirmTransfer: (code, collectionId, body, key) => write(`${ticket(code)}/folio/collections/${enc(collectionId)}/confirmations`, body, key),
     failCollection: (code, collectionId, body, key) => write(`${ticket(code)}/folio/collections/${enc(collectionId)}/failures`, body, key),
     voidLine: (code, lineId, body, key) => write(`${ticket(code)}/folio/lines/${enc(lineId)}/voids`, body, key),
     voidCollection: (code, collectionId, body, key) => write(`${ticket(code)}/folio/collections/${enc(collectionId)}/voids`, body, key),

@@ -31,14 +31,12 @@ describe('Workshop settlement API client (per ticket)', () => {
     const api = createSettlementApi(http);
     await api.getFolio('TK/1');
     await api.recordCollection('TK/1', { method: 'CASH', amount: '100000' }, 'key-collection-0001');
-    await api.confirmTransfer('TK/1', 'col/9', { bankTransactionReference: 'REF' }, 'key-confirm-000001');
     await api.failCollection('TK/1', 'col/9', { reason: 'not received' }, 'key-failure-0000001');
     await api.finalize('TK/1', 'key-finalize-00001');
     expect(http).toHaveBeenNthCalledWith(1, '/api/v1/workshop-tickets/TK%2F1/folio', undefined);
     expect(http).toHaveBeenNthCalledWith(2, '/api/v1/workshop-tickets/TK%2F1/folio/collections', post({ method: 'CASH', amount: '100000' }, 'key-collection-0001'));
-    expect(http).toHaveBeenNthCalledWith(3, '/api/v1/workshop-tickets/TK%2F1/folio/collections/col%2F9/confirmations', post({ bankTransactionReference: 'REF' }, 'key-confirm-000001'));
-    expect(http).toHaveBeenNthCalledWith(4, '/api/v1/workshop-tickets/TK%2F1/folio/collections/col%2F9/failures', post({ reason: 'not received' }, 'key-failure-0000001'));
-    expect(http).toHaveBeenNthCalledWith(5, '/api/v1/workshop-tickets/TK%2F1/folio/finalizations', post(undefined, 'key-finalize-00001'));
+    expect(http).toHaveBeenNthCalledWith(3, '/api/v1/workshop-tickets/TK%2F1/folio/collections/col%2F9/failures', post({ reason: 'not received' }, 'key-failure-0000001'));
+    expect(http).toHaveBeenNthCalledWith(4, '/api/v1/workshop-tickets/TK%2F1/folio/finalizations', post(undefined, 'key-finalize-00001'));
   });
 
   it('sends a Guest folio lookup with the proof in the body and no bearer', async () => {

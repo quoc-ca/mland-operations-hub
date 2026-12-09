@@ -193,7 +193,7 @@ class WorkshopSettlementMysqlIT {
     // ---- US5: collections ---------------------------------------------------------------------------------
 
     @Test
-    @DisplayName("mixed collection: cash, then transfer, then VNPay on one folio; VNPay under 5,000 is refused")
+    @DisplayName("mixed collection: cash, then VNPay on one folio; VNPay under 5,000 is refused")
     void mixedCollectionAndVnpayMinimum() {
         String ticket = unique("T-MIX-");
         folio(ticket, "G-MIX", 0, 300_000, "OPEN");
@@ -204,21 +204,18 @@ class WorkshopSettlementMysqlIT {
         assertThat(cash.status()).isEqualTo(FolioCollectionStatus.CONFIRMED);
         assertThat(cash.balanceDue()).isEqualTo(200_000L);
 
-        var transfer = collectionService.recordBankTransfer(ticket, 100_000L, "TXN-" + ticket, "payer", 300L, "CORR");
-        assertThat(transfer.status()).isEqualTo(FolioCollectionStatus.PENDING_VERIFICATION);
-
         assertThatThrownBy(() -> collectionService.recordGatewayAttempt(ticket, 4_999L, "127.0.0.1", 300L, "CORR"))
                 .isInstanceOf(WorkshopSettlementValidationException.class).hasMessageContaining("VNPAY_BELOW_MINIMUM");
 
         var gateway = collectionService.recordGatewayAttempt(ticket, 5_000L, "127.0.0.1", 300L, "CORR");
         assertThat(gateway.status()).isEqualTo(FolioCollectionStatus.PENDING_VERIFICATION);
-        assertThat(collections.findByBillReferenceOrderByIdAsc("BILL-" + ticket)).hasSize(3);
+        assertThat(collections.findByBillReferenceOrderByIdAsc("BILL-" + ticket)).hasSize(2);
         assertThat(status(ticket)).isEqualTo("OPEN");
     }
 
     @Test
-    @DisplayName("transfer confirmation settles the right ticket folio, replays are refused, a duplicate bank reference is refused")
-    void bankTransferConfirmationAndDuplicateReference() {
+    @DisplayName("cash settles the right ticket folio and the same receipt is refused on another ticket")
+    void cashSettlesItsOwnFolioAndDuplicateReceiptIsRefused() {
         String ticketA = unique("T-BNK-A-");
         String ticketB = unique("T-BNK-B-");
         folio(ticketA, "G-BNK", 0, 80_000, "OPEN");
@@ -227,16 +224,13 @@ class WorkshopSettlementMysqlIT {
         ctx(ticketB, "G-BNK", null, null, Instant.now().plus(72, ChronoUnit.HOURS), 0, List.of());
         String reference = "BANK-" + SEQ.incrementAndGet();
 
-        var pending = collectionService.recordBankTransfer(ticketA, 80_000L, reference, "payer", 300L, "CORR");
-        assertThatThrownBy(() -> collectionService.recordBankTransfer(ticketB, 80_000L, reference, "payer", 300L, "CORR"))
+        long branch = 9_000_000L + SEQ.incrementAndGet();
+        var cash = collectionService.collectCash(ticketA, 80_000L, 80_000L, reference, "payer", branch, 300L, "CORR");
+        assertThat(cash.status()).isEqualTo(FolioCollectionStatus.CONFIRMED);
+        assertThatThrownBy(() -> collectionService.collectCash(ticketB, 80_000L, 80_000L, reference, "payer", branch, 300L, "CORR"))
                 .isInstanceOf(WorkshopSettlementConflictException.class).hasMessageContaining("COLLECTION_ALREADY_RECORDED");
-
-        var confirmed = collectionService.confirmBankTransfer(pending.collectionReference(), 300L, "CORR");
-        assertThat(confirmed.status()).isEqualTo(FolioCollectionStatus.CONFIRMED);
         assertThat(status(ticketA)).isEqualTo("FINALIZED");
         assertThat(status(ticketB)).isEqualTo("OPEN");
-        assertThatThrownBy(() -> collectionService.confirmBankTransfer(pending.collectionReference(), 300L, "CORR"))
-                .isInstanceOf(WorkshopSettlementConflictException.class).hasMessageContaining("COLLECTION_NOT_PENDING");
     }
 
     @Test

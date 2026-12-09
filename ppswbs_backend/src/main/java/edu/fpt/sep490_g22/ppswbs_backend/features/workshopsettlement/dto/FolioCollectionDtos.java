@@ -19,14 +19,6 @@ public final class FolioCollectionDtos {
             @Size(max = 200) String payerLabel) {
     }
 
-    /** A transfer the customer says they made; it is proven later by someone who sees the shop account. */
-    public record BankTransferRequest(
-            @NotNull Long branchId,
-            @NotNull @Positive Long amountVnd,
-            @NotBlank @Size(max = 128) String transactionReference,
-            @Size(max = 200) String payerLabel) {
-    }
-
     public record CollectionResponse(
             String collectionReference,
             String method,

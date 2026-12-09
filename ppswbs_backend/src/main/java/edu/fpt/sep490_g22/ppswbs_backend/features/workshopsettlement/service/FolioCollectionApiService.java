@@ -30,20 +30,6 @@ public class FolioCollectionApiService {
                 correlation));
     }
 
-    public CollectionResponse recordBankTransfer(String bookingReference, BankTransferRequest request,
-                                                 String correlation, CurrentAccountActor actor) {
-        CurrentAccountActor staff = authorization.requireManagerOrStaff(actor, request.branchId());
-        return response(collections.recordBankTransfer(bookingReference, request.amountVnd(),
-                request.transactionReference(), request.payerLabel(), staff.accountId(), correlation));
-    }
-
-    /** FR-032: only an actor who can see the shop bank account confirms a transfer; remote is fine. */
-    public CollectionResponse confirmBankTransfer(String collectionReference, String correlation,
-                                                  CurrentAccountActor actor) {
-        CurrentAccountActor manager = authorization.requireManager(actor);
-        return response(collections.confirmBankTransfer(collectionReference, manager.accountId(), correlation));
-    }
-
     private static CollectionResponse response(FolioCollectionService.CollectionOutcome outcome) {
         return new CollectionResponse(outcome.collectionReference(), outcome.method().name(), outcome.amountVnd(),
                 outcome.excessVnd(), outcome.status().name(), outcome.balanceDue(), outcome.pendingVnd(),

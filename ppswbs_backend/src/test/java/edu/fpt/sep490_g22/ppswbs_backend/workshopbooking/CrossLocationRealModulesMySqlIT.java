@@ -151,7 +151,10 @@ class CrossLocationRealModulesMySqlIT {
         var bill = bills.findByBookingReference(moving.getTicketCode()).orElseThrow();
         bill.setRemainingAmountVnd(100_000L);
         bills.save(bill);
-        collectionService.recordBankTransfer(moving.getTicketCode(), 10_000L, "TXN-A-" + group, "payer", 300L, "CORR");
+        collectionService.recordGatewayAttempt(moving.getTicketCode(), 10_000L, "127.0.0.1", 300L, "CORR");
+        // Paid, so the next VNPay part is not held by a pending one.
+        collectionService.confirmGatewayCollection(collections.findByBookingReferenceOrderByIdAsc(moving.getTicketCode())
+                .get(0).getExternalReference(), 10_000L, "CORR");
 
         ChangeResultDto result = changeService.changeTicketSessions(moving.getTicketCode(), request(
                 List.of(UUID.fromString(atB.getReference())), List.of(UUID.fromString(atA.getReference()))),
@@ -166,7 +169,7 @@ class CrossLocationRealModulesMySqlIT {
             assertThat(a.getActionCode()).isEqualTo("TICKET_LOCATION_CHANGED");
             assertThat(a.getReasonReference()).isEqualTo("from=" + locationA.getId() + ";to=" + locationB.getId());
         });
-        collectionService.recordBankTransfer(moving.getTicketCode(), 20_000L, "TXN-B-" + group, "payer", 300L, "CORR");
+        collectionService.recordGatewayAttempt(moving.getTicketCode(), 20_000L, "127.0.0.1", 300L, "CORR");
         var rows = collections.findByBookingReferenceOrderByIdAsc(moving.getTicketCode());
         assertThat(rows).hasSize(2);
         assertThat(rows.get(0).getBranchId()).as("collected before the move").isEqualTo(locationA.getId());

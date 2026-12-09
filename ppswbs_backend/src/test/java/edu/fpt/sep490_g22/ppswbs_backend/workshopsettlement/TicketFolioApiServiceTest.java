@@ -566,49 +566,17 @@ class TicketFolioApiServiceTest {
         verifyNoInteractions(folioCollectionService, idempotency);
     }
 
-    // ---- T119: transfer confirmation scoped to the ticket, idempotent; handover exception idempotent ----
-
     @Test
-    void confirmCollection_ofThisTicketsPart_runsThroughIdempotency() {
-        when(bills.findByBookingReference("TK-1")).thenReturn(Optional.of(SettlementFinalBill.builder()
-                .billReference("BILL-1").bookingReference("TK-1").lifecycleStatus("OPEN").build()));
-        SettlementFolioCollection part = SettlementFolioCollection.builder().collectionReference("COLL-T")
-                .billReference("BILL-1").method(FolioCollectionMethod.BANK_TRANSFER).amountVnd(30_000L)
-                .status(FolioCollectionStatus.PENDING_VERIFICATION).build();
-        when(collections.findByCollectionReference("COLL-T")).thenReturn(Optional.of(part));
-        when(folioCollectionService.confirmBankTransfer("COLL-T", 10L, "corr")).thenAnswer(inv -> {
-            part.setStatus(FolioCollectionStatus.CONFIRMED);
-            return new FolioCollectionService.CollectionOutcome("COLL-T", FolioCollectionMethod.BANK_TRANSFER,
-                    30_000L, 0L, FolioCollectionStatus.CONFIRMED, 0L, 0L, "OPEN");
-        });
+    void recordCollection_byBankTransfer_isRefusedSinceTheMethodWasRemoved() {
+        // 2026-12-09 (FR-031 amended): a folio is collected by VNPay or cash only.
+        TicketFolioContext ctx = new TicketFolioContext("TK-1", "GRP-1", "LINE-1", "PKG-1", 1L, List.of("SES-1"), 30L);
+        when(booking.getTicketFolioContext("TK-1")).thenReturn(Optional.of(ctx));
+        when(authorization.requireManagerOrAssignedStaff(staff, 1L, "LINE-1")).thenReturn(staff);
 
-        CollectionDto dto = service.confirmCollection("TK-1", "COLL-T", "KEY-1234567890123456", "corr",
-                new ConfirmBankTransferRequest("FT123"), manager);
-
-        assertThat(dto.status()).isEqualTo("CONFIRMED");
-        verify(idempotency).execute(eq("CONFIRM_COLL:TK-1:COLL-T:KEY-1234567890123456"),
-                eq("CONFIRM_COLL:TK-1:COLL-T"), any());
-    }
-
-    @Test
-    void confirmCollection_ofAnotherTicketsPart_isNotFound() {
-        when(bills.findByBookingReference("TK-1")).thenReturn(Optional.of(SettlementFinalBill.builder()
-                .billReference("BILL-1").bookingReference("TK-1").lifecycleStatus("OPEN").build()));
-        when(collections.findByCollectionReference("COLL-X")).thenReturn(Optional.of(SettlementFolioCollection.builder()
-                .collectionReference("COLL-X").billReference("BILL-OTHER").method(FolioCollectionMethod.BANK_TRANSFER)
-                .status(FolioCollectionStatus.PENDING_VERIFICATION).build()));
-
-        assertThatThrownBy(() -> service.confirmCollection("TK-1", "COLL-X", "KEY-1234567890123456", "corr",
-                new ConfirmBankTransferRequest("FT123"), manager))
-                .isInstanceOf(WorkshopSettlementNotFoundException.class);
-        verify(folioCollectionService, never()).confirmBankTransfer(any(), any(), any());
-    }
-
-    @Test
-    void confirmCollection_withoutKey_isRefused() {
-        assertThatThrownBy(() -> service.confirmCollection("TK-1", "COLL-T", null, "corr",
-                new ConfirmBankTransferRequest("FT123"), manager))
-                .isInstanceOf(WorkshopSettlementValidationException.class);
+        assertThatThrownBy(() -> service.recordCollection("TK-1", "KEY-1234567890123456", "corr",
+                new TicketCollectionRequest("BANK_TRANSFER", null, 50_000L, null, null, "FT123", null, 1L), staff))
+                .isInstanceOf(WorkshopSettlementValidationException.class)
+                .hasMessageContaining("UNSUPPORTED_METHOD");
         verifyNoInteractions(folioCollectionService);
     }
 

@@ -12,7 +12,7 @@ import { sharedMessages } from '../../shared/ui/messages';
 import { messages } from '../messages';
 import { ProblemNotice, ReasonDialog, asList, isWholeVnd } from '../ui';
 
-const METHOD_ORDER = { BOOKING_TIME: 0, VNPAY: 1, CASH: 2, BANK_TRANSFER: 3 };
+const METHOD_ORDER = { BOOKING_TIME: 0, VNPAY: 1, CASH: 2 };
 const VNPAY_MINIMUM = 5000;
 const CASH_STEP = 1000; // cash is taken in whole thousands of VND only (2026-12-01)
 // Dev-only: when VITE_PAYMENT_SIMULATOR_BASE_URL (a public tunnel to the backend) is set, the customer scans a QR that
@@ -161,8 +161,7 @@ export default function SettlementWorkspacePage() {
   const [ticketInput, setTicketInput] = useState(linkedTicket);
   const [ticketCode, setTicketCode] = useState(linkedTicket);
   const [message, setMessage] = useState('');
-  const [collection, setCollection] = useState({ method: 'VNPAY', amount: '', reference: '' });
-  const [transferRefs, setTransferRefs] = useState({});
+  const [collection, setCollection] = useState({ method: 'VNPAY', amount: '' });
   const [checkout, setCheckout] = useState(null);
   const [failing, setFailing] = useState(null);
   const [voiding, setVoiding] = useState(null); // { kind: 'line' | 'collection', id, label }
@@ -223,17 +222,11 @@ export default function SettlementWorkspacePage() {
   const submitCollection = event => {
     event.preventDefault();
     const body = { method: collection.method, amount: collection.amount.trim() };
-    if (collection.method === 'BANK_TRANSFER' && collection.reference.trim()) body.customerTransactionReference = collection.reference.trim();
     run(key => api.recordCollection(ticketCode, body, key), t('ws.msg.collectionRecorded'), result => {
       setCheckout(result?.paymentUrl ? { url: result.paymentUrl, expiresAt: result.paymentExpiresAt, collectionId: result.collectionId } : null);
-      setCollection(v => ({ ...v, amount: '', reference: '' }));
+      setCollection(v => ({ ...v, amount: '' }));
     });
   };
-
-  const confirmTransfer = item => run(
-    key => api.confirmTransfer(ticketCode, item.collectionId, { bankTransactionReference: (transferRefs[item.collectionId] || '').trim() }, key),
-    t('ws.msg.transferConfirmed'),
-  );
 
   const confirmDangerous = async reason => {
     if (failing) {
@@ -324,13 +317,6 @@ export default function SettlementWorkspacePage() {
                         {item.status === 'PENDING_VERIFICATION' ? <small className="muted"> {t('ws.awaitingVerification')}</small> : null}
                       </td>
                       <td>
-                        {item.status === 'PENDING_VERIFICATION' && item.method === 'BANK_TRANSFER' && isManager && (
-                          <span className="settlement-row-form">
-                            <input aria-label={t('ws.bankRefAria', { id: item.collectionId })} placeholder={t('ws.bankRef')} value={transferRefs[item.collectionId] || ''}
-                              onChange={event => setTransferRefs(v => ({ ...v, [item.collectionId]: event.target.value }))} />
-                            <button type="button" className="button outline" disabled={command.pending || !(transferRefs[item.collectionId] || '').trim()} onClick={() => confirmTransfer(item)}>{t('ws.confirmTransfer')}</button>
-                          </span>
-                        )}
                         {item.status === 'PENDING_VERIFICATION' && isManager && (
                           <button type="button" className="button danger" onClick={() => setFailing(item)}>{t('ws.markFailed')}</button>
                         )}
@@ -385,12 +371,10 @@ export default function SettlementWorkspacePage() {
                   <select value={collection.method} onChange={event => setCollection(v => ({ ...v, method: event.target.value }))}>
                     <option value="VNPAY">{methodLabel('VNPAY')}</option>
                     <option value="CASH">{methodLabel('CASH')}</option>
-                    {/* Decided 2026-12-01: bank transfer is no longer offered for new collections (VNPay covers it).
-                        Existing BANK_TRANSFER rows, their Manager verification and the reconciliation filter stay. */}
+                    {/* Direct bank transfer was removed 2026-12-09 (FR-031 amended): a folio is collected by VNPay or cash. */}
                   </select>
                 </label>
                 <label>{t('ws.amountVnd')}<input inputMode="numeric" value={collection.amount} onChange={event => setCollection(v => ({ ...v, amount: event.target.value }))} /></label>
-                {collection.method === 'BANK_TRANSFER' && <label>{t('ws.customerTxnRef')}<input value={collection.reference} maxLength={128} onChange={event => setCollection(v => ({ ...v, reference: event.target.value }))} /></label>}
                 {warning && <p className="notice warning" role="alert">{warning}</p>}
                 {overNotice && <p className="notice error" role="alert">{overNotice}</p>}
                 {cashNotice && <p className="notice error" role="alert">{cashNotice}</p>}
