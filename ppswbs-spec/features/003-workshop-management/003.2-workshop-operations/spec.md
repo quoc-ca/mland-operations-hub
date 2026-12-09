@@ -593,7 +593,10 @@ perform refunds or connect to external sales channels.
   the Staff list cannot be read the panel says so and allows a retry. Removal is
   offered only on each assigned Staff. The picker lists only the Staff of the
   session's location (FR-069); eligibility stays decided by the server on
-  assignment (`STAFF_NOT_ELIGIBLE`).
+  assignment (`STAFF_NOT_ELIGIBLE`). *(Decided 2026-12-09, Hồ Hoàng Quốc)* The panel also offers an "Khác" (Other)
+  free-text account-ID entry, intentionally, for a Staff eligible for the session but missing from the
+  location-filtered list; it bypasses no authorization, since `assignment` still enforces `STAFF_NOT_ELIGIBLE`
+  server-side for any account ID, picked or typed.
 - **FR-069** *(assignable Staff of a session, 2026-11-27)*: An active Manager
   MUST be able to read the `ACTIVE` `STAFF` whose location scope contains the
   session's location, each with account ID and profile full name (or none),

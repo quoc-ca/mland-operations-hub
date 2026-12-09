@@ -270,12 +270,12 @@ public class TicketRecoveryContractIT {
         Map<String, Object> schemaRef = (Map<String, Object>) jsonContent.get("schema");
         assertThat(schemaRef.get("$ref")).isEqualTo("#/components/schemas/CheckInOverrideRequest");
 
-        // Allowed response codes: 200 (Ticket), 403 (Problem), 409 (Problem)
+        // Allowed response codes: 200 (CheckInResult), 403 (Problem), 409 (Problem)
         Map<String, Object> responses = (Map<String, Object>) postOp.get("responses");
         assertThat(responses).containsKeys("200", "403", "409");
 
         Map<String, Object> res200 = (Map<String, Object>) responses.get("200");
-        assertThat(res200.get("$ref")).isEqualTo("#/components/responses/Ticket");
+        assertThat(res200.get("$ref")).isEqualTo("#/components/responses/CheckInResult");
     }
 
     // =========================================================================

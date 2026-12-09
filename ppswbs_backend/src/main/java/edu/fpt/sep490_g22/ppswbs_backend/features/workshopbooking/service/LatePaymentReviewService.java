@@ -409,7 +409,7 @@ public class LatePaymentReviewService {
 
     static Instant resultDue(Instant arrivedAt, Instant earliestSessionAt) {
         Instant byDay = arrivedAt.plus(RESULT_LIMIT);
-        // FR-040a (T128): a session that already started bounds nothing, the limit is then 24 hours after the evidence.
+        // FR-040 (T128): a session that already started bounds nothing, the limit is then 24 hours after the evidence.
         return earliestSessionAt != null && earliestSessionAt.isAfter(arrivedAt) && earliestSessionAt.isBefore(byDay)
                 ? earliestSessionAt : byDay;
     }

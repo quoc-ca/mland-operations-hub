@@ -80,8 +80,9 @@ export function classifyGroupPaymentOutcome({ responseCode, groupStatus, error, 
 
 /**
  * The payment result of a booking group (003.1 FR-032, FR-038). While the group is still held, the customer sees only
- * the 10-minute countdown; when it ends the page shows "Đang xác nhận kết quả thanh toán…" until the internal hold
- * ends and then the outcome the server reports. The 12-minute hold and the 2-minute buffer are never shown.
+ * the 10-minute countdown; when it ends the page shows the "awaiting result" message (`awaitingResultMessage`,
+ * `helper.awaitingResult`) until the internal hold ends and then the outcome the server reports. The 12-minute hold
+ * and the 2-minute buffer are never shown.
  */
 export function WorkshopPaymentReturnPage({ groupCode }) {
   const t = useT(messages);

@@ -15,9 +15,10 @@ import java.util.Objects;
  * The single business-alert path of Booking (003.1 FR-040a, T130, decided 2026-11-15): every alert (late-payment
  * review, excess payment, failed expiry release, failed result or confirmation email) goes to the active Managers
  * only, through FE-001 {@code AccountFacade.listActiveManagerEmails()}; never an Admin or Staff. With no active
- * Manager no email is sent: an audit entry and a WARN log are written and the item stays in the Manager work queue,
- * so the first Manager who becomes active sees it. Nothing is decided automatically. Addresses and buyer contact
- * data never reach the log or the audit entry.
+ * Manager no email is sent: only an audit entry and a WARN log are written. Nothing is decided automatically.
+ * Addresses and buyer contact data never reach the log or the audit entry. The late-payment review Manager work
+ * queue is removed (decided 2026-12-09): an unconfirmable late payment now opens a refund automatically instead of
+ * waiting for a Manager decision.
  */
 @Service
 @RequiredArgsConstructor
@@ -41,7 +42,7 @@ public class ManagerAlertService {
                 .filter(Objects::nonNull).map(String::trim).filter(s -> !s.isEmpty())
                 .map(EmailMasking::normalize).distinct().sorted().toList();
         if (addresses.isEmpty()) {
-            log.warn("Manager alert {} for {} has no active Manager; it waits in the Manager queue",
+            log.warn("Manager alert {} for {} has no active Manager; recorded as audit + WARN only",
                     notificationKind, itemReference);
             auditEvidence.save(BookingAuditEvidence.builder()
                     .bookingCode(group.getGroupCode())
