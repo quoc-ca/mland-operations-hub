@@ -4,19 +4,28 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import edu.fpt.sep490_g22.ppswbs_backend.designreview.domain.DesignRequest;
 import edu.fpt.sep490_g22.ppswbs_backend.designreview.infrastructure.DesignRequestRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.AccountFacade;
+import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.AccountId;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.AccountSummary;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.ActorRole;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.ActorStatus;
+import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.CommuneType;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.CurrentAccountActor;
+import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.MemberAddressSnapshot;
+import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.facade.GhtkFeeQuotePort;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.service.TokenVerificationService;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.service.VerifiedIdentity;
 import edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.dao.CustomOrderPaymentContextRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.dao.CustomOrderQuoteRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.dao.CustomOrderRepository;
+import edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.dao.CustomOrderShippingQuoteRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.domain.CustomOrder;
 import edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.domain.CustomOrderPaymentContext;
 import edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.domain.CustomOrderQuote;
+import edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.domain.CustomOrderShippingQuote;
 import edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.service.CustomOrderService;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -69,6 +78,12 @@ public class CustomOrderIntegrationTest {
         private CustomOrderPaymentContextRepository paymentContextRepository;
 
         @Autowired
+        private CustomOrderShippingQuoteRepository shippingQuoteRepository;
+
+        @Autowired
+        private PlatformTransactionManager transactionManager;
+
+        @Autowired
         private edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.dao.CustomOrderShipmentRepository customOrderShipmentRepository;
 
         @MockitoBean
@@ -76,6 +91,12 @@ public class CustomOrderIntegrationTest {
 
         @MockitoBean
         private AccountFacade accountFacade;
+
+        @MockitoBean
+        private GhtkFeeQuotePort ghtkFeeQuotePort;
+
+        private static final Long SHIPPING_ADDRESS_ID = 10L;
+        private static final Long SHIPPING_FEE_VND = 30_000L;
 
         private final String memberToken = "token-member-co-it";
         private final String memberUid = "uid-member-co-it";
@@ -137,6 +158,25 @@ public class CustomOrderIntegrationTest {
                                 new AccountSummary(carrierAccountId, ActorRole.CARRIER, ActorStatus.ACTIVE,
                                                 "carrier-co@mland.vn", Instant.now(), Instant.now())));
 
+                // Member shipping address + GHTK shipping quote
+                MemberAddressSnapshot addr = new MemberAddressSnapshot(
+                                SHIPPING_ADDRESS_ID,
+                                "Nguyen Van A",
+                                "0901234567",
+                                "01",
+                                "Hà Nội",
+                                "00001",
+                                "Phường Hàng Bạc",
+                                CommuneType.WARD,
+                                "12 Hàng Bạc",
+                                "VN-2026-V1",
+                                null,
+                                1L);
+                when(accountFacade.findShippingAddressById(new AccountId(memberAccountId), SHIPPING_ADDRESS_ID))
+                                .thenReturn(Optional.of(addr));
+                when(ghtkFeeQuotePort.calculateFee(org.mockito.ArgumentMatchers.any()))
+                                .thenReturn(new GhtkFeeQuotePort.FeeQuoteResult(true, SHIPPING_FEE_VND, "OK"));
+
                 // Create design request fixture
                 String designRequestId = "DR-" + UUID.randomUUID().toString().substring(0, 8);
                 DesignRequest dr = DesignRequest.builder()
@@ -172,13 +212,14 @@ public class CustomOrderIntegrationTest {
                 // Create Quote fixture
                 CustomOrderQuote quote = CustomOrderQuote.builder()
                                 .id("QT-" + UUID.randomUUID().toString().substring(0, 8))
+                                .designRequestId(designRequestId)
                                 .customOrderId(orderId)
                                 .quoteReference("QREF-" + orderId)
                                 .quoteGeneration(1)
                                 .totalAmount(5_000_000L)
                                 .currency("VND")
                                 .expiresAt(Instant.now().plus(7, ChronoUnit.DAYS))
-                                .status("APPROVED")
+                                .status("PAID")
                                 .approvedByManager(true)
                                 .paymentStatus("PAID")
                                 .build();
@@ -199,14 +240,14 @@ public class CustomOrderIntegrationTest {
         @Test
         void whenOperationsViewsOrder_thenStaffAccessSucceedsAndMemberForbidden() throws Exception {
                 // Staff accessing operations endpoint -> 200 OK
-                mockMvc.perform(get("/api/v1/custom-orders/" + testOrder.getId())
+                mockMvc.perform(get("/api/v1/staff/custom-orders/" + testOrder.getId())
                                 .header("Authorization", "Bearer " + staffToken))
                                 .andExpect(status().isOk())
                                 .andExpect(jsonPath("$.customOrderReference")
                                                 .value(testOrder.getCustomOrderReference()));
 
                 // Member accessing operations endpoint -> 403 Forbidden
-                mockMvc.perform(get("/api/v1/custom-orders/" + testOrder.getId())
+                mockMvc.perform(get("/api/v1/staff/custom-orders/" + testOrder.getId())
                                 .header("Authorization", "Bearer " + memberToken))
                                 .andExpect(status().isForbidden());
         }
@@ -217,7 +258,7 @@ public class CustomOrderIntegrationTest {
                                 "status", "IN_PRODUCTION",
                                 "productionStatus", "IN_PRODUCTION");
 
-                mockMvc.perform(post("/api/v1/custom-orders/" + testOrder.getId() + "/status")
+                mockMvc.perform(post("/api/v1/staff/custom-orders/" + testOrder.getId() + "/status")
                                 .header("Authorization", "Bearer " + staffToken)
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(objectMapper.writeValueAsString(body)))
@@ -228,7 +269,7 @@ public class CustomOrderIntegrationTest {
 
         @Test
         void shouldExecuteFullQuoteLifecycle() throws Exception {
-                // Create fresh design request and custom order for two-step quote
+                // Create fresh design request (no CustomOrder exists before Manager approval)
                 String drId = "DR-QUOTE-" + UUID.randomUUID().toString().substring(0, 8);
                 DesignRequest dr = DesignRequest.builder()
                                 .id(drId)
@@ -238,45 +279,32 @@ public class CustomOrderIntegrationTest {
                                 .description("Yêu cầu thiết kế nhẫn vàng đính đá")
                                 .requestVersion(1)
                                 .idempotencyKey("idemp-dr-" + UUID.randomUUID())
-                                .requestStatus("ACCEPTED")
-                                .reviewStatus(edu.fpt.sep490_g22.ppswbs_backend.designreview.domain.ReviewStatus.ACCEPTED)
+                                .requestStatus("ACTIVE")
+                                .reviewStatus(edu.fpt.sep490_g22.ppswbs_backend.designreview.domain.ReviewStatus.NEED_REVIEW)
                                 .createdAt(Instant.now())
                                 .updatedAt(Instant.now())
                                 .build();
                 designRequestRepository.save(dr);
 
-                String coId = "CO-QUOTE-" + UUID.randomUUID().toString().substring(0, 8);
-                CustomOrder co = CustomOrder.builder()
-                                .id(coId)
-                                .customOrderReference("REF-" + coId)
-                                .memberAccountId(memberAccountId)
-                                .designRequestId(drId)
-                                .status("QUOTE_PENDING")
-                                .createdAt(Instant.now())
-                                .updatedAt(Instant.now())
-                                .build();
-                customOrderRepository.save(co);
+                // Step 1: Staff submits decision ACCEPTED + quotedAmount + validityHours atomically -> QUOTE_PENDING, no CO yet
+                Map<String, Object> decisionBody = Map.of(
+                                "decision", "ACCEPTED",
+                                "designVersion", 1,
+                                "quotedAmount", 8_500_000L,
+                                "quoteValidityHours", 48,
+                                "reason", "Báo giá gia công nhẫn đá quý");
 
-                // Step 1: Staff prepares quote -> quote status QUOTE_PENDING, approvedByManager
-                // = false
-                Map<String, Object> quoteBody = Map.of(
-                                "totalAmount", "8500000",
-                                "currency", "VND",
-                                "quoteExpiresAt", Instant.now().plus(7, ChronoUnit.DAYS).toString(),
-                                "managerReason", "Báo giá gia công nhẫn đá quý");
-
-                mockMvc.perform(post("/api/v1/design-requests/" + drId + "/quote")
+                mockMvc.perform(post("/api/v1/design-requests/" + drId + "/decisions")
                                 .header("Authorization", "Bearer " + staffToken)
                                 .contentType(MediaType.APPLICATION_JSON)
-                                .content(objectMapper.writeValueAsString(quoteBody)))
+                                .content(objectMapper.writeValueAsString(decisionBody)))
                                 .andExpect(status().isOk())
-                                .andExpect(jsonPath("$.status").value("QUOTE_PENDING"))
-                                .andExpect(jsonPath("$.approvedByManager").value(false))
-                                .andExpect(jsonPath("$.totalAmount").value(8500000));
+                                .andExpect(jsonPath("$.reviewStatus").value("QUOTE_PENDING"))
+                                .andExpect(jsonPath("$.nextAction").value("AWAITING_MANAGER_APPROVAL"));
 
-                // Verify order is still in QUOTE_PENDING
-                CustomOrder updatedCo = customOrderRepository.findById(coId).orElseThrow();
-                org.junit.jupiter.api.Assertions.assertEquals("QUOTE_PENDING", updatedCo.getStatus());
+                org.junit.jupiter.api.Assertions.assertTrue(
+                                customOrderRepository.findByDesignRequestId(drId).isEmpty(),
+                                "CustomOrder must not be created before Manager approves quote");
 
                 // Step 2: Staff attempts approval -> forbidden 403 (Staff cannot self-approve)
                 mockMvc.perform(post("/api/v1/design-requests/" + drId + "/quote/approve")
@@ -287,6 +315,11 @@ public class CustomOrderIntegrationTest {
                                 .andExpect(jsonPath("$.code").value("REVIEW_NOT_AUTHORIZED"));
 
                 // Step 3: Member cannot modify quote or approve quote -> forbidden 403
+                Map<String, Object> quoteBody = Map.of(
+                                "totalAmount", "8500000",
+                                "currency", "VND",
+                                "quoteExpiresAt", Instant.now().plus(3, ChronoUnit.DAYS).toString(),
+                                "managerReason", "Báo giá gia công nhẫn đá quý");
                 mockMvc.perform(post("/api/v1/design-requests/" + drId + "/quote")
                                 .header("Authorization", "Bearer " + memberToken)
                                 .contentType(MediaType.APPLICATION_JSON)
@@ -299,8 +332,7 @@ public class CustomOrderIntegrationTest {
                                 .content("{}"))
                                 .andExpect(status().isForbidden());
 
-                // Step 4: Manager approves quote -> quote status QUOTE_READY, approvedByManager
-                // = true, order FULL_PAYMENT_PENDING
+                // Step 4: Manager approves quote -> quote status QUOTE_READY, approvedByManager = true, CO newly created in FULL_PAYMENT_PENDING
                 Map<String, String> approveBody = Map.of(
                                 "managerReason", "Phê duyệt mức giá gia công 8.500.000 VND");
 
@@ -312,19 +344,20 @@ public class CustomOrderIntegrationTest {
                                 .andExpect(jsonPath("$.status").value("QUOTE_READY"))
                                 .andExpect(jsonPath("$.approvedByManager").value(true));
 
-                CustomOrder finalizedCo = customOrderRepository.findById(coId).orElseThrow();
+                CustomOrder finalizedCo = customOrderRepository.findByDesignRequestId(drId).orElseThrow();
                 org.junit.jupiter.api.Assertions.assertEquals("FULL_PAYMENT_PENDING", finalizedCo.getStatus());
         }
 
         @Test
         void shouldEnforceFullPaymentAndPreventSplitOrCart() throws Exception {
+                String drId = saveDesignRequest("DR-PAY", edu.fpt.sep490_g22.ppswbs_backend.designreview.domain.ReviewStatus.ACCEPTED);
                 // Setup order in FULL_PAYMENT_PENDING with quote QUOTE_READY
                 String orderId = "CO-PAY-" + UUID.randomUUID().toString().substring(0, 8);
                 CustomOrder co = CustomOrder.builder()
                                 .id(orderId)
                                 .customOrderReference("REF-" + orderId)
                                 .memberAccountId(memberAccountId)
-                                .designRequestId(testOrder.getDesignRequestId())
+                                .designRequestId(drId)
                                 .status("FULL_PAYMENT_PENDING")
                                 .createdAt(Instant.now())
                                 .updatedAt(Instant.now())
@@ -333,6 +366,7 @@ public class CustomOrderIntegrationTest {
 
                 CustomOrderQuote quote = CustomOrderQuote.builder()
                                 .id("QT-PAY-" + UUID.randomUUID().toString().substring(0, 8))
+                                .designRequestId(drId)
                                 .customOrderId(orderId)
                                 .quoteReference("QREF-" + orderId)
                                 .quoteGeneration(1)
@@ -348,9 +382,15 @@ public class CustomOrderIntegrationTest {
                                 .build();
                 customOrderQuoteRepository.save(quote);
 
-                // Member triggers 100% full payment (no cart, no deposit, no installment)
+                Long shippingQuoteId = seedShippingQuoteId(orderId, 5_000_000L);
+
+                // Member triggers 100% full payment (quotedAmount + shippingFee, no deposit/installment)
                 mockMvc.perform(post("/api/v1/members/me/custom-orders/" + orderId + "/payment")
-                                .header("Authorization", "Bearer " + memberToken))
+                                .header("Authorization", "Bearer " + memberToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(objectMapper.writeValueAsString(Map.of(
+                                                "addressId", SHIPPING_ADDRESS_ID,
+                                                "shippingQuoteId", shippingQuoteId))))
                                 .andExpect(status().isCreated())
                                 .andExpect(jsonPath("$.paymentUrl").exists());
 
@@ -364,12 +404,13 @@ public class CustomOrderIntegrationTest {
                 String merchantRef = context.getMerchantReference();
                 org.junit.jupiter.api.Assertions.assertNotNull(merchantRef);
 
+                long expectedTotal = 5_000_000L + SHIPPING_FEE_VND;
                 // Simulate VNPay verified full payment callback
                 customOrderService.applyVerifiedFullPayment(
                                 co.getCustomOrderReference(),
                                 merchantRef,
                                 "VNPAY-TXN-SUCCESS-12345",
-                                5_000_000L,
+                                expectedTotal,
                                 "VND");
 
                 // Verify order transitioned to PAID once
@@ -386,7 +427,7 @@ public class CustomOrderIntegrationTest {
                                 co.getCustomOrderReference(),
                                 merchantRef,
                                 "VNPAY-TXN-SUCCESS-12345",
-                                5_000_000L,
+                                expectedTotal,
                                 "VND");
 
                 CustomOrder replayedOrder = customOrderRepository.findById(orderId).orElseThrow();
@@ -395,12 +436,13 @@ public class CustomOrderIntegrationTest {
 
         @Test
         void whenPaymentAmountMismatched_thenRequiresReviewAndOrderNotPaid() throws Exception {
+                String drId = saveDesignRequest("DR-MISMATCH", edu.fpt.sep490_g22.ppswbs_backend.designreview.domain.ReviewStatus.ACCEPTED);
                 String orderId = "CO-MISMATCH-" + UUID.randomUUID().toString().substring(0, 8);
                 CustomOrder co = CustomOrder.builder()
                                 .id(orderId)
                                 .customOrderReference("REF-" + orderId)
                                 .memberAccountId(memberAccountId)
-                                .designRequestId(testOrder.getDesignRequestId())
+                                .designRequestId(drId)
                                 .status("FULL_PAYMENT_PENDING")
                                 .createdAt(Instant.now())
                                 .updatedAt(Instant.now())
@@ -409,6 +451,7 @@ public class CustomOrderIntegrationTest {
 
                 CustomOrderQuote quote = CustomOrderQuote.builder()
                                 .id("QT-MISMATCH-" + UUID.randomUUID().toString().substring(0, 8))
+                                .designRequestId(drId)
                                 .customOrderId(orderId)
                                 .quoteReference("QREF-" + orderId)
                                 .quoteGeneration(1)
@@ -424,9 +467,15 @@ public class CustomOrderIntegrationTest {
                                 .build();
                 customOrderQuoteRepository.save(quote);
 
+                Long shippingQuoteId = seedShippingQuoteId(orderId, 5_000_000L);
+
                 // Initiate payment
                 mockMvc.perform(post("/api/v1/members/me/custom-orders/" + orderId + "/payment")
-                                .header("Authorization", "Bearer " + memberToken))
+                                .header("Authorization", "Bearer " + memberToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(objectMapper.writeValueAsString(Map.of(
+                                                "addressId", SHIPPING_ADDRESS_ID,
+                                                "shippingQuoteId", shippingQuoteId))))
                                 .andExpect(status().isCreated());
 
                 CustomOrderPaymentContext context = paymentContextRepository.findAll().stream()
@@ -434,7 +483,7 @@ public class CustomOrderIntegrationTest {
                                 .findFirst()
                                 .orElseThrow();
 
-                // Mismatched amount: quote was 5_000_000L, provider callback sends 4_000_000L
+                // Mismatched amount: expected 5_030_000L, provider callback sends 4_000_000L
                 customOrderService.applyVerifiedFullPayment(
                                 co.getCustomOrderReference(),
                                 context.getMerchantReference(),
@@ -453,33 +502,27 @@ public class CustomOrderIntegrationTest {
         }
 
         @Test
-        void quoteCommandsAreLockedOnceTheOrderIsPaid() throws Exception {
+        void quoteCommandsAreLockedOnceTheOrderIsApprovedOrPaid() throws Exception {
                 DesignRequest request = designRequestRepository.findById(testOrder.getDesignRequestId()).orElseThrow();
                 request.setReviewStatus(edu.fpt.sep490_g22.ppswbs_backend.designreview.domain.ReviewStatus.ACCEPTED);
                 designRequestRepository.save(request);
                 CustomOrderQuote paid = customOrderQuoteRepository
                                 .findTopByCustomOrderIdOrderByQuoteGenerationDesc(testOrder.getId()).orElseThrow();
-                // Past its expiry: before the lock, this let the Member send a paid order back
-                // to QUOTE_PENDING.
                 paid.setExpiresAt(Instant.now().minus(1, ChronoUnit.DAYS));
                 customOrderQuoteRepository.save(paid);
                 long quotes = customOrderQuoteRepository.countByCustomOrderId(testOrder.getId());
 
-                for (String state : List.of("PAID", "IN_PRODUCTION", "READY_FOR_FULFILMENT", "CLOSED")) {
+                for (String state : List.of("FULL_PAYMENT_PENDING", "PAID", "IN_PRODUCTION", "READY_FOR_FULFILMENT", "CLOSED", "CANCELLED")) {
                         testOrder.setStatus(state);
                         customOrderRepository.save(testOrder);
 
-                        for (String token : List.of(staffToken, managerToken)) {
-                                prepareQuote(request.getId(), token)
-                                                .andExpect(status().isConflict())
-                                                .andExpect(jsonPath("$.code").value("CUSTOM_ORDER_QUOTE_LOCKED"));
-                        }
-                        mockMvc.perform(post(
-                                        "/api/v1/members/me/custom-orders/" + testOrder.getId() + "/request-new-quote")
-                                        .header("Authorization", "Bearer " + memberToken))
+                        prepareQuote(request.getId(), staffToken)
                                         .andExpect(status().isConflict())
                                         .andExpect(jsonPath("$.code").value("CUSTOM_ORDER_QUOTE_LOCKED"));
-                        approve(testOrder.getId(), paid.getId())
+                        prepareQuote(request.getId(), managerToken)
+                                        .andExpect(status().isForbidden())
+                                        .andExpect(jsonPath("$.code").value("REVIEW_NOT_AUTHORIZED"));
+                        approveByDesignRequest(request.getId())
                                         .andExpect(status().isConflict())
                                         .andExpect(jsonPath("$.code").value("CUSTOM_ORDER_QUOTE_LOCKED"));
 
@@ -488,38 +531,42 @@ public class CustomOrderIntegrationTest {
                 }
                 org.junit.jupiter.api.Assertions.assertEquals(quotes,
                                 customOrderQuoteRepository.countByCustomOrderId(testOrder.getId()));
-                org.junit.jupiter.api.Assertions.assertEquals("APPROVED",
+                org.junit.jupiter.api.Assertions.assertEquals("PAID",
                                 customOrderQuoteRepository.findById(paid.getId()).orElseThrow().getStatus());
         }
 
         @Test
-        void onlyTheLatestQuoteOfTheOrderCanBeApproved() throws Exception {
-                testOrder.setStatus("QUOTE_PENDING");
-                customOrderRepository.save(testOrder);
-                CustomOrderQuote first = customOrderQuoteRepository
-                                .findTopByCustomOrderIdOrderByQuoteGenerationDesc(testOrder.getId()).orElseThrow();
-                first.setStatus("QUOTE_PENDING");
-                customOrderQuoteRepository.save(first);
-                CustomOrderQuote second = customOrderQuoteRepository.save(pendingQuote(testOrder.getId(), 2));
-                CustomOrderQuote foreign = customOrderQuoteRepository.save(pendingQuote("CO-OTHER-ORDER", 9));
+        void onlyPendingQuoteOnQuotePendingRequestCanBeApproved() throws Exception {
+                String drId = saveDesignRequest("DR-LATEST", edu.fpt.sep490_g22.ppswbs_backend.designreview.domain.ReviewStatus.QUOTE_PENDING);
+                CustomOrderQuote rejectedGen1 = pendingQuote(drId, null, 1);
+                rejectedGen1.setStatus("REJECTED_BY_MANAGER");
+                customOrderQuoteRepository.save(rejectedGen1);
 
-                for (CustomOrderQuote refused : List.of(first, foreign)) {
-                        approve(testOrder.getId(), refused.getId())
-                                        .andExpect(status().isConflict())
-                                        .andExpect(jsonPath("$.code").value("QUOTE_ALREADY_DECIDED"));
-                }
-                approve(testOrder.getId(), second.getId()).andExpect(status().isOk());
+                CustomOrderQuote latestPending = customOrderQuoteRepository.save(pendingQuote(drId, null, 2));
+
+                // Approving latest pending quote succeeds once
+                approveByDesignRequest(drId)
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$.quoteReference").value(latestPending.getQuoteReference()))
+                                .andExpect(jsonPath("$.status").value("QUOTE_READY"))
+                                .andExpect(jsonPath("$.approvedByManager").value(true));
+
+                // Second approve attempt on locked/accepted request is refused with 409 CUSTOM_ORDER_QUOTE_LOCKED
+                approveByDesignRequest(drId)
+                                .andExpect(status().isConflict())
+                                .andExpect(jsonPath("$.code").value("CUSTOM_ORDER_QUOTE_LOCKED"));
         }
 
         @Test
         void shouldEnforceStrictStateTransitionsAndMultiRoleSync() throws Exception {
+                String drId = saveDesignRequest("DR-SYNC", edu.fpt.sep490_g22.ppswbs_backend.designreview.domain.ReviewStatus.ACCEPTED);
                 // Setup order in PAID state
                 String coId = "CO-SYNC-" + UUID.randomUUID().toString().substring(0, 8);
                 CustomOrder co = CustomOrder.builder()
                                 .id(coId)
                                 .customOrderReference("REF-" + coId)
                                 .memberAccountId(memberAccountId)
-                                .designRequestId(testOrder.getDesignRequestId())
+                                .designRequestId(drId)
                                 .status("PAID")
                                 .productionStatus("PENDING")
                                 .createdAt(Instant.now())
@@ -529,6 +576,7 @@ public class CustomOrderIntegrationTest {
 
                 CustomOrderQuote paidQuote = CustomOrderQuote.builder()
                                 .id("QT-SYNC-" + UUID.randomUUID().toString().substring(0, 8))
+                                .designRequestId(drId)
                                 .customOrderId(coId)
                                 .quoteReference("QREF-" + coId)
                                 .quoteGeneration(1)
@@ -546,7 +594,7 @@ public class CustomOrderIntegrationTest {
 
                 // 1. Negative: Attempt to skip stage from PAID directly to CLOSED -> 409
                 // CUSTOM_ORDER_STATUS_CONFLICT
-                mockMvc.perform(post("/api/v1/custom-orders/" + coId + "/status")
+                mockMvc.perform(post("/api/v1/staff/custom-orders/" + coId + "/status")
                                 .header("Authorization", "Bearer " + staffToken)
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(objectMapper.writeValueAsString(Map.of(
@@ -558,7 +606,7 @@ public class CustomOrderIntegrationTest {
 
                 // 2. Negative: Attempt to set invalid status PRODUCTION_FAILED -> 400
                 // CUSTOM_ORDER_STATUS_INVALID
-                mockMvc.perform(post("/api/v1/custom-orders/" + coId + "/status")
+                mockMvc.perform(post("/api/v1/staff/custom-orders/" + coId + "/status")
                                 .header("Authorization", "Bearer " + staffToken)
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(objectMapper.writeValueAsString(Map.of(
@@ -568,7 +616,7 @@ public class CustomOrderIntegrationTest {
                                 .andExpect(jsonPath("$.code").value("CUSTOM_ORDER_STATUS_INVALID"));
 
                 // 3. Step 1: Transition PAID -> IN_PRODUCTION
-                mockMvc.perform(post("/api/v1/custom-orders/" + coId + "/status")
+                mockMvc.perform(post("/api/v1/staff/custom-orders/" + coId + "/status")
                                 .header("Authorization", "Bearer " + staffToken)
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(objectMapper.writeValueAsString(Map.of(
@@ -585,18 +633,16 @@ public class CustomOrderIntegrationTest {
                                 .andExpect(jsonPath("$.items[?(@.customOrderReference == '"
                                                 + co.getCustomOrderReference() + "')].status").value("IN_PRODUCTION"));
 
-                // 4. Negative: Attempt to rollback from IN_PRODUCTION back to PAID -> 409
-                // CUSTOM_ORDER_STATUS_CONFLICT
-                mockMvc.perform(post("/api/v1/custom-orders/" + coId + "/status")
+                // 4. Negative: Attempt to rollback from IN_PRODUCTION back to PAID -> 400
+                mockMvc.perform(post("/api/v1/staff/custom-orders/" + coId + "/status")
                                 .header("Authorization", "Bearer " + staffToken)
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(objectMapper.writeValueAsString(Map.of(
                                                 "status", "PAID"))))
-                                .andExpect(status().isBadRequest()); // Stage doesn't even exist for PAID target in
-                                                                     // STAGES map
+                                .andExpect(status().isBadRequest());
 
                 // 5. Step 2: Transition IN_PRODUCTION -> READY_FOR_FULFILMENT
-                mockMvc.perform(post("/api/v1/custom-orders/" + coId + "/status")
+                mockMvc.perform(post("/api/v1/staff/custom-orders/" + coId + "/status")
                                 .header("Authorization", "Bearer " + staffToken)
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(objectMapper.writeValueAsString(Map.of(
@@ -621,7 +667,7 @@ public class CustomOrderIntegrationTest {
 
                 // Negative: Direct transition to CLOSED by Staff is rejected (Method 1B courier
                 // rule)
-                mockMvc.perform(post("/api/v1/custom-orders/" + coId + "/status")
+                mockMvc.perform(post("/api/v1/staff/custom-orders/" + coId + "/status")
                                 .header("Authorization", "Bearer " + staffToken)
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(objectMapper.writeValueAsString(Map.of(
@@ -632,7 +678,7 @@ public class CustomOrderIntegrationTest {
                                 .andExpect(jsonPath("$.code").value("CUSTOM_ORDER_STATUS_CONFLICT"));
 
                 // 6. Step 3: Staff advances shipment to READY_FOR_CARRIER
-                mockMvc.perform(post("/api/v1/custom-orders/" + coId + "/shipment/ready-for-carrier")
+                mockMvc.perform(post("/api/v1/staff/custom-orders/" + coId + "/shipment/ready-for-carrier")
                                 .header("Authorization", "Bearer " + staffToken))
                                 .andExpect(status().isOk())
                                 .andExpect(jsonPath("$.fulfilmentStatus").value("READY_FOR_CARRIER"));
@@ -672,7 +718,7 @@ public class CustomOrderIntegrationTest {
                                 .andExpect(jsonPath("$.status").value("DELIVERED"));
 
                 // Both Staff and Member see CLOSED / DELIVERED
-                mockMvc.perform(get("/api/v1/custom-orders/" + coId)
+                mockMvc.perform(get("/api/v1/staff/custom-orders/" + coId)
                                 .header("Authorization", "Bearer " + staffToken))
                                 .andExpect(status().isOk())
                                 .andExpect(jsonPath("$.status").value("CLOSED"))
@@ -690,21 +736,23 @@ public class CustomOrderIntegrationTest {
 
         @Test
         void shouldEnforce10MinutePaymentWindowDecoupledFromQuote() throws Exception {
+                String drId = saveDesignRequest("DR-10M", edu.fpt.sep490_g22.ppswbs_backend.designreview.domain.ReviewStatus.ACCEPTED);
                 String coId = "CO-10M-" + UUID.randomUUID().toString().substring(0, 8);
                 CustomOrder co = CustomOrder.builder()
                                 .id(coId)
                                 .customOrderReference(coId)
                                 .memberAccountId(memberAccountId)
-                                .designRequestId(testOrder.getDesignRequestId())
+                                .designRequestId(drId)
                                 .status("FULL_PAYMENT_PENDING")
                                 .createdAt(Instant.now())
                                 .updatedAt(Instant.now())
                                 .build();
                 customOrderRepository.save(co);
 
-                // Quote valid for 7 days
+                // Quote valid for 72h (test 7 days)
                 CustomOrderQuote quote = CustomOrderQuote.builder()
                                 .id("QT-10M-" + UUID.randomUUID().toString().substring(0, 8))
+                                .designRequestId(drId)
                                 .customOrderId(coId)
                                 .quoteReference("QREF-" + coId)
                                 .quoteGeneration(1)
@@ -720,12 +768,17 @@ public class CustomOrderIntegrationTest {
                                 .build();
                 customOrderQuoteRepository.save(quote);
 
+                Long shippingQuoteId = seedShippingQuoteId(coId, 4_000_000L);
+
                 // Member initiates payment
-                var result = mockMvc.perform(post("/api/v1/members/me/custom-orders/" + coId + "/payment")
-                                .header("Authorization", "Bearer " + memberToken))
+                mockMvc.perform(post("/api/v1/members/me/custom-orders/" + coId + "/payment")
+                                .header("Authorization", "Bearer " + memberToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(objectMapper.writeValueAsString(Map.of(
+                                                "addressId", SHIPPING_ADDRESS_ID,
+                                                "shippingQuoteId", shippingQuoteId))))
                                 .andExpect(status().isCreated())
-                                .andExpect(jsonPath("$.paymentUrl").exists())
-                                .andReturn();
+                                .andExpect(jsonPath("$.paymentUrl").exists());
 
                 // Verify payment context has 10-minute expiry (not 7 days)
                 var context = paymentContextRepository.findAll().stream()
@@ -738,13 +791,12 @@ public class CustomOrderIntegrationTest {
                 org.junit.jupiter.api.Assertions.assertTrue(minutesUntilExpiry <= 10 && minutesUntilExpiry >= 9,
                                 "Payment window must be capped at 10 minutes, was: " + minutesUntilExpiry);
 
-                // Verify Browser Return redirect routes directly to custom order detail with
-                // response code
+                // Verify Browser Return redirect routes directly to custom order detail
                 mockMvc.perform(get("/payment/vnpay/return")
                                 .param("vnp_ResponseCode", "00")
                                 .param("vnp_TxnRef", context.getMerchantReference())
                                 .param("vnp_OrderInfo", "Custom Order: " + co.getCustomOrderReference())
-                                .param("vnp_Amount", "400000000"))
+                                .param("vnp_Amount", String.valueOf((4_000_000L + SHIPPING_FEE_VND) * 100)))
                                 .andExpect(status().is3xxRedirection())
                                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
                                                 .string("Location",
@@ -754,17 +806,85 @@ public class CustomOrderIntegrationTest {
         }
 
         @Test
-        void anUnpaidOrderCanStillBeQuotedAgain() throws Exception {
-                DesignRequest request = designRequestRepository.findById(testOrder.getDesignRequestId()).orElseThrow();
-                request.setReviewStatus(edu.fpt.sep490_g22.ppswbs_backend.designreview.domain.ReviewStatus.ACCEPTED);
-                designRequestRepository.save(request);
+        void managerQuoteRejectReturnsDesignRequestToNeedReview_andExpiredPendingOrderAutoCancels() throws Exception {
+                // Part A: Internal loop — Manager rejects pending quote -> DR returns to NEED_REVIEW -> Staff re-submits gen 2
+                String drId = saveDesignRequest("DR-LOOP", edu.fpt.sep490_g22.ppswbs_backend.designreview.domain.ReviewStatus.NEED_REVIEW);
+                mockMvc.perform(post("/api/v1/design-requests/" + drId + "/decisions")
+                                .header("Authorization", "Bearer " + staffToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(objectMapper.writeValueAsString(Map.of(
+                                                "decision", "ACCEPTED",
+                                                "designVersion", 1,
+                                                "quotedAmount", 6_500_000L,
+                                                "quoteValidityHours", 48,
+                                                "reason", "Đề xuất giá lần 1"))))
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$.reviewStatus").value("QUOTE_PENDING"));
 
-                for (String state : List.of("QUOTE_PENDING", "FULL_PAYMENT_PENDING", "QUOTE_EXPIRED")) {
-                        testOrder.setStatus(state);
-                        customOrderRepository.save(testOrder);
+                mockMvc.perform(post("/api/v1/design-requests/" + drId + "/quote/reject")
+                                .header("Authorization", "Bearer " + managerToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(objectMapper.writeValueAsString(Map.of(
+                                                "managerReason", "Giá vàng tăng, cần điều chỉnh báo giá lên 7.000.000 đ"))))
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$.status").value("REJECTED_BY_MANAGER"));
 
-                        prepareQuote(request.getId(), staffToken).andExpect(status().isOk());
-                }
+                DesignRequest afterReject = designRequestRepository.findById(drId).orElseThrow();
+                org.junit.jupiter.api.Assertions.assertEquals(
+                                edu.fpt.sep490_g22.ppswbs_backend.designreview.domain.ReviewStatus.NEED_REVIEW,
+                                afterReject.getReviewStatus());
+
+                mockMvc.perform(post("/api/v1/design-requests/" + drId + "/decisions")
+                                .header("Authorization", "Bearer " + staffToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(objectMapper.writeValueAsString(Map.of(
+                                                "decision", "ACCEPTED",
+                                                "designVersion", afterReject.getRequestVersion(),
+                                                "quotedAmount", 7_000_000L,
+                                                "quoteValidityHours", 72,
+                                                "reason", "Cập nhật báo giá lần 2"))))
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$.reviewStatus").value("QUOTE_PENDING"));
+
+                // Part B: Overdue FULL_PAYMENT_PENDING order lazy-cancels to CANCELLED on read and refuses payment (422)
+                String expiredDrId = saveDesignRequest("DR-EXP", edu.fpt.sep490_g22.ppswbs_backend.designreview.domain.ReviewStatus.ACCEPTED);
+                String expCoId = "CO-EXP-" + UUID.randomUUID().toString().substring(0, 8);
+                customOrderRepository.save(CustomOrder.builder()
+                                .id(expCoId)
+                                .customOrderReference("REF-" + expCoId)
+                                .memberAccountId(memberAccountId)
+                                .designRequestId(expiredDrId)
+                                .status("FULL_PAYMENT_PENDING")
+                                .createdAt(Instant.now().minus(3, ChronoUnit.DAYS))
+                                .updatedAt(Instant.now().minus(3, ChronoUnit.DAYS))
+                                .build());
+                customOrderQuoteRepository.save(CustomOrderQuote.builder()
+                                .id("QT-EXP-" + UUID.randomUUID().toString().substring(0, 8))
+                                .designRequestId(expiredDrId)
+                                .customOrderId(expCoId)
+                                .quoteReference("QREF-" + expCoId)
+                                .quoteGeneration(1)
+                                .totalAmount(4_500_000L)
+                                .currency("VND")
+                                .expiresAt(Instant.now().minus(1, ChronoUnit.HOURS))
+                                .status("QUOTE_READY")
+                                .approvedByManager(true)
+                                .paymentStatus("UNPAID")
+                                .paymentMode("FULL_CUSTOM_ORDER_PAYMENT")
+                                .build());
+
+                mockMvc.perform(get("/api/v1/members/me/custom-orders/" + expCoId)
+                                .header("Authorization", "Bearer " + memberToken))
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$.status").value("CANCELLED"))
+                                .andExpect(jsonPath("$.cancellationReason").value("QUOTE_EXPIRED_AUTO_CANCEL"));
+
+                mockMvc.perform(post("/api/v1/members/me/custom-orders/" + expCoId + "/payment")
+                                .header("Authorization", "Bearer " + memberToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content("{}"))
+                                .andExpect(status().isUnprocessableEntity())
+                                .andExpect(jsonPath("$.code").value("ORDER_CANCELLED"));
         }
 
         @Test
@@ -801,6 +921,126 @@ public class CustomOrderIntegrationTest {
                                 .andExpect(jsonPath("$.code").value("EMAIL_NOT_VERIFIED"));
         }
 
+        private String saveDesignRequest(String prefix, edu.fpt.sep490_g22.ppswbs_backend.designreview.domain.ReviewStatus status) {
+                String id = prefix + "-" + UUID.randomUUID().toString().substring(0, 8);
+                designRequestRepository.save(DesignRequest.builder()
+                                .id(id)
+                                .requestReference("REF-" + id)
+                                .ownerAccountId(memberAccountId)
+                                .ownershipType("MEMBER")
+                                .description("Yêu cầu thiết kế kiểm thử")
+                                .requestVersion(1)
+                                .idempotencyKey("idemp-" + id)
+                                .requestStatus("ACTIVE")
+                                .reviewStatus(status)
+                                .createdAt(Instant.now())
+                                .updatedAt(Instant.now())
+                                .build());
+                return id;
+        }
+
+        @Test
+        void memberCanCalculateGhtkShippingQuoteViaEndpoint() throws Exception {
+                TransactionTemplate requiresNew = new TransactionTemplate(transactionManager);
+                requiresNew.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+
+                String drId = "DR-SQ-" + UUID.randomUUID().toString().substring(0, 8);
+                String coId = "CO-SQ-" + UUID.randomUUID().toString().substring(0, 8);
+                String quoteId = "QT-SQ-" + UUID.randomUUID().toString().substring(0, 8);
+
+                requiresNew.executeWithoutResult(status -> {
+                        designRequestRepository.save(DesignRequest.builder()
+                                        .id(drId)
+                                        .requestReference("REF-" + drId)
+                                        .ownerAccountId(memberAccountId)
+                                        .ownershipType("MEMBER")
+                                        .description("Kiểm thử GHTK shipping quote")
+                                        .requestVersion(1)
+                                        .idempotencyKey("idemp-" + drId)
+                                        .requestStatus("ACTIVE")
+                                        .reviewStatus(edu.fpt.sep490_g22.ppswbs_backend.designreview.domain.ReviewStatus.ACCEPTED)
+                                        .createdAt(Instant.now())
+                                        .updatedAt(Instant.now())
+                                        .build());
+                        customOrderRepository.save(CustomOrder.builder()
+                                        .id(coId)
+                                        .customOrderReference("REF-" + coId)
+                                        .memberAccountId(memberAccountId)
+                                        .designRequestId(drId)
+                                        .status("FULL_PAYMENT_PENDING")
+                                        .createdAt(Instant.now())
+                                        .updatedAt(Instant.now())
+                                        .build());
+                        customOrderQuoteRepository.save(CustomOrderQuote.builder()
+                                        .id(quoteId)
+                                        .designRequestId(drId)
+                                        .customOrderId(coId)
+                                        .quoteReference("QREF-" + coId)
+                                        .quoteGeneration(1)
+                                        .totalAmount(5_000_000L)
+                                        .currency("VND")
+                                        .expiresAt(Instant.now().plus(3, ChronoUnit.DAYS))
+                                        .status("QUOTE_READY")
+                                        .approvedByManager(true)
+                                        .paymentStatus("UNPAID")
+                                        .paymentMode("FULL_CUSTOM_ORDER_PAYMENT")
+                                        .createdAt(Instant.now())
+                                        .updatedAt(Instant.now())
+                                        .build());
+                });
+
+                try {
+                        mockMvc.perform(post("/api/v1/members/me/custom-orders/" + coId + "/shipping-quote")
+                                        .header("Authorization", "Bearer " + memberToken)
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content("{\"addressId\":" + SHIPPING_ADDRESS_ID + "}"))
+                                        .andExpect(status().isOk())
+                                        .andExpect(jsonPath("$.shippingQuoteId").isNumber())
+                                        .andExpect(jsonPath("$.shippingFeeVnd").value(SHIPPING_FEE_VND))
+                                        .andExpect(jsonPath("$.carrierCode").value("GHTK"))
+                                        .andExpect(jsonPath("$.deliveryAvailable").value(true));
+                } finally {
+                        requiresNew.executeWithoutResult(status -> {
+                                shippingQuoteRepository.deleteAll(
+                                                shippingQuoteRepository.findAll().stream()
+                                                                .filter(sq -> coId.equals(sq.getCustomOrderId()))
+                                                                .toList());
+                                customOrderQuoteRepository.deleteById(quoteId);
+                                customOrderRepository.deleteById(coId);
+                                designRequestRepository.deleteById(drId);
+                        });
+                }
+        }
+
+        private Long seedShippingQuoteId(String customOrderId, long quotedAmount) throws Exception {
+                String raw = String.join("|",
+                                customOrderId,
+                                "Nguyen Van A",
+                                "0901234567",
+                                "Hà Nội",
+                                "Phường Hàng Bạc",
+                                "12 Hàng Bạc",
+                                String.valueOf(quotedAmount));
+                byte[] bytes = java.security.MessageDigest.getInstance("SHA-256")
+                                .digest(raw.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                String digest = java.util.HexFormat.of().formatHex(bytes);
+
+                CustomOrderShippingQuote saved = shippingQuoteRepository.save(CustomOrderShippingQuote.builder()
+                                .customOrderId(customOrderId)
+                                .memberAddressId(SHIPPING_ADDRESS_ID)
+                                .shippingFeeVnd(SHIPPING_FEE_VND)
+                                .carrierCode("GHTK")
+                                .weightGrams(50)
+                                .declaredValueVnd(quotedAmount)
+                                .deliveryAvailable(true)
+                                .addressSnapshotJson("{\"addressId\":10,\"recipientName\":\"Nguyen Van A\",\"phoneNumber\":\"0901234567\",\"provinceName\":\"Hà Nội\",\"districtName\":\"\",\"communeName\":\"Phường Hàng Bạc\",\"detailAddress\":\"12 Hàng Bạc\"}")
+                                .addressDigest(digest)
+                                .createdAt(Instant.now().truncatedTo(ChronoUnit.MICROS))
+                                .expiresAt(Instant.now().plus(15, ChronoUnit.MINUTES))
+                                .build());
+                return saved.getId();
+        }
+
         private org.springframework.test.web.servlet.ResultActions prepareQuote(String designRequestId, String token)
                         throws Exception {
                 return mockMvc.perform(post("/api/v1/design-requests/" + designRequestId + "/quote")
@@ -813,17 +1053,18 @@ public class CustomOrderIntegrationTest {
                                                 "managerReason", "Re-quote"))));
         }
 
-        private org.springframework.test.web.servlet.ResultActions approve(String orderId, String quoteId)
+        private org.springframework.test.web.servlet.ResultActions approveByDesignRequest(String designRequestId)
                         throws Exception {
-                return mockMvc.perform(post("/api/v1/custom-orders/" + orderId + "/quotes/" + quoteId + "/approve")
+                return mockMvc.perform(post("/api/v1/design-requests/" + designRequestId + "/quote/approve")
                                 .header("Authorization", "Bearer " + managerToken)
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content("{\"managerReason\":\"Approve\"}"));
         }
 
-        private CustomOrderQuote pendingQuote(String orderId, int generation) {
+        private CustomOrderQuote pendingQuote(String designRequestId, String orderId, int generation) {
                 return CustomOrderQuote.builder()
                                 .id("QT-GEN-" + UUID.randomUUID().toString().substring(0, 8))
+                                .designRequestId(designRequestId)
                                 .customOrderId(orderId)
                                 .quoteReference("QREF-" + UUID.randomUUID().toString().substring(0, 8))
                                 .quoteGeneration(generation)

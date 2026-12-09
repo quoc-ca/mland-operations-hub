@@ -242,3 +242,73 @@ Paid / fulfilment selected
     (`HANDED_TO_CARRIER` → `DELIVERED`); `DELIVERED` completes the branch order
     and sets `completed_at`.
 
+
+## Delivery redesign (Session 2026-12-09) — proposed schema and API
+
+Status: **proposed** for spec FR-08-053 to FR-08-078. Column names, endpoint
+paths and DTO fields below are drafts for the backend/frontend owners to confirm
+when they implement; they are not yet a baseline. Migrations are append-only
+(next free version after V216 on `develop`, checked at implementation time).
+
+### Method and window on the branch order
+
+- `retail_orders.fulfilment_method` keeps `PICKUP` and `GHTK` and adds
+  `SHOP_DELIVERY` (string column, no enum change in the DB).
+- New nullable columns on `retail_orders`: `delivery_window` (`ANY_TIME`,
+  `OFFICE_HOURS`, only for `SHOP_DELIVERY`), `pickup_deadline` (FR-08-069),
+  `switched_to_pickup_at` (FR-08-068), `cancellation_cause` (`DELIVERY_FAILED`,
+  `CARRIER_RETURNED`, `INSPECTION_FAILED`, `PICKUP_NOT_COLLECTED`), `cancelled_at`,
+  `benefit_restoration_state` (`NOT_NEEDED`, `PENDING`, `DONE`; FR-08-074).
+- `RetailCheckoutQuoteBranch` stores the derived method and the window so that
+  acceptance re-derives and compares (FR-08-053).
+
+### BranchDeliveryZone (owner: `readyringsales`)
+
+- `retail_branch_delivery_zones`: `location_id` (PK, = `workshop_locations.id`,
+  no FK as in V109), `province_code`, `version`, `updated_by_account_id`,
+  `updated_at`. Seeded per branch (FR-08-055).
+- `retail_inner_city_wards`: `location_id`, `commune_code`, `directory_version`,
+  PK (`location_id`, `commune_code`). Saving replaces the set in one transaction
+  guarded by the zone `version`. Every code must be an `administrative_communes`
+  row of the active directory with `type = 'WARD'` and the zone's
+  `province_code` (FR-08-054).
+
+### Shop delivery on `retail_shipments`
+
+- `RetailShipmentStatus` adds `AWAITING_SHIPPER`, `SCHEDULING`, `SCHEDULED`,
+  `OUT_FOR_DELIVERY`, `RETURNING`, `RETURNED`,
+  `SWITCHED_TO_PICKUP`; the allowed moves depend on `fulfilment_method`
+  (FR-08-059, FR-08-070).
+- New nullable columns: `shipper_account_id`, `shipper_name`, `shipper_phone`,
+  `appointment_date`, `appointment_slot` (`MORNING`, `AFTERNOON`, `EVENING`),
+  `failed_attempts` (int, default 0), `customer_reschedules` (int, default 0).
+- `retail_shipment_status_history` adds nullable `reason` (failure/shop-change
+  reason or cause), `attempt_number`, `appointment_date`, `appointment_slot`.
+
+### RetailRefundRequest (FR-08-071, FR-08-072)
+
+- `retail_refund_requests`: `id`, `branch_order_id`, `location_id`, `cause`
+  (`DELIVERY_FAILED`, `CARRIER_RETURNED`, `INSPECTION_FAILED`,
+  `PICKUP_NOT_COLLECTED`, `SWITCHED_TO_PICKUP`), `amount`, `currency`,
+  `original_transaction_reference`, `state` (`PENDING`, `REFUNDED`),
+  `refund_transaction_code`, `refunded_by_account_id`, `refunded_at`, `version`,
+  `created_at`; UNIQUE (`branch_order_id`, `cause`).
+
+### Stock return (FR-08-069, FR-08-073)
+
+The sold hold rows of the branch order are marked returned so they stop counting
+as sold at that branch; the exact mechanism follows the existing per size ×
+branch hold model (T124) and is designed with the code.
+
+### Proposed endpoints
+
+| Actor | Method and path | Purpose |
+| --- | --- | --- |
+| Member | `POST /api/v1/ready-ring-shipping-quotes` (changed) | Response per branch adds `method` (`SHOP_DELIVERY`, `GHTK`, `PICKUP_ONLY`) and `reason` (`GOODS_VALUE_OVER_GHTK_LIMIT`, `GHTK_UNAVAILABLE`). |
+| Member | `POST /api/v1/ready-ring-orders` (changed) | `BranchOrderCheckoutInput.method` accepts `PICKUP` or `DELIVERY` (legacy `GHTK` read as `DELIVERY`) plus `deliveryWindow`. |
+| Member | `POST /api/v1/ready-ring-orders/{orderId}/pickup-switches` | FR-08-068. |
+| Member | `GET /api/v1/members/me/ready-ring-orders[/{orderId}]` (changed) | Adds the delivery facts of FR-08-075. |
+| Staff | `POST /api/v1/staff/retail-shipments/{id}/transitions` (changed) | Actions `PACKED`, `TAKE`, `SCHEDULE`, `RESCHEDULE_CUSTOMER`, `RESCHEDULE_SHOP`, `DEPART`, `DELIVERED`, `FAIL`, `INSPECTION_FAILED`, `RECEIVED_BACK`, with `expectedVersion`, `date`, `slot`, `reason`, `note`, `inspectionConfirmed`, `receiverName`. |
+| Carrier | `POST /api/v1/carrier/shipments/{id}/transitions` (changed) | Adds `CARRIER_RETURNED`, `INSPECTION_FAILED`. |
+| Manager | `GET`/`PUT /api/v1/manager/retail-delivery-zones/{locationId}` | FR-08-054: province, suggested wards, selected wards, version. |
+| Manager | `GET /api/v1/manager/retail-refunds`, `POST /api/v1/manager/retail-refunds/{id}/refunded` | FR-08-072. |

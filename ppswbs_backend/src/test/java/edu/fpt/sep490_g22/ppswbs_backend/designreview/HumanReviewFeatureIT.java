@@ -115,9 +115,9 @@ public class HumanReviewFeatureIT {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.items").isArray());
 
-        // Decision without explanation -> 400
+        // Reject without explanation -> 400 DESIGN_REVIEW_REASON_REQUIRED
         DesignReviewDtos.ReviewDecisionRequest emptyReasonReq = new DesignReviewDtos.ReviewDecisionRequest();
-        emptyReasonReq.setDecision("ACCEPTED");
+        emptyReasonReq.setDecision("REJECTED");
         emptyReasonReq.setExplanation("");
         emptyReasonReq.setRequestVersion(1);
 
@@ -125,11 +125,14 @@ public class HumanReviewFeatureIT {
                         .header("Authorization", "Bearer " + staffToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(emptyReasonReq)))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("DESIGN_REVIEW_REASON_REQUIRED"));
 
-        // Decision with valid explanation -> 200 ACCEPTED
+        // Decision ACCEPTED with quotedAmount -> 200 QUOTE_PENDING (awaiting Manager quote approval)
         DesignReviewDtos.ReviewDecisionRequest validReq = new DesignReviewDtos.ReviewDecisionRequest();
         validReq.setDecision("ACCEPTED");
+        validReq.setQuotedAmount(2_500_000L);
+        validReq.setQuoteValidityHours(48);
         validReq.setExplanation("Thiết kế rất khả thi, thợ kim hoàn có thể chế tác với chất liệu bạc 925 theo đúng tỷ lệ.");
         validReq.setRequestVersion(1);
 
@@ -138,13 +141,14 @@ public class HumanReviewFeatureIT {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(validReq)))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("ACCEPTED"))
-                .andExpect(jsonPath("$.reviewStatus").value("ACCEPTED"))
+                .andExpect(jsonPath("$.status").value("QUOTE_PENDING"))
+                .andExpect(jsonPath("$.reviewStatus").value("QUOTE_PENDING"))
+                .andExpect(jsonPath("$.nextAction").value("AWAITING_MANAGER_APPROVAL"))
                 .andExpect(jsonPath("$.decisionExplanation").value("Thiết kế rất khả thi, thợ kim hoàn có thể chế tác với chất liệu bạc 925 theo đúng tỷ lệ."));
 
-        // Terminal conflict on second decision -> 409
+        // Duplicate decision by Staff while QUOTE_PENDING -> 409 DESIGN_REVIEW_ALREADY_DECIDED
         mockMvc.perform(post("/api/v1/design-review-requests/" + requestId + "/decisions")
-                        .header("Authorization", "Bearer " + managerToken)
+                        .header("Authorization", "Bearer " + staffToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(validReq)))
                 .andExpect(status().isConflict())
@@ -152,7 +156,7 @@ public class HumanReviewFeatureIT {
     }
 
     @Test
-    void managerCanReviewAndReject_withMandatoryExplanation() throws Exception {
+    void staffCanReject_whileManagerCannotExecuteDirectReviewDecisions() throws Exception {
         MvcResult createResult = mockMvc.perform(multipart("/api/v1/design-requests")
                         .param("description", "Mẫu nhẫn đính đá siêu mỏng 0.2mm")
                         .header("Idempotency-Key", "idemp-mgr-review-01")
@@ -167,12 +171,22 @@ public class HumanReviewFeatureIT {
         rejectReq.setExplanation("Độ dày 0.2mm không đảm bảo độ cứng vững của nhẫn kim loại quý, dễ bị móp méo khi đính đá.");
         rejectReq.setRequestVersion(1);
 
+        // Manager cannot directly reject/decide on DR -> 403 REVIEW_NOT_AUTHORIZED
         mockMvc.perform(post("/api/v1/design-review-requests/" + requestId + "/decisions")
                         .header("Authorization", "Bearer " + managerToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(rejectReq)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("REVIEW_NOT_AUTHORIZED"));
+
+        // Staff executes REJECTED -> 200 REJECTED
+        mockMvc.perform(post("/api/v1/design-review-requests/" + requestId + "/decisions")
+                        .header("Authorization", "Bearer " + staffToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(rejectReq)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("REJECTED"))
+                .andExpect(jsonPath("$.reviewStatus").value("REJECTED"))
                 .andExpect(jsonPath("$.decisionExplanation").value("Độ dày 0.2mm không đảm bảo độ cứng vững của nhẫn kim loại quý, dễ bị móp méo khi đính đá."));
     }
 }
