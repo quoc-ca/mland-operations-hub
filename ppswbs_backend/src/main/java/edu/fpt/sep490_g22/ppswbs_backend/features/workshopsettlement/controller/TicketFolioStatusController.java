@@ -15,6 +15,8 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
+import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dto.WaitingFolioDtos.WaitingFolioPage;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Folio reads over many tickets: the lifecycle for the attendance roster badge, the waiting count for the rail. */
@@ -39,6 +41,17 @@ public class TicketFolioStatusController {
         CurrentAccountActor actor = authorization.requireManagerOrAnyStaff(actor(authentication));
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(new WaitingCountResponse(waitingFolios.countWaiting(actor)));
+    }
+
+    /** 003.3 FR-066a: one page of the folios the count above counts, filtered by work and location. */
+    @GetMapping("/api/v1/workshop-ticket-folios/waiting")
+    public ResponseEntity<WaitingFolioPage> waiting(@RequestParam(value = "work", required = false) String work,
+                                                    @RequestParam(value = "locationId", required = false) Long locationId,
+                                                    @RequestParam(value = "page", required = false, defaultValue = "0") int page,
+                                                    Authentication authentication) {
+        CurrentAccountActor actor = authorization.requireManagerOrAnyStaff(actor(authentication));
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(waitingFolios.listWaiting(actor, work, locationId, page));
     }
 
     private static CurrentAccountActor actor(Authentication authentication) {

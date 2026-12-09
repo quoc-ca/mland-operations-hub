@@ -1085,6 +1085,13 @@ rescheduling, or serve external sales channels.
 
 - Q: Does a folio still accept a direct bank transfer? → A: No. A folio is collected by VNPay or cash only; the transfer recording, its Manager confirmation route and the `BANK_TRANSFER` method value are removed. Existing transfer collections were test data and are deleted by a migration, which then limits the column to `VNPAY` and `CASH`. Marking a pending part failed stays for VNPay. Bank refunds (FR-039) are unchanged (FR-031–FR-034, T239–T241).
 
+### Session 2026-12-09 list of the waiting folios (owner Hồ Hoàng Quốc)
+
+- Q: Which columns does the list of waiting folios show? → A: Ticket code, session (start of the first session), location, work ("Còn thu" / "Chờ chốt") and amount still to collect; no customer name (FR-066a).
+- Q: Which filters? → A: The work (all, collect, finalize); a Manager also filters by location, a Staff member only sees their own scope (FR-066a).
+- Q: Order and paging? → A: Oldest session first, 20 per page with previous/next (FR-066a).
+- Q: Where on the ticket bill page, and what does a row do? → A: Under the ticket-code lookup while no ticket is open; a row opens that folio, and closing it returns to the list (FR-066a).
+
 ### Session 2026-12-09 cash in whole thousands (owner Hồ Hoàng Quốc, decided 2026-12-01)
 
 - Q: May cash be collected for an odd amount such as 1,746,666 VND? → A: No. Cash is taken in whole thousands of VND only, since the counter cannot give back the odd part; the odd part is paid by VNPay. Rounding with a notice was considered and deferred until accounting confirms it (FR-033).
@@ -1116,7 +1123,21 @@ rescheduling, or serve external sales channels.
   to a session the booking holds a ticket for. The navigation rail shows the count on the tab `collect/folio`
   ("Hóa đơn vé") and in the group `collect` for Staff and Manager; a count that cannot be read shows no badge.
   The count does not rely on debt, the reconciliation list, absorbed undercharges or the cash close, removed on
-  2026-12-09. A list of the waiting folios on the ticket bill page is not part of this requirement (follow-up).
+  2026-12-09. The list of the waiting folios is FR-066a.
+- **FR-066a** *(list of the waiting folios, decided 2026-12-09, owner Hồ Hoàng Quốc; tasks T244–T246)*:
+  `GET /api/v1/workshop-ticket-folios/waiting` MUST list exactly the folios FR-066 counts for the same caller, with
+  the same access rules (active Staff in their `GET /folio` scope, or Manager everywhere; read-only, no audit).
+  Each row gives the ticket code, the start of the ticket's first session, the location (id and name), the work
+  (`COLLECT`: money no collection covers yet, with that amount; `FINALIZE`: balance 0 and nothing pending, amount 0)
+  and the amount still to collect. Filters: `work` = `ALL` (default), `COLLECT` or `FINALIZE` (another value is
+  422 `INVALID_WORK_FILTER`); `locationId` narrows to one location (a Staff member stays inside their own scope).
+  Rows are sorted by first session start, oldest first, then ticket code; pages of 20 (`page` from 0; a negative
+  page is 422 `INVALID_PAGE`), with the total count. A Manager also receives the active locations for the location
+  filter; a Staff member receives none. On the ticket bill page the list shows under the ticket-code lookup while
+  no ticket is open, with five columns (ticket code, session, location, work, amount to collect), the work filter,
+  the location filter for a Manager only, and previous/next paging. Choosing a row opens that folio (`?ticket=`),
+  and closing the folio returns to the list. An empty list says there is nothing waiting; a failed read says so
+  and keeps the lookup usable.
 
 ### Session 2026-11-30 cancellation notice and late-cancellation confirmation (owner Hồ Hoàng Quốc)
 

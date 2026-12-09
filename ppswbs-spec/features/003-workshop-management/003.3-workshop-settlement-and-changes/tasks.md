@@ -531,7 +531,15 @@ Mapping: FR-039 → T231, T234; FR-043 → T232; 003.1 FR-041 buyer proof → T2
 - [x] T237 **Done 2026-12-09** [BE] `GET /api/v1/workshop-ticket-folios/waiting-count` returns `{"waiting": n}` (FR-066): `OPEN` folios whose service has started and that still need the operator (balance due greater than the parts waiting for verification, or balance 0 and nothing waiting). Manager counts every location; Staff only folios of an active location and an assigned session; other roles 403. Read-only, no audit. Evidence: `FolioWaitingCountServiceTest` 8/8, `TicketFolioWaitingCountControllerTest` 8/8, `WorkshopSettlementAuthorizationServiceTest` 8/8, `TicketFolioControllerTest` 3/3; full backend suite and Modulith verification not run.
 - [x] T238 **Done 2026-12-09** [FE] `readStaffNavCounts` reads the count into `collect/folio` and the group `collect`; the Manager rail reads it too (`MANAGER_COUNTS`). A failed or invalid read shows no badge. Evidence: vitest `src/features/operatorhome` and `src/shared/nav` 48/48; full frontend suite, build and browser check not run.
 
-Mapping: FR-066 → T236–T238. Depends: T236 → T237 → T238. Follow-up (not planned): a list of the waiting folios on the ticket bill page.
+Mapping: FR-066 → T236–T238. Depends: T236 → T237 → T238. The list of the waiting folios is FR-066a (T244–T246).
+
+## List of the waiting folios (decided 2026-12-09 by Hồ Hoàng Quốc)
+
+- [x] T244 **Done 2026-12-09** [Spec] FR-066a and Session 2026-12-09 "list of the waiting folios" in spec.md; `GET /api/v1/workshop-ticket-folios/waiting` and `WaitingFolioPage` in the contract.
+- [x] T245 **Done 2026-12-09** (JUnit `FolioWaitingCountServiceTest` 13/13, `TicketFolioWaitingCountControllerTest` 14/14) [BE] `GET /api/v1/workshop-ticket-folios/waiting` (FR-066a): same folio set and scope as the count, work and location filters, oldest session first, 20 per page, active locations for a Manager. JUnit for the service and the controller.
+- [x] T246 **Done 2026-12-09** (`WaitingFolioList.jsx`; vitest `waitingFolioList.test.jsx` 3/3, related suites 187/187; ModulithArchitectureTests 8/8; local browser as Manager 2026-12-09: list, location filter and work filter send the right query, empty state shown, badge count 0 matches; rows and paging not seen in a browser because local data has no waiting folio) [FE] Ticket bill page: the list under the lookup while no ticket is open, five columns, work filter, Manager location filter, previous/next, a row opens the folio and closing returns to the list; empty and error states. Vitest.
+
+Mapping: FR-066a → T244–T246. Depends: T244 → T245 → T246.
 
 ## Removal of the folio direct transfer (decided 2026-12-09 by Hồ Hoàng Quốc)
 

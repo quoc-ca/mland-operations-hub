@@ -6,6 +6,7 @@ import { useRole } from '../../shared/auth/useRole';
 import { Field, Loading, SuccessNotice, useCommand, useResource } from '../../shared/ui/components';
 import { createSettlementApi } from '../api/settlementApi';
 import FolioCorrectionPanel from '../FolioCorrectionPanel';
+import WaitingFolioList from './WaitingFolioList';
 import { OpsPage } from '../OpsPage';
 import { useEnumLabel, useFormat, useT } from '../../shared/i18n/I18nProvider';
 import { sharedMessages } from '../../shared/ui/messages';
@@ -217,6 +218,8 @@ export default function SettlementWorkspacePage() {
     return out;
   }
 
+  // FR-066a: a row of the waiting list opens that folio; "back" closes it and shows the list again.
+  const openTicket = code => { setSearchParams(code ? { ticket: code } : {}, { replace: true }); setTicketInput(code); setTicketCode(code); setCheckout(null); setMessage(''); command.reset(); };
   const lookup = event => { event.preventDefault(); setSearchParams(ticketInput.trim() ? { ticket: ticketInput.trim() } : {}, { replace: true }); setTicketCode(ticketInput.trim()); setCheckout(null); setMessage(''); command.reset(); };
 
   const submitCollection = event => {
@@ -279,8 +282,10 @@ export default function SettlementWorkspacePage() {
         <form className="wsp-inline-form settlement-lookup" onSubmit={lookup}>
           <label>{t('ws.ticketCode')}<input value={ticketInput} onChange={event => setTicketInput(event.target.value)} placeholder="GRP-…-L0-T1" /></label>
           <button className="button primary" type="submit" disabled={!ticketInput.trim()}>{t('ws.openFolio')}</button>
+          {ticketCode ? <button className="button" type="button" onClick={() => openTicket('')}>{t('ws.backToList')}</button> : null}
         </form>
       </section>
+      {!ticketCode ? <WaitingFolioList api={api} onOpen={openTicket} /> : null}
 
       {folio.loading && ticketCode ? <Loading /> : null}
       {ticketCode && bill ? <PreviousLocationAddOns api={api} ticketCode={ticketCode} enabled={isManager} /> : null}
