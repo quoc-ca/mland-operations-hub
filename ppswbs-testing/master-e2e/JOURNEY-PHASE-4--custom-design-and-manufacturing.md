@@ -64,7 +64,7 @@ Kiểm chứng toàn diện năng lực Dẫn dắt (Wayfinding), Tính trực q
 - Chức năng xác nhận lưu trữ thiết kế (Dialog confirm) và hiển thị trong danh sách "💍 Mẫu nhẫn đã lưu" tại `/my/designs`.
 
 ### 2.2. Ngoài phạm vi kiểm thử (Out-of-Scope — Tuyệt đối không thực hiện):
-- Không kiểm tra mô hình 3D WebGL/Three.js nặng nếu môi trường mock prod đang sử dụng bản vẽ phẳng SVG/Canvas 2D.
+- Kịch bản 2D gốc này giữ nguyên phạm vi cấu hình phẳng SVG/Canvas 2D; toàn bộ luồng cấu hình mô hình **3D WebGL/Three.js** và hệ sinh thái liên thông được tách sang kịch bản UAT chuyên biệt [E2E-UAT-004--3d-ring-full-ecosystem-acceptance.md](E2E-UAT-004--3d-ring-full-ecosystem-acceptance.md).
 - Không thử nghiệm spam kéo slider hàng trăm lần/giây dạng DDoS làm nghẽn tiến trình render của trình duyệt.
 - Không can thiệp mã nguồn backend/frontend khi gặp sai lệch tính toán khối lượng; chỉ ghi nhận hiện trạng và công thức hiển thị.
 

@@ -77,7 +77,7 @@ describe('003.1 group card identity on the booking page', () => {
     }));
     renderRoutes(workshopRoutes, { path: `/workshops/5/book?locationId=2&session=${SESSION_ONE}&participants=1`, session: fakeSession('signed-in') });
 
-    await screen.findByText('Báo giá đặt ngay');
+    await screen.findByText('Xác nhận vé');
     await user.click(await screen.findByRole('button', { name: 'Xác nhận và giữ chỗ' }));
     const call = await releaseFromCard(user);
 
@@ -90,7 +90,7 @@ describe('003.1 group card identity on the booking page', () => {
     globalThis.__calls = mockFetch(handlers());
     renderRoutes(workshopRoutes, { path: `/workshops/5/book?locationId=2&session=${SESSION_ONE}&participants=1`, session: fakeSession('signed-out') });
 
-    await screen.findByText('Báo giá đặt ngay');
+    await screen.findByText('Xác nhận vé');
     await user.type(screen.getByLabelText(/Email nhận vé/i), 'guest@mland.vn');
     await user.type(screen.getByLabelText(/Số điện thoại liên hệ/i), '0901234567');
     await user.click(screen.getByRole('button', { name: 'Xác nhận và giữ chỗ' }));

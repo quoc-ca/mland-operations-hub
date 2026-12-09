@@ -50,6 +50,7 @@ public class RingDifficultyPolicyAccessService {
                 version.getRulesVersion(),
                 version.getEngravingBonus(),
                 version.getCustomImageBonusPerImage(),
+                version.getMultiSectorBonus() != null ? version.getMultiSectorBonus() : new BigDecimal("0.2500"),
                 version.getEasyMax(),
                 version.getMediumMax(),
                 version.getHardMax(),

@@ -48,10 +48,27 @@ public class WorkshopRingDesignApplicationService {
         String materialRef = "MAT-SILVER-925";
         String shapeRef = "SHP-CLASSIC-ROUND";
         String ringSize = "8";
+        boolean is3dMode = "3D".equalsIgnoreCase(request.getRenderMode())
+                || "BLANK_3D".equalsIgnoreCase(request.getStartMode());
         Map<String, Object> snapshotMap = new HashMap<>();
+        snapshotMap.put("renderMode", is3dMode ? "3D" : "2D");
         snapshotMap.put("components", Collections.emptyList());
         snapshotMap.put("attachments", Collections.emptyList());
         snapshotMap.put("engraving", Map.of("enabled", false));
+        List<RingSectorDto> initialSectors = new ArrayList<>();
+        if (is3dMode) {
+            RingSectorDto defaultSector = RingSectorDto.builder()
+                    .sectorIndex(0)
+                    .bandWidthMm(new BigDecimal("3.5"))
+                    .thicknessMm(new BigDecimal("1.8"))
+                    .profileShape("domed")
+                    .surfaceTexture("polished")
+                    .build();
+            initialSectors.add(defaultSector);
+            snapshotMap.put("sectorCount", 1);
+            snapshotMap.put("sectors", initialSectors);
+            snapshotMap.put("gemstones3d", Collections.emptyList());
+        }
 
         if ("PUBLISHED_MODEL".equalsIgnoreCase(request.getStartMode())) {
             if (request.getSourceModelReference() == null || request.getSourceModelReference().isBlank()) {
@@ -90,6 +107,9 @@ public class WorkshopRingDesignApplicationService {
 
         SaveDesignVersionRequest dummyValidationReq = SaveDesignVersionRequest.builder()
                 .packageReference(request.getPackageReference())
+                .renderMode(is3dMode ? "3D" : "2D")
+                .sectorCount(is3dMode ? 1 : null)
+                .sectors(initialSectors)
                 .materialReference(materialRef)
                 .shapeReference(shapeRef)
                 .ringSize(ringSize)
@@ -106,7 +126,7 @@ public class WorkshopRingDesignApplicationService {
                 .designVersion(1)
                 .designName(
                         "PUBLISHED_MODEL".equalsIgnoreCase(request.getStartMode()) ? request.getSourceModelReference()
-                                : "Thiết kế nhẫn tùy chỉnh")
+                                : (is3dMode ? "Thiết kế nhẫn 3D tùy chỉnh" : "Thiết kế nhẫn tùy chỉnh"))
                 .designType(RingDesignType.configured_design)
                 .ownerType(binding.ownerType)
                 .ownerReference(binding.ownerReference)
@@ -240,11 +260,16 @@ public class WorkshopRingDesignApplicationService {
     public WorkshopRingDesignTechnicalProjectionDto getTechnicalProjection(String designId) {
         RingDesign latest = designRepository.findLatestByDesignReference(designId)
                 .orElseThrow(() -> RingDesignException.notFound("Không tìm thấy thiết kế nhẫn: " + designId));
+        Map<String, Object> snapshot = deserializeSnapshot(latest.getComponentSnapshot());
+        String renderMode = snapshot.get("renderMode") != null ? snapshot.get("renderMode").toString() : "2D";
+        Integer sectorCount = snapshot.get("sectorCount") instanceof Number n ? n.intValue() : null;
         return WorkshopRingDesignTechnicalProjectionDto.builder()
                 .designId(latest.getDesignReference())
                 .packageReference(latest.getPackageReference())
                 .designVersion(latest.getDesignVersion())
                 .designType(latest.getDesignType() != null ? latest.getDesignType().name() : null)
+                .renderMode(renderMode)
+                .sectorCount(sectorCount)
                 .status(latest.getStatus() != null ? latest.getStatus().name() : null)
                 .materialReference(latest.getMaterialReference())
                 .shapeReference(latest.getShapeReference())
@@ -286,6 +311,16 @@ public class WorkshopRingDesignApplicationService {
                     .versionConflict("Phiên bản thiết kế không khớp (stale version). Vui lòng tải lại trước khi lưu.");
         }
 
+        // Prevent 2D <-> 3D conversion on an existing persisted design
+        Map<String, Object> existingSnap = deserializeSnapshot(latest.getComponentSnapshot());
+        String existingMode = existingSnap.get("renderMode") != null ? existingSnap.get("renderMode").toString() : "2D";
+        String requestedMode = request.getRenderMode() != null ? request.getRenderMode().trim().toUpperCase() : "2D";
+        if (existingSnap.containsKey("renderMode") && !existingMode.equalsIgnoreCase(requestedMode)) {
+            throw RingDesignException.businessInvalid("RENDER_MODE_IMMUTABLE",
+                    "Không thể chuyển đổi chế độ thiết kế giữa " + existingMode + " và " + requestedMode + ".",
+                    List.of("Existing renderMode: " + existingMode));
+        }
+
         // Validate compatibility
         ValidationResultDto val = rulesPort.validateCompatibility(request, null);
         if (!val.isValid()) {
@@ -297,6 +332,7 @@ public class WorkshopRingDesignApplicationService {
         EvaluationResultDto eval = rulesPort.evaluate(request);
 
         Map<String, Object> snapshotMap = new HashMap<>();
+        snapshotMap.put("renderMode", requestedMode);
         snapshotMap.put("materialReference", request.getMaterialReference());
         snapshotMap.put("shapeReference", request.getShapeReference());
         snapshotMap.put("ringSize", request.getRingSize());
@@ -306,6 +342,14 @@ public class WorkshopRingDesignApplicationService {
         snapshotMap.put("attachments", request.getAttachments());
         snapshotMap.put("engraving", request.getEngraving());
         snapshotMap.put("gemstonePositions", request.getGemstonePositions());
+        if ("3D".equals(requestedMode)) {
+            snapshotMap.put("sectorCount", request.getSectorCount());
+            snapshotMap.put("sectors", request.getSectors());
+            snapshotMap.put("gemstones3d", request.getGemstones3d());
+            if (request.getPreviewImageUrl() != null && !request.getPreviewImageUrl().isBlank()) {
+                snapshotMap.put("previewImageUrl", request.getPreviewImageUrl());
+            }
+        }
 
         RingDesignOwnerType targetOwnerType = memberAccountId != null ? RingDesignOwnerType.MEMBER : latest.getOwnerType();
         String targetOwnerReference = memberAccountId != null ? String.valueOf(memberAccountId) : latest.getOwnerReference();
@@ -665,8 +709,35 @@ public class WorkshopRingDesignApplicationService {
             }
         }
 
+        String renderMode = snapshot.get("renderMode") != null ? snapshot.get("renderMode").toString() : "2D";
+        Integer sectorCount = snapshot.get("sectorCount") instanceof Number n ? n.intValue() : null;
+        List<RingSectorDto> sectors = new ArrayList<>();
+        if (snapshot.get("sectors") instanceof List<?> list) {
+            try {
+                sectors = objectMapper.convertValue(list, new TypeReference<>() {
+                });
+            } catch (Exception ignored) {
+            }
+        }
+        List<Gemstone3dPlacementDto> gemstones3d = new ArrayList<>();
+        if (snapshot.get("gemstones3d") instanceof List<?> list) {
+            try {
+                gemstones3d = objectMapper.convertValue(list, new TypeReference<>() {
+                });
+            } catch (Exception ignored) {
+            }
+        }
+        String previewImageUrl = snapshot.get("previewImageUrl") != null
+                ? snapshot.get("previewImageUrl").toString()
+                : null;
+
         return SaveDesignVersionRequest.builder()
                 .packageReference(design.getPackageReference())
+                .renderMode(renderMode)
+                .sectorCount(sectorCount)
+                .sectors(sectors)
+                .gemstones3d(gemstones3d)
+                .previewImageUrl(previewImageUrl)
                 .materialReference(design.getMaterialReference())
                 .shapeReference(design.getShapeReference())
                 .ringSize(design.getRingSize())
@@ -685,6 +756,15 @@ public class WorkshopRingDesignApplicationService {
         for (String r : reasons) {
             if (r.contains("GEMSTONE_TOTAL_LIMIT_EXCEEDED")) {
                 return "GEMSTONE_TOTAL_LIMIT_EXCEEDED";
+            }
+            if (r.contains("GEMSTONE_SPACING_TOO_CLOSE")) {
+                return "GEMSTONE_SPACING_TOO_CLOSE";
+            }
+            if (r.contains("ENGRAVING_GEMSTONE_CONFLICT_3D")) {
+                return "ENGRAVING_GEMSTONE_CONFLICT_3D";
+            }
+            if (r.contains("SECTOR_CONFIGURATION_INVALID")) {
+                return "SECTOR_CONFIGURATION_INVALID";
             }
             if (r.contains("TEXT_ENGRAVING_LIMIT_EXCEEDED")) {
                 return "TEXT_ENGRAVING_LIMIT_EXCEEDED";

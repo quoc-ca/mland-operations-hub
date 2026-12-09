@@ -10,7 +10,6 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.service.Toke
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.service.VerifiedIdentity;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.dao.*;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.entity.*;
-import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.facade.LatePaymentReviewQueued;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.service.GroupNotificationService;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.service.GroupPaymentEvidenceService;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.dao.*;
@@ -27,10 +26,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.TestPropertySource;
-import org.springframework.test.context.event.ApplicationEvents;
-import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Duration;
@@ -45,20 +41,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
  * 003.1 T094 / FR-040, FR-040a (decision 2026-11-13) on MySQL with Flyway: automatic re-confirmation all or none,
- * idempotent across IPN and QueryDR, capacity race with one winner, Manager queue and alert, CONFIRM limited to
- * conditions 4/5 with 1–3 rechecked, REFUND opening a durable 003.3 bank-refund request without VNPay Refund.
+ * idempotent across IPN and QueryDR, capacity race with one winner, and every other late payment opening a durable 003.3 bank-refund request without VNPay Refund.
  */
 @org.junit.jupiter.api.extension.ExtendWith(org.springframework.boot.test.system.OutputCaptureExtension.class)
 @SpringBootTest
 @AutoConfigureMockMvc
-@RecordApplicationEvents
 @ActiveProfiles("workshopoperations-mysql-test")
 @TestPropertySource(properties = {"workshop.booking.auth.allow-test-tokens=true"})
 class LatePaymentReviewIT {
@@ -70,7 +63,6 @@ class LatePaymentReviewIT {
     @Autowired private MockMvc mockMvc;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private TransactionTemplate tx;
-    @Autowired private ApplicationEvents events;
     @Autowired private GroupPaymentEvidenceService evidence;
     @Autowired private edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.service.GroupConfirmationService confirmation;
     @Autowired private BookingGroupRepository groups;
@@ -170,7 +162,6 @@ class LatePaymentReviewIT {
                 });
         assertThat(count("attendance_tickets")).isEqualTo(2);
         assertThat(count("booking_audit_evidence WHERE action = 'LATE_PAYMENT_RECONFIRMED'")).isEqualTo(1);
-        assertThat(events.stream(LatePaymentReviewQueued.class)).isEmpty();
         List<BookingGroupNotificationIntent> sent = intents.findByGroupIdOrderByCreatedAtAsc(group.id());
         assertThat(sent).extracting(BookingGroupNotificationIntent::getNotificationKind)
                 .containsExactly(GroupNotificationService.KIND_GROUP_HOLD_EXPIRED, GroupNotificationService.KIND_GROUP_CONFIRMATION);
@@ -195,13 +186,13 @@ class LatePaymentReviewIT {
         LatePaymentReview review = reviews.findByVerifiedEvidenceReference(outside.merchant()).orElseThrow();
         assertThat(reviews.findByVerifiedEvidenceReference(inside.merchant()).orElseThrow().getOutcome())
                 .isEqualTo(LatePaymentReview.AUTO_RECONFIRMED);
-        assertThat(review.getOutcome()).isEqualTo(LatePaymentReview.PENDING_MANAGER);
+        assertThat(review.getOutcome()).isEqualTo(LatePaymentReview.REFUND_REQUESTED);
         assertThat(review.getFailedConditions()).isEqualTo("ARRIVAL_WINDOW");
         assertThat(review.getArrivedAt()).isAfter(Instant.now().minus(Duration.ofMinutes(5)));
     }
 
     @Test
-    @DisplayName("T128: evidence after the earliest session started -> condition 2 fails, refund only, 24h after the evidence")
+    @DisplayName("T128: evidence after the late booking limit of a started session -> condition 2 fails, refunded, 24h after the evidence")
     void evidenceAfterTheSessionStarted_failsConditionTwoAndKeepsA24HourLimit() throws Exception {
         WorkshopSession session = session(Duration.ofDays(3), 10);
         Fixture group = pendingGroup(session, 1, Duration.ofMinutes(10), BUYER_EMAIL);
@@ -211,14 +202,10 @@ class LatePaymentReviewIT {
         apply(group);
 
         LatePaymentReview review = onlyReview();
-        assertThat(review.getOutcome()).isEqualTo(LatePaymentReview.PENDING_MANAGER);
+        assertThat(review.getOutcome()).isEqualTo(LatePaymentReview.REFUND_REQUESTED);
         assertThat(review.getFailedConditions()).contains("START_TIME");
         assertThat(review.getResultDueAt()).isAfter(review.getArrivedAt().plus(Duration.ofHours(23)))
                 .isBeforeOrEqualTo(review.getArrivedAt().plus(Duration.ofHours(24)));
-        assertThat(groups.findByGroupCode(group.code()).orElseThrow().getGroupStatus()).isEqualTo(BookingStatus.EXPIRED);
-        decide(group, review, "CONFIRM", key())
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("LATE_PAYMENT_CONFIRM_NOT_ALLOWED"));
         assertThat(groups.findByGroupCode(group.code()).orElseThrow().getGroupStatus()).isEqualTo(BookingStatus.EXPIRED);
     }
 
@@ -255,27 +242,6 @@ class LatePaymentReviewIT {
                 .filteredOn(GroupNotificationService.KIND_EXCESS_PAYMENT_MANAGER_ALERT::equals).hasSize(1);
     }
 
-    @Test
-    @DisplayName("T143: a non-Manager decision is refused 403 and leaves a denied-attempt audit entry, no review change")
-    void nonManagerDecision_isRefusedAndAudited() throws Exception {
-        WorkshopSession session = session(Duration.ofDays(3), 10);
-        Fixture group = pendingGroup(session, 1, Duration.ofMinutes(90), BUYER_EMAIL);
-        apply(group);
-        LatePaymentReview review = onlyReview();
-
-        mockMvc.perform(post("/api/v1/workshop-booking-groups/{g}/late-payment-reviews/{r}/decisions",
-                        group.code(), review.getReviewReference())
-                        .header("Authorization", "Bearer test-uid:staff").header("Idempotency-Key", key())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"decision\":\"CONFIRM\",\"reason\":\"Staff should not decide\"}"))
-                .andExpect(status().isForbidden());
-
-        assertThat(count("booking_audit_evidence WHERE action = 'LATE_PAYMENT_DECISION' AND outcome = 'DENIED' AND booking_code = '"
-                + group.code() + "'")).isEqualTo(1);
-        assertThat(reviews.findByReviewReference(review.getReviewReference()).orElseThrow().getOutcome())
-                .isEqualTo(LatePaymentReview.PENDING_MANAGER);
-    }
-
     @Autowired private edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.service.GroupHoldExpiryScheduler expiryScheduler;
 
     @Test
@@ -308,46 +274,22 @@ class LatePaymentReviewIT {
     }
 
     @Test
-    @DisplayName("T094-2: arrival after 60 minutes -> PENDING_MANAGER, payer email, reference-only alert, 24h deadline")
-    void lateBeyondWindow_queuesForManager_withAlertAndDeadline() throws Exception {
+    @DisplayName("T094-2: arrival after 60 minutes -> refund opened, payer email, no Manager alert")
+    void lateBeyondWindow_isRefundedAtOnce() throws Exception {
         WorkshopSession session = session(Duration.ofHours(10), 10);
         Fixture group = pendingGroup(session, 1, Duration.ofMinutes(90), BUYER_EMAIL);
-        // FE-001 AccountFacade.listActiveManagerEmails() reaches the review through the real recipient source.
-        when(accountFacade.listActiveManagerEmails()).thenReturn(List.of("m1@mland.test", " M1@mland.test", "m2@mland.test"));
 
         apply(group);
 
         LatePaymentReview review = onlyReview();
-        assertThat(review.getOutcome()).isEqualTo(LatePaymentReview.PENDING_MANAGER);
+        assertThat(review.getOutcome()).isEqualTo(LatePaymentReview.REFUND_REQUESTED);
         assertThat(review.getFailedConditions()).isEqualTo("ARRIVAL_WINDOW");
         assertThat(review.getResultDueAt()).isEqualTo(session.getScheduledStartAt());
         assertThat(groups.findByGroupCode(group.code()).orElseThrow().getGroupStatus()).isEqualTo(BookingStatus.EXPIRED);
         assertThat(count("capacity_holds WHERE state = 'ACTIVE'")).isZero();
         assertThat(intents.findByGroupIdOrderByCreatedAtAsc(group.id())).extracting(BookingGroupNotificationIntent::getNotificationKind)
-                .containsExactlyInAnyOrder(GroupNotificationService.KIND_GROUP_HOLD_EXPIRED, GroupNotificationService.KIND_LATE_PAYMENT_PENDING,
-                        GroupNotificationService.KIND_LATE_PAYMENT_MANAGER_ALERT, GroupNotificationService.KIND_LATE_PAYMENT_MANAGER_ALERT);
-        List<String> alertRecipients = new ArrayList<>();
-        for (BookingGroupNotificationIntent intent : intents.findByGroupIdOrderByCreatedAtAsc(group.id())) {
-            if (!GroupNotificationService.KIND_LATE_PAYMENT_MANAGER_ALERT.equals(intent.getNotificationKind())) continue;
-            var payload = notifications.readPayload(intent.getNotificationReference());
-            alertRecipients.add(payload.storedRecipient());
-            assertThat(payload.renderedSubject()).contains(group.code()).contains("Cần xử lý trước");
-            assertThat(payload.renderedBookingContent()).contains("Tiền về sau hơn 60 phút")
-                    .contains("Có thể xác nhận chỗ").doesNotContain(BUYER_EMAIL).doesNotContain("0900000000")
-                    .doesNotContain(group.merchant());
-        }
-        assertThat(alertRecipients).containsExactlyInAnyOrder("m1@mland.test", "m2@mland.test");
-        List<LatePaymentReviewQueued> alerts = events.stream(LatePaymentReviewQueued.class).toList();
-        assertThat(alerts).hasSize(1);
-        assertThat(alerts.getFirst().toString()).doesNotContain(BUYER_EMAIL).doesNotContain(group.merchant());
-
-        mockMvc.perform(get("/api/v1/late-payment-reviews").header("Authorization", "Bearer test-uid:manager"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].reviewId").value(review.getReviewReference()))
-                .andExpect(jsonPath("$[0].confirmAllowed").value(true))
-                .andExpect(jsonPath("$[0].failedConditions[0]").value("ARRIVAL_WINDOW"));
-        mockMvc.perform(get("/api/v1/late-payment-reviews").header("Authorization", "Bearer test-uid:staff"))
-                .andExpect(status().isForbidden());
+                .containsExactlyInAnyOrder(GroupNotificationService.KIND_GROUP_HOLD_EXPIRED, GroupNotificationService.KIND_LATE_PAYMENT_PENDING);
+        assertThat(count("settlement_refund_requests")).isEqualTo(1);
     }
 
     @Test
@@ -362,7 +304,7 @@ class LatePaymentReviewIT {
         apply(group);
 
         LatePaymentReview review = onlyReview();
-        assertThat(review.getOutcome()).isEqualTo(LatePaymentReview.PENDING_MANAGER);
+        assertThat(review.getOutcome()).isEqualTo(LatePaymentReview.REFUND_REQUESTED);
         assertThat(review.getFailedConditions()).contains("CAPACITY");
         assertThat(groups.findByGroupCode(group.code()).orElseThrow().getGroupStatus()).isEqualTo(BookingStatus.EXPIRED);
         assertThat(tickets.findByGroupIdOrderByLineIndexAscParticipantOrdinalAsc(group.id()))
@@ -399,7 +341,7 @@ class LatePaymentReviewIT {
         }
 
         LatePaymentReview review = onlyReview();
-        assertThat(review.getOutcome()).isEqualTo(LatePaymentReview.PENDING_MANAGER);
+        assertThat(review.getOutcome()).isEqualTo(LatePaymentReview.REFUND_REQUESTED);
         assertThat(review.getFailedConditions()).contains("CAPACITY");
         assertThat(groups.findByGroupCode(group.code()).orElseThrow().getGroupStatus()).isEqualTo(BookingStatus.EXPIRED);
         assertThat(count("capacity_holds WHERE state = 'ACTIVE'")).isZero();
@@ -432,71 +374,47 @@ class LatePaymentReviewIT {
         pool.shutdown();
 
         List<String> outcomes = reviews.findAll().stream().map(LatePaymentReview::getOutcome).sorted().toList();
-        assertThat(outcomes).containsExactly(LatePaymentReview.AUTO_RECONFIRMED, LatePaymentReview.PENDING_MANAGER);
+        assertThat(outcomes).containsExactly(LatePaymentReview.AUTO_RECONFIRMED, LatePaymentReview.REFUND_REQUESTED);
         assertThat(count("booking_groups WHERE group_status = 'CONFIRMED'")).isEqualTo(1);
     }
 
     @Test
-    @DisplayName("T094-5: Manager CONFIRM when only the window failed and 1-3 still hold")
-    void managerConfirm_whenOnlyWindowFailed() throws Exception {
+    @DisplayName("FR-068: a running session inside the late booking limit is re-held and confirmed automatically")
+    void runningSessionInsideTheLateLimit_isReconfirmed() {
         WorkshopSession session = session(Duration.ofDays(3), 10);
-        Fixture group = pendingGroup(session, 1, Duration.ofMinutes(90), BUYER_EMAIL);
+        Fixture group = pendingGroup(session, 1, Duration.ofMinutes(10), BUYER_EMAIL);
+        startedAgo(session, Duration.ofMinutes(19), SessionState.IN_PROGRESS);
+
         apply(group);
-        LatePaymentReview review = onlyReview();
 
-        decide(group, review, "CONFIRM", key())
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.outcome").value("MANAGER_CONFIRMED"));
-
+        assertThat(onlyReview().getOutcome()).isEqualTo(LatePaymentReview.AUTO_RECONFIRMED);
         assertThat(groups.findByGroupCode(group.code()).orElseThrow().getGroupStatus()).isEqualTo(BookingStatus.CONFIRMED);
-        assertThat(reviews.findByReviewReference(review.getReviewReference()).orElseThrow().getDecidedByAccountId())
-                .isEqualTo(MANAGER_ID);
-        decide(group, review, "REFUND", key())
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("LATE_PAYMENT_REVIEW_ALREADY_DECIDED"));
     }
 
     @Test
-    @DisplayName("T094-6: Manager CONFIRM is refused when capacity is gone now or condition 2 failed")
-    void managerConfirm_refusedWhenConditionsOneToThreeFail() throws Exception {
-        WorkshopSession session = session(Duration.ofDays(3), 1);
-        Fixture group = pendingGroup(session, 1, Duration.ofMinutes(90), BUYER_EMAIL);
-        apply(group);
-        LatePaymentReview review = onlyReview();
-        occupy(session, 1);
+    @DisplayName("FR-068: a paused session cannot be re-held, so the money is refunded")
+    void pausedSession_isRefunded() {
+        WorkshopSession session = session(Duration.ofDays(3), 10);
+        Fixture group = pendingGroup(session, 1, Duration.ofMinutes(10), BUYER_EMAIL);
+        WorkshopSession current = sessions.findById(session.getId()).orElseThrow();
+        current.setState(SessionState.SALES_PAUSED);
+        sessions.save(current);
 
-        decide(group, review, "CONFIRM", key())
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("LATE_PAYMENT_CONFIRM_NOT_ALLOWED"));
-        assertThat(reviews.findByReviewReference(review.getReviewReference()).orElseThrow().getOutcome())
-                .isEqualTo(LatePaymentReview.PENDING_MANAGER);
+        apply(group);
+
+        assertThat(onlyReview().getOutcome()).isEqualTo(LatePaymentReview.REFUND_REQUESTED);
         assertThat(groups.findByGroupCode(group.code()).orElseThrow().getGroupStatus()).isEqualTo(BookingStatus.EXPIRED);
-
-        WorkshopSession soon = session(Duration.ofMinutes(90), 10);
-        Fixture early = pendingGroup(soon, 1, Duration.ofMinutes(5), "early@example.com");
-        apply(early);
-        LatePaymentReview earlyReview = reviews.findAll().stream()
-                .filter(r -> r.getVerifiedEvidenceReference().equals(early.merchant())).findFirst().orElseThrow();
-        assertThat(earlyReview.getFailedConditions()).isEqualTo("START_TIME");
-        decide(early, earlyReview, "CONFIRM", key())
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.code").value("LATE_PAYMENT_CONFIRM_NOT_ALLOWED"));
     }
 
     @Test
-    @DisplayName("T094-7: Manager REFUND opens one durable bank-refund request and never calls VNPay Refund")
-    void managerRefund_opensDurableBankRefund_once() throws Exception {
-        WorkshopSession session = session(Duration.ofHours(1), 10);
+    @DisplayName("T094-7: the late payment opens one durable bank-refund request and never calls VNPay Refund")
+    void refund_opensDurableBankRefund_once() throws Exception {
+        WorkshopSession session = session(Duration.ofDays(3), 10);
         Fixture group = pendingGroup(session, 1, Duration.ofMinutes(5), BUYER_EMAIL);
+        startedAgo(session, Duration.ofMinutes(30), SessionState.IN_PROGRESS);
         apply(group);
         LatePaymentReview review = onlyReview();
-        String key = key();
-
-        decide(group, review, "REFUND", key)
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.outcome").value("REFUND_REQUESTED"))
-                .andExpect(jsonPath("$.refundRequestReference").isNotEmpty());
-        decide(group, review, "REFUND", key).andExpect(status().isOk());
+        apply(group);
 
         List<Map<String, Object>> requests = jdbc.queryForList(
                 "SELECT reason, source_reference, amount_vnd, status FROM settlement_refund_requests");
@@ -538,7 +456,7 @@ class LatePaymentReviewIT {
     }
 
     @Test
-    @DisplayName("T094-8: the same buyer already holding these sessions -> DUPLICATE_BOOKING, Manager may confirm")
+    @DisplayName("T094-8: the same buyer already holding these sessions -> DUPLICATE_BOOKING, refunded")
     void duplicateBooking_isCondition5() {
         WorkshopSession session = session(Duration.ofDays(3), 10);
         Fixture other = pendingGroup(session, 1, Duration.ofMinutes(-5), "Late.Buyer@example.com");
@@ -568,7 +486,7 @@ class LatePaymentReviewIT {
 
         apply(group);
 
-        assertThat(onlyReview().getOutcome()).isEqualTo(LatePaymentReview.PENDING_MANAGER);
+        assertThat(onlyReview().getOutcome()).isEqualTo(LatePaymentReview.REFUND_REQUESTED);
         assertThat(count("capacity_holds WHERE state = 'ACTIVE'")).isZero();
     }
 
@@ -658,24 +576,8 @@ class LatePaymentReviewIT {
         apply(group);
 
         LatePaymentReview review = onlyReview();
-        assertThat(review.getOutcome()).isEqualTo(LatePaymentReview.PENDING_MANAGER);
+        assertThat(review.getOutcome()).isEqualTo(LatePaymentReview.REFUND_REQUESTED);
         assertThat(review.getFailedConditions()).contains("AMOUNT");
-    }
-
-    @Test
-    @DisplayName("T094-10: no active Manager in FE-001 -> review queued, payer email sent, no alert email, no error")
-    void noActiveManager_queuesWithoutAlertEmail() {
-        WorkshopSession session = session(Duration.ofHours(10), 10);
-        Fixture group = pendingGroup(session, 1, Duration.ofMinutes(90), BUYER_EMAIL);
-        when(accountFacade.listActiveManagerEmails()).thenReturn(List.of());
-
-        apply(group);
-
-        assertThat(onlyReview().getOutcome()).isEqualTo(LatePaymentReview.PENDING_MANAGER);
-        assertThat(intents.findByGroupIdOrderByCreatedAtAsc(group.id()))
-                .extracting(BookingGroupNotificationIntent::getNotificationKind)
-                .containsExactly(GroupNotificationService.KIND_GROUP_HOLD_EXPIRED, GroupNotificationService.KIND_LATE_PAYMENT_PENDING);
-        assertThat(events.stream(LatePaymentReviewQueued.class)).hasSize(1);
     }
 
     // ------------------------------------------------------------------ helpers
@@ -701,15 +603,6 @@ class LatePaymentReviewIT {
                 "VNPAY-" + group.merchant(), "op-" + UUID.randomUUID(), "corr-late"));
     }
 
-    private ResultActions decide(Fixture group, LatePaymentReview review, String decision, String key) throws Exception {
-        return mockMvc.perform(post("/api/v1/workshop-booking-groups/{g}/late-payment-reviews/{r}/decisions",
-                        group.code(), review.getReviewReference())
-                .header("Authorization", "Bearer test-uid:manager")
-                .header("Idempotency-Key", key)
-                .contentType(MediaType.APPLICATION_JSON)
-                .content("{\"decision\":\"" + decision + "\",\"reason\":\"Buyer called the shop\"}"));
-    }
-
     private LatePaymentReview onlyReview() {
         List<LatePaymentReview> all = reviews.findAll();
         assertThat(all).hasSize(1);
@@ -723,6 +616,13 @@ class LatePaymentReviewIT {
     private int count(String fromClause) {
         Integer n = jdbc.queryForObject("SELECT COUNT(*) FROM " + fromClause, Integer.class);
         return n == null ? 0 : n;
+    }
+
+    private void startedAgo(WorkshopSession session, Duration ago, SessionState state) {
+        WorkshopSession current = sessions.findById(session.getId()).orElseThrow();
+        current.setScheduledStartAt(Instant.now().minus(ago));
+        current.setState(state);
+        sessions.save(current);
     }
 
     private WorkshopSession session(Duration startsIn, int capacity) {

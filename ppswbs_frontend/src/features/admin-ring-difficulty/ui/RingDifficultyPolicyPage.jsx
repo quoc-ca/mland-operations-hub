@@ -1,12 +1,55 @@
 import React, { useMemo, useState } from 'react';
-import { useFormat, useT } from '../../../shared/i18n/I18nProvider';
+import { useFormat, useLanguage, useT } from '../../../shared/i18n/I18nProvider';
 import { useRingDifficultyPolicy } from '../application/useRingDifficultyPolicy';
 import { OPTION_KINDS } from '../domain/policyValidation';
 import { adminRingDifficultyMessages } from '../messages';
 import '../admin-ring-difficulty.css';
 
-function buildOptionNameLookup(catalogueOptions) {
+const PROFILE_3D_LABELS = {
+  vi: {
+    flat: { name: 'Đai phẳng 3D (Flat)' },
+    domed: { name: 'Vòm tròn 3D (Domed)' },
+    comfort: { name: 'Lòng mo 3D (Comfort)' },
+    beveled: { name: 'Vát cạnh 3D (Beveled)' },
+    'knife-edge': { name: 'Sống dao 3D (Knife-Edge)' },
+    concave: { name: 'Lõm giữa 3D (Concave)' },
+  },
+  en: {
+    flat: { name: '3D Flat Band' },
+    domed: { name: '3D Domed' },
+    comfort: { name: '3D Comfort Fit' },
+    beveled: { name: '3D Beveled Edge' },
+    'knife-edge': { name: '3D Knife-Edge' },
+    concave: { name: '3D Concave' },
+  },
+};
+
+const TEXTURE_3D_LABELS = {
+  vi: {
+    polished: { name: 'Đánh bóng gương (Polished)' },
+    matte: { name: 'Nhám lì (Matte)' },
+    brushed: { name: 'Phay xước (Brushed)' },
+    hammered: { name: 'Đập búa (Hammered)' },
+    'ball-peen': { name: 'Búa bi (Ball-Peen)' },
+    knurled: { name: 'Khía kim cương (Knurled)' },
+    ribbed: { name: 'Kẻ gân (Ribbed)' },
+  },
+  en: {
+    polished: { name: 'Mirror Polished' },
+    matte: { name: 'Matte Finish' },
+    brushed: { name: 'Brushed Satin' },
+    hammered: { name: 'Hammered Finish' },
+    'ball-peen': { name: 'Ball-Peen Hammered' },
+    knurled: { name: 'Knurled Diamond' },
+    ribbed: { name: 'Ribbed Texture' },
+  },
+};
+
+function buildOptionNameLookup(catalogueOptions, language = 'vi') {
+  const lang = language === 'en' ? 'en' : 'vi';
   const map = new Map();
+  Object.entries(PROFILE_3D_LABELS[lang]).forEach(([k, v]) => map.set(`PROFILE_3D:${k}`, v));
+  Object.entries(TEXTURE_3D_LABELS[lang]).forEach(([k, v]) => map.set(`TEXTURE_3D:${k}`, v));
   if (!catalogueOptions) return map;
   for (const m of catalogueOptions.materials || []) map.set(`MATERIAL:${m.reference}`, m);
   for (const s of catalogueOptions.shapes || []) map.set(`SHAPE:${s.reference}`, s);
@@ -17,6 +60,7 @@ function buildOptionNameLookup(catalogueOptions) {
 
 export default function RingDifficultyPolicyPage() {
   const t = useT(adminRingDifficultyMessages);
+  const { language } = useLanguage();
   const fmt = useFormat();
 
   const {
@@ -58,7 +102,7 @@ export default function RingDifficultyPolicyPage() {
     customImageCount: 0,
   });
 
-  const optionLookup = useMemo(() => buildOptionNameLookup(catalogueOptions), [catalogueOptions]);
+  const optionLookup = useMemo(() => buildOptionNameLookup(catalogueOptions, language), [catalogueOptions, language]);
 
   const activeScoreMap = useMemo(() => {
     const map = new Map();
@@ -70,7 +114,7 @@ export default function RingDifficultyPolicyPage() {
 
   // Merge active policy optionScores with any newly active unscored options from catalogueOptions
   const mergedOptionsByKind = useMemo(() => {
-    const groups = { MATERIAL: [], SHAPE: [], GEMSTONE: [], ATTACHMENT: [] };
+    const groups = { MATERIAL: [], SHAPE: [], GEMSTONE: [], ATTACHMENT: [], PROFILE_3D: [], TEXTURE_3D: [] };
     const seen = new Set();
 
     for (const item of candidate?.optionScores || []) {
@@ -402,6 +446,7 @@ export default function RingDifficultyPolicyPage() {
           {[
             { key: 'engravingBonus', label: t('field.engravingBonus') },
             { key: 'customImageBonusPerImage', label: t('field.customImageBonusPerImage') },
+            { key: 'multiSectorBonus', label: t('field.multiSectorBonus') },
           ].map(({ key, label }) => {
             const errKey = localValidation.fieldErrors[key];
             const errId = `err-${key}`;

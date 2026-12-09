@@ -630,6 +630,14 @@ public class CatalogueSalesService implements CatalogueSalesFacade {
         return JSON.createObjectNode().put("remainingAfter", remainingAfter.toString()).toString();
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public List<PublishedProductRef> listPublishedProducts() {
+        return translated(() -> publicQueries.findPublishedProducts().stream()
+                .map(row -> new PublishedProductRef(String.valueOf(row.id()), row.name()))
+                .toList());
+    }
+
     // ---- helpers ----
 
     private static String requireOwnerRef(String ownerRecordRef) {

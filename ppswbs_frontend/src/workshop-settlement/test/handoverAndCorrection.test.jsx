@@ -27,65 +27,16 @@ async function openFolio(user) {
   await user.click(screen.getByRole('button', { name: 'Open bill' }));
 }
 
-describe('T126: Manager handover exception on an unsettled ticket folio (FR-035)', () => {
-  it('allows handover only after a confirmation with a reason, then shows the server balance', async () => {
-    const calls = mockFetch({
-      [PROFILE]: asRole('MANAGER'), [`GET ${FOLIO}`]: folio(), [`GET ${FOLIO}/add-ons`]: json(200, []),
-      [`POST ${FOLIO}/handover-exceptions`]: json(201, {}),
-    });
-    const user = userEvent.setup();
-    renderRoutes(settlementRoutes, { language: 'en', path: '/settlement' });
-    await openFolio(user);
-    await user.click(await screen.findByRole('button', { name: 'Allow handover' }));
-    const dialog = screen.getByRole('dialog');
-    expect(calls.some(call => call.method === 'POST')).toBe(false);
-    await user.click(within(dialog).getByRole('button', { name: 'Confirm' }));
-    expect(within(dialog).getByText('A reason is required.')).toBeInTheDocument();
-    await user.type(within(dialog).getByLabelText('Reason (required)'), 'Regular customer, pays tomorrow');
-    await user.click(within(dialog).getByRole('button', { name: 'Confirm' }));
-
-    expect(await screen.findByText('Handover allowed and audited. The balance below is still owed.')).toBeInTheDocument();
-    const post = calls.find(call => call.method === 'POST');
-    expect(post.path).toBe(`${FOLIO}/handover-exceptions`);
-    expect(post.body).toEqual({ reason: 'Regular customer, pays tomorrow' });
-    expect(post.headers['Idempotency-Key']).toBeTruthy();
-    expect(calls.filter(call => call.method === 'GET' && call.path === FOLIO).length).toBeGreaterThan(1);
-    expect(screen.getByText('Balance due').nextSibling).toHaveTextContent('100,000 ₫');
-  });
-
-  it('explains a conflict and offers to load the latest folio', async () => {
-    mockFetch({
-      [PROFILE]: asRole('MANAGER'), [`GET ${FOLIO}`]: folio(), [`GET ${FOLIO}/add-ons`]: json(200, []),
-      [`POST ${FOLIO}/handover-exceptions`]: json(409, { code: 'FOLIO_ALREADY_SETTLED', correlationId: 'c-h' }),
-    });
-    const user = userEvent.setup();
-    renderRoutes(settlementRoutes, { language: 'en', path: '/settlement' });
-    await openFolio(user);
-    await user.click(await screen.findByRole('button', { name: 'Allow handover' }));
-    const dialog = screen.getByRole('dialog');
-    await user.type(within(dialog).getByLabelText('Reason (required)'), 'Pays later');
-    await user.click(within(dialog).getByRole('button', { name: 'Confirm' }));
-    expect(await screen.findByText(/The record changed or the action conflicts with its current state/)).toBeInTheDocument();
-    expect(screen.getByText('Code: FOLIO_ALREADY_SETTLED')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Load latest' })).toBeInTheDocument();
-  });
-
-  it('is not offered to Staff or on a settled folio', async () => {
-    mockFetch({ [PROFILE]: asRole('STAFF'), [`GET ${FOLIO}`]: folio(), [`GET ${FOLIO}/add-ons`]: json(200, []) });
+describe('T126: no product handover before the money is proven (owner decision 2026-12-01)', () => {
+  // The Manager handover exception (FR-035) and its endpoint were removed; neither a Manager nor Staff gets the action.
+  it.each(['MANAGER', 'STAFF'])('never offers "Allow handover" to a %s on an unsettled folio', async role => {
+    const calls = mockFetch({ [PROFILE]: asRole(role), [`GET ${FOLIO}`]: folio(), [`GET ${FOLIO}/add-ons`]: json(200, []) });
     const user = userEvent.setup();
     renderRoutes(settlementRoutes, { language: 'en', path: '/settlement' });
     await openFolio(user);
     await screen.findByText('Balance due');
-    expect(screen.queryByRole('button', { name: 'Allow handover' })).toBeNull();
-  });
-
-  it('is not offered when nothing is owed', async () => {
-    mockFetch({ [PROFILE]: asRole('MANAGER'), [`GET ${FOLIO}`]: folio('0'), [`GET ${FOLIO}/add-ons`]: json(200, []) });
-    const user = userEvent.setup();
-    renderRoutes(settlementRoutes, { language: 'en', path: '/settlement' });
-    await openFolio(user);
-    await screen.findByText('Balance due');
-    expect(screen.queryByRole('button', { name: 'Allow handover' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /allow.*hand/i })).toBeNull();
+    expect(calls.some(call => call.path.includes('handover'))).toBe(false);
   });
 });
 

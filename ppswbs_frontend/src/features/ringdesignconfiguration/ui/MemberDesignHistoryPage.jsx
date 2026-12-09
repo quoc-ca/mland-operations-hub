@@ -9,7 +9,7 @@ import {
   useEmailVerificationGate,
 } from '../../accountmanagement';
 import { useLanguage, useT, useFormat } from '../../../shared/i18n/I18nProvider';
-import { MATERIAL_PALETTES, SHAPE_STROKES } from '../domain/designPreview';
+import { MATERIAL_PALETTES, SHAPE_STROKES, materialLabel, shapeLabel as resolveShapeLabel } from '../domain/designPreview';
 import { wholeMoney } from '../domain/designFormat';
 import { messages } from '../messages';
 import '../ring-design.css';
@@ -430,8 +430,11 @@ export default function MemberDesignHistoryPage() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
             {paginatedDesigns.map((d) => {
               const snapshot = d.componentSnapshot || {};
-              const matLabel = MATERIAL_PALETTES[snapshot.materialReference]?.label || snapshot.materialReference || 'Bạc Ý 925';
-              const shapeLabel = SHAPE_STROKES[snapshot.shapeReference]?.label || snapshot.shapeReference || 'Tròn cổ điển';
+              const is3d = snapshot.renderMode === '3D';
+              const matLabel = materialLabel(snapshot.materialReference, t) || snapshot.materialReference || '—';
+              const shapeLabel = is3d
+                ? t('history.shape3d', { count: snapshot.sectorCount || snapshot.sectors?.length || 1 })
+                : (resolveShapeLabel(snapshot.shapeReference, t) || snapshot.shapeReference || '—');
               const sizeVal = snapshot.ringSize || '8';
               const price = d.evaluation?.estimatedPrice || d.estimatedPrice || '0.00';
               const gemCount = (snapshot.components || []).reduce((sum, c) => sum + (Number(c.quantity) || 1), 0);
@@ -444,6 +447,7 @@ export default function MemberDesignHistoryPage() {
                     display: 'flex',
                     justifyContent: 'space-between',
                     alignItems: 'center',
+                    flexWrap: 'wrap',
                     gap: '1.25rem',
                     minHeight: '88px',
                     boxSizing: 'border-box',
@@ -451,10 +455,22 @@ export default function MemberDesignHistoryPage() {
                   }}
                   data-testid={`design-item-${d.designId}`}
                 >
-                  <div style={{ flex: '1 1 auto', minWidth: 0, overflow: 'hidden' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.35rem' }}>
-                      <span style={{ fontWeight: 700, fontSize: '1.1rem', color: '#0f172a' }}>{d.designId}</span>
-                      <span className={`ring-status-badge ${d.status?.toLowerCase()}`}>{t[d.status] || d.status}</span>
+                  {is3d && snapshot.previewImageUrl && (
+                    <img
+                      src={snapshot.previewImageUrl}
+                      alt={`3D ${d.designId}`}
+                      style={{ width: '64px', height: '48px', borderRadius: '8px', objectFit: 'cover', flexShrink: 0, border: '1px solid #cbd5e1', background: '#0f172a' }}
+                    />
+                  )}
+                  <div style={{ flex: '1 1 260px', minWidth: 0, overflow: 'hidden' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.35rem', flexWrap: 'wrap' }}>
+                      <span style={{ fontWeight: 700, fontSize: '1.1rem', color: '#0f172a', wordBreak: 'break-all' }}>{d.designId}</span>
+                      {is3d && (
+                        <span style={{ padding: '0.15rem 0.5rem', borderRadius: '999px', background: '#0f172a', color: '#fbbf24', fontSize: '0.72rem', fontWeight: 700 }}>
+                          {shapeLabel}
+                        </span>
+                      )}
+                      <span className={`ring-status-badge ${d.status?.toLowerCase()}`}>{t[`status.${d.status}`] || t[d.status] || d.status}</span>
                       <span style={{ fontSize: '0.85rem', color: '#64748b' }}>
                         {t.versionLabel} {d.designVersion}
                       </span>
@@ -472,14 +488,14 @@ export default function MemberDesignHistoryPage() {
                         WebkitBoxOrient: 'vertical',
                         wordBreak: 'break-word',
                       }}
-                      title={`Gói: ${d.packageReference} · Chất liệu: ${matLabel} · Dáng: ${shapeLabel} · Size: ${sizeVal}${gemCount > 0 ? ` · Đá: ${gemCount} viên` : ''}`}
+                      title={`${t('history.package')}: ${d.packageReference} · ${t.materialSummary}: ${matLabel} · ${t('history.shape')}: ${shapeLabel} · ${t.sizeSummary}: ${sizeVal}${gemCount > 0 ? ` · ${t('history.gems')}: ${t('stoneCount', { count: gemCount })}` : ''}`}
                     >
-                      Gói: <strong>{d.packageReference}</strong> · Chất liệu: <strong>{matLabel}</strong> · Dáng: <strong>{shapeLabel}</strong> · Size: <strong>{sizeVal}</strong>
-                      {gemCount > 0 && <span> · Đá: <strong>{gemCount} viên</strong></span>}
+                      {t('history.package')}: <strong>{d.packageReference}</strong> · {t.materialSummary}: <strong>{matLabel}</strong> · {t('history.shape')}: <strong>{shapeLabel}</strong> · {t.sizeSummary}: <strong>{sizeVal}</strong>
+                      {gemCount > 0 && <span> · {t('history.gems')}: <strong>{t('stoneCount', { count: gemCount })}</strong></span>}
                     </div>
                   </div>
 
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '1.25rem', flexShrink: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap', flex: '0 1 auto', maxWidth: '100%' }}>
                     <div style={{ textAlign: 'right', flexShrink: 0 }}>
                       <div style={{ fontSize: '0.8rem', color: '#64748b' }}>{t.estimatedPriceLabel}</div>
                       <div style={{ fontSize: '1.1rem', fontWeight: 700, color: '#b45309', whiteSpace: 'nowrap' }}>
@@ -487,7 +503,7 @@ export default function MemberDesignHistoryPage() {
                       </div>
                     </div>
 
-                    <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'nowrap', flexShrink: 0 }}>
+                    <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
                       <button
                         type="button"
                         className="ring-btn-secondary"
@@ -504,7 +520,7 @@ export default function MemberDesignHistoryPage() {
                         style={{ whiteSpace: 'nowrap', flexShrink: 0 }}
                         onClick={() =>
                           navigate(
-                            `/workshops/${encodeURIComponent(d.packageReference)}/design/configure?mode=EDIT&designId=${encodeURIComponent(
+                            `/workshops/${encodeURIComponent(d.packageReference || 'PKG-COUPLE-SILVER')}/design/${is3d ? 'configure-3d' : 'configure'}?mode=EDIT&designId=${encodeURIComponent(
                               d.designId
                             )}`
                           )

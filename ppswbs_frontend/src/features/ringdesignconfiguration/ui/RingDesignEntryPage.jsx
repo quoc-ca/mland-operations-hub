@@ -24,17 +24,23 @@ export default function RingDesignEntryPage() {
         {!isAuthenticated && (
           <div className="ring-notice-banner" role="note" style={{ background: '#eff6ff', borderColor: '#bfdbfe', color: '#1e40af', marginTop: '0.75rem' }}>
             <span>💡</span>
-            <span>Bạn đang trải nghiệm với tư cách Khách. Bạn có thể xem trước mẫu nhẫn, vui lòng <a href={`/login?returnTo=${encodeURIComponent(window.location.pathname)}`} style={{ color: '#2563eb', fontWeight: 600 }}>đăng nhập</a> để lưu trữ mẫu thiết kế.</span>
+            <span>
+              {t('entry.guestBannerBefore')}
+              <a href={`/login?returnTo=${encodeURIComponent(window.location.pathname)}`} style={{ color: '#2563eb', fontWeight: 600 }}>
+                {t('entry.guestBannerLink')}
+              </a>
+              {t('entry.guestBannerAfter')}
+            </span>
           </div>
         )}
       </div>
 
-      <div style={{ maxWidth: '860px', margin: '2rem auto 0' }}>
+      <div style={{ maxWidth: '1100px', margin: '2rem auto 0' }}>
         <h2 style={{ fontSize: '1.4rem', fontWeight: 600, marginBottom: '1.5rem', textAlign: 'center' }}>
           {t('chooseStartingPoint')}
         </h2>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.5rem' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '1.5rem' }}>
           {/* Card 1: Choose from models */}
           <div
             className="ring-section-card"
@@ -70,7 +76,7 @@ export default function RingDesignEntryPage() {
             </button>
           </div>
 
-          {/* Card 2: Blank design */}
+          {/* Card 2: Blank 2D design */}
           <div
             className="ring-section-card"
             style={{
@@ -102,6 +108,49 @@ export default function RingDesignEntryPage() {
               }}
             >
               {t('startConfiguring')}
+            </button>
+          </div>
+
+          {/* Card 3: Interactive 3D design */}
+          <div
+            className="ring-section-card"
+            data-testid="entry-3d-card"
+            style={{
+              cursor: 'pointer',
+              border: '2px solid #f59e0b',
+              background: 'linear-gradient(180deg, #fffbeb 0%, #ffffff 100%)',
+              transition: 'all 0.2s ease',
+              display: 'flex',
+              flexDirection: 'column',
+              justifyContent: 'space-between',
+            }}
+            onClick={() => navigate(`/workshops/${encodeURIComponent(packageReference)}/design/configure-3d`)}
+          >
+            <div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+                <span style={{ fontSize: '2.5rem' }}>🧊</span>
+                <span style={{ fontSize: '0.75rem', fontWeight: 700, padding: '0.2rem 0.6rem', borderRadius: '999px', background: '#0f172a', color: '#fbbf24' }}>
+                  3D STUDIO
+                </span>
+              </div>
+              <h3 style={{ fontSize: '1.2rem', fontWeight: 600, color: '#0f172a', margin: '0 0 0.5rem' }}>
+                {t('threeDChoiceTitle')}
+              </h3>
+              <p style={{ fontSize: '0.9rem', color: '#64748b', lineHeight: 1.5, margin: 0 }}>
+                {t('threeDChoiceDesc')}
+              </p>
+            </div>
+            <button
+              type="button"
+              className="ring-btn-primary"
+              data-testid="entry-3d-start-btn"
+              style={{ marginTop: '1.5rem', background: '#b45309' }}
+              onClick={(e) => {
+                e.stopPropagation();
+                navigate(`/workshops/${encodeURIComponent(packageReference)}/design/configure-3d`);
+              }}
+            >
+              {t('start3DConfiguring')}
             </button>
           </div>
         </div>

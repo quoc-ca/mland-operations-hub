@@ -49,8 +49,12 @@ public class WorkshopOperationsFacadeImpl implements WorkshopOperationsFacade {
     private final edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.service.BookingAttendanceOutcomeService bookingAttendanceOutcomeService;
     private final WorkshopAddOnService addOnService;
     private final edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.dao.SessionStaffAssignmentRepository staffAssignmentRepository;
+    private final edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.service.WorkshopBookingSettingsService bookingSettingsService;
+    private final edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.service.BookingWindowPolicy bookingWindowPolicy;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private WorkshopLocationRepository locationRepository;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private WorkshopPackageRepository packageRepository;
 
     @Override
     @Transactional(readOnly = true)
@@ -82,12 +86,13 @@ public class WorkshopOperationsFacadeImpl implements WorkshopOperationsFacade {
         }
 
         WorkshopSession session = sessionOpt.get();
-        Instant now = Instant.now();
+        var window = bookingWindowPolicy.current();
+        Instant now = window.now();
         int activeHolds = capacityHoldRepository.sumActiveHoldsForSession(session.getId(), now);
         int confirmedSeats = entitlementRepository.countActiveConfirmedSeatsForSession(session.getId());
         int remainingCapacity = Math.max(0, session.getCapacity() - activeHolds - confirmedSeats);
 
-        boolean selectable = session.getState() == SessionState.PUBLISHED && remainingCapacity > 0;
+        boolean selectable = window.allows(session) && remainingCapacity > 0;
         Long locationRef = session.getLocation() != null ? session.getLocation().getId() : null;
 
         return new SaleEligibilitySnapshot(
@@ -100,6 +105,14 @@ public class WorkshopOperationsFacadeImpl implements WorkshopOperationsFacade {
             remainingCapacity,
             session.getWorkshopDate()
         );
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public BookingSettingsSnapshot getBookingSettings() {
+        var settings = bookingSettingsService.read();
+        return new BookingSettingsSnapshot(settings.lateBookingLimitMinutes(), settings.furthestBookingDays(),
+                settings.depositPerTicketVnd());
     }
 
     @Override
@@ -408,6 +421,15 @@ public class WorkshopOperationsFacadeImpl implements WorkshopOperationsFacade {
         if (locationRepository == null) return List.of();
         return locationRepository.findByActiveTrue().stream()
                 .map(loc -> new WorkshopLocationSnapshot(loc.getId(), loc.getCode(), loc.getDisplayName(), loc.isActive()))
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<PublishedPackageRef> listPublishedPackages() {
+        if (packageRepository == null) return List.of();
+        return packageRepository.findByStateOrderByIdAsc(WorkshopPackageState.PUBLISHED).stream()
+                .map(pkg -> new PublishedPackageRef(String.valueOf(pkg.getId()), pkg.getName()))
                 .toList();
     }
 }

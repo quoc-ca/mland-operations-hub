@@ -3,9 +3,9 @@
 > **2026-11-25: OTA đã bị loại** (feature 003.4): rail còn 9 nhóm (bỏ `ota`), còn 5 hàng đợi có badge, read R-4 bị gỡ. ID giữ nguyên; phần còn nhắc OTA là lịch sử. Xem [quyết định loại OTA](../003-workshop-management/ota-removal-2026-11-25.md).
 
 **Date created**: 2026-11-22 (decisions); split out of `013-manager-home` on 2026-11-25
-**Date updated**: 2026-11-29
+**Date updated**: 2026-12-05
 **Author**: Hồ Hoàng Quốc
-**Last updated by**: Hồ Hoàng Quốc
+**Last updated by**: Phan Sơn
 
 **Feature Branch**: `014-navigation-shell` (spec only; no git branch was created for it)
 
@@ -38,6 +38,8 @@ any screen it links to. Each page, queue and count belongs to its owning feature
 | 013 Staff consultation chat | Owns the consultation inbox that the `customers/consultations` badge counts. |
 | 011 Review management | Has no "awaiting moderation" queue, so the `customers/reviews` tab has no badge (decision 2026-11-18). |
 | 001 Account management | Role and sign-in. Decides which groups a role sees together with the route access matrix. |
+| 012 Workshop ring design configuration | *(Proposed 2026-12-05)* Owns the Manager suggested ring models CRUD page linked from `products/ring-models`. |
+| 016 Homepage banner studio | *(Proposed 2026-12-05)* Owns the Manager Homepage Banner Studio page linked from `system/banners`. |
 | All other features | Their pages appear as tabs of the groups below; the shell never changes their content. |
 
 **Out of scope:** the content of any page, the Ctrl K search box, new dedicated count endpoints
@@ -82,6 +84,11 @@ and Manager Home is merged with the Manager Dashboard (010). Approved on the pro
 - Q: Which tab is current on `/operations/admin?tab=sessions`? → A: `locations`, like the other two sections of that page. This replaces the earlier rule that moved it to the `sessions` tab.
 
 - Q: Which other names change? → A: The Manager `home` group and `dashboard` tab read "Tổng quan" in Vietnamese; the catalogue header button reads "Nhập từ Excel" (English "Excel import"); the carrier group and tab read "Vận đơn"; the English name of the collections `reconciliation` tab is "Collection reconciliation". The same day, menu entries, home cards and page headings outside the shell were aligned with the tab names.
+
+### Session 2026-12-05 (Proposed Manager tabs & per-tab sync — Phan Sơn)
+
+- Q: Where do the new Manager management screens for Banner Studio (016) and Suggested Ring Models (012) sit without exceeding the 5-tab-per-group limit (`FR-002`)? → A: `workshop` already has 5/5 tabs, and `navModel.js` already includes `system/ring-difficulty` (Admin-only, synced into `FR-002` below, bringing `system` to 4 existing tabs). Adding Banner Studio (`banners`, Manager-only) brings `system` to the 5/5 ceiling, and adding Suggested Ring Models (`ring-models`, Manager-only) brings `products` to 3/5 tabs. Both new tabs have no count badges.
+- Q: How do mixed-role groups (`products` and `system`) handle tab visibility and direct URL navigation? → A: Visibility is evaluated **per tab** (mirroring `navModel.js`): Staff sees only `list` and `categories` under `products`; Admin sees only `email-templates`, `delivery-logs`, and `ring-difficulty` under `system`. Direct browser navigation to the two new Manager-only routes (`products/ring-models`, `system/banners`) by any non-Manager role (`STAFF`, `ADMIN`, `MEMBER`, `CARRIER`) is replaced to `/404` before any API request; Guests are prompted to sign in.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -147,22 +154,24 @@ A user collapses the rail to icons only to gain room, and the choice is remember
 
 `/staff/home` has the exact browser-route allowlist `STAFF` (Session 2026-11-26). Direct navigation by `MEMBER`, `MANAGER`, `ADMIN`, or `CARRIER` is replaced to `/404` before any request; a Guest is asked to sign in.
 
+*(Proposed 2026-12-05)* The two new Manager-only management routes linked from `products/ring-models` (012) and `system/banners` (016) carry the exact browser-route allowlist `MANAGER`. Direct navigation by `STAFF`, `ADMIN`, `MEMBER`, or `CARRIER` is replaced to `/404` before any API request; a Guest is asked to sign in.
+
 ### Functional Requirements
 
-- **FR-001** *(access)*: The rail shows a group to a role by the same rules the old sidebar used (Manager only, Manager and Staff, everyone but Admin). The server decides every permission; hiding a menu entry is not the control. Staff, Admin, Member and signed-out visitors see no Manager figure.
+- **FR-001** *(access)*: The rail evaluates visibility **per tab** (a group appears when at least one of its tabs is visible to the active role: Manager only, Manager and Staff, Manager and Admin, Admin only, or everyone except Admin/Carrier). Specifically, Staff sees only `list` and `categories` in `products` (never `ring-models`), and Admin sees only `email-templates`, `delivery-logs`, and `ring-difficulty` in `system` (never `audit` or `banners`). The server decides every permission; hiding a menu entry is not the control. Staff, Admin, Member and signed-out visitors see no Manager figure.
 - **FR-002** *(rail and tabs)*: The rail has the 9 groups below. Inside a group the pages are tabs, at most 5 per group, no horizontal scrolling. The group and tab ids are a contract used by the badges. No former menu entry is dropped; "Thêm sản phẩm", "Nhập từ Excel", "Tạo chương trình" and "Thêm khung giờ" are buttons in the page header, not menu entries.
 
   | Group (id) | Tabs (id) |
   | --- | --- |
   | Tổng quan (`home`) | Manager "Tổng quan"; Staff "Trang chủ" `/staff/home` |
-  | Sản phẩm (`products`) | Danh sách sản phẩm `list`, Danh mục `categories` |
+  | Sản phẩm (`products`) | Danh sách sản phẩm `list`, Danh mục `categories`, *(Proposed 2026-12-05, Manager-only)* Mẫu nhẫn gợi ý `ring-models` |
   | Ưu đãi (`promotions`) | Chương trình ưu đãi `programs`, Chính sách điểm `point-policy` |
   | Khách hàng (`customers`) | Duyệt thiết kế `design-review`, Đơn gia công `custom-orders-ops`, Tư vấn `consultations`, Đánh giá `reviews` |
   | Bán lẻ (`retail`) | Đơn bán lẻ `orders`, Đối soát thanh toán `reconciliation` |
   | Workshop (`workshop`) | Điều phối ca (Staff: Ca của tôi) `sessions`, Chi nhánh và lịch ca `locations`, Gói workshop `packages`, Chi nhánh áp dụng gói `availability`, Dịch vụ thêm của gói `add-ons` |
   | Thu tiền (`collect`) | Hóa đơn vé `folio`, Chốt sổ tiền mặt `cash-close`, Thanh toán trễ `late-payments`, Đối soát thu tiền `reconciliation`, Khoản thiếu Mland chịu `absorbed` |
   | Vé và hoàn tiền (`tickets`) | Yêu cầu đổi vé `change-requests`, Hỗ trợ đổi vé và hủy `ticket-actions`, Hàng đợi hoàn tiền `refunds`, Hồ sơ quyết toán `cases` |
-  | Hệ thống (`system`) | Mẫu thông báo email `email-templates`, Nhật ký gửi email `delivery-logs`, Lịch sử thao tác `audit` |
+  | Hệ thống (`system`) | Mẫu thông báo email `email-templates`, Nhật ký gửi email `delivery-logs`, Độ khó thiết kế nhẫn `ring-difficulty` *(Admin-only, synced from navModel)*, Lịch sử thao tác `audit`, *(Proposed 2026-12-05, Manager-only)* Banner trang chủ `banners` |
 
   *(2026-11-29, Hồ Hoàng Quốc)* `tickets/refunds` is shown to Manager and Staff (003.3 FR-040: Staff enter refund
   accounts at the counter). Staff open `/settlement/refunds` (their own list, no badge); the Manager link keeps

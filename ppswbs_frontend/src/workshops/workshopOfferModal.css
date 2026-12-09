@@ -1,0 +1,185 @@
+.wk-offer-trigger {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px dashed #d1d5db;
+  background: #f8f9fa;
+  cursor: pointer;
+  text-align: left;
+  width: 100%;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.wk-offer-trigger:hover {
+  border-color: #1a1a1a;
+  background: rgba(238, 220, 53, 0.14);
+}
+
+/* Voucher Detail Popup: Laptop col 3 -> col 10 (8 columns), padding 15px */
+.wk-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: rgba(17, 24, 39, 0.56);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px;
+}
+
+.wk-modal-dialog {
+  width: calc(8 / 12 * 100vw);
+  min-width: 300px;
+  max-height: 85vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 14px;
+  padding: 15px;
+  box-shadow: 0 20px 48px rgba(15, 23, 42, 0.24);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.wk-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.wk-modal-title {
+  margin: 0;
+  font-family: 'Oswald', sans-serif;
+  font-size: 20px;
+  font-weight: 700;
+  color: #1a1a1a;
+  line-height: 1.25;
+}
+
+.wk-modal-close {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid #e5e7eb;
+  background: #f8f9fa;
+  color: #1a1a1a;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.wk-modal-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.wk-modal-item {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #f8f9fa;
+  border: 1px solid #e5e7eb;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.wk-modal-item-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.wk-modal-tag {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  text-transform: uppercase;
+}
+
+.wk-modal-tag.is-voucher {
+  background: #eedc35;
+  color: #1a1a1a;
+}
+
+.wk-modal-tag.is-auto {
+  background: #1a1a1a;
+  color: #ffffff;
+}
+
+.wk-modal-discount {
+  font-size: 15px;
+  color: #b91c1c;
+}
+
+.wk-modal-item-name {
+  font-size: 14px;
+  font-weight: 700;
+  color: #1a1a1a;
+}
+
+.wk-modal-item-meta {
+  font-size: 12.5px;
+  color: #5b636e;
+}
+
+.wk-modal-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid #e5e7eb;
+}
+
+.wk-modal-link {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #1a1a1a;
+  text-decoration: none;
+  border-bottom: 2px solid #eedc35;
+  padding-bottom: 2px;
+}
+
+.wk-modal-close-btn {
+  min-height: 40px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  border: 1px solid #e5e7eb;
+  background: #f8f9fa;
+  color: #1a1a1a;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+@media (max-width: 1023px) {
+  .wk-modal-dialog {
+    width: calc(8 / 12 * 100vw);
+    min-width: 0;
+    padding: 10px;
+  }
+}
+
+@media (max-width: 767px) {
+  .wk-modal-dialog {
+    width: calc(8 / 12 * 100vw);
+    padding: 10px;
+  }
+}

@@ -252,7 +252,7 @@ describe('Customer refund-account page', () => {
     const calls = mockFetch({ 'POST /api/v1/refund-account-links/tok123': new Response(null, { status: 204 }) });
     const user = userEvent.setup();
     const { container } = renderRoutes(settlementRoutes, { language: 'en', path: '/refund-account#tok123', session: fakeSession('signed-out') });
-    await user.type(await screen.findByLabelText('Bank'), 'VCB');
+    await user.selectOptions(await screen.findByLabelText('Bank'), 'VCB');
     await user.type(screen.getByLabelText('Account number'), '0123456789');
     await user.type(screen.getByLabelText('Account holder name'), 'NGUYEN VAN A');
     await user.click(screen.getByRole('button', { name: 'Review details' }));
@@ -269,7 +269,7 @@ describe('Customer refund-account page', () => {
     mockFetch({ 'POST /api/v1/refund-account-links/old': json(410, { code: 'REFUND_ACCOUNT_LINK_NOT_USABLE', correlationId: 'c' }) });
     const user = userEvent.setup();
     renderRoutes(settlementRoutes, { language: 'en', path: '/refund-account#old', session: fakeSession('signed-out') });
-    await user.type(await screen.findByLabelText('Bank'), 'VCB');
+    await user.selectOptions(await screen.findByLabelText('Bank'), 'VCB');
     await user.type(screen.getByLabelText('Account number'), '1');
     await user.type(screen.getByLabelText('Account holder name'), 'A');
     await user.click(screen.getByRole('button', { name: 'Review details' }));

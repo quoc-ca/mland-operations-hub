@@ -68,6 +68,11 @@ public class IdentityGateFilter extends OncePerRequestFilter {
             return true;
         }
 
+        // 003.2 FR-075: public read of the booking settings.
+        if ("GET".equalsIgnoreCase(request.getMethod()) && "/api/v1/workshop-booking-settings".equals(path)) {
+            return true;
+        }
+
         if ("GET".equalsIgnoreCase(request.getMethod())
                 && "/api/v1/integrations/payments/vnpay/events".equals(path)) {
             return true;
@@ -157,6 +162,17 @@ public class IdentityGateFilter extends OncePerRequestFilter {
             return true;
         }
         if ("GET".equalsIgnoreCase(request.getMethod()) && path.startsWith("/api/v1/workshop-design-options")) {
+            return true;
+        }
+        // Feature-012 Phase 11 Public Suggested-Model Image
+        if ("GET".equalsIgnoreCase(request.getMethod())
+                && path.matches("/api/v1/workshop-design-models/[^/]+/image")) {
+            return true;
+        }
+        // Feature-016 Public Homepage Banners & Published Media
+        if ("GET".equalsIgnoreCase(request.getMethod())
+                && ("/api/v1/homepage-banners".equals(path)
+                        || path.matches("/api/v1/homepage-banners/media/[^/]+"))) {
             return true;
         }
 

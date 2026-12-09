@@ -23,15 +23,18 @@ async function openMenuAs(role) {
   await userEvent.setup().click(await screen.findByRole('button', { name: /Tùy chọn tài khoản/ }));
 }
 
-describe('T119 promotion management link in the top bar', () => {
-  it('is shown to a Manager', async () => {
+describe('T119 work portal & profile links in the top bar user menu', () => {
+  it('shows only work home (/manager/dashboard) and profile (/profile) to a Manager', async () => {
     await openMenuAs('MANAGER');
-    expect(await screen.findByRole('menuitem', { name: /Chương trình ưu đãi/ })).toHaveAttribute('href', '/promotion-management/programs');
+    expect(await screen.findByRole('menuitem', { name: /Cổng công việc/ })).toHaveAttribute('href', '/manager/dashboard');
+    expect(screen.getByRole('menuitem', { name: /Hồ sơ cá nhân/ })).toHaveAttribute('href', '/profile');
+    expect(screen.queryByRole('menuitem', { name: /Chương trình ưu đãi/ })).toBeNull();
   });
 
-  it('is not shown to an Admin, nor is product management (002 route masking: STAFF/MANAGER only)', async () => {
+  it('shows only work home (/admin/accounts) and profile (/profile) to an Admin', async () => {
     await openMenuAs('ADMIN');
-    expect(await screen.findByRole('menuitem', { name: /Tài khoản|tài khoản/ })).toBeInTheDocument();
+    expect(await screen.findByRole('menuitem', { name: /Cổng công việc/ })).toHaveAttribute('href', '/admin/accounts');
+    expect(screen.getByRole('menuitem', { name: /Hồ sơ cá nhân/ })).toHaveAttribute('href', '/profile');
     expect(screen.queryByRole('menuitem', { name: /Quản trị Sản phẩm/ })).toBeNull();
     expect(screen.queryByRole('menuitem', { name: /Chương trình ưu đãi/ })).toBeNull();
   });

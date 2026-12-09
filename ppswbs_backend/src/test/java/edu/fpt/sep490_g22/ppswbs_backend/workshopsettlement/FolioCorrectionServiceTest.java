@@ -228,7 +228,7 @@ class FolioCorrectionServiceTest {
         when(collections.findByBillReferenceOrderByIdAsc("BILL-T")).thenReturn(List.of(
                 SettlementFolioCollection.builder().collectionReference("C-CASH").method(FolioCollectionMethod.CASH)
                         .amountVnd(20_000L).status(FolioCollectionStatus.CONFIRMED).build(),
-                SettlementFolioCollection.builder().collectionReference("C-FAIL").method(FolioCollectionMethod.BANK_TRANSFER)
+                SettlementFolioCollection.builder().collectionReference("C-FAIL").method(FolioCollectionMethod.VNPAY)
                         .amountVnd(10_000L).status(FolioCollectionStatus.FAILED).build(),
                 SettlementFolioCollection.builder().collectionReference("C-VNP").method(FolioCollectionMethod.VNPAY)
                         .amountVnd(25_000L).status(FolioCollectionStatus.CONFIRMED).build()));

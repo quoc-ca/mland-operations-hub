@@ -6,7 +6,8 @@ import { ConfirmDialog } from '../../../shared/ui/components';
 import { sharedMessages } from '../../../shared/ui/messages';
 import DesignImage from '../components/DesignImage';
 import RingPreview from '../../ringdesignconfiguration/ui/RingPreview';
-import { derivePreviewModel } from '../../ringdesignconfiguration/domain/designPreview';
+import RingCanvas3D from '../../ringdesignconfiguration/ui/threed/RingCanvas3D';
+import { derivePreviewModel, derive3dPreviewModel } from '../../ringdesignconfiguration/domain/designPreview';
 import { messages as ringMessages } from '../../ringdesignconfiguration/messages';
 import {
   isEmailNotVerifiedError,
@@ -34,10 +35,13 @@ export default function CustomOrderDetailPage() {
   const [selectedImage, setSelectedImage] = useState(null);
   const [paymentNotice, setPaymentNotice] = useState(null);
 
+  const is3dMode = order?.designSnapshot?.renderMode === '3D';
   const previewModel = useMemo(() => {
     if (!order?.designSnapshot) return null;
-    return derivePreviewModel(order.designSnapshot, (k) => ringMessages.vi[k] || k);
-  }, [order?.designSnapshot]);
+    return is3dMode
+      ? derive3dPreviewModel(order.designSnapshot, (k) => ringMessages.vi[k] || k)
+      : derivePreviewModel(order.designSnapshot, (k) => ringMessages.vi[k] || k);
+  }, [order?.designSnapshot, is3dMode]);
 
   // Fix Bug 1: bfcache unlocks actionLoading when navigating back from payment gateway
   useEffect(() => {
@@ -607,7 +611,16 @@ export default function CustomOrderDetailPage() {
             </span>
             {previewModel && (
               <div style={{ background: '#f8fafc', padding: '1rem', borderRadius: 8, border: '1px solid #e2e8f0', marginBottom: '1rem' }} data-testid="order-ring-svg-preview">
-                <RingPreview previewModel={previewModel} readOnly={true} />
+                {is3dMode ? (
+                  <RingCanvas3D
+                    config={snapshot}
+                    readOnly={true}
+                    fallbackImageUrl={snapshot?.previewImageUrl}
+                    height={320}
+                  />
+                ) : (
+                  <RingPreview previewModel={previewModel} readOnly={true} />
+                )}
               </div>
             )}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1rem', fontSize: '0.9rem' }}>

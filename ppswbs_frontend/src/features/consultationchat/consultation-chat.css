@@ -11,13 +11,13 @@ body,
   height: calc(100vh - 120px);
   min-height: 600px;
   background: #fbfbf9;
-  border-radius: 12px;
+  border-radius: 14px;
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05);
-  border: 1px solid #e7e5e0;
+  border: 1px solid #e5e7eb;
   overflow: hidden;
-  margin: 1.5rem auto;
+  margin: 24px 0;
   width: 100%;
-  max-width: 1280px;
+  max-width: none;
   box-sizing: border-box;
 }
 

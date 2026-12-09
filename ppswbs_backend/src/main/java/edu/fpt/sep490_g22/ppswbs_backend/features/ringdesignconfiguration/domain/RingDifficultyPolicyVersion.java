@@ -28,6 +28,10 @@ public class RingDifficultyPolicyVersion {
     @Column(name = "custom_image_bonus_per_image", nullable = false, precision = 18, scale = 4)
     private BigDecimal customImageBonusPerImage;
 
+    @Column(name = "multi_sector_bonus", nullable = false, precision = 18, scale = 4)
+    @Builder.Default
+    private BigDecimal multiSectorBonus = new BigDecimal("0.2500");
+
     @Column(name = "easy_max", nullable = false, precision = 18, scale = 4)
     private BigDecimal easyMax;
 

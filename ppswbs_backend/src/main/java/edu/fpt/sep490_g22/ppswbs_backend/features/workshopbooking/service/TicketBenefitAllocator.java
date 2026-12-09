@@ -19,8 +19,6 @@ public final class TicketBenefitAllocator {
 
     /** The VNPay minimum applies to the group collection, not to a ticket price (FR-036). */
     public static final long VNPAY_MINIMUM_VND = 5_000;
-    /** A ticket collects min(final price, this amount) at booking; the rest is its checkout balance (FR-035). */
-    public static final long DEPOSIT_VND = 200_000;
 
     private TicketBenefitAllocator() {
     }
@@ -65,9 +63,11 @@ public final class TicketBenefitAllocator {
      * @param voucherDiscountVnd total voucher discount of the group (0 when no voucher)
      * @param pointsUsed         total whole points applied to the cart after the voucher
      * @param pointValueVnd      VND value of one point in the recorded policy (positive when points are used)
+     * @param depositVnd         the deposit per ticket in force (FR-069): a ticket collects min(final price, this)
+     *                           at booking and the rest is its checkout balance (FR-035)
      */
     public static GroupResult allocate(List<TicketInput> tickets, long voucherDiscountVnd, long pointsUsed,
-                                       long pointValueVnd) {
+                                       long pointValueVnd, long depositVnd) {
         if (tickets == null || tickets.isEmpty()) throw new IllegalArgumentException("A cart needs a ticket");
         if (voucherDiscountVnd < 0 || pointsUsed < 0) throw new IllegalArgumentException("Benefits cannot be negative");
         int n = tickets.size();
@@ -81,7 +81,7 @@ public final class TicketBenefitAllocator {
             voucherCaps[i] = voucherWeights[i];
         }
         long[] voucher = spread(voucherDiscountVnd, voucherWeights, voucherCaps);
-        return collect(tickets, new long[n], voucher, pointsUsed, pointValueVnd);
+        return collect(tickets, new long[n], voucher, pointsUsed, pointValueVnd, depositVnd);
     }
 
     /**
@@ -89,7 +89,8 @@ public final class TicketBenefitAllocator {
      * ticket pays price - its automatic share - its voucher share, and only then are the points spread. Nothing is
      * split again here, so quote, booking and settlement all see 006's numbers.
      */
-    public static GroupResult allocateShares(List<TicketInput> tickets, long pointsUsed, long pointValueVnd) {
+    public static GroupResult allocateShares(List<TicketInput> tickets, long pointsUsed, long pointValueVnd,
+                                             long depositVnd) {
         if (tickets == null || tickets.isEmpty()) throw new IllegalArgumentException("A cart needs a ticket");
         int n = tickets.size();
         long[] auto = new long[n];
@@ -102,11 +103,12 @@ public final class TicketBenefitAllocator {
             auto[i] = t.autoShareVnd();
             voucher[i] = t.voucherShareVnd();
         }
-        return collect(tickets, auto, voucher, pointsUsed, pointValueVnd);
+        return collect(tickets, auto, voucher, pointsUsed, pointValueVnd, depositVnd);
     }
 
     private static GroupResult collect(List<TicketInput> tickets, long[] auto, long[] voucherOnly, long pointsUsed,
-                                       long pointValueVnd) {
+                                       long pointValueVnd, long depositVnd) {
+        if (depositVnd <= 0) throw new IllegalArgumentException("The deposit must be positive");
         if (pointsUsed < 0) throw new IllegalArgumentException("Benefits cannot be negative");
         if (pointsUsed > 0 && pointValueVnd <= 0) throw new IllegalArgumentException("A point needs a positive value");
         int n = tickets.size();
@@ -134,11 +136,11 @@ public final class TicketBenefitAllocator {
             if (finalPrice == 0) {
                 collected = 0;
                 kind = TicketCollectionKind.FREE;
-            } else if (finalPrice <= DEPOSIT_VND) {
+            } else if (finalPrice <= depositVnd) {
                 collected = finalPrice;
                 kind = TicketCollectionKind.FULL;
             } else {
-                collected = DEPOSIT_VND;
+                collected = depositVnd;
                 kind = TicketCollectionKind.DEPOSIT;
             }
             groupCollection += collected;

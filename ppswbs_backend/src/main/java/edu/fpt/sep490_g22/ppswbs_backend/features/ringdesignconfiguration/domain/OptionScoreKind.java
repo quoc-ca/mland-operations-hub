@@ -4,5 +4,7 @@ public enum OptionScoreKind {
     MATERIAL,
     SHAPE,
     GEMSTONE,
-    ATTACHMENT
+    ATTACHMENT,
+    PROFILE_3D,
+    TEXTURE_3D
 }

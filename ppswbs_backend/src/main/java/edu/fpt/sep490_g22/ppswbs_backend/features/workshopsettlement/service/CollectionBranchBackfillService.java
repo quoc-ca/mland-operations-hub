@@ -17,7 +17,7 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * One-off back-fill of {@code settlement_folio_collections.branch_id} for the transfer and VNPay rows created before
+ * One-off back-fill of {@code settlement_folio_collections.branch_id} for the VNPay rows created before
  * every collection carried its branch (003.3 T133, A12). The branch is the ticket's canonical
  * {@code workshop_location.id} read per ticket through the 003.1 facade {@code getTicketFolioContext}; there is no SQL
  * across modules. A row whose ticket cannot be resolved stays NULL and is returned so the caller can list it in the
@@ -41,7 +41,7 @@ public class CollectionBranchBackfillService {
     @Transactional
     public Result backfill() {
         List<SettlementFolioCollection> missing = collections.findByBranchIdIsNullAndMethodIn(
-                List.of(FolioCollectionMethod.BANK_TRANSFER, FolioCollectionMethod.VNPAY));
+                List.of(FolioCollectionMethod.VNPAY));
         Map<String, Optional<Long>> branchByTicket = new LinkedHashMap<>();
         int filled = 0;
         List<String> unresolved = new ArrayList<>();

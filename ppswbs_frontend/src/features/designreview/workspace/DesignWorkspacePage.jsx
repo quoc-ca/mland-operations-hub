@@ -27,17 +27,24 @@ import {
 function formatDesignOptionLabel(d) {
   if (!d) return '';
   const snap = d.componentSnapshot || {};
+  const is3d = snap.renderMode === '3D';
   const preview = derivePreviewModel(snap);
 
   const mat = preview.material?.label || 'Bạc Ý 925';
-  const shape = preview.shape?.label || 'Tròn cổ điển';
+  const shape = is3d
+    ? `[3D · ${snap.sectorCount || snap.sectors?.length || 1} phần]`
+    : (preview.shape?.label || 'Tròn cổ điển');
   const size = `Size ${preview.ringSize || '8'} (${preview.circumferenceMm || 48}mm)`;
 
   const totalGems = (snap.components || []).reduce((sum, c) => sum + (Number(c.quantity) || 1), 0);
   const gemsText = totalGems > 0 ? `${totalGems} đá quý` : 'Không đính đá';
 
-  const hasTextEngraving = Boolean(snap.engravingText || (snap.engravings && snap.engravings.length > 0));
-  const hasImgEngraving = Boolean(snap.customImages && snap.customImages.length > 0);
+  const hasTextEngraving = Boolean(
+    snap.engravingText || (snap.engravings && snap.engravings.length > 0) || (snap.engraving?.enabled && snap.engraving?.items?.length > 0)
+  );
+  const hasImgEngraving = Boolean(
+    (snap.customImages && snap.customImages.length > 0) || (snap.engraving?.customImages?.length > 0)
+  );
   let engravingText = 'Không khắc';
   if (hasTextEngraving && hasImgEngraving) {
     engravingText = 'Khắc chữ + ảnh';
@@ -411,10 +418,20 @@ export default function DesignWorkspacePage() {
 
                   {selectedDesignObj && (() => {
                     const snap = selectedDesignObj.componentSnapshot || {};
+                    const is3d = snap.renderMode === '3D';
                     const preview = derivePreviewModel(snap);
                     const totalGems = (snap.components || []).reduce((sum, c) => sum + (Number(c.quantity) || 1), 0);
-                    const cost = selectedDesignObj.evaluation?.estimatedCost;
+                    const cost = selectedDesignObj.evaluation?.estimatedCost ?? selectedDesignObj.evaluation?.estimatedPrice ?? selectedDesignObj.estimatedPrice;
                     const diffScore = selectedDesignObj.evaluation?.difficultyScore;
+                    const engItems = snap.engraving?.enabled ? (snap.engraving?.items || []) : [];
+                    const customImages = snap.engraving?.customImages || snap.customImages || [];
+                    const engravingDisplay = snap.engravingText
+                      ? `Chữ: "${snap.engravingText}"`
+                      : engItems.length > 0
+                        ? engItems.map((it) => `"${it.content}"`).join(', ') + (customImages.length > 0 ? ` + ${customImages.length} ảnh laser` : '')
+                        : snap.engraving?.text
+                          ? `Chữ: "${snap.engraving.text}"`
+                          : (customImages.length > 0 ? `${customImages.length} ảnh laser` : 'Không có');
                     return (
                       <div
                         style={{
@@ -428,26 +445,35 @@ export default function DesignWorkspacePage() {
                         data-testid="selected-design-preview-card"
                       >
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem', flexWrap: 'wrap', gap: '0.5rem' }}>
-                          <span style={{ fontWeight: 700, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                          <span style={{ fontWeight: 700, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
                             <span>💎</span> Chi tiết mẫu đã chọn: <code style={{ color: '#0284c7', background: '#e0f2fe', padding: '0.2rem 0.5rem', borderRadius: '4px', fontWeight: 600 }}>{selectedDesignObj.designId}</code>
                           </span>
                           <span style={{ fontSize: '0.75rem', padding: '0.25rem 0.6rem', background: '#dbeafe', color: '#1d4ed8', borderRadius: '6px', fontWeight: 700 }}>
                             Phiên bản {selectedDesignObj.designVersion} · {selectedDesignObj.status || 'SAVED'}
                           </span>
                         </div>
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '0.75rem', color: '#334155', lineHeight: 1.5 }}>
-                          <div><strong>Chất liệu:</strong> {preview.material?.label || 'Bạc Ý 925'}</div>
-                          <div><strong>Dáng đai:</strong> {preview.shape?.label || 'Tròn cổ điển'}</div>
-                          <div><strong>Kích cỡ:</strong> Size {preview.ringSize || '8'} (Chu vi ~{preview.circumferenceMm} mm)</div>
-                          <div><strong>Kích thước đai:</strong> Dày {preview.thicknessMm} mm · Rộng {preview.bandWidthMm} mm</div>
-                          <div><strong>Đá quý:</strong> {totalGems > 0 ? `${totalGems} viên` : 'Không có'}</div>
-                          <div><strong>Khắc cá nhân:</strong> {snap.engravingText ? `Chữ: "${snap.engravingText}"` : (snap.customImages?.length > 0 ? `${snap.customImages.length} ảnh laser` : 'Không có')}</div>
-                          {cost != null && (
-                            <div><strong>Giá thẩm định ước tính:</strong> {Number(cost).toLocaleString('vi-VN')} đ</div>
+                        <div style={{ display: 'flex', gap: '1rem', alignItems: 'flex-start', flexWrap: 'wrap' }}>
+                          {is3d && snap.previewImageUrl && (
+                            <img
+                              src={snap.previewImageUrl}
+                              alt={`3D ${selectedDesignObj.designId}`}
+                              style={{ width: '96px', height: '72px', borderRadius: '8px', objectFit: 'cover', background: '#0f172a', border: '1px solid #cbd5e1', flexShrink: 0 }}
+                            />
                           )}
-                          {diffScore != null && (
-                            <div><strong>Độ khó tham khảo:</strong> {diffScore}/10</div>
-                          )}
+                          <div style={{ flex: '1 1 260px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '0.75rem', color: '#334155', lineHeight: 1.5 }}>
+                            <div><strong>Chất liệu:</strong> {preview.material?.label || 'Bạc Ý 925'}</div>
+                            <div><strong>Dáng đai:</strong> {is3d ? `Thiết kế 3D (${snap.sectorCount || snap.sectors?.length || 1} phần)` : (preview.shape?.label || 'Tròn cổ điển')}</div>
+                            <div><strong>Kích cỡ:</strong> Size {preview.ringSize || '8'} (Chu vi ~{preview.circumferenceMm} mm)</div>
+                            <div><strong>Kích thước đai:</strong> Dày {preview.thicknessMm} mm · Rộng {preview.bandWidthMm} mm</div>
+                            <div><strong>Đá quý:</strong> {totalGems > 0 ? `${totalGems} viên` : 'Không có'}</div>
+                            <div><strong>Khắc cá nhân:</strong> {engravingDisplay}</div>
+                            {cost != null && (
+                              <div><strong>Giá thẩm định ước tính:</strong> {Number(cost).toLocaleString('vi-VN')} đ</div>
+                            )}
+                            {diffScore != null && (
+                              <div><strong>Độ khó tham khảo:</strong> {diffScore}/10</div>
+                            )}
+                          </div>
                         </div>
                       </div>
                     );

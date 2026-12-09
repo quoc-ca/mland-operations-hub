@@ -10,7 +10,7 @@ const OLD_MANAGER_LINKS = [
   '/operations/sessions', '/operations/admin?tab=locations', '/operations/packages', '/operations/package-availability', '/operations/package-add-ons',
   '/settlement',
   '/settlement/ticket-actions', '/settlement/change-requests', '/settlement/refunds',
-  
+  '/settlement/cases?tab=cases', '/settlement/refund-account-key',
   '/admin/notifications/templates', '/admin/notifications/requests', '/operations/audit',
 ];
 // Pages that became header buttons or sub-pages of a tab.
@@ -31,7 +31,8 @@ const filtered = link => FILTERED[link] || link;
 describe('navigation model', () => {
   it('has the nine groups plus the two GHTK groups, each with at most five tabs, and unique ids', () => {
     expect(GROUPS.map(group => group.id)).toEqual(['home', 'products', 'promotions', 'customers', 'retail', 'workshop', 'collect', 'tickets', 'system', 'carrier-orders', 'carrier-stats']);
-    GROUPS.forEach(group => expect(group.tabs.length).toBeLessThanOrEqual(5));
+    // Owner decision 2026-12-07 (Hồ Hoàng Quốc): Workshop holds a sixth tab, the booking settings.
+    GROUPS.forEach(group => expect(group.tabs.length).toBeLessThanOrEqual(group.id === 'workshop' ? 6 : 5));
     const keys = GROUPS.flatMap(group => group.tabs.map(tab => tabKey(group, tab)));
     expect(new Set(keys).size).toBe(keys.length);
   });
@@ -52,7 +53,7 @@ describe('navigation model', () => {
     ['/operations/sessions', '/catalogue-management/products', '/design-review-requests', '/staff/retail-orders', '/settlement', '/settlement/change-requests']
       .forEach(link => expect(shown).toContain(filtered(link)));
     ['/promotion-management/programs', '/operations/packages', '/operations/package-availability', '/operations/package-add-ons', '/operations/admin?tab=locations',
-      '/settlement/cases?tab=cases', '/admin/notifications/templates', '/operations/audit', '/operations/late-payments']
+      '/settlement/cases?tab=cases', '/settlement/refund-account-key', '/admin/notifications/templates', '/operations/audit']
       .forEach(link => expect(shown).not.toContain(link));
     const sessions = locate('/operations/sessions').tab;
     expect(tabLabel(sessions, 'vi', 'STAFF')).toBe('Ca của tôi');
@@ -90,7 +91,14 @@ describe('navigation model', () => {
     const staffGroups = visibleGroups('STAFF').map(entry => entry.group.id);
     expect(staffGroups).not.toContain('promotions');
     expect(staffGroups).not.toContain('system');
-    expect(visibleTabs(GROUPS.find(group => group.id === 'system'), 'MANAGER')).toHaveLength(3);
+    expect(visibleTabs(GROUPS.find(group => group.id === 'system'), 'MANAGER')).toHaveLength(4);
+    expect(visibleTabs(GROUPS.find(group => group.id === 'system'), 'ADMIN').map(t => t.id)).toEqual(['email-templates', 'delivery-logs', 'ring-difficulty']);
+    expect(visibleTabs(GROUPS.find(group => group.id === 'products'), 'STAFF').map(t => t.id)).toEqual(['list', 'categories']);
+    expect(visibleTabs(GROUPS.find(group => group.id === 'products'), 'MANAGER').map(t => t.id)).toEqual(['list', 'categories', 'ring-models']);
+    expect(links('MANAGER')).toContain('/catalogue-management/ring-models');
+    expect(links('MANAGER')).toContain('/operations/banners');
+    expect(links('STAFF')).not.toContain('/catalogue-management/ring-models');
+    expect(links('ADMIN')).not.toContain('/operations/banners');
   });
 
   it('puts create and detail pages in their tab with the right title and actions', () => {

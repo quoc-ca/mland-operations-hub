@@ -54,7 +54,9 @@ describe('Feature 003.1 (FR-064 / T183): Member Email Verification Gate & Guest 
       </I18nProvider>
     );
 
-    expect(await screen.findByText('Signature Workshop')).toBeInTheDocument();
+    // The checkout page names the package only in the quote, so the chosen session proves the page is viewable.
+    expect(await screen.findByRole('heading', { name: 'Đặt vé', level: 1 })).toBeInTheDocument();
+    expect((await screen.findAllByText('Hoàn Kiếm')).length).toBeGreaterThan(0);
     // Auto-quote should NOT be fired for unverified Member
     expect(fetchSpy.mock.calls.some(([u]) => String(u).includes('/api/v1/workshop-cart-quotes'))).toBe(false);
 

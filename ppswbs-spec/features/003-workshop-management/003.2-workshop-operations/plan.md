@@ -3,7 +3,7 @@
 > **OTA đã bị loại 2026-11-25** (chưa có tài khoản/sandbox đối tác): feature 003.4 và mọi hành vi OTA không còn hiệu lực. Phần còn nhắc OTA/003.4 bên dưới (Clarifications, câu "superseded") chỉ là lịch sử. Xem [quyết định loại OTA](../ota-removal-2026-11-25.md).
 
 **Date created**: 2026-10-24
-**Date updated**: 2026-11-27
+**Date updated**: 2026-12-07
 **Author**: Hồ Hoàng Quốc
 **Last updated by**: Hồ Hoàng Quốc
 
@@ -690,6 +690,39 @@ Frontend only; the check-in, reversal and correction routes are unchanged.
 webcam (`workshop-operations/components/QrCheckInScanner.jsx`); the roster row
 opens `RosterTicketDialog.jsx`. The session page keeps its content while it
 reloads. A camera needs `localhost` or HTTPS.
+
+## Booking settings and booking window (plan 2026-12-07, FR-074, FR-075)
+
+**Status:** APPROVED FOR IMPLEMENTATION 2026-12-07 by Hồ Hoàng Quốc (Tech Lead), see approval.md. 003.1 side:
+[003.1 plan](../003.1-workshop-booking/plan.md) "Booking window and deposit settings",
+which also records decisions OD-1–OD-4 (2026-12-07).
+
+1. **Settings.** Entity and repository for `workshop_booking_settings` (data-model),
+   `WorkshopBookingSettingsService` (read, update), `WorkshopBookingSettingsController`
+   at `/api/v1/workshop-booking-settings`; facade `getBookingSettings()`. `GET` is
+   public (add to `SecurityConfiguration` and the `IdentityGateFilter` public list);
+   `PUT` is Manager only, with `Idempotency-Key` and `version`; a stale version
+   answers 409 `BOOKING_SETTINGS_VERSION_CONFLICT`. No cache, so a change applies to
+   the next request on every instance.
+2. **Audit.** `operations_audit_events`, action `WORKSHOP_BOOKING_SETTINGS_CHANGED`,
+   one event per changed value with `settingName`, `oldValue`, `newValue`; add those
+   keys to `AuditMetadataWhitelist`. An update with no change writes none.
+3. **One window rule.** A `BookingWindowPolicy` (state `PUBLISHED`/`IN_PROGRESS`,
+   `now <= start + L`, `start <= now + N×24h`) used by all of:
+   `WorkshopOperationsFacadeImpl.getSaleEligibility`, `GroupCapacityService`,
+   `CapacityHoldService.reserveBookingCapacity`, `WorkshopPackageReservationPolicy.validate`
+   and `WorkshopPackageDiscoveryService.discoverSessions`. Discovery queries both
+   states and defaults `from` to the local date of `now - L`. The `now` and settings
+   of one command are read once for all its sessions.
+4. **Unchanged:** hold commit (already accepts `IN_PROGRESS`), check-in, ticket
+   replacement rules, change options, session creation limit of 90 days.
+5. **Frontend.** Manager page `/operations/booking-settings` (`ManagerArea`, entry in
+   `shared/nav/navModel.js`): three number inputs with their ranges, loading,
+   save, field errors, conflict (reload and keep typed values), success.
+
+**Verification:** policy boundaries (exactly `start + L`, `L = 0`, exactly `now + N`);
+403 for Staff/Admin on `PUT`; range 400s; stale version; audit rows; MySQL group hold on
+an `IN_PROGRESS` session; `ApplicationModules.verify()`.
 
 ## Validation Strategy
 

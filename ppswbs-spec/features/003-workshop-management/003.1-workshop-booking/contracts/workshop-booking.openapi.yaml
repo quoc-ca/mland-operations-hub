@@ -13,6 +13,13 @@ info:
     and a cart quote nests its tickets under `lines[].tickets[]` instead of one
     flat ticket list. Shared VNPay provider ingress is documented in
     ../../contracts/vnpay-payment-ingress.openapi.yaml.
+    Booking window and deposit (2026-12-07, FR-065-FR-069, proposed): no route or schema of this
+    file changes. A session is selectable until its start plus the late booking limit, and only when
+    its start is not later than now plus the furthest-ahead value; otherwise the quote and group
+    creation answer their existing 409 refusals. The deposit per ticket is the configured value; a quote made under
+    another value is refused with QUOTE_CHANGED. Late-payment START_TIME means a session is past
+    start plus the late limit. The values are read from GET /api/v1/workshop-booking-settings
+    (003.2 contract).
     
 paths:
   /api/v1/workshop-cart-quotes:
@@ -408,53 +415,6 @@ paths:
         '403': {$ref: '#/components/responses/Problem'}
         '404': {$ref: '#/components/responses/Problem'}
         '409': {$ref: '#/components/responses/Problem'}
-  /api/v1/late-payment-reviews:
-    get:
-      summary: Manager queue of late-payment reviews
-      description: >-
-        Manager only (FR-040a, decision 2026-11-13). Ordered by earliest session
-        start, then `resultDueAt`. Carries no buyer contact data. An unknown
-        `status` is 400.
-      security: [{bearerAuth: []}]
-      parameters:
-        - {name: status, in: query, required: false, schema: {type: string, enum: [AUTO_RECONFIRMED, PENDING_MANAGER, MANAGER_CONFIRMED, REFUND_REQUESTED], default: PENDING_MANAGER}}
-      responses:
-        '200': {description: Queue, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/LatePaymentReview'}}}}}
-        '400': {$ref: '#/components/responses/Problem'}
-        '401': {$ref: '#/components/responses/Problem'}
-        '403': {$ref: '#/components/responses/Problem'}
-  /api/v1/workshop-booking-groups/{groupCode}/late-payment-reviews/{reviewId}/decisions:
-    post:
-      summary: Manager decision on a late payment that was not re-confirmed automatically
-      description: >-
-        `CONFIRM` only when the failed conditions are limited to the 60-minute
-        window or a duplicate booking, the buyer still wants to attend, and
-        capacity, start time and the recomputed amount still hold; `REFUND`
-        opens a 100% bank refund in 003.3 (FR-040). Only a `PENDING_MANAGER`
-        review is decided. `CONFIRM` rechecks conditions 1–3 at decision time
-        and holds capacity for the whole group atomically; it is refused with
-        409 `LATE_PAYMENT_CONFIRM_NOT_ALLOWED` when any of conditions 1–3 failed
-        on arrival or fails now. `REFUND` asks 003.3 through
-        `LatePaymentRefundPort` in the same transaction and is recorded only
-        once a durable bank-refund request exists (`PENDING_ACCOUNT` when the
-        refund account is still missing); it never calls VNPay Refund. A
-        repeated decision with the same `Idempotency-Key` replays the result; a
-        decided review returns 409 `LATE_PAYMENT_REVIEW_ALREADY_DECIDED`; a
-        reused key with different content returns 409 `IDEMPOTENCY_CONFLICT`
-        (FR-013, CHK018).
-      security: [{bearerAuth: []}]
-      parameters:
-        - {$ref: '#/components/parameters/GroupCode'}
-        - {name: reviewId, in: path, required: true, schema: {type: string, format: uuid}, description: LatePaymentReview.reviewId}
-        - {$ref: '#/components/parameters/IdempotencyKey'}
-      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/LatePaymentDecisionRequest'}}}}
-      responses:
-        '200': {description: Decision recorded, content: {application/json: {schema: {$ref: '#/components/schemas/LatePaymentReview'}}}}
-        '400': {$ref: '#/components/responses/Problem'}
-        '401': {$ref: '#/components/responses/Problem'}
-        '403': {$ref: '#/components/responses/Problem'}
-        '404': {$ref: '#/components/responses/Problem'}
-        '409': {$ref: '#/components/responses/Problem'}
 components:
   securitySchemes:
     bearerAuth: {type: http, scheme: bearer, bearerFormat: Firebase-ID-Token}
@@ -840,29 +800,6 @@ components:
         attendanceStatus: {type: string, nullable: true}
         sessionReferences: {type: array, items: {type: string, format: uuid}}
         onlineRecipientChangesRemaining: {type: integer, minimum: 0, maximum: 3, nullable: true, description: "Online deliveries left (FR-041b, 2026-11-30: the first send counts; revoke and resend do not)."}
-    LatePaymentDecisionRequest:
-      type: object
-      required: [decision, reason]
-      properties:
-        decision: {type: string, enum: [CONFIRM, REFUND]}
-        reason: {type: string, minLength: 1, maxLength: 1000}
-    LatePaymentReview:
-      type: object
-      required: [reviewId, groupCode, outcome, amount, arrivedAt, failedConditions, confirmAllowed]
-      properties:
-        reviewId: {type: string, format: uuid}
-        groupCode: {type: string}
-        outcome: {type: string, enum: [AUTO_RECONFIRMED, PENDING_MANAGER, MANAGER_CONFIRMED, REFUND_REQUESTED]}
-        amount: {type: string, pattern: '^(0|[1-9][0-9]*)$', description: Whole VND as a string, as the implemented response returns it.}
-        arrivedAt: {type: string, format: date-time}
-        failedConditions:
-          type: array
-          items: {type: string, enum: [CAPACITY, START_TIME, AMOUNT, ARRIVAL_WINDOW, DUPLICATE_BOOKING]}
-        confirmAllowed: {type: boolean, description: 'True when only ARRIVAL_WINDOW and/or DUPLICATE_BOOKING failed on arrival; since 2026-11-29 the queue also answers false while start time, amount or capacity fails now (the same check CONFIRM repeats).'}
-        earliestSessionAt: {type: string, format: date-time, nullable: true}
-        resultDueAt: {type: string, format: date-time, nullable: true}
-        decidedAt: {type: string, format: date-time, nullable: true}
-        refundRequestReference: {type: string, nullable: true}
     Problem:
       type: object
       required: [status, code, correlationId]

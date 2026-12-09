@@ -1,7 +1,7 @@
 # 003 Workshop Management — Internal Facade Contract
 
 **Date created**: 2026-10-25
-**Date updated**: 2026-11-29
+**Date updated**: 2026-12-07
 **Author**: Hồ Hoàng Quốc
 **Last updated by**: Hồ Hoàng Quốc
 
@@ -599,3 +599,15 @@ Declared in `workshopoperations :: facade`, implemented by 003.3 Settlement.
 `isTicketFolioFinalized(operationsTicketReference)` is true only for a folio in
 `FINALIZED`; open, closed or no folio is false. Read-only, no lock across modules.
 
+## Booking settings and booking window (2026-12-07, 003.1 FR-065–FR-069, proposed)
+
+| Operation | Request | Response | Rule |
+| --- | --- | --- | --- |
+| Read booking settings (003.2, new) | `getBookingSettings()` | `BookingSettingsSnapshot(lateBookingLimitMinutes, furthestBookingDays, depositPerTicketVnd)` | Read-only, current stored values, no cache. 003.1 uses it for the deposit and late payment. |
+
+`SaleEligibilitySnapshot` keeps its shape. `customerSelectable` becomes: state
+`PUBLISHED` or `IN_PROGRESS`, remaining capacity above 0, `now <= scheduledStart + L`
+and `scheduledStart <= now + N days`. `reserveGroupCapacity` and
+`reserveBookingCapacity` apply the same state and time rule (refusal
+`SALE_NOT_ELIGIBLE`). Replacement operations are unchanged; consumers that move
+tickets MUST NOT use `customerSelectable` as a target rule.

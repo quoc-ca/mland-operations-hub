@@ -5,6 +5,7 @@ import { publicImageUrl } from '../../application/useCatalogueApi';
 import { messages } from '../messages';
 import { PriceRange } from './PriceRange';
 import { CartIcon, QuickAddDialog } from './QuickAddDialog';
+import { hasProductOffers, ProductOfferModal } from './ProductOfferModal';
 import { OfferBadges, OfferPrice, offersForProduct, usePublicProductPrograms } from '../../../loyalty-promotion';
 import '../product-management.css';
 
@@ -23,17 +24,35 @@ export function PublicProductGrid({ products, standalone = false, caption }) {
   const t = useT(messages);
   const programs = usePublicProductPrograms();
   const [added, setAdded] = useState(null);
+  const [activeOfferModal, setActiveOfferModal] = useState(null);
   const notice = added && (
     <p className="notice success cart-added" role="status">
       {t('quickAdd.added', { name: added.name })} <Link className="text-link" to="/member/cart">{t('quickAdd.viewCart')}</Link>
     </p>
   );
-  const cards = products.map(product => <PublicProductCard key={product.id} product={product} programs={programs} onAdded={setAdded} caption={caption?.(product)} />);
-  if (!standalone) return <>{notice}<div className="catalogue-grid">{cards}</div></>;
+  const cards = products.map(product => (
+    <PublicProductCard
+      key={product.id}
+      product={product}
+      programs={programs}
+      onAdded={setAdded}
+      onOpenOffers={setActiveOfferModal}
+      caption={caption?.(product)}
+    />
+  ));
+  const offerModal = (
+    <ProductOfferModal
+      product={activeOfferModal?.product}
+      offers={activeOfferModal?.offers}
+      onClose={() => setActiveOfferModal(null)}
+    />
+  );
+  if (!standalone) return <>{notice}<div className="catalogue-grid">{cards}</div>{offerModal}</>;
   return (
     <div className="pm-theme pm-public product-grid-standalone">
       {notice}
       <ProductStrip>{cards}</ProductStrip>
+      {offerModal}
     </div>
   );
 }
@@ -73,7 +92,7 @@ function ProductStrip({ children }) {
 /**
  * A card: the image and name open the product page; the cart button opens the quick add over the page.
  */
-export function PublicProductCard({ product, programs, onAdded, caption }) {
+export function PublicProductCard({ product, programs, onAdded, onOpenOffers, caption }) {
   const t = useT(messages);
   const format = useFormat();
   const [adding, setAdding] = useState(false);
@@ -93,7 +112,17 @@ export function PublicProductCard({ product, programs, onAdded, caption }) {
           button are pinned to the bottom, so a card with fewer offer badges does not open a gap above its price. */}
       <div className="product-card-info">
         {price}
-        <OfferBadges offers={offers} />
+        {hasProductOffers(offers) && (
+          <button
+            type="button"
+            className="pm-offer-trigger"
+            onClick={() => onOpenOffers?.({ product, offers })}
+            aria-label={t('offerModal.tapHint')}
+            title={t('offerModal.tapHint')}
+          >
+            <OfferBadges offers={offers} />
+          </button>
+        )}
       </div>
       <div className="product-card-foot">
         <span className={product.canBuy ? 'status ok' : 'status'}>{product.canBuy ? t('public.canBuy') : t('public.cannotBuy')}</span>

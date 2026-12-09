@@ -74,6 +74,8 @@ public class SecurityConfiguration {
                         // Public package list and detail for booking discovery
                         .requestMatchers(HttpMethod.GET, "/api/v1/workshop-packages").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/workshop-packages/*").permitAll()
+                        // 003.2 FR-075: the booking settings are public to read; PUT stays authenticated
+                        .requestMatchers(HttpMethod.GET, "/api/v1/workshop-booking-settings").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/ai-support/messages").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/ai-support/quota").permitAll()
                         // 003.1 FR-031, FR-045, FR-047, FR-048: the group booking journey is open to a
@@ -131,6 +133,11 @@ public class SecurityConfiguration {
                         .requestMatchers(HttpMethod.GET, "/api/v1/reviews/**").permitAll()
                         // Feature-012 Public Catalogue Options (public read-only for configurator options)
                         .requestMatchers(HttpMethod.GET, "/api/v1/workshop-design-options/**").permitAll()
+                        // Feature-012 Phase 11 Public Suggested-Model Image
+                        .requestMatchers(HttpMethod.GET, "/api/v1/workshop-design-models/*/image").permitAll()
+                        // Feature-016 Public Homepage Banners & Published Media
+                        .requestMatchers(HttpMethod.GET, "/api/v1/homepage-banners").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/homepage-banners/media/*").permitAll()
                         // Feature-001 R-INV Internal Account Invitation public exchange
                         .requestMatchers(HttpMethod.POST, "/api/v1/internal-account-invitations/exchanges").permitAll()
                         .requestMatchers("/api/**").authenticated()

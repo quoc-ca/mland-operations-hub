@@ -784,6 +784,35 @@ function RecipientForm({ ticket, groupCode, authorization, proof, onUpdated }) {
  * booking, balance left at checkout, collection kind, masked recipient, attendance and — for the buyer only — the QR
  * reference. An action on one ticket never touches another ticket of the group (FR-030).
  */
+function ticketStatusTone(ticket, noShow) {
+  if (noShow) return 'bad';
+  const att = ticket.attendanceStatus;
+  if (att === 'ATTENDED' || att === 'COMPLETED') return 'done';
+  const st = ticket.ticketStatus;
+  if (st === 'CONFIRMED') return 'ok';
+  if (st === 'COMPLETED') return 'done';
+  if (st === 'PENDING_PAYMENT' || st === 'HOLDING') return 'warn';
+  return 'bad';
+}
+
+function formatTicketSessionStart(startIso, language) {
+  const start = new Date(startIso);
+  if (Number.isNaN(start.getTime())) return String(startIso || '');
+  const pad = n => String(n).padStart(2, '0');
+  const hh = pad(start.getHours());
+  const min = pad(start.getMinutes());
+  const dd = pad(start.getDate());
+  const mm = pad(start.getMonth() + 1);
+  const yyyy = start.getFullYear();
+  if (language === 'en') {
+    const weekday = start.toLocaleDateString('en-US', { weekday: 'short' });
+    return `${hh}:${min} - ${weekday}, ${dd}/${mm}/${yyyy}`;
+  }
+  const dayNames = ['Chủ nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
+  const weekday = dayNames[start.getDay()];
+  return `${hh}:${min} - ${weekday}, ${dd}/${mm}/${yyyy}`;
+}
+
 export function GroupTicketList({ group, authorization, proof, onTicketUpdated, allowRecipientChange = true, allowCancel = true, allowChange = allowCancel, renderTicketAction }) {
   const t = useT(messages);
   const { language } = useLanguage();
@@ -832,31 +861,37 @@ export function GroupTicketList({ group, authorization, proof, onTicketUpdated, 
   }
 
   return (
-    <div className="group-tickets" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(300px, 100%), 1fr))', gap: '12px' }}>
+    <div className="group-tickets wkl-ticket-grid">
       {tickets.map(ticket => {
         const attendance = ticketAttendanceLabel(ticket, language);
         const noShow = isTicketNoShow(ticket);
+        const tone = ticketStatusTone(ticket, noShow);
+        const isPaid = group.groupStatus === 'CONFIRMED'
+          || group.groupStatus === 'COMPLETED'
+          || ticket.ticketStatus === 'CONFIRMED'
+          || ticket.ticketStatus === 'COMPLETED'
+          || hasCurrentMoney(ticket);
         return (
-          <article key={ticket.ticketCode} style={{ background: '#fff', border: '1px solid #d9d9d9', padding: '14px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+          <article key={ticket.ticketCode} className="wkl-ticket-card">
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
               <div>
                 <span className="muted" style={{ fontSize: '12px' }}>{t('ticket.code')}</span>
-                <strong style={{ display: 'block', fontSize: '18px', color: '#002967' }}>{ticket.ticketCode}</strong>
+                <strong style={{ display: 'block', fontSize: '18px', color: '#1a1a1a' }}>{ticket.ticketCode}</strong>
               </div>
-              <span className={`status ${ticket.ticketStatus === 'CONFIRMED' && !noShow ? 'ok' : ''}`}>
+              <span className={`status wkl-ticket-status is-${tone}`}>
                 {attendance || ticketStatusLabel(ticket.ticketStatus, language) || ticket.ticketStatus}
               </span>
             </div>
 
-            <p style={{ margin: '8px 0 0', fontSize: '13px' }}>
+            <p style={{ margin: '8px 0 0', fontSize: '14px', fontWeight: 600 }}>
               {ticket.packageName || t('ticket.package', { id: ticket.packageId })} · {t('ticket.person', { ordinal: ticket.participantOrdinal })}
             </p>
 
             {Array.isArray(ticket.sessions) && ticket.sessions.length > 0 && (
-              <ul className="muted" style={{ margin: '6px 0 0', paddingLeft: '18px', fontSize: '12px' }}>
+              <ul className="wkl-ticket-sessions">
                 {ticket.sessions.map(session => (
                   <li key={session.sessionReference}>
-                    {t('ticket.sessionLine', { ordinal: session.ordinal })} {formatSessionWindow(session.scheduledStart, session.scheduledEnd, language)}
+                    {formatTicketSessionStart(session.scheduledStart, language)}
                     {session.locationName ? ` · ${session.locationName}` : ''}
                   </li>
                 ))}
@@ -864,8 +899,11 @@ export function GroupTicketList({ group, authorization, proof, onTicketUpdated, 
             )}
 
             <dl style={{ margin: '10px 0 0', fontSize: '13px', display: 'grid', gridTemplateColumns: 'auto auto', gap: '2px 10px' }}>
-              {/* Once the ticket has a folio, its figures win: add-ons and later payments are only there. */}
-              {hasCurrentMoney(ticket) ? (
+              {!isPaid ? (
+                <>
+                  <dt>{t('ticket.price')}</dt><dd style={{ margin: 0, textAlign: 'right' }}>{vnd(ticket.finalPriceVnd, language)}</dd>
+                </>
+              ) : hasCurrentMoney(ticket) ? (
                 <>
                   <dt>{t('ticket.price')}</dt><dd style={{ margin: 0, textAlign: 'right' }}>{vnd(ticket.finalPriceVnd, language)}</dd>
                   {Number(ticket.currentAddOnVnd) > 0 && (
@@ -873,20 +911,23 @@ export function GroupTicketList({ group, authorization, proof, onTicketUpdated, 
                   )}
                   <dt>{t('ticket.paidSoFar')}</dt><dd style={{ margin: 0, textAlign: 'right' }}>{vnd(ticket.currentPaidVnd, language)}</dd>
                   <dt>{t('ticket.remaining')}</dt><dd style={{ margin: 0, textAlign: 'right' }}>{ticket.ticketStatus === 'CANCELLED' ? t('ticket.notCollected') : vnd(ticket.currentBalanceDueVnd, language)}</dd>
+                  <dt>{t('ticket.collectionKind')}</dt><dd style={{ margin: 0, textAlign: 'right' }}>{collectionKindLabel(ticket.collectionKind, language)}</dd>
                 </>
               ) : (
                 <>
                   <dt>{t('ticket.price')}</dt><dd style={{ margin: 0, textAlign: 'right' }}>{vnd(ticket.finalPriceVnd, language)}</dd>
                   <dt>{t('ticket.paidAtBooking')}</dt><dd style={{ margin: 0, textAlign: 'right' }}>{vnd(ticket.collectedAtBookingVnd, language)}</dd>
                   <dt>{t('ticket.remaining')}</dt><dd style={{ margin: 0, textAlign: 'right' }}>{ticket.ticketStatus === 'CANCELLED' ? t('ticket.notCollected') : vnd(ticket.remainingVnd, language)}</dd>
+                  <dt>{t('ticket.collectionKind')}</dt><dd style={{ margin: 0, textAlign: 'right' }}>{collectionKindLabel(ticket.collectionKind, language)}</dd>
                 </>
               )}
-              <dt>{t('ticket.collectionKind')}</dt><dd style={{ margin: 0, textAlign: 'right' }}>{collectionKindLabel(ticket.collectionKind, language)}</dd>
             </dl>
 
-            <p className="muted" style={{ margin: '8px 0 0', fontSize: '12px' }}>
-              {t('ticket.recipientLabel')} {ticket.recipientEmailMasked || t('ticket.recipientBuyer')}
-            </p>
+            {isPaid && (
+              <p className="muted" style={{ margin: '8px 0 0', fontSize: '12px' }}>
+                {t('ticket.recipientLabel')} {ticket.recipientEmailMasked || t('ticket.recipientBuyer')}
+              </p>
+            )}
 
             {ticket.qrReference && <TicketQrCode value={ticket.qrReference} ticketCode={ticket.ticketCode} />}
             {ticket.qrPending && (
@@ -906,41 +947,43 @@ export function GroupTicketList({ group, authorization, proof, onTicketUpdated, 
 
             {(ticket.ticketStatus === 'CONFIRMED' || ticket.ticketStatus === 'COMPLETED') && (
               <p style={{ margin: '10px 0 0' }}>
-                <a className="text-link" href={`/workshop-tickets/${encodeURIComponent(ticket.ticketCode)}/folio`}>{t('ticket.folioLink')}</a>
+                <a className="text-link" href={`/workshop-tickets/${encodeURIComponent(ticket.ticketCode)}/folio`} target="_blank" rel="noopener noreferrer">{t('ticket.folioLink')}</a>
               </p>
             )}
 
-            {allowChange && ticket.ticketStatus === 'CONFIRMED' && !noShow && !ticket.attendanceStatus && (
-              <ChangeScheduleForm
-                ticket={ticket}
-                groupCode={group.groupCode}
-                authorization={authorization}
-                proof={proof}
-                onUpdated={onTicketUpdated}
-              />
-            )}
+            <div className="wkl-ticket-actions">
+              {allowChange && ticket.ticketStatus === 'CONFIRMED' && !noShow && !ticket.attendanceStatus && (
+                <ChangeScheduleForm
+                  ticket={ticket}
+                  groupCode={group.groupCode}
+                  authorization={authorization}
+                  proof={proof}
+                  onUpdated={onTicketUpdated}
+                />
+              )}
 
-            {allowCancel && (ticket.ticketStatus === 'CONFIRMED' || ticket.cancelledHere) && !noShow && !ticket.attendanceStatus && (
-              <CancelTicketForm
-                ticket={ticket}
-                groupCode={group.groupCode}
-                authorization={authorization}
-                proof={proof}
-                onUpdated={onTicketUpdated}
-                onCancelled={onTicketCancelled}
-              />
-            )}
+              {allowCancel && (ticket.ticketStatus === 'CONFIRMED' || ticket.cancelledHere) && !noShow && !ticket.attendanceStatus && (
+                <CancelTicketForm
+                  ticket={ticket}
+                  groupCode={group.groupCode}
+                  authorization={authorization}
+                  proof={proof}
+                  onUpdated={onTicketUpdated}
+                  onCancelled={onTicketCancelled}
+                />
+              )}
 
-            {allowRecipientChange && ticket.ticketStatus === 'CONFIRMED' && !noShow && !ticket.attendanceStatus && (
-              <RecipientForm
-                ticket={ticket}
-                groupCode={group.groupCode}
-                authorization={authorization}
-                proof={proof}
-                onUpdated={onRecipientUpdated}
-              />
-            )}
-            {renderTicketAction ? renderTicketAction(ticket) : null}
+              {allowRecipientChange && ticket.ticketStatus === 'CONFIRMED' && !noShow && !ticket.attendanceStatus && (
+                <RecipientForm
+                  ticket={ticket}
+                  groupCode={group.groupCode}
+                  authorization={authorization}
+                  proof={proof}
+                  onUpdated={onRecipientUpdated}
+                />
+              )}
+              {renderTicketAction ? renderTicketAction(ticket) : null}
+            </div>
           </article>
         );
       })}

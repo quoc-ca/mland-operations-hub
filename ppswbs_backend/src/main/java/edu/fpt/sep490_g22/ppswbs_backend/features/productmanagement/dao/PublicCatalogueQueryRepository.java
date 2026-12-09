@@ -125,4 +125,18 @@ public class PublicCatalogueQueryRepository {
                 .setParameter("ids", productIds)
                 .getResultList();
     }
+
+    /** Minimal published product reference for CTA allowlists (016). */
+    public record PublishedProductRow(Long id, String name) {
+    }
+
+    /** Every publicly eligible product ordered by name, then ID. */
+    public List<PublishedProductRow> findPublishedProducts() {
+        return entityManager.createQuery(
+                        "select distinct new edu.fpt.sep490_g22.ppswbs_backend.features.productmanagement.dao.PublicCatalogueQueryRepository$PublishedProductRow(p.id, p.name) "
+                                + ELIGIBLE + " order by p.name asc, p.id asc",
+                        PublishedProductRow.class)
+                .setParameter("ready", CatalogueMediaObject.State.READY)
+                .getResultList();
+    }
 }

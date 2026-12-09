@@ -1,11 +1,11 @@
 # Feature-012 — Workshop Ring Design Configuration
 
 **Date created**: 2026-11-01
-**Date updated**: 2026-11-30
+**Date updated**: 2026-12-08
 **Author**: Ngô Tiến Đạt
 **Last updated by**: Phan Sơn
 
-Status: `APPROVED — MEMBER-ONLY REBASELINE + ADMIN DIFFICULTY POLICY APPROVED (Ngô Tiến Đạt, 2026-11-26)`
+Status: `APPROVED — MEMBER-ONLY REBASELINE + ADMIN DIFFICULTY POLICY APPROVED (Ngô Tiến Đạt, 2026-11-26); MANAGER SUGGESTED-MODEL CRUD EXTENSION APPROVED (Phan Sơn, 2026-12-08); 3D CONFIGURATOR INTEGRATION APPROVED (Ngô Tiến Đạt, 2026-12-08)`
 
 ## 1. Purpose and boundary
 
@@ -40,6 +40,13 @@ booking, payment, quote, custom order, or ticket records.
 - Q: How is the Signature Silver 925 3g allowance treated? → A: 3g is included, not a hard design limit; excess mass is an advisory surcharge, not an automatic workshop charge.
 - Q: How does the ring configurator assist members with ring sizing and laser engraving? → A: Sizing includes an interactive size guide popup with standard conversion table (sizes 6–29), measurement reference image (`/size-guide/bang-size.jpg`), and optional image reference upload; laser engraving offers quick preset symbols (🍀, ❤️, ☀️, 🌙, ⭐, ♾️) in addition to custom crop/upload.
 
+### Session 2026-12-05 (Manager Suggested-Model CRUD — proposed, pending approval)
+
+- Q: Who manages suggested ring models (`ring_catalogue_models`) and their images? → A: Manager owns full CRUD for suggested ring models, including uploading/replacing model images through shared media management (`002` `SharedMediaFacade`). Admin does not score individual models manually; Admin configures only the difficulty formula parameters (`009`/`012`).
+- Q: Which fields are Manager-editable on a suggested model, and what about dimensions/price? → A: Manager edits the existing `ring_catalogue_models` columns (`modelCode` immutable after creation, `name`, `description`, `packageReference`, `materialReference`, `shapeReference`, `defaultComponents` for gemstones/attachments, `isActive`, and model image). `thicknessMm` (`1.8mm`), `bandWidthMm` (`3.5mm`), and default size stay system defaults (no schema expansion), while estimated price and difficulty score/level are always computed by the server.
+- Q: How are Admin difficulty rules, image requirements, and package compatibility enforced when Manager creates or edits a suggested model? → A: On save/preview, the backend automatically computes and returns the model's difficulty score and level using the active Admin difficulty policy (evaluating estimated price at default size `8` with `1.8mm` thickness / `3.5mm` band width, and enforcing `012` component limits: `≤ 10` total gemstones, per-gemstone `maxQuantity`, valid placements). Manager may save a model as Inactive/Draft (`isActive = false`) even without an image or while unscored/`TOO_RISKY`; activating (`isActive = true`) requires a valid uploaded image, active options (if `packageReference` is supplied, it only needs to reference an existing workshop package via `003.2` facade — no material-to-package restriction), full policy scoring, and score at or below `TOO_RISKY`. Later Admin policy changes continue to be guarded by §4.1.
+- Q: How are concurrent Manager edits, legacy seeded images, and deletion handled? → A: Editing an existing model uses a pessimistic **Confirm Edit lock** (`UPDATING` state + `lockedBy` Manager ID) with **no TTL**, pushed in real time via **SSE** so other Managers' UIs immediately show who holds the lock; all update endpoints verify `UPDATING` state and `lockedBy == callerManagerId`. On tab close with unsaved edits, prompt Manager to save or cancel; on browser close while holding a lock, in-progress edits are preserved and the `UPDATING` lock remains held until Manager resumes to save or cancel (meanwhile customers still see the last saved active version). Deactivation (`isActive = false`) is always allowed; hard deletion is allowed only when zero saved Member designs reference the model. Legacy seeded `img_url` values are migrated to `002` `SharedMediaFacade` where matching `catalogue_media_objects` exist, or left `NULL` + `is_active = false` on unseeded/empty DBs (never fabricated mock UUIDs) until Manager uploads real images; `SUGGESTED_RING_MODELS` and hardcoded FE exclusions (`MOD-WS-TRON-TRON-LAZER`) are retired (`is_active = false` in DB). Every model CRUD/lock action emits an audit entry.
+
 ## 2. Actors and permissions
 
 | Action | Guest | Member | Staff | Manager | Admin |
@@ -51,6 +58,7 @@ booking, payment, quote, custom order, or ticket records.
 | Archive/restore | Deny | Own unsubmitted design | Deny | Deny | Deny |
 | View workshop recommendation | Public explanation | Own saved design | Deny | Business context | Deny |
 | Change non-difficulty ring-catalogue fields | Deny | Deny | Deny unless separately granted | Allow where the catalogue contract grants it | Deny |
+| Manage suggested ring models (CRUD, media, activation; proposed 2026-12-05) | Deny | Deny | Deny | Allow for an active authorized Manager only | Deny |
 | Preview/publish difficulty policy | Deny | Deny | Deny | Deny | Allow for an active authorized Admin only |
 
 Member identity, account status, and **verified email (`emailVerified == true` for create, save version, evaluate, archive, restore — returning `403 EMAIL_NOT_VERIFIED` when unverified)** are checked by the backend on every protected operation. On the frontend, an unverified Member may still open the configurator and adjust local preview parameters, while initiating Save/Evaluate/Archive/Restore is blocked with a clear verification-required notification. The client cannot supply owner, role, price, difficulty or rule version to obtain access.
@@ -76,6 +84,11 @@ chooses one explicitly; a recommendation never silently selects it. The four
 currently seeded Copper/Steel models remain in general discovery and lead to
 consultation rather than an incompatible Silver workshop package.
 
+### 3.1 Parallel 3D Mode (`renderMode: '2D' | '3D'`)
+
+- The Entry Screen presents three cards in parallel: (1) Published Workshop Models (`MODEL` / 2D), (2) Blank 2D Design (`BLANK` / 2D), and (3) Interactive 3D Ring Designer (`BLANK_3D` / 3D).
+- A persisted design is strictly either `'2D'` or `'3D'`; no cross-mode conversion (`2D ↔ 3D`) is permitted. Editing a saved design routes directly to its matching configurator (`configure` vs `configure-3d`).
+
 ## 4. Parameters and validation
 
 The backend validates active options, package compatibility when a package was
@@ -92,6 +105,23 @@ workshop package price, payment or manufacturing quote. The Signature Silver
 925 workshop includes 3g of silver. A heavier design remains valid and shows
 the estimated excess-material amount; the workshop process confirms any amount
 actually payable.
+
+### 4.2 Interactive 3D Parameters & 2D Parity Boundaries
+
+When `renderMode == '3D'`, the configurator shares active materials (`MAT-SILVER-925`, `MAT-COPPER`, `MAT-STAINLESS-STEEL`), VN ring sizes (`6..29`, $P = \text{size} + 40\text{ mm}$, $R_{\text{inner}} = P / 2\pi$), physical bounds per sector (`thicknessMm: 1.0..3.0`, `bandWidthMm: 1.5..6.0`), the 4 gemstone SKUs (`GEM-CZ-*-2MM` rendered at `2.0 mm`, `GEM-MOISSANITE-3MM` at `3.0 mm`), and all 3 catalogue attachments (`ATT-BEAD-EDGE`, `ATT-SATIN-FINISH`, `ATT-HEART-EMBOSS`), with the following 3D-specific rules:
+
+1. **Sectors (`1..8`)**: The ring circumference divides cleanly into `sectorCount` equal angular segments (`1..8`) with $C^1$ smoothstep blending (`BLEND_HALF = 0.18`).
+2. **2D ↔ 3D Scope Boundary**:
+   - Supported in 3D: 6 cross-section profiles (`flat`, `domed`, `comfort`, `beveled`, `knife-edge`, `concave`) and 7 procedural PBR surface textures (`polished`, `matte`, `brushed`, `hammered`, **`ball-peen`**, `knurled`, `ribbed`), plus real 3D geometry/material rendering for all 3 attachments (`ATT-BEAD-EDGE` milgrain bead rim via instanced spheres, `ATT-SATIN-FINISH` satin metal brush shader modifier, `ATT-HEART-EMBOSS` 3D extruded heart relief on the outer band).
+   - Retained in 2D only: Wave/twist shapes (`SHP-TWISTED`, `SHP-SINGLE-TWIST`, `SHP-WAVE`) remain 2D-only to avoid structural multi-sector mesh distortion.
+3. **3D Gemstone Spacing & Limits**: Enforces both aggregate quantity `<= 10` (plus per-type `maxQuantity`) AND minimum `5.0 mm` 3D Euclidean center-to-center distance between any two gemstones on the outer surface. Interactive dragging uses hard-freeze collision rejection.
+4. **3D Laser Engraving Transform, Auto-Resize & Clearance**:
+   - Retains the 2D quota limits (`<= 2 TEXT`, `<= 2 SYMBOL`, `<= 2 CUSTOM_IMAGE` at `160×160` monochrome B&W with `contrast`/`sharpness` in `0..100`).
+   - Adds per-item 3D surface placement controls (`theta`, `vOffset`, `rotationDeg`, `scale`) to move, rotate, and resize directly on either `INNER_BAND` or `OUTER_BAND`.
+   - Enforces **single-face isolation and automatic downscaling**: the projected bounding height $H_{\text{proj}} = w_s |\sin\alpha| + h_s |\cos\alpha|$ automatically scales down to fit within $0.78 \cdot H(\theta)$ and `vOffset` is clamped so `|v| <= 0.40`, preventing any overflow onto the opposite ring face.
+   - **Relaxed Outer Engraving with Gemstones (3D only)**: Unlike 2D (which blocks all `OUTER_BAND` engraving when `totalGemstones > 0`), 3D permits `OUTER_BAND` engraving alongside gemstones provided every point on a `3×3` grid across the fitted engraving quad keeps a 3D Euclidean distance `>= 5.0 mm` from every gemstone center.
+   - **Rough-Texture Technical Warning**: Placing any `OUTER_BAND` engraving on a ring where at least one sector uses `hammered`, `ball-peen`, `knurled`, or `ribbed` emits an advisory technical surface warning.
+5. **Thumbnail Snapshot**: The 3D editor captures a compressed `320×240` WebP/PNG snapshot (`previewImageUrl`, `<= 150 KB`) persisted in `componentSnapshot` so history cards and Consultation Chat hover previews render without extra WebGL contexts, while detail modals use live interactive `<RingCanvas3D readOnly />`.
 
 ### 4.1 Admin-owned difficulty policy — proposed 2026-11-26
 
@@ -158,6 +188,28 @@ those stored fields and receive a historical level/recommendation only when the
 corresponding legacy policy and input are reconstructible. A score can exceed
 10; no customer UI may append `/10`.
 
+### 4.2 Manager-owned suggested ring model CRUD — proposed 2026-12-05
+
+An active authorized **Manager** may create, inspect, update, activate, deactivate,
+and (when unreferenced) delete suggested ring models (`ring_catalogue_models`)
+without modifying Admin-owned difficulty policy parameters or scores.
+
+- **Editable model fields**: `modelCode` (unique and **immutable after creation**), `name`, `description`, `packageReference` (nullable for general-discovery models, or referencing either one of the 4 canonical `012` design-package contexts `PKG-COUPLE-SILVER | PKG-SIGNATURE-BRASS | PKG-SILVER-CLAY | PKG-WAX-CASTING` or an existing published `003.2` workshop package ID via `WorkshopOperationsFacade.listPublishedPackages()` without imposing material-to-package restriction), `materialReference`, `shapeReference`, `defaultComponents` (default gemstones and attachments obeying `012` limits: total gemstones `≤ 10`, per-gemstone `maxQuantity`, valid placements), active status (`isActive`), and model image managed exclusively through `002` `SharedMediaFacade` (`upload` non-transactional with UUID `Idempotency-Key`, then transactional `attachOwned`, `release`, `open`) rather than hardcoded UUIDs or raw file paths. Default physical dimensions (`thicknessMm = 1.8mm`, `bandWidthMm = 3.5mm`, evaluation default `ringSize = 8`) remain system defaults (no new columns added for dimensions/size), and price/difficulty are always server-calculated.
+- **Automatic difficulty feedback, stale-package warning & activation guard**: Whenever Manager creates, edits, or activates a suggested model, the server evaluates its complete default configuration against the currently effective Admin difficulty policy and returns the calculated difficulty score, difficulty level, estimated price, and workshop recommendation eligibility to Manager.
+  - Manager may save a model **in Inactive/Draft state (`isActive = false`)** even if no image is uploaded yet, or if any default option lacks a published difficulty score, or if the calculated score exceeds the `TOO_RISKY` cutoff.
+  - Activating (`isActive = true`) a suggested model MUST require: (1) a valid uploaded image, (2) active material/shape/components/attachments (and a valid `packageReference` matching one of the 4 canonical `012` contexts or an existing `003.2` package if supplied), (3) complete policy scoring, and (4) difficulty score at or below the active `TOO_RISKY` cutoff. Violating any of these MUST reject activation with an actionable validation error.
+  - Symmetrically, §4.1 remains enforced: subsequent Admin difficulty-policy publications are blocked if they would render any currently active suggested model unscored or `TOO_RISKY` until Manager updates or deactivates that model. Admin preview/publish evaluates the committed active fields (ignoring unsubmitted `UPDATING` drafts), while Commit Save re-evaluates against the latest effective policy.
+  - If a numeric `003.2` workshop package linked via `packageReference` is later unpublished in `003.2`, `003.2` is NOT blocked; Manager's model-management screen surfaces a `stalePackageWarning` to update/clear `packageReference`, while general discovery continues functioning normally.
+- **Pessimistic Edit Lock (`UPDATING`), SSE notification & Customer isolation**:
+  - Before mutating an existing suggested model, Manager MUST confirm edit to acquire an exclusive pessimistic lock (`editStatus = UPDATING`, `lockedBy = callerManagerId`) with **no TTL**.
+  - Acquiring, saving, or cancelling the edit lock MUST broadcast an **SSE event** (`fetch` streaming with `Authorization: Bearer` header — never passing raw JWTs in URL query strings) to active Manager sessions so UIs update immediately to show who is editing and disable conflicting edit actions.
+  - Every update/save/status-change API MUST validate server-side that the model is in `UPDATING` state and `lockedBy == callerManagerId`, rejecting locked or unlocked-bypass requests. New draft images uploaded during `UPDATING` attach under `model-draft:<modelCode>` and promote to `model:<modelCode>` (releasing prior image ref) only on Commit Save.
+  - Working edits auto-save periodically (every 30s) or manually to `pending_draft_json` with a per-user browser `localStorage` fallback; closing a tab with unsaved changes prompts confirmation to save or cancel; closing the browser while holding the lock preserves the Manager's draft edits and keeps the `UPDATING` lock until that Manager resumes and saves or cancels. While `UPDATING`, public `/api/v1/workshop-design-options` continues serving the last saved active configuration without interruption.
+- **Deactivation, hard deletion, legacy migration & audit**:
+  - Deactivating (`isActive = false`) an existing suggested model is always allowed (and immediately removes it from public `GET /api/v1/workshop-design-options` customer suggestions while preserving historical saved designs).
+  - Hard-deleting a suggested model is allowed **only** when zero saved Member design records reference that `modelCode` (and the model is not locked by another Manager). If any saved Member design references the model, hard deletion MUST be rejected with a clear conflict response directing Manager to deactivate instead. Deleting/replacing a model image releases unreferenced media through `SharedMediaFacade`.
+  - Migration from legacy `img_url` must link real existing `catalogue_media_objects` records when matching UUIDs exist, or set `image_media_id = NULL` and `is_active = false` on unseeded/empty DBs (never fabricating fake/mock media UUIDs) until Manager uploads real images. Static frontend fallback model arrays (`SUGGESTED_RING_MODELS`) and hardcoded exclusions (`MOD-WS-TRON-TRON-LAZER`) MUST be retired (`MOD-WS-TRON-TRON-LAZER` set to `is_active = false` in DB). Every CRUD and lock/unlock action emits an audit record.
+
 ## 5. Lifecycle and persistence
 
 ```text
@@ -206,7 +258,9 @@ The material-compatibility check applies before returning any suggested
 package. Copper and Steel 316L currently have no approved compatible workshop
 package and therefore receive no package recommendation at any score.
 
-## 7. Member-only API baseline
+## 7. Member-only API baseline *(plus proposed 2026-12-05 Manager model-CRUD scope)*
+
+Approved Member-only design APIs:
 
 ```text
 GET  /api/v1/workshop-design-options          # public general options, optional package filter
@@ -218,6 +272,8 @@ POST /api/v1/workshop-designs/{designId}/evaluate
 POST /api/v1/workshop-designs/{designId}/archive
 POST /api/v1/workshop-designs/{designId}/restore
 ```
+
+*(Proposed 2026-12-05 — pending contract design in `plan.md`/`contracts/`)* Manager suggested-model CRUD operations (list including inactive models, create, update, activate/deactivate, delete when unreferenced, and upload/preview model media via `SharedMediaFacade`) are Manager-only and keep `Idempotency-Key` / optimistic concurrency rules on mutations.
 
 All mutations require `Idempotency-Key`; versioned mutations require
 `If-Match-Version`. There is no current `attach-to-booking` command,
@@ -246,6 +302,10 @@ All mutations require `Idempotency-Key`; versioned mutations require
 | Stale version | `409 DESIGN_VERSION_CONFLICT` |
 | Duplicate command | Existing result or `409 IDEMPOTENCY_CONFLICT` |
 | Rule service unavailable | `503 DESIGN_RULES_UNAVAILABLE` |
+| *(Proposed 2026-12-05)* Non-Manager on model CRUD | `403 DESIGN_MODEL_MANAGEMENT_DENIED` |
+| *(Proposed 2026-12-05)* Duplicate `modelCode` or hard-delete referenced model | `409 DESIGN_MODEL_CONFLICT` |
+| *(Proposed 2026-12-05)* Edit/save/delete blocked because model is not locked in `UPDATING` by caller (or locked by another Manager) | `409 DESIGN_MODEL_LOCK_CONFLICT` |
+| *(Proposed 2026-12-05)* Activate model missing image, unscored, `TOO_RISKY`, invalid components, or non-existent package | `422 DESIGN_MODEL_ACTIVATION_INVALID` |
 
 Retries reuse the same idempotency key and preserve the Member's local form
 state. No unauthenticated retry may create or mutate a design.
@@ -258,7 +318,7 @@ state. No unauthenticated retry may create or mutate a design.
 - Retail product customization.
 - AI image analysis or AI price suggestion.
 - Custom-order creation, quote, payment or fulfilment.
-- Direct catalogue-table mutation from this feature.
+- Direct catalogue-table mutation outside Manager CRUD of `ring_catalogue_models` proposed in §4.2 (materials, shapes, gemstones, attachments, and workshop packages remain read-only dependencies in this feature).
 - Public sharing or marketplace publishing of Member designs.
 
 ## 11. Acceptance scenarios
@@ -295,6 +355,18 @@ state. No unauthenticated retry may create or mutate a design.
 15. A 3.5g Silver 925 design remains valid and shows an advisory excess-material
     amount. Copper/Steel designs remain scoreable without a false workshop
     recommendation; Silver Clay advice for S925 discloses S999.
+16. *(Proposed 2026-12-05)* An active Manager can create a suggested ring model
+    with an uploaded image via shared media, see its live server-computed
+    difficulty score under the active Admin policy, save an unscored or `TOO_RISKY`
+    configuration only as Inactive (`isActive = false`), and activate it once
+    revised within valid limits.
+17. *(Proposed 2026-12-05)* Editing an existing model requires acquiring the
+    `UPDATING` lock (broadcast via SSE to other Managers), rejects API updates
+    unless `UPDATING` and locked by the caller, preserves in-progress edits and
+    lock across browser close, keeps the last saved active version visible to
+    customers until Save completes, allows deactivation at any time, permits hard
+    deletion only when unreferenced by Member designs, and denies all non-Manager
+    roles.
 
 ## 12. Technical Projection for Admin & Audit (C7 Compliance)
 
@@ -305,6 +377,6 @@ state. No unauthenticated retry may create or mutate a design.
 > - **DTO phía Backend:** `WorkshopRingDesignTechnicalProjectionDto` (`edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.dto.WorkshopRingDesignTechnicalProjectionDto`).
 > - **Nguyên lý Phân tách Trách nhiệm (Separation of Duties):**
 >   - Admin có nhiệm vụ kiểm toán kỹ thuật, giám sát cấu hình nhẫn và đối soát quy tắc (rule version, độ khó difficulty score), nhưng **tuyệt đối không được can thiệp thương mại** hoặc xem thông tin cá nhân khách hàng.
->   - Do đó, Technical Projection **loại bỏ/mask** toàn bộ: giá ước tính thương mại (`estimatedPrice`, tiền tệ), thông tin người sở hữu (`ownerReference`, `ownerType`), và dữ liệu nhạy cảm khắc laser của khách (base64 hình ảnh hoặc text khắc riêng tư).
->   - Technical Projection **chỉ cung cấp** các thông số kỹ thuật phục vụ kiểm toán: `designId`, `packageReference`, `designVersion`, `designType`, `status`, `materialReference`, `shapeReference`, `ringSize`, `difficultyScore`, `rulesVersion`, `isLocked`, `createdAt`, `updatedAt`.
+>   - Do đó, Technical Projection **loại bỏ/mask** toàn bộ: giá ước tính thương mại (`estimatedPrice`, tiền tệ), thông tin người sở hữu (`ownerReference`, `ownerType`), ảnh `previewImageUrl` có thể chứa khắc cá nhân, và dữ liệu nhạy cảm khắc laser của khách (base64 hình ảnh hoặc text khắc riêng tư).
+>   - Technical Projection **chỉ cung cấp** các thông số kỹ thuật phục vụ kiểm toán: `designId`, `packageReference`, `designVersion`, `designType`, `renderMode`, `sectorCount`, `status`, `materialReference`, `shapeReference`, `ringSize`, `difficultyScore`, `rulesVersion`, `isLocked`, `createdAt`, `updatedAt`.
 > - **Khi tích hợp Frontend Admin/Audit:** Khi phát triển màn hình kiểm toán mẫu nhẫn cho Admin, frontend gọi trực tiếp endpoint `GET /api/v1/workshop-designs/{designId}/technical-projection`, không gọi endpoint thương mại `/api/v1/workshop-designs/{designId}`.

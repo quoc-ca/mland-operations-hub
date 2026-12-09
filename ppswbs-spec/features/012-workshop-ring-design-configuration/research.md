@@ -244,3 +244,12 @@ spacing, clear helper text beside controls, visible current values, a live
 preview area and explicit recovery states. It does not approve new catalogue
 values, backend fields, pricing formulas or business transitions. Figma revision
 approval remains a separate gate.
+
+## 12. 3D Ring Prototype Integration Analysis — 2026-12-08
+
+- Inspected `updated_test_trackers/3D prototype` (`three@^0.174.0`, React 19, Vite, multi-sector `C^1` smoothstep ring mesh `PROFILE_SAMPLES = 48`, `BLEND_HALF = 0.18`).
+- Reconciled all Feature-012 domain invariants with 3D capabilities:
+  - Keeps 2D twist/wave bands (`SHP-TWISTED`, `SHP-SINGLE-TWIST`, `SHP-WAVE`) exclusively in 2D.
+  - Expands 3D surface textures with `ball-peen` (7 total) and real 3D meshes/effects for `ATT-BEAD-EDGE`, `ATT-SATIN-FINISH`, and `ATT-HEART-EMBOSS`.
+  - Extends Admin difficulty policy with `PROFILE_3D`, `TEXTURE_3D`, and `multiSectorBonus` (`0.2500` per extra distinct sector) instead of summing across 8 sectors, preserving `veryHardMax = 11.0000`.
+  - Enables `OUTER_BAND` 3D laser engraving alongside gemstones whenever all points of the auto-resized `3×3` engraving quad maintain `>= 5.0 mm` distance from all gemstone centers.

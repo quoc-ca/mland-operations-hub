@@ -1,7 +1,7 @@
 # Feature-012 Tasks: Workshop Ring Design Configuration
 
 **Date created**: 2026-11-08
-**Date updated**: 2026-11-30
+**Date updated**: 2026-12-08
 **Author**: Ngô Tiến Đạt
 **Last updated by**: Phan Sơn
 
@@ -137,5 +137,28 @@ markers above do not prove this scope exists or passes verification.
 
 - [ ] T035 Enforce `emailVerified == true` (`403 EMAIL_NOT_VERIFIED`) on Member design write endpoints in `ringdesignconfiguration` (`create`, `saveVersion`, `evaluate`, `archive`, `restore`, `attach-to-booking` if present) and add backend unit/integration tests.
 - [ ] T036 Keep the Feature-012 configurator viewable for unverified Members, block action initiation (Save/Evaluate/Archive/Restore) with a verification-required notification, and handle `403 EMAIL_NOT_VERIFIED` in `ppswbs_frontend/src/features/ringdesignconfiguration/`.
+
+## Phase 11 — Manager Suggested-Model CRUD (`2026-12-08` — Approved)
+
+- [x] T037 Design approval gate (no Phase 11 code before Tech Lead approval): review `spec.md` §4.2, `data-model.md` §9, `contracts/manager-ring-models.openapi.yaml`, and `design/*` §10/W15–W17, and record Tech Lead approval in `ppswbs-spec/features/012-workshop-ring-design-configuration/approval.md`. *(Approved 2026-12-08 by Tech Lead Phan Sơn)*
+- [ ] T038 Create append-only Flyway migration `ppswbs_backend/src/main/resources/db/migration/V220__ring_model_manager_crud.sql` adding `image_media_id` (`CHAR(36)`), `edit_status` (`IDLE|UPDATING`), `locked_by`, `locked_by_name`, `locked_at`, `pending_draft_json`, and `ring_catalogue_model_audit_events`; link matching `catalogue_media_objects` for legacy `img_url` rows or set `image_media_id = NULL` + `is_active = FALSE` when missing (no mock UUIDs); set `MOD-WS-TRON-TRON-LAZER` to `is_active = FALSE`.
+- [ ] T039 Implement `RingModelSseService.java`, `RingCatalogueModelAuditEvent.java`, `RingCatalogueModelAuditRepository.java`, and `ManagerRingModelService.java` in `ppswbs_backend/src/main/java/.../features/ringdesignconfiguration/` enforcing `MANAGER` auth, `UPDATING` + `lockedBy` (canonical MySQL `accountId`, no TTL), `pending_draft_json` draft storage, `012` component & Admin-policy activation guards (size `8`, `1.8mm`/`3.5mm`; Commit Save re-evaluates latest policy while §4.1 Admin preview inspects committed state), `packageReference` validation supporting the 4 canonical `012` contexts (`PKG-COUPLE-SILVER`, `PKG-SIGNATURE-BRASS`, `PKG-SILVER-CLAY`, `PKG-WAX-CASTING`) plus `WorkshopOperationsFacade.listPublishedPackages()` + `stalePackageWarning` (non-blocking for `003.2`), non-transactional `SharedMediaFacade.upload` (UUID `Idempotency-Key`) + transactional `attachOwned` separating `model-draft:<modelCode>` vs `model:<modelCode>` and `release`, and hard-delete reference check.
+- [ ] T040 Implement `ManagerRingModelController.java` and DTOs matching `contracts/manager-ring-models.openapi.yaml` (CRUD, `/edit-lock`, `/draft`, `/events` SSE via `Authorization: Bearer` header, `/media-uploads` via `SharedMediaFacade.upload`, `/media/{mediaId}` `Cache-Control: no-store`, and public `/api/v1/workshop-design-models/{modelCode}/image` with `Cache-Control: public, max-age=604800`), register public `/api/v1/workshop-design-models/*/image` in BOTH `SecurityConfiguration` and `IdentityGateFilter.isPublicRoute`, and add unit, SSE, lock-conflict (`409`), and MockMvc integration tests.
+- [ ] T041 Implement `managerRingModelApi.js`, `useManagerRingModels.js` (`fetch` ReadableStream SSE lock sync using `Authorization` header with reconnect backoff — no query-string token, 30s periodic auto-save + per-user `localStorage` working fallback, `beforeunload` prompt, `stalePackageWarning` notice), `RingModelImage.jsx`, and `ManagerRingModelsPage.jsx`, registering `/catalogue-management/ring-models` directly in `ringdesignconfiguration/routes.jsx` → `src/app/router.jsx` (Manager-only guard masked to `/404` for non-Managers, zero cross-feature import from `product-management`).
+- [ ] T042 Retire static fallback `SUGGESTED_RING_MODELS` (`ppswbs_frontend/src/features/ringdesignconfiguration/domain/suggestedModels.js`) and remove hardcoded `MOD-WS-TRON-TRON-LAZER` exclusion from `useWorkshopDesignOptions.js` so `/api/v1/workshop-design-options` is the sole model source of truth.
+- [ ] T043 Add Vitest tests for `ManagerRingModelsPage.jsx`, SSE lock state transitions, activation validation feedback, and retirement of `suggestedModels.js` in `ppswbs_frontend/src/features/ringdesignconfiguration/tests/`.
+- [ ] T044 Run `ModulithArchitectureTests`, empty-DB Flyway migration check (`V220`), `npm test`, and `npm run build`, then hand off Manager model CRUD E2E scenarios to `ppswbs-testing/`.
+
+## Phase 12 — Interactive 3D Configurator & 2D Parity Integration (2026-12-08 — Approved)
+
+- [x] T045 Update Feature-012 specs, formulas, data model, OpenAPI contracts (`workshop-ring-design.openapi.yaml`, `admin-ring-difficulty.openapi.yaml`), and `frontend-handoff.md` for `renderMode: '3D'`.
+- [x] T046 Create append-only Flyway migration `V221__ring_3d_configuration_and_policy_scores.sql` adding `multi_sector_bonus` and seeding policy `'2026.12-v2.0'` with `PROFILE_3D` (6) & `TEXTURE_3D` (7 incl. `ball-peen`).
+- [x] T047 Implement `RingSurfaceMath3d.java`, extend `OptionScoreKind`, `RingDifficultyPolicyVersion`, Policy DTOs, `AdminRingDifficultyService`, `SaveDesignVersionRequest`, `ManagerDesignRuleAdapter`, `WorkshopRingDesignApplicationService`, and `WorkshopRingDesignFacadeImpl` (`toConsultationOption`, `getTechnicalProjection`).
+- [x] T048 Add backend tests (`RingSurfaceMath3dTest`, `RingDesign3dRuleAndFacadeTest`, `RingDesign3dIntegrationTest`, `WorkshopRingDesign3dServiceUnitTest`) covering 3D mass, `multiSectorBonus`, `5.0 mm` spacing, `OUTER_BAND` engraving clearance, and `2D` non-regression.
+- [x] T049 Install `three@^0.174.0` in `ppswbs_frontend` and build `engine3d/` (`profiles3d.js`, `ringGeometry3d.js`, `proceduralTextures3d.js`, `attachments3d.js`, `engraving3d.js`, `gemstones3d.js`, `RingSceneManager3d.js`).
+- [x] T050 Implement `RingConfiguration3DPage.jsx`, `ui/threed/*` components, `designDraft.js`/`designPreview.js` 3D extensions, `/configure-3d` routes, 3-card `RingDesignEntryPage.jsx`, and update `DesignEvaluationPage.jsx` & `MemberDesignHistoryPage.jsx`.
+- [x] T051 Update `admin-ring-difficulty` UI (`OPTION_KINDS`, `multiSectorBonus`, `policyValidation.js`, `RingDifficultyPolicyPage.jsx`, `messages.js`).
+- [x] T052 Update downstream Feature-004 (`Design3dDetailModal.jsx`, `DesignWorkspacePage.jsx`, `DesignDetailPage.jsx`, `CustomOrderDetailPage.jsx`) and Feature-013 (`AttachedRingHoverRecap.jsx`) for `'3D'` snapshots.
+- [x] T053 Add Vitest suites (`engine3d.test.js`, `screens3d.test.jsx`) & `npm run build` + complete 4-layer QA (Unit Tests `UTC-012-004..008`, Integration Tests `ITC-012-004..005`, E2E `E2E-012-027..032`, Strict Mock UAT `E2E-UAT-004`).
 
 

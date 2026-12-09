@@ -474,9 +474,6 @@ class TicketRecipientIT {
         answerOf(mockMvc.perform(post("/api/v1/workshop-booking-groups/{g}/magic-link-incidents", known)
                 .header("Authorization", "Bearer test-uid:staff-shop").header("Idempotency-Key", key())
                 .contentType(MediaType.APPLICATION_JSON).content(incident)), 403);
-        // Late-payment queue: no credential 401, Staff 403.
-        mockMvc.perform(get("/api/v1/late-payment-reviews")).andExpect(status().isUnauthorized());
-        answerOf(mockMvc.perform(get("/api/v1/late-payment-reviews").header("Authorization", "Bearer test-uid:staff-shop")), 403);
 
         // 429 on repeated wrong proofs carries no booking data.
         String limited = null;

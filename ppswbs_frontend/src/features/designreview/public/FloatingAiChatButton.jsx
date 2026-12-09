@@ -59,8 +59,8 @@ export default function FloatingAiChatButton() {
     };
   }, [menuOpen]);
 
-  // Do not display if user is Staff, Manager, Admin, Carrier or already on the AI chat page
-  if (isNonCustomer || location.pathname === '/ai-support') {
+  // Do not display if user is Staff, Manager, Admin, Carrier or already on the AI / Member consultation chat pages
+  if (isNonCustomer || location.pathname === '/ai-support' || location.pathname.startsWith('/member/consultations')) {
     return null;
   }
 

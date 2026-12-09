@@ -42,7 +42,8 @@ class ContactProofValidationTest {
     void aValidationRefusalAnswers400WithTheSameCodeOnTheRouteBoundary() throws Exception {
         GroupPaymentService payments = mock(GroupPaymentService.class);
         BookingGroupRecoveryService recovery = mock(BookingGroupRecoveryService.class);
-        when(recovery.resolveActor(any())).thenReturn(new BookingGroupRecoveryService.Actor(null));
+        // The payment route resolves its actor with the verified-member check (since 23faabff).
+        when(recovery.resolveVerifiedPaymentActor(any())).thenReturn(new BookingGroupRecoveryService.Actor(null));
         when(payments.initiate(anyString(), anyString(), any(), any(), any(), any()))
                 .thenThrow(new BookingValidationException("Exactly one of contactEmail or contactPhone is required"));
         MockMvc mvc = MockMvcBuilders.standaloneSetup(new GroupPaymentController(payments, recovery,
