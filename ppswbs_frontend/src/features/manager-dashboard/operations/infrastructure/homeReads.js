@@ -35,8 +35,6 @@ export const OPERATIONS_AUDIT = '/api/v1/workshop-audit/operations-events';
 
 export function createHomeReads(http) {
   return {
-    /** Late payments waiting for a Manager (owner default `PENDING_MANAGER`). */
-    countLatePayments: async () => asList(await http('/api/v1/late-payment-reviews', { query: { status: 'PENDING_MANAGER' } })).length,
     /** Ticket change requests awaiting a decision (owner default `PENDING`). */
     countChangeRequests: async () => asList(await http('/api/v1/workshop-change-requests', { query: { status: 'PENDING' } })).length,
     /** Customer designs awaiting review (`NEED_REVIEW`; a Manager sees all). */
@@ -45,7 +43,6 @@ export function createHomeReads(http) {
     /** Refund requests waiting (the four PENDING_* statuses); the card opens the list with the same set. */
     countRefundWaiting: async () => waitingOf(await http('/api/v1/workshop-refund-requests/waiting-count')),
     /** Cash-close differences awaiting a Manager (state PENDING_MANAGER_CONFIRMATION); the card opens the confirmation view. */
-    countCashCloseDifferences: async () => waitingOf(await http('/api/v1/workshop-cash-closes/awaiting-confirmation-count')),
 
     /**
      * Sessions of one Vietnam day, optionally for one branch. The day summary (owner 003.2) also gives check-in

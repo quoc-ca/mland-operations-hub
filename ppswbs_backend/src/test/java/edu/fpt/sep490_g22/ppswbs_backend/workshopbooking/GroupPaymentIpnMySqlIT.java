@@ -173,7 +173,7 @@ class GroupPaymentIpnMySqlIT {
         assertThat(jdbc.queryForObject("SELECT verified_evidence_reference FROM late_payment_reviews", String.class))
                 .isEqualTo(pay.merchant + "|TX-LATE|00|00");
         assertThat(jdbc.queryForObject("SELECT outcome FROM late_payment_reviews", String.class))
-                .isEqualTo(LatePaymentReview.PENDING_MANAGER);
+                .isEqualTo(LatePaymentReview.REFUND_REQUESTED);
         assertThat(jdbc.queryForObject("SELECT failed_conditions FROM late_payment_reviews", String.class))
                 .contains("AMOUNT");
         assertThat(jdbc.queryForObject("SELECT amount_vnd FROM late_payment_reviews", Long.class)).isEqualTo(wrong);

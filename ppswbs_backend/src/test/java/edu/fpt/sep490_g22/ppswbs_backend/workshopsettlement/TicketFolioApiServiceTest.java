@@ -45,7 +45,6 @@ class TicketFolioApiServiceTest {
     @Mock private FolioBalanceService folioBalances;
     @Mock private FolioCollectionService folioCollectionService;
     @Mock private FolioFinalizationService folioFinalizationService;
-    @Mock private CashDayCloseService cashCloses;
     @Mock private SettlementIdempotencyService idempotency;
     @Mock private edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementTicketMlandRemedyRepository mlandRemedies;
 
@@ -64,7 +63,7 @@ class TicketFolioApiServiceTest {
     void setUp() {
         service = new TicketFolioApiService(
                 authorization, booking, operations, bills, charges, collections, audits,
-                folioBalances, folioCollectionService, folioFinalizationService, cashCloses, cashReversals, idempotency, mlandRemedies,
+                folioBalances, folioCollectionService, folioFinalizationService, cashReversals, idempotency, mlandRemedies,
                 refundRequests
         );
         when(authorization.requireManager(manager)).thenReturn(manager);
@@ -104,11 +103,11 @@ class TicketFolioApiServiceTest {
     }
 
     @Test
-    void readFolio_debtAndHandoverAreShownToTheOperatorOnly() {
+    void readFolio_handoverIsShownToTheOperatorOnly() {
         TicketFolioContext ctx = new TicketFolioContext("TK-1", "GRP-1", "LINE-1", "PKG-1", 1L, List.of("SES-1"), 30L);
         SettlementFinalBill folio = SettlementFinalBill.builder().billReference("BILL-1").bookingReference("TK-1")
                 .lifecycleStatus("OPEN").postPromotionAmountVnd(100_000L).acceptedDepositAmountVnd(0L)
-                .remainingAmountVnd(100_000L).debtAmountVnd(100_000L).debtRecordedAt(java.time.Instant.now())
+                .remainingAmountVnd(100_000L)
                 .handoverApprovedAt(java.time.Instant.now()).build();
         when(booking.getTicketFolioContext("TK-1")).thenReturn(Optional.of(ctx));
         when(bills.findByBookingReference("TK-1")).thenReturn(Optional.of(folio));
@@ -117,10 +116,7 @@ class TicketFolioApiServiceTest {
         TicketFolioDto operator = service.readFolio("TK-1", manager);
         TicketFolioDto buyer = service.readFolio("TK-1", memberBuyer);
 
-        assertThat(operator.debt().amount()).isEqualTo("100000");
-        assertThat(operator.debt().closedAt()).isNull();
         assertThat(operator.handoverApprovedAt()).isNotNull();
-        assertThat(buyer.debt()).isNull();
         assertThat(buyer.handoverApprovedAt()).isNull();
     }
 
@@ -327,43 +323,6 @@ class TicketFolioApiServiceTest {
     }
 
     @Test
-    void voidCollection_fromClosedCashDay_isRefusedAndWritesNothing() {
-        SettlementFinalBill folio = SettlementFinalBill.builder()
-                .billReference("BILL-1")
-                .bookingReference("TK-1")
-                .lifecycleStatus("OPEN")
-                .postPromotionAmountVnd(100_000L)
-                .acceptedDepositAmountVnd(0L)
-                .remainingAmountVnd(100_000L)
-                .build();
-        LocalDate yesterday = LocalDate.now().minusDays(1);
-        SettlementFolioCollection col = SettlementFolioCollection.builder()
-                .collectionReference("COL-1")
-                .billReference("BILL-1")
-                .bookingReference("TK-1")
-                .branchId(1L)
-                .method(FolioCollectionMethod.CASH)
-                .status(FolioCollectionStatus.CONFIRMED)
-                .amountVnd(50_000L)
-                .cashBusinessDay(yesterday)
-                .build();
-        when(bills.findByBookingReferenceForUpdate("TK-1")).thenReturn(Optional.of(folio));
-        when(collections.findByCollectionReference("COL-1")).thenReturn(Optional.of(col));
-        when(cashCloses.isClosed(1L, yesterday)).thenReturn(true);
-
-        FolioCollectionDtos.ManagerReasonRequest req = new FolioCollectionDtos.ManagerReasonRequest("Refund cash mistake");
-
-        assertThatThrownBy(() -> service.voidCollection("TK-1", "COL-1", "key-1234567890123456", "CORR-1", req, manager))
-                .isInstanceOf(WorkshopSettlementConflictException.class)
-                .hasMessageContaining("CASH_DAY_ALREADY_CLOSED");
-
-        // FR-050: the closed day stays locked and nothing is written for it.
-        verify(audits, never()).save(any());
-        verify(collections, never()).saveAndFlush(any());
-        assertThat(col.getStatus()).isEqualTo(FolioCollectionStatus.CONFIRMED);
-    }
-
-    @Test
     void voidCollection_openCashDay_succeeds() {
         SettlementFinalBill folio = SettlementFinalBill.builder()
                 .billReference("BILL-1")
@@ -387,7 +346,6 @@ class TicketFolioApiServiceTest {
 
         when(bills.findByBookingReferenceForUpdate("TK-1")).thenReturn(Optional.of(folio));
         when(collections.findByCollectionReference("COL-2")).thenReturn(Optional.of(col));
-        when(cashCloses.isClosed(1L, today)).thenReturn(false);
         when(folioBalances.balanceOf(folio)).thenReturn(new FolioBalanceService.FolioBalance(
                 100_000L, 0L, 100_000L
         ));

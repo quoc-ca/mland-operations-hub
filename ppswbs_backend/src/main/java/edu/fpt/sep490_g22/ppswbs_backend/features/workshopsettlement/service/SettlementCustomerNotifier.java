@@ -77,6 +77,55 @@ public class SettlementCustomerNotifier {
                 body, subject, REFUND_ACCOUNT_PATH + rawLinkToken, linkExpiresAt);
     }
 
+    static final String BANK_REFUND_COMPLETED = "BANK_REFUND_COMPLETED";
+
+    /**
+     * The bank refund was matched against the statement and is {@code REFUNDED}: tells the payer the money was sent,
+     * to which masked account and under which bank reference, as the account page promised. No link and no full
+     * account number. Never throws: a failed lookup skips the email and the confirmation stands.
+     *
+     * @return the notification reference, or null when the booking has no contact email
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public String notifyBankRefundCompleted(SettlementRefundRequest request, String correlationReference) {
+        String recipient;
+        try {
+            recipient = booking.notificationRecipient(request.getBookingReference());
+        } catch (RuntimeException failure) {
+            log.warn("Refund-completed email skipped, recipient lookup failed: refund={} exceptionType={}",
+                    request.getRequestReference(), failure.getClass().getSimpleName());
+            return null;
+        }
+        if (recipient == null || recipient.isBlank()) {
+            log.info("Refund-completed email skipped, booking has no contact email: refund={}",
+                    request.getRequestReference());
+            return null;
+        }
+        String amount = vnd(request.getAmountVnd());
+        String order = request.getGroupReference() != null ? request.getGroupReference() : request.getBookingReference();
+        String target = request.getBookingReference().equals(order) ? "đơn " + order : "vé " + request.getBookingReference();
+        String subject = "MLAND – Đã hoàn " + amount + " (đơn " + order + ")";
+        StringBuilder body = new StringBuilder("MLAND đã chuyển khoản hoàn ").append(amount).append(" cho ").append(target)
+                .append(" với lý do: ").append(reasonLabel(request.getReason())).append('.');
+        if (request.getRecipientAccountMasked() != null && !request.getRecipientAccountMasked().isBlank()) {
+            body.append(" Tiền được chuyển vào tài khoản ");
+            if (request.getRecipientBankCode() != null && !request.getRecipientBankCode().isBlank()) {
+                body.append(request.getRecipientBankCode().trim()).append(' ');
+            }
+            body.append(request.getRecipientAccountMasked().trim()).append('.');
+        }
+        if (request.getBankTransferReference() != null && !request.getBankTransferReference().isBlank()) {
+            body.append(" Mã giao dịch ngân hàng: ").append(request.getBankTransferReference().trim()).append('.');
+        }
+        if (request.getConfirmedAt() != null) {
+            body.append(" Thời điểm xác nhận: ").append(CANCEL_TIME.format(request.getConfirmedAt()))
+                    .append(" (giờ Việt Nam).");
+        }
+        body.append("\n\nNếu bạn chưa nhận được tiền, vui lòng liên hệ quầy MLAND và cung cấp mã giao dịch ở trên.");
+        return handoffs.create(request.getRequestReference(), BANK_REFUND_COMPLETED, correlationReference, recipient,
+                body.toString(), subject, null, null);
+    }
+
     /**
      * T159 (FR-012a): the account-link token is cleared from every stored email of this refund request once the link
      * is used or revoked (resend, return to PENDING_ACCOUNT, key replacement, counter entry, closing). The rest of the
@@ -152,8 +201,10 @@ public class SettlementCustomerNotifier {
         // Template 9 (T112): every valid equivalent session is listed and the buyer chooses ONE of them.
         String body = "Rất tiếc, buổi workshop của vé " + ticketCode + " bị hủy. Chúng tôi đề xuất các ca thay thế "
                 + "(chọn một ca, ca phải bắt đầu ít nhất 24 giờ sau khi bạn trả lời):\n"
-                + replacementSession + "\n"
-                + "Vui lòng trả lời trước " + deadline + " để nhận ca thay thế hoặc chọn hoàn tiền: mở liên kết bên dưới "
+                + (replacementSession == null || replacementSession.isBlank()
+                        ? "xem các ca còn chọn được tại liên kết bên dưới." : replacementSession) + "\n"
+                + "Vui lòng trả lời trước " + (deadline == null ? "hạn ghi trên trang trả lời" : CANCEL_TIME.format(deadline))
+                + " (giờ Việt Nam) để nhận ca thay thế hoặc chọn hoàn tiền: mở liên kết bên dưới "
                 + "để chọn ca hoặc chọn hoàn tiền.\n"
                 + "Nếu không trả lời trước hạn hoặc không còn ca nào chọn được, MLAND sẽ hoàn 100% số tiền đã thanh toán "
                 + "cho vé này. Điểm thưởng đã dùng và lượt voucher sẽ được trả lại.";

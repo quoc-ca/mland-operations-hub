@@ -47,7 +47,6 @@ public class TicketFolioApiService {
     private final FolioBalanceService folioBalances;
     private final FolioCollectionService folioCollectionService;
     private final FolioFinalizationService folioFinalizationService;
-    private final CashDayCloseService cashCloses;
     private final edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementCashReversalRepository cashReversals;
     private final SettlementIdempotencyService idempotency;
     private final SettlementTicketMlandRemedyRepository mlandRemedies;
@@ -281,36 +280,6 @@ public class TicketFolioApiService {
     }
 
     @Transactional
-    public void recordDebt(String ticketCode, String idempotencyKey, String correlationId,
-                           FolioCollectionDtos.ManagerReasonRequest request, CurrentAccountActor actor) {
-        requireKey(idempotencyKey);
-        CurrentAccountActor manager = authorization.requireManager(actor);
-        String code = required(ticketCode, "ticketCode");
-        String correlation = correlation(correlationId);
-        String op = "DEBT:" + code + ":" + idempotencyKey.trim();
-        String fp = "DEBT:" + code + ":" + request.reason().trim();
-        idempotency.execute(op, fp, () -> {
-            folioFinalizationService.recordDebt(code, manager.accountId(), request.reason(), correlation);
-            return "DEBT-RECORDED";
-        });
-    }
-
-    @Transactional
-    public void closeDebt(String ticketCode, String idempotencyKey, String correlationId,
-                          FolioCollectionDtos.ManagerReasonRequest request, CurrentAccountActor actor) {
-        requireKey(idempotencyKey);
-        CurrentAccountActor manager = authorization.requireManager(actor);
-        String code = required(ticketCode, "ticketCode");
-        String correlation = correlation(correlationId);
-        String op = "CLOSE_DEBT:" + code + ":" + idempotencyKey.trim();
-        String fp = "CLOSE_DEBT:" + code + ":" + request.reason().trim();
-        idempotency.execute(op, fp, () -> {
-            folioFinalizationService.closeDebt(code, manager.accountId(), request.reason(), correlation);
-            return "DEBT-CLOSED";
-        });
-    }
-
-    @Transactional
     public CollectionDto recordCollection(String ticketCode, String idempotencyKey, String correlationId,
                                           TicketCollectionRequest request, CurrentAccountActor actor) {
         return recordCollection(ticketCode, idempotencyKey, correlationId, request, null, actor);
@@ -493,14 +462,6 @@ public class TicketFolioApiService {
                 if (refundRequests.existsBySourceReference(col.getCollectionReference())) {
                     throw new WorkshopSettlementConflictException("COLLECTION_UNDER_REFUND");
                 }
-                // FR-053/FR-050: cash already counted into a branch's close is refused, whatever the
-                // close's confirmation status (the same rule FolioCollectionService uses to send
-                // later cash to the next day). The closed day stays locked; nothing is written here,
-                // because any cash effect is recorded by the Manager on the current working day.
-                if (col.getMethod() == FolioCollectionMethod.CASH && col.getCashBusinessDay() != null
-                        && cashCloses.isClosed(col.getBranchId(), col.getCashBusinessDay())) {
-                    throw new WorkshopSettlementConflictException("CASH_DAY_ALREADY_CLOSED");
-                }
                 col.setStatus(FolioCollectionStatus.VOIDED);
                 collections.saveAndFlush(col);
                 audits.save(SettlementBusinessAudit.builder()
@@ -554,9 +515,6 @@ public class TicketFolioApiService {
                 chargeDtos,
                 voucherRestorationOf(folio.getBookingReference()),
                 folioFinalizationService.serviceStarted(folio.getBookingReference()),
-                isOperator && folio.getDebtRecordedAt() != null
-                        ? new DebtDto(String.valueOf(folio.getDebtAmountVnd()), folio.getDebtRecordedAt(), folio.getDebtClosedAt())
-                        : null,
                 isOperator ? folio.getHandoverApprovedAt() : null
         );
     }
@@ -582,15 +540,8 @@ public class TicketFolioApiService {
                 c.getCashChangeVnd() == null ? null : String.valueOf(c.getCashChangeVnd()),
                 payable ? c.getPaymentUrlSnapshot() : null,
                 payable ? c.getPaymentExpiresAt().toString() : null,
-                cashDayClosed(c),
                 c.getMethod() == FolioCollectionMethod.CASH && cashReversals.existsByCollectionId(c.getId())
         );
-    }
-
-    /** T144 (A17): a CASH collection whose working day has a close, confirmed or not (FR-036 cut-off). */
-    private boolean cashDayClosed(SettlementFolioCollection c) {
-        return c.getMethod() == FolioCollectionMethod.CASH && c.getCashBusinessDay() != null
-                && cashCloses.isClosed(c.getBranchId(), c.getCashBusinessDay());
     }
 
     private SettlementCharge findCharge(String lineId) {

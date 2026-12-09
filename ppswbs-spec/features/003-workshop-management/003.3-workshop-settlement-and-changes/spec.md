@@ -2,8 +2,10 @@
 
 > **OTA đã bị loại 2026-11-25** (chưa có tài khoản/sandbox đối tác): feature 003.4 và mọi hành vi OTA không còn hiệu lực. Phần còn nhắc OTA/003.4 bên dưới (Clarifications, câu "superseded", task đã đóng) chỉ là lịch sử. Xem [quyết định loại OTA](../ota-removal-2026-11-25.md).
 
+> **Gỡ 2026-12-09** (Hồ Hoàng Quốc): bỏ ghi nhận/đóng công nợ (phần công nợ của FR-035), danh sách đối soát thu tiền (FR-056), ghi nhận khoản thiếu Mland chịu (FR-057), chốt sổ tiền mặt (FR-036, FR-036a, FR-036b) và đảo bút toán tiền mặt. Hủy bỏ khoản thu tiền mặt (FR-053) không còn bị chặn bởi ngày đã chốt. Các đoạn cũ nhắc các chức năng này không còn hiệu lực. Cột công nợ trong database được giữ nguyên.
+
 **Date created**: 2026-10-24
-**Date updated**: 2026-11-30
+**Date updated**: 2026-12-09
 **Author**: Hồ Hoàng Quốc
 **Last updated by**: Hồ Hoàng Quốc
 
@@ -286,7 +288,7 @@ self-service (FR-018 and Scope); whole-booking Mland remedy (FR-020, FR-021).
   `handoverApprovedAt` stays on the operator folio view for folios approved
   before this date and is never set again. The "Record debt" action is hidden
   on the operator screen for the council demo (the route stays).
-- **FR-036**: Each branch MUST close its cash book once per working day (Vietnam
+- **FR-036** *(Removed 2026-12-09; the text below is history.)*: Each branch MUST close its cash book once per working day (Vietnam
   time) when closing: the system totals confirmed cash for the branch and day
   (net of change returned), the closer enters the counted amount, a difference
   requires a reason and Manager confirmation, and cash collected after the close
@@ -311,7 +313,7 @@ self-service (FR-018 and Scope); whole-booking Mland remedy (FR-020, FR-021).
   contains the branch; the session-assignment rule does not apply because the
   close is per branch, not per session. The closer is recorded on the close
   record, and only a Manager confirms a difference.
-- **FR-036a** *(cash-close screen, 2026-11-27)*: The screen MUST offer the branch
+- **FR-036a** *(cash-close screen, 2026-11-27; removed 2026-12-09, history)*: The screen MUST offer the branch
   by name from the server's branch list, preselect the first, show branch names
   in the confirmation queue, and MUST NOT keep a figure or a draft count after
   the branch or working day changes. The server's scope check is unchanged.
@@ -320,7 +322,7 @@ self-service (FR-018 and Scope); whole-booking Mland remedy (FR-020, FR-021).
   entries of the new branch and day at once (FR-036b). A failed read shows no
   figure and offers a retry.
 
-- **FR-036b** *(expected cash and its entries, 2026-11-27)*: Opening the
+- **FR-036b** *(expected cash and its entries, 2026-11-27; removed 2026-12-09, history)*: Opening the
   cash-close screen MUST show, without a further action, the expected cash of the
   preselected branch for today, with the list of entries that make it up: each
   confirmed cash collection counted on that working day (ticket code, amount net
@@ -376,7 +378,12 @@ self-service (FR-018 and Scope); whole-booking Mland remedy (FR-020, FR-021).
   the same moment cannot together pass the cap; a request whose remainder
   would be 0 is not created and the existing request is returned.
 - **FR-038a** *(removed 2026-11-25: refund of the OTA shop add-on bill)*.
-- **FR-039**: Refund request lifecycle: `PENDING_ACCOUNT` → `PENDING_APPROVAL` →
+- **FR-039**: *(Amended 2026-12-09, owner decision Hồ Hoàng Quốc: when a bank refund becomes `REFUNDED` the payer's
+  contact email receives one "Đã hoàn" email with the amount, the ticket or order, the reason, the bank code and masked
+  account, the bank reference and the confirmation time in Vietnam time; no link and never the full account number. A
+  repeated confirmation sends nothing. In the UI the Manager confirms `REFUNDED` through a dialog that states the amount
+  and masked account and that the step cannot be undone.)*
+  Refund request lifecycle: `PENDING_ACCOUNT` → `PENDING_APPROVAL` →
   `PENDING_TRANSFER` → `PENDING_RECONCILIATION` → `REFUNDED`, plus
   `CLOSED_UNREACHABLE` (reopenable). A Manager approves reason, amount and
   recipient. *(Decided 2026-11-29, owner Hồ Hoàng Quốc)* Approval needs no
@@ -524,7 +531,11 @@ self-service (FR-018 and Scope); whole-booking Mland remedy (FR-020, FR-021).
 
 ### Mland cancellation per ticket
 
-- **FR-043**: *(Amended 2026-11-25, owner decision Hồ Hoàng Quốc: besides the buyer, an in-scope Staff member or
+- **FR-043**: *(Amended 2026-12-09, owner decision Hồ Hoàng Quốc: the remedy-offer email lists only sessions that
+  start at least 24 hours after it is sent, at most the 10 earliest, each as start-end time and location without any
+  internal session reference, followed by "và N ca khác" when more exist; the answer deadline is shown in Vietnam time.
+  The stored offer and the answer page still hold every offered session.)*
+  *(Amended 2026-11-25, owner decision Hồ Hoàng Quốc: besides the buyer, an in-scope Staff member or
   a Manager may submit the buyer's choice at the counter with the same single-use buyer proof, channel STAFF.)*
   When Mland cancels or moves a session, only tickets with that
   session are affected; a two-session ticket losing one session is handled as a
@@ -912,6 +923,7 @@ them. T106 adds them to
   end: the Manager records the cash reversal entry of FR-036 on the current
   working day instead, which is the only correction path for a wrongly recorded
   cash collection of a closed day.
+  *(2026-12-09)* With the cash close removed, a cash collection is voided like any other while the folio is OPEN; no closed-day refusal and no reversal remain. Reversals recorded before stay and still count.
   *(2026-11-29, bug fix)* A reversed cash collection also stops counting as
   collected money for the refund cap (FR-038) and the folio correction (FR-050).
   A new CASH collection for a ticket Mland cancelled with a refund (FR-043) is
@@ -932,7 +944,7 @@ them. T106 adds them to
 
 ### Transfer/VNPay reconciliation list and absorbed undercharge (clarified 2026-11-15)
 
-- **FR-056 — Transfer/VNPay reconciliation list.** A Manager MUST be able to
+- **FR-056 — Transfer/VNPay reconciliation list.** *(Removed 2026-12-09; the text below is history.)* A Manager MUST be able to
   list a branch's folio collections paid by transfer or VNPay, filtered by
   branch (`locationId`), Vietnam working day, method (`BANK_TRANSFER`, `VNPAY`, `BOOKING_TIME`; `BOOKING_TIME` added 2026-11-16, A04)
   and state (`CONFIRMED`, `PENDING_VERIFICATION`, `VOIDED`, `EXCESS`; clarified 2026-11-15, so every real transfer or VNPay money that can appear on the bank statement or VNPay Merchant Admin is visible, a voided collection flagged as such and VNPay money that settled no part flagged `EXCESS`; a `FAILED` collection carries no money and is not listed), without paging (one branch
@@ -945,7 +957,7 @@ them. T106 adds them to
   mark, changes no collection, folio or cash close, and the Manager compares it
   with the bank statement and VNPay Merchant Admin outside the system. Staff
   cannot use it. A transfer that exceeds the balance or arrives twice (FR-034) is one `CONFIRMED` row with its full amount, `excessAmount` and `refundRequestReference`; an `EXCESS` row has no collection, belongs to the working day of its evidence time and gets its branch through the ticket folio at query time (decided 2026-11-15). *(Decided 2026-11-16, A04)* A `BOOKING_TIME` row is VNPay money paid when booking online, read through a new read-only 003.1 facade operation that lists booking-time payments by day and location from stored payment data and never calls VNPay. A row with a successful IPN shows the amount actually received and counts in the total; a row not yet verified (QueryDR not run or failed) shows the requested amount with the state "unverified" (`PENDING_VERIFICATION`) and does not count in the confirmed total. Example: online 6,000,000 VND plus counter 1,200,000 VND = 7,200,000 VND, matching VNPay Merchant Admin. *(Decided 2026-11-16, R02/R03)* When the filter includes `BOOKING_TIME` and the 003.1 operation fails or times out, the whole list answers `503 RECONCILIATION_SOURCE_UNAVAILABLE` and no partial list is returned; there is one row per payment, with `ticketCode` nullable and `ticketCodes[]` listing the tickets it covers (the 6,000,000 VND example is one row). *(Decided 2026-11-16, R18/R19)* A `BOOKING_TIME` row belongs to the Vietnam working day of its confirmation time (`CONFIRMED`) or of its attempt creation time (unverified or late-pending); its location by `locationIds[]` (decided 2026-11-16, option B, owner Hồ Hoàng Quốc: one row per payment, the sessions' locations of the group's tickets; the `locationId` filter returns every payment with at least one session at that location; the whole-system day total counts a payment once; per-location totals must not be summed, warn about double counting); it has no confirming actor (confirmed by the system through the IPN, `confirmedBy` null). Mapping from the 003.1 states: 003.1 `CONFIRMED` maps to `CONFIRMED`, `UNVERIFIED` to `PENDING_VERIFICATION` and `LATE_PENDING_REVIEW` (money received, group not confirmed, awaiting review or refund) to `PENDING_VERIFICATION` with the reason note 'late payment under review'; neither of the last two counts in the confirmed total. The amount of a `BOOKING_TIME` row is the stored requested amount (no separate received amount exists; a mismatched IPN is rejected by 003.1 and never listed in V1).
-- **FR-057 — Absorbed undercharge record.** When an undercharge is found on a
+- **FR-057 — Absorbed undercharge record.** *(Removed 2026-12-09; the text below is history.)* When an undercharge is found on a
   `FINALIZED` ticket folio (D7–D10: never collected, Mland absorbs it), a
   Manager MUST be able to record it: ticket, amount in VND (> 0), required
   reason, actor, time, `Idempotency-Key` and audit. The record only documents

@@ -3,7 +3,6 @@ package edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.service;
 import edu.fpt.sep490_g22.ppswbs_backend.common.payment.PaymentGatewayCheckoutPort;
 import edu.fpt.sep490_g22.ppswbs_backend.common.payment.PaymentOwnerRegistrationPort;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementBusinessAuditRepository;
-import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementCashDayCloseRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementFinalBillRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementFolioCollectionRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.entity.*;
@@ -58,7 +57,6 @@ public class FolioCollectionService {
 
     private final SettlementFinalBillRepository bills;
     private final SettlementFolioCollectionRepository collections;
-    private final SettlementCashDayCloseRepository cashCloses;
     private final SettlementBusinessAuditRepository audits;
     private final FolioBalanceService balances;
     private final FolioFinalizationService finalization;
@@ -114,7 +112,7 @@ public class FolioCollectionService {
                 .externalReference(blankToNull(receiptReference))
                 .payerLabel(blankToNull(payerLabel))
                 .branchId(branchId)
-                .cashBusinessDay(cashBusinessDay(branchId))
+                .cashBusinessDay(LocalDate.now(VIETNAM))
                 .recordedByAccountId(actorAccountId)
                 .confirmedByAccountId(actorAccountId)
                 .confirmedAt(Instant.now())
@@ -493,12 +491,6 @@ public class FolioCollectionService {
             log.warn("Branch of ticket {} unresolved for a new collection: {}", ticketCode, e.toString());
             return null;
         }
-    }
-
-    /** FR-036: cash taken after a branch's close belongs to the next working day. */
-    private LocalDate cashBusinessDay(Long branchId) {
-        LocalDate today = LocalDate.now(VIETNAM);
-        return cashCloses.findByBranchIdAndBusinessDay(branchId, today).isPresent() ? today.plusDays(1) : today;
     }
 
     private SettlementFolioCollection requirePending(String collectionReference, FolioCollectionMethod method) {

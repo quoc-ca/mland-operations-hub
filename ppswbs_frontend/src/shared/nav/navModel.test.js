@@ -10,7 +10,7 @@ const OLD_MANAGER_LINKS = [
   '/operations/sessions', '/operations/admin?tab=locations', '/operations/packages', '/operations/package-availability', '/operations/package-add-ons',
   '/settlement',
   '/settlement/ticket-actions', '/settlement/change-requests', '/settlement/refunds',
-  
+  '/settlement/cases?tab=cases', '/settlement/refund-account-key',
   '/admin/notifications/templates', '/admin/notifications/requests', '/operations/audit',
 ];
 // Pages that became header buttons or sub-pages of a tab.
@@ -53,7 +53,7 @@ describe('navigation model', () => {
     ['/operations/sessions', '/catalogue-management/products', '/design-review-requests', '/staff/retail-orders', '/settlement', '/settlement/change-requests']
       .forEach(link => expect(shown).toContain(filtered(link)));
     ['/promotion-management/programs', '/operations/packages', '/operations/package-availability', '/operations/package-add-ons', '/operations/admin?tab=locations',
-      '/settlement/cases?tab=cases', '/admin/notifications/templates', '/operations/audit', '/operations/late-payments']
+      '/settlement/cases?tab=cases', '/settlement/refund-account-key', '/admin/notifications/templates', '/operations/audit']
       .forEach(link => expect(shown).not.toContain(link));
     const sessions = locate('/operations/sessions').tab;
     expect(tabLabel(sessions, 'vi', 'STAFF')).toBe('Ca của tôi');

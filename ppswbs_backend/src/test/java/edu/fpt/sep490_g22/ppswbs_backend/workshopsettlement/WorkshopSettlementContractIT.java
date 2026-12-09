@@ -51,8 +51,6 @@ class WorkshopSettlementContractIT {
                 "GET /api/v1/workshop-tickets/{ticketCode}/folio/previous-location-add-ons",
                 "POST /api/v1/workshop-tickets/{ticketCode}/folio/charges",
                 "POST /api/v1/workshop-tickets/{ticketCode}/folio/finalizations",
-                "POST /api/v1/workshop-tickets/{ticketCode}/folio/debts",
-                "POST /api/v1/workshop-tickets/{ticketCode}/folio/debts/closures",
                 "POST /api/v1/workshop-tickets/{ticketCode}/folio/corrections",
                 "GET /api/v1/workshop-tickets/{ticketCode}/folio/corrections/{correctionReference}",
                 "POST /api/v1/workshop-tickets/{ticketCode}/folio/collections",
@@ -73,12 +71,7 @@ class WorkshopSettlementContractIT {
                 "POST /api/v1/workshop-change-requests/{requestReference}/decisions",
                 "GET /api/v1/workshop-tickets/{ticketCode}/mland-remedy",
                 "POST /api/v1/workshop-tickets/{ticketCode}/mland-remedy/answers",
-                "GET /api/v1/workshop-settlement-cases",
-                "GET /api/v1/workshop-cash-closes/expected-cash",
-                "GET /api/v1/workshop-cash-closes/awaiting-confirmation-count",
-                "GET /api/v1/workshop-cash-closes",
-                "POST /api/v1/workshop-cash-closes",
-                "POST /api/v1/workshop-cash-closes/{cashCloseId}/difference-confirmations"));
+                "GET /api/v1/workshop-settlement-cases"));
 
         actual.forEach((operation, method) -> {
             if (operation.startsWith("POST ") && !operation.endsWith("/folio-lookups") && !operation.endsWith("/change-option-lookups")) {
@@ -134,7 +127,7 @@ class WorkshopSettlementContractIT {
                 TicketCancellationController.class, TicketChangeController.class,
                 TicketMlandRemedyController.class,
                 SettlementCaseListController.class,
-                FolioCollectionController.class, TicketPreviousLocationAddOnController.class);
+                TicketPreviousLocationAddOnController.class);
         return controllers.stream()
                 .flatMap(controller -> {
                     RequestMapping mapping = controller.getAnnotation(RequestMapping.class);

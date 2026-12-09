@@ -65,20 +65,3 @@
 @media(max-width:600px){.settlement-summary .wsp-panel-head h2{white-space:normal}}
 
 /* Reconciliation list: group first with its tickets folded, one status badge colour per state, details stacked in one cell. */
-.recon-counts { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 12px; }
-.recon-table td { vertical-align: top; }
-.recon-table td small { display: block; }
-.recon-table td.recon-wrap { white-space: normal; overflow-wrap: anywhere; min-width: 180px; max-width: 360px; }
-.recon-table .recon-amount { text-align: right; }
-.recon-table .recon-group { display: block; font-size: 13px; }
-.recon-table .recon-code { font-family: ui-monospace, monospace; font-size: 11px; color: #4b5563; }
-.recon-table .recon-details small { color: #4b5563; font-size: 12px; margin-top: 0; }
-.recon-table .recon-details small + small { margin-top: 4px; }
-.recon-tickets summary { cursor: pointer; color: #1d4ed8; font-size: 12px; margin-top: 4px; }
-.recon-tickets[open] .recon-code { margin-top: 4px; }
-.recon-table tr.recon-not-counted td { color: #6b7280; }
-.ops-status.recon-state-CONFIRMED { background: #dcfce7; color: #166534; }
-.ops-status.recon-state-PENDING_VERIFICATION { background: #fef3c7; color: #92400e; }
-.ops-status.recon-state-VOIDED, .ops-status.recon-state-FAILED, .ops-status.recon-state-REVERSED { background: #e5e7eb; color: #374151; }
-.ops-status.recon-state-EXCESS { background: #ffedd5; color: #9a3412; }
-@media (max-width: 760px) { .recon-table td.recon-wrap { max-width: none; } .recon-table .recon-amount { text-align: right; } }

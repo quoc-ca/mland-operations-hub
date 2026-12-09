@@ -5,7 +5,6 @@ describe('homeReads', () => {
   it('counts the items of the owner lists, bare or wrapped', async () => {
     const http = vi.fn(async path => (path.includes('design') ? { items: [1, 2] } : [1, 2, 3]));
     const reads = createHomeReads(http);
-    expect(await reads.countLatePayments()).toBe(3);
     expect(await reads.countChangeRequests()).toBe(3);
     expect(await reads.countDesignReviews()).toBe(2);
   });

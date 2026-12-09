@@ -36,7 +36,6 @@ describe('T126: no product handover before the money is proven (owner decision 2
     await openFolio(user);
     await screen.findByText('Balance due');
     expect(screen.queryByRole('button', { name: /allow.*hand/i })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Record debt' })).toBeNull();
     expect(calls.some(call => call.path.includes('handover'))).toBe(false);
   });
 });

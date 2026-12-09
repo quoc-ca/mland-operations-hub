@@ -529,3 +529,11 @@ after T217 and 003.2 T222; T221 after T216–T220; T222 last, after 003.2 T223.
 - [x] T222 [Test] Browser check with a live stack: Manager changes the three values; Guest sees the new deposit, books a session that started inside the limit, and no longer sees one beyond the furthest value; handover to `ppswbs-testing/`. **Done 2026-12-08:** local browser check passed (settings 60/30/150,000 then furthest 7; Guest hold GRP-0A95AC065E554583BE8F on a started session, which was temporarily re-timed in the local DB and restored; payment not exercised); handover `ppswbs-testing/TEST-HANDOFF-2026-12-08--feature-003-booking-settings.md`.
 
 Mapping: FR-065 → 003.2 T220, T221, T223; FR-066/FR-067 → 003.2 T222, this file T220, T222; FR-068 → T218, T219; FR-069 → T216, T217, T219.
+
+## Automatic refund of late payments (decided 2026-12-09 by Hồ Hoàng Quốc)
+
+- [x] T225 **Done 2026-12-09** [BE] `LatePaymentReviewService`: a late payment that is not re-confirmed opens the 100% bank refund in the same transaction; the payer email says so. Manager queue, decision API and alert removed.
+- [x] T226 **Done 2026-12-09** [FE] Remove `/operations/late-payments` and its API client.
+- [ ] T227 [Ops] Before deploy: no `late_payment_reviews` row may still be `PENDING_MANAGER`; there is no screen left to decide it.
+
+Mapping: FR-040 (amended), FR-040a (removed) → T225–T227.

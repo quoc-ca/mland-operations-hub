@@ -15,7 +15,6 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.facade.Sale
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.context.ApplicationEventPublisher;
 
 import java.math.BigInteger;
 import java.time.Duration;
@@ -46,11 +45,7 @@ class LatePaymentReviewServiceTest {
     private WorkshopOperationsAdapter operations;
     private GroupNotificationService notifications;
     private LatePaymentRefundPort refunds;
-    private WorkshopBookingAuthorizationService authorization;
-    private BookingIdempotencyService idempotency;
-    private ApplicationEventPublisher events;
     private ObjectMapper mapper;
-    private ManagerAlertService managerAlerts;
     private WorkshopCartQuoteRepository quotes;
     private WorkshopCartBenefitService benefits;
 
@@ -75,11 +70,7 @@ class LatePaymentReviewServiceTest {
                 new edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.facade.BookingSettingsSnapshot(20, 90, 200_000L));
         notifications = mock(GroupNotificationService.class);
         refunds = mock(LatePaymentRefundPort.class);
-        authorization = mock(WorkshopBookingAuthorizationService.class);
-        idempotency = mock(BookingIdempotencyService.class);
-        events = mock(ApplicationEventPublisher.class);
         mapper = new ObjectMapper().findAndRegisterModules();
-        managerAlerts = mock(ManagerAlertService.class);
         quotes = mock(WorkshopCartQuoteRepository.class);
         benefits = mock(WorkshopCartBenefitService.class);
 
@@ -91,10 +82,12 @@ class LatePaymentReviewServiceTest {
             return r;
         });
 
+        when(refunds.openLatePaymentRefund(any())).thenReturn(new LatePaymentRefundPort.LatePaymentRefundOutcome(
+                LatePaymentRefundPort.LatePaymentRefundOutcome.ACCEPTED, "REFUND-1", "PENDING_ACCOUNT", null));
+
         service = new LatePaymentReviewService(
                 groups, lines, tickets, snapshots, reviews, auditEvidence, confirmation,
-                operations, notifications, refunds, authorization, idempotency, events,
-                mapper, managerAlerts, quotes, benefits
+                operations, notifications, refunds, mapper, quotes, benefits
         );
     }
 
@@ -207,29 +200,6 @@ class LatePaymentReviewServiceTest {
     }
 
     @Test
-    @DisplayName("The queue offers CONFIRM only while the conditions re-checked at decision time still hold")
-    void queueWithdrawsConfirmOnceTheSessionIsTooClose() throws Exception {
-        TestSetup setup = createFixture(200_000, 0, 0, 0, null, null);
-        LatePaymentReview pending = LatePaymentReview.builder().id(1L).reviewReference("LPR-1").group(setup.group())
-                .outcome(LatePaymentReview.PENDING_MANAGER).amountVnd(200_000L).arrivedAt(Instant.now())
-                .failedConditions("ARRIVAL_WINDOW").build();
-        when(benefits.preview(eq(null), any(), any())).thenReturn(
-                new WorkshopCartBenefitService.CartBenefits(0, 0, 0, 0, List.of(0), "digest", 1L, List.of(), 0, 0));
-        when(reviews.findQueue(LatePaymentReview.PENDING_MANAGER)).thenReturn(List.of(pending));
-        when(authorization.isManager(any())).thenReturn(true);
-
-        assertThat(service.queue("Bearer m", null)).singleElement()
-                .satisfies(row -> assertThat(row.confirmAllowed()).isTrue());
-
-        Instant started = Instant.now().minus(Duration.ofMinutes(21));
-        when(operations.getSaleEligibility(SESSION_UUID)).thenReturn(new SaleEligibilitySnapshot(SESSION_UUID, true,
-                "AVAILABLE", 10L, started, started.plus(Duration.ofHours(2)), 10, LocalDate.now()));
-
-        assertThat(service.queue("Bearer m", null)).singleElement()
-                .satisfies(row -> assertThat(row.confirmAllowed()).isFalse());
-    }
-
-    @Test
     @DisplayName("Condition 3 PASSES: automatic workshop discount recomputes and equals snapshot discount -> AUTO_RECONFIRMED")
     void condition3_passes_when_autoDiscount_recalculated_matches_snapshot() throws Exception {
         String autoSelectionJson = mapper.writeValueAsString(new BenefitSelection(SelectionChoice.AUTO, null, BigInteger.ZERO));
@@ -261,7 +231,7 @@ class LatePaymentReviewServiceTest {
 
         LatePaymentReview review = service.receive(GROUP_CODE, MERCHANT_REF, 170_000, "corr-02");
 
-        assertThat(review.getOutcome()).isEqualTo(LatePaymentReview.PENDING_MANAGER);
+        assertThat(review.getOutcome()).isEqualTo(LatePaymentReview.REFUND_REQUESTED);
         assertThat(review.getFailedConditions()).contains(LatePaymentReviewService.AMOUNT);
         verify(confirmation, never()).confirmReheldLateGroup(any(), anyLong(), any(), any(), any(), any());
     }
@@ -274,7 +244,7 @@ class LatePaymentReviewServiceTest {
 
         LatePaymentReview review = service.receive(GROUP_CODE, MERCHANT_REF, 150_000, "corr-03");
 
-        assertThat(review.getOutcome()).isEqualTo(LatePaymentReview.PENDING_MANAGER);
+        assertThat(review.getOutcome()).isEqualTo(LatePaymentReview.REFUND_REQUESTED);
         assertThat(review.getFailedConditions()).contains(LatePaymentReviewService.AMOUNT);
     }
 
@@ -286,7 +256,7 @@ class LatePaymentReviewServiceTest {
 
         LatePaymentReview review = service.receive(GROUP_CODE, MERCHANT_REF, 190_000, "corr-04");
 
-        assertThat(review.getOutcome()).isEqualTo(LatePaymentReview.PENDING_MANAGER);
+        assertThat(review.getOutcome()).isEqualTo(LatePaymentReview.REFUND_REQUESTED);
         assertThat(review.getFailedConditions()).contains(LatePaymentReviewService.AMOUNT);
     }
 
@@ -307,7 +277,7 @@ class LatePaymentReviewServiceTest {
 
         LatePaymentReview review = service.receive(GROUP_CODE, MERCHANT_REF, 170_000, "corr-05");
 
-        assertThat(review.getOutcome()).isEqualTo(LatePaymentReview.PENDING_MANAGER);
+        assertThat(review.getOutcome()).isEqualTo(LatePaymentReview.REFUND_REQUESTED);
         assertThat(review.getFailedConditions()).contains(LatePaymentReviewService.AMOUNT);
     }
 
@@ -319,7 +289,7 @@ class LatePaymentReviewServiceTest {
         // Paid amount is 150_000 instead of 200_000
         LatePaymentReview review = service.receive(GROUP_CODE, MERCHANT_REF, 150_000, "corr-06");
 
-        assertThat(review.getOutcome()).isEqualTo(LatePaymentReview.PENDING_MANAGER);
+        assertThat(review.getOutcome()).isEqualTo(LatePaymentReview.REFUND_REQUESTED);
         assertThat(review.getFailedConditions()).contains(LatePaymentReviewService.AMOUNT);
     }
 

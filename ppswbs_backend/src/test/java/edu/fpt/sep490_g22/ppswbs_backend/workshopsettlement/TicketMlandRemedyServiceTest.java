@@ -729,7 +729,59 @@ class TicketMlandRemedyServiceTest {
         ArgumentCaptor<String> listed = ArgumentCaptor.forClass(String.class);
         verify(notifier).notifyMlandRemedyOffer(eq(TICKET_CODE), eq("cancelled-1"), listed.capture(),
                 eq(result.getAnswerDeadlineAt()), eq("CORR-MANY"));
-        assertThat(listed.getValue()).contains(SESSION_EARLY).contains(SESSION_LATE);
+        java.time.format.DateTimeFormatter shown = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")
+                .withZone(java.time.ZoneId.of("Asia/Ho_Chi_Minh"));
+        assertThat(listed.getValue()).contains(shown.format(early)).contains(shown.format(late))
+                .doesNotContain(SESSION_EARLY).doesNotContain(SESSION_LATE);
+    }
+
+    @Test
+    @DisplayName("createOffer: the email leaves out a session that starts within 24 h; the offer still stores it")
+    void createOffer_sessionWithin24h_notListedInEmail() {
+        TicketFolioContext ctx = createContext(TICKET_CODE, OPS_TICKET_REF, 0L, "L1-T1");
+        when(booking.getTicketFolioContext(TICKET_CODE)).thenReturn(Optional.of(ctx));
+        lenient().when(bills.findByBookingReference(TICKET_CODE)).thenReturn(Optional.of(createBill(TICKET_CODE, 100_000L)));
+        when(remedyRepository.save(any(SettlementTicketMlandRemedy.class))).thenAnswer(i -> i.getArgument(0));
+
+        Instant soon = Instant.now().plus(5, ChronoUnit.HOURS).truncatedTo(ChronoUnit.MICROS);
+        Instant late = Instant.now().plus(120, ChronoUnit.HOURS).truncatedTo(ChronoUnit.MICROS);
+        SettlementTicketMlandRemedy result = service.createOffer(TICKET_CODE, "cancelled-1", List.of(
+                new TicketMlandRemedyService.ReplacementOption(SESSION_EARLY, soon, null),
+                new TicketMlandRemedyService.ReplacementOption(SESSION_LATE, late, null)), "CORR-SOON");
+
+        assertThat(result.getReplacementSessionReferences()).isEqualTo(SESSION_EARLY + "," + SESSION_LATE);
+        ArgumentCaptor<String> listed = ArgumentCaptor.forClass(String.class);
+        verify(notifier).notifyMlandRemedyOffer(eq(TICKET_CODE), eq("cancelled-1"), listed.capture(), any(), eq("CORR-SOON"));
+        java.time.format.DateTimeFormatter shown = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")
+                .withZone(java.time.ZoneId.of("Asia/Ho_Chi_Minh"));
+        assertThat(listed.getValue()).contains(shown.format(late)).doesNotContain(shown.format(soon));
+    }
+
+    @Test
+    @DisplayName("createOffer: the email names the 10 earliest choosable sessions and counts the rest; the offer keeps all")
+    void createOffer_manyChoosableSessions_emailListsTenAndCountsRest() {
+        TicketFolioContext ctx = createContext(TICKET_CODE, OPS_TICKET_REF, 0L, "L1-T1");
+        when(booking.getTicketFolioContext(TICKET_CODE)).thenReturn(Optional.of(ctx));
+        lenient().when(bills.findByBookingReference(TICKET_CODE)).thenReturn(Optional.of(createBill(TICKET_CODE, 100_000L)));
+        when(remedyRepository.save(any(SettlementTicketMlandRemedy.class))).thenAnswer(i -> i.getArgument(0));
+
+        Instant base = Instant.now().plus(48, ChronoUnit.HOURS).truncatedTo(ChronoUnit.MINUTES);
+        List<TicketMlandRemedyService.ReplacementOption> options = new java.util.ArrayList<>();
+        for (int i = 0; i < 13; i++) {
+            options.add(new TicketMlandRemedyService.ReplacementOption(UUID.randomUUID().toString(),
+                    base.plus(i, ChronoUnit.DAYS), null));
+        }
+        SettlementTicketMlandRemedy result = service.createOffer(TICKET_CODE, "cancelled-1", options, "CORR-13");
+
+        assertThat(result.getReplacementSessionReferences().split(",")).hasSize(13);
+        ArgumentCaptor<String> listed = ArgumentCaptor.forClass(String.class);
+        verify(notifier).notifyMlandRemedyOffer(eq(TICKET_CODE), eq("cancelled-1"), listed.capture(), any(), eq("CORR-13"));
+        java.time.format.DateTimeFormatter shown = java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm")
+                .withZone(java.time.ZoneId.of("Asia/Ho_Chi_Minh"));
+        assertThat(listed.getValue().lines()).hasSize(11);
+        assertThat(listed.getValue()).contains(shown.format(base.plus(9, ChronoUnit.DAYS)))
+                .doesNotContain(shown.format(base.plus(10, ChronoUnit.DAYS)))
+                .endsWith("- và 3 ca khác, xem đầy đủ và chọn tại liên kết bên dưới.");
     }
 
     @Test

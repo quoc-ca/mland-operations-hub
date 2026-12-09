@@ -23,7 +23,6 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.Settlem
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementTicketChangeRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementTicketChangeRequestRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementTicketMlandRemedyRepository;
-import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dto.FolioCollectionDtos.CashCloseRequest;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dto.TicketChangeDtos.ChangeRequestDecision;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dto.TicketChangeDtos.ChangeRequestDecisionDto;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dto.TicketChangeDtos.ChangeResultDto;
@@ -33,7 +32,6 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dto.TicketR
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dto.TicketRemedyDtos.TicketRemedyAnswerRequestDto;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.entity.SettlementFinalBill;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.entity.SettlementFolioCollection;
-import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.service.CashDayCloseService;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.service.FolioCollectionApiService;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.service.FolioCollectionService;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.service.RefundAccountCipher;
@@ -109,7 +107,6 @@ class CrossLocationChangeMysqlIT {
     @Autowired SettlementBusinessAuditRepository audits;
     @Autowired FolioCollectionService collectionService;
     @Autowired FolioCollectionApiService collectionApi;
-    @Autowired CashDayCloseService cashClose;
     @Autowired TicketChangeService changeService;
     @Autowired TicketChangeRequestService changeRequestService;
     @Autowired TicketMlandRemedyService remedyService;
@@ -214,8 +211,8 @@ class CrossLocationChangeMysqlIT {
     }
 
     @Test
-    @DisplayName("T191/FR-060: collections before the move keep branch A, later ones take branch B; the cash book of each branch counts its own cash")
-    void collectionsAndCashCloseFollowTheLocationOfTheMoment() {
+    @DisplayName("T191/FR-060: collections before the move keep branch A, later ones take branch B; each branch keeps its own rows")
+    void collectionsFollowTheLocationOfTheMoment() {
         String group = unique("G-ATTR-");
         String ticket = unique("T-ATTR-");
         long a = branch();
@@ -240,12 +237,7 @@ class CrossLocationChangeMysqlIT {
                 .singleElement().satisfies(r -> assertThat(r.getBranchId()).as("before the move").isEqualTo(a));
         assertThat(rows).filteredOn(r -> r.getExternalReference() != null && r.getExternalReference().startsWith("TXN-B-"))
                 .singleElement().satisfies(r -> assertThat(r.getBranchId()).as("after the move").isEqualTo(b));
-        assertThat(cashClose.expectedCash(a, today)).isEqualTo(60_000L);
-        assertThat(cashClose.expectedCash(b, today)).isEqualTo(40_000L);
-
-        // Closing A's day leaves B's open and does not move A's old money.
-        collectionApi.closeCashDay(new CashCloseRequest(a, today, "60000", null), key(), "CORR", MANAGER);
-        assertThat(cashClose.expectedCash(b, today)).isEqualTo(40_000L);
+        assertThat(rows).filteredOn(r -> r.getBranchId() != null && r.getBranchId() == b).hasSize(2);
         assertThat(collectionsOf(ticket)).filteredOn(r -> r.getBranchId() != null && r.getBranchId() == a).hasSize(2);
     }
 
