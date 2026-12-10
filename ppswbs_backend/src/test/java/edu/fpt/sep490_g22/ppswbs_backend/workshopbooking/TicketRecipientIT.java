@@ -59,7 +59,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("workshopoperations-mysql-test")
-@TestPropertySource(properties = {"workshop.booking.auth.allow-test-tokens=true"})
+// The 429 checks assert the default limit (30 per 900 s); a local .env (spring.config.import) may raise it for dev use.
+@TestPropertySource(properties = {"workshop.booking.auth.allow-test-tokens=true",
+        "workshop.booking.recovery.rate-limit.max-attempts=30",
+        "workshop.booking.recovery.rate-limit.window-seconds=900"})
 class TicketRecipientIT {
 
     private static final String BUYER_EMAIL = "buyer.owner@example.com";

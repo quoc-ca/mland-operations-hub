@@ -228,10 +228,10 @@ public class AttendanceCorrectionService {
 
         AttendanceState previousState = entitlement.getAttendanceState();
         Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
-        ensureCorrectionWindowOpen(ticket.getReference(), now);
 
         // T140 (FR-010kh): a correction with the value the ticket already has is 200, unchanged, with no second
-        // action or audit event.
+        // action or audit event. Checked before the correction window so a repeat after the window has closed
+        // still returns 200 instead of being rejected.
         if (previousState == request.getCorrectedAttendanceState()) {
             return Ticket.builder()
                     .ticketCode(ticket.getTicketCode())
@@ -242,6 +242,8 @@ public class AttendanceCorrectionService {
                     .checkedInAt(entitlement.getCheckedInAt())
                     .build();
         }
+
+        ensureCorrectionWindowOpen(ticket.getReference(), now);
 
         // FR-062: a paid and finalized folio says the participant was served.
         if (request.getCorrectedAttendanceState() == AttendanceState.NO_SHOW

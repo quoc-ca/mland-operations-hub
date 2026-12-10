@@ -113,7 +113,7 @@ class AuditReviewIT {
     void managerReadsFilteredRowsWithWhitelistedMetadata() throws Exception {
         Instant now = Instant.now();
         save("WORKSHOP_PACKAGE_AVAILABILITY_CHANGED", "SUCCESS", 10L, now.minusSeconds(30),
-                "{\"toState\":\"ACTIVE\",\"phone\":\"0900000000\",\"reasonCode\":\"x@y.com\",\"bookingCode\":\"BK-1\"}");
+                "{\"packageId\":1,\"locationId\":2,\"from\":\"INACTIVE\",\"to\":\"ACTIVE\",\"phone\":\"0900000000\"}");
         save("WORKSHOP_PACKAGE_AVAILABILITY_CHANGED", "DENIED", 101L, now.minusSeconds(20), "{\"code\":\"FORBIDDEN\"}");
         save("CHECK_IN_REVERSED", "SUCCESS", null, now.minusSeconds(10), "[1,2]"); // valid JSON but not an object; the column is JSON-typed
         long before = auditRepository.count();
@@ -132,7 +132,8 @@ class AuditReviewIT {
         assertThat(row.get("actor").get("accountId").asLong()).isEqualTo(10L);
         assertThat(row.get("actor").get("displayName").asText()).isEqualTo("Manager One");
         assertThat(row.get("correlationId").asText()).isEqualTo("c-WORKSHOP_PACKAGE_AVAILABILITY_CHANGED");
-        assertThat(row.get("metadata").fieldNames()).toIterable().containsExactlyInAnyOrder("toState", "bookingCode");
+        assertThat(row.get("metadata").fieldNames()).toIterable()
+                .containsExactlyInAnyOrder("packageId", "locationId", "from", "to");
         assertThat(row.toString()).doesNotContain("0900000000").doesNotContain("@");
 
         JsonNode byActor = body(read(MANAGER, "actorId=101"), 200);

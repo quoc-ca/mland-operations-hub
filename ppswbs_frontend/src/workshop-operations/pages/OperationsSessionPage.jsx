@@ -358,7 +358,7 @@ export default function OperationsSessionPage() {
     <header className="wsp-page-heading session-hero">
       <div>
         <p className="wsp-eyebrow">{t('ses.eyebrow')}</p>
-        <h1>{session.workshopDate ? t('ses.title', { date: session.workshopDate, time: sessionTimeRange(session) ? `, ${sessionTimeRange(session)}` : '' }) : (session.slotId || session.id)}</h1>
+        <h1>{session.workshopDate ? t('ses.title', { date: session.workshopDate, time: sessionTimeRange(session) ? `, ${sessionTimeRange(session)}` : '' }) : (session.locationName || t('ses.title.fallback'))}</h1>
         <p>{session.locationName || '—'}</p>
       </div>
       <span className={`ops-status large session-state session-state-${String(session.state).toLowerCase()}`}>{stateLabel(session.state)}</span>

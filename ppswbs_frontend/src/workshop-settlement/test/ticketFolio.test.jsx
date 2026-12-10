@@ -6,7 +6,7 @@ import { json, mockFetch, renderRoutes } from '../../test/render';
 import { translate } from '../../shared/i18n/I18nProvider';
 import { messages } from '../messages';
 import { settlementRoutes } from '../routes';
-import { cashRoundNotice, orderedCollections, overBalanceNotice, remainderNotice, vnpayWarning } from '../pages/SettlementWorkspacePage';
+import { cashRoundNotice, cashRounding, orderedCollections, overBalanceNotice, remainderNotice, vnpayWarning } from '../pages/SettlementWorkspacePage';
 import { PROFILE, asRole, useFreshRole } from './helpers';
 
 vi.mock('../../shared/auth/RouteAccessGuard', () => import('../../test/passThroughGuard'));
@@ -61,7 +61,13 @@ describe('Ticket folio (Staff/Manager)', () => {
     expect(cashRoundNotice('CASH', '1746666', t, money)).toMatch(/cannot be collected in cash.*collect 1741000 VND in cash.*5666 VND by VNPay/);
     // Under 6,000 there is no round cash part: the whole amount goes to VNPay (at least 5,000) or to a Manager.
     expect(cashRoundNotice('CASH', '5666', t, money)).toMatch(/Collect this amount by VNPay/);
-    expect(cashRoundNotice('CASH', '4666', t, money)).toMatch(/Ask a Manager/);
+    expect(cashRoundNotice('CASH', '4666', t, money)).toMatch(/only when it is the whole balance still owed/);
+    // T243: the whole odd balance under 5,000 is taken as the next thousand, so it is not blocked.
+    expect(cashRoundNotice('CASH', '3333', t, money, 3333)).toBe('');
+    expect(cashRounding('CASH', '3333', 3333)).toEqual({ cash: 4000, rounding: 667 });
+    expect(cashRounding('CASH', '3333', 8333)).toBeNull();
+    expect(cashRounding('CASH', '4000', 4000)).toBeNull();
+    expect(cashRounding('VNPAY', '3333', 3333)).toBeNull();
     expect(cashRoundNotice('CASH', '1746000', t, money)).toBe('');
     expect(cashRoundNotice('VNPAY', '1746666', t, money)).toBe('');
     expect(cashRoundNotice('CASH', '', t, money)).toBe('');

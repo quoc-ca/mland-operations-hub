@@ -4,6 +4,7 @@ export const messagesSession = {
     'ses.signIn': 'Yêu cầu đăng nhập.',
     'ses.eyebrow': 'ĐIỀU KHIỂN CA',
     'ses.title': 'Buổi workshop ngày {date}{time}',
+    'ses.title.fallback': 'Buổi workshop',
     'ses.missingStaff': 'Ca này đã mở check-in nhưng chưa có Staff nào được phân công. Hãy phân công Staff cho ca (Manager vẫn check-in được).',
     // Check-in desk
     'ses.desk': 'Quầy check-in',
@@ -203,6 +204,7 @@ export const messagesSession = {
     'ses.signIn': 'Authentication required.',
     'ses.eyebrow': 'SESSION CONTROL',
     'ses.title': 'Workshop session on {date}{time}',
+    'ses.title.fallback': 'Workshop session',
     'ses.missingStaff': 'Check-in is open for this session but no Staff is assigned. Assign Staff to the session (a Manager can still check in).',
     'ses.desk': 'Check-in desk',
     'ses.ticketCode': 'Ticket code',

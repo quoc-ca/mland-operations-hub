@@ -245,7 +245,7 @@ public class BookingGroupCreationService {
         }
         BookingGroupResponse response = new BookingGroupResponse(groupCode, group.getGroupStatus().name(),
                 group.getPaymentMode().name(), group.getGroupCollectionVnd(), group.getHoldExpiresAt(),
-                group.getPaymentDeadlineAt(), List.copyOf(responseLines), List.copyOf(responseTickets));
+                group.getPaymentDeadlineAt(), false, List.copyOf(responseLines), List.copyOf(responseTickets));
         if (claim != null) {
             try {
                 idempotency.completeClaimWithinTransaction(claim.recordId(), claim.claimVersion(), 201,

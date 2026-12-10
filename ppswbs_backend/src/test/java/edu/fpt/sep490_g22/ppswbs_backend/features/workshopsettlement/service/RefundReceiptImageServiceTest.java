@@ -257,6 +257,76 @@ class RefundReceiptImageServiceTest {
         assertThat(rows.get(stale.receiptImageId()).getState()).isEqualTo(SettlementRefundReceiptImage.DELETED);
     }
 
+    // ---- T166: attached images are destroyed 5 years after the request ends ----
+
+    private String attachedImage(RefundRequestStatus endStatus, Instant endedAt) {
+        var attached = service.upload(REFUND, MANAGER, KEY, "image/png", png());
+        transferRecorded("BANK-1");
+        service.recordTransferWithImage(REFUND, MANAGER, "BANK-1", null, attached.receiptImageId(), "corr");
+        request.setStatus(endStatus);
+        if (endStatus == RefundRequestStatus.REFUNDED) {
+            request.setConfirmedAt(endedAt);
+        } else {
+            request.setClosedAt(endedAt);
+        }
+        when(requests.findById(REQUEST_ID)).thenReturn(Optional.of(request));
+        when(images.findAttachedPastRetention(anyString(), any(), any(), any(), any())).thenAnswer(call ->
+                rows.values().stream().filter(r -> r.getState().equals(call.getArgument(0))
+                        && (request.getStatus() == RefundRequestStatus.REFUNDED || request.getStatus() == RefundRequestStatus.CLOSED_UNREACHABLE)
+                        && !endedAt.isAfter(call.<Instant>getArgument(3))).toList());
+        when(images.findTop100ByStateOrderByDeleteRequestedAtAsc(anyString())).thenAnswer(call ->
+                new ArrayList<>(rows.values().stream().filter(r -> r.getState().equals(call.getArgument(0))).toList()));
+        return attached.receiptImageId();
+    }
+
+    @Test
+    void anAttachedImageIsKeptUntilFiveYearsAfterRefundedAndDestroyedOnTheDueDateKeepingItsRow() {
+        Instant refundedAt = Instant.parse("2026-12-09T03:00:00Z");
+        String id = attachedImage(RefundRequestStatus.REFUNDED, refundedAt);
+        String key = rows.get(id).getStorageKey();
+        Instant due = Instant.parse("2031-12-09T03:00:00Z");
+        var cleanup = new RefundReceiptImageCleanupScheduler(images, service, storage);
+
+        assertThat(cleanup.cleanUp(due.minus(Duration.ofDays(1)))).isZero();
+        assertThat(rows.get(id).getState()).isEqualTo(SettlementRefundReceiptImage.ATTACHED);
+
+        assertThat(cleanup.cleanUp(due)).isEqualTo(1);
+        var row = rows.get(id);
+        assertThat(row.getState()).isEqualTo(SettlementRefundReceiptImage.DELETED);
+        assertThat(row.getChecksum()).hasSize(64);
+        assertThat(row.getAttachedBankTransferReference()).isEqualTo("BANK-1");
+        assertThat(storage.objects).doesNotContainKey(key);
+        // The stream route then answers 404.
+        assertThatThrownBy(() -> service.read(REFUND)).isInstanceOf(WorkshopSettlementNotFoundException.class);
+
+        // A second run is harmless.
+        assertThat(cleanup.cleanUp(due.plus(Duration.ofDays(1)))).isZero();
+        assertThat(rows.get(id).getState()).isEqualTo(SettlementRefundReceiptImage.DELETED);
+    }
+
+    @Test
+    void closedUnreachableCountsFromItsCloseTimeAndAMissingObjectStillCountsAsDeleted() {
+        Instant closedAt = Instant.parse("2027-01-15T10:00:00Z");
+        String id = attachedImage(RefundRequestStatus.CLOSED_UNREACHABLE, closedAt);
+        storage.objects.clear();
+
+        assertThat(new RefundReceiptImageCleanupScheduler(images, service, storage)
+                .cleanUp(Instant.parse("2032-01-15T10:00:00Z"))).isEqualTo(1);
+        assertThat(rows.get(id).getState()).isEqualTo(SettlementRefundReceiptImage.DELETED);
+    }
+
+    @Test
+    void aRequestStillOpenOrReopenedNeverLosesItsImage() {
+        String id = attachedImage(RefundRequestStatus.REFUNDED, Instant.parse("2020-01-01T00:00:00Z"));
+        Instant later = Instant.parse("2030-06-01T00:00:00Z");
+        for (RefundRequestStatus open : new RefundRequestStatus[] {RefundRequestStatus.PENDING_TRANSFER,
+                RefundRequestStatus.PENDING_ACCOUNT}) {
+            request.setStatus(open);
+            assertThat(service.markAttachedDeletePending(id, later)).isFalse();
+        }
+        assertThat(rows.get(id).getState()).isEqualTo(SettlementRefundReceiptImage.ATTACHED);
+    }
+
     private void transferRecorded(String bankReference) {
         when(bankRefunds.recordTransfer(eq(REFUND), any(), eq(bankReference), any(), anyString())).thenAnswer(call -> {
             request.setBankTransferReference(bankReference);

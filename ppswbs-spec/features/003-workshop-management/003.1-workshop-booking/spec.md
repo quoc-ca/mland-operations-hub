@@ -150,7 +150,8 @@ are kept for history and are read through this section.
   (minute 10); QueryDR runs at minutes 10 and 11. Editing the cart, recreating
   or retrying the payment never extends the hold, and a pending/unknown result
   never extends it. The customer sees only the 10-minute payment countdown;
-  when it ends the page shows "Đang xác nhận kết quả thanh toán…" until
+  when it ends the page shows an "awaiting result" message (implemented copy, not a fixed quote here: `helper.awaitingResult`
+  in `ppswbs_frontend/src/workshops/messages.group.js`, corrected 2026-12-09 to match the shipped UI) until
   `holdExpiresAt`, then the final outcome. *(Decided 2026-11-16, Hồ Hoàng Quốc)* After `holdExpiresAt` the page re-reads the group at once and then every 5 seconds, at most 6 reads in total, until the group leaves `PENDING_PAYMENT`; the customer can still refresh by hand. Screens and emails use the same
   10-minute figure and never show the 2-minute buffer. *(Decided 2026-11-16, Hồ Hoàng Quốc)* When the hold expires and the whole group is released, every payment attempt of the group that is still `INITIATED` or `PENDING` becomes `EXPIRED` in the same transaction; a `SUCCESS` or `FAILED` attempt is final and unchanged. `EXPIRED` never blocks a verified late payment: it still moves the attempt to `SUCCESS` and enters the FR-040 review. *(Decided 2026-11-19, Hồ Hoàng Quốc, owner Feature 003, in the session; drafted 2026-11-18; cause: after the customer cancels at VNPay, `vnp_ResponseCode=24`, the attempt stayed `PENDING` and "Hủy giữ chỗ" returned 409 `PAYMENT_ATTEMPT_EXISTS` until the hold ended)* **Definite failure:** an attempt moves from `INITIATED`/`PENDING` to `FAILED` only when an IPN that passed the signature and exact-amount checks reports a definite failure, that is `vnp_ResponseCode` in {`09`, `10`, `11`, `12`, `13`, `24`, `51`, `65`, `79`} or `vnp_TransactionStatus=02` *(list extended 2026-11-18, Hồ Hoàng Quốc's directive; each code is a failure in VNPay's documentation)*, from this explicit list and no other rule (not "anything other than `00`"). The return URL carries no trusted signature for this purpose and never sets `FAILED`. `vnp_TransactionStatus=01` (pending) and `vnp_ResponseCode=07` (suspected fraud, money may have been taken) are not failures, and `75` (bank maintenance), `99` (other errors) and any unknown code keep the attempt `PENDING`. *Checked 2026-11-18 against VNPay's sandbox documentation (`sandbox.vnpayment.vn/apis/docs/bang-ma-loi/` and `.../thanh-toan-pay/pay.html`): `24` = "Khách hàng hủy giao dịch", `07` = money taken but suspected fraud, `vnp_TransactionStatus` `01` = not yet complete and `02` = transaction error are confirmed. The other documented definite failures (`09`, `10`, `11`, `12`, `13`, `51`, `65`, `79`) were added to the list on 2026-11-18; `75` and `99` stay out because they do not say the customer's attempt ended. The documentation does not say which field decides success, and its samples disagree (PHP: either is `00`; C#: both are `00`).* **One live attempt:** a group has at most one `INITIATED`/`PENDING` attempt at a time, enforced under the group row's pessimistic write lock (the same lock every group command takes; T169 confirms it in the code); a new attempt is created only when every earlier attempt is `FAILED` or `EXPIRED`, and a retry while one is live returns it unchanged. After `FAILED` the customer may pay again at once, inside the 10-minute window, with a new `merchantReference`, and the hold is not extended. A verified success (`00`/`00`, matching reference, amount and VND) arriving for a `FAILED` attempt is handled by the state of the group *(decided 2026-11-19, Hồ Hoàng Quốc)*: group still `PENDING_PAYMENT` before `holdExpiresAt` → it confirms the group as usual (FR-038) and the attempt moves `FAILED` → `SUCCESS`; group `CANCELLED` or expired → FR-040 review; group already `CONFIRMED` by another attempt → excess payment, 100% refund (FR-013a). Money received is never lost because an attempt was marked `FAILED`. QueryDR is not part of this path (the sandbox QueryDR answers `99`); it may be added when VNPay opens the merchant API, and the minute 10/11 QueryDR is unchanged. *(Decided 2026-11-15,
   CHK012)* When the payment provider fails while the payment link is being
@@ -1710,7 +1711,7 @@ group payment confirms every ticket once, and expiry releases the whole group.
 2. **Given** every line can be held, **When** the buyer confirms, **Then** one
    group with one ticket booking per person is created with one hold ending 12
    minutes later, and the customer sees only the 10-minute payment countdown
-   followed by "Đang xác nhận kết quả thanh toán…" until the hold ends (FR-032).
+   followed by an "awaiting result" message (`helper.awaitingResult`) until the hold ends (FR-032).
 3. **Given** a `VNPAY` group, **When** verified VNPay evidence for the group
    amount arrives before the hold ends, **Then** every hold is committed, the
    Loyalty benefits are settled once, each ticket gets its QR, the group Magic
@@ -1793,10 +1794,19 @@ issues a new one; a non-buyer cannot change it.
    the same QR is sent again to the current recipient, nothing is counted, and
    a second resend within 60 seconds is refused with
    `RECIPIENT_RESEND_TOO_SOON`.
-3. **Given** a ticket that is checked in, or that already had 3 online
-   ~~recipient changes~~ deliveries (the first send counts since 2026-11-30),
-   **When** a further online send to a new person is requested, **Then** it
-   is refused; more changes need Staff at the shop. Resend and revoke stay
+3. ~~**Given** a ticket that is checked in, or that already had 3 online
+   recipient changes (the first send counts since 2026-11-30), **When** a
+   further online send to a new person is requested, **Then** it is refused;
+   more changes need Staff at the shop. Resend and revoke stay available.~~
+   *(Rewritten 2026-12-09 to match FR-041e/FR-041f, which split these into two
+   different outcomes; code already follows FR-041e/FR-041f.)* **Given** a
+   ticket that is checked in, **When** a further online send to a new person,
+   a resend or a revoke is requested, **Then** every one of them is refused
+   (`TICKET_ALREADY_CHECKED_IN`); only Staff at the shop can act further.
+   **Given** a ticket that is not checked in but already had 3 online
+   deliveries (the first send counts since 2026-11-30), **When** a further
+   online send to a new person is requested, **Then** it is refused; more
+   changes need Staff at the shop; resend and revoke, which never count, stay
    available.
 4. **Given** a recipient (not the buyer), **When** the recipient asks to change
    the ticket, **Then** the change is refused online and must go through the
@@ -2227,7 +2237,7 @@ deadline.
   `paymentDeadlineAt` = `holdExpiresAt` − 2 minutes (FR-032); after it no new
   attempt is created, even though `holdExpiresAt` is not yet reached, and the
   2-minute buffer stays hidden from the customer (the screen shows the
-  "Đang xác nhận kết quả thanh toán…" state, FR-032). Such a late retry is
+  "awaiting result" state, `helper.awaitingResult`, FR-032). Such a late retry is
   answered 409 with code `PAYMENT_WINDOW_CLOSED` ~~*(HTTP status and code
   proposed 2026-11-15, not yet approved; owner Hồ Hoàng Quốc; T125)*~~
   *(superseded 2026-11-15: HTTP status and code decided by Hồ Hoàng Quốc,
@@ -2271,7 +2281,7 @@ deadline.
   expired group cannot be reissued and offers only a new cart and a new quote
   (a new group is never a reactivation of the old one). While the group is
   `PENDING_PAYMENT` between `paymentDeadlineAt` and `holdExpiresAt` the UI shows
-  "Đang xác nhận kết quả thanh toán…" and no pay control (FR-012a, FR-032). No
+  the "awaiting result" message (`helper.awaitingResult`) and no pay control (FR-012a, FR-032). No
   UI path, payment-return page included, may infer payment from a browser
   return, a redirect response code or an unverified provider message; it shows
   the group state only after the server confirms it.

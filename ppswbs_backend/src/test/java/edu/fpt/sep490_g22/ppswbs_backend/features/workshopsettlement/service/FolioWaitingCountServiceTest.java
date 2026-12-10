@@ -141,4 +141,88 @@ class FolioWaitingCountServiceTest {
         verify(bills).findByLifecycleStatusInOrderByIdAsc(List.of("OPEN"));
         verify(balances, never()).balanceOf(any());
     }
+
+    // ---- FR-066a (T245): the list ----
+
+    private static final java.time.Instant DAY = java.time.Instant.parse("2026-12-01T02:00:00Z");
+
+    private void folioAt(String ticket, String line, long location, FolioBalance balance, int dayOffset) {
+        SettlementFinalBill bill = SettlementFinalBill.builder()
+                .billReference("BILL-" + ticket).bookingReference(ticket).lifecycleStatus("OPEN").build();
+        open.add(bill);
+        when(booking.getTicketFolioContext(ticket)).thenReturn(Optional.of(new TicketFolioContext(ticket, "GRP-1", line,
+                "PKG-1", location, List.of("S-1"), null, null, DAY.plus(java.time.Duration.ofDays(dayOffset)), 0L, null, 0L)));
+        when(balances.balanceOf(bill)).thenReturn(balance);
+    }
+
+    @Test
+    void listsTheCountedFoliosOldestSessionFirstWithWorkAndAmount() {
+        folioAt("TK-NEW", "LINE-1", BRANCH, owes(150_000), 3);
+        folioAt("TK-OLD", "LINE-2", BRANCH, owes(0), 1);
+        folioAt("TK-PENDING", "LINE-3", BRANCH, new FolioBalance(100_000, 100_000, 0), 0);
+        when(operations.locationName(BRANCH)).thenReturn("Hoàn Kiếm");
+        when(operations.activeLocations()).thenReturn(List.of(
+                new edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.facade.WorkshopLocationSnapshot(BRANCH, "HK", "Hoàn Kiếm", true)));
+
+        var page = service.listWaiting(manager, null, null, 0);
+
+        assertThat(page.total()).isEqualTo(service.countWaiting(manager)).isEqualTo(2);
+        assertThat(page.items()).extracting("ticketCode").containsExactly("TK-OLD", "TK-NEW");
+        assertThat(page.items().get(0).work().name()).isEqualTo("FINALIZE");
+        assertThat(page.items().get(0).amountToCollectVnd()).isZero();
+        assertThat(page.items().get(1).work().name()).isEqualTo("COLLECT");
+        assertThat(page.items().get(1).amountToCollectVnd()).isEqualTo(150_000);
+        assertThat(page.items().get(1).locationName()).isEqualTo("Hoàn Kiếm");
+        assertThat(page.locations()).extracting("name").containsExactly("Hoàn Kiếm");
+        verify(operations, times(1)).locationName(BRANCH);
+    }
+
+    @Test
+    void filtersByWorkAndLocation() {
+        folioAt("TK-COLLECT", "LINE-1", BRANCH, owes(1_000), 0);
+        folioAt("TK-FINALIZE", "LINE-2", BRANCH, owes(0), 1);
+        folioAt("TK-ELSEWHERE", "LINE-3", OTHER_BRANCH, owes(5_000), 2);
+
+        assertThat(service.listWaiting(manager, "collect", null, 0).items()).extracting("ticketCode")
+                .containsExactly("TK-COLLECT", "TK-ELSEWHERE");
+        assertThat(service.listWaiting(manager, "FINALIZE", null, 0).items()).extracting("ticketCode")
+                .containsExactly("TK-FINALIZE");
+        assertThat(service.listWaiting(manager, "ALL", OTHER_BRANCH, 0).items()).extracting("ticketCode")
+                .containsExactly("TK-ELSEWHERE");
+    }
+
+    @Test
+    void pagesOfTwentyWithTheTotal() {
+        for (int i = 0; i < 25; i++) {
+            folioAt(String.format("TK-%02d", i), "LINE-" + i, BRANCH, owes(1_000), i);
+        }
+
+        var first = service.listWaiting(manager, null, null, 0);
+        var second = service.listWaiting(manager, null, null, 1);
+
+        assertThat(first.items()).hasSize(20);
+        assertThat(first.total()).isEqualTo(25);
+        assertThat(second.items()).extracting("ticketCode").containsExactly("TK-20", "TK-21", "TK-22", "TK-23", "TK-24");
+        assertThat(service.listWaiting(manager, null, null, 2).items()).isEmpty();
+    }
+
+    @Test
+    void staffSeesOnlyTheirScopeAndNoLocationFilter() {
+        folioAt("TK-MINE", "LINE-MINE", BRANCH, owes(1), 0);
+        folioAt("TK-OTHER", "LINE-OTHER", OTHER_BRANCH, owes(1), 1);
+
+        var page = service.listWaiting(staff, null, OTHER_BRANCH, 0);
+        assertThat(page.items()).isEmpty();
+        assertThat(page.locations()).isEmpty();
+        assertThat(service.listWaiting(staff, null, null, 0).items()).extracting("ticketCode").containsExactly("TK-MINE");
+        verify(operations, never()).activeLocations();
+    }
+
+    @Test
+    void refusesAnUnknownWorkFilterOrANegativePage() {
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.listWaiting(manager, "DEBT", null, 0))
+                .hasMessageContaining("INVALID_WORK_FILTER");
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.listWaiting(manager, null, null, -1))
+                .hasMessageContaining("INVALID_PAGE");
+    }
 }

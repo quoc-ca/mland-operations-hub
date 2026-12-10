@@ -49,6 +49,12 @@ public class FolioCollectionService {
     public static final long VNPAY_MINIMUM_VND = 5_000;
     /** Cash is collected in whole thousands of VND only (2026-12-01). */
     public static final long CASH_STEP_VND = 1_000;
+    /** Cash handed over for an applied amount: the amount itself, or the next whole thousand for an odd one (T243). */
+    public static long cashToHandOver(long amountVnd) {
+        return amountVnd <= 0 || amountVnd % CASH_STEP_VND == 0 ? amountVnd
+                : (amountVnd / CASH_STEP_VND + 1) * CASH_STEP_VND;
+    }
+
     /** A folio VNPay checkout stops accepting payment 10 minutes after creation, as every final-payment attempt. */
     public static final Duration VNPAY_CHECKOUT_LIFETIME = Duration.ofMinutes(10);
     private static final ZoneId VIETNAM = ZoneId.of("Asia/Ho_Chi_Minh");
@@ -78,13 +84,6 @@ public class FolioCollectionService {
     public CollectionOutcome collectCash(String bookingReference, long amountVnd, long cashReceivedVnd,
                                          String receiptReference, String payerLabel, Long branchId,
                                          Long actorAccountId, String correlationReference) {
-        // Decided 2026-12-01 (Hồ Hoàng Quốc): cash is taken in whole thousands of VND only; an odd part goes through VNPay.
-        if (amountVnd > 0 && amountVnd % CASH_STEP_VND != 0) {
-            throw new WorkshopSettlementValidationException("CASH_AMOUNT_NOT_ROUND");
-        }
-        if (cashReceivedVnd < amountVnd) {
-            throw new WorkshopSettlementValidationException("CASH_RECEIVED_BELOW_APPLIED_AMOUNT");
-        }
         if (branchId == null) {
             throw new WorkshopSettlementValidationException("CASH_NEEDS_A_BRANCH");
         }
@@ -94,6 +93,20 @@ public class FolioCollectionService {
             throw new WorkshopSettlementConflictException("TICKET_MLAND_CANCELLED");
         }
         requireNoPendingGatewayPart(folio);
+        // Decided 2026-12-01 (Hồ Hoàng Quốc): cash is taken in whole thousands of VND only; an odd part goes through VNPay.
+        // T243 (2026-12-09): the one exception is the whole remaining balance when it is under 5,000, which VNPay cannot
+        // take either; it is collected as the next whole thousand and the difference is kept as rounding.
+        long rounding = 0L;
+        if (amountVnd > 0 && amountVnd % CASH_STEP_VND != 0) {
+            long unassigned = balances.balanceOf(folio).unassignedVnd();
+            if (amountVnd >= VNPAY_MINIMUM_VND || amountVnd != unassigned) {
+                throw new WorkshopSettlementValidationException("CASH_AMOUNT_NOT_ROUND");
+            }
+            rounding = cashToHandOver(amountVnd) - amountVnd;
+        }
+        if (cashReceivedVnd < amountVnd + rounding) {
+            throw new WorkshopSettlementValidationException("CASH_RECEIVED_BELOW_APPLIED_AMOUNT");
+        }
         requireFreeAmount(folio, amountVnd, FolioCollectionMethod.CASH);
         requireNotRecordedTwice(FolioCollectionMethod.CASH, receiptReference);
 
@@ -105,7 +118,8 @@ public class FolioCollectionService {
                 .method(FolioCollectionMethod.CASH)
                 .amountVnd(amountVnd)
                 .cashReceivedVnd(cashReceivedVnd)
-                .cashChangeVnd(cashReceivedVnd - amountVnd)
+                .cashChangeVnd(cashReceivedVnd - amountVnd - rounding)
+                .roundingVnd(rounding)
                 .excessVnd(excess)
                 .status(FolioCollectionStatus.CONFIRMED)
                 .externalReference(blankToNull(receiptReference))
