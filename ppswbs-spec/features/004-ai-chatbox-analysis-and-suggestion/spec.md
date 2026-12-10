@@ -1,11 +1,11 @@
 # Feature-004 — Custom Design Request and Human Review
 
 Date created: 2026-11-20
-Date updated: 2026-11-30
+Date updated: 2026-12-10
 Author: Ngô Tiến Đạt
 Last updated by: Phan Sơn
 
-Status: `2026-11-29 v2 baseline APPROVED FOR IMPLEMENTATION (T001–T035); 2026-11-30 email extension APPROVED FOR IMPLEMENTATION (T036–T038 — Tech Lead: Phan Sơn; see approval.md)`
+Status: `2026-11-29 v2 baseline APPROVED FOR IMPLEMENTATION (T001–T035); 2026-11-30 email extension APPROVED FOR IMPLEMENTATION (T036–T038) & v2.1 Gate/UX (T039–T042 — Tech Lead: Phan Sơn; see approval.md); 2026-12-10 v2.2 Persistent Image Storage & Clarification Validation APPROVED FOR IMPLEMENTATION (T043–T046 — Tech Lead: Phan Sơn; see approval.md)`
 
 ## 1. Purpose and boundary
 
@@ -25,12 +25,24 @@ request. It does not own Feature-012 validation, workshop booking, payment
 settlement, production, or fulfilment.
 
 Before a Member uploads or submits any reference image, the system must record
-affirmative, versioned consent for temporary storage and sharing the image with
-authorized Staff/Manager reviewers. The consent message describes human design-
-request review only and must not claim that an AI provider analyzes the image.
-Without consent, the image cannot be stored or submitted.
+affirmative, versioned consent (`consentVersion = '2026-12-10-v2'` `[PROPOSED 2026-12-10]`)
+for persistent storage (5-year manufacturing-history retention) and sharing the
+image with authorized Staff/Manager reviewers. The consent message describes human
+design-request review and manufacturing-history retention only and must not claim
+that an AI provider analyzes the image. Without consent, the image cannot be stored
+or submitted.
 
 ## Clarifications
+
+### Session 2026-12-10 (`PROPOSED` — Persistent Reference Image Storage & Clarification Validation)
+
+- Q: Ảnh tham chiếu (`design_request_images`) được lưu bền vững ở đâu và chọn chế độ lưu trữ thế nào? → A: **Áp dụng pattern của Feature `002`/`003.3` kết hợp property tường minh `app.design-review.image-storage=cloudinary|local` (mặc định `cloudinary`): dùng `CloudinaryReferenceImageStorageAdapter` (`type=authenticated`, folder riêng `ppswbs/design-requests`, `public_id` dùng UUID `<folder>/<uuid>` không nhúng tên file user); chế độ `local` (`java.nio.file.Files` tại `app.storage.local-dir`) chỉ bật chủ động ở dev/test. Đọc/xóa qua router giữ cả 2 adapter và điều phối theo `storage_provider` của từng row.**
+- Q: Khi ở chế độ `cloudinary` (mặc định) mà thiếu `CLOUDINARY_*` hoặc Cloudinary lỗi runtime thì xử lý thế nào? → A: **Fail-closed (`503 IMAGE_STORAGE_UNAVAILABLE`)**, không tự fallback xuống ổ đĩa local. Upload/xóa Cloudinary thực hiện **ngoài DB transaction** (tương tự `003.3`): validate + blur check xong mới upload Cloudinary rồi mới mở DB transaction ngắn lưu DB; nếu DB lỗi thì gọi xóa compensation best-effort các ảnh vừa upload.
+- Q: Quy tắc thay/xóa ảnh cũ, giới hạn số lượng và chống race condition khi khách hàng `clarify` (revision)? → A: **Khi `CLARIFICATION_REQUIRED`, Member thấy ảnh hiện có và có thể gỡ ảnh cũ / thêm ảnh mới miễn tổng số ảnh đang gắn $\le 5$. Ảnh bị gỡ được hard-delete khỏi `design_request_images` trong DB và xóa file trên Cloudinary/disk sau khi DB commit (`afterCommit`). Bắt buộc gửi `If-Match-Version` khi `revise` và khóa row `DesignRequest` (`PESSIMISTIC_WRITE` hoặc `@Version`) trước khi đếm ảnh.**
+- Q: Kiểm định ảnh, rate limit và consent khi `clarify` có ảnh mới? → A: **Áp dụng đầy đủ 3 lớp như lúc tạo mới: (1) MIME/magic-bytes/size $\le 5\text{MB}$/dimension $\le 4096\times 4096$/blur check (`TOO_BLURRY`), (2) `ImageRateLimiter` (3 lượt/5 phút), (3) `consentVersion` (bắt buộc nếu DR chưa có consent hợp lệ với bản consent mới). Không nuốt exception; lỗi ảnh reject toàn bộ revision trước khi lưu DB.**
+- Q: Chính sách retention cho `design_request_images` và wording consent là gì? → A: **Retention 5 năm gắn theo `design_request` (tương tự `003.3`; chưa triển khai cron xóa 5 năm trong bản vá này). Sửa wording consent ở `spec.md §1` (bỏ `"temporary storage"`, nêu rõ lưu phục vụ thẩm duyệt & lịch sử chế tác 5 năm, tăng `consentVersion`). Ngừng ghi `temporary_image_references` giả lúc submit và tách `ReferenceImageStoragePort` khỏi `DataRetentionCleanupJob`.**
+- Q: Xử lý lỗi FE và lời gọi orphan `/api/v1/clarification-images/{requestId}` ở FE như thế nào? → A: **Loại bỏ hoàn toàn `/api/v1/clarification-images/{requestId}`, xóa cơ chế tự fallback JSON khi multipart lỗi trong `designReviewApi.js` (có ảnh → trả thẳng `422`/`503`/`409` ra UI), và xóa lưu/đọc `localStorage` `mland_clarify_images_*`; đồng bộ OpenAPI khớp controller BE (`images`/`image`, `designVersion`, `clarificationResponse`, `If-Match-Version`).**
+- Q: Schema `design_request_images` có bổ sung metadata provider không? → A: **Có — bổ sung `storage_provider` (`CLOUDINARY` | `LOCAL_DISK`, default `LOCAL_DISK` cho dữ liệu cũ), `provider_asset_id`, `provider_version`, `provider_format` qua migration append-only mới (`V225`; `storage_path` đã có từ `V191`).**
 
 ### Session 2026-11-30
 
@@ -239,6 +251,8 @@ acceptance evidence for this feature.
 - No raw image, storage key, Firebase token, private contact data or internal
   database ID is returned to a Guest or another Member.
 - Images are retained according to the approved manufacturing-history policy.
+  - `[PROPOSED 2026-12-10]` **Persistent Storage & Fail-Closed Delivery**: Committed `design_request_images` bytes are stored persistently via explicit `app.design-review.image-storage=cloudinary|local` (default `cloudinary`). Cloudinary mode (`type=authenticated`, folder `ppswbs/design-requests`, UUID `public_id`) follows the `002`/`003.3` adapter pattern and fails closed (`503 IMAGE_STORAGE_UNAVAILABLE`) when credentials are missing or runtime calls fail, without silent fallback to local disk. Local-disk mode (`app.storage.local-dir`) is enabled only explicitly for dev/test. Reads/deletes route through a composite router by row `storage_provider`. Uploads run outside DB transaction locks with best-effort compensation delete on DB failure.
+  - `[PROPOSED 2026-12-10]` **5-Year Retention & Revision Invariants (pending Tech Lead/PO approval)**: Committed `design_request_images` carry a 5-year retention policy tied to the `design_request` (matching `003.3`; no 5-year purge cron is added in this patch, and committed rows are never purged by `DataRetentionCleanupJob`). During `CLARIFICATION_REQUIRED`, Members may remove prior images and add new ones up to **5 active images per `design_request`**; removed images are hard-deleted from `design_request_images` in DB and deleted from storage `afterCommit`. `revise` requires `If-Match-Version` + DB row lock on `DesignRequest` and enforces the full MIME/size/`TOO_BLURRY` validation, `ImageRateLimiter`, and `consentVersion` checks when new images are attached. Legacy pre-fix or hard-deleted records return `404 IMAGE_NOT_FOUND` (FE renders SVG fallback). FE removes `/api/v1/clarification-images/{requestId}`, JSON fallback on multipart errors, and `localStorage` image caching.
 - Request, revision, decision and quote audit records are append-only.
 - Feature-004 never directly accesses Feature-012 repositories.
 - All authorization is enforced server-side; frontend gating is only UX.
@@ -280,6 +294,9 @@ acceptance evidence for this feature.
 22. Manager approval creates the CO and, when the Member account email and active template are valid, exactly one original `CUSTOM_ORDER_QUOTE_APPROVED` email request in the same transaction, deliverable only after commit; its content includes approved manufacturing price, payment deadline, and authenticated CO link, without an uncalculated GHTK fee. An invalid email or unavailable template produces an FE-007 operational failure instead of a request. A rejected, stale, or rolled-back approval creates none.
 23. Each committed Staff `REJECTED` or `CLARIFICATION_REQUIRED` decision creates exactly one original email request when the Member account email and active template are valid, with the Member-visible reason and authenticated DR link; an invalid email or unavailable template produces an FE-007 operational failure instead. A later clarification cycle may create a new request. Manager rejection of an internal quote creates no Member email.
 24. Missing/invalid Member email, inactive or missing template, invalid link origin, rollback, duplicate event, and definite SMTP failures are testable without changing the valid DR/CO outcome. FE-007 records safe operational failure or performs one initial SMTP attempt plus at most two retries according to its general delivery rules. No payment-deadline reminder email is generated.
+25. `[PROPOSED 2026-12-10]` Reference images uploaded during request creation or clarification survive backend restarts (`GET /api/v1/design-requests/images/{imageReference}` returns `200` with `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox` for owner/Staff/Manager, `404` for unauthorized callers, legacy missing bytes, or hard-deleted images).
+26. `[PROPOSED 2026-12-10]` With `app.design-review.image-storage=cloudinary` (default), missing credentials or runtime Cloudinary failure fails closed (`503 IMAGE_STORAGE_UNAVAILABLE`), performs storage outside DB locks, cleans up newly uploaded objects on DB failure, and leaves no orphan DB row; with `app.design-review.image-storage=local`, the local-disk adapter persists and reloads bytes across restarts using UUID keys.
+27. `[PROPOSED 2026-12-10]` Clarification revision requires `If-Match-Version` and locks the `DesignRequest` row, allows removing old images (hard-deleted from DB + `afterCommit` from storage) and adding new ones up to 5 active images, enforces full format/size/`TOO_BLURRY`, `ImageRateLimiter`, and `consentVersion` checks before persistence, surfaces errors directly without FE JSON fallback or `localStorage` caching, and never calls `/api/v1/clarification-images/{requestId}`.
 
 ## 10. Frontend redesign handoff — pending approval
 

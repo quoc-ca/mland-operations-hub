@@ -1,11 +1,11 @@
 # Workflow Design: Feature-004 Custom Design Request, Custom Manufacturing & GHTK Fulfillment
 
 **Date created**: 2026-11-29
-**Date updated**: 2026-11-30
+**Date updated**: 2026-12-10
 **Author**: Phan Sơn
 **Last updated by**: Phan Sơn
 
-**Trạng thái thiết kế**: `WF-01–WF-10 approved 2026-11-29 v2; WF-11 email extension approved 2026-11-30 (xem approval.md); implementation pending`.
+**Trạng thái thiết kế**: `WF-01–WF-10 approved 2026-11-29 v2; WF-11 email extension approved 2026-11-30 (xem approval.md); cập nhật lưu ảnh bền vững ở WF-01 approved 2026-12-10 (Tech Lead: Phan Sơn)`.
 
 ---
 
@@ -27,15 +27,21 @@
 
 ---
 
-## WF-01: Tạo & Chỉnh sửa làm rõ yêu cầu thiết kế (`existing`)
+## WF-01: Tạo & Chỉnh sửa làm rõ yêu cầu thiết kế (`existing + proposed image-storage delta 2026-12-10`)
 
 - **Trigger & Actor**: Authenticated `MEMBER` từ `/design-requests/new` hoặc `/design-requests/:id`.
 - **Preconditions**: Tài khoản `ACTIVE` và đã xác thực email (`emailVerified == true`; BE trả `403 EMAIL_NOT_VERIFIED` nếu chưa verify); ảnh đạt kiểm định chất lượng và có consent hợp lệ; sửa làm rõ yêu cầu `CLARIFICATION_REQUIRED` và `If-Match-Version`.
 - **Các bước chính**:
   1. `DesignRequestController` xác thực UID, role `MEMBER` và `actor.emailVerified()`.
-  2. `DesignAnalysisService` kiểm tra `Idempotency-Key`, chất lượng ảnh, snapshot Feature-012 qua facade (nếu có).
-  3. Lưu `DesignRequest` trạng thái `NEED_REVIEW` (hoặc tạo `CustomDesignRequestRevision` và quay về `NEED_REVIEW`).
-- **Lỗi & Khôi phục**: `TOO_BLURRY` hoặc `422 DESIGN_REFERENCE_INVALID` từ chối không lưu; `409` nếu stale `If-Match-Version`.
+  2. `DesignAnalysisService` kiểm tra `Idempotency-Key` (submit), snapshot Feature-012 qua facade (nếu có); với `reviseCustomDesignRequest`: **bắt buộc `If-Match-Version`**; kiểm tra đầy đủ MIME/magic-bytes/size ($\le 5\text{MB}$)/dimension ($\le 4096\times 4096$)/blur check (`TOO_BLURRY`), `ImageRateLimiter` (3 lượt/5 phút) và `consentVersion` cho ảnh mới.
+  3. **Ngoài DB transaction**: upload ảnh mới qua `ReferenceImageStoragePort.store(...)` (`RoutingReferenceImageStorageAdapter`: chế độ `cloudinary` mặc định theo pattern `002`/`003.3`, hoặc `local` khi cấu hình tường minh).
+  4. **Trong DB transaction ngắn**: khóa row `DesignRequest` (`PESSIMISTIC_WRITE` / `@Version` khi `revise`), kiểm tra số ảnh giữ lại + ảnh mới $\le 5$, hard-delete các `DesignRequestImage` bị Member gỡ trong `clarify`, lưu `DesignRequestImage` mới (kèm `storage_provider`, `provider_asset_id`, `provider_version`, `provider_format`) và cập nhật `DesignRequest` (`NEED_REVIEW`) / `CustomDesignRequestRevision`. Không ghi `temporary_image_references` giả khi submit.
+  5. Sau commit (`afterCommit`): gọi `ReferenceImageStoragePort.deleteIfExists(...)` best-effort cho các ảnh cũ bị Member gỡ trong `clarify`.
+  6. Khi tải ảnh (`GET /api/v1/design-requests/images/{imageReference}`): `getImageForViewer` xác thực owner/Staff/Manager (người khác trả `404`), đọc từ `ReferenceImageStoragePort.load(...)` theo `storage_provider` và trả bytes kèm `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`.
+- **Lỗi & Khôi phục**:
+  - `TOO_BLURRY`, quá 5 ảnh đang gắn, thiếu `consentVersion`, `429 IMAGE_RATE_LIMITED`, hoặc `422 DESIGN_REFERENCE_INVALID` từ chối toàn bộ request/revision trước khi upload/lưu DB; `400`/`409` nếu thiếu hoặc stale `If-Match-Version`. FE không nuốt lỗi multipart để fallback sang JSON và không cache ảnh vào `localStorage`.
+  - Khi `app.design-review.image-storage=cloudinary` (mặc định) mà thiếu credential hoặc Cloudinary lỗi runtime lúc upload/đọc: **fail-closed `503 IMAGE_STORAGE_UNAVAILABLE`** (không fallback đĩa local), DB không commit (hoặc rollback) và gọi compensation `deleteIfExists(...)` best-effort cho các ảnh mới upload trong cùng request/revision.
+  - Bản ghi cũ bị mất byte (trước V225) hoặc ảnh bị hard-delete trả `404 IMAGE_NOT_FOUND` (FE hiển thị SVG fallback). FE không gọi `/api/v1/clarification-images/{requestId}`.
 
 ---
 
