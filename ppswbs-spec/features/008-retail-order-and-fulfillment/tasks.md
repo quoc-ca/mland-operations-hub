@@ -5,7 +5,7 @@ description: "Dependency-ordered implementation tasks for FE-08"
 # Tasks: Retail Order and Fulfillment
 
 **Date created**: 2026-10-24
-**Date updated**: 2026-12-09
+**Date updated**: 2026-12-10
 **Author**: thinh
 **Last updated by**: thinh
 
@@ -213,11 +213,11 @@ for migrations and concurrency, Vitest for the pages.
 
 Slice A — zone, fee and checkout
 
-- [ ] T093 Migration: `retail_branch_delivery_zones` (seed province per branch), `retail_inner_city_wards`, new `retail_orders` columns (`delivery_window`, `pickup_deadline`, `switched_to_pickup_at`, `cancellation_cause`, `cancelled_at`, `benefit_restoration_state`) and quote-branch method/window (FR-08-053, FR-08-055).
-- [ ] T094 Zone service + `GET`/`PUT /api/v1/manager/retail-delivery-zones/{locationId}`: delegated Manager only, suggestions = `WARD` of the branch province, refuse other types/provinces/unknown codes, version check (FR-08-054).
-- [ ] T095 [P] Manager page "Vùng giao nội thành" `/manager/retail-delivery-zones` with searchable ward suggestions and route guard (FR-08-054, FR-08-078).
-- [ ] T096 Checkout: derive `SHOP_DELIVERY`/`GHTK` from the address commune, flat 30,000 VND fee without GHTK call, refuse `GHTK` over 20,000,000 VND goods value, delivery window, VNPay only for delivery, re-derive at acceptance (FR-08-053, FR-08-056 to FR-08-058).
-- [ ] T097 [P] Checkout page: "Nhận tại cửa hàng"/"Giao hàng", show "Shop giao nội thành — 30.000đ" or "Giao qua GHTK — fee" or "Chỉ nhận tại cửa hàng" with reason, window picker, drop "Nhanh" (`checkout.fast`).
+- [x] T093 Migration: `retail_branch_delivery_zones` (seed province per branch), `retail_inner_city_wards`, new `retail_orders` columns (`delivery_window`, `pickup_deadline`, `switched_to_pickup_at`, `cancellation_cause`, `cancelled_at`, `benefit_restoration_state`) and quote-branch method/window (FR-08-053, FR-08-055). Done 2026-12-10: V225 (renumbered from V223 after V223/V224 of 003 landed on develop); `RetailDeliveryZoneMySqlIT` 3/3 on MySQL 8.4 `ppswbs_test` (seed, checks, concurrent save).
+- [x] T094 Zone service + `GET`/`PUT /api/v1/manager/retail-delivery-zones/{locationId}`: delegated Manager only, suggestions = `WARD` of the branch province, refuse other types/provinces/unknown codes, version check (FR-08-054). Done 2026-12-10: read-only `AdministrativeDirectoryFacade` added to FE-01 with owner approval; `RetailDeliveryZoneServiceTest` 9/9, `RetailDeliveryZoneMySqlIT` (real HN wards, refusals, stale save).
+- [x] T095 [P] Manager page "Vùng giao nội thành" `/manager/retail-delivery-zones` with searchable ward suggestions and route guard (FR-08-054, FR-08-078). Done 2026-12-10: `ManagerDeliveryZonePage.test.jsx` 6/6, `retailRouteAccess.test.jsx`, `navModel.test.js`.
+- [x] T096 Checkout: derive `SHOP_DELIVERY`/`GHTK` from the address commune, flat 30,000 VND fee without GHTK call, refuse `GHTK` over 20,000,000 VND goods value, delivery window, VNPay only for delivery, re-derive at acceptance (FR-08-053, FR-08-056 to FR-08-058). Done 2026-12-10: recipient carries the saved `addressId`; `RetailDeliveryCheckoutTest` 22/22, preview/validator tests, `GroupedCheckoutIntegrationTest`, `LocalCheckoutCancellationIntegrationTest`. GHTK `fee.delivery` is ignored (retired per GHTK support, 2026-12-10).
+- [x] T097 [P] Checkout page: "Nhận tại cửa hàng"/"Giao hàng", show "Shop giao nội thành — 30.000đ" or "Giao qua GHTK — fee" or "Chỉ nhận tại cửa hàng" with reason, window picker, drop "Nhanh" (`checkout.fast`). Done 2026-12-10: `checkoutDelivery.test.jsx` 4/4.
 
 Slice B — inner-city delivery lifecycle
 

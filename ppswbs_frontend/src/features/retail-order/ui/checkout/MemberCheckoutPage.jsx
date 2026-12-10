@@ -55,7 +55,21 @@ const recipientOf = address => address ? {
   ward: wardOf(address),
   recipientName: address.recipientName,
   recipientPhone: address.phoneNumber,
+  // Session 2026-12-09: the server derives shop delivery or GHTK from this saved address (FR-08-053).
+  addressId: address.id,
 } : null;
+// What the server answered for a delivery (Session 2026-12-09): the shop delivers in the inner city (flat fee, no
+// quote id), GHTK elsewhere (quoted fee), or delivery is not possible for that branch order.
+const isShop = quote => quote?.method === 'SHOP_DELIVERY';
+const isGhtk = quote => quote?.method === 'GHTK' && Boolean(quote.quoteId);
+const deliveryReady = quote => isShop(quote) || isGhtk(quote);
+const pickupOnlyReason = (quote, t) => (quote?.reason === 'GOODS_VALUE_OVER_GHTK_LIMIT' ? t('checkout.pickupOnlyOverLimit') : t('checkout.pickupOnlyGhtkUnavailable'));
+// FR-08-058: "Bất kỳ lúc nào" (8:00–20:00 every day) or "Giờ hành chính" (8:00–17:00, Monday to Friday).
+const DELIVERY_WINDOWS = [
+  ['ANY_TIME', 'checkout.windowAnyTime', 'checkout.windowAnyTimeHours'],
+  ['OFFICE_HOURS', 'checkout.windowOfficeHours', 'checkout.windowOfficeHoursHours'],
+];
+const DELIVERY_CODES = ['RETAIL_DELIVERY_METHOD_CHANGED', 'RETAIL_DELIVERY_PICKUP_ONLY', 'RETAIL_ADDRESS_CHANGED', 'RETAIL_ADDRESS_REQUIRED'];
 
 /**
  * Why a saved address cannot be used for GHTK, or '' when it can. Same rule as the server's checkout check
@@ -115,6 +129,8 @@ function CheckoutContent() {
   const { ensureVerifiedEmail, openVerificationRequiredNotice } = useEmailVerificationGate();
   const [fulfilmentByLocation, setFulfilmentByLocation] = useState({});
   const [shippingQuotes, setShippingQuotes] = useState({});
+  // Window of each shop-delivered branch order (FR-08-058); "Bất kỳ lúc nào" unless the Member picks office hours.
+  const [windowByLocation, setWindowByLocation] = useState({});
   const [shippingMessage, setShippingMessage] = useState('');
   const [quote, setQuote] = useState(null);
   const [quotedKey, setQuotedKey] = useState(null);
@@ -157,11 +173,16 @@ function CheckoutContent() {
   const branchNames = useMemo(() => new Map((branches.data?.items || branches.data || []).map(item => [String(item.id), item.name])), [branches.data]);
   const branchName = locationId => branchNames.get(String(locationId)) || t('common.branchNumber', { locationId });
   const methodFor = locationId => fulfilmentByLocation[String(locationId)] || 'PICKUP';
+  const windowFor = locationId => windowByLocation[String(locationId)] || 'ANY_TIME';
+  // The Member only chooses pickup or delivery; the server decides who delivers (FR-08-053).
   const branchOrders = useMemo(() => groups.map(group => {
     const method = methodFor(group.locationId);
-    return { locationId: Number(group.locationId), method, shippingQuoteId: method === 'GHTK' ? shippingQuotes[group.locationId]?.quoteId || null : null, recipient: method === 'GHTK' ? recipient : null };
-  }), [groups, fulfilmentByLocation, shippingQuotes, recipient]); // eslint-disable-line react-hooks/exhaustive-deps
-  const hasUnquotedDelivery = groups.some(group => methodFor(group.locationId) === 'GHTK' && !shippingQuotes[group.locationId]?.quoteId);
+    if (method !== 'DELIVERY') return { locationId: Number(group.locationId), method, shippingQuoteId: null, recipient: null };
+    const shipping = shippingQuotes[group.locationId];
+    return { locationId: Number(group.locationId), method, shippingQuoteId: isGhtk(shipping) ? shipping.quoteId : null, recipient,
+      deliveryWindow: isShop(shipping) ? windowFor(group.locationId) : null };
+  }), [groups, fulfilmentByLocation, shippingQuotes, recipient, windowByLocation]); // eslint-disable-line react-hooks/exhaustive-deps
+  const hasUnquotedDelivery = groups.some(group => methodFor(group.locationId) === 'DELIVERY' && !deliveryReady(shippingQuotes[group.locationId]));
   const selectionBody = { ...selection, voucherCode: selection.choice === 'VOUCHER' ? selection.voucherCode.trim() : null };
   // Cash at the counter (FR-08-041): store pickup only, one branch per checkout in V1; no 5,000 VND minimum.
   // Cash at the counter (FR-08-041): every branch is store pickup; each branch order is paid at its own counter.
@@ -222,12 +243,18 @@ function CheckoutContent() {
       if (isEmailNotVerifiedError(result.error)) openVerificationRequiredNotice({ accountId: profile?.id });
       return null;
     }
-    setShippingQuotes(current => ({ ...current, [locationId]: result.result }));
-    if (!result.result.deliveryAvailable || !result.result.quoteId) setShippingMessage(result.result.message || t('checkout.ghtkDoesNotDeliverTo'));
-    return result.result;
+    // Remember which address the answer is for: "Chỉ nhận tại cửa hàng" holds only for that address.
+    const answer = { ...result.result, addressId: address?.id ?? null };
+    setShippingQuotes(current => ({ ...current, [locationId]: answer }));
+    if (!deliveryReady(answer)) {
+      // Delivery is not possible for this branch order (over the GHTK limit out of zone, or GHTK cannot deliver):
+      // the branch goes back to store pickup and the delivery option itself says why (FR-08-057).
+      setFulfilmentByLocation(current => ({ ...current, [locationId]: 'PICKUP' }));
+    }
+    return answer;
   };
   const changeMethod = async (locationId, method) => {
-    if (method === 'GHTK') {
+    if (method === 'DELIVERY') {
       const verified = await ensureVerifiedEmail({
         knownEmailVerified: profile?.emailVerified,
         accountId: profile?.id,
@@ -236,7 +263,7 @@ function CheckoutContent() {
       if (!verified) return;
     }
     setFulfilmentByLocation(current => ({ ...current, [locationId]: method }));
-    if (method !== 'GHTK') { setShippingQuotes(current => { const next = { ...current }; delete next[locationId]; return next; }); setShippingMessage(''); return; }
+    if (method !== 'DELIVERY') { setShippingQuotes(current => { const next = { ...current }; delete next[locationId]; return next; }); setShippingMessage(''); return; }
     await quoteDelivery(locationId);
   };
   const openAddressPicker = () => { setDraftAddressId(selectedAddress?.id ?? null); setAddressPickerOpen(true); };
@@ -247,7 +274,7 @@ function CheckoutContent() {
     setSelectedAddressId(next.id);
     // Branches delivered by GHTK get a fresh fee for the new address straight away.
     for (const group of groups) {
-      if (methodFor(group.locationId) === 'GHTK') await quoteDelivery(group.locationId, next); // eslint-disable-line no-await-in-loop
+      if (methodFor(group.locationId) === 'DELIVERY') await quoteDelivery(group.locationId, next); // eslint-disable-line no-await-in-loop
     }
   };
   const openAddressForm = address => { addressSaved.current = false; setAddressPickerOpen(false); setAddressForm({ address }); };
@@ -289,7 +316,7 @@ function CheckoutContent() {
     if (!editing || editing.id === selectedAddress?.id) {
       setSelectedAddressId(next.id);
       for (const group of groups) {
-        if (methodFor(group.locationId) === 'GHTK') await quoteDelivery(group.locationId, next); // eslint-disable-line no-await-in-loop
+        if (methodFor(group.locationId) === 'DELIVERY') await quoteDelivery(group.locationId, next); // eslint-disable-line no-await-in-loop
       }
     }
   };
@@ -356,14 +383,14 @@ function CheckoutContent() {
         setPointsOn(false);
       }
       for (const group of groups) {
-        if (methodFor(group.locationId) === 'GHTK') await quoteDelivery(group.locationId); // eslint-disable-line no-await-in-loop
+        if (methodFor(group.locationId) === 'DELIVERY') await quoteDelivery(group.locationId); // eslint-disable-line no-await-in-loop
       }
       setQuotedKey(null); setRefreshTick(tick => tick + 1);
       // Refusals are recognised by the backend code and shown from the dictionary, so the notice follows the language switch.
       // The backend sends the generic benefit-changed case under RETAIL_CONFLICT with only a Vietnamese sentence, so that one
       // is still matched by its text until the backend gives it a code (ERROR-LOG FE-DESIGN-0009).
       const code = result.error?.code;
-      const notice = code === 'RETAIL_VOUCHER_REFUSED' || code === 'RETAIL_POINTS_CHANGED' ? t(`error.${code}`)
+      const notice = code === 'RETAIL_VOUCHER_REFUSED' || code === 'RETAIL_POINTS_CHANGED' || DELIVERY_CODES.includes(code) ? t(`error.${code}`)
         : /^Ưu đãi của đơn vừa thay đổi/.test(result.error?.message || '') ? t('checkout.benefitChanged')
         : t('checkout.theOrderQuoteChangedOr');
       setToast(notice);
@@ -374,7 +401,7 @@ function CheckoutContent() {
   const refreshAfterConflict = async () => {
     setConflictNotice(null);
     for (const group of groups) {
-      if (methodFor(group.locationId) === 'GHTK') await quoteDelivery(group.locationId); // eslint-disable-line no-await-in-loop
+      if (methodFor(group.locationId) === 'DELIVERY') await quoteDelivery(group.locationId); // eslint-disable-line no-await-in-loop
     }
     setQuotedKey(null); setRefreshTick(tick => tick + 1);
   };
@@ -388,13 +415,13 @@ function CheckoutContent() {
     if (!verified) return;
     const shownTotal = quote.payableAmount;
     // GHTK fees and benefit previews are valid for a limited time; refresh a stale one before placing the order.
-    const staleBranches = groups.filter(group => methodFor(group.locationId) === 'GHTK' && isExpired(shippingQuotes[group.locationId]?.expiresAt));
+    const staleBranches = groups.filter(group => methodFor(group.locationId) === 'DELIVERY' && isGhtk(shippingQuotes[group.locationId]) && isExpired(shippingQuotes[group.locationId]?.expiresAt));
     if (staleBranches.length) {
       const changes = [];
       for (const group of staleBranches) {
         const before = shippingQuotes[group.locationId]?.deliveryFee;
         const fresh = await quoteDelivery(group.locationId); // eslint-disable-line no-await-in-loop
-        if (!fresh?.quoteId) return;
+        if (!deliveryReady(fresh)) return;
         if (String(fresh.deliveryFee) !== String(before)) changes.push(`${format.money(before)} → ${format.money(fresh.deliveryFee)}`);
       }
       if (changes.length) { setToast(t('checkout.theShippingFeeChangedCheck', { changes: changes.join(', ') })); return; }
@@ -476,7 +503,7 @@ function CheckoutContent() {
     </section></div>}
     <AddressModal isOpen={Boolean(addressForm)} onClose={closeAddressForm} onSave={saveAddress} initialAddress={addressForm?.address || null}
       profileDefaults={{ fullName: profile?.fullName, phone: profile?.phone }} isFirstAddress={!addresses.data?.length} />
-    <section className="workspace-card retail-checkout-products"><div className="retail-card-title"><div><span className="retail-kicker">{t('checkout.yourOrder')}</span><h2>{t('checkout.itemsByBranch')}</h2></div></div>{groups.map(group => { const method = methodFor(group.locationId); const shipping = shippingQuotes[group.locationId]; return <div className="checkout-branch" key={group.locationId}><strong>{branchName(group.locationId)}</strong>{group.lines.map(line => <div className="retail-checkout-item" key={line.id}><ProductThumb className="retail-product-placeholder" productId={line.productId} /><span><strong>{line.productName || t('common.productNumber', { variantId: line.variantId })}</strong><small>{t('common.size', { size: line.size ?? '—' })} · {t('common.quantity')} {line.quantity}</small></span><b>{line.indicativePrice == null ? t('common.noPriceYet') : format.money((BigInt(line.indicativePrice) * BigInt(line.quantity)).toString())}</b></div>)}<div className="retail-fulfilment-options"><label className={method === 'PICKUP' ? 'selected' : ''}><input type="radio" name={`fulfilment-${group.locationId}`} checked={method === 'PICKUP'} disabled={Boolean(checkout)} onChange={() => changeMethod(group.locationId, 'PICKUP')} /><span className="fulfil-name">{t('common.storePickup')}<small>{t('checkout.at', { branch: branchName(group.locationId) })}</small></span><b className="fulfil-fee">{t('checkout.free')}</b></label><label className={method === 'GHTK' ? 'selected' : ''}><input type="radio" name={`fulfilment-${group.locationId}`} checked={method === 'GHTK'} disabled={!selectedAddress || Boolean(addressProblem) || shippingCommand.pending || Boolean(checkout)} onChange={() => changeMethod(group.locationId, 'GHTK')} /><span className="fulfil-name">{t('common.homeDeliveryByGhtk')}<small>{t('checkout.fast')}</small></span><b className="fulfil-fee">{shipping?.quoteId ? format.money(shipping.deliveryFee) : method === 'GHTK' && shippingCommand.pending ? t('checkout.calculating') : ''}</b></label></div></div>; })}{(shippingMessage || shippingCommand.error) && <p className="notice error">{shippingMessage || shippingCommand.error?.message}</p>}</section>
+    <section className="workspace-card retail-checkout-products"><div className="retail-card-title"><div><span className="retail-kicker">{t('checkout.yourOrder')}</span><h2>{t('checkout.itemsByBranch')}</h2></div></div>{groups.map(group => { const method = methodFor(group.locationId); const shipping = shippingQuotes[group.locationId]; const pickupOnly = Boolean(shipping) && !deliveryReady(shipping) && shipping.addressId === (selectedAddress?.id ?? null); return <div className="checkout-branch" key={group.locationId}><strong>{branchName(group.locationId)}</strong>{group.lines.map(line => <div className="retail-checkout-item" key={line.id}><ProductThumb className="retail-product-placeholder" productId={line.productId} /><span><strong>{line.productName || t('common.productNumber', { variantId: line.variantId })}</strong><small>{t('common.size', { size: line.size ?? '—' })} · {t('common.quantity')} {line.quantity}</small></span><b>{line.indicativePrice == null ? t('common.noPriceYet') : format.money((BigInt(line.indicativePrice) * BigInt(line.quantity)).toString())}</b></div>)}<div className="retail-fulfilment-options"><label className={method === 'PICKUP' ? 'selected' : ''}><input type="radio" name={`fulfilment-${group.locationId}`} checked={method === 'PICKUP'} disabled={Boolean(checkout)} onChange={() => changeMethod(group.locationId, 'PICKUP')} /><span className="fulfil-name">{t('common.storePickup')}<small>{t('checkout.at', { branch: branchName(group.locationId) })}</small></span><b className="fulfil-fee">{t('checkout.free')}</b></label><label className={`${method === 'DELIVERY' ? 'selected' : ''}${pickupOnly ? ' disabled' : ''}`}><input type="radio" name={`fulfilment-${group.locationId}`} checked={method === 'DELIVERY'} disabled={!selectedAddress || Boolean(addressProblem) || shippingCommand.pending || Boolean(checkout) || pickupOnly} onChange={() => changeMethod(group.locationId, 'DELIVERY')} /><span className="fulfil-name">{t('checkout.delivery')}<small>{pickupOnly ? `${t('checkout.pickupOnly')} — ${pickupOnlyReason(shipping, t)}` : isShop(shipping) ? t('checkout.shopDelivery') : isGhtk(shipping) ? t('checkout.ghtkDelivery') : t('checkout.deliveryFeeByAddress')}</small></span><b className="fulfil-fee">{deliveryReady(shipping) ? format.money(shipping.deliveryFee) : method === 'DELIVERY' && shippingCommand.pending ? t('checkout.calculating') : ''}</b></label></div>{method === 'DELIVERY' && isShop(shipping) && <fieldset className="retail-delivery-window"><legend>{t('checkout.deliveryWindow')}</legend>{DELIVERY_WINDOWS.map(([value, label, hours]) => <label key={value} className={windowFor(group.locationId) === value ? 'selected' : ''}><input type="radio" name={`window-${group.locationId}`} checked={windowFor(group.locationId) === value} disabled={Boolean(checkout)} onChange={() => setWindowByLocation(current => ({ ...current, [String(group.locationId)]: value }))} /> {t(label)} <small>{t(hours)}</small></label>)}</fieldset>}</div>; })}{(shippingMessage || shippingCommand.error) && <p className="notice error">{shippingMessage || shippingCommand.error?.message}</p>}</section>
     <section className="workspace-card retail-checkout-benefits"><div className="retail-card-title"><div><span className="retail-kicker">{t('checkout.justForYou')}</span><h2>{t('checkout.discountsPoints')}</h2></div></div><RetailBenefitPanel selection={selection} onChange={changeBenefits} savedVouchers={savedVouchers} voucherSubtotal={voucherSubtotal} rejectedCodes={rejectedCodes} voucherOptions={voucherOptions} maxPoints={quote?.maxPoints ?? null} minRedeemPoints={quote?.minRedeemPoints ?? null} quote={quote} quoteMatches={quoteMatches} autoQuote pending={createCommand.pending || Boolean(checkout)} hideActions />{savedVoucherResource.error && <ErrorNotice error={savedVoucherResource.error} onRetry={savedVoucherResource.reload} />}{quoteCommand.error && <ErrorNotice error={quoteCommand.error} onRetry={quoteCommand.retry} onReload={cart.reload} />}</section>
     <section className="retail-summary retail-payment-section"><div className="retail-payment-method"><h2>{t('checkout.paymentMethod')}</h2><div className="retail-payment-options" role="radiogroup" aria-label={t('checkout.paymentMethod')}><label className={paymentMethod === 'VNPAY' ? 'selected' : ''}><input type="radio" name="payment-method" checked={paymentMethod === 'VNPAY'} disabled={Boolean(checkout)} onChange={() => setPaymentMethod('VNPAY')} /> VNPay <span>{t('checkout.payOnlineNowAtLeast')}</span></label><label className={`${paymentMethod === 'CASH_AT_COUNTER' ? 'selected' : ''}${cashAllowed ? '' : ' disabled'}`}><input type="radio" name="payment-method" checked={paymentMethod === 'CASH_AT_COUNTER'} disabled={!cashAllowed || Boolean(checkout)} onChange={() => setPaymentMethod('CASH_AT_COUNTER')} /> {t('common.cashAtCounter')} <span>{cashAllowed ? (groups.length > 1 ? t('checkout.payAtEachBranchCounter') : t('checkout.payAtTheBranchOn')) : t('checkout.onlyWhenEveryBranchOrder')}</span></label></div></div><div className={`retail-payment-details${updating && quote ? ' is-updating' : ''}`}><h2>{t('checkout.paymentDetails')}</h2>{quote ? (lines => <><div><span>{t('common.merchandiseSubtotal')}</span><strong>{format.money(quote.merchandiseSubtotal)}</strong></div>{hasAmount(quote.shippingTotal) && <div><span>{t('common.shippingTotal')}</span><strong>{format.money(quote.shippingTotal)}</strong></div>}{lines.product && <div className="retail-minus"><span>{t('checkout.productDiscount')}</span><strong>−{format.money(lines.product)}</strong></div>}{lines.voucher && <div className="retail-minus"><span>{t('checkout.voucherDiscount')}{quote.appliedVoucherCode ? <small> ({quote.appliedVoucherCode})</small> : null}</span><strong>−{format.money(lines.voucher)}</strong></div>}{lines.points && <div className="retail-minus"><span>{t('checkout.pointsDiscount')}</span><strong>−{format.money(lines.points)}</strong></div>}<div className="retail-total"><span>{t('checkout.totalPayment')}</span><strong>{format.money(quote.payableAmount)}</strong></div>{hasAmount(lines.saved) && <div className="retail-saved"><span>{t('common.youSave')}</span><strong>{format.money(lines.saved)}</strong></div>}{updating && <p className="muted small">{t('checkout.updatingTheTotal')}</p>}</>)(discountLines(quote)) : <p className="muted">{hasUnquotedDelivery ? t('checkout.waitingForTheGhtkShipping') : t('checkout.calculatingTheTotal')}</p>}</div>{conflictNotice && !checkout && <div className="retail-conflict-notice" role="alert"><p>{conflictNotice}</p><button type="button" className="button small outline" onClick={refreshAfterConflict}>{t('checkout.update2')}</button></div>}<div className="retail-payment-actions"><button type="button" className="button primary" disabled={!quote?.eligible || !quoteMatches || createCommand.pending || Boolean(pendingPlace) || Boolean(checkout) || hasUnquotedDelivery} onClick={create}>{createCommand.pending ? t('checkout.placingOrder') : checkout && !isCashCheckout && paymentCommand.pending ? t('checkout.openingVnpay') : pendingPlace ? t('checkout.updating') : t('checkout.placeOrder')}</button></div>{createCommand.error && <ErrorNotice error={createCommand.error} onRetry={createCommand.retry} onReload={cart.reload} />}{checkout && isCashCheckout && <><SuccessNotice>{t('checkout.cashOrderPlaced', { where: checkout.branchOrders?.length > 1 ? t('checkout.eachBranch') : t('checkout.theBranch'), deadline: checkout.counterPaymentDeadline ? time(checkout.counterPaymentDeadline) : t('checkout.holdEnds') })}{checkout.branchOrders?.length > 1 ? <>: {checkout.branchOrders.map(order => `${branchName(order.locationId)} ${format.money(order.payableAmount)}`).join(' · ')}</> : <> {format.money(checkout.combinedPayableAmount)}</>}.</SuccessNotice><Link className="button primary" to={`/member/orders?checkout=${encodeURIComponent(checkout.id)}`}>{t('checkout.viewOrders')}</Link></>}{checkout && !isCashCheckout && !paymentCommand.error && <p className="muted small" role="status">{t('checkout.orderPlacedOpeningTheVnpay')}</p>}{checkout && !isCashCheckout && paymentCommand.error && <><SuccessNotice>{t('checkout.theOrderIsPlacedBut')}</SuccessNotice><button type="button" className="button primary" disabled={paymentCommand.pending} onClick={pay}>{paymentCommand.pending ? t('checkout.openingVnpay2') : t('checkout.payWithVnpay')}</button><Link className="text-link" to={`/member/orders?checkout=${encodeURIComponent(checkout.id)}`}>{t('checkout.viewOrders')}</Link></>}{paymentCommand.error && <ErrorNotice error={paymentCommand.error} onRetry={paymentCommand.retry} />}</section>
   </div>;

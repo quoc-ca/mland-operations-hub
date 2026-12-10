@@ -101,6 +101,13 @@ describe('navigation model', () => {
     expect(links('ADMIN')).not.toContain('/operations/banners');
   });
 
+  it('shows "Vùng giao nội thành" to a Manager only (FE-08 FR-08-078)', () => {
+    expect(visibleTabs(GROUPS.find(group => group.id === 'retail'), 'MANAGER').map(t => t.id)).toContain('delivery-zones');
+    expect(links('STAFF')).not.toContain('/manager/retail-delivery-zones');
+    expect(links('ADMIN')).not.toContain('/manager/retail-delivery-zones');
+    expect(isShellPath('/manager/retail-delivery-zones')).toBe(true);
+  });
+
   it('puts create and detail pages in their tab with the right title and actions', () => {
     const created = locate('/catalogue-management/products/new');
     expect(created.group.id).toBe('products');

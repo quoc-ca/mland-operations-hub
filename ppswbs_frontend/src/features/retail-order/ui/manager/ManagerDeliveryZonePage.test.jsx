@@ -1,0 +1,99 @@
+import React from 'react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { MemoryRouter } from 'react-router';
+import { I18nProvider } from '../../../../shared/i18n/I18nProvider';
+import ManagerDeliveryZonePage from './ManagerDeliveryZonePage';
+
+const { listBranches, getDeliveryZone, saveDeliveryZone } = vi.hoisted(() => ({
+  listBranches: vi.fn(), getDeliveryZone: vi.fn(), saveDeliveryZone: vi.fn(),
+}));
+vi.mock('../../application/useRetailApi', () => ({ useRetailApi: () => ({ listBranches, getDeliveryZone, saveDeliveryZone }) }));
+vi.mock('../../../../shared/auth/RequireSession', () => ({ RequireSession: ({ children }) => children }));
+
+const zone = (overrides = {}) => ({
+  locationId: 1, provinceCode: 'HN', provinceName: 'Thành phố Hà Nội', version: 3,
+  suggestions: [{ code: 'W1', name: 'Phường Cửa Nam' }, { code: 'W2', name: 'Phường Hoàn Kiếm' }, { code: 'W3', name: 'Phường Ba Đình' }],
+  selected: [{ code: 'W1', name: 'Phường Cửa Nam' }], updatedAt: '2026-12-09T03:00:00Z', ...overrides,
+});
+const renderPage = () => render(<I18nProvider initialLanguage="vi"><MemoryRouter><ManagerDeliveryZonePage /></MemoryRouter></I18nProvider>);
+
+describe('ManagerDeliveryZonePage (FR-08-054)', () => {
+  beforeEach(() => {
+    listBranches.mockReset().mockResolvedValue([{ id: 1, name: 'Mland Hoàn Kiếm' }, { id: 2, name: 'Mland Tây Hồ' }]);
+    getDeliveryZone.mockReset();
+    saveDeliveryZone.mockReset();
+  });
+
+  it('shows the province, the selected wards and every ward of the province as suggestions', async () => {
+    getDeliveryZone.mockResolvedValue(zone());
+    renderPage();
+    expect(await screen.findByText('Thành phố Hà Nội')).toBeInTheDocument();
+    expect(getDeliveryZone).toHaveBeenCalledWith('1');
+    expect(screen.getByRole('heading', { name: 'Phường nội thành đang chọn (1)' })).toBeInTheDocument();
+    const suggestions = screen.getByRole('group', { name: 'Các phường của Thành phố Hà Nội' });
+    expect(within(suggestions).getByLabelText('Phường Cửa Nam')).toBeChecked();
+    expect(within(suggestions).getByLabelText('Phường Hoàn Kiếm')).not.toBeChecked();
+    // Nothing changed yet: saving is not offered.
+    expect(screen.getByRole('button', { name: 'Lưu' })).toBeDisabled();
+  });
+
+  it('searches ward names without Vietnamese marks', async () => {
+    getDeliveryZone.mockResolvedValue(zone());
+    renderPage();
+    await screen.findByText('Thành phố Hà Nội');
+    fireEvent.change(screen.getByLabelText('Tìm phường'), { target: { value: 'ba dinh' } });
+    const suggestions = screen.getByRole('group', { name: 'Các phường của Thành phố Hà Nội' });
+    expect(within(suggestions).getByLabelText('Phường Ba Đình')).toBeInTheDocument();
+    expect(within(suggestions).queryByLabelText('Phường Hoàn Kiếm')).toBeNull();
+    fireEvent.change(screen.getByLabelText('Tìm phường'), { target: { value: 'xyz' } });
+    expect(screen.getByText('Không có phường nào khớp.')).toBeInTheDocument();
+  });
+
+  it('saves the whole set with the loaded version and reloads it', async () => {
+    getDeliveryZone.mockResolvedValueOnce(zone()).mockResolvedValueOnce(zone({ version: 4,
+      selected: [{ code: 'W2', name: 'Phường Hoàn Kiếm' }] }));
+    saveDeliveryZone.mockResolvedValue(zone({ version: 4 }));
+    renderPage();
+    await screen.findByText('Thành phố Hà Nội');
+    fireEvent.click(screen.getByLabelText('Phường Hoàn Kiếm'));
+    fireEvent.click(screen.getByRole('button', { name: 'Bỏ Phường Cửa Nam' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu' }));
+    await waitFor(() => expect(saveDeliveryZone).toHaveBeenCalledWith('1', { expectedVersion: 3, communeCodes: ['W2'] }));
+    expect(await screen.findByText('Đã lưu danh sách phường nội thành.')).toBeInTheDocument();
+    expect(getDeliveryZone).toHaveBeenCalledTimes(2);
+  });
+
+  it('says when another Manager saved first and reloads on request', async () => {
+    getDeliveryZone.mockResolvedValue(zone());
+    saveDeliveryZone.mockRejectedValue({ status: 409, code: 'RETAIL_ZONE_STALE', message: 'stale' });
+    renderPage();
+    await screen.findByText('Thành phố Hà Nội');
+    fireEvent.click(screen.getByLabelText('Phường Hoàn Kiếm'));
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu' }));
+    expect(await screen.findByText('Danh sách phường nội thành vừa được người khác thay đổi. Tải lại rồi lưu lại.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Lưu' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Tải lại' }));
+    await waitFor(() => expect(getDeliveryZone).toHaveBeenCalledTimes(2));
+  });
+
+  it('shows the server refusal of a ward', async () => {
+    getDeliveryZone.mockResolvedValue(zone());
+    saveDeliveryZone.mockRejectedValue({ status: 409, code: 'RETAIL_ZONE_WARD_REFUSED', message: 'Mã W2 không phải phường.' });
+    renderPage();
+    await screen.findByText('Thành phố Hà Nội');
+    fireEvent.click(screen.getByLabelText('Phường Hoàn Kiếm'));
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu' }));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+  });
+
+  it('explains a branch without a province and loads another branch on change', async () => {
+    getDeliveryZone.mockResolvedValueOnce(zone({ provinceCode: null, provinceName: null, version: null, suggestions: [], selected: [] }))
+      .mockResolvedValueOnce(zone({ locationId: 2 }));
+    renderPage();
+    expect(await screen.findByText(/Chi nhánh chưa được cấu hình tỉnh\/thành/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Lưu' })).toBeNull();
+    fireEvent.change(screen.getByLabelText('Chi nhánh'), { target: { value: '2' } });
+    await waitFor(() => expect(getDeliveryZone).toHaveBeenLastCalledWith('2'));
+  });
+});

@@ -43,4 +43,56 @@ class RestClientGhtkFeeTransportTest {
             server.stop(0);
         }
     }
+
+    @Test
+    void ignoresTheRetiredDeliveryFlagWhenGhtkReturnsAFee() throws Exception {
+        // GHTK support (2026-12-10): "delivery" is no longer used; staging answers false with a real fee.
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/services/shipment/fee", exchange -> {
+            byte[] body = "{\"success\":true,\"fee\":{\"name\":\"local1\",\"fee\":20250,\"insurance_fee\":6250,\"delivery\":false}}"
+                .getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, body.length);
+            try (var out = exchange.getResponseBody()) { out.write(body); }
+        });
+        server.start();
+        try {
+            var properties = new GhtkQuoteProperties();
+            properties.setBaseUrl("http://127.0.0.1:" + server.getAddress().getPort());
+            properties.setToken("test-only");
+            var result = new RestClientGhtkFeeTransport(properties, new ObjectMapper()).quote(new GhtkFeeTransport.FeeRequest(
+                "83 Mã Mây", "Hà Nội", null, "Phường Hoàn Kiếm", "12 Lê Lợi", "Hà Nội", null, "Phường Cửa Nam", 50,
+                BigDecimal.valueOf(1250000)));
+            assertThat(result.success()).isTrue();
+            assertThat(result.deliveryAvailable()).isTrue();
+            assertThat(result.charge()).isEqualByComparingTo("20250");
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @Test
+    void stillRefusesWhenGhtkCannotCalculateTheFee() throws Exception {
+        HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/services/shipment/fee", exchange -> {
+            byte[] body = "{\"success\":false,\"fee\":null,\"message\":\"\"}".getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().add("Content-Type", "application/json");
+            exchange.sendResponseHeaders(200, body.length);
+            try (var out = exchange.getResponseBody()) { out.write(body); }
+        });
+        server.start();
+        try {
+            var properties = new GhtkQuoteProperties();
+            properties.setBaseUrl("http://127.0.0.1:" + server.getAddress().getPort());
+            properties.setToken("test-only");
+            var result = new RestClientGhtkFeeTransport(properties, new ObjectMapper()).quote(new GhtkFeeTransport.FeeRequest(
+                "83 Mã Mây", "Hà Nội", null, "Phường Hoàn Kiếm", "12 Lê Lợi", "Tỉnh XYZ", null, "Phường Bến Thành", 50,
+                BigDecimal.valueOf(1250000)));
+            assertThat(result.success()).isFalse();
+            assertThat(result.deliveryAvailable()).isFalse();
+            assertThat(result.charge()).isNull();
+        } finally {
+            server.stop(0);
+        }
+    }
 }

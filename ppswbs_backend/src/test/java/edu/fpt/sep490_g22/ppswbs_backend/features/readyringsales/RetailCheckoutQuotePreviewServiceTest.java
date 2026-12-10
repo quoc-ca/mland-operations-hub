@@ -22,7 +22,11 @@ class RetailCheckoutQuotePreviewServiceTest {
     private final LoyaltyFacade loyalty = mock(LoyaltyFacade.class);
     private final edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.facade.RetailShippingQuotePort shippingQuotes =
         mock(edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.facade.RetailShippingQuotePort.class);
-    private final RetailCheckoutQuotePreviewService service = new RetailCheckoutQuotePreviewService(carts, quotes, catalogue, loyalty, shippingQuotes);
+    private final edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.AccountFacade accounts =
+        mock(edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.AccountFacade.class);
+    private final RetailDeliveryZoneService zones = mock(RetailDeliveryZoneService.class);
+    private final RetailCheckoutQuotePreviewService service = new RetailCheckoutQuotePreviewService(carts, quotes, catalogue, loyalty,
+        shippingQuotes, new RetailDeliveryPolicy(accounts, zones, 30000));
 
     @Test
     void persistsServerPricedPickupQuoteWithoutReservingBenefits() {
@@ -64,19 +68,30 @@ class RetailCheckoutQuotePreviewServiceTest {
     }
 
     @Test
-    void ghtkWithoutShippingQuoteAndRecipientIsRejectedBeforeCreatingPreview() {
+    void deliveryWithoutRecipientIsRejectedBeforeCreatingPreview() {
+        // Session 2026-12-09: "GHTK" is read as DELIVERY; the GHTK quote id is only required once the server has
+        // derived GHTK from the address, so a missing recipient is the first problem reported.
         when(carts.findByMemberAccountId(1L)).thenReturn(Optional.of(cart()));
         assertThatThrownBy(() -> service.preview(1L, request("GHTK")))
             .isInstanceOf(RetailConflictException.class)
-            .hasMessageContaining("Chưa có phí giao hàng GHTK");
+            .hasMessageContaining("Vui lòng chọn địa chỉ nhận hàng");
         verifyNoInteractions(quotes, catalogue, loyalty, shippingQuotes);
+    }
+
+    private void savedAddress() {
+        when(accounts.findShippingAddressById(any(), org.mockito.ArgumentMatchers.eq(7L))).thenReturn(Optional.of(
+            new edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.MemberAddressSnapshot(7L,
+                "Nguyen Van A", "0901234567", "HN", "Ha Noi", "00001", "Nghia Do",
+                edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.CommuneType.WARD,
+                "123 Duong Hoang Quoc Viet", "VN-2026-V1", null, 1L)));
     }
 
     @Test
     void validGhtkQuoteAddsShippingWithoutDiscountingItAndSnapshotsRecipient() {
         mockCatalogue();
         var recipient = new CheckoutDtos.RecipientAddressInput("123 Duong Hoang Quoc Viet", "Ha Noi",
-            "Cau Giay", "Nghia Do", "Nguyen Van A", "0901234567");
+            "Cau Giay", "Nghia Do", "Nguyen Van A", "0901234567", 7L);
+        savedAddress();
         var expiry = java.time.Instant.now().plusSeconds(600);
         when(shippingQuotes.requireValidQuote(any(), any(), any(), any(), any())).thenReturn(
             new edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.facade.RetailCheckoutPorts.ShippingQuote(
@@ -112,7 +127,8 @@ class RetailCheckoutQuotePreviewServiceTest {
     void rejectedShippingQuoteDoesNotIssueBenefitPreviewOrPersistCheckoutQuote() {
         mockCatalogue();
         var recipient = new CheckoutDtos.RecipientAddressInput("123 Duong Hoang Quoc Viet", "Ha Noi",
-            "Cau Giay", "Nghia Do", "Nguyen Van A", "0901234567");
+            "Cau Giay", "Nghia Do", "Nguyen Van A", "0901234567", 7L);
+        savedAddress();
         when(shippingQuotes.requireValidQuote(any(), any(), any(), any(), any()))
             .thenThrow(new RetailConflictException("Shipping quote is no longer valid for this branch"));
         var request = new CheckoutDtos.BenefitPreviewRequest(new CheckoutDtos.BenefitSelection("NONE", null, "0"),
