@@ -5,6 +5,7 @@ import MemberCheckoutPage from '../ui/checkout/MemberCheckoutPage';
 import MemberOrdersPage from '../ui/orders/MemberOrdersPage';
 import ManagerPaymentReconciliationPage from '../ui/manager/ManagerPaymentReconciliationPage';
 import ManagerDeliveryZonePage from '../ui/manager/ManagerDeliveryZonePage';
+import ManagerRefundPage from '../ui/manager/ManagerRefundPage';
 import StaffShipmentPage from '../ui/manager/StaffShipmentPage';
 import StaffPickupPage from '../ui/manager/StaffPickupPage';
 import StaffRetailOrdersPage from '../ui/manager/StaffRetailOrdersPage';
@@ -34,6 +35,7 @@ export const readyRingSalesRoutes = [
   { path: '/member/orders', element: <MemberOnly><MemberOrdersPage /></MemberOnly> },
   { path: '/manager/retail-payment-reconciliations', element: <RoleArea roles={['MANAGER']}><ManagerPaymentReconciliationPage /></RoleArea> },
   { path: '/manager/retail-delivery-zones', element: <RoleArea roles={['MANAGER']}><ManagerDeliveryZonePage /></RoleArea> },
+  { path: '/manager/retail-refunds', element: <RoleArea roles={['MANAGER']}><ManagerRefundPage /></RoleArea> },
   { path: '/staff/retail-orders', element: <RoleArea roles={['STAFF', 'MANAGER']}><StaffRetailOrdersPage /></RoleArea> },
   // Former addresses open the matching tab of the Staff retail order page (FR-08-051).
   { path: '/staff/retail-shipments', element: <RoleArea roles={['STAFF', 'MANAGER']}><StaffShipmentPage /></RoleArea> },

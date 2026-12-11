@@ -108,6 +108,13 @@ describe('navigation model', () => {
     expect(isShellPath('/manager/retail-delivery-zones')).toBe(true);
   });
 
+  it('shows "Hoàn tiền bán lẻ" to a Manager only, next to "Vùng giao nội thành" (FE-08 FR-08-078)', () => {
+    expect(visibleTabs(GROUPS.find(group => group.id === 'retail'), 'MANAGER').map(t => t.id)).toEqual(['orders', 'reconciliation', 'delivery-zones', 'retail-refunds']);
+    expect(links('STAFF')).not.toContain('/manager/retail-refunds');
+    expect(links('ADMIN')).not.toContain('/manager/retail-refunds');
+    expect(isShellPath('/manager/retail-refunds')).toBe(true);
+  });
+
   it('puts create and detail pages in their tab with the right title and actions', () => {
     const created = locate('/catalogue-management/products/new');
     expect(created.group.id).toBe('products');

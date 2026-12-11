@@ -87,6 +87,20 @@ describe('ManagerDeliveryZonePage (FR-08-054)', () => {
     expect(await screen.findByRole('alert')).toBeInTheDocument();
   });
 
+  it('asks to choose the wards again after the administrative directory changed (FR-08-087)', async () => {
+    getDeliveryZone.mockResolvedValue(zone({ selected: [], outdatedWardCount: 4 }));
+    renderPage();
+    expect(await screen.findByText(/Danh mục hành chính đã được cập nhật\. 4 phường chọn theo danh mục cũ/)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Phường nội thành đang chọn (0)' })).toBeInTheDocument();
+    expect(screen.queryByText(/không có trong danh mục hành chính đang dùng/)).toBeNull();
+  });
+
+  it('says when the branch province is not in the active directory', async () => {
+    getDeliveryZone.mockResolvedValue(zone({ provinceName: null, suggestions: [], selected: [], outdatedWardCount: 1 }));
+    renderPage();
+    expect(await screen.findByText(/Mã tỉnh\/thành HN của chi nhánh không có trong danh mục hành chính đang dùng/)).toBeInTheDocument();
+  });
+
   it('explains a branch without a province and loads another branch on change', async () => {
     getDeliveryZone.mockResolvedValueOnce(zone({ provinceCode: null, provinceName: null, version: null, suggestions: [], selected: [] }))
       .mockResolvedValueOnce(zone({ locationId: 2 }));

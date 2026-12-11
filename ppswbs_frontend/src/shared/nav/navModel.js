@@ -71,6 +71,7 @@ export const GROUPS = [
       { id: 'orders', vi: 'Đơn bán lẻ', en: 'Retail orders', to: '/staff/retail-orders', match: ['/staff/retail-*'], visible: staffOrManager },
       { id: 'reconciliation', vi: 'Đối soát thanh toán', en: 'Payment reconciliation', to: '/manager/retail-payment-reconciliations', match: ['/manager/retail-payment-reconciliations*'], visible: manager },
       { id: 'delivery-zones', vi: 'Vùng giao nội thành', en: 'Inner-city delivery area', to: '/manager/retail-delivery-zones', match: ['/manager/retail-delivery-zones*'], visible: manager },
+      { id: 'retail-refunds', vi: 'Hoàn tiền bán lẻ', en: 'Retail refunds', to: '/manager/retail-refunds', match: ['/manager/retail-refunds*'], visible: manager },
     ],
   },
   {

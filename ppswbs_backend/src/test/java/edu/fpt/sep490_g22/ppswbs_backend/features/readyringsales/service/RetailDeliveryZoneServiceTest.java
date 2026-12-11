@@ -45,6 +45,40 @@ class RetailDeliveryZoneServiceTest {
         // Only WARD rows are suggested; a COMMUNE (xã) or SPECIAL_ZONE is never inner city.
         assertThat(view.suggestions()).extracting(RetailDeliveryZoneDtos.WardView::code).containsExactly("W1", "W2");
         assertThat(view.selected()).containsExactly(new RetailDeliveryZoneDtos.WardView("W1", "Phường Cửa Nam"));
+        assertThat(view.outdatedWardCount()).isZero();
+    }
+
+    @Test
+    void wardsChosenFromAnEarlierDirectoryAreNotShownAsSelectedButCounted() {
+        // FR-08-087: after the directory moves to a new version (e.g. the post-2025 wards) the old codes no longer count.
+        directoryOfHanoi();
+        when(zones.findById(BRANCH)).thenReturn(Optional.of(zone));
+        when(wards.findByLocationIdOrderByCommuneCodeAsc(BRANCH)).thenReturn(List.of(
+            new RetailInnerCityWard(BRANCH, "OLD1", "VN-2025-OLD"),
+            new RetailInnerCityWard(BRANCH, "OLD2", "VN-2025-OLD"),
+            new RetailInnerCityWard(BRANCH, "W2", "VN-2026-V1")));
+
+        var view = service.view(manager(BRANCH), BRANCH);
+
+        assertThat(view.selected()).containsExactly(new RetailDeliveryZoneDtos.WardView("W2", "Phường Hoàn Kiếm"));
+        assertThat(view.outdatedWardCount()).isEqualTo(2);
+    }
+
+    @Test
+    void aBranchProvinceMissingFromTheDirectoryHasNoNameAndNoSuggestions() {
+        when(directory.activeDirectoryVersion()).thenReturn("VN-2026-V2");
+        when(directory.provinceName("HN")).thenReturn(Optional.empty());
+        when(directory.listCommunes("HN")).thenReturn(List.of());
+        when(zones.findById(BRANCH)).thenReturn(Optional.of(zone));
+        when(wards.findByLocationIdOrderByCommuneCodeAsc(BRANCH)).thenReturn(List.of(new RetailInnerCityWard(BRANCH, "W1", "VN-2026-V1")));
+
+        var view = service.view(manager(BRANCH), BRANCH);
+
+        assertThat(view.provinceCode()).isEqualTo("HN");
+        assertThat(view.provinceName()).isNull();
+        assertThat(view.suggestions()).isEmpty();
+        assertThat(view.selected()).isEmpty();
+        assertThat(view.outdatedWardCount()).isEqualTo(1);
     }
 
     @Test
@@ -134,14 +168,25 @@ class RetailDeliveryZoneServiceTest {
 
     @Test
     void innerCityNeedsTheSameProvinceAndAListedWard() {
+        when(directory.activeDirectoryVersion()).thenReturn("VN-2026-V1");
         when(zones.findById(BRANCH)).thenReturn(Optional.of(zone));
-        when(wards.existsByLocationIdAndCommuneCode(BRANCH, "W1")).thenReturn(true);
+        when(wards.existsByLocationIdAndCommuneCodeAndDirectoryVersion(BRANCH, "W1", "VN-2026-V1")).thenReturn(true);
         assertThat(service.isInnerCity(BRANCH, "HN", "W1")).isTrue();
         assertThat(service.isInnerCity(BRANCH, "HN", "W2")).isFalse();
         assertThat(service.isInnerCity(BRANCH, "DN", "W1")).isFalse();
         when(zones.findById(2L)).thenReturn(Optional.empty());
         assertThat(service.isInnerCity(2L, "HN", "W1")).isFalse();
         assertThat(service.isInnerCity(BRANCH, null, "W1")).isFalse();
+    }
+
+    @Test
+    void aWardSavedUnderAnEarlierDirectoryIsNoLongerInnerCity() {
+        when(directory.activeDirectoryVersion()).thenReturn("VN-2026-V2");
+        when(zones.findById(BRANCH)).thenReturn(Optional.of(zone));
+        when(wards.existsByLocationIdAndCommuneCodeAndDirectoryVersion(BRANCH, "W1", "VN-2026-V1")).thenReturn(true);
+
+        assertThat(service.isInnerCity(BRANCH, "HN", "W1")).isFalse();
+        verify(wards).existsByLocationIdAndCommuneCodeAndDirectoryVersion(BRANCH, "W1", "VN-2026-V2");
     }
 
     private void assertRefused(String code, String why) {

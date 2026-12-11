@@ -120,6 +120,9 @@ public class SecurityConfiguration {
                         // PaymentIngressService performs checksum, owner, amount and deduplication
                         // checks.
                         .requestMatchers(HttpMethod.GET, "/api/v1/integrations/payments/vnpay/events").permitAll()
+                        // FE-08 FR-08-083: GHTK posts shipment updates server-to-server; the controller checks the
+                        // URL secret and reads the status back from GHTK instead of trusting the body.
+                        .requestMatchers(HttpMethod.POST, "/api/v1/integrations/ghtk/shipment-updates").permitAll()
                         // Dev-only payment simulator page; the controller exists only when
                         // payment-simulator.enabled=true, otherwise these paths are a plain 404.
                         .requestMatchers("/api/v1/integrations/payments/simulator/*").permitAll()
