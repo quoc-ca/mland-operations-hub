@@ -143,7 +143,12 @@ function Report({ data, format, trend, topSellers }) {
     </div>}
 
     <section className="md-kpis" aria-label={t('kpi.label')}>
-      <Kpi tone="amber" label={t('kpi.retail')} value={format.money(totals.retailRevenue)} hint={t('kpi.retailHint')} missing={totals.retailRevenue == null} />
+      {/* FE-08 FR-08-078 (T110): orders cancelled after payment are not in the revenue; the period's retail refunds are named in the hint. */}
+      <Kpi tone="amber" label={t('kpi.retail')} value={format.money(totals.retailRevenue)}
+        hint={totals.retailRefundCount > 0
+          ? `${t('kpi.retailHint')} · ${t('kpi.retailRefunds', { amount: format.money(totals.retailRefundAmount), count: format.number(totals.retailRefundCount) })}`
+          : t('kpi.retailHint')}
+        missing={totals.retailRevenue == null} />
       <Kpi tone="blue" label={t('kpi.workshop')} value={format.money(totals.workshopRevenue)} hint={t('kpi.workshopHint')} missing={totals.workshopRevenue == null} />
       <Kpi label={t('kpi.total')} value={format.money(totals.totalRevenue)} hint={t('kpi.totalHint')} missing={totals.totalRevenue == null} strong />
       <Kpi tone="green" label={t('kpi.paidOrders')} value={totals.paidRetailOrderCount == null ? '—' : format.number(totals.paidRetailOrderCount)} hint={t('kpi.paidOrdersHint')} missing={totals.paidRetailOrderCount == null} />

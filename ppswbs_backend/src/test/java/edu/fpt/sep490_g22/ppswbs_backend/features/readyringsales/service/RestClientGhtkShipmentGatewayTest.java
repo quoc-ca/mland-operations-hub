@@ -112,6 +112,23 @@ class RestClientGhtkShipmentGatewayTest {
         assertThat(order.path("tags").toString()).isEqualTo("[2,10]");
     }
 
+    /** VN-2026-V2 stored a few names with separate tone marks (NFD); GHTK only matches the composed (NFC) form. */
+    @Test
+    void namesAreSentInComposedUnicode() throws Exception {
+        answer("POST /services/shipment/order/", 200, """
+            {"success":true,"order":{"partner_id":"order-1-1","label":"S1.A1.100","fee":20000,"status_id":1}}""");
+        String decomposed = java.text.Normalizer.normalize("Xã Đan Phượng", java.text.Normalizer.Form.NFD);
+        var request = new GhtkShipmentGateway.CreateRequest("order-1-1", 1, BigDecimal.valueOf(500_000), "Khách", "0900000000",
+            "12 Lý Thường Kiệt", decomposed, null, "Hà Nội");
+
+        gateway.create(request);
+
+        JsonNode order = mapper.readTree(received.getFirst()).path("order");
+        assertThat(order.path("ward").asText()).isEqualTo("Xã Đan Phượng")
+            .isEqualTo(java.text.Normalizer.normalize(decomposed, java.text.Normalizer.Form.NFC));
+        assertThat(java.text.Normalizer.isNormalized(order.path("ward").asText(), java.text.Normalizer.Form.NFC)).isTrue();
+    }
+
     @Test
     void aRepeatedPartnerIdAdoptsTheExistingOrder() {
         answer("POST /services/shipment/order/", 422, """

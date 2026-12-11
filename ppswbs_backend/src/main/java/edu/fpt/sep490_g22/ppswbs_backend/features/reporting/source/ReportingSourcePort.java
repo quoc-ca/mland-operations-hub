@@ -12,7 +12,10 @@ import java.util.Map;
  */
 public interface ReportingSourcePort {
 
-    /** FE-08: branch orders that became PAID in the period; revenue is product value after discount, no shipping. */
+    /**
+     * FE-08: branch orders that became PAID in the period and were not cancelled after payment; revenue is product
+     * value after discount, no shipping. Refunds are the FE-08 refund requests created in the period (FR-08-078).
+     */
     List<RetailBranchRevenue> retailRevenue(Collection<Long> locationIds, Instant from, Instant to);
 
     /** FE-03: folios that became FINALIZED (fully paid) in the period, by the branch of the booked session. */
@@ -24,7 +27,16 @@ public interface ReportingSourcePort {
     /** Display names of branches; a name is presentation only. */
     Map<Long, String> branchNames(Collection<Long> locationIds);
 
-    record RetailBranchRevenue(long locationId, String currency, BigInteger revenue, long paidOrderCount) { }
+    record RetailBranchRevenue(long locationId, String currency, BigInteger revenue, long paidOrderCount,
+                               BigInteger refundAmount, long refundCount) {
+        public RetailBranchRevenue(long locationId, String currency, BigInteger revenue, long paidOrderCount) {
+            this(locationId, currency, revenue, paidOrderCount, BigInteger.ZERO, 0);
+        }
+
+        public RetailBranchRevenue withRefunds(BigInteger amount, long count) {
+            return new RetailBranchRevenue(locationId, currency, revenue, paidOrderCount, amount, count);
+        }
+    }
 
     /**
      * @param branches         VND revenue of folios whose branch is in scope

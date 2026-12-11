@@ -140,18 +140,18 @@ class RestClientGhtkShipmentGateway implements GhtkShipmentGateway {
         product.put("quantity", request.ringCount());
         ObjectNode order = root.putObject("order");
         order.put("id", request.partnerOrderId());
-        order.put("pick_name", shipment.getPickupName());
-        order.put("pick_address", gateway.getPickupAddress());
-        order.put("pick_province", gateway.getPickupProvince());
-        if (withDistricts && hasText(gateway.getPickupDistrict())) order.put("pick_district", gateway.getPickupDistrict());
-        order.put("pick_ward", gateway.getPickupWard());
+        order.put("pick_name", nfc(shipment.getPickupName()));
+        order.put("pick_address", nfc(gateway.getPickupAddress()));
+        order.put("pick_province", nfc(gateway.getPickupProvince()));
+        if (withDistricts && hasText(gateway.getPickupDistrict())) order.put("pick_district", nfc(gateway.getPickupDistrict()));
+        order.put("pick_ward", nfc(gateway.getPickupWard()));
         order.put("pick_tel", shipment.getPickupTel());
-        order.put("name", request.recipientName());
+        order.put("name", nfc(request.recipientName()));
         order.put("tel", request.recipientPhone());
-        order.put("address", request.address());
-        order.put("province", request.province());
-        if (withDistricts && hasText(request.district())) order.put("district", request.district());
-        order.put("ward", request.ward());
+        order.put("address", nfc(request.address()));
+        order.put("province", nfc(request.province()));
+        if (withDistricts && hasText(request.district())) order.put("district", nfc(request.district()));
+        order.put("ward", nfc(request.ward()));
         order.put("hamlet", "Khác");
         order.put("pick_money", 0);
         order.put("is_freeship", 1);
@@ -257,6 +257,14 @@ class RestClientGhtkShipmentGateway implements GhtkShipmentGateway {
         } catch (RuntimeException exception) {
             return null;
         }
+    }
+
+    /**
+     * Names in composed Unicode (NFC): a name stored with separate tone marks (NFD) looks the same but does not match
+     * GHTK's address check (VN-2026-V2 had four such names, fixed by V233).
+     */
+    static String nfc(String value) {
+        return value == null ? null : java.text.Normalizer.normalize(value, java.text.Normalizer.Form.NFC);
     }
 
     private static boolean hasText(String value) {

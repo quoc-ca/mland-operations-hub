@@ -29,23 +29,23 @@ class RestClientGhtkFeeTransport implements GhtkFeeTransport {
             factory.setReadTimeout(java.time.Duration.ofSeconds(properties.getTimeoutSeconds()));
             var endpointBuilder = UriComponentsBuilder.fromUriString(properties.getBaseUrl())
                 .path("/services/shipment/fee")
-                .queryParam("pick_address", request.pickupAddress())
-                .queryParam("pick_province", request.pickupProvince())
-                .queryParam("pick_ward", request.pickupWard())
-                .queryParam("address", request.address())
-                .queryParam("province", request.province())
+                .queryParam("pick_address", RestClientGhtkShipmentGateway.nfc(request.pickupAddress()))
+                .queryParam("pick_province", RestClientGhtkShipmentGateway.nfc(request.pickupProvince()))
+                .queryParam("pick_ward", RestClientGhtkShipmentGateway.nfc(request.pickupWard()))
+                .queryParam("address", RestClientGhtkShipmentGateway.nfc(request.address()))
+                .queryParam("province", RestClientGhtkShipmentGateway.nfc(request.province()))
                 .queryParam("weight", request.weightGrams())
                 .queryParam("value", request.declaredValue().toPlainString())
                 .queryParam("transport", "road");
             // GHTK fee API (two-level addresses): province and ward are required, districts are optional hints.
             if (request.ward() != null && !request.ward().isBlank()) {
-                endpointBuilder.queryParam("ward", request.ward());
+                endpointBuilder.queryParam("ward", RestClientGhtkShipmentGateway.nfc(request.ward()));
             }
             if (request.pickupDistrict() != null && !request.pickupDistrict().isBlank()) {
-                endpointBuilder.queryParam("pick_district", request.pickupDistrict());
+                endpointBuilder.queryParam("pick_district", RestClientGhtkShipmentGateway.nfc(request.pickupDistrict()));
             }
             if (request.district() != null && !request.district().isBlank()) {
-                endpointBuilder.queryParam("district", request.district());
+                endpointBuilder.queryParam("district", RestClientGhtkShipmentGateway.nfc(request.district()));
             }
             String endpoint = endpointBuilder.build()
                 .encode()

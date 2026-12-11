@@ -55,6 +55,24 @@ class ExecutiveReportServiceTest {
         assertThat(report.developmentDemo()).isFalse();
     }
 
+    /** T110 (FR-08-078): retail refund requests of the period are reported per branch and in total. */
+    @Test void retailRefundsAreReportedPerBranchAndInTotal() {
+        when(sources.retailRevenue(any(), any(), any())).thenReturn(List.of(
+            new RetailBranchRevenue(1, "VND", BigInteger.valueOf(1_000_000), 2, BigInteger.valueOf(432_000), 1),
+            new RetailBranchRevenue(2, "VND", BigInteger.ZERO, 0, BigInteger.valueOf(30_000), 2)));
+        when(sources.workshopRevenue(any(), any(), any())).thenReturn(new WorkshopRevenue(List.of(), 0, 0));
+        when(sources.completedSessions(any(), any(), any())).thenReturn(List.of());
+        when(sources.branchNames(any())).thenReturn(Map.of(1L, "A", 2L, "B"));
+
+        var report = service.report(null, null, List.of(1L, 2L));
+
+        assertThat(report.totals().retailRefundAmount()).isEqualTo("462000");
+        assertThat(report.totals().retailRefundCount()).isEqualTo(3L);
+        assertThat(report.totals().retailRevenue()).isEqualTo("1000000");
+        assertThat(report.branches().get(1).values().retailRefundAmount()).isEqualTo("30000");
+        assertThat(report.branches().get(1).values().paidRetailOrderCount()).isZero();
+    }
+
     @Test void anUnavailableSourceIsNullAndPartialNeverZero() {
         when(sources.retailRevenue(any(), any(), any())).thenReturn(List.of(
             new RetailBranchRevenue(1, "VND", BigInteger.valueOf(500_000), 1)));

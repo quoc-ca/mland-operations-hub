@@ -629,6 +629,170 @@ paths:
           $ref: '#/components/responses/Conflict'
         '503':
           $ref: '#/components/responses/ProviderUnavailable'
+  /ready-ring-orders/{orderId}/pickup-switches:
+    post:
+      summary: Member switches a paid delivery branch order to store pickup (FR-08-068)
+      description: >-
+        Allowed while the shop has not left (shop delivery) or GHTK has not
+        collected the parcel. A live GHTK order is cancelled at GHTK first and
+        the switch goes on only when GHTK reads status -1 (FR-08-081). The
+        delivery fee is refunded when no delivery attempt was made.
+      security:
+        - firebaseBearer: []
+      parameters:
+        - $ref: '#/components/parameters/OrderId'
+      responses:
+        '200':
+          description: The branch order, now a store pickup with its deadline and any fee refund
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RetailOrderHistoryView'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: RETAIL_SWITCH_NOT_ALLOWED (the shop left or GHTK has the parcel)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ProviderUnavailable'
+  /manager/retail-delivery-zones/{locationId}:
+    parameters:
+      - name: locationId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+    get:
+      summary: Branch province, its wards as suggestions and the inner-city wards (FR-08-054, FR-08-087)
+      security:
+        - firebaseBearer: []
+      responses:
+        '200':
+          description: Delivery zone of the branch; provinceCode and version are null when the branch has no province
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeliveryZoneView'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    put:
+      summary: Replace the branch's inner-city wards (Manager of the branch)
+      security:
+        - firebaseBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveDeliveryZoneRequest'
+      responses:
+        '200':
+          description: The saved zone with the next version
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeliveryZoneView'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: >-
+            RETAIL_ZONE_NO_PROVINCE, RETAIL_ZONE_STALE (another Manager saved
+            first) or RETAIL_ZONE_WARD_REFUSED (a commune, special zone, ward of
+            another province or unknown code)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /manager/retail-refunds:
+    get:
+      summary: Refund requests of the Manager's branches (FR-08-072, FR-08-078)
+      description: PENDING oldest first, REFUNDED newest first; both tab counts are returned.
+      security:
+        - firebaseBearer: []
+      parameters:
+        - in: query
+          name: state
+          schema:
+            type: string
+            enum: [PENDING, REFUNDED]
+            default: PENDING
+        - in: query
+          name: locationId
+          schema:
+            type: integer
+            format: int64
+        - in: query
+          name: page
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - in: query
+          name: size
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        '200':
+          description: One page of refund requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RetailRefundPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /manager/retail-refunds/{refundId}/refunded:
+    post:
+      summary: Record that the refund was paid back through VNPay (FR-08-072)
+      security:
+        - firebaseBearer: []
+      parameters:
+        - name: refundId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MarkRefundedRequest'
+      responses:
+        '200':
+          description: The refund, now REFUNDED with the Manager's name and time
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RetailRefundView'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: RETAIL_REFUND_CODE_INVALID (not 1–64 visible characters) or RETAIL_REFUND_STATE_INVALID (already refunded)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /integrations/ghtk/shipment-updates:
     post:
       summary: Receive a GHTK shipment status update
@@ -807,13 +971,31 @@ components:
           $ref: '#/components/schemas/RetailPaymentMethod'
     BranchOrderCheckoutInput:
       type: object
-      required: [locationId, fulfilment]
+      description: >-
+        Session 2026-12-09: the Member chooses PICKUP or DELIVERY; the server
+        re-derives SHOP_DELIVERY or GHTK at acceptance (FR-08-053). The legacy
+        value GHTK is read as DELIVERY.
+      required: [locationId, method]
       properties:
         locationId:
           type: integer
           format: int64
-        fulfilment:
-          $ref: '#/components/schemas/FulfilmentChoiceRequest'
+        method:
+          type: string
+          enum: [PICKUP, DELIVERY, GHTK]
+        shippingQuoteId:
+          type: string
+          nullable: true
+          description: Required for a GHTK delivery; null for a shop delivery.
+        recipient:
+          allOf:
+            - $ref: '#/components/schemas/Recipient'
+          nullable: true
+        deliveryWindow:
+          type: string
+          nullable: true
+          enum: [ANY_TIME, OFFICE_HOURS, null]
+          description: Shop delivery only (FR-08-057); defaults to ANY_TIME.
     FulfilmentChoiceRequest:
       oneOf:
         - $ref: '#/components/schemas/PickupFulfilmentChoice'
@@ -1098,6 +1280,22 @@ components:
         expiresAt:
           type: string
           format: date-time
+        deliveryAvailable:
+          type: boolean
+        message:
+          type: string
+          nullable: true
+        method:
+          type: string
+          enum: [SHOP_DELIVERY, GHTK, PICKUP_ONLY]
+          description: >-
+            Decided by the server from the branch's inner-city wards (FR-08-053):
+            SHOP_DELIVERY has a flat fee and no quoteId; PICKUP_ONLY means
+            delivery is not possible for this branch order.
+        reason:
+          type: string
+          nullable: true
+          enum: [GOODS_VALUE_OVER_GHTK_LIMIT, GHTK_UNAVAILABLE, null]
     PickupOperationResult:
       type: object
       required: [orderId, fulfilmentState, milestone, recordedAt]
@@ -1160,6 +1358,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/RetailOrderHistoryItem'
+        afterSale:
+          allOf:
+            - $ref: '#/components/schemas/MemberAfterSaleFacts'
+          nullable: true
+          description: Null when nothing happened after payment (T102).
         delivery:
           allOf:
             - $ref: '#/components/schemas/MemberDeliveryFacts'
@@ -1391,7 +1594,11 @@ components:
       properties:
         action:
           type: string
-          enum: [PICKED_UP, DELIVERED]
+          enum: [PICKED_UP, DELIVERED, CARRIER_RETURNED, INSPECTION_FAILED]
+          description: >-
+            CARRIER_RETURNED and INSPECTION_FAILED move the shipment to RETURNING,
+            cancel the paid branch order and request its refund (FR-08-071).
+            Refused with 409 RETAIL_CARRIER_LIVE on a live GHTK shipment.
         expectedVersion:
           type: integer
     CarrierTransitionResult:
@@ -1687,12 +1894,16 @@ components:
         SHOP_MISSED_APPOINTMENT; FAIL needs reason NO_ANSWER,
         CUSTOMER_POSTPONED, CUSTOMER_ABSENT or CUSTOMER_RESCHEDULED_TOO_OFTEN;
         DELIVERED needs inspectionConfirmed true and receivedByRecipient, and
-        for a substitute receiver receiverName and orderCode (FR-08-052).
+        for a substitute receiver receiverName and orderCode (FR-08-052; the
+        Staff screen sends receivedByRecipient true only, Session 2026-12-12).
+        INSPECTION_FAILED needs reason WRONG_ITEM, WRONG_SIZE or DAMAGED and
+        cancels the paid order with a full refund (FR-08-065). RECEIVED_BACK
+        (Staff only) confirms returned goods and puts the stock back (FR-08-073).
       required: [expectedVersion]
       properties:
         action:
           type: string
-          enum: [PACKED, TAKE, SCHEDULE, RESCHEDULE_CUSTOMER, RESCHEDULE_SHOP, DEPART, DELIVERED, FAIL]
+          enum: [PACKED, TAKE, SCHEDULE, RESCHEDULE_CUSTOMER, RESCHEDULE_SHOP, DEPART, DELIVERED, FAIL, INSPECTION_FAILED, RECEIVED_BACK]
         nextStatus:
           allOf:
             - $ref: '#/components/schemas/RetailShipmentStatus'
@@ -1826,6 +2037,175 @@ components:
           type: string
         correlationId:
           type: string
+    MemberAfterSaleFacts:
+      type: object
+      properties:
+        cancellationCause:
+          type: string
+          nullable: true
+          enum: [INSPECTION_FAILED, CARRIER_RETURNED, DELIVERY_FAILED, PICKUP_DEADLINE_PASSED, null]
+        cancelledAt:
+          type: string
+          format: date-time
+          nullable: true
+        switchedToPickupAt:
+          type: string
+          format: date-time
+          nullable: true
+        pickupDeadline:
+          type: string
+          format: date-time
+          nullable: true
+        refunds:
+          type: array
+          items:
+            $ref: '#/components/schemas/MemberRefund'
+    MemberRefund:
+      type: object
+      description: Never names the Manager who refunded.
+      properties:
+        cause:
+          type: string
+        amount:
+          $ref: '#/components/schemas/DecimalString'
+        state:
+          type: string
+          enum: [PENDING, REFUNDED]
+        refundTransactionCode:
+          type: string
+          nullable: true
+        refundedAt:
+          type: string
+          format: date-time
+          nullable: true
+    WardView:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+          nullable: true
+    DeliveryZoneView:
+      type: object
+      required: [locationId, suggestions, selected, outdatedWardCount]
+      properties:
+        locationId:
+          type: integer
+          format: int64
+        provinceCode:
+          type: string
+          nullable: true
+        provinceName:
+          type: string
+          nullable: true
+          description: Null when the branch province code is not in the active directory (FR-08-087).
+        version:
+          type: integer
+          format: int64
+          nullable: true
+        suggestions:
+          type: array
+          description: Every WARD of the branch province in the active directory.
+          items:
+            $ref: '#/components/schemas/WardView'
+        selected:
+          type: array
+          description: Inner-city wards saved under the active directory version only.
+          items:
+            $ref: '#/components/schemas/WardView'
+        updatedAt:
+          type: string
+          nullable: true
+        outdatedWardCount:
+          type: integer
+          minimum: 0
+          description: Wards saved under an earlier directory version; they no longer count (FR-08-087).
+    SaveDeliveryZoneRequest:
+      type: object
+      required: [expectedVersion, communeCodes]
+      properties:
+        expectedVersion:
+          type: integer
+          format: int64
+        communeCodes:
+          type: array
+          maxItems: 1000
+          items:
+            type: string
+            minLength: 1
+            maxLength: 64
+    RetailRefundView:
+      type: object
+      required: [id, branchOrderId, orderCode, locationId, cause, amount, currency, state, createdAt, version]
+      properties:
+        id:
+          type: string
+        branchOrderId:
+          type: string
+        orderCode:
+          type: string
+        locationId:
+          type: integer
+          format: int64
+        cause:
+          type: string
+        amount:
+          $ref: '#/components/schemas/DecimalString'
+        currency:
+          type: string
+        originalTransactionReference:
+          type: string
+          nullable: true
+        state:
+          type: string
+          enum: [PENDING, REFUNDED]
+        refundTransactionCode:
+          type: string
+          nullable: true
+        refundedByName:
+          type: string
+          nullable: true
+        refundedAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        version:
+          type: integer
+    RetailRefundPage:
+      type: object
+      required: [items, page, size, totalElements, totalPages, pendingCount, refundedCount]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/RetailRefundView'
+        page:
+          type: integer
+        size:
+          type: integer
+        totalElements:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+        pendingCount:
+          type: integer
+          format: int64
+        refundedCount:
+          type: integer
+          format: int64
+    MarkRefundedRequest:
+      type: object
+      required: [refundTransactionCode]
+      properties:
+        refundTransactionCode:
+          type: string
+          pattern: '^[!-~]{1,64}$'
   responses:
     BadRequest:
       description: Invalid request

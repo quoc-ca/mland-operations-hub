@@ -90,6 +90,18 @@ describe('FE-10 Manager dashboard', () => {
     expect(screen.queryByLabelText(/Từ ngày|Đến ngày/)).not.toBeInTheDocument();
   });
 
+  it('names the period\'s retail refunds in the retail revenue hint and keeps five KPI cards (FR-08-078)', async () => {
+    const withRefunds = report({ totals: { ...values('120761634', '45000000', 7, 44, 80), retailRefundAmount: '432000', retailRefundCount: 1 } });
+    mockFetch(routes(withRefunds));
+    renderRoutes(managerDashboardRoutes, { path: '/manager/dashboard' });
+
+    await screen.findByRole('region', { name: 'Chỉ số chính' });
+    const retail = (await kpis().findByText('Doanh thu bán lẻ')).closest('article');
+    expect(within(retail).getByText(/Sau giảm giá, không gồm phí ship · Hoàn tiền 432\.000/)).toBeInTheDocument();
+    expect(within(retail).getByText(/\(1 yêu cầu\)/)).toBeInTheDocument();
+    expect(kpis().getAllByRole('article')).toHaveLength(5);
+  });
+
   it('applies the period, the branch and a picked day as soon as they are chosen', async () => {
     const calls = mockFetch(routes());
     renderRoutes(managerDashboardRoutes, { path: '/manager/dashboard' });

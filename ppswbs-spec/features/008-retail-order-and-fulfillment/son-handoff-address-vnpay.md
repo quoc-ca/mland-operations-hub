@@ -41,3 +41,16 @@ Sau khi danh mục mới `ACTIVE`:
 - Các phường nội thành đã chọn theo danh mục cũ tự hết hiệu lực. Đơn giao tạm đi GHTK, và trang Manager "Vùng giao nội thành" báo Manager chọn lại.
 - Địa chỉ đã lưu trong sổ địa chỉ của Member mà còn phường cũ thì Member cần chọn lại. Phần này thuộc sổ địa chỉ, Sơn quyết định cách nhắc hoặc chuyển đổi.
 - Các đơn đã đặt trước đó giữ địa chỉ snapshot cũ, nên GHTK vẫn có thể từ chối. Staff xử lý từng đơn: liên hệ khách chuyển sang nhận tại cửa hàng hoặc huỷ.
+
+### Cập nhật 2026-12-12 — FE-08 sửa tên trong VN-2026-V2 (Sơn đồng ý)
+
+Kiểm tra V228: 34 tỉnh, 3.321 phường/xã, mã không trùng, số đơn vị của Hà Nội, Hải Phòng, Đà Nẵng, TP.HCM khớp số công bố. FE-08 thêm `V233__administrative_communes_v2_name_fixes.sql` (cập nhật theo mã, không sửa V228):
+
+- Bốn tên lưu dạng Unicode tách dấu (NFD), nhìn giống nhưng không khớp khi GHTK so tên: 00385 Xã Trung Giã, 09784 Xã Đan Phượng, 09931 Xã Hưng Đạo, 20333 Đặc khu Hoàng Sa.
+- 06325 "xã Bắc Sơn" viết thường → "Xã Bắc Sơn".
+- Sau V233: 0 tên không NFC trên dev và test. FE-08 cũng chuẩn hoá NFC mọi tên/địa chỉ trước khi gửi GHTK.
+
+Còn lại cho Sơn:
+
+- Tổng loại đơn vị: 709 `WARD` / 2.599 `COMMUNE`, trong khi số công bố khoảng 687 phường / 2.621 xã. Có thể khoảng 22 đơn vị bị gán sai loại; cần đối chiếu nguồn GSO.
+- V228 chạy `TRUNCATE member_addresses`. Migration đã áp nên không sửa được; khi triển khai lên máy chủ có dữ liệu thật, toàn bộ sổ địa chỉ Member sẽ mất — cần báo trước hoặc sao lưu.

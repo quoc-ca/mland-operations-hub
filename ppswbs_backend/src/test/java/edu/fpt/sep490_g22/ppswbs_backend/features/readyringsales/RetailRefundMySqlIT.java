@@ -12,6 +12,7 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.entity.GroupedC
 import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.entity.RetailOrder;
 import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.entity.RetailRefundCause;
 import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.service.RetailRefundService;
+import edu.fpt.sep490_g22.ppswbs_backend.features.reporting.source.ReportingSourcePort;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -25,6 +26,8 @@ import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
+import java.math.BigInteger;
+import java.time.temporal.ChronoUnit;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -48,6 +51,7 @@ class RetailRefundMySqlIT {
     @Autowired private RetailOrderRepository orders;
     @Autowired private TransactionTemplate transactions;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private ReportingSourcePort reporting;
     @MockitoBean private StaffContactFacade contacts;
 
     private long location;
@@ -87,6 +91,37 @@ class RetailRefundMySqlIT {
             RetailOrder order = orders.findById(orderId).orElseThrow();
             return refunds.request(order, cause, Instant.now()).map(refund -> refund.getId());
         });
+    }
+
+    /**
+     * T110 (FR-08-078): FE-10 leaves a paid branch order cancelled after payment out of retail revenue and the paid
+     * order count, and reports its refund request instead. Measured as a difference, so other rows of the shared test
+     * database in the same hour do not matter.
+     */
+    @Test
+    void fe10RevenueLeavesOutAnOrderCancelledAfterPaymentAndReportsItsRefund() {
+        Instant from = Instant.now().minus(1, ChronoUnit.HOURS);
+        Instant to = Instant.now().plus(1, ChronoUnit.HOURS);
+        var before = branchRow(from, to);
+
+        transactions.executeWithoutResult(status -> {
+            RetailOrder order = orders.findById(orderId).orElseThrow();
+            order.cancelAfterPayment(RetailRefundCause.DELIVERY_FAILED, Instant.now());
+            refunds.request(order, RetailRefundCause.DELIVERY_FAILED, Instant.now());
+        });
+        var after = branchRow(from, to);
+
+        // Revenue is the product value after discount without shipping: 2.000.000 - 200.000.
+        assertThat(before.revenue().subtract(after.revenue())).isEqualTo(BigInteger.valueOf(1_800_000));
+        assertThat(before.paidOrderCount() - after.paidOrderCount()).isEqualTo(1);
+        assertThat(after.refundCount() - before.refundCount()).isEqualTo(1);
+        assertThat(after.refundAmount().subtract(before.refundAmount())).isPositive();
+    }
+
+    private ReportingSourcePort.RetailBranchRevenue branchRow(Instant from, Instant to) {
+        return reporting.retailRevenue(List.of(location), from, to).stream()
+            .filter(row -> row.locationId() == location && "VND".equals(row.currency())).findFirst()
+            .orElse(new ReportingSourcePort.RetailBranchRevenue(location, "VND", BigInteger.ZERO, 0));
     }
 
     private CurrentAccountActor manager() {
