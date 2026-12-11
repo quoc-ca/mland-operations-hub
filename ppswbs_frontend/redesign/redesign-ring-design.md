@@ -15,7 +15,7 @@
 
 ### Div 1 (Front / Top View Preview)
 - `width`: col 1 - col 6.
-- Chiếm chiều cao còn lại giữa `Div 0` và `Div 3`; khung Front View giữ **tỉ lệ vuông (`aspect-ratio: 1 / 1`)**, căn giữa và mở rộng SVG lấp đầy khung vuông.
+- Chiếm toàn bộ chiều cao còn lại dưới `Div 0`; khung Front View giữ **tỉ lệ vuông (`aspect-ratio: 1 / 1`)**, căn giữa và mở rộng SVG lấp đầy khung vuông.
 - Bỏ phần chữ `Size X · Y mm · Z stones` ở header của Front View, giữ nhãn `TOP / FRONT VIEW`; chặn `user-select` trên canvas.
 - Hỗ trợ kéo thả vị trí từng viên đá quanh vòng nhẫn.
 
@@ -43,33 +43,40 @@
   - **Engraving** (text/symbol + ảnh khắc laser nếu có; ẩn dòng phụ `(+80.000 đ)` khi chưa có nội dung khắc)
 - Kèm dòng **Tổng chi phí ước tính** nổi bật và ghi chú advisory.
 
-### Div 3 (Sticky Bottom 6-Tab Bar & Slide-up Drawer)
-- `width`: col 1 - col 12; thanh **6 Tabs** dính (`stick`) ở cạnh dưới màn hình.
-- Mặc định khi mới vào trang **tất cả các tab đều đóng** (`activeTab = null`).
-- Khi bấm vào 1 tab, drawer nội dung tương ứng **transition trượt từ dưới lên trên** (`max-height: 45vh; overflow-y: auto` nếu nội dung vượt quá); bấm nút `×`, bấm lại tab đang mở, hoặc bấm ra ngoài vùng drawer & thanh tab thì transition trượt xuống đóng lại (giữ nội dung đến khi kết thúc `transitionend`).
-- Thanh tab chỉ hiện tên của 6 Tab + chấm đỏ nếu Tab đó đang có lỗi validation.
-- Bỏ hoàn toàn hiệu ứng `transform` / `transition` khi hover trên các card option ở tất cả các tab.
-- Các tooltip `?` bung xuống dưới để không bị mép trên drawer che khuất.
+### Div 3 (Floating Edge Trigger, 6-Tab Selector Drawer & 6-Col Tab Content Drawer)
+- Không dùng thanh tab dính ở đáy màn hình nữa; `Div 3` hoạt động theo cơ chế **nút trigger nổi cạnh phải + drawer trượt từ phải sang trái** (tương tự cơ chế drawer của `redesign-review-design-request.md`):
+- **Nút trigger nổi bên phải màn hình**:
+  - Mặc định: `width: 0.25 col` (`2.0833vw`), `height: 50vh`, căn giữa dọc (`top: 25vh`), nền xanh nước biển nhẹ, dùng Material Symbols icon mờ (`opacity: 0.45`), kèm chấm đỏ nếu có tab đang lỗi validation.
+  - Khi user hover vào vùng `col 9 - col 12`: nút trigger mở rộng mượt lên `width: 0.5 col` (`4.1667vw`), giữ `height: 50vh`, và icon hiển thị đậm rõ hơn (`opacity: 1`, nét đậm).
+- **Drawer chọn 6 Tab (Tab Selector Drawer)**:
+  - Khi bấm vào nút trigger, mở ra drawer cao `100vh` ở cạnh phải (`width: ~3 cols / 300px`, có backdrop mờ) liệt kê 6 tab theo hàng dọc (kèm chấm đỏ nếu tab đó đang có lỗi validation) và nút đóng `×`.
+  - Khi bấm vào một tab, drawer chọn 6 tab **transition trượt thu vào** sang phải rồi drawer nội dung của tab đó **trượt mở ra mượt** từ phải sang trái.
+- **Drawer nội dung Tab (Tab Content Drawer)**:
+  - Mở ra từ `col 12` tới `col 7` (`width: 6 cols` / `50vw`, `height: 100vh`, `overflow-y: auto`), có backdrop mờ.
+  - Header có nút **Quay lại (`←`)** để thu drawer nội dung và mở lại drawer chọn 6 tab, kèm nút `×` (hoặc bấm backdrop / nhấn `Esc`) để đóng hẳn.
+  - Nội dung của tất cả 6 tab bên trong drawer đều **trình bày 1 cột dọc xuống (`100% width`)**, không dùng cuộn ngang.
+  - Bỏ hoàn toàn hiệu ứng `transform` / `transition` khi hover trên các card option ở tất cả các tab.
+  - Các tooltip `?` bung xuống dưới để không bị mép trên drawer che khuất.
 
 #### Sub div 1 — Tab 1: Ring Materials
 - H3: `Ring Materials`
-- Bố cục lưới **3 cột đều** (`4 cols/card` trên 12 cột).
+- Bố cục **1 cột dọc** (`100% width` trong drawer 6-col).
 - Mỗi card hiển thị: swatch màu kim loại tròn nhỏ, `h4` tên vật liệu theo đúng 1 ngôn ngữ đang chọn (`en` hoặc `vi`, không song ngữ), mô tả ngắn, giá thành; giữ trạng thái `selected` và `disabled` (`DIFFICULTY_SCORE_PENDING`).
 
 #### Sub div 2 — Tab 2: Band Shape
 - H3: `Band Shape`
-- Bố cục **1 hàng ngang cuộn ngang** (`overflow-x: auto`, mỗi card ~235px).
+- Bố cục **1 cột dọc** (`100% width`, bỏ cuộn ngang).
 - Mỗi card hiển thị: `h4` tên dáng (1 ngôn ngữ đang chọn), mô tả ngắn; giữ trạng thái `selected` và `disabled`.
 
 #### Sub div 3 — Tab 3: Gemstones
 - H3: `Gemstones` + icon `?` tooltip giải thích mỗi viên đá tính `50.000đ` (không hiện pill giá vàng, không hiện bộ đếm tổng cạnh H3).
-- Hiển thị các box gồm 2 phần:
+- Bố cục **1 cột dọc** (`100% width`); các box gồm 2 phần:
   - **a - Thông tin**: chia 2 dòng trên/dưới — trên: Tên đá; dưới: Mô tả thông tin.
   - **b - Điều khiển số lượng**: khi `qty = 0` hiện nút `+ Add`; khi `qty >= 1` chuyển thành bộ đếm `- [qty] +` (disable nút `+` khi tổng số đá toàn nhẫn đạt giới hạn `10`).
 
 #### Sub div 4 — Tab 4: Decorative Attachments
 - H3: `Decorative Attachments` + icon `?` tooltip giải thích mỗi decor giá `100.000đ` (không hiện pill giá vàng).
-- Bố cục **1 hàng ngang cuộn ngang** (`overflow-x: auto`), mỗi card rộng `4 cols`: `h4` tên + mô tả ngắn.
+- Bố cục **1 cột dọc** (`100% width`, bỏ cuộn ngang): `h4` tên + mô tả ngắn.
 - Click cả card để toggle chọn/bỏ chọn (multi-select); khi chọn đổi nền sang xanh nhạt (`#eff6ff`), giữ nguyên viền và không chèn dòng tích ở dưới.
 
 #### Sub div 5 — Tab 5: Engraving
@@ -78,13 +85,13 @@
 
 #### Sub div 6 — Tab 6: Laser
 - H3: `Laser` + icon `?` tooltip giải thích phí `+100.000đ/ảnh` (không hiện pill giá).
-- Khắc ảnh Laser (`LaserEngravingImageCropper`): rộng 12 cột để dễ crop, chỉnh `contrast` / `sharpness` (`0..100`), chọn `INNER_BAND` / `OUTER_BAND` (tối đa 2 ảnh; chặn đặt `OUTER_BAND` khi nhẫn đang có đá ngoài).
+- Khắc ảnh Laser (`LaserEngravingImageCropper`): rộng `100%` trong drawer 6-col để dễ crop, chỉnh `contrast` / `sharpness` (`0..100`), chọn `INNER_BAND` / `OUTER_BAND` (tối đa 2 ảnh; chặn đặt `OUTER_BAND` khi nhẫn đang có đá ngoài).
 
 
 ## Tablet (768px - 1023px)
 - **Div 0**: thu gọn padding nút hành động để vừa 1–2 hàng gọn gàng, không tràn mép màn hình.
 - **Div 2 > Sub div 3 (Summary)**: cố định `white-space: nowrap` cho giá tổng (`Total estimated cost`) và giới hạn chiều rộng nhãn/giá trị (`min-width: 0`) để không bị cắt số tiền ở mép phải.
-- **Div 3 (Tabs)**: thu gọn padding & cỡ chữ các tab để hiển thị đủ 6 tabs trên thanh đáy.
+- **Div 3 (Trigger & Drawer)**: hoạt động tương tự Laptop (nút trigger -> drawer chọn 6 tab -> drawer nội dung từ `col 12` tới `col 7`), nhưng **bỏ hoàn toàn hiệu ứng hover**; nút trigger mặc định luôn có `width: 0.5 col` (`height: 50vh`) và icon hiển thị in đậm rõ (`opacity: 1`).
 
 ## Phone (< 768px)
 - **Div 0**: giữ **1 hàng duy nhất** (`flex-wrap: nowrap`), ẩn `Advisory Estimate`, thu nút `Back`, `Save & Evaluate`, `Save & View in Saved Designs` thành nút icon gọn.

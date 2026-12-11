@@ -336,6 +336,17 @@ export default function DesignEvaluationPage() {
     <div className="ring-design-container ring-eval-page" data-testid="design-evaluation-page">
       {/* DIV 0: Header */}
       <div className="ring-design-header">
+        <div style={{ marginBottom: '0.75rem' }}>
+          <button
+            type="button"
+            className="ring-back-btn"
+            onClick={() => navigate('/my/designs')}
+            data-testid="eval-back-to-list-btn"
+          >
+            <span aria-hidden="true">←</span>{' '}
+            <span>{lang === 'en' ? 'Back to Designs List' : 'Quay lại danh sách'}</span>
+          </button>
+        </div>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}>
           <div>
             <h1 className="ring-design-title">{t.evaluationTitle}</h1>

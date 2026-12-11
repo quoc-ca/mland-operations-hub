@@ -39,7 +39,13 @@ export default function RingConfigurationPage() {
   const [showSizeGuideModal, setShowSizeGuideModal] = useState(false);
   const [activeTab, setActiveTab] = useState(null);
   const [renderedTab, setRenderedTab] = useState(null);
+  const [isTabMenuOpen, setIsTabMenuOpen] = useState(false);
+  const [pendingTab, setPendingTab] = useState(null);
+  const [pendingBackToMenu, setPendingBackToMenu] = useState(false);
+  const [isNearTrigger, setIsNearTrigger] = useState(false);
+  const [isOnTrigger, setIsOnTrigger] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const pageRef = useRef(null);
   const div3Ref = useRef(null);
   const mobileMenuRef = useRef(null);
   const [sizeInput, setSizeInput] = useState('10');
@@ -81,6 +87,50 @@ export default function RingConfigurationPage() {
   useEffect(() => {
     if (activeTab) setRenderedTab(activeTab);
   }, [activeTab]);
+
+  useEffect(() => {
+    const handleMouseMove = (e) => {
+      if (!pageRef.current) return;
+      const rect = pageRef.current.getBoundingClientRect();
+      const col9Start = rect.left + (rect.width * 8) / 12;
+      setIsNearTrigger(e.clientX >= col9Start && e.clientX <= window.innerWidth);
+    };
+    window.addEventListener('mousemove', handleMouseMove, { passive: true });
+    return () => window.removeEventListener('mousemove', handleMouseMove);
+  }, []);
+
+  useEffect(() => {
+    if (!isTabMenuOpen && !activeTab) return undefined;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setPendingTab(null);
+        setPendingBackToMenu(false);
+        setIsTabMenuOpen(false);
+        setActiveTab(null);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isTabMenuOpen, activeTab]);
+
+  useEffect(() => {
+    if (!pendingTab || isTabMenuOpen) return undefined;
+    const timer = setTimeout(() => {
+      setActiveTab(pendingTab);
+      setPendingTab(null);
+    }, 260);
+    return () => clearTimeout(timer);
+  }, [pendingTab, isTabMenuOpen]);
+
+  useEffect(() => {
+    if (!pendingBackToMenu || activeTab) return undefined;
+    const timer = setTimeout(() => {
+      setRenderedTab(null);
+      setPendingBackToMenu(false);
+      setIsTabMenuOpen(true);
+    }, 260);
+    return () => clearTimeout(timer);
+  }, [pendingBackToMenu, activeTab]);
 
   useEffect(() => {
     if (!mobileMenuOpen) return;
@@ -281,7 +331,7 @@ export default function RingConfigurationPage() {
   ];
 
   return (
-    <div className="ring-design-container ring-2d-redesign" data-testid="ring-configuration-page">
+    <div ref={pageRef} className="ring-design-container ring-2d-redesign" data-testid="ring-configuration-page">
       {/* DIV 0: Top Action & Status Bar (12 cols) */}
       <div className="ring-div0-bar" data-testid="ring-div0-bar">
         <div className="ring-div0-left">
@@ -553,8 +603,108 @@ export default function RingConfigurationPage() {
         </section>
       </div>
 
-      {/* DIV 3: Sticky Bottom 6-Tab Bar + Slide-up Drawer */}
+      {/* DIV 3: Floating Edge Trigger, 6-Tab Selector Drawer & 6-Col Tab Content Drawer */}
       <section ref={div3Ref} className="ring-div3-tabs-shell" data-testid="ring-div3-tabs">
+        <button
+          type="button"
+          data-testid="ring-drawer-trigger"
+          className={`ring-drawer-trigger${isNearTrigger ? ' is-near' : ''}${isOnTrigger ? ' is-hovered' : ''}`}
+          onMouseEnter={() => setIsOnTrigger(true)}
+          onMouseLeave={() => setIsOnTrigger(false)}
+          onClick={() => {
+            setPendingTab(null);
+            setPendingBackToMenu(false);
+            setActiveTab(null);
+            setIsTabMenuOpen(true);
+          }}
+          aria-label={lang === 'en' ? 'Open design options' : 'Mở tùy chọn thiết kế'}
+          title={lang === 'en' ? 'Design Options' : 'Tùy chọn thiết kế'}
+        >
+          <span className="material-symbols-outlined ring-drawer-trigger-icon" aria-hidden="true">
+            tune
+          </span>
+          {Object.values(tabErrors).some(Boolean) && (
+            <span className="ring-tab-error-dot ring-drawer-trigger-dot" aria-label="error" />
+          )}
+        </button>
+
+        {/* 6-Tab Selector Drawer (100vh, right-aligned) */}
+        <div
+          className={`ring-tab-menu-backdrop${isTabMenuOpen ? ' is-open' : ''}`}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setPendingTab(null);
+              setIsTabMenuOpen(false);
+            }
+          }}
+          aria-hidden={!isTabMenuOpen}
+        >
+          <aside
+            className="ring-tab-menu-drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-label={lang === 'en' ? 'Ring configuration tabs' : 'Các mục cấu hình nhẫn'}
+            data-testid="ring-tab-menu-drawer"
+            onTransitionEnd={(e) => {
+              if (e.target === e.currentTarget && !isTabMenuOpen && pendingTab) {
+                setActiveTab(pendingTab);
+                setPendingTab(null);
+              }
+            }}
+          >
+            <div className="ring-tab-menu-header">
+              <h3 className="ring-section-title" style={{ margin: 0 }}>
+                {lang === 'en' ? 'Design Options' : 'Tùy chọn thiết kế'}
+              </h3>
+              <button
+                type="button"
+                className="ring-drawer-close-btn"
+                onClick={() => {
+                  setPendingTab(null);
+                  setIsTabMenuOpen(false);
+                }}
+                aria-label={lang === 'en' ? 'Close menu' : 'Đóng menu'}
+                data-testid="close-tab-menu-btn"
+              >
+                ×
+              </button>
+            </div>
+            <div className="ring-tab-menu-list" role="tablist" aria-label={lang === 'en' ? 'Ring configuration tabs' : 'Các mục cấu hình nhẫn'}>
+              {tabs.map((tab) => {
+                const isActive = activeTab === tab.id;
+                const hasErr = tabErrors[tab.id];
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    className={`ring-tab-menu-item${isActive ? ' is-active' : ''}`}
+                    onClick={() => {
+                      setPendingTab(tab.id);
+                      setIsTabMenuOpen(false);
+                    }}
+                    data-testid={`ring-tab-${tab.id}`}
+                  >
+                    <span>{tab.label}</span>
+                    {hasErr && <span className="ring-tab-error-dot" aria-label="error" data-testid={`ring-tab-error-${tab.id}`} />}
+                  </button>
+                );
+              })}
+            </div>
+          </aside>
+        </div>
+
+        {/* 6-Col Tab Content Drawer (col 12 -> col 7 on Laptop/Tablet; bottom sheet on Phone) */}
+        <div
+          className={`ring-tab-drawer-backdrop${activeTab ? ' is-open' : ''}`}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setPendingBackToMenu(false);
+              setActiveTab(null);
+            }
+          }}
+        >
         <div
           className={`ring-tab-drawer ${activeTab ? 'is-open' : ''}`}
           role="tabpanel"
@@ -563,20 +713,42 @@ export default function RingConfigurationPage() {
           onTransitionEnd={(e) => {
             if (e.target === e.currentTarget && !activeTab) {
               setRenderedTab(null);
+              if (pendingBackToMenu) {
+                setPendingBackToMenu(false);
+                setIsTabMenuOpen(true);
+              }
             }
           }}
         >
           {renderedTab && (
             <div className="ring-tab-panel">
-              <button
-                type="button"
-                className="ring-drawer-close-btn"
-                onClick={() => setActiveTab(null)}
-                aria-label={lang === 'en' ? 'Close panel' : 'Đóng bảng tùy chọn'}
-                data-testid="close-tab-drawer-btn"
-              >
-                ×
-              </button>
+              <div className="ring-drawer-actions-bar">
+                <button
+                  type="button"
+                  className="ring-drawer-back-btn"
+                  onClick={() => {
+                    setPendingBackToMenu(true);
+                    setActiveTab(null);
+                  }}
+                  aria-label={lang === 'en' ? 'Back to options menu' : 'Quay lại danh sách mục'}
+                  data-testid="back-to-tab-menu-btn"
+                >
+                  <span aria-hidden="true">←</span>
+                  <span>{lang === 'en' ? 'All Options' : 'Tất cả mục'}</span>
+                </button>
+                <button
+                  type="button"
+                  className="ring-drawer-close-btn"
+                  onClick={() => {
+                    setPendingBackToMenu(false);
+                    setActiveTab(null);
+                  }}
+                  aria-label={lang === 'en' ? 'Close panel' : 'Đóng bảng tùy chọn'}
+                  data-testid="close-tab-drawer-btn"
+                >
+                  ×
+                </button>
+              </div>
           {/* Sub div 1 — Tab 1: Ring Materials (3-col grid: 4 cols/card) */}
           {renderedTab === 'materials' && (
             <div className="ring-subdiv" data-testid="tab-panel-materials">
@@ -1063,26 +1235,6 @@ export default function RingConfigurationPage() {
             </div>
           )}
         </div>
-
-        <div className="ring-tabs-bar" role="tablist" aria-label={lang === 'en' ? 'Ring configuration tabs' : 'Các mục cấu hình nhẫn'}>
-          {tabs.map((tab) => {
-            const isActive = activeTab === tab.id;
-            const hasErr = tabErrors[tab.id];
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={isActive}
-                className={`ring-tab-btn ${isActive ? 'is-active' : ''}`}
-                onClick={() => setActiveTab((prev) => (prev === tab.id ? null : tab.id))}
-                data-testid={`ring-tab-${tab.id}`}
-              >
-                <span>{tab.label}</span>
-                {hasErr && <span className="ring-tab-error-dot" aria-label="error" data-testid={`ring-tab-error-${tab.id}`} />}
-              </button>
-            );
-          })}
         </div>
       </section>
       </div>

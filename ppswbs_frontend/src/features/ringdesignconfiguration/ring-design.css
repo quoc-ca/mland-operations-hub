@@ -674,7 +674,7 @@
   height: 100vh;
   min-height: 100vh;
   overflow: hidden;
-  padding: 0.75rem 1.25rem 0;
+  padding: 0.75rem 1.25rem;
   box-sizing: border-box;
   background: #f8fafc;
 }
@@ -971,15 +971,13 @@
   color: #0f172a;
 }
 
-/* DIV 3: Sticky Bottom 6-Tab Bar + Slide-up Drawer */
+/* DIV 3: Floating Edge Trigger, 6-Tab Selector Drawer & 6-Col Tab Content Drawer */
 .ring-div3-tabs-shell {
   position: relative;
   flex: 0 0 auto;
+  width: 0;
+  height: 0;
   z-index: 40;
-  margin: 0 -1.25rem;
-  background: #ffffff;
-  border-top: 1px solid #e2e8f0;
-  box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.06);
 }
 
 .ring-unsaved-badge {
@@ -998,27 +996,203 @@
   transform: none;
 }
 
-.ring-tab-drawer {
-  position: absolute;
-  left: 0;
+.ring-drawer-trigger {
+  position: fixed;
   right: 0;
-  bottom: 100%;
-  background: #ffffff;
-  border-top: 1px solid #cbd5e1;
-  box-shadow: 0 -12px 32px rgba(15, 23, 42, 0.14);
-  max-height: 45vh;
-  overflow-y: auto;
-  transform: translateY(100%);
+  top: 25vh;
+  height: 50vh;
+  width: 2.0833vw; /* 0.25 col */
+  min-width: 28px;
+  background: rgba(186, 230, 253, 0.78);
+  border: 1px solid rgba(56, 189, 248, 0.6);
+  border-right: none;
+  border-radius: 12px 0 0 12px;
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  z-index: 900;
+  transition: width 0.22s ease, background-color 0.22s ease, box-shadow 0.22s ease;
+}
+
+.ring-drawer-trigger.is-near {
+  width: 4.1667vw; /* 0.5 col */
+  background: rgba(186, 230, 253, 0.92);
+}
+
+.ring-drawer-trigger.is-hovered {
+  width: 4.1667vw; /* 0.5 col */
+  background: #bae6fd;
+  box-shadow: -6px 6px 22px rgba(2, 132, 199, 0.24);
+}
+
+.ring-drawer-trigger-icon {
+  font-size: 28px;
+  color: #0369a1;
+  opacity: 0.45;
+  font-variation-settings: 'wght' 400;
+  transition: opacity 0.2s ease, transform 0.2s ease, font-variation-settings 0.2s ease;
+}
+
+.ring-drawer-trigger.is-near .ring-drawer-trigger-icon,
+.ring-drawer-trigger.is-hovered .ring-drawer-trigger-icon {
+  opacity: 1;
+  font-variation-settings: 'wght' 700;
+  transform: scale(1.12);
+}
+
+.ring-drawer-trigger-dot {
+  position: absolute;
+  top: 14px;
+  right: 12px;
+}
+
+.ring-tab-menu-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.35);
+  z-index: 950;
+  display: flex;
+  justify-content: flex-end;
   opacity: 0;
   pointer-events: none;
-  transition: transform 0.26s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease;
-  z-index: -1;
+  transition: opacity 0.22s ease;
+}
+
+.ring-tab-menu-backdrop.is-open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.ring-tab-menu-drawer {
+  width: min(300px, 28vw);
+  min-width: 240px;
+  height: 100vh;
+  background: #ffffff;
+  border-left: 1px solid #cbd5e1;
+  box-shadow: -10px 0 32px rgba(15, 23, 42, 0.18);
+  display: flex;
+  flex-direction: column;
+  transform: translateX(100%);
+  transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.ring-tab-menu-backdrop.is-open .ring-tab-menu-drawer {
+  transform: translateX(0);
+}
+
+.ring-tab-menu-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1rem 1.25rem;
+  border-bottom: 1px solid #e2e8f0;
+  background: #f8fafc;
+}
+
+.ring-tab-menu-header .ring-drawer-close-btn {
+  position: static;
+}
+
+.ring-tab-menu-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.85rem;
+  overflow-y: auto;
+  flex: 1 1 auto;
+}
+
+.ring-tab-menu-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 0.78rem 1rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #f8fafc;
+  color: #334155;
+  font-size: 0.94rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ring-tab-menu-item:hover {
+  background: #eff6ff;
+  border-color: #93c5fd;
+  color: #0f172a;
+}
+
+.ring-tab-menu-item.is-active {
+  background: #0f172a;
+  border-color: #0f172a;
+  color: #ffffff;
+}
+
+.ring-tab-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.45);
+  z-index: 955;
+  display: flex;
+  justify-content: flex-end;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.24s ease;
+}
+
+.ring-tab-drawer-backdrop.is-open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.ring-tab-drawer {
+  width: 50vw; /* col 12 -> col 7 (6 cols) */
+  max-width: 92vw;
+  height: 100vh;
+  background: #ffffff;
+  border-left: 1px solid #cbd5e1;
+  box-shadow: -12px 0 36px rgba(15, 23, 42, 0.22);
+  overflow-y: auto;
+  transform: translateX(100%);
+  transition: transform 0.26s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .ring-tab-drawer.is-open {
-  transform: translateY(0);
-  opacity: 1;
-  pointer-events: auto;
+  transform: translateX(0);
+}
+
+.ring-drawer-actions-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.85rem;
+}
+
+.ring-drawer-actions-bar .ring-drawer-close-btn {
+  position: static;
+}
+
+.ring-drawer-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.38rem 0.78rem;
+  border-radius: 999px;
+  border: 1px solid #cbd5e1;
+  background: #f8fafc;
+  color: #334155;
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ring-drawer-back-btn:hover {
+  background: #e2e8f0;
+  color: #0f172a;
 }
 
 .ring-drawer-close-btn {
@@ -1090,7 +1264,7 @@
 
 .ring-tab-panel {
   position: relative;
-  padding: 1.25rem 3.5rem 1.25rem 1.5rem;
+  padding: 1.25rem 1.5rem 1.5rem;
 }
 
 .ring-subdiv {
@@ -1101,8 +1275,8 @@
 
 .ring-materials-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1rem;
+  grid-template-columns: 1fr;
+  gap: 0.85rem;
 }
 
 .ring-material-head {
@@ -1122,20 +1296,23 @@
 
 .ring-horizontal-scroll-row {
   display: flex;
+  flex-direction: column;
   flex-wrap: nowrap;
-  gap: 1rem;
-  overflow-x: auto;
-  padding-bottom: 0.5rem;
+  gap: 0.85rem;
+  overflow-x: visible;
+  padding-bottom: 0.25rem;
 }
 
 .ring-shape-card-item {
-  flex: 0 0 235px;
-  min-width: 235px;
+  flex: 0 0 auto;
+  min-width: 0;
+  width: 100%;
 }
 
 .ring-gemstone-box {
-  flex: 0 0 260px;
-  min-width: 260px;
+  flex: 0 0 auto;
+  min-width: 0;
+  width: 100%;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -1165,8 +1342,9 @@
 }
 
 .ring-attachment-card-4col {
-  flex: 0 0 calc((100% - 2rem) / 3);
-  min-width: 260px;
+  flex: 0 0 auto;
+  min-width: 0;
+  width: 100%;
   transition: background-color 0.2s ease;
 }
 
@@ -1308,7 +1486,7 @@
    ========================================================================= */
 @media (max-width: 1023px) and (min-width: 768px) {
   .ring-2d-redesign {
-    padding: 0.65rem 0.85rem 0;
+    padding: 0.65rem 0.85rem;
   }
 
   .ring-div0-bar {
@@ -1334,18 +1512,26 @@
     padding: 0.75rem 0.85rem;
   }
 
-  .ring-div3-tabs-shell {
-    margin: 0 -0.85rem;
+  .ring-drawer-trigger,
+  .ring-drawer-trigger.is-near,
+  .ring-drawer-trigger.is-hovered {
+    width: max(40px, 4.1667vw); /* 0.5 col, no hover effect */
+    height: 50vh;
+    background: rgba(186, 230, 253, 0.92);
+    box-shadow: -4px 4px 16px rgba(14, 116, 144, 0.14);
+    transition: none;
   }
 
-  .ring-tabs-bar {
-    padding: 0 0.5rem;
-    gap: 0;
+  .ring-drawer-trigger-icon,
+  .ring-drawer-trigger.is-near .ring-drawer-trigger-icon,
+  .ring-drawer-trigger.is-hovered .ring-drawer-trigger-icon {
+    opacity: 1;
+    font-variation-settings: 'wght' 700;
+    transform: none;
   }
 
-  .ring-tab-btn {
-    padding: 0.65rem 0.65rem;
-    font-size: 0.82rem;
+  .ring-tab-drawer {
+    width: 50vw;
   }
 }
 
@@ -1527,6 +1713,23 @@
     display: none;
   }
 
+  .ring-drawer-trigger,
+  .ring-tab-menu-backdrop,
+  .ring-drawer-back-btn {
+    display: none;
+  }
+
+  .ring-tab-drawer-backdrop {
+    display: contents;
+  }
+
+  .ring-drawer-actions-bar {
+    position: absolute;
+    top: 0.65rem;
+    right: 0.65rem;
+    margin-bottom: 0;
+  }
+
   .ring-tab-drawer {
     position: fixed;
     left: 0;
@@ -1534,17 +1737,23 @@
     bottom: 0;
     top: auto;
     width: 100%;
+    max-width: 100%;
     max-height: 62vh;
     height: auto;
     border-top: 1px solid #cbd5e1;
     border-left: none;
     box-shadow: 0 -12px 32px rgba(15, 23, 42, 0.18);
     transform: translateY(100%);
+    opacity: 0;
+    pointer-events: none;
     z-index: 50;
+    transition: transform 0.26s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease;
   }
 
   .ring-tab-drawer.is-open {
     transform: translateY(0);
+    opacity: 1;
+    pointer-events: auto;
   }
 
   .ring-tab-panel {
