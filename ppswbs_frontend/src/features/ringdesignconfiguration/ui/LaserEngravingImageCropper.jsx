@@ -103,9 +103,10 @@ export function generateBwLaserPreview(imgElement, cropX, cropY, frameSize = 160
 /**
  * Single image crop card with draggable 160x160 selector and B&W laser preview.
  */
-function CustomImageCard({ item, onUpdate, onRemove, hasStonesOnOuter = false, t }) {
+function CustomImageCard({ item, onUpdate, onRemove, hasStonesOnOuter = false, t, hidePriceBadge = false, collapsible = false }) {
   const imgRef = useRef(null);
   const containerRef = useRef(null);
+  const [isCollapsed, setIsCollapsed] = useState(false);
   const [isLoaded, setIsLoaded] = useState(false);
   const [loadError, setLoadError] = useState(false);
   const [dragActive, setDragActive] = useState(false);
@@ -226,21 +227,52 @@ function CustomImageCard({ item, onUpdate, onRemove, hasStonesOnOuter = false, t
       }}
       data-testid={`custom-image-card-${item.id}`}
     >
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-          <span style={{ fontWeight: 600, color: '#1e293b' }}>Ảnh khắc #{item.id}</span>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: isCollapsed ? 0 : '0.75rem', gap: '0.4rem' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', minWidth: 0 }}>
+          {collapsible && (
+            <button
+              type="button"
+              onClick={() => setIsCollapsed((prev) => !prev)}
+              aria-expanded={!isCollapsed}
+              data-testid={`toggle-image-collapse-${item.id}`}
+              style={{
+                background: '#f1f5f9',
+                border: '1px solid #cbd5e1',
+                borderRadius: '6px',
+                width: '24px',
+                height: '24px',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                cursor: 'pointer',
+                fontSize: '0.75rem',
+                color: '#334155',
+                flexShrink: 0,
+              }}
+            >
+              {isCollapsed ? '▸' : '▾'}
+            </button>
+          )}
           <span
-            style={{
-              fontSize: '0.8rem',
-              background: '#e0f2fe',
-              color: '#0369a1',
-              padding: '0.2rem 0.5rem',
-              borderRadius: '999px',
-              fontWeight: 500,
-            }}
+            style={{ fontWeight: 600, color: '#1e293b', fontSize: '0.86rem', cursor: collapsible ? 'pointer' : 'default' }}
+            onClick={() => collapsible && setIsCollapsed((prev) => !prev)}
           >
-            +100.000 đ
+            {t.imageItemPrefix ? `${t.imageItemPrefix} #${item.id}` : `Ảnh khắc #${item.id}`}
           </span>
+          {!hidePriceBadge && (
+            <span
+              style={{
+                fontSize: '0.8rem',
+                background: '#e0f2fe',
+                color: '#0369a1',
+                padding: '0.2rem 0.5rem',
+                borderRadius: '999px',
+                fontWeight: 500,
+              }}
+            >
+              +100.000 đ
+            </span>
+          )}
         </div>
         <button
           type="button"
@@ -260,7 +292,9 @@ function CustomImageCard({ item, onUpdate, onRemove, hasStonesOnOuter = false, t
         </button>
       </div>
 
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1.25rem', alignItems: 'flex-start' }}>
+      {!isCollapsed && (
+        <>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1.25rem', alignItems: 'flex-start' }}>
         {/* Interactive Image Frame selector */}
         <div>
           <div style={{ fontSize: '0.85rem', color: '#64748b', marginBottom: '0.5rem' }}>
@@ -499,6 +533,8 @@ function CustomImageCard({ item, onUpdate, onRemove, hasStonesOnOuter = false, t
           </div>
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 }
@@ -571,7 +607,14 @@ function convertSvgToPngDataUrl(svgString, callback) {
   img.src = url;
 }
 
-export default function LaserEngravingImageCropper({ customImages = [], onChangeCustomImages, hasStonesOnOuter = false, t }) {
+export default function LaserEngravingImageCropper({
+  customImages = [],
+  onChangeCustomImages,
+  hasStonesOnOuter = false,
+  t,
+  hidePriceBadge = false,
+  collapsibleItems = false,
+}) {
   const fileInputRef = useRef(null);
   const isImageLimitReached = customImages.length >= 2;
 
@@ -782,7 +825,16 @@ export default function LaserEngravingImageCropper({ customImages = [], onChange
 
       {/* List of uploaded custom image crop cards */}
       {customImages.map((item) => (
-        <CustomImageCard key={item.id} item={item} onUpdate={handleUpdate} onRemove={handleRemove} hasStonesOnOuter={hasStonesOnOuter} t={t} />
+        <CustomImageCard
+          key={item.id}
+          item={item}
+          onUpdate={handleUpdate}
+          onRemove={handleRemove}
+          hasStonesOnOuter={hasStonesOnOuter}
+          t={t}
+          hidePriceBadge={hidePriceBadge}
+          collapsible={collapsibleItems}
+        />
       ))}
 
       {/* Fingerprint laser engraving notice */}

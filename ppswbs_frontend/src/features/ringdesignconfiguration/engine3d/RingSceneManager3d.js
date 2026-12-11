@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { buildRingGeometry, evalContinuousSurfaceSlice, normalizeTheta } from './ringGeometry3d';
+import { buildRingGeometry, buildSectorBoundaryLoops, evalContinuousSurfaceSlice, normalizeTheta } from './ringGeometry3d';
 import { ProceduralMaterialLibrary } from './proceduralTextures3d';
 import { buildAttachmentGroup, hasSatinAttachment } from './attachments3d';
 import {
@@ -24,11 +24,13 @@ const DEFAULT_CAMERA_POS = new THREE.Vector3(0, 18, 30);
 const DEFAULT_TARGET = new THREE.Vector3(0, 0, 0);
 
 export class RingSceneManager3d {
-  constructor(container, initialConfig, callbacks = {}, { readOnly = false } = {}) {
+  constructor(container, initialConfig, callbacks = {}, { readOnly = false, resolveImageUrl = null } = {}) {
     this.container = container;
     this.currentConfig = initialConfig;
     this.callbacks = callbacks;
     this.readOnly = readOnly;
+    this.resolveImageUrl = resolveImageUrl;
+    this.resolvedImageCache = new Map();
 
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x111318);
@@ -101,6 +103,8 @@ export class RingSceneManager3d {
     this.attachmentGroup = null;
     this.engravingGroup = new THREE.Group();
     this.engravingMeshes = new Map();
+    this.sectorDividerGroup = new THREE.Group();
+    this.selectedSectorIndices = [0];
     this.ringMesh = null;
 
     this.selectedGemstoneId = null;
@@ -112,6 +116,7 @@ export class RingSceneManager3d {
 
     this.scene.add(this.gemGroup);
     this.scene.add(this.engravingGroup);
+    this.scene.add(this.sectorDividerGroup);
 
     this.updateRing(initialConfig);
 
@@ -127,6 +132,22 @@ export class RingSceneManager3d {
     }
 
     this.animate();
+  }
+
+  getCachedImageUrl(url) {
+    if (this.isDisposed) return Promise.resolve(null);
+    if (!this.resolveImageUrl) return Promise.resolve(url);
+    if (this.resolvedImageCache.has(url)) {
+      return this.resolvedImageCache.get(url);
+    }
+    const promise = Promise.resolve(this.resolveImageUrl(url))
+      .then((resolved) => (this.isDisposed ? null : resolved))
+      .catch((err) => {
+        this.resolvedImageCache.delete(url);
+        throw err;
+      });
+    this.resolvedImageCache.set(url, promise);
+    return promise;
   }
 
   setCallbacks(callbacks) {
@@ -145,6 +166,13 @@ export class RingSceneManager3d {
     if (key) this.selectedGemstoneId = null;
     this.syncGemstones(this.currentConfig);
     this.syncEngravings(this.currentConfig);
+  }
+
+  setSelectedSectors(indices) {
+    this.selectedSectorIndices = Array.isArray(indices) && indices.length > 0 ? indices : [0];
+    if (this.currentConfig) {
+      this.syncSectorDividers(this.currentConfig);
+    }
   }
 
   updateRing(config) {
@@ -174,6 +202,117 @@ export class RingSceneManager3d {
     this.syncAttachments(config);
     this.syncGemstones(config);
     this.syncEngravings(config);
+    this.syncSectorDividers(config);
+  }
+
+  clearSectorDividers() {
+    while (this.sectorDividerGroup.children.length > 0) {
+      const child = this.sectorDividerGroup.children[0];
+      this.sectorDividerGroup.remove(child);
+      child.geometry?.dispose();
+      const mats = Array.isArray(child.material) ? child.material : [child.material];
+      for (const m of mats) {
+        if (!m) continue;
+        m.map?.dispose();
+        m.dispose();
+      }
+    }
+  }
+
+  createSectorLabelTexture(label, isSelected) {
+    if (typeof document === 'undefined') return null;
+    const canvas = document.createElement('canvas');
+    canvas.width = 128;
+    canvas.height = 80;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    ctx.font = 'bold 48px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.lineWidth = 8;
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.9)';
+    ctx.strokeText(label, canvas.width / 2, canvas.height / 2);
+    ctx.fillStyle = isSelected ? '#fef08a' : '#facc15';
+    ctx.fillText(label, canvas.width / 2, canvas.height / 2);
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  syncSectorDividers(config) {
+    this.clearSectorDividers();
+    if (this.readOnly) return;
+    const loops = buildSectorBoundaryLoops(config, 0.08);
+    if (loops.length <= 1) return;
+
+    const N = loops.length;
+    const selectedSet = new Set(this.selectedSectorIndices || []);
+    const upAxis = new THREE.Vector3(0, 1, 0);
+    const dashLen = 0.36;
+    const gapLen = 0.22;
+
+    for (const loop of loops) {
+      const i = loop.boundaryIndex;
+      const prevSector = (i - 1 + N) % N;
+      const isSelectedBoundary = selectedSet.has(i) || selectedSet.has(prevSector);
+      const radius = isSelectedBoundary ? 0.065 : 0.05;
+      const mat = new THREE.MeshBasicMaterial({
+        color: isSelectedBoundary ? 0xfef08a : 0xfacc15,
+      });
+
+      let distAccum = 0;
+      const pts = loop.points;
+      for (let p = 0; p < pts.length - 1; p++) {
+        const a = pts[p];
+        const b = pts[p + 1];
+        const segVec = new THREE.Vector3().subVectors(b, a);
+        const segLen = segVec.length();
+        if (segLen < 1e-5) continue;
+
+        const cyclePos = distAccum % (dashLen + gapLen);
+        if (cyclePos < dashLen) {
+          const mid = new THREE.Vector3().addVectors(a, b).multiplyScalar(0.5);
+          const geo = new THREE.CylinderGeometry(radius, radius, segLen * 1.05, 6);
+          const mesh = new THREE.Mesh(geo, mat);
+          mesh.position.copy(mid);
+          mesh.quaternion.setFromUnitVectors(upAxis, segVec.normalize());
+          mesh.renderOrder = 5;
+          this.sectorDividerGroup.add(mesh);
+        }
+        distAccum += segLen;
+      }
+    }
+
+    // Draw S1..SN labels directly on the outer surface of each sector
+    for (let i = 0; i < N; i++) {
+      const thetaMid = ((i + 0.5) / N) * Math.PI * 2;
+      const isSelected = selectedSet.has(i);
+      const surf = evalContinuousSurfaceSlice(config, thetaMid, 0, 'OUTER_BAND');
+      const rLabel = surf.r + 0.12;
+      const x = rLabel * Math.cos(thetaMid);
+      const z = rLabel * Math.sin(thetaMid);
+      const y = surf.y;
+
+      const tex = this.createSectorLabelTexture(`S${i + 1}`, isSelected);
+      if (!tex) continue;
+      const labelMat = new THREE.MeshBasicMaterial({
+        map: tex,
+        transparent: true,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+      });
+      const labelGeo = new THREE.PlaneGeometry(1.5, 0.94);
+      const labelMesh = new THREE.Mesh(labelGeo, labelMat);
+      labelMesh.position.set(x, y, z);
+      labelMesh.lookAt(x * 2, y, z * 2);
+      labelMesh.renderOrder = 6;
+      this.sectorDividerGroup.add(labelMesh);
+    }
   }
 
   syncAttachments(config) {
@@ -282,6 +421,7 @@ export class RingSceneManager3d {
         isCustomImage,
         isSelected,
         hasConflict,
+        resolveImageUrl: this.resolveImageUrl ? (url) => this.getCachedImageUrl(url) : null,
       });
       this.engravingGroup.add(mesh);
       this.engravingMeshes.set(key, mesh);
@@ -441,7 +581,10 @@ export class RingSceneManager3d {
    */
   captureSnapshotDataUrl() {
     if (this.isDisposed) return null;
+    const prevDividerVisible = this.sectorDividerGroup.visible;
+    this.sectorDividerGroup.visible = false;
     this.renderer.render(this.scene, this.camera);
+    this.sectorDividerGroup.visible = prevDividerVisible;
     const thumbCanvas = document.createElement('canvas');
     thumbCanvas.width = 320;
     thumbCanvas.height = 240;
@@ -498,6 +641,7 @@ export class RingSceneManager3d {
     }
 
     this.syncAttachments({ attachments: [] });
+    this.clearSectorDividers();
     for (const mesh of this.engravingMeshes.values()) {
       this.engravingGroup.remove(mesh);
       this.disposeEngravingMesh(mesh);
@@ -516,6 +660,7 @@ export class RingSceneManager3d {
     this.envRenderTarget.dispose();
     this.pmremGenerator.dispose();
     this.renderer.dispose();
+    this.resolvedImageCache.clear();
 
     if (dom.parentElement === this.container) {
       this.container.removeChild(dom);

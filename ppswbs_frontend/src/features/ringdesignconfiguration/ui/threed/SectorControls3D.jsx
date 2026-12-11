@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
-import { useT } from '../../../../shared/i18n/I18nProvider';
+import { useLanguage, useT } from '../../../../shared/i18n/I18nProvider';
+import { localizeBilingualName } from '../../domain/designFormat';
 import { messages } from '../../messages';
 
 export const PROFILE_OPTIONS_3D = [
@@ -29,6 +30,8 @@ export default function SectorControls3D({
   onSetSectorCount,
   onUpdateSectors,
 }) {
+  const { language } = useLanguage();
+  const lang = language === 'en' ? 'en' : 'vi';
   const t = useT(messages);
   const safeSelected = useMemo(() => {
     const valid = selectedIndices.filter((i) => i >= 0 && i < sectors.length);
@@ -77,7 +80,7 @@ export default function SectorControls3D({
               onClick={() => onSetSectorCount(n)}
               data-testid={`sector-count-btn-${n}`}
               style={{
-                padding: '0.35rem 0.7rem',
+                padding: '0.3rem 0.55rem',
                 borderRadius: '6px',
                 border: sectorCount === n ? '2px solid #b45309' : '1px solid #cbd5e1',
                 background: sectorCount === n ? '#fef3c7' : '#ffffff',
@@ -126,7 +129,7 @@ export default function SectorControls3D({
                   onClick={(e) => toggleIndex(idx, e.ctrlKey || e.metaKey || e.shiftKey)}
                   data-testid={`sector-tab-${idx}`}
                   style={{
-                    padding: '0.3rem 0.65rem',
+                    padding: '0.28rem 0.55rem',
                     borderRadius: '6px',
                     border: active ? '2px solid #0284c7' : '1px solid #cbd5e1',
                     background: active ? '#e0f2fe' : '#ffffff',
@@ -144,8 +147,8 @@ export default function SectorControls3D({
         </div>
       )}
 
-      {/* Thickness & Width sliders */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '1rem' }}>
+      {/* Thickness & Width sliders (1-column) */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
         <div>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.83rem', fontWeight: 600 }}>
             <span>{t('threed.thicknessRange')}</span>
@@ -191,7 +194,7 @@ export default function SectorControls3D({
           <span>{t('threed.profileHeading')}</span>
           {isMixedProfile && <span style={{ fontSize: '0.75rem', color: '#b45309' }}>{t('threed.mixedProfile')}</span>}
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: '0.45rem' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '0.4rem' }}>
           {PROFILE_OPTIONS_3D.map((prof) => {
             const active = !isMixedProfile && first.profileShape === prof.id;
             return (
@@ -201,18 +204,20 @@ export default function SectorControls3D({
                 onClick={() => onUpdateSectors(safeSelected, { profileShape: prof.id })}
                 data-testid={`profile-3d-${prof.id}`}
                 style={{
-                  padding: '0.45rem 0.65rem',
+                  minWidth: 0,
+                  padding: '0.4rem 0.5rem',
                   borderRadius: '8px',
                   border: active ? '2px solid #b45309' : '1px solid #cbd5e1',
                   background: active ? '#fffbeb' : '#ffffff',
                   color: active ? '#92400e' : '#1e293b',
                   fontWeight: active ? 700 : 500,
-                  fontSize: '0.82rem',
+                  fontSize: '0.78rem',
                   textAlign: 'left',
+                  wordBreak: 'break-word',
                   cursor: 'pointer',
                 }}
               >
-                {t(prof.labelKey)}
+                {localizeBilingualName(t(prof.labelKey), lang)}
               </button>
             );
           })}
@@ -225,7 +230,7 @@ export default function SectorControls3D({
           <span>{t('threed.textureHeading')}</span>
           {isMixedTexture && <span style={{ fontSize: '0.75rem', color: '#b45309' }}>{t('threed.mixedTexture')}</span>}
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: '0.45rem' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '0.4rem' }}>
           {TEXTURE_OPTIONS_3D.map((tex) => {
             const active = !isMixedTexture && first.surfaceTexture === tex.id;
             return (
@@ -235,18 +240,20 @@ export default function SectorControls3D({
                 onClick={() => onUpdateSectors(safeSelected, { surfaceTexture: tex.id })}
                 data-testid={`texture-3d-${tex.id}`}
                 style={{
-                  padding: '0.45rem 0.65rem',
+                  minWidth: 0,
+                  padding: '0.4rem 0.5rem',
                   borderRadius: '8px',
                   border: active ? '2px solid #b45309' : '1px solid #cbd5e1',
                   background: active ? '#fffbeb' : '#ffffff',
                   color: active ? '#92400e' : '#1e293b',
                   fontWeight: active ? 700 : 500,
-                  fontSize: '0.82rem',
+                  fontSize: '0.78rem',
                   textAlign: 'left',
+                  wordBreak: 'break-word',
                   cursor: 'pointer',
                 }}
               >
-                {t(tex.labelKey)}
+                {localizeBilingualName(t(tex.labelKey), lang)}
               </button>
             );
           })}

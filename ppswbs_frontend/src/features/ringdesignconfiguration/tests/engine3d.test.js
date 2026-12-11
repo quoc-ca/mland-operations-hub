@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { PROFILE_SAMPLES, sampleProfile, evaluateOuterProfile } from '../engine3d/profiles3d';
-import { buildRingGeometry, sizeToInnerRadiusMm } from '../engine3d/ringGeometry3d';
+import { buildRingGeometry, buildSectorBoundaryLoops, sizeToInnerRadiusMm } from '../engine3d/ringGeometry3d';
 import {
   getGemstoneDiameterMm,
   isGemstonePositionValid,
@@ -138,5 +138,35 @@ describe('Feature-012 engine3d & domain math', () => {
     expect(payload.renderMode).toBe('3D');
     expect(payload.sectorCount).toBe(2);
     expect(payload.previewImageUrl).toBe('data:image/webp;base64,MOCK');
+  });
+
+  it('builds closed sector boundary loops perpendicular to the XZ ring plane only when sectorCount > 1', () => {
+    const singleDraft = createDefault3dDraft('PKG-COUPLE-SILVER');
+    expect(buildSectorBoundaryLoops(singleDraft)).toEqual([]);
+
+    const multiDraft = createDefault3dDraft('PKG-COUPLE-SILVER');
+    multiDraft.sectorCount = 4;
+    multiDraft.sectors = [
+      { sectorIndex: 0, bandWidthMm: 3.5, thicknessMm: 1.8, profileShape: 'domed', surfaceTexture: 'polished' },
+      { sectorIndex: 1, bandWidthMm: 3.5, thicknessMm: 1.8, profileShape: 'flat', surfaceTexture: 'matte' },
+      { sectorIndex: 2, bandWidthMm: 4.0, thicknessMm: 2.0, profileShape: 'beveled', surfaceTexture: 'brushed' },
+      { sectorIndex: 3, bandWidthMm: 3.5, thicknessMm: 1.8, profileShape: 'comfort', surfaceTexture: 'polished' },
+    ];
+    const loops = buildSectorBoundaryLoops(multiDraft);
+    expect(loops).toHaveLength(4);
+    expect(loops[0].theta).toBeCloseTo(0, 6);
+    expect(loops[1].theta).toBeCloseTo(Math.PI / 2, 6);
+    for (const loop of loops) {
+      expect(loop.points.length).toBe(PROFILE_SAMPLES + 1);
+      // Closed loop: first and last point match
+      expect(loop.points[0].distanceTo(loop.points[loop.points.length - 1])).toBeLessThan(1e-6);
+      // Perpendicular to XZ plane: all points lie on the radial plane at theta
+      const sinT = Math.sin(loop.theta);
+      const cosT = Math.cos(loop.theta);
+      for (const pt of loop.points) {
+        const crossZ = pt.x * sinT - pt.z * cosT;
+        expect(Math.abs(crossZ)).toBeLessThan(1e-5);
+      }
+    }
   });
 });
