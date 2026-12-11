@@ -33,6 +33,7 @@ public class RetailCheckoutQuotePreviewService {
     private final CatalogueSalesFacade catalogue;
     private final LoyaltyFacade loyalty;
     private final RetailShippingQuotePort shippingQuotes;
+    private final RetailDeliveryPolicy delivery;
 
     @Transactional(readOnly = true)
     public CheckoutDtos.ShippingQuoteView quoteShipping(Long memberId, CheckoutDtos.ShippingQuoteRequest request) {
@@ -49,11 +50,31 @@ public class RetailCheckoutQuotePreviewService {
                 new java.math.BigDecimal(fact.appliedPrice()));
         }).toList();
         var address = request.recipient();
-        var recipient = address == null ? null : new RetailCheckoutPorts.RecipientAddress(address.address(), address.province(),
+        // Session 2026-12-09: who delivers follows the saved address (FR-08-053); GHTK is called only out of zone.
+        var saved = delivery.requireSavedAddress(memberId, address);
+        Long location = request.locationId();
+        String expiresAt = Instant.now().plus(GhtkRetailShippingQuoteAdapter.QUOTE_TTL_MINUTES, ChronoUnit.MINUTES).toString();
+        if (RetailDeliveryPolicy.SHOP_DELIVERY.equals(delivery.deliveryMethod(location, saved.provinceCode(), saved.communeCode()))) {
+            String fee = delivery.shopDeliveryFee().toString();
+            return new CheckoutDtos.ShippingQuoteView(null, location, "VND", fee, fee, expiresAt, true, null,
+                RetailDeliveryPolicy.SHOP_DELIVERY, null);
+        }
+        if (RetailDeliveryPolicy.overGhtkLimit(goodsValue(lines))) {
+            return new CheckoutDtos.ShippingQuoteView(null, location, "VND", "0", "0", expiresAt, false,
+                RetailDeliveryPolicy.pickupOnly().getMessage(), RetailDeliveryPolicy.PICKUP_ONLY,
+                RetailDeliveryPolicy.REASON_OVER_GHTK_LIMIT);
+        }
+        var recipient = new RetailCheckoutPorts.RecipientAddress(address.address(), address.province(),
             address.district(), address.ward(), address.recipientName(), address.recipientPhone());
-        var fee = shippingQuotes.quote(memberId, request.locationId(), lines, recipient);
+        var fee = shippingQuotes.quote(memberId, location, lines, recipient);
         return new CheckoutDtos.ShippingQuoteView(fee.quoteId(), fee.locationId(), "VND", fee.charge().toPlainString(),
             fee.charge().toPlainString(), fee.expiresAt().toString(), fee.deliveryAvailable(), fee.message());
+    }
+
+    /** Goods value of FR-08-057: unit price x quantity before any discount. */
+    private static BigInteger goodsValue(List<RetailCheckoutPorts.PricedLine> lines) {
+        return lines.stream().map(line -> line.unitPrice().multiply(java.math.BigDecimal.valueOf(line.quantity())))
+            .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add).toBigIntegerExact();
     }
 
     @Transactional
@@ -91,26 +112,41 @@ public class RetailCheckoutQuotePreviewService {
                 line.getLocationId());
         }).toList();
         BigInteger subtotal = sourceLines.stream().map(SourceLine::lineAmount).reduce(BigInteger.ZERO, BigInteger::add);
-        Map<Long, RetailCheckoutPorts.ShippingQuote> shipping = new HashMap<>();
+        Map<Long, DeliveryChoice> shipping = new HashMap<>();
         BigInteger shippingTotal = BigInteger.ZERO;
         Instant expiresAt = now.plus(15, ChronoUnit.MINUTES);
         for (Long location : locations) {
             var choice = choices.get(location);
-            if (!"GHTK".equalsIgnoreCase(choice.method())) continue;
+            if (!RetailDeliveryPolicy.DELIVERY.equals(RetailDeliveryPolicy.requestedMethod(choice.method()))) continue;
             var lines = selected.stream().filter(line -> location.equals(line.getLocationId()))
                 .map(line -> new RetailCheckoutPorts.PricedLine(line.getVariantId(), location, line.getQuantity(),
                     new java.math.BigDecimal(facts.get(branchKey(line)).appliedPrice()))).toList();
             var recipient = choice.recipient();
-            var fee = shippingQuotes.requireValidQuote(memberId, location, choice.shippingQuoteId(), lines,
-                new RetailCheckoutPorts.RecipientAddress(recipient.address(), recipient.province(), recipient.district(),
-                    recipient.ward(), recipient.recipientName(), recipient.recipientPhone()));
-            if (!fee.deliveryAvailable() || fee.charge() == null || fee.charge().signum() < 0
-                || fee.charge().stripTrailingZeros().scale() > 0 || !now.isBefore(fee.expiresAt())) {
-                throw new RetailConflictException("Shipping quote changed or expired; request a new quote");
+            var saved = delivery.requireSavedAddress(memberId, recipient);
+            String method = delivery.deliveryMethod(location, saved.provinceCode(), saved.communeCode());
+            DeliveryChoice derived;
+            if (RetailDeliveryPolicy.SHOP_DELIVERY.equals(method)) {
+                // Flat fee, no GHTK call (FR-08-056). A GHTK quote id here means the zone changed since the quote.
+                if (choice.shippingQuoteId() != null) throw RetailDeliveryPolicy.methodChanged();
+                derived = new DeliveryChoice(method, null, delivery.shopDeliveryFee(),
+                    RetailDeliveryPolicy.requireWindow(choice.deliveryWindow()).name(), saved);
+            } else {
+                if (RetailDeliveryPolicy.overGhtkLimit(goodsValue(lines))) throw RetailDeliveryPolicy.pickupOnly();
+                if (choice.shippingQuoteId() == null || choice.shippingQuoteId().isBlank()) {
+                    throw new RetailConflictException("Chưa có phí giao hàng GHTK cho địa chỉ này. Vui lòng chọn lại địa chỉ hoặc nhận tại cửa hàng.");
+                }
+                var fee = shippingQuotes.requireValidQuote(memberId, location, choice.shippingQuoteId(), lines,
+                    new RetailCheckoutPorts.RecipientAddress(recipient.address(), recipient.province(), recipient.district(),
+                        recipient.ward(), recipient.recipientName(), recipient.recipientPhone()));
+                if (!fee.deliveryAvailable() || fee.charge() == null || fee.charge().signum() < 0
+                    || fee.charge().stripTrailingZeros().scale() > 0 || !now.isBefore(fee.expiresAt())) {
+                    throw new RetailConflictException("Shipping quote changed or expired; request a new quote");
+                }
+                if (fee.expiresAt().isBefore(expiresAt)) expiresAt = fee.expiresAt();
+                derived = new DeliveryChoice(method, fee.quoteId(), fee.charge().toBigIntegerExact(), null, saved);
             }
-            shipping.put(location, fee);
-            shippingTotal = shippingTotal.add(fee.charge().toBigIntegerExact());
-            if (fee.expiresAt().isBefore(expiresAt)) expiresAt = fee.expiresAt();
+            shipping.put(location, derived);
+            shippingTotal = shippingTotal.add(derived.charge());
         }
         BenefitPreview result;
         try {
@@ -165,12 +201,14 @@ public class RetailCheckoutQuotePreviewService {
                 .multiply(BigInteger.valueOf(line.getQuantity()))).reduce(BigInteger.ZERO, BigInteger::add);
             var choice = choices.get(location);
             var fee = shipping.get(location);
-            var branch = new RetailCheckoutQuoteBranch(quote, location, choice.method().toUpperCase(Locale.ROOT),
-                fee == null ? null : fee.quoteId(), fee == null ? BigInteger.ZERO : fee.charge().toBigIntegerExact(), branchSubtotal);
+            var branch = new RetailCheckoutQuoteBranch(quote, location, fee == null ? RetailDeliveryPolicy.PICKUP : fee.method(),
+                fee == null ? null : fee.quoteId(), fee == null ? BigInteger.ZERO : fee.charge(), branchSubtotal);
             if (fee != null) {
                 var recipient = choice.recipient();
                 branch.setRecipientSnapshot(recipient.recipientName(), recipient.recipientPhone(), recipient.address(),
                     recipient.province(), recipient.district(), recipient.ward());
+                branch.setDeliverySource(fee.address().id(), fee.address().provinceCode(), fee.address().communeCode(),
+                    fee.window());
             }
             branchLines.forEach(line -> {
                 BranchCartSaleFact fact = facts.get(branchKey(line));
@@ -325,15 +363,14 @@ public class RetailCheckoutQuotePreviewService {
                 || result.putIfAbsent(input.locationId(), input) != null) {
                 throw new RetailConflictException("Invalid fulfilment choices");
             }
-            if ("GHTK".equalsIgnoreCase(input.method())) {
-                if (input.shippingQuoteId() == null || input.shippingQuoteId().isBlank()) {
-                    throw new RetailConflictException("Chưa có phí giao hàng GHTK cho địa chỉ này. Vui lòng chọn lại địa chỉ hoặc nhận tại cửa hàng.");
-                }
+            String requested = RetailDeliveryPolicy.requestedMethod(input.method());
+            if (RetailDeliveryPolicy.DELIVERY.equals(requested)) {
+                // The quote id is checked once the server knows whether the address is inner city or GHTK.
                 String problem = recipientProblem(input.recipient());
                 if (problem != null) throw new RetailConflictException(problem);
                 continue;
             }
-            if (!"PICKUP".equalsIgnoreCase(input.method()) || input.shippingQuoteId() != null) {
+            if (!RetailDeliveryPolicy.PICKUP.equals(requested) || input.shippingQuoteId() != null) {
                 throw new RetailConflictException("Invalid pickup fulfilment choice");
             }
         }
@@ -347,7 +384,7 @@ public class RetailCheckoutQuotePreviewService {
      * "Số 3" is valid.
      */
     private String recipientProblem(CheckoutDtos.RecipientAddressInput recipient) {
-        if (recipient == null) return "Vui lòng chọn địa chỉ nhận hàng cho đơn giao GHTK.";
+        if (recipient == null) return "Vui lòng chọn địa chỉ nhận hàng cho đơn giao hàng.";
         if (recipient.recipientName() == null || !recipient.recipientName().trim().matches("(?s).{1,100}")) {
             return "Địa chỉ nhận hàng thiếu tên người nhận.";
         }
@@ -363,6 +400,10 @@ public class RetailCheckoutQuotePreviewService {
         }
         return null;
     }
+
+    /** Who delivers a delivery branch order, its fee, window (shop only) and the saved address it came from. */
+    private record DeliveryChoice(String method, String quoteId, BigInteger charge, String window,
+                                  edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.MemberAddressSnapshot address) { }
 
     private BenefitSelection selection(CheckoutDtos.BenefitSelection input) {
         try {

@@ -69,7 +69,9 @@ class RestClientGhtkFeeTransport implements GhtkFeeTransport {
             if (charge.signum() < 0 || charge.stripTrailingZeros().scale() > 0 || charge.precision() - charge.scale() > 19) {
                 return new FeeResponse(false, false, null, "GHTK returned an invalid delivery fee");
             }
-            return new FeeResponse(true, fee.path("delivery").asBoolean(false), charge, message);
+            // GHTK support (2026-12-10): fee.delivery is no longer used and must be ignored (staging answers false
+            // for every road route). A successful answer with a valid fee means GHTK takes the parcel.
+            return new FeeResponse(true, true, charge, message);
         } catch (Exception exception) {
             throw new RetailIntegrationUnavailableException(
                 "GHTK shipping quote is temporarily unavailable: " + exception.getMessage());

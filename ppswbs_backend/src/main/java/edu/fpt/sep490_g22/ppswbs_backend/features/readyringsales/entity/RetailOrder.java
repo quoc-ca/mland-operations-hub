@@ -47,6 +47,17 @@ public class RetailOrder {
     @Column(name = "recipient_province", length = 128) private String recipientProvince;
     @Column(name = "recipient_district", length = 128) private String recipientDistrict;
     @Column(name = "recipient_ward", length = 128) private String recipientWard;
+    /** Session 2026-12-09 (V225). SHOP_DELIVERY only: ANY_TIME or OFFICE_HOURS, frozen at acceptance (FR-08-058). */
+    @Column(name = "delivery_window", length = 16) private String deliveryWindow;
+    /** Set when a paid pickup order is ready (FR-08-069); later slice. */
+    @Column(name = "pickup_deadline") private Instant pickupDeadline;
+    /** Member switch from delivery to pickup (FR-08-068); later slice. */
+    @Column(name = "switched_to_pickup_at") private Instant switchedToPickupAt;
+    /** DELIVERY_FAILED, CARRIER_RETURNED, INSPECTION_FAILED or PICKUP_NOT_COLLECTED; later slice. */
+    @Column(name = "cancellation_cause", length = 32) private String cancellationCause;
+    @Column(name = "cancelled_at") private Instant cancelledAt;
+    /** NOT_NEEDED, PENDING or DONE (FR-08-074); later slice. */
+    @Column(name = "benefit_restoration_state", length = 16) private String benefitRestorationState;
     @OneToMany(mappedBy = "retailOrder", cascade = CascadeType.ALL, orphanRemoval = true) private final List<OrderItem> items = new ArrayList<>();
 
     public RetailOrder(GroupedCheckout groupedCheckout, Long locationId, String fulfilmentMethod,
@@ -61,6 +72,13 @@ public class RetailOrder {
     public void setRecipientSnapshot(String name, String phone, String address, String province, String district, String ward) {
         this.recipientName = name; this.recipientPhone = phone; this.recipientAddress = address;
         this.recipientProvince = province; this.recipientDistrict = district; this.recipientWard = ward;
+    }
+    /** The window chosen for a shop delivery; other methods have none (V225 check). */
+    public void useDeliveryWindow(String window) {
+        if ("SHOP_DELIVERY".equals(fulfilmentMethod) != (window != null)) {
+            throw new IllegalArgumentException("A delivery window belongs to a shop delivery only");
+        }
+        this.deliveryWindow = window;
     }
     public void markPaid() {
         paymentState = PaymentState.PAID;

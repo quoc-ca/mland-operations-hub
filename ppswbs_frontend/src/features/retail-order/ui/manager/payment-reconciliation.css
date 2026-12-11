@@ -26,3 +26,10 @@
   .reconciliation-table-wrap td { display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: .5rem; border: 0; padding: .4rem 0; }
   .reconciliation-table-wrap td::before { content: attr(data-label); color: #646a73; font-weight: 600; }
 }
+/* FE-08 "Vùng giao nội thành" (FR-08-054). */
+.delivery-zone-page .zone-chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 14px;padding:0;list-style:none}
+.delivery-zone-page .zone-chips li{display:flex;align-items:center;gap:4px;padding:4px 8px;border:1px solid #b4a500;border-radius:999px;background:#fffef0;font-size:13px}
+.delivery-zone-page .zone-chips button{border:0;background:transparent;padding:0 2px;font-size:15px;line-height:1;cursor:pointer}
+.delivery-zone-page .zone-search{display:grid;gap:4px;max-width:360px;margin-bottom:10px}
+.delivery-zone-page .zone-suggestions{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:6px;max-height:360px;overflow:auto;margin:0 0 14px;padding:10px;border:1px solid #e5e7eb;border-radius:7px}
+.delivery-zone-page .zone-suggestions label{display:flex;align-items:center;gap:6px;font-size:13px}

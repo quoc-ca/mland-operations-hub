@@ -1,0 +1,26 @@
+package edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.dto;
+
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
+
+import java.util.List;
+
+/** Manager "Vùng giao nội thành" (FR-08-054, FR-08-078). */
+public final class RetailDeliveryZoneDtos {
+    private RetailDeliveryZoneDtos() { }
+
+    /** A ward of the active directory; {@code name} is null when a saved code is no longer in it. */
+    public record WardView(String code, String name) { }
+
+    /**
+     * {@code provinceCode}/{@code version} are null when the branch has no province yet: every delivery of the
+     * branch then goes to GHTK and the list cannot be saved (FR-08-055).
+     */
+    public record DeliveryZoneView(Long locationId, String provinceCode, String provinceName, Long version,
+                                   List<WardView> suggestions, List<WardView> selected, String updatedAt) { }
+
+    /** Replaces the whole set; {@code expectedVersion} is the version the Manager loaded. */
+    public record SaveDeliveryZoneRequest(@NotNull Long expectedVersion,
+                                          @NotNull @Size(max = 1000) List<@NotBlank @Size(max = 64) String> communeCodes) { }
+}

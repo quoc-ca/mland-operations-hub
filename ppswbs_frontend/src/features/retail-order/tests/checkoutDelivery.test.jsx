@@ -1,0 +1,99 @@
+import React from 'react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { MemoryRouter } from 'react-router';
+import { I18nProvider } from '../../../shared/i18n/I18nProvider';
+import MemberCheckoutPage from '../ui/checkout/MemberCheckoutPage';
+
+// Session 2026-12-09 checkout (T097): the Member chooses pickup or delivery, the server says who delivers.
+const api = vi.hoisted(() => ({
+  getCart: vi.fn(), listSavedVouchers: vi.fn(), listBranches: vi.fn(), previewBenefits: vi.fn(), quoteShipping: vi.fn(),
+  createCheckout: vi.fn(), initiatePayment: vi.fn(), listPublicProductPromotions: vi.fn(),
+}));
+const getOwnAddresses = vi.hoisted(() => vi.fn());
+vi.mock('../application/useRetailApi', () => ({ useRetailApi: () => api }));
+vi.mock('../../../shared/auth/RequireSession', () => ({ RequireSession: ({ children }) => children }));
+vi.mock('../ui/ProductThumb', () => ({ ProductThumb: () => null }));
+vi.mock('../../accountmanagement', () => ({
+  AddressModal: () => null,
+  addressApiClient: { getOwnAddresses },
+  isEmailNotVerifiedError: () => false,
+  useEmailVerificationGate: () => ({ ensureVerifiedEmail: async () => true, openVerificationRequiredNotice: vi.fn() }),
+  useProfile: () => ({ profile: { id: 5, emailVerified: true, role: 'MEMBER' } }),
+}));
+
+const address = { id: 7, recipientName: 'Nguyễn Văn A', phoneNumber: '0901234567', provinceCode: 'HN', provinceName: 'Thành phố Hà Nội',
+  communeCode: '00001', communeName: 'Phường Cửa Nam', detailAddress: '12 Lý Thường Kiệt', isDefault: true };
+const later = () => new Date(Date.now() + 10 * 60 * 1000).toISOString();
+const shop = { quoteId: null, locationId: 1, currency: 'VND', deliveryFee: '30000', totalCharge: '30000', expiresAt: later(), deliveryAvailable: true, method: 'SHOP_DELIVERY', reason: null };
+const ghtk = { ...shop, quoteId: 'ghtk-1', deliveryFee: '42000', totalCharge: '42000', method: 'GHTK' };
+const overLimit = { ...shop, deliveryFee: '0', totalCharge: '0', deliveryAvailable: false, method: 'PICKUP_ONLY', reason: 'GOODS_VALUE_OVER_GHTK_LIMIT' };
+
+function renderPage() {
+  return render(<I18nProvider initialLanguage="vi"><MemoryRouter initialEntries={['/member/checkout']}><MemberCheckoutPage /></MemoryRouter></I18nProvider>);
+}
+const lastPreview = () => api.previewBenefits.mock.calls.map(call => call[0]).filter(body => !body.estimateOnly).at(-1);
+const branchCard = () => screen.getByText('Mland Hoàn Kiếm', { selector: 'strong' }).closest('.checkout-branch');
+
+describe('Checkout delivery (FR-08-053, 056 to 058)', () => {
+  beforeEach(() => {
+    Object.values(api).forEach(fn => fn.mockReset());
+    api.getCart.mockResolvedValue({ lines: [{ id: 'line-1', locationId: 1, variantId: 101, productId: 5, productName: 'Nhẫn', size: 12, quantity: 1, indicativePrice: '2000000' }] });
+    api.listSavedVouchers.mockResolvedValue([]);
+    api.listPublicProductPromotions.mockResolvedValue([]);
+    api.listBranches.mockResolvedValue([{ id: 1, name: 'Mland Hoàn Kiếm' }]);
+    api.previewBenefits.mockImplementation(async body => ({ previewId: 'preview-1', currency: 'VND', merchandiseSubtotal: '2000000', shippingExcluded: true,
+      discountAmount: '0', pointsDiscountAmount: '0', payableAmount: '2000000', expiresAt: later(), shippingTotal: '0', eligible: true, reasons: [],
+      maxPoints: '0', minRedeemPoints: '0', body }));
+    getOwnAddresses.mockReset().mockResolvedValue([address]);
+  });
+
+  it('offers "Nhận tại cửa hàng" and "Giao hàng" without the dropped "Nhanh" label', async () => {
+    renderPage();
+    expect(await screen.findByLabelText(/Nhận tại cửa hàng/)).toBeChecked();
+    expect(screen.getByLabelText(/Giao hàng/)).not.toBeChecked();
+    expect(screen.queryByText('Nhanh')).toBeNull();
+  });
+
+  it('shows the inner-city shop delivery at 30.000đ with a window, and sends delivery with the saved address', async () => {
+    api.quoteShipping.mockResolvedValue(shop);
+    renderPage();
+    fireEvent.click(await screen.findByLabelText(/Giao hàng/));
+    await waitFor(() => expect(api.quoteShipping).toHaveBeenCalled());
+    expect(api.quoteShipping.mock.calls[0][0].recipient).toMatchObject({ addressId: 7, ward: 'Phường Cửa Nam' });
+    const card = branchCard();
+    expect(await within(card).findByText('Shop giao nội thành')).toBeInTheDocument();
+    expect(within(card).getByText(/30\.000/)).toBeInTheDocument();
+    expect(within(card).getByLabelText(/Bất kỳ lúc nào/)).toBeChecked();
+    expect(within(card).getByText('8:00–17:00, thứ Hai đến thứ Sáu')).toBeInTheDocument();
+    await waitFor(() => expect(lastPreview()?.branchOrders[0]).toMatchObject({ method: 'DELIVERY', shippingQuoteId: null, deliveryWindow: 'ANY_TIME',
+      recipient: expect.objectContaining({ addressId: 7 }) }));
+
+    fireEvent.click(within(card).getByLabelText(/Giờ hành chính/));
+    await waitFor(() => expect(lastPreview()?.branchOrders[0].deliveryWindow).toBe('OFFICE_HOURS'));
+    // Delivery is prepaid by VNPay only (FR-08-041, FR-08-058).
+    expect(screen.getByRole('radio', { name: /Tiền mặt|tiền mặt/ })).toBeDisabled();
+  });
+
+  it('shows GHTK with its quoted fee and no window outside the inner city', async () => {
+    api.quoteShipping.mockResolvedValue(ghtk);
+    renderPage();
+    fireEvent.click(await screen.findByLabelText(/Giao hàng/));
+    const card = branchCard();
+    expect(await within(card).findByText('Giao qua GHTK')).toBeInTheDocument();
+    expect(within(card).getByText(/42\.000/)).toBeInTheDocument();
+    expect(within(card).queryByText('Khung giờ giao')).toBeNull();
+    await waitFor(() => expect(lastPreview()?.branchOrders[0]).toMatchObject({ method: 'DELIVERY', shippingQuoteId: 'ghtk-1', deliveryWindow: null }));
+  });
+
+  it('says only store pickup is possible over the GHTK limit and keeps the branch on pickup', async () => {
+    api.quoteShipping.mockResolvedValue(overLimit);
+    renderPage();
+    fireEvent.click(await screen.findByLabelText(/Giao hàng/));
+    const card = branchCard();
+    expect(await within(card).findByText(/Chỉ nhận tại cửa hàng — Đơn trên 20\.000\.000đ/)).toBeInTheDocument();
+    expect(within(card).getByLabelText(/Nhận tại cửa hàng/)).toBeChecked();
+    expect(within(card).getByRole('radio', { name: /Giao hàng/ })).toBeDisabled();
+    await waitFor(() => expect(lastPreview()?.branchOrders[0]).toMatchObject({ method: 'PICKUP', recipient: null }));
+  });
+});

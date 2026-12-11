@@ -41,6 +41,9 @@ export function retailApi(request) {
     prepareOrder: orderId => request(`/api/v1/ready-ring-orders/${id(orderId)}/preparation`, { method: 'POST' }),
     handOverOrder: orderId => request(`/api/v1/ready-ring-orders/${id(orderId)}/pickup-confirmations`, { method: 'POST' }),
     dailyCash: (locationId, businessDate) => request('/api/v1/manager/retail-cash-collections', { query: { locationId, businessDate } }),
+    // Manager "Vùng giao nội thành" of an assigned branch (FR-08-054).
+    getDeliveryZone: locationId => request(`/api/v1/manager/retail-delivery-zones/${id(locationId)}`),
+    saveDeliveryZone: (locationId, body) => request(`/api/v1/manager/retail-delivery-zones/${id(locationId)}`, { method: 'PUT', body }),
     listSavedVouchers: () => request('/api/v1/members/me/saved-vouchers', { query: { limit: 100 } }),
     listPublicProductPromotions: () => request('/api/v1/promotions', { query: { scope: 'PRODUCT', limit: 100 }, auth: false }),
     getLoyaltyAccount: () => request('/api/v1/members/me/loyalty-accounts/current'),

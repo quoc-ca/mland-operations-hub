@@ -70,6 +70,7 @@ export const GROUPS = [
     tabs: [
       { id: 'orders', vi: 'Đơn bán lẻ', en: 'Retail orders', to: '/staff/retail-orders', match: ['/staff/retail-*'], visible: staffOrManager },
       { id: 'reconciliation', vi: 'Đối soát thanh toán', en: 'Payment reconciliation', to: '/manager/retail-payment-reconciliations', match: ['/manager/retail-payment-reconciliations*'], visible: manager },
+      { id: 'delivery-zones', vi: 'Vùng giao nội thành', en: 'Inner-city delivery area', to: '/manager/retail-delivery-zones', match: ['/manager/retail-delivery-zones*'], visible: manager },
     ],
   },
   {
