@@ -15,10 +15,14 @@ public final class RetailDeliveryZoneDtos {
 
     /**
      * {@code provinceCode}/{@code version} are null when the branch has no province yet: every delivery of the
-     * branch then goes to GHTK and the list cannot be saved (FR-08-055).
+     * branch then goes to GHTK and the list cannot be saved (FR-08-055). {@code provinceName} is null when the
+     * branch's province code is not in the active directory. {@code selected} holds only wards saved under the active
+     * directory version; {@code outdatedWardCount} counts wards saved under an earlier version, which no longer make
+     * an address inner city until the Manager chooses again (FR-08-087).
      */
     public record DeliveryZoneView(Long locationId, String provinceCode, String provinceName, Long version,
-                                   List<WardView> suggestions, List<WardView> selected, String updatedAt) { }
+                                   List<WardView> suggestions, List<WardView> selected, String updatedAt,
+                                   int outdatedWardCount) { }
 
     /** Replaces the whole set; {@code expectedVersion} is the version the Manager loaded. */
     public record SaveDeliveryZoneRequest(@NotNull Long expectedVersion,

@@ -42,7 +42,7 @@ class RetailDeliveryZoneMySqlIT {
     @BeforeEach
     void zoneInHanoi() {
         cleanUp();
-        jdbc.update("INSERT INTO retail_branch_delivery_zones (location_id, province_code) VALUES (?, 'HN')", LOCATION);
+        jdbc.update("INSERT INTO retail_branch_delivery_zones (location_id, province_code) VALUES (?, '01')", LOCATION);
     }
 
     @AfterEach
@@ -51,12 +51,13 @@ class RetailDeliveryZoneMySqlIT {
     }
 
     @Test
+    /** V225 seeds the branch provinces; V232 moves them to the VN-2026-V2 codes (Hà Nội '01', Đà Nẵng '48'). */
     void migrationSeedsBranchProvincesAndGuardsTheShopDeliveryWindow() {
         List<String> seeded = jdbc.queryForList("""
             SELECT CONCAT(l.code, '=', z.province_code) FROM retail_branch_delivery_zones z
             JOIN workshop_locations l ON l.id = z.location_id ORDER BY l.code""", String.class);
         assertThat(seeded).containsExactlyElementsOf(jdbc.queryForList("""
-            SELECT CONCAT(code, '=', CASE code WHEN 'DN-HAICHAU' THEN 'DN' ELSE 'HN' END) FROM workshop_locations
+            SELECT CONCAT(code, '=', CASE code WHEN 'DN-HAICHAU' THEN '48' ELSE '01' END) FROM workshop_locations
             WHERE code IN ('HN-HOANKIEM', 'HN-TAYHO', 'DN-HAICHAU') ORDER BY code""", String.class));
         List<String> checks = jdbc.queryForList("""
             SELECT CHECK_CLAUSE FROM information_schema.CHECK_CONSTRAINTS
@@ -72,29 +73,29 @@ class RetailDeliveryZoneMySqlIT {
     @Test
     void savesWardsOfTheProvinceAndRefusesAnyOtherCommune() {
         var view = zones.view(manager(), LOCATION);
-        assertThat(view.provinceCode()).isEqualTo("HN");
+        assertThat(view.provinceCode()).isEqualTo("01");
         assertThat(view.suggestions()).isNotEmpty();
         List<String> hanoiWards = jdbc.queryForList("""
             SELECT c.code FROM administrative_communes c
             JOIN administrative_directory_versions v ON v.version = c.directory_version AND v.status = 'ACTIVE'
-            WHERE c.province_code = 'HN' AND c.type = 'WARD' ORDER BY c.code LIMIT 2""", String.class);
+            WHERE c.province_code = '01' AND c.type = 'WARD' ORDER BY c.code LIMIT 2""", String.class);
         assertThat(hanoiWards).hasSize(2);
         assertThat(view.suggestions()).extracting(RetailDeliveryZoneDtos.WardView::code).containsAll(hanoiWards);
 
         var saved = zones.save(manager(), LOCATION, new RetailDeliveryZoneDtos.SaveDeliveryZoneRequest(view.version(), hanoiWards));
         assertThat(saved.version()).isGreaterThan(view.version());
         assertThat(saved.selected()).extracting(RetailDeliveryZoneDtos.WardView::code).containsExactlyInAnyOrderElementsOf(hanoiWards);
-        assertThat(zones.isInnerCity(LOCATION, "HN", hanoiWards.getFirst())).isTrue();
-        assertThat(zones.isInnerCity(LOCATION, "DN", hanoiWards.getFirst())).isFalse();
+        assertThat(zones.isInnerCity(LOCATION, "01", hanoiWards.getFirst())).isTrue();
+        assertThat(zones.isInnerCity(LOCATION, "48", hanoiWards.getFirst())).isFalse();
 
         List<String> notInnerCity = jdbc.queryForList("""
             (SELECT c.code FROM administrative_communes c
              JOIN administrative_directory_versions v ON v.version = c.directory_version AND v.status = 'ACTIVE'
-             WHERE c.province_code = 'HN' AND c.type <> 'WARD' LIMIT 1)
+             WHERE c.province_code = '01' AND c.type <> 'WARD' LIMIT 1)
             UNION ALL
             (SELECT c.code FROM administrative_communes c
              JOIN administrative_directory_versions v ON v.version = c.directory_version AND v.status = 'ACTIVE'
-             WHERE c.province_code <> 'HN' AND c.type = 'WARD' LIMIT 1)""", String.class);
+             WHERE c.province_code <> '01' AND c.type = 'WARD' LIMIT 1)""", String.class);
         assertThat(notInnerCity).hasSize(2);
         List<String> refused = new ArrayList<>(notInnerCity);
         refused.add("NO-SUCH-CODE");
@@ -106,6 +107,14 @@ class RetailDeliveryZoneMySqlIT {
         }
         // A refused save leaves the earlier set in place.
         assertThat(zones.view(manager(), LOCATION).selected()).hasSize(2);
+
+        // FR-08-087: a ward saved under an earlier directory version no longer counts and is reported as outdated.
+        jdbc.update("UPDATE retail_inner_city_wards SET directory_version = 'VN-2026-V1' WHERE location_id = ? AND commune_code = ?",
+            LOCATION, hanoiWards.getFirst());
+        assertThat(zones.isInnerCity(LOCATION, "01", hanoiWards.getFirst())).isFalse();
+        var afterChange = zones.view(manager(), LOCATION);
+        assertThat(afterChange.selected()).hasSize(1);
+        assertThat(afterChange.outdatedWardCount()).isEqualTo(1);
     }
 
     @Test
@@ -114,7 +123,7 @@ class RetailDeliveryZoneMySqlIT {
         List<String> wards = jdbc.queryForList("""
             SELECT c.code FROM administrative_communes c
             JOIN administrative_directory_versions v ON v.version = c.directory_version AND v.status = 'ACTIVE'
-            WHERE c.province_code = 'HN' AND c.type = 'WARD' ORDER BY c.code LIMIT 2""", String.class);
+            WHERE c.province_code = '01' AND c.type = 'WARD' ORDER BY c.code LIMIT 2""", String.class);
         CountDownLatch start = new CountDownLatch(1);
         List<Throwable> failures = Collections.synchronizedList(new ArrayList<>());
         ExecutorService pool = Executors.newFixedThreadPool(2);

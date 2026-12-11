@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest';
-import { carrierPeriod, carrierStats, carrierTab } from '../ui/carrier/CarrierPages';
+import React from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { json, mockFetch, renderRoutes } from '../../../test/render';
+import { CarrierOrdersPage, canReturnToShop, carrierPeriod, carrierStats, carrierTab } from '../ui/carrier/CarrierPages';
 import { messages } from '../messages';
 
 const NOW = Date.parse('2026-11-20T03:00:00Z'); // 20/11 10:00 Vietnam time
@@ -72,5 +75,68 @@ describe('GHTK home page notice (Session 2026-11-23)', () => {
       { status: 'DELIVERED', createdAt: '2026-11-20T02:00:00Z' },
     ], now);
     expect(counts).toEqual({ today: 2, waitingPickup: 1, delivering: 1 });
+  });
+});
+
+describe('GHTK returns to the shop (FR-08-070)', () => {
+  afterEach(() => vi.restoreAllMocks());
+  const shipment = overrides => ({
+    id: 's1', trackingNumber: 'S1234567890', status: 'HANDED_TO_CARRIER', version: 3, orderCode: 'ML261211ABCD', pickupLocationId: 1,
+    recipientName: 'Nguyễn A', recipientPhone: '0900000000', recipientAddress: '12 Phố Huế', itemQuantity: 1, shippingCharge: '30000',
+    createdAt: '2026-12-11T01:00:00Z', ...overrides,
+  });
+  function renderPortal(items, handlers = {}) {
+    const calls = mockFetch({
+      'GET /api/v1/product-selling-locations': json(200, [{ id: 1, name: 'Hoàn Kiếm' }]),
+      'GET /api/v1/carrier/shipments': json(200, { items, page: 0, size: 200, totalElements: items.length, totalPages: 1 }),
+      ...handlers,
+    });
+    renderRoutes([{ path: '/carrier/orders', element: <CarrierOrdersPage /> }], { path: '/carrier/orders' });
+    return calls;
+  }
+
+  it('puts returned and switched shipments in their own tabs', () => {
+    expect(carrierTab('RETURNING')).toBe('RETURNS');
+    expect(carrierTab('RETURNED')).toBe('RETURNS');
+    expect(carrierTab('SWITCHED_TO_PICKUP')).toBe('CANCELLED');
+    expect(messages.vi['carrier.status.RETURNING']).toBe('Đang trả hàng');
+    expect(messages.vi['carrier.status.SWITCHED_TO_PICKUP']).toBe('Đã hủy');
+  });
+
+  it('offers the returns only on a ready-ring parcel the courier has collected', () => {
+    expect(canReturnToShop(shipment())).toBe(true);
+    expect(canReturnToShop(shipment({ status: 'IN_TRANSIT' }))).toBe(false);
+    expect(canReturnToShop(shipment({ status: 'READY_FOR_CARRIER' }))).toBe(false);
+    expect(canReturnToShop(shipment({ id: 'CUST_SHIP_7' }))).toBe(false);
+  });
+
+  it('asks again, then records "Hoàn về shop"', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const calls = renderPortal([shipment()], { 'POST /api/v1/carrier/shipments/s1/transitions': json(200, { id: 's1', status: 'RETURNING', version: 4 }) });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Hoàn về shop' }));
+
+    await waitFor(() => expect(calls.some(call => call.method === 'POST')).toBe(true));
+    expect(confirm).toHaveBeenCalledWith('Hoàn đơn ML261211ABCD về shop? Đơn của khách sẽ bị hủy.');
+    expect(calls.find(call => call.method === 'POST').body).toEqual({ action: 'CARRIER_RETURNED', expectedVersion: 3 });
+  });
+
+  it('records nothing when the partner says no to "Đồng kiểm không đạt"', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const calls = renderPortal([shipment()]);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Đồng kiểm không đạt' }));
+
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining('ML261211ABCD'));
+    expect(calls.some(call => call.method === 'POST')).toBe(false);
+  });
+
+  it('shows no return button on a custom-order parcel', async () => {
+    renderPortal([shipment({ id: 'CUST_SHIP_7', trackingNumber: 'S7777777777' })]);
+
+    await screen.findByText('S7777777777');
+    expect(screen.getByRole('button', { name: 'Giao thành công' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Hoàn về shop' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Đồng kiểm không đạt' })).toBeNull();
   });
 });

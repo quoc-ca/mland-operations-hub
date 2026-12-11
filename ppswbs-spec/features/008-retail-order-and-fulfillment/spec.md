@@ -81,8 +81,8 @@ baseline inventories must be synchronized with this decision before implementati
   stay out of scope.)*
 
 The feature consumes product/catalogue data from FE-02, promotion and loyalty
-eligibility from FE-06, payment capability from the shared payment domain, and
-workflow email delivery from the shared notification capability. It does not
+eligibility from FE-06 and payment capability from the shared payment domain;
+it sends no email or SMS (Session 2026-12-09). It does not
 own catalogue maintenance, promotion policy administration, payment-provider
 configuration, accounting, or executive reporting in FE-10.
 
@@ -654,6 +654,137 @@ All answers below are Thinh's decisions of 2026-12-09 unless marked otherwise.
   retail; the outcome is requested from FE-06 (Khương). Until it exists the
   cancellation and refund still happen and FE-08 keeps the restoration pending.
 
+### Session 2026-12-10 (Slice B screens and contract)
+
+When the frontend of Slice B (T100, T101) started, most Staff action labels, the
+slot and reason labels, the "Giao thành công" form, the Member card lines, a place
+for a Staff member who delivers instead of the Staff in charge, and the API of
+Slice B were not written down (frontend ERROR-LOG FE-DESIGN-0001). All answers
+below are Thinh's decisions of 2026-12-10.
+
+- Q: Which labels do the Staff delivery actions use? → A: "Nhận giao" (`TAKE`),
+  "Hẹn giao" (`SCHEDULE`), "Khách dời lịch" (`RESCHEDULE_CUSTOMER`), "Shop đổi
+  lịch" (`RESCHEDULE_SHOP`), "Bắt đầu giao" (`DEPART`), "Giao thành công"
+  (`DELIVERED`) and "Giao không thành công" (`FAIL`).
+- Q: How are the slots and reasons shown? → A: Slots "Sáng (8:00–12:00)",
+  "Chiều (12:00–17:00)" and "Tối (17:00–20:00)". Failure reasons: `NO_ANSWER`
+  "Không liên lạc được (3 cuộc gọi trong ngày)", `CUSTOMER_POSTPONED` "Khách hẹn
+  lại sau khi shop đã đi giao", `CUSTOMER_ABSENT` "Khách vắng khi shop đến" and
+  `CUSTOMER_RESCHEDULED_TOO_OFTEN` "Khách xin dời lịch lần thứ 3". Shop-change
+  reasons: `SHIPPER_UNAVAILABLE` "Nhân viên giao bận" and
+  `SHOP_MISSED_APPOINTMENT` "Shop lỡ hẹn".
+- Q: What does the "Giao thành công" form ask? → A: A required tick "Khách đã
+  đồng kiểm và ký nhận", then "Người nhận": "Đúng người trên đơn" (default) or
+  "Người nhận thay". A substitute receiver needs "Tên người nhận thay" and "Mã đơn
+  người nhận đọc"; the server checks the code against the order code (FR-08-052,
+  FR-08-064).
+- Q: How does the Member card show the delivery facts (FR-08-075)? → A: "Shop
+  giao" or "Giao qua GHTK" with the fee; for `SHOP_DELIVERY` also "Khung giờ
+  nhận: <window>", "Người giao: <name> · <phone>" once a shipper is assigned,
+  "Lịch hẹn: <Sáng|Chiều|Tối> <dd/MM> (<hours>)", for example "Lịch hẹn: Sáng
+  12/12 (8:00–12:00)", "Đang giao lần n/3 · Đã dời lịch k/2" and one line per
+  counted failure "Lần i không thành công: <reason> · <time>".
+- Q: Where does a Staff member who delivers instead of the Staff in charge find
+  the order (FR-08-060, User Story 7 scenario 9)? → A: The tab "Đơn tôi giao"
+  lists the actor's own active deliveries first, then a section "Đồng nghiệp đang
+  giao" with the branch's other active shop deliveries (`SCHEDULING`,
+  `SCHEDULED`, `OUT_FOR_DELIVERY`) and the same actions. The tab count counts the
+  actor's own deliveries only.
+- Q: What does the Slice B API carry? → A: As recorded in data-model.md
+  "Delivery redesign" and the OpenAPI contract: the Staff transition body adds
+  `action`, `date`, `slot`, `reason`, `inspectionConfirmed`,
+  `receivedByRecipient`, `receiverName` and `orderCode`; the Staff list and
+  detail add `fulfilmentMethod` and `shopDelivery`; the Member order adds
+  `delivery`, which never carries a Staff account id.
+
+### Session 2026-12-10 (Slice C screens)
+
+Before the frontend of Slice C (T102 to T107), the Manager refund page, the
+cause labels, the Slice C lines of the Member card and the new Staff and GHTK
+partner buttons had no wording (frontend ERROR-LOG FE-DESIGN-0002). All answers
+below are Thinh's decisions of 2026-12-10.
+
+- Q: How does the Manager page "Hoàn tiền bán lẻ" look (FR-08-078)? → A: Tabs
+  "Chờ hoàn tiền" and "Đã hoàn tiền" with counts; the sidebar item "Hoàn tiền
+  bán lẻ" sits next to "Vùng giao nội thành". A card shows the order code, the
+  branch, the cause, the refund amount, "Mã GD VNPay gốc" and the creation time.
+  A pending card has the field "Mã giao dịch hoàn tiền" and the button "Xác nhận
+  đã hoàn tiền", which asks "Xác nhận đã hoàn <amount> cho đơn <code>? Mã giao
+  dịch: <refund code>"; a refunded card shows "Đã hoàn tiền · Mã GD <code> ·
+  <Manager> · <time>".
+- Q: Which cause labels do the Manager, the Member and the history use? → A:
+  `DELIVERY_FAILED` "Giao không thành công 3 lần", `CARRIER_RETURNED` "GHTK hoàn
+  hàng về shop", `INSPECTION_FAILED` "Đồng kiểm không đạt",
+  `PICKUP_NOT_COLLECTED` "Quá 72 giờ không đến nhận" and `SWITCHED_TO_PICKUP`
+  "Chuyển sang nhận tại cửa hàng (hoàn phí giao)".
+- Q: What does the Member card add (FR-08-068, FR-08-069, FR-08-075)? → A: A
+  ready pickup order with a deadline shows "Nhận hàng trước <time>". "Chuyển
+  sang nhận tại cửa hàng" appears when FR-08-068 allows it and asks "Chuyển đơn
+  <code> sang nhận tại <branch>? Phí giao <fee> sẽ được hoàn. Hàng giữ 72 giờ kể
+  từ khi sẵn sàng." or, once an attempt started, "… Phí giao không được hoàn vì
+  shop đã đi giao. …". A cancelled paid order shows "Lý do huỷ: <cause>" and
+  "Hoàn tiền: <amount> · Chờ hoàn tiền" or "Hoàn tiền: <amount> · Đã hoàn tiền ·
+  Mã GD <code>".
+- Q: Which buttons do Staff and the GHTK partner get (FR-08-065, FR-08-070,
+  FR-08-073)? → A: On an `OUT_FOR_DELIVERY` shop delivery, Staff have "Đồng kiểm
+  không đạt" with the reason "Sai mẫu" (`WRONG_ITEM`), "Sai size" (`WRONG_SIZE`)
+  or "Hàng lỗi hoặc hỏng" (`DAMAGED`), stored as the history reason. The Staff tab
+  "Chờ nhận lại hàng" follows "Đã giao GHTK" and offers "Đã nhận lại hàng", asked
+  again before it is recorded. On a `HANDED_TO_CARRIER` shipment the GHTK partner
+  portal offers "Hoàn về shop" and "Đồng kiểm không đạt", each asked again.
+
+### Session 2026-12-11 (refund on the VNPay sandbox)
+
+- Q: The VNPay sandbox merchant portal cannot refund; how is FR-08-072 shown in
+  the demo? → A: The design stays as it is: no VNPay refund API and no fake
+  refund button. On the sandbox the Manager records a demo refund code such as
+  `DEMO-0001` with "Xác nhận đã hoàn tiền"; in production the code comes from the
+  VNPay merchant portal (Thinh, 2026-12-11).
+
+### Session 2026-12-11 (live GHTK shipments) — approved by Tech Lead Phan Sơn, 2026-12-11
+
+Evidence (GHTK staging, shop S23174273, 2026-12-11): GHTK support answered that
+on staging the shop creates a token and posts orders by API (the web form stays
+blocked until the account is verified). With a token holding the order
+permissions, `POST /services/shipment/order/?ver=1.5` created orders,
+`GET /services/shipment/v2/{label}` and `.../v2/partner_id:{id}` read them, and
+`POST /services/shipment/cancel/{label}` cancelled them; every test order was
+cancelled (status -1). A second create with the same partner id returned 422
+`ORDER_ID_EXIST` with the existing label; a missing ward returned 422 code
+30311; the first cancel answered `success:false` although the order was
+cancelled, so a cancel is confirmed only by reading the status; a 38-character
+partner id was accepted; tags 2 and 10 were accepted and the fee kept its
+carriage part (insurance 0.5% of a declared value from 1,000,000 VND).
+
+- Q: Does V1 create real GHTK orders? → A: Yes, behind a switch (Thinh,
+  2026-12-11). With live shipments on, a GHTK branch order gets a real GHTK
+  order (FR-08-079 to FR-08-086); with them off, the simulated partner portal
+  of Session 2026-11-20 works as before. This lifts the deferral of FR-08-025
+  to FR-08-030 in Session 2026-11-25 for live mode. A production deployment runs
+  with live shipments on, so FR-08-031 still holds there.
+- Q: When is the GHTK order created? → A: When Staff record "Đã chuẩn bị xong"
+  (Thinh, 2026-12-11), not right after payment: GHTK only comes for a packed
+  parcel, and a switch to pickup while the shop is still preparing needs no
+  GHTK cancel. This amends FR-08-025.
+- Q: What happens to the simulated portal in live mode? → A: It still lists the
+  retail GHTK shipments, read-only; their steps come from GHTK (FR-08-085).
+  Custom-order shipments (FE-07) keep using the portal unchanged.
+- Q: How does the platform learn the GHTK status? → A: GHTK's webhook, plus a
+  periodic status job for a missed webhook and for local runs that GHTK cannot
+  reach (FR-08-083, FR-08-084).
+- Q: Where does GHTK pick up? → A: One pickup address for every branch, the one
+  already used for the fee quote (Thinh, 2026-12-11). Known limit: an order of
+  another branch shows that address as its pickup point.
+- Q: A parcel GHTK returns to the shop (refused at the door, unreachable)? → A:
+  Cause `CARRIER_RETURNED` with the goods-only refund; the shipping fee is not
+  refunded because GHTK carried the parcel (Thinh, 2026-12-11). GHTK has no
+  "inspection failed" status, so a live GHTK shipment never gets the full refund
+  of `INSPECTION_FAILED`; that result stays with shop delivery and the simulated
+  portal.
+- Q: Which GHTK order tags? → A: Tag 2 (Giá trị cao/Đặc biệt) and tag 10 (Cho
+  xem hàng). The tag 11 named in Session 2026-12-09 is not in GHTK's list; "cho
+  xem hàng" is tag 10 (api.ghtk.vn, read 2026-12-11).
+
 ## User Scenarios & Testing
 
 ### User Story 1 - Prepare a retail purchase (Priority: P1)
@@ -957,7 +1088,7 @@ appointment and result in "Đơn của tôi".
    the order becomes delivered and completed, and no return is offered.
 6. **Given** the shipper set out, **When** the customer is absent, postpones, or
    does not answer three calls that day, **Then** the shipper records a failed
-   attempt with that reason and the Member sees "Lần giao n/3" and the reason.
+   attempt with that reason and the Member sees "Đang giao lần n/3" and the reason.
 7. **Given** two failed attempts, **When** the shipper agrees a new appointment,
    **Then** the third attempt is scheduled without any extra fee.
 8. **Given** the shop cannot keep an appointment, **When** the shipper records a
@@ -1164,6 +1295,8 @@ sees the code; an uncollected pickup order is cancelled after 3 days the same wa
   raw credentials, payment secrets, or unnecessary personal data.
 - **FR-08-022**: The system MUST send only approved workflow notifications and
   MUST not treat email delivery as a business decision or payment proof.
+  *(Session 2026-12-09: FE-08 sends no email or SMS; the customer follows
+  "Đơn của tôi".)*
 - **FR-08-023**: The system MUST delete or irreversibly obscure GHTK recipient,
   contact, address, and optional note data 30 days after the original actual
   handoff while preserving minimized order, payment, and custody evidence.
@@ -1180,6 +1313,8 @@ sees the code; an uncollected pickup order is cancelled after 3 days the same wa
 > (`mockTrackingNumber`); the courier steps are recorded by the GHTK partner account
 > (role `CARRIER`) in the simulated portal of Session 2026-11-20; GHTK is called only
 > for the delivery fee (FR-08-024).
+> **Session 2026-12-11 (approved):** with live shipments on, FR-08-079 to FR-08-086
+> apply instead; FR-08-025 is amended to create the GHTK order at "Đã chuẩn bị xong".
 
 - **FR-08-025**: After verified full payment, the system MUST create the GHTK
   shipment once using the accepted partner order identifier and MUST persist the
@@ -1450,6 +1585,14 @@ Inner-city delivery by the shop
   move the shipment to `DELIVERED`, set the branch order delivered and completed
   with the delivery time (received time, Session 2026-11-20), and record
   the shipper. No return or exchange MAY be requested afterwards.
+  *Change approved 2026-12-12 (requested by thinh, Tech Lead: Phan Sơn):* the
+  details of a delivered or cancelled `SHOP_DELIVERY` order on the Member card
+  keep "Người giao: <name> · <phone>" (FR-08-075 shows the delivery lines only
+  while the order is on its way). Also: the
+  Staff screen offers no substitute receiver; "Giao thành công" always records
+  the recipient on the order (`receivedByRecipient = true`). The server still
+  accepts and checks a substitute receiver, so the rule can come back without a
+  backend change.
 - **FR-08-065**: "Đồng kiểm không đạt" (wrong item, size or condition, the shop's
   fault) MUST cancel the branch order, move the shipment to `RETURNING` and
   create a full refund request (FR-08-071).
@@ -1510,7 +1653,8 @@ Refunds, stock and benefits
   characters) and confirming. The server MUST store the code, Manager and time,
   MUST make a repeated confirmation a no-op, and MUST NOT call any VNPay refund
   API or change the amount. Staff, Members and Managers of other branches MUST be
-  refused.
+  refused. *(Session 2026-12-11: on the VNPay sandbox, which has no portal refund,
+  the Manager records a demo code such as `DEMO-0001`.)*
 - **FR-08-073**: Staff of the branch MUST confirm "Đã nhận lại hàng" for a
   `RETURNING` shipment; the confirmation moves it to `RETURNED` and returns its
   quantities to the branch's sellable stock exactly once.
@@ -1528,7 +1672,7 @@ Visibility, audit and pages
 - **FR-08-075**: The Member order card MUST show, for its own branch orders only:
   the delivery method and fee; for `SHOP_DELIVERY` the delivery window, the
   shipper's name and phone once assigned, the current appointment (date and
-  slot), "Lần giao n/3", each counted failure with reason and time, and the
+  slot), "Đang giao lần n/3", each counted failure with reason and time, and the
   reschedules used; the pickup deadline for pickup orders; and for a cancelled
   paid order the cause, the refund amount and status, and the refund transaction
   code once refunded. It MUST NOT show internal notes, other Members' data or the
@@ -1540,12 +1684,95 @@ Visibility, audit and pages
   MUST NOT create a second effect.
 - **FR-08-077**: The Staff retail page MUST add the tabs Chờ nhận giao, Đơn tôi
   giao and Chờ nhận lại hàng (FR-08-051) with counts, and each card MUST offer
-  only the actions valid for the actor and state.
+  only the actions valid for the actor and state. *(Session 2026-12-10: Đơn tôi
+  giao also shows the section "Đồng nghiệp đang giao" with the branch's other
+  active shop deliveries; its count is the actor's own deliveries only.)*
 - **FR-08-078**: The Manager MUST have two pages, limited to delegated branches:
   "Vùng giao nội thành" (`/manager/retail-delivery-zones`, FR-08-054) and "Hoàn
   tiền bán lẻ" (`/manager/retail-refunds`, list of pending and refunded requests
   with FR-08-072). A cancelled paid branch order MUST be exposed to FE-10 as
   cancelled with its refund amount so that revenue excludes it (FR-08-049).
+
+Live GHTK shipments (Session 2026-12-11, approved by Tech Lead Phan Sơn)
+
+- **FR-08-079**: With live shipments on, "Đã chuẩn bị xong" on a `PREPARING`
+  GHTK shipment MUST create one GHTK order with: partner order id
+  `<branch order id>-<round>` (round 1, raised only by FR-08-081); one product
+  line "Nhẫn Mland" with the ring count as quantity and 0.05 kg each (FR-08-040);
+  declared value = goods value (FR-08-057); recipient name, phone, address,
+  ward, province and district when stored, hamlet "Khác"; the configured pickup
+  name, address, ward, district, province and phone; `pick_money=0`,
+  `is_freeship=1`, `transport=road`, `pick_option=cod`, tags 2 and 10. On
+  success the shipment MUST store the GHTK label, status code and time, GHTK's
+  fee and estimated pick and delivery text, and move to `READY_FOR_CARRIER`. The
+  fee the Member paid never changes.
+- **FR-08-080**: A GHTK refusal (for example 422 code 30311, missing ward) MUST
+  keep the shipment `PREPARING` with creation state `FAILED` and show GHTK's
+  message to Staff, who may press "Đã chuẩn bị xong" again. A timeout, network
+  error or 5xx MUST keep it `PREPARING` with creation state `UNKNOWN`; the next
+  press or the status job MUST first read the order by partner id and adopt it
+  when it exists. `ORDER_ID_EXIST` for the same partner id MUST adopt the label
+  it returns. A retry never uses a new partner id and never touches the payment
+  (FR-08-026). While `PREPARING` the Member may still switch to pickup.
+- **FR-08-081**: When the Member switches a live `READY_FOR_CARRIER` shipment to
+  pickup (FR-08-068), the server MUST cancel the GHTK order and then read its
+  status; only status -1 lets the switch go on. Otherwise it MUST refuse with
+  `RETAIL_SWITCH_NOT_ALLOWED` (GHTK already has the parcel), or with
+  `RETAIL_INTEGRATION_UNAVAILABLE` when GHTK cannot be reached. A GHTK
+  cancellation the shop did not ask for, before pickup, MUST move the shipment
+  back to `PREPARING` (action `GHTK_CANCELLED`), raise the round, and show Staff
+  "GHTK đã huỷ đơn" so they press "Đã chuẩn bị xong" again.
+- **FR-08-082**: The webhook and the status job MUST apply GHTK's status with
+  this mapping and never move a shipment backward (a jump applies the moves in
+  between in order):
+
+  | GHTK status | Platform |
+  | --- | --- |
+  | 1, 2, 7, 8, 12 | stays `READY_FOR_CARRIER` |
+  | 3, 4, 9, 10 | `HANDED_TO_CARRIER` |
+  | 5, 6 | `DELIVERED` |
+  | 11, 20, 21 | `RETURNING`; the paid branch order is cancelled with `CARRIER_RETURNED` and the goods-only refund is requested in the same transaction (FR-08-071) |
+  | -1 | FR-08-081 |
+  | 13 and any other code | stored for Staff and Manager, no move |
+  | 45, 49, 123, 127, 128, 410 | ignored (GHTK marks them informational) |
+
+  `RETURNED` and the stock return still need Staff "Đã nhận lại hàng"
+  (FR-08-073). Every applied move MUST write a history entry with actor "GHTK"
+  and the GHTK status and reason codes.
+- **FR-08-083**: The webhook `POST /api/v1/integrations/ghtk/shipment-updates?hash=<secret>`
+  MUST answer 401 and store nothing when the secret is missing or wrong. With
+  the right secret it MUST answer 200, find the shipment by label (or partner
+  id), ignore an unknown one, and MUST NOT trust the status in the body: it
+  reads the current status from GHTK and applies FR-08-082. When GHTK cannot be
+  reached the shipment is left to the job. No raw payload is stored or logged.
+- **FR-08-084**: A status job MUST run every 5 minutes (configurable), also on the
+  local profile, for live shipments that are `READY_FOR_CARRIER` or
+  `HANDED_TO_CARRIER` or whose creation state is `UNKNOWN`, at most 100 per run,
+  least recently read first; a GHTK error leaves the shipment for the next run.
+- **FR-08-085**: In live mode the GHTK partner portal MUST show live retail
+  shipments with their GHTK label and status and no buttons, and the server MUST
+  refuse a portal step on them (409 `RETAIL_CARRIER_LIVE`). The Staff card MUST
+  show the GHTK label, GHTK status, last update and any creation error. The
+  Member card MUST show the GHTK label as tracking number and GHTK's estimated
+  delivery (FR-08-030). Whether a shipment is live is fixed when it is created
+  at GHTK; the switch only decides new creations.
+- **FR-08-086**: Live shipments MUST be configured on the server only:
+  `GHTK_SHIPMENT_ENABLED` (default off), `GHTK_WEBHOOK_SECRET`,
+  `GHTK_PICKUP_NAME`, `GHTK_PICKUP_TEL`, `GHTK_SHIPMENT_SYNC_DELAY_MS` (default
+  300000), reusing `GHTK_BASE_URL`, `GHTK_TOKEN`, `GHTK_CLIENT_SOURCE` and
+  `GHTK_PICKUP_ADDRESS/PROVINCE/DISTRICT/WARD`. When live shipments are on but
+  a required value is missing, "Đã chuẩn bị xong" MUST be refused with
+  `RETAIL_INTEGRATION_UNAVAILABLE` and nothing is sent.
+- **FR-08-087** (approved 2026-12-12, Tech Lead: Phan Sơn): An
+  inner-city ward MUST count only under the administrative directory version it
+  was saved with. When the active directory changes (for example to the
+  post-1/7/2025 wards), wards saved under an earlier version MUST NOT make an
+  address inner city, so those deliveries go to GHTK until the Manager saves the
+  list again. The Manager page MUST show only wards of the active version as
+  selected, say how many wards were chosen from an earlier directory, and say
+  when the branch's province code is not in the active directory. FE-08 reads
+  the directory only through the account-management facade and adds no
+  old-to-new ward mapping.
 
 ### Logical Data Ownership
 
@@ -1561,6 +1788,7 @@ Visibility, audit and pages
 | Audit evidence | Actor, action, scope, outcome, safe correlation reference, and timestamp without raw sensitive payloads. |
 | Branch delivery zone (2026-12-09) | Branch, province code, set of inner-city `WARD` commune codes with directory version, version, last Manager and time. |
 | Shop delivery (2026-12-09) | Delivery window, shipper account and name/phone snapshot, current appointment (date, slot), counted failures, customer reschedules used, history of every delivery action. |
+| Live GHTK shipment (2026-12-11) | Live or simulated mode, partner order id and round, creation state and safe error, GHTK label, last GHTK status and reason code with time, last read time, GHTK fee, estimated pick and delivery text. |
 | Retail refund request (2026-12-09) | Branch order, cause, amount, original VNPay reference, state `PENDING`/`REFUNDED`, VNPay refund transaction code, Manager and time. |
 
 ## State Model
@@ -1668,7 +1896,8 @@ inferred from a browser redirect.
 - **GHTK order API, target values once a partner account exists (Session
   2026-12-09)**: declared value = goods value of FR-08-057, tag 2 (high value)
   and tag 11 (đồng kiểm), `transport=road`, no `xteam`, no COD (`pick_money=0`).
-  Not called in V1.
+  Session 2026-12-11: GHTK's list has no tag 11; "Cho xem hàng" is tag
+  10. Called when live shipments are on (FR-08-079).
 - **VNPay merchant portal**: refunds are made there by a Manager, outside the
   system; FE-08 only records the refund transaction code (FR-08-072).
 - **Administrative directory (FE-01)**: provinces and communes with their type

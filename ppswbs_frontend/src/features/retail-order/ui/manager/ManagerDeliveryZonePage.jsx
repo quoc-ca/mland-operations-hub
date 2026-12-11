@@ -69,6 +69,8 @@ function DeliveryZoneEditor() {
     {zone.error && <ErrorNotice error={zone.error} onRetry={zone.reload} />}
     {data && !zone.loading && (!data.provinceCode ? <p className="notice">{t('zone.noProvince')}</p> : <>
       <p>{t('zone.province')}: <strong>{data.provinceName || data.provinceCode}</strong></p>
+      {!data.provinceName && <p className="notice" role="status">{t('zone.provinceMissing', { code: data.provinceCode })}</p>}
+      {data.outdatedWardCount > 0 && <p className="notice" role="status">{t('zone.outdated', { count: data.outdatedWardCount })}</p>}
       <h2>{t('zone.selected', { count: draft.length })}</h2>
       {draft.length === 0 ? <p className="muted">{t('zone.noneSelected')}</p>
         : <ul className="zone-chips" aria-label={t('zone.selected', { count: draft.length })}>{draft.map(code => <li key={code}><span>{names.get(code) || code}</span><button type="button" className="text-link" aria-label={t('zone.remove', { name: names.get(code) || code })} onClick={() => toggle(code)}>×</button></li>)}</ul>}

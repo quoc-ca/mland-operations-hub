@@ -44,6 +44,9 @@ export function retailApi(request) {
     // Manager "Vùng giao nội thành" of an assigned branch (FR-08-054).
     getDeliveryZone: locationId => request(`/api/v1/manager/retail-delivery-zones/${id(locationId)}`),
     saveDeliveryZone: (locationId, body) => request(`/api/v1/manager/retail-delivery-zones/${id(locationId)}`, { method: 'PUT', body }),
+    // Manager "Hoàn tiền bán lẻ" of the assigned branches (FR-08-072, FR-08-078).
+    listRefunds: (query = {}) => request('/api/v1/manager/retail-refunds', { query }),
+    markRefunded: (refundId, body) => request(`/api/v1/manager/retail-refunds/${id(refundId)}/refunded`, { method: 'POST', body }),
     listSavedVouchers: () => request('/api/v1/members/me/saved-vouchers', { query: { limit: 100 } }),
     listPublicProductPromotions: () => request('/api/v1/promotions', { query: { scope: 'PRODUCT', limit: 100 }, auth: false }),
     getLoyaltyAccount: () => request('/api/v1/members/me/loyalty-accounts/current'),
@@ -52,6 +55,8 @@ export function retailApi(request) {
     createCheckout: (body, key = newCommandId()) => request('/api/v1/ready-ring-orders', { method: 'POST', body, idempotencyKey: key }),
     initiatePayment: (checkoutId, key = newCommandId()) => request(`/api/v1/ready-ring-checkouts/${id(checkoutId)}/payment`, { method: 'POST', idempotencyKey: key }),
     // One cash branch order before Staff confirmed it (FR-08-046); the other branch orders stay.
+    // Member "Chuyển sang nhận tại cửa hàng" of a paid delivery order (FR-08-068).
+    switchToPickup: orderId => request(`/api/v1/ready-ring-orders/${id(orderId)}/pickup-switches`, { method: 'POST' }),
     cancelOrder: (orderId, key = newCommandId()) => request(`/api/v1/ready-ring-orders/${id(orderId)}/cancellations`, { method: 'POST', idempotencyKey: key }),
     cancelCheckout: (checkoutId, key = newCommandId()) => request(`/api/v1/ready-ring-checkouts/${id(checkoutId)}/cancellations`, { method: 'POST', idempotencyKey: key }),
   };

@@ -6,6 +6,7 @@ import { useEnumLabel, useFormat, useT } from '../../../../shared/i18n/I18nProvi
 import { ErrorNotice, Loading, useResource } from '../../../../shared/ui/components';
 import { FlashToast } from '../FlashToast';
 import { OPEN_TASK_TABS, pickupTab, shipmentTab } from './staffTabs';
+import { ShopDeliveryCard } from './ShopDeliveryCard';
 import { newCommandId } from '../../../../shared/api/http';
 import { useRetailApi } from '../../application/useRetailApi';
 import { cardToggleProps, orderCode, OrderMoneyRows, useDisplayTime } from '../orderCode';
@@ -18,15 +19,19 @@ import { sharedMessages } from '../../../../shared/ui/messages';
  * Đang chuẩn bị hàng → (GHTK) Chờ ĐVVC lấy hàng → Đã bàn giao cho ĐVVC → Hoàn thành, or (pickup) Chờ khách nhận →
  * Hoàn thành. Each card offers only the action of its stage. Staff only packs a GHTK order; the GHTK partner records
  * the courier pickup and the delivery on /carrier/orders (FE-01 role CARRIER, V190).
+ * Shop delivery (T100, FR-08-077, Session 2026-12-10): the tabs Chờ nhận giao and Đơn tôi giao, the latter with the
+ * section "Đồng nghiệp đang giao"; each shop delivery card offers the steps of its state (ShopDeliveryCard).
  */
 // The stage names (staff.shipment.*), tab names (staff.tab.*), card pills (staff.pill.*), next actions (staff.nextAction.*)
 // and waiting notes (staff.courierWaiting.*) live in the dictionary (VI/EN switch, Session 2026-11-23).
 export const nextShipmentStatus = { PREPARING: 'READY_FOR_CARRIER' };
 /** Stages in which Staff is only waiting for the courier. */
 const COURIER_WAITING = ['READY_FOR_CARRIER', 'HANDED_TO_CARRIER', 'IN_TRANSIT'];
-const SHIPMENT_STATUSES = ['PREPARING', 'READY_FOR_CARRIER', 'HANDED_TO_CARRIER', 'IN_TRANSIT', 'DELIVERED'];
-// GHTK work first, then the counter (cash, pickup), then history (Thinh, 2026-11-20).
-const TABS = ['PREPARING', 'AWAITING_CARRIER', 'HANDED_OVER', 'AWAITING_CASH', 'TO_HAND_OVER', 'HISTORY'];
+const SHIPMENT_STATUSES = ['PREPARING', 'AWAITING_SHIPPER', 'SCHEDULING', 'SCHEDULED', 'OUT_FOR_DELIVERY',
+  'READY_FOR_CARRIER', 'HANDED_TO_CARRIER', 'IN_TRANSIT', 'DELIVERED', 'RETURNING', 'RETURNED'];
+// Delivery work first (shop delivery, then GHTK), then the counter (cash, pickup), then history (Thinh, 2026-11-20).
+// "Chờ nhận lại hàng" follows "Đã giao GHTK" (Session 2026-12-10, FR-08-073).
+const TABS = ['PREPARING', 'AWAITING_SHIPPER', 'MY_DELIVERIES', 'AWAITING_CARRIER', 'HANDED_OVER', 'AWAITING_RETURN', 'AWAITING_CASH', 'TO_HAND_OVER', 'HISTORY'];
 // Addresses and bookmarks of the former tabs keep working.
 const LEGACY_TABS = { TO_SHIP: 'PREPARING', SHIPPING: 'HANDED_OVER' };
 
@@ -85,7 +90,8 @@ export function StaffOrders({ initialTab }) {
 
   const rows = useMemo(() => [
     ...(Array.isArray(desk.data) ? desk.data : []).map(row => ({ kind: 'PICKUP', key: `p-${row.order.id}`, tab: pickupTab(row), code: orderCode(row.order), sortAt: row.order.orderedAt, row })),
-    ...(shipments.data || []).map(row => ({ kind: 'SHIPMENT', key: `s-${row.id}`, tab: shipmentTab(row), code: orderCode({ orderCode: row.orderCode, id: row.branchOrderId }), sortAt: row.updatedAt || row.createdAt, row })),
+    ...(shipments.data || []).map(row => ({ kind: 'SHIPMENT', key: `s-${row.id}`, tab: shipmentTab(row), code: orderCode({ orderCode: row.orderCode, id: row.branchOrderId }), sortAt: row.updatedAt || row.createdAt, row }))
+      .filter(item => item.tab),
   ], [desk.data, shipments.data]);
   const counts = useMemo(() => rows.reduce((acc, item) => { acc[item.tab] = (acc[item.tab] || 0) + 1; return acc; }, {}), [rows]);
   // Opening the page without a chosen tab shows the first tab, left to right, that has orders (Thinh, 2026-11-21).
@@ -106,11 +112,14 @@ export function StaffOrders({ initialTab }) {
 
   const term = search.trim().toLowerCase();
   const matches = item => !term || item.code.toLowerCase().includes(term)
-    || (item.kind === 'SHIPMENT' && [item.row.mockTrackingNumber, item.row.recipientName].some(value => String(value || '').toLowerCase().includes(term)));
-  const visible = rows.filter(item => item.tab === tab && matches(item)).sort((a, b) => {
-    if (tab === 'AWAITING_CASH') return String(a.row.order.counterPaymentDeadline || '').localeCompare(String(b.row.order.counterPaymentDeadline || ''));
+    || (item.kind === 'SHIPMENT' && [item.row.ghtk?.label, item.row.mockTrackingNumber, item.row.recipientName].some(value => String(value || '').toLowerCase().includes(term)));
+  const inTab = key => rows.filter(item => item.tab === key && matches(item)).sort((a, b) => {
+    if (key === 'AWAITING_CASH') return String(a.row.order.counterPaymentDeadline || '').localeCompare(String(b.row.order.counterPaymentDeadline || ''));
     return String(b.sortAt || '').localeCompare(String(a.sortAt || ''));
   });
+  const visible = inTab(tab);
+  // Session 2026-12-10: under the actor's own deliveries, the branch's other active shop deliveries with the same steps.
+  const colleagues = tab === 'MY_DELIVERIES' ? inTab('COLLEAGUE_DELIVERIES') : [];
 
   const reloadAll = () => Promise.all([desk.reload(), shipments.reload()]);
   const run = async (key, action) => {
@@ -135,21 +144,50 @@ export function StaffOrders({ initialTab }) {
     await api.handOverOrder(item.row.order.id);
     setNotice(t('staff.orderHandedToTheCustomer', { code: item.code }));
   });
+  const forget = id => setDetails(current => { const copy = { ...current }; delete copy[id]; return copy; });
+  // After a step the details are stale: an open card reads them again at once, a closed one on its next opening.
+  const refreshDetail = async item => {
+    forget(item.row.id);
+    if (openKey !== item.key) return;
+    try { const view = await api.getStaffShipment(item.row.id); setDetails(current => ({ ...current, [item.row.id]: view })); } catch (e) { setError(e); }
+  };
   const advance = item => {
     const next = nextShipmentStatus[item.row.status];
     const label = statusLabel(next);
-    if (!next || !window.confirm(t('staff.moveShipmentTo', { mockTrackingNumber: item.row.mockTrackingNumber, label }))) return;
+    if (!next || !window.confirm(t('staff.moveShipmentTo', { mockTrackingNumber: trackingOf(item.row) || item.code, label }))) return;
     run(item.key, async () => {
-      await api.transitionStaffShipment(item.row.id, { nextStatus: next, expectedVersion: item.row.version });
-      setDetails(current => { const copy = { ...current }; delete copy[item.row.id]; return copy; });
-      setNotice(t('staff.shipment', { mockTrackingNumber: item.row.mockTrackingNumber, label }));
+      const result = await api.transitionStaffShipment(item.row.id, { nextStatus: next, expectedVersion: item.row.version });
+      await refreshDetail(item);
+      // Live GHTK (FR-08-080): a refusal or an unclear answer keeps the order to prepare; the card says why.
+      setNotice(result?.status === item.row.status ? t('staff.ghtk.notCreated', { code: item.code })
+        : t('staff.shipment', { mockTrackingNumber: trackingOf(item.row) || item.code, label }));
     });
+  };
+  // Shop delivery (Session 2026-12-09/10): one action per step and the server answers with the new state. Resolves
+  // true once the step is recorded, so the card can close its form.
+  const act = async (item, body, next, ask) => {
+    if (ask && !window.confirm(t('staff.moveOrderTo', { code: item.code, label: statusLabel(next) }))) return false;
+    let recorded = false;
+    await run(item.key, async () => {
+      const result = await api.transitionStaffShipment(item.row.id, { ...body, expectedVersion: item.row.version });
+      await refreshDetail(item);
+      setNotice(t('staff.orderMoved', { code: item.code, label: statusLabel(result?.status || next) }));
+      recorded = true;
+    });
+    return recorded;
   };
   const toggle = async item => {
     const closing = openKey === item.key;
     setOpenKey(closing ? null : item.key);
     if (closing || item.kind !== 'SHIPMENT' || details[item.row.id]) return;
     try { const view = await api.getStaffShipment(item.row.id); setDetails(current => ({ ...current, [item.row.id]: view })); } catch (e) { setError(e); }
+  };
+
+  const card = item => {
+    const props = { item, open: openKey === item.key, onToggle: () => toggle(item), busy: busyId === item.key, format, branchName };
+    if (item.kind === 'PICKUP') return <PickupCard key={item.key} {...props} counter={counter} packer={packer} onConfirmCash={confirmCash} onPrepare={prepare} onHandOver={handOver} />;
+    if (item.row.fulfilmentMethod === 'SHOP_DELIVERY') return <ShopDeliveryCard key={item.key} {...props} detail={details[item.row.id]} staff={counter} packer={packer} onAct={act} />;
+    return <ShipmentCard key={item.key} {...props} detail={details[item.row.id]} staff={counter} onAdvance={advance} onAct={act} />;
   };
 
   if ((desk.loading && !desk.data) || (shipments.loading && !shipments.data)) return <Loading />;
@@ -168,11 +206,13 @@ export function StaffOrders({ initialTab }) {
     {shipments.error && <ErrorNotice error={shipments.error} onRetry={shipments.reload} />}
     {counter && tab === 'AWAITING_CASH' && <p className="muted small">{t('staff.whenTheCustomerPaysAt')}</p>}
     <FlashToast message={notice} onDone={() => setNotice('')} />
-    {error && <ErrorNotice error={error} />}
+    {error && <ErrorNotice error={error} messages={retailMessages} />}
     {visible.length === 0 && <div className="order-empty"><p>{term ? t('staff.noMatchingOrder') : t('staff.nothingLeftInThisTab')}</p></div>}
-    {visible.map(item => item.kind === 'PICKUP'
-      ? <PickupCard key={item.key} item={item} open={openKey === item.key} onToggle={() => toggle(item)} busy={busyId === item.key} format={format} branchName={branchName} counter={counter} packer={packer} onConfirmCash={confirmCash} onPrepare={prepare} onHandOver={handOver} />
-      : <ShipmentCard key={item.key} item={item} open={openKey === item.key} onToggle={() => toggle(item)} busy={busyId === item.key} format={format} branchName={branchName} detail={details[item.row.id]} onAdvance={advance} />)}
+    {visible.map(card)}
+    {colleagues.length > 0 && <>
+      <h2 className="staff-section-title">{t('staff.colleagueDeliveries')}</h2>
+      {colleagues.map(card)}
+    </>}
   </section>;
 }
 
@@ -183,7 +223,8 @@ function PickupCard({ item, open, onToggle, busy, format, branchName, counter, p
   const order = row.order;
   const cash = order.paymentMethod === 'CASH_AT_COUNTER';
   const urgent = item.tab === 'AWAITING_CASH' && order.counterPaymentDeadline && new Date(order.counterPaymentDeadline).getTime() - Date.now() < DAY_MS;
-  const pill = t(`staff.pill.${item.tab}`);
+  const cancelled = order.afterSale?.cancelledAt ? order.afterSale : null;
+  const pill = cancelled ? t('orders.tab.CANCELLED') : t(`staff.pill.${item.tab}`);
   return <article className={`order-card${urgent ? ' urgent' : ''}${open ? ' open' : ''}`} {...cardToggleProps(open, onToggle)}>
     <div className="order-card-top">
       <span className="order-code">{item.code}</span>
@@ -196,6 +237,9 @@ function PickupCard({ item, open, onToggle, busy, format, branchName, counter, p
       <b>{line.lineTotal ? format.money(line.lineTotal) : ''}</b>
     </li>)}</ul>
     {item.tab === 'AWAITING_CASH' && <p className={`order-hint${urgent ? ' warn' : ''}`}>{t('staff.heldUntil')} {time(order.counterPaymentDeadline)} ({timeLeft(order.counterPaymentDeadline, t)}).</p>}
+    {/* FR-08-069: the 72-hour deadline of a paid pickup, and why it was cancelled. */}
+    {item.tab === 'TO_HAND_OVER' && order.afterSale?.pickupDeadline && <p className="order-hint warn">{t('orders.pickupBefore', { time: time(order.afterSale.pickupDeadline) })}</p>}
+    {cancelled?.cancellationCause && <p className="order-hint">{t('orders.cancellationCause', { cause: t(`refund.cause.${cancelled.cancellationCause}`) })}</p>}
     {open && <dl className="order-detail">
       <div><dt>{t('common.orderCode')}</dt><dd>{item.code}</dd></div>
       <div><dt>{t('common.orderedAt')}</dt><dd>{time(order.orderedAt)}</dd></div>
@@ -216,17 +260,35 @@ function PickupCard({ item, open, onToggle, busy, format, branchName, counter, p
   </article>;
 }
 
-function ShipmentCard({ item, open, onToggle, busy, format, branchName, detail, onAdvance }) {
+/**
+ * The number shown as "Mã vận đơn": the GHTK label once GHTK has the order, else the simulated number. With live GHTK
+ * on, the server leaves the simulated number out until GHTK creates the order (Session 2026-12-11).
+ */
+export function trackingOf(row) {
+  return row?.ghtk?.label || row?.mockTrackingNumber || '';
+}
+
+/** GHTK's own words for its status code (api.ghtk.vn); an unknown code shows as the number. */
+export const ghtkStatus = (code, t) => {
+  const key = `ghtk.status.${code}`;
+  const text = t(key);
+  return text === key ? `GHTK ${code}` : text;
+};
+
+function ShipmentCard({ item, open, onToggle, busy, format, branchName, detail, staff, onAdvance, onAct }) {
   const t = useT(retailMessages);
   const ts = useT(sharedMessages);
   const time = useDisplayTime();
   const statusLabel = useEnumLabel(retailMessages, 'staff.shipment');
   const { row } = item;
   const next = nextShipmentStatus[row.status];
+  // Live GHTK (Session 2026-12-11, FR-08-085): the GHTK label replaces the internal number once GHTK has the order.
+  const ghtk = row.ghtk;
+  const tracking = trackingOf(row);
   return <article className={`order-card${open ? ' open' : ''}`} {...cardToggleProps(open, onToggle)}>
     <div className="order-card-top">
       <span className="order-code">{item.code}</span>
-      <span className="order-branch">{branchName(row.locationId)} · GHTK {row.mockTrackingNumber}</span>
+      <span className="order-branch">{branchName(row.locationId)} · GHTK{tracking ? ` ${tracking}` : ''}</span>
       <span className={`order-pill pill-${item.tab.toLowerCase()}`}>{statusLabel(row.status)}</span>
     </div>
     <div className="order-recipient">
@@ -236,7 +298,10 @@ function ShipmentCard({ item, open, onToggle, busy, format, branchName, detail, 
     </div>
     {open && <dl className="order-detail">
       <div><dt>{t('common.orderCode')}</dt><dd>{item.code}</dd></div>
-      <div><dt>{t('staff.trackingNumber')}</dt><dd>{row.mockTrackingNumber}</dd></div>
+      {tracking && <div><dt>{t('staff.trackingNumber')}</dt><dd>{tracking}</dd></div>}
+      {ghtk?.label && ghtk.statusCode != null && <div><dt>{t('staff.ghtk.status')}</dt><dd>{ghtkStatus(ghtk.statusCode, t)}{ghtk.statusAt ? ` · ${time(ghtk.statusAt)}` : ''}</dd></div>}
+      {ghtk?.label && ghtk.readAt && <div><dt>{t('staff.ghtk.readAt')}</dt><dd>{time(ghtk.readAt)}</dd></div>}
+      {ghtk?.label && ghtk.estimatedDelivery && <div><dt>{t('staff.ghtk.estimate')}</dt><dd>{ghtk.estimatedDelivery}</dd></div>}
       {detail ? <>
         <div><dt>{t('staff.phone')}</dt><dd>{detail.recipientPhone || '—'}</dd></div>
         <div className="wide"><dt>{t('staff.address')}</dt><dd>{[detail.recipientAddress, detail.wardName, detail.districtName, detail.provinceName].filter(Boolean).join(', ')}</dd></div>
@@ -247,7 +312,11 @@ function ShipmentCard({ item, open, onToggle, busy, format, branchName, detail, 
       <span className="order-more">{open ? t('common.showLess') : t('common.clickForDetails')}</span>
       {row.payableAmount && <span className="order-sum">{t('common.total')} <strong>{format.money(row.payableAmount)}</strong></span>}
     </div>
+    {row.status === 'PREPARING' && ghtk?.creationState === 'FAILED' && <p className="order-hint warn" role="alert">{t('staff.ghtk.failed', { message: ghtk.creationError || '' })}</p>}
+    {row.status === 'PREPARING' && ghtk?.creationState === 'UNKNOWN' && <p className="order-hint warn">{t('staff.ghtk.unknown')}</p>}
     {next && <div className="order-actions"><button type="button" className="button primary" disabled={busy} onClick={() => onAdvance(item)}>{busy ? t('common.saving') : t(`staff.nextAction.${row.status}`)}</button></div>}
+    {/* FR-08-073: GHTK returned the parcel; Staff confirm it is back, asked again. */}
+    {staff && row.status === 'RETURNING' && <div className="order-actions"><button type="button" className="button primary" disabled={busy} onClick={() => onAct(item, { action: 'RECEIVED_BACK' }, 'RETURNED', true)}>{busy ? t('common.saving') : t('delivery.action.RECEIVED_BACK')}</button></div>}
     {COURIER_WAITING.includes(row.status) && <p className="order-hint">{t(`staff.courierWaiting.${row.status}`)}</p>}
   </article>;
 }

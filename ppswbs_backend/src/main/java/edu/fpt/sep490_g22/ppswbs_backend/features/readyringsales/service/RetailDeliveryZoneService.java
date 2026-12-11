@@ -26,7 +26,9 @@ import java.util.Set;
 
 /**
  * Inner-city wards of a branch (FR-08-054, FR-08-055). Only a Manager assigned to the branch reads or saves them;
- * only a {@code WARD} of the branch's province in the active directory may be saved.
+ * only a {@code WARD} of the branch's province in the active directory may be saved. Saved wards are tied to the
+ * directory version they were chosen from: after the directory changes (for example to the post-2025 wards) they stop
+ * counting until the Manager saves the list again (FR-08-087).
  */
 @Service
 @RequiredArgsConstructor
@@ -73,14 +75,16 @@ public class RetailDeliveryZoneService {
 
     /**
      * True when the address is one of the branch's inner-city wards: same province as the branch and its commune code
-     * in the branch's list (FR-08-053). A branch without a province or without wards is never inner city (FR-08-055).
+     * in the branch's list for the active directory version (FR-08-053, FR-08-087). A branch without a province or
+     * without wards is never inner city (FR-08-055).
      */
     @Transactional(readOnly = true)
     public boolean isInnerCity(Long locationId, String provinceCode, String communeCode) {
         if (locationId == null || provinceCode == null || communeCode == null) return false;
         return zones.findById(locationId)
             .filter(zone -> zone.getProvinceCode().equals(provinceCode.trim()))
-            .map(zone -> wards.existsByLocationIdAndCommuneCode(locationId, communeCode.trim()))
+            .map(zone -> wards.existsByLocationIdAndCommuneCodeAndDirectoryVersion(
+                locationId, communeCode.trim(), directory.activeDirectoryVersion()))
             .orElse(false);
     }
 
@@ -106,19 +110,23 @@ public class RetailDeliveryZoneService {
 
     private RetailDeliveryZoneDtos.DeliveryZoneView toView(RetailBranchDeliveryZone zone) {
         Map<String, AdministrativeCommuneFact> suggestions = wardsOf(zone.getProvinceCode());
-        List<RetailDeliveryZoneDtos.WardView> selected = wards.findByLocationIdOrderByCommuneCodeAsc(zone.getLocationId())
-            .stream().map(ward -> {
+        String activeVersion = directory.activeDirectoryVersion();
+        List<RetailInnerCityWard> saved = wards.findByLocationIdOrderByCommuneCodeAsc(zone.getLocationId());
+        List<RetailDeliveryZoneDtos.WardView> selected = saved.stream()
+            .filter(ward -> Objects.equals(ward.getDirectoryVersion(), activeVersion))
+            .map(ward -> {
                 var fact = suggestions.get(ward.getCommuneCode());
                 return new RetailDeliveryZoneDtos.WardView(ward.getCommuneCode(), fact == null ? null : fact.name());
             }).toList();
+        int outdated = saved.size() - selected.size();
         return new RetailDeliveryZoneDtos.DeliveryZoneView(zone.getLocationId(), zone.getProvinceCode(),
             directory.provinceName(zone.getProvinceCode()).orElse(null), zone.getVersion(),
             suggestions.values().stream().map(fact -> new RetailDeliveryZoneDtos.WardView(fact.code(), fact.name())).toList(),
-            selected, zone.getUpdatedAt() == null ? null : zone.getUpdatedAt().toString());
+            selected, zone.getUpdatedAt() == null ? null : zone.getUpdatedAt().toString(), outdated);
     }
 
     private RetailDeliveryZoneDtos.DeliveryZoneView noProvince(Long locationId) {
-        return new RetailDeliveryZoneDtos.DeliveryZoneView(locationId, null, null, null, List.of(), List.of(), null);
+        return new RetailDeliveryZoneDtos.DeliveryZoneView(locationId, null, null, null, List.of(), List.of(), null, 0);
     }
 
     private static void requireManagerOf(CurrentAccountActor actor, Long locationId) {

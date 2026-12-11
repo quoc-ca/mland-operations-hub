@@ -11,12 +11,16 @@ const api = vi.hoisted(() => ({
   createCheckout: vi.fn(), initiatePayment: vi.fn(), listPublicProductPromotions: vi.fn(),
 }));
 const getOwnAddresses = vi.hoisted(() => vi.fn());
+const createOwnAddress = vi.hoisted(() => vi.fn());
+const updateOwnAddress = vi.hoisted(() => vi.fn());
 vi.mock('../application/useRetailApi', () => ({ useRetailApi: () => api }));
 vi.mock('../../../shared/auth/RequireSession', () => ({ RequireSession: ({ children }) => children }));
 vi.mock('../ui/ProductThumb', () => ({ ProductThumb: () => null }));
 vi.mock('../../accountmanagement', () => ({
-  AddressModal: () => null,
-  addressApiClient: { getOwnAddresses },
+  // Stands in for the account-management form: "Lưu thử" saves and then closes, like the real modal.
+  AddressModal: ({ isOpen, onSave, onClose }) => (isOpen
+    ? <button type="button" onClick={async () => { await onSave({}); onClose(); }}>Lưu thử</button> : null),
+  addressApiClient: { getOwnAddresses, createOwnAddress, updateOwnAddress },
   isEmailNotVerifiedError: () => false,
   useEmailVerificationGate: () => ({ ensureVerifiedEmail: async () => true, openVerificationRequiredNotice: vi.fn() }),
   useProfile: () => ({ profile: { id: 5, emailVerified: true, role: 'MEMBER' } }),
@@ -46,6 +50,24 @@ describe('Checkout delivery (FR-08-053, 056 to 058)', () => {
       discountAmount: '0', pointsDiscountAmount: '0', payableAmount: '2000000', expiresAt: later(), shippingTotal: '0', eligible: true, reasons: [],
       maxPoints: '0', minRedeemPoints: '0', body }));
     getOwnAddresses.mockReset().mockResolvedValue([address]);
+  });
+
+  it('returns to the address list after saving an address, with the saved one marked until the Member confirms it', async () => {
+    const office = { ...address, id: 8, communeName: 'Phường Hoàn Kiếm', detailAddress: '1 Tràng Tiền', isDefault: false };
+    createOwnAddress.mockReset().mockResolvedValue(office);
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Đổi địa chỉ nhận hàng' }));
+    getOwnAddresses.mockResolvedValue([address, office]);
+    fireEvent.click(screen.getByRole('button', { name: '+ Thêm địa chỉ mới' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu thử' }));
+
+    const list = await screen.findByRole('dialog', { name: 'Địa chỉ của tôi' });
+    await waitFor(() => expect(within(list).getAllByRole('radio')[1]).toBeChecked());
+    // Still the old address on the page until "Xác nhận".
+    expect(screen.getByRole('button', { name: 'Đổi địa chỉ nhận hàng' })).toHaveTextContent('Phường Cửa Nam');
+    fireEvent.click(within(list).getByRole('button', { name: 'Xác nhận' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Đổi địa chỉ nhận hàng' })).toHaveTextContent('Phường Hoàn Kiếm'));
+    expect(screen.queryByRole('dialog', { name: 'Địa chỉ của tôi' })).toBeNull();
   });
 
   it('offers "Nhận tại cửa hàng" and "Giao hàng" without the dropped "Nhanh" label', async () => {

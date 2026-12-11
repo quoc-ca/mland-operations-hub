@@ -13,6 +13,8 @@
 .carrier-pill-collecting{background:#fff3dc;color:#92400e}
 .carrier-pill-delivering{background:#e0e7ff;color:#3730a3}
 .carrier-pill-delivered{background:#e6f4ea;color:#14532d}
+.carrier-pill-returns{background:#fdecec;color:#991b1b}
+.carrier-pill-cancelled{background:#f1f2f4;color:#6b7280}
 .carrier-kpis{grid-template-columns:repeat(5,minmax(0,1fr))}
 .carrier-trend{margin-bottom:18px}
 @media (max-width:760px){.carrier-route{grid-template-columns:1fr}}

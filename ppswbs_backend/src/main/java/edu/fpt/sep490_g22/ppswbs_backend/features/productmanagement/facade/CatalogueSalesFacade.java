@@ -100,6 +100,17 @@ public interface CatalogueSalesFacade {
      */
     BranchAcceptedSaleResult recordAcceptedSale(UUID operationRef, long variantId, long locationId, BigInteger quantity);
 
+    /**
+     * FE-08 Session 2026-12-09 (FR-08-069, FR-08-073; added by FE-08 with FE-02 informed, 2026-12-11): adds back
+     * {@code quantity} of a size sold at the branch exactly once per {@code operationRef}, when a paid branch order is
+     * cancelled and its goods are back in the shop. Call inside {@link #withLockedHistoricalBranchContext} for that size.
+     * The branch quantity and the size total both go up; a product not yet assigned to any branch goes up in its size
+     * total only. The product may meanwhile be hidden, deleted or disabled. Repeating the same operation returns the
+     * earlier result; reusing the reference for another size, branch or quantity is {@code OPERATION_CONFLICT}; a size
+     * that has branches but none at this one is {@code NOT_FOR_SALE}. It never undoes another sale's receipt.
+     */
+    BranchAcceptedSaleResult recordReturnedSale(UUID operationRef, long variantId, long locationId, BigInteger quantity);
+
     // ---- FE-15 (015 personalized recommendations, approved 2026-12-01): read-only, no lock ----
     // Each method runs in its own read-only transaction (or joins the caller's) and never takes a catalogue lock or
     // the FE-08 source guard. Null collections or null IDs are {@code INVALID_REQUEST}; an empty collection gives an

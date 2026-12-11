@@ -3,14 +3,15 @@ package edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.service;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.ActorRole;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.ActorStatus;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.CurrentAccountActor;
+import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.StaffContactFacade;
 import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.dao.RetailShipmentRepository;
+import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.dto.ShopDeliveryFacts;
+import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.dto.GhtkShipmentFacts;
 import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.dto.StaffRetailShipmentSummary;
 import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.dto.StaffRetailShipmentTransitionResult;
 import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.dto.StaffRetailShipmentView;
 import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.entity.RetailShipment;
 import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.entity.RetailShipmentStatus;
-import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.entity.RetailShipmentStatusHistory;
-import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -19,7 +20,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Staff/Manager operations on the fictional GHTK shipments (FE-08 mock-shipment slice).
@@ -35,12 +38,32 @@ import java.util.List;
  * audited history entry and mirrors the new status onto the branch order's fulfilment state.
  */
 @Service
-@RequiredArgsConstructor
 public class StaffRetailShipmentService {
 
     static final String CURRENT_ACTOR_ATTRIBUTE = "currentAccountActor";
 
+    private static final java.util.regex.Pattern ACCOUNT_LABEL = java.util.regex.Pattern.compile("(STAFF|MANAGER)#\\d+");
+
     private final RetailShipmentRepository shipments;
+    private final GhtkShipmentService ghtk;
+    private final StaffContactFacade contacts;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public StaffRetailShipmentService(RetailShipmentRepository shipments, GhtkShipmentService ghtk, StaffContactFacade contacts) {
+        this.shipments = shipments;
+        this.ghtk = ghtk;
+        this.contacts = contacts;
+    }
+
+    /** Tests without staff names (Session 2026-12-11). */
+    StaffRetailShipmentService(RetailShipmentRepository shipments, GhtkShipmentService ghtk) {
+        this(shipments, ghtk, null);
+    }
+
+    /** Tests without live GHTK (Session 2026-12-11). */
+    StaffRetailShipmentService(RetailShipmentRepository shipments) {
+        this(shipments, null);
+    }
 
     @Transactional(readOnly = true, isolation = Isolation.READ_COMMITTED)
     public StaffRetailShipmentSummary.Page list(CurrentAccountActor actor, StaffRetailShipmentSummary.ListQuery query) {
@@ -55,7 +78,7 @@ public class StaffRetailShipmentService {
             locations = List.of(query.locationId());
         }
         Page<RetailShipment> page = shipments.findStaffShipments(locations, query.status(), pageable);
-        List<StaffRetailShipmentSummary> items = page.getContent().stream().map(StaffRetailShipmentService::summary).toList();
+        List<StaffRetailShipmentSummary> items = page.getContent().stream().map(shipment -> summary(shipment, actor.accountId(), awaitingGhtk(shipment))).toList();
         return new StaffRetailShipmentSummary.Page(items, page.getNumber(), page.getSize(),
             page.getTotalElements(), page.getTotalPages());
     }
@@ -65,7 +88,36 @@ public class StaffRetailShipmentService {
         requireActiveStaffOrManager(actor);
         RetailShipment shipment = shipments.findByIdAndLocationIdIn(shipmentId, actor.activeLocationIds())
             .orElseThrow(() -> new RetailNotFoundException("Retail shipment does not exist"));
-        return view(shipment);
+        return withNames(view(shipment, actor.accountId(), awaitingGhtk(shipment)));
+    }
+
+    /**
+     * Session 2026-12-12: the history keeps the stored actor label ("STAFF#3") for the record, but the screen shows the
+     * person's name from the account profile; a label without a known name stays as stored.
+     */
+    private StaffRetailShipmentView withNames(StaffRetailShipmentView view) {
+        if (contacts == null || view.history() == null) return view;
+        Map<Long, String> names = new HashMap<>();
+        List<StaffRetailShipmentView.HistoryEntry> history = view.history().stream().map(entry -> {
+            if (entry.actorId() == null || entry.actorLabel() == null || !ACCOUNT_LABEL.matcher(entry.actorLabel()).matches()) {
+                return entry;
+            }
+            String name = names.computeIfAbsent(entry.actorId(), id -> contacts.findContact(id)
+                .map(StaffContactFacade.StaffContact::fullName).filter(value -> !value.isBlank()).orElse(""));
+            if (name.isEmpty()) return entry;
+            return new StaffRetailShipmentView.HistoryEntry(entry.status(), entry.actorId(), name, entry.note(),
+                entry.createdAt(), entry.previousStatus(), entry.action(), entry.reason(), entry.attemptNumber(),
+                entry.appointmentDate(), entry.appointmentSlot());
+        }).toList();
+        return view.withHistory(history);
+    }
+
+    /**
+     * Live GHTK is on and GHTK does not have this order yet (Session 2026-12-11): the simulated number is not a GHTK
+     * label, so Staff do not see it as one.
+     */
+    private boolean awaitingGhtk(RetailShipment shipment) {
+        return ghtk != null && ghtk.handles(shipment) && !shipment.isLiveGhtk();
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -92,16 +144,17 @@ public class StaffRetailShipmentService {
         if (shipment.getVersion() != expectedVersion) {
             throw new RetailConflictException("The shipment changed; refresh before retrying");
         }
-        RetailShipmentStatusHistory entry;
         try {
-            entry = shipment.advanceTo(nextStatus, actor.accountId(), actorLabel(actor), note);
+            // FR-08-079: with live GHTK the packing creates the GHTK order; a refusal keeps it PREPARING.
+            if (ghtk != null && ghtk.handles(shipment)) ghtk.createAtPacking(shipment, actor.accountId(), actorLabel(actor));
+            else shipment.advanceTo(nextStatus, actor.accountId(), actorLabel(actor), note);
         } catch (IllegalStateException ex) {
             throw new RetailConflictException(ex.getMessage());
         }
-        shipment.getBranchOrder().syncShipmentFulfilmentState(nextStatus);
+        shipment.getBranchOrder().syncShipmentFulfilmentState(shipment.getStatus());
         // Flush before projecting the optimistic version and generated update timestamp.
         shipments.flush();
-        return new StaffRetailShipmentTransitionResult(shipment.getId(), entry.getStatus(),
+        return new StaffRetailShipmentTransitionResult(shipment.getId(), shipment.getStatus(),
             shipment.getVersion(), shipment.getUpdatedAt());
     }
 
@@ -123,13 +176,41 @@ public class StaffRetailShipmentService {
     }
 
     static StaffRetailShipmentSummary summary(RetailShipment shipment) {
+        return summary(shipment, null);
+    }
+
+    static StaffRetailShipmentSummary summary(RetailShipment shipment, Long viewerId) {
+        return summary(shipment, viewerId, false);
+    }
+
+    static StaffRetailShipmentSummary summary(RetailShipment shipment, Long viewerId, boolean awaitingGhtk) {
         return new StaffRetailShipmentSummary(shipment.getId(), shipment.getBranchOrder().getId(),
-            shipment.getBranchOrderIdentifier(), shipment.getLocationId(), shipment.getMockTrackingNumber(),
+            shipment.getBranchOrderIdentifier(), shipment.getLocationId(), awaitingGhtk ? null : shipment.getMockTrackingNumber(),
             shipment.getStatus(), shipment.getVersion(), shipment.getRecipientName(),
             shipment.getProvinceName(), shipment.getDistrictName(), shipment.getWardName(),
             shipment.getCreatedAt(), shipment.getUpdatedAt(), orderCode(shipment),
             shipment.getBranchOrder().getPayableAmount().stripTrailingZeros().toPlainString(),
-            shipment.getBranchOrder().getItems().stream().mapToInt(item -> item.getQuantity()).sum());
+            shipment.getBranchOrder().getItems().stream().mapToInt(item -> item.getQuantity()).sum(),
+            shipment.getFulfilmentMethod(), shopDelivery(shipment, viewerId), ghtk(shipment));
+    }
+
+    /** Live GHTK facts (Session 2026-12-11, FR-08-085); null when the shipment never went to GHTK. */
+    static GhtkShipmentFacts ghtk(RetailShipment shipment) {
+        if (!shipment.isLiveGhtk() && shipment.getGhtkCreationState() == null) return null;
+        return new GhtkShipmentFacts(shipment.isLiveGhtk(), shipment.getGhtkLabel(), shipment.getGhtkStatusCode(),
+            shipment.getGhtkReasonCode(), shipment.getGhtkStatusAt(), shipment.getGhtkSyncedAt(),
+            shipment.getGhtkCreationState(), shipment.getGhtkCreationError(), shipment.getGhtkEstimatedPick(),
+            shipment.getGhtkEstimatedDelivery());
+    }
+
+    /** Shop delivery facts (Session 2026-12-09); null for a GHTK shipment. */
+    static ShopDeliveryFacts shopDelivery(RetailShipment shipment, Long viewerId) {
+        if (!shipment.isShopDelivery()) return null;
+        return new ShopDeliveryFacts(shipment.getBranchOrder().getDeliveryWindow(), shipment.getShipperName(),
+            shipment.getShipperPhone(), viewerId != null && viewerId.equals(shipment.getShipperAccountId()),
+            shipment.getAppointmentDate(),
+            shipment.getAppointmentSlot() == null ? null : shipment.getAppointmentSlot().name(),
+            shipment.getFailedAttempts(), shipment.getCustomerReschedules(), shipment.getReceiverName());
     }
 
     private static String orderCode(RetailShipment shipment) {
@@ -137,15 +218,26 @@ public class StaffRetailShipmentService {
     }
 
     static StaffRetailShipmentView view(RetailShipment shipment) {
+        return view(shipment, null);
+    }
+
+    static StaffRetailShipmentView view(RetailShipment shipment, Long viewerId) {
+        return view(shipment, viewerId, false);
+    }
+
+    static StaffRetailShipmentView view(RetailShipment shipment, Long viewerId, boolean awaitingGhtk) {
         List<StaffRetailShipmentView.HistoryEntry> history = shipment.getHistory().stream()
             .map(entry -> new StaffRetailShipmentView.HistoryEntry(entry.getStatus(), entry.getActorId(),
-                entry.getActorLabel(), entry.getNote(), entry.getCreatedAt()))
+                entry.getActorLabel(), entry.getNote(), entry.getCreatedAt(), entry.getPreviousStatus(),
+                entry.getAction(), entry.getReason(), entry.getAttemptNumber(), entry.getAppointmentDate(),
+                entry.getAppointmentSlot() == null ? null : entry.getAppointmentSlot().name()))
             .toList();
         return new StaffRetailShipmentView(shipment.getId(), shipment.getBranchOrder().getId(),
             shipment.getBranchOrderIdentifier(), shipment.getLocationId(), shipment.getFulfilmentMethod(),
-            shipment.getMockTrackingNumber(), shipment.getStatus(), shipment.getVersion(),
+            awaitingGhtk ? null : shipment.getMockTrackingNumber(), shipment.getStatus(), shipment.getVersion(),
             shipment.getRecipientName(), shipment.getRecipientPhone(), shipment.getRecipientAddress(),
             shipment.getProvinceName(), shipment.getDistrictName(), shipment.getWardName(),
-            shipment.getCreatedAt(), shipment.getUpdatedAt(), history, orderCode(shipment));
+            shipment.getCreatedAt(), shipment.getUpdatedAt(), history, orderCode(shipment),
+            shopDelivery(shipment, viewerId), ghtk(shipment));
     }
 }

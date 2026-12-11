@@ -280,7 +280,8 @@ function CheckoutContent() {
   const openAddressForm = address => { addressSaved.current = false; setAddressPickerOpen(false); setAddressForm({ address }); };
   const closeAddressForm = () => {
     setAddressForm(null);
-    // "Trở lại" returns to the address list; after a successful save the list is not reopened.
+    // Cancel and a successful save both return to the address list (a saved address is marked there, the Member
+    // confirms it); only a save stopped by e-mail verification does not reopen it.
     if (!addressSaved.current) setAddressPickerOpen(true);
   };
   const saveAddress = async data => {
@@ -308,13 +309,13 @@ function CheckoutContent() {
       }
       throw err;
     }
-    addressSaved.current = true;
     const list = await addresses.reload();
     const next = (list || []).find(item => item.id === saved?.id) || saved;
     if (!next) return;
-    // A new address becomes the checkout address at once; editing the selected one refreshes its GHTK fees.
-    if (!editing || editing.id === selectedAddress?.id) {
-      setSelectedAddressId(next.id);
+    // The list reopens with the saved address marked; "Xác nhận" makes it the checkout address.
+    setDraftAddressId(next.id);
+    // Editing the address already in use keeps it and refreshes its delivery fees.
+    if (editing && editing.id === selectedAddress?.id) {
       for (const group of groups) {
         if (methodFor(group.locationId) === 'DELIVERY') await quoteDelivery(group.locationId, next); // eslint-disable-line no-await-in-loop
       }

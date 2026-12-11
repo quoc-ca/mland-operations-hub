@@ -31,8 +31,40 @@ public record StaffRetailShipmentView(
     Instant createdAt,
     Instant updatedAt,
     List<HistoryEntry> history,
-    String orderCode
+    String orderCode,
+    ShopDeliveryFacts shopDelivery,
+    GhtkShipmentFacts ghtk
 ) {
+    /** The same view with another history (the screen shows staff names instead of stored labels). */
+    public StaffRetailShipmentView withHistory(List<HistoryEntry> entries) {
+        return new StaffRetailShipmentView(id, branchOrderId, branchOrderIdentifier, locationId, fulfilmentMethod,
+            mockTrackingNumber, status, version, recipientName, recipientPhone, recipientAddress, provinceName,
+            districtName, wardName, createdAt, updatedAt, entries, orderCode, shopDelivery, ghtk);
+    }
+
+    /** View without live GHTK facts (before Session 2026-12-11). */
+    public StaffRetailShipmentView(String id, String branchOrderId, String branchOrderIdentifier, Long locationId,
+                                   String fulfilmentMethod, String mockTrackingNumber, RetailShipmentStatus status,
+                                   int version, String recipientName, String recipientPhone, String recipientAddress,
+                                   String provinceName, String districtName, String wardName, Instant createdAt,
+                                   Instant updatedAt, List<HistoryEntry> history, String orderCode,
+                                   ShopDeliveryFacts shopDelivery) {
+        this(id, branchOrderId, branchOrderIdentifier, locationId, fulfilmentMethod, mockTrackingNumber, status, version,
+            recipientName, recipientPhone, recipientAddress, provinceName, districtName, wardName, createdAt, updatedAt,
+            history, orderCode, shopDelivery, null);
+    }
+
+    /** View of a GHTK shipment (before shop delivery, Session 2026-12-09). */
+    public StaffRetailShipmentView(String id, String branchOrderId, String branchOrderIdentifier, Long locationId,
+                                   String fulfilmentMethod, String mockTrackingNumber, RetailShipmentStatus status,
+                                   int version, String recipientName, String recipientPhone, String recipientAddress,
+                                   String provinceName, String districtName, String wardName, Instant createdAt,
+                                   Instant updatedAt, List<HistoryEntry> history, String orderCode) {
+        this(id, branchOrderId, branchOrderIdentifier, locationId, fulfilmentMethod, mockTrackingNumber, status, version,
+            recipientName, recipientPhone, recipientAddress, provinceName, districtName, wardName, createdAt, updatedAt,
+            history, orderCode, null);
+    }
+
     /** View without the order display code. */
     public StaffRetailShipmentView(String id, String branchOrderId, String branchOrderIdentifier, Long locationId,
                                    String fulfilmentMethod, String mockTrackingNumber, RetailShipmentStatus status,
@@ -43,11 +75,22 @@ public record StaffRetailShipmentView(
             recipientName, recipientPhone, recipientAddress, provinceName, districtName, wardName, createdAt, updatedAt,
             history, edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.service.RetailOrderCodes.of(branchOrderId, null));
     }
+    /** One move. FR-08-076: previous state, action, reason, attempt and appointment are set on shop delivery moves. */
     public record HistoryEntry(
         RetailShipmentStatus status,
         Long actorId,
         String actorLabel,
         String note,
-        Instant createdAt
-    ) { }
+        Instant createdAt,
+        RetailShipmentStatus previousStatus,
+        String action,
+        String reason,
+        Integer attemptNumber,
+        java.time.LocalDate appointmentDate,
+        String appointmentSlot
+    ) {
+        public HistoryEntry(RetailShipmentStatus status, Long actorId, String actorLabel, String note, Instant createdAt) {
+            this(status, actorId, actorLabel, note, createdAt, null, null, null, null, null, null);
+        }
+    }
 }

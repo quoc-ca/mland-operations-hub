@@ -11,7 +11,8 @@ import java.util.List;
 public interface RetailInnerCityWardRepository extends JpaRepository<RetailInnerCityWard, RetailInnerCityWard.Key> {
     List<RetailInnerCityWard> findByLocationIdOrderByCommuneCodeAsc(Long locationId);
 
-    boolean existsByLocationIdAndCommuneCode(Long locationId, String communeCode);
+    /** Only a ward saved under the given directory version counts (a directory change makes older rows inactive). */
+    boolean existsByLocationIdAndCommuneCodeAndDirectoryVersion(Long locationId, String communeCode, String directoryVersion);
 
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("delete from RetailInnerCityWard w where w.locationId = :locationId")

@@ -469,7 +469,9 @@ paths:
         PICKED_UP moves READY_FOR_CARRIER to HANDED_TO_CARRIER; DELIVERED moves
         HANDED_TO_CARRIER (or an older IN_TRANSIT shipment) to DELIVERED and
         completes the branch order. Packing stays with Staff. A stale
-        expectedVersion is refused.
+        expectedVersion is refused. Session 2026-12-11 (FR-08-085): a live GHTK
+        shipment is read-only here and any step answers 409
+        RETAIL_CARRIER_LIVE ("Đơn này do GHTK cập nhật trạng thái.").
       security:
         - firebaseBearer: []
       parameters:
@@ -497,26 +499,169 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
-  /integrations/ghtk/webhooks:
+  /staff/retail-shipments:
+    get:
+      summary: List the branch order shipments of the actor's branches
+      description: >-
+        Active Staff or Manager only, limited to the actor's assigned branches
+        (locationId narrows to one of them). Session 2026-12-10: each item
+        carries fulfilmentMethod and, for SHOP_DELIVERY, shopDelivery; the
+        Staff page builds the tabs Chờ nhận giao (AWAITING_SHIPPER), Đơn tôi
+        giao (takenByMe) and the section Đồng nghiệp đang giao from it.
+      security:
+        - firebaseBearer: []
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/RetailShipmentStatus'
+        - name: locationId
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        '200':
+          description: One page of shipments
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffRetailShipmentPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /staff/retail-shipments/{shipmentId}:
+    get:
+      summary: Shipment detail with recipient contact and history
+      security:
+        - firebaseBearer: []
+      parameters:
+        - name: shipmentId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Shipment detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffRetailShipmentView'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /staff/retail-shipments/{shipmentId}/transitions:
+    post:
+      summary: Record a Staff step of a branch order shipment
+      description: >-
+        GHTK: Staff or Manager packs (action PACKED, or the older nextStatus
+        READY_FOR_CARRIER); later steps are the partner's. SHOP_DELIVERY
+        (FR-08-059 to FR-08-064, Session 2026-12-10): PACKED by Staff or
+        Manager; TAKE, SCHEDULE, RESCHEDULE_CUSTOMER, RESCHEDULE_SHOP, DEPART,
+        DELIVERED and FAIL by any active Staff of the branch, never a Manager
+        (403). Each step locks the shipment and checks expectedVersion; a stale
+        or repeated command is refused without a second effect (FR-08-076).
+        409 codes: RETAIL_SHIPMENT_STALE, RETAIL_SHIPMENT_STEP_REFUSED,
+        RETAIL_SHIPPER_PHONE_REQUIRED, RETAIL_APPOINTMENT_REQUIRED,
+        RETAIL_APPOINTMENT_DATE, RETAIL_APPOINTMENT_OUTSIDE_WINDOW,
+        RETAIL_APPOINTMENT_PASSED, RETAIL_RESCHEDULE_LIMIT,
+        RETAIL_REASON_REQUIRED, RETAIL_INSPECTION_REQUIRED,
+        RETAIL_RECEIVER_REQUIRED, RETAIL_ORDER_CODE_MISMATCH.
+        Session 2026-12-11 (FR-08-079, FR-08-080): with GHTK_SHIPMENT_ENABLED,
+        PACKED on a GHTK shipment creates the GHTK order first. Created or
+        adopted (ORDER_ID_EXIST) moves to READY_FOR_CARRIER; a refusal or an
+        unknown answer keeps PREPARING with 200 and records the creation state
+        on the shipment (ghtk.creationState FAILED or UNKNOWN). Live
+        configuration incomplete or GHTK rejecting the token answers 503
+        RETAIL_INTEGRATION_UNAVAILABLE without a state change.
+      security:
+        - firebaseBearer: []
+      parameters:
+        - name: shipmentId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StaffShipmentTransitionRequest'
+      responses:
+        '200':
+          description: Step recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffShipmentTransitionResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/ProviderUnavailable'
+  /integrations/ghtk/shipment-updates:
     post:
       summary: Receive a GHTK shipment status update
       description: >-
-        Provider-authenticated inbound callback. It is not a Firebase client
-        endpoint. The exact provider callback authentication/hash contract is a
-        go-live gate and must be configured before production exposure.
+        Session 2026-12-11 (FR-08-083). Inbound GHTK callback, not a Firebase
+        client endpoint and open in the security configuration. GHTK signs
+        nothing, so the URL registered at GHTK carries the shared secret
+        GHTK_WEBHOOK_SECRET in the hash query parameter (constant-time
+        comparison). The body is only a hint: the server re-reads the order
+        from GHTK by label before any change, applies forward-only moves
+        (FR-08-082) and ignores unknown labels, duplicates and stale events.
+        Any accepted call answers 200, also when the re-read fails (the status
+        job catches up), so GHTK does not retry endlessly.
+      parameters:
+        - name: hash
+          in: query
+          required: true
+          schema:
+            type: string
       requestBody:
         required: true
         content:
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/GhtkWebhookRequest'
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GhtkWebhookRequest'
       responses:
         '200':
-          description: Valid update accepted or safe duplicate acknowledged
-        '400':
-          description: Invalid callback fields
+          description: Accepted, ignored or safe duplicate; no body
         '401':
-          description: Provider authentication failed
+          description: Missing or wrong hash; nothing is read or changed
 components:
   securitySchemes:
     firebaseBearer:
@@ -983,7 +1128,11 @@ components:
         fulfilmentState:
           type: string
           nullable: true
-          description: Null when readiness cannot be verified from a Staff operation.
+          description: >-
+            Null when readiness cannot be verified from a Staff operation. A
+            SHOP_DELIVERY order mirrors its shipment once packed (Session
+            2026-12-10): AWAITING_SHIPPER, SCHEDULING, SCHEDULED,
+            OUT_FOR_DELIVERY, RETURNING, RETURNED, DELIVERED.
         subtotal:
           $ref: '#/components/schemas/DecimalString'
         shippingCharge:
@@ -1011,6 +1160,11 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/RetailOrderHistoryItem'
+        delivery:
+          allOf:
+            - $ref: '#/components/schemas/MemberDeliveryFacts'
+          nullable: true
+          description: Delivery facts of FR-08-075; null for a pickup order.
     RetailOrderHistoryItem:
       type: object
       required: [variantId, quantity, unitPrice, lineTotal]
@@ -1148,8 +1302,11 @@ components:
       description: >-
         PREPARING (GHTK "Da tiep nhan"), READY_FOR_CARRIER (packed, "Dang lay
         hang"), HANDED_TO_CARRIER ("Dang giao hang"), DELIVERED. IN_TRANSIT is
-        kept only for shipments moved before Session 2026-11-18.
-      enum: [PREPARING, READY_FOR_CARRIER, HANDED_TO_CARRIER, IN_TRANSIT, DELIVERED]
+        kept only for shipments moved before Session 2026-11-18. SHOP_DELIVERY
+        (FR-08-059): PREPARING, AWAITING_SHIPPER (Cho nhan giao), SCHEDULING (Cho
+        hen giao), SCHEDULED (Da hen giao), OUT_FOR_DELIVERY (Dang giao),
+        DELIVERED, RETURNING (Cho nhan lai hang), RETURNED, SWITCHED_TO_PICKUP.
+      enum: [PREPARING, READY_FOR_CARRIER, HANDED_TO_CARRIER, IN_TRANSIT, DELIVERED, AWAITING_SHIPPER, SCHEDULING, SCHEDULED, OUT_FOR_DELIVERY, RETURNING, RETURNED, SWITCHED_TO_PICKUP]
     CarrierShipment:
       type: object
       required: [id, status, version, itemQuantity, shippingCharge, createdAt]
@@ -1159,6 +1316,12 @@ components:
         trackingNumber:
           type: string
           nullable: true
+          description: The GHTK label for a live shipment (Session 2026-12-11).
+        live:
+          type: boolean
+          description: >-
+            True for a live GHTK shipment (FR-08-085): shown read-only, the
+            courier steps answer 409 RETAIL_CARRIER_LIVE.
         status:
           $ref: '#/components/schemas/RetailShipmentStatus'
         version:
@@ -1244,6 +1407,408 @@ components:
         updatedAt:
           type: string
           format: date-time
+    DeliverySlot:
+      type: string
+      description: >-
+        MORNING "Sáng (8:00–12:00)", AFTERNOON "Chiều (12:00–17:00)", EVENING
+        "Tối (17:00–20:00)" (FR-08-061, Session 2026-12-10).
+      enum: [MORNING, AFTERNOON, EVENING]
+    ShopDeliveryFacts:
+      type: object
+      description: Staff view of a SHOP_DELIVERY shipment (Session 2026-12-10).
+      required: [takenByMe, failedAttempts, customerReschedules]
+      properties:
+        deliveryWindow:
+          type: string
+          enum: [ANY_TIME, OFFICE_HOURS]
+          nullable: true
+        shipperName:
+          type: string
+          nullable: true
+        shipperPhone:
+          type: string
+          nullable: true
+        takenByMe:
+          type: boolean
+          description: The calling Staff member is the Staff in charge.
+        appointmentDate:
+          type: string
+          format: date
+          nullable: true
+        appointmentSlot:
+          allOf:
+            - $ref: '#/components/schemas/DeliverySlot'
+          nullable: true
+        failedAttempts:
+          type: integer
+          minimum: 0
+          maximum: 3
+        customerReschedules:
+          type: integer
+          minimum: 0
+          maximum: 2
+        receiverName:
+          type: string
+          nullable: true
+          description: Substitute receiver, set only when someone other than the recipient received it.
+    StaffRetailShipmentSummary:
+      type: object
+      required: [id, branchOrderId, locationId, status, version, createdAt, updatedAt, orderCode, itemQuantity, fulfilmentMethod]
+      properties:
+        id:
+          type: string
+        branchOrderId:
+          type: string
+        branchOrderIdentifier:
+          type: string
+        locationId:
+          type: integer
+          format: int64
+        mockTrackingNumber:
+          type: string
+          nullable: true
+          description: Simulated number; null while live GHTK is on and GHTK does not have the order yet (Session 2026-12-11).
+        status:
+          $ref: '#/components/schemas/RetailShipmentStatus'
+        version:
+          type: integer
+        recipientName:
+          type: string
+          nullable: true
+        provinceName:
+          type: string
+          nullable: true
+        districtName:
+          type: string
+          nullable: true
+        wardName:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        orderCode:
+          type: string
+        payableAmount:
+          allOf:
+            - $ref: '#/components/schemas/DecimalString'
+          nullable: true
+        itemQuantity:
+          type: integer
+        fulfilmentMethod:
+          type: string
+          enum: [GHTK, SHOP_DELIVERY]
+        shopDelivery:
+          allOf:
+            - $ref: '#/components/schemas/ShopDeliveryFacts'
+          nullable: true
+          description: Null for a GHTK shipment.
+        ghtk:
+          allOf:
+            - $ref: '#/components/schemas/GhtkShipmentFacts'
+          nullable: true
+          description: Null for a shop delivery (Session 2026-12-11).
+    StaffRetailShipmentPage:
+      type: object
+      required: [items, page, size, totalElements, totalPages]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/StaffRetailShipmentSummary'
+        page:
+          type: integer
+        size:
+          type: integer
+        totalElements:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+    StaffShipmentHistoryEntry:
+      type: object
+      required: [status, createdAt]
+      properties:
+        status:
+          $ref: '#/components/schemas/RetailShipmentStatus'
+        previousStatus:
+          allOf:
+            - $ref: '#/components/schemas/RetailShipmentStatus'
+          nullable: true
+        action:
+          type: string
+          nullable: true
+        actorId:
+          type: integer
+          format: int64
+          nullable: true
+        actorLabel:
+          type: string
+          nullable: true
+        reason:
+          type: string
+          nullable: true
+        note:
+          type: string
+          nullable: true
+        attemptNumber:
+          type: integer
+          minimum: 1
+          maximum: 3
+          nullable: true
+        appointmentDate:
+          type: string
+          format: date
+          nullable: true
+        appointmentSlot:
+          allOf:
+            - $ref: '#/components/schemas/DeliverySlot'
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+    StaffRetailShipmentView:
+      type: object
+      required: [id, branchOrderId, locationId, fulfilmentMethod, status, version, createdAt, updatedAt, history, orderCode]
+      properties:
+        id:
+          type: string
+        branchOrderId:
+          type: string
+        branchOrderIdentifier:
+          type: string
+        locationId:
+          type: integer
+          format: int64
+        fulfilmentMethod:
+          type: string
+          enum: [GHTK, SHOP_DELIVERY]
+        mockTrackingNumber:
+          type: string
+          nullable: true
+          description: Simulated number; null while live GHTK is on and GHTK does not have the order yet (Session 2026-12-11).
+        status:
+          $ref: '#/components/schemas/RetailShipmentStatus'
+        version:
+          type: integer
+        recipientName:
+          type: string
+          nullable: true
+        recipientPhone:
+          type: string
+          nullable: true
+        recipientAddress:
+          type: string
+          nullable: true
+        provinceName:
+          type: string
+          nullable: true
+        districtName:
+          type: string
+          nullable: true
+        wardName:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        history:
+          type: array
+          items:
+            $ref: '#/components/schemas/StaffShipmentHistoryEntry'
+        orderCode:
+          type: string
+        shopDelivery:
+          allOf:
+            - $ref: '#/components/schemas/ShopDeliveryFacts'
+          nullable: true
+        ghtk:
+          allOf:
+            - $ref: '#/components/schemas/GhtkShipmentFacts'
+          nullable: true
+          description: Null for a shop delivery (Session 2026-12-11).
+    GhtkShipmentFacts:
+      type: object
+      description: >-
+        FR-08-085 Staff card facts of a GHTK shipment. live is false for a
+        simulated shipment, whose other fields are null. Never carries the
+        token, the raw GHTK payload or the partner order id.
+      required: [live]
+      properties:
+        live:
+          type: boolean
+        label:
+          type: string
+          nullable: true
+        statusCode:
+          type: integer
+          nullable: true
+          description: Last GHTK status_id (-1, 1 to 13, 20, 21, ...).
+        reasonCode:
+          type: string
+          nullable: true
+        statusAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: When GHTK changed the status.
+        readAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: When Mland last read the status.
+        creationState:
+          type: string
+          enum: [CREATED, FAILED, UNKNOWN]
+          nullable: true
+        creationError:
+          type: string
+          nullable: true
+          description: GHTK's refusal message when creationState is FAILED.
+        estimatedPick:
+          type: string
+          nullable: true
+        estimatedDelivery:
+          type: string
+          nullable: true
+    StaffShipmentTransitionRequest:
+      type: object
+      description: >-
+        Either action or the older nextStatus (GHTK packing) is required (400
+        otherwise). SCHEDULE, RESCHEDULE_CUSTOMER and RESCHEDULE_SHOP need date
+        (today to today + 3 days, Vietnam time) and slot inside the delivery
+        window; RESCHEDULE_SHOP needs reason SHIPPER_UNAVAILABLE or
+        SHOP_MISSED_APPOINTMENT; FAIL needs reason NO_ANSWER,
+        CUSTOMER_POSTPONED, CUSTOMER_ABSENT or CUSTOMER_RESCHEDULED_TOO_OFTEN;
+        DELIVERED needs inspectionConfirmed true and receivedByRecipient, and
+        for a substitute receiver receiverName and orderCode (FR-08-052).
+      required: [expectedVersion]
+      properties:
+        action:
+          type: string
+          enum: [PACKED, TAKE, SCHEDULE, RESCHEDULE_CUSTOMER, RESCHEDULE_SHOP, DEPART, DELIVERED, FAIL]
+        nextStatus:
+          allOf:
+            - $ref: '#/components/schemas/RetailShipmentStatus'
+          nullable: true
+        expectedVersion:
+          type: integer
+        note:
+          type: string
+          maxLength: 512
+          nullable: true
+        date:
+          type: string
+          format: date
+          nullable: true
+        slot:
+          allOf:
+            - $ref: '#/components/schemas/DeliverySlot'
+          nullable: true
+        reason:
+          type: string
+          maxLength: 64
+          nullable: true
+        inspectionConfirmed:
+          type: boolean
+          nullable: true
+        receivedByRecipient:
+          type: boolean
+          nullable: true
+        receiverName:
+          type: string
+          maxLength: 255
+          nullable: true
+        orderCode:
+          type: string
+          maxLength: 64
+          nullable: true
+    StaffShipmentTransitionResult:
+      type: object
+      required: [id, status, version, updatedAt]
+      properties:
+        id:
+          type: string
+        status:
+          $ref: '#/components/schemas/RetailShipmentStatus'
+        version:
+          type: integer
+        updatedAt:
+          type: string
+          format: date-time
+    MemberDeliveryFailure:
+      type: object
+      required: [attempt, reason, at]
+      properties:
+        attempt:
+          type: integer
+          minimum: 1
+          maximum: 3
+        reason:
+          type: string
+          enum: [NO_ANSWER, CUSTOMER_POSTPONED, CUSTOMER_ABSENT, CUSTOMER_RESCHEDULED_TOO_OFTEN]
+        at:
+          type: string
+          format: date-time
+    MemberDeliveryFacts:
+      type: object
+      description: >-
+        FR-08-075 for the Member's own order (Session 2026-12-10). The shop
+        delivery facts are null for GHTK. Never carries a Staff account id or
+        an internal note.
+      required: [method, fee, failures, customerReschedules]
+      properties:
+        method:
+          type: string
+          enum: [SHOP_DELIVERY, GHTK]
+        fee:
+          $ref: '#/components/schemas/DecimalString'
+        deliveryWindow:
+          type: string
+          enum: [ANY_TIME, OFFICE_HOURS]
+          nullable: true
+        shipperName:
+          type: string
+          nullable: true
+        shipperPhone:
+          type: string
+          nullable: true
+        appointmentDate:
+          type: string
+          format: date
+          nullable: true
+        appointmentSlot:
+          allOf:
+            - $ref: '#/components/schemas/DeliverySlot'
+          nullable: true
+        attempt:
+          type: integer
+          minimum: 1
+          maximum: 3
+          nullable: true
+          description: n of "Lần giao n/3" (counted failures + 1, at most 3); null before the shop delivery shipment exists.
+        failures:
+          type: array
+          items:
+            $ref: '#/components/schemas/MemberDeliveryFailure'
+        customerReschedules:
+          type: integer
+          minimum: 0
+          maximum: 2
+        trackingNumber:
+          type: string
+          nullable: true
+          description: GHTK label of a live shipment (Session 2026-12-11); null otherwise.
+        estimatedDelivery:
+          type: string
+          nullable: true
+          description: GHTK's estimated delivery text of a live shipment; null otherwise.
     ErrorResponse:
       type: object
       required: [code, message, correlationId]
@@ -1255,6 +1820,8 @@ components:
             for example its member limit is used up or held) and
             RETAIL_POINTS_CHANGED (the point balance or rule changed); the
             checkout drops the benefit and asks the Member to review again.
+            RETAIL_CARRIER_LIVE (409): a live GHTK shipment cannot be moved
+            from the partner portal (Session 2026-12-11).
         message:
           type: string
         correlationId:

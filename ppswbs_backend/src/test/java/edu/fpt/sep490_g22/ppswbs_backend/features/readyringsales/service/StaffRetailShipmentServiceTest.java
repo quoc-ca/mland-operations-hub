@@ -3,6 +3,7 @@ package edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.service;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.ActorRole;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.ActorStatus;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.CurrentAccountActor;
+import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.StaffContactFacade;
 import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.dao.RetailShipmentRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.dto.StaffRetailShipmentSummary;
 import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.dto.StaffRetailShipmentTransitionResult;
@@ -53,6 +54,61 @@ class StaffRetailShipmentServiceTest {
             shipment.advanceTo(next, 99L, "STAFF#99", "auto");
         }
         return shipment;
+    }
+
+    /** FR-08-079: the packing by nextStatus (the GHTK card) also creates the GHTK order when live shipments are on. */
+    @Test
+    void packingByNextStatusGoesToGhtkWhenLive() {
+        var repository = mock(RetailShipmentRepository.class);
+        var ghtk = mock(GhtkShipmentService.class);
+        var shipment = newShipment(RetailShipmentStatus.PREPARING);
+        when(repository.lockById(SHIPMENT_ID)).thenReturn(Optional.of(shipment));
+        when(ghtk.handles(shipment)).thenReturn(true);
+        var service = new StaffRetailShipmentService(repository, ghtk);
+
+        var result = service.transition(activeStaff(7L), SHIPMENT_ID, RetailShipmentStatus.READY_FOR_CARRIER, shipment.getVersion(), null);
+
+        verify(ghtk).createAtPacking(shipment, 7L, "STAFF#7");
+        // The stub created nothing at GHTK: the shipment stays PREPARING and says so.
+        assertThat(result.status()).isEqualTo(RetailShipmentStatus.PREPARING);
+        assertThat(shipment.getBranchOrder().getFulfilmentState()).isEqualTo("SHIPMENT_PENDING");
+    }
+
+    /** Session 2026-12-11: with live GHTK on, the simulated number is not shown as a GHTK label before GHTK has the order. */
+    @Test
+    void theSimulatedNumberIsLeftOutWhileALiveGhtkOrderIsStillToCreate() {
+        var repository = mock(RetailShipmentRepository.class);
+        var ghtk = mock(GhtkShipmentService.class);
+        var shipment = newShipment(RetailShipmentStatus.PREPARING);
+        when(repository.findByIdAndLocationIdIn(SHIPMENT_ID, LOCATIONS)).thenReturn(Optional.of(shipment));
+        var service = new StaffRetailShipmentService(repository, ghtk);
+
+        when(ghtk.handles(shipment)).thenReturn(true);
+        assertThat(service.detail(activeStaff(7L), SHIPMENT_ID).mockTrackingNumber()).isNull();
+
+        when(ghtk.handles(shipment)).thenReturn(false);
+        assertThat(service.detail(activeStaff(7L), SHIPMENT_ID).mockTrackingNumber()).isEqualTo("S1234567890");
+    }
+
+    /** Session 2026-12-12: the history shows the Staff's name, not the stored "STAFF#7"; other labels stay. */
+    @Test
+    void theHistoryShowsStaffNamesInsteadOfAccountLabels() {
+        var repository = mock(RetailShipmentRepository.class);
+        var contacts = mock(StaffContactFacade.class);
+        var shipment = newShipment(RetailShipmentStatus.PREPARING);
+        shipment.advanceTo(RetailShipmentStatus.READY_FOR_CARRIER, 7L, "STAFF#7", null);
+        shipment.advanceTo(RetailShipmentStatus.HANDED_TO_CARRIER, 9L, "STAFF#9", null);
+        when(repository.findByIdAndLocationIdIn(SHIPMENT_ID, LOCATIONS)).thenReturn(Optional.of(shipment));
+        when(contacts.findContact(7L)).thenReturn(Optional.of(new StaffContactFacade.StaffContact(7L, "Nguyễn Văn A", "0911000001")));
+        when(contacts.findContact(9L)).thenReturn(Optional.empty());
+        var service = new StaffRetailShipmentService(repository, null, contacts);
+
+        var labels = service.detail(activeStaff(7L), SHIPMENT_ID).history().stream()
+            .map(StaffRetailShipmentView.HistoryEntry::actorLabel).toList();
+
+        assertThat(labels).contains("Nguyễn Văn A", "STAFF#9").doesNotContain("STAFF#7");
+        // The stored label is kept for the record.
+        assertThat(shipment.getHistory()).anyMatch(entry -> "STAFF#7".equals(entry.getActorLabel()));
     }
 
     @Test

@@ -47,6 +47,44 @@ that FE-08 is implemented or that production GHTK credentials are available.
 | QS-26 | Member cancels an `ACCEPTED_UNPAID` checkout, or a VNPay checkout in `PAYMENT_INITIATED` that was opened but not paid (FR-08-039) | The complete inventory/benefit hold is released and the cart is restored; a payment that still arrives afterwards goes to the Manager reconciliation queue and does not settle the order. |
 | QS-27 | A valid grouped checkout has a payable total of zero | No VNPay request is made; one internal acceptance settles benefits, grants eligible points, and enables fulfilment exactly once. |
 
+## Live GHTK shipments on staging (Session 2026-12-11, T122)
+
+Uses the GHTK staging shop. Never put a token in the repository; set the
+variables in `ppswbs_backend/.env` (see `.env.example`).
+
+1. Tokens: fee quotes use `GHTK_BASE_URL`/`GHTK_TOKEN`/`GHTK_CLIENT_SOURCE`
+   (production token with only "Tính phí" gives real prices). Orders use their own
+   staging account when both `GHTK_SHIPMENT_BASE_URL=https://services-staging.ghtklab.com`
+   and `GHTK_SHIPMENT_TOKEN` are set (staging web, Cấu hình API → "Thêm token" with
+   order permission), plus `GHTK_SHIPMENT_CLIENT_SOURCE` (staging shop code). Without
+   them, orders use the fee account. Also set `GHTK_PICKUP_*`, `GHTK_PICKUP_NAME`,
+   `GHTK_PICKUP_TEL` and `GHTK_SHIPMENT_ENABLED=true`. A Windows user variable
+   `GHTK_TOKEN`/`GHTK_BASE_URL` overrides `.env`; remove it.
+   An old district next to a post-merger ward is refused by GHTK; the app then
+   resends with the two-level address, but leaving `GHTK_PICKUP_DISTRICT`
+   empty avoids the extra call.
+2. Gateway smoke test (creates one staging order, reads it by label and by
+   partner id, checks the duplicate answer, cancels it and confirms -1), from
+   `ppswbs_backend` in PowerShell:
+
+   ```text
+   $env:GHTK_STAGING_SMOKE='true'; .\mvnw.cmd -q test '-Dtest=GhtkStagingSmokeTest'
+   ```
+
+   It refuses to run unless `GHTK_BASE_URL` contains "staging".
+3. App flow: pay a GHTK order, Staff presses "Đã chuẩn bị xong". The Staff
+   card shows the GHTK label and "Chưa tiếp nhận"; the Member sees the label.
+   `/carrier/orders` shows the order read-only.
+4. Status without a tunnel: on the GHTK web press **Test** next to the webhook,
+   enter the label and pick a status. The status job reads it within
+   `GHTK_SHIPMENT_SYNC_DELAY_MS` (set e.g. 60000 for the demo).
+5. Status with the webhook: expose port 8080 through a public tunnel and
+   register `https://<tunnel host>/api/v1/integrations/ghtk/shipment-updates?hash=<GHTK_WEBHOOK_SECRET>`
+   in Cấu hình API → Webhook. The Test button then updates the order at once.
+   A wrong or missing `hash` answers 401.
+6. Clean up: cancel every staging order that is not delivered (GHTK web or
+   switch the order to pickup, which cancels it at GHTK first).
+
 ## Required validation commands after implementation
 
 Run from `ppswbs_backend` after the backend feature tasks are implemented:
