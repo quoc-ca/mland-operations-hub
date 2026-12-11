@@ -15,8 +15,8 @@ const PACKAGE = {
   maxParticipants: 4,
 };
 const BOOK = `/workshops/5/book?locationId=2&session=${SESSION_ONE}&participants=1`;
-const start = new Date(Date.now() + 5 * 24 * 3600 * 1000).toISOString();
-const end = new Date(Date.now() + 5 * 24 * 3600 * 1000 + 7200 * 1000).toISOString();
+const start = new Date(Date.now() + 2 * 24 * 3600 * 1000).toISOString();
+const end = new Date(Date.now() + 2 * 24 * 3600 * 1000 + 7200 * 1000).toISOString();
 
 const quote = (overrides = {}) => ({
   quoteRef: 'quote-ref-1',

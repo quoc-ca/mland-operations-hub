@@ -2,6 +2,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { fakeSession, json, mockFetch, renderRoutes } from '../test/render';
+import { I18nProvider } from '../shared/i18n/I18nProvider';
 import { workshopRoutes } from './routes';
 import { GroupDetailCard } from './GroupDetailCard';
 
@@ -361,7 +362,7 @@ const RCP = '/api/v1/workshop-tickets/WT-9/recipient';
 const ticketAnswer = overrides => json(200, { ticketCode: 'WT-9', status: 'CONFIRMED', collectionKind: 'FULL', recipientEmailMasked: 'f***@mland.vn', onlineRecipientChangesRemaining: 2, ...overrides });
 
 async function openTransfer(user, ticket, { authorization = 'Bearer member-token', proof, onTicketUpdated = () => {} } = {}) {
-  render(<GroupDetailCard group={transferGroup(ticket)} authorization={authorization} proof={proof} onTicketUpdated={onTicketUpdated} />);
+  render(<I18nProvider initialLanguage="vi"><GroupDetailCard group={transferGroup(ticket)} authorization={authorization} proof={proof} onTicketUpdated={onTicketUpdated} /></I18nProvider>);
   await user.click(screen.getByRole('button', { name: ticket.recipientEmailMasked ? 'Quản lý vé đã gửi' : 'Gửi vé' }));
 }
 

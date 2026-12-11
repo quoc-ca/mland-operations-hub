@@ -37,7 +37,7 @@ vi.mock('../../product-management', () => ({
   ),
 }));
 
-const wrap = ui => render(<I18nProvider>{ui}</I18nProvider>);
+const wrap = ui => render(<I18nProvider initialLanguage="vi">{ui}</I18nProvider>);
 const product = (id, name = `Nhẫn ${id}`) => ({ id: String(id), name, canBuy: true, category: { id: '1', name: 'Nhẫn cưới' } });
 
 beforeEach(() => {

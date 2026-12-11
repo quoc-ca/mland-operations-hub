@@ -1,8 +1,11 @@
 import React from 'react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen, waitFor, act } from '@testing-library/react';
+import { render as rtlRender, screen, waitFor, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { fakeSession, json, mockFetch, renderRoutes } from '../test/render';
+import { I18nProvider } from '../shared/i18n/I18nProvider';
+
+const render = ui => rtlRender(<I18nProvider initialLanguage="vi">{ui}</I18nProvider>);
 import { workshopRoutes } from './routes';
 import { clearCart, readCart } from './cartStorage';
 import { GroupHoldPanel } from './GroupHoldPanel';
@@ -237,8 +240,8 @@ it('resumes a pending payment from the header notice without showing a gateway r
 
 describe('003.1 FR-031/FR-045 503 DEPENDENCY_UNAVAILABLE on quote and group creation (T152)', () => {
   const PACKAGE = { packageId: 5, name: 'Wax Casting cơ bản', publicPrice: '500000', requiredSessionCount: 1, minParticipants: 1, maxParticipants: 4 };
-  const start = new Date(Date.now() + 5 * 24 * 3600 * 1000).toISOString();
-  const end = new Date(Date.now() + 5 * 24 * 3600 * 1000 + 7200 * 1000).toISOString();
+  const start = new Date(Date.now() + 2 * 24 * 3600 * 1000).toISOString();
+  const end = new Date(Date.now() + 2 * 24 * 3600 * 1000 + 7200 * 1000).toISOString();
   const discovery = () => ({
     'GET /api/v1/workshop-packages/5': json(200, PACKAGE),
     'GET /api/v1/workshop-packages/5/locations': json(200, [{ id: 2, name: 'MLAND Quận 1' }]),

@@ -13,8 +13,8 @@ import { clearCart } from './cartStorage';
 const SESSION_ONE = 'f81d4fae-7dec-11d0-a765-00a0c91e6bf6';
 const GROUP_CODE = 'WG-20261113-ABCD';
 const RELEASE_PATH = `/api/v1/workshop-booking-groups/${GROUP_CODE}/pending-hold-release`;
-const start = new Date(Date.now() + 5 * 24 * 3600 * 1000).toISOString();
-const end = new Date(Date.now() + 5 * 24 * 3600 * 1000 + 7200 * 1000).toISOString();
+const start = new Date(Date.now() + 2 * 24 * 3600 * 1000).toISOString();
+const end = new Date(Date.now() + 2 * 24 * 3600 * 1000 + 7200 * 1000).toISOString();
 
 const QUOTE = {
   quoteRef: 'quote-ref-1',

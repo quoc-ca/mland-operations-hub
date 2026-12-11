@@ -30,8 +30,8 @@ export function parseSelection(searchParams) {
 }
 
 /** The first reason the current choice cannot be booked, or null. The server still decides when it is quoted. */
-export function selectionProblem({ requiredSessions, selectedCount, effectiveMax, minParticipants, participantCount }, lang = 'vi') {
-  const L = (key, params) => translate(messages, lang || 'vi', key, params);
+export function selectionProblem({ requiredSessions, selectedCount, effectiveMax, minParticipants, participantCount }, lang = 'en') {
+  const L = (key, params) => translate(messages, lang || 'en', key, params);
   if (selectedCount < requiredSessions) return L('helper.sel.needSessions', { count: requiredSessions });
   if (effectiveMax < minParticipants) return L('helper.sel.noCapacity');
   if (participantCount < minParticipants) return L('helper.sel.minTickets', { count: minParticipants });

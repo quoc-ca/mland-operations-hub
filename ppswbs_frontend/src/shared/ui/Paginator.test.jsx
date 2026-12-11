@@ -1,8 +1,11 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { render as rtlRender, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
+import { I18nProvider } from '../i18n/I18nProvider';
 import { Paginator, usePaged } from './Paginator';
+
+const render = ui => rtlRender(<I18nProvider initialLanguage="vi">{ui}</I18nProvider>);
 
 function Demo({ count, size }) {
   const paged = usePaged(Array.from({ length: count }, (_, i) => `item-${i + 1}`), size, count);

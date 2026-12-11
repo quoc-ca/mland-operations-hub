@@ -17,8 +17,8 @@ const PACKAGE = {
   maxParticipants: 4,
 };
 const LOCATIONS = [{ id: 2, name: 'MLAND Quận 1' }];
-const start = new Date(Date.now() + 5 * 24 * 3600 * 1000).toISOString();
-const end = new Date(Date.now() + 5 * 24 * 3600 * 1000 + 7200 * 1000).toISOString();
+const start = new Date(Date.now() + 2 * 24 * 3600 * 1000).toISOString();
+const end = new Date(Date.now() + 2 * 24 * 3600 * 1000 + 7200 * 1000).toISOString();
 const SESSIONS = [{
   sessionReference: SESSION_ONE,
   scheduledStart: start,
@@ -269,8 +269,9 @@ describe('003.1 FR-032 the hold the customer sees', () => {
     try {
       const { GroupHoldPanel } = await import('./GroupHoldPanel');
       const { render } = await import('@testing-library/react');
+      const { I18nProvider } = await import('../shared/i18n/I18nProvider');
       const group = heldGroup();
-      const { rerender, unmount } = render(<GroupHoldPanel group={group} />);
+      const { rerender, unmount } = render(<I18nProvider initialLanguage="vi"><GroupHoldPanel group={group} /></I18nProvider>);
       expect(screen.getByRole('timer').textContent).toMatch(/9 phút|10 phút/);
       expect(screen.getByRole('button', { name: /Thanh toán 400.000\s₫ qua VNPay/ })).toBeInTheDocument();
       expect(screen.queryByText(/12 phút/)).toBeNull();
@@ -279,7 +280,7 @@ describe('003.1 FR-032 the hold the customer sees', () => {
         paymentDeadlineAt: new Date(Date.now() - 1000).toISOString(),
         holdExpiresAt: new Date(Date.now() + 60 * 1000).toISOString(),
       });
-      rerender(<GroupHoldPanel group={ended} />);
+      rerender(<I18nProvider initialLanguage="vi"><GroupHoldPanel group={ended} /></I18nProvider>);
       expect(screen.getByRole('status').textContent).toBe(AWAITING_RESULT_MESSAGE);
       unmount();
     } finally {

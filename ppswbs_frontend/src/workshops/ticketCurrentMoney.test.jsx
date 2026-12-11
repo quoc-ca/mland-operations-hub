@@ -1,6 +1,7 @@
 import React from 'react';
 import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import { I18nProvider } from '../shared/i18n/I18nProvider';
 import { GroupDetailCard } from './GroupDetailCard';
 
 /** The ticket card shows the folio's money position once it exists, not the booking-time snapshot. */
@@ -24,9 +25,9 @@ const rowValue = label => screen.getByText(label).nextSibling.textContent.replac
 
 describe('ticket card money position', () => {
   it('after an add-on and a later payment it shows the folio figures instead of the booking-time balance', () => {
-    render(<GroupDetailCard group={group({
+    render(<I18nProvider initialLanguage="vi"><GroupDetailCard group={group({
       ...baseTicket, currentTotalVnd: 825000, currentAddOnVnd: 100000, currentPaidVnd: 825000, currentBalanceDueVnd: 0,
-    })} authorization="Bearer member-token" onTicketUpdated={() => {}} />);
+    })} authorization="Bearer member-token" onTicketUpdated={() => {}} /></I18nProvider>);
 
     expect(rowValue('Còn phải trả')).toMatch(/^0\s?₫$/);
     expect(screen.getByText('Dịch vụ thêm đã xác nhận')).toBeTruthy();
@@ -35,7 +36,7 @@ describe('ticket card money position', () => {
   });
 
   it('without a folio it keeps the booking-time figures', () => {
-    render(<GroupDetailCard group={group(baseTicket)} authorization="Bearer member-token" onTicketUpdated={() => {}} />);
+    render(<I18nProvider initialLanguage="vi"><GroupDetailCard group={group(baseTicket)} authorization="Bearer member-token" onTicketUpdated={() => {}} /></I18nProvider>);
 
     expect(rowValue('Còn phải trả')).toContain('525.000');
     expect(screen.getByText('Đã trả khi đặt')).toBeTruthy();
@@ -46,8 +47,8 @@ describe('ticket card money position', () => {
     ['booking-time figures', {}],
     ['folio figures', { currentTotalVnd: 725000, currentAddOnVnd: 0, currentPaidVnd: 200000, currentBalanceDueVnd: 525000 }],
   ])('a cancelled ticket shows nothing to collect (%s)', (_, money) => {
-    render(<GroupDetailCard group={group({ ...baseTicket, ...money, ticketStatus: 'CANCELLED' })}
-      authorization="Bearer member-token" onTicketUpdated={() => {}} />);
+    render(<I18nProvider initialLanguage="vi"><GroupDetailCard group={group({ ...baseTicket, ...money, ticketStatus: 'CANCELLED' })}
+      authorization="Bearer member-token" onTicketUpdated={() => {}} /></I18nProvider>);
 
     expect(rowValue('Còn phải trả')).toBe('Không phải thu');
   });

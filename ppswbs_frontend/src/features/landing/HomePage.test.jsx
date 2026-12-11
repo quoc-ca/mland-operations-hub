@@ -13,7 +13,7 @@ import * as useCurrentAccountModule from '../accountmanagement/hooks/useCurrentA
 
 function renderHomePage({
   initialAuthState = { status: 'signed-out' },
-  language,
+  language = 'vi',
   routeState,
 } = {}) {
   const mockAuthSource = {

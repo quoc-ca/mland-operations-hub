@@ -63,7 +63,7 @@ describe('R-EVG (001 T132, T133): Email Verification Gate, Registration Dispatch
     });
 
     render(
-      <I18nProvider>
+      <I18nProvider initialLanguage="vi">
         <MemoryRouter initialEntries={['/register']}>
           <Routes>
             <Route path="/register" element={<AuthPage mode="register" />} />
@@ -103,7 +103,7 @@ describe('R-EVG (001 T132, T133): Email Verification Gate, Registration Dispatch
     };
 
     render(
-      <I18nProvider>
+      <I18nProvider initialLanguage="vi">
         <AuthContext.Provider value={authValue}>
           <MemoryRouter initialEntries={[{ pathname: '/', state: { verificationDispatch: 'failed' } }]}>
             <MainTopbar />
@@ -154,7 +154,7 @@ describe('R-EVG (001 T132, T133): Email Verification Gate, Registration Dispatch
     };
 
     const { unmount } = render(
-      <I18nProvider>
+      <I18nProvider initialLanguage="vi">
         <AuthContext.Provider value={authValue}>
           <MemoryRouter initialEntries={['/profile']}>
             <MainTopbar />
@@ -170,7 +170,7 @@ describe('R-EVG (001 T132, T133): Email Verification Gate, Registration Dispatch
     unmount();
 
     render(
-      <I18nProvider>
+      <I18nProvider initialLanguage="vi">
         <AuthContext.Provider value={authValue}>
           <MemoryRouter initialEntries={['/']}>
             <MainTopbar />
@@ -210,7 +210,7 @@ describe('R-EVG (001 T132, T133): Email Verification Gate, Registration Dispatch
     }
 
     render(
-      <I18nProvider>
+      <I18nProvider initialLanguage="vi">
         <AuthContext.Provider value={{ status: 'signed-in', userId: 'u-42', reportSessionLost: vi.fn() }}>
           <MemoryRouter>
             <EmailVerificationGateProvider>
@@ -263,7 +263,7 @@ describe('R-EVG (001 T132, T133): Email Verification Gate, Registration Dispatch
     }) as any;
 
     render(
-      <I18nProvider>
+      <I18nProvider initialLanguage="vi">
         <AuthContext.Provider
           value={{
             status: 'signed-in',
@@ -337,7 +337,7 @@ describe('R-EVG (001 T132, T133): Email Verification Gate, Registration Dispatch
     }
 
     render(
-      <I18nProvider>
+      <I18nProvider initialLanguage="vi">
         <AuthContext.Provider value={{ status: 'signed-in', userId: 'u-42', reportSessionLost: vi.fn() }}>
           <MemoryRouter>
             <EmailVerificationGateProvider>
@@ -435,7 +435,7 @@ describe('R-EVG (001 T132, T133): Email Verification Gate, Registration Dispatch
     } as any);
 
     render(
-      <I18nProvider>
+      <I18nProvider initialLanguage="vi">
         <AuthContext.Provider value={{ status: 'signed-in', userId: 'u-42', reportSessionLost: vi.fn() }}>
           <MemoryRouter>
             <EmailVerificationGateProvider>

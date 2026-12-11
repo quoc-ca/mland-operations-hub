@@ -1,12 +1,25 @@
+import React from 'react';
 import { describe, expect, it } from 'vitest';
-import { enumLabel, formatMoney, translate } from './I18nProvider';
+import { render, screen } from '@testing-library/react';
+import { I18nProvider, enumLabel, formatMoney, translate, useLanguage } from './I18nProvider';
+
+function LangProbe() {
+  const { language } = useLanguage();
+  return React.createElement('span', { 'data-testid': 'default-lang' }, language);
+}
 
 describe('i18n', () => {
-  const messages = { vi: { hello: 'Xin chào {name}', onlyVi: 'Chỉ có tiếng Việt' }, en: { hello: 'Hello {name}' } };
+  const messages = { vi: { hello: 'Xin chào {name}', onlyVi: 'Chỉ có tiếng Việt' }, en: { hello: 'Hello {name}', onlyEn: 'English only' } };
 
-  it('translates with placeholders and falls back to Vietnamese, then to the key', () => {
+  it('defaults to English when localStorage has no saved language', () => {
+    render(React.createElement(I18nProvider, null, React.createElement(LangProbe)));
+    expect(screen.getByTestId('default-lang')).toHaveTextContent('en');
+  });
+
+  it('translates with placeholders and falls back to English, then Vietnamese, then to the key', () => {
     expect(translate(messages, 'en', 'hello', { name: 'Mland' })).toBe('Hello Mland');
     expect(translate(messages, 'en', 'onlyVi')).toBe('Chỉ có tiếng Việt');
+    expect(translate(messages, 'fr', 'onlyEn')).toBe('English only');
     expect(translate(messages, 'vi', 'missing')).toBe('missing');
   });
 

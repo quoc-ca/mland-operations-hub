@@ -92,10 +92,10 @@ export function WorkshopBookingPage({ packageId }) {
   const skipRequote = useRef(true);
   const participantCount = selection.participantCount;
   const today = new Date();
-  const nextTwoWeeks = new Date();
-  nextTwoWeeks.setDate(today.getDate() + 14);
+  const defaultEndDate = new Date();
+  defaultEndDate.setDate(today.getDate() + 4);
   const from = selectedFrom || formatDate(today);
-  const to = selectedTo || formatDate(nextTwoWeeks);
+  const to = selectedTo || formatDate(defaultEndDate);
   const [locations, setLocations] = useState([]);
   // FR-056: the branch list the server answered (only branches where the Package is sold); the URL branch is checked against it.
   const [locationsReady, setLocationsReady] = useState(false);

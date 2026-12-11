@@ -1,9 +1,12 @@
 import React from 'react';
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render as rtlRender, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { json, mockFetch } from '../test/render';
+import { I18nProvider } from '../shared/i18n/I18nProvider';
 import { GroupDetailCard } from './GroupDetailCard';
+
+const render = ui => rtlRender(<I18nProvider initialLanguage="vi">{ui}</I18nProvider>);
 
 /** 003.3 FR-044a: the customer picks the new session from the server's list, then changes the ticket (T179). */
 

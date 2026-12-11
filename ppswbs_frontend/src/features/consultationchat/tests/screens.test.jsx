@@ -24,16 +24,18 @@ vi.mock('../api/useConsultationChatApi', () => ({
 describe('Feature-013 Consultation UI Screens', () => {
   it('renders MemberConsultationPage header and action button', () => {
     render(
-      <MemoryRouter>
-        <MemberConsultationPage />
-      </MemoryRouter>
+      <I18nProvider initialLanguage="vi">
+        <MemoryRouter>
+          <MemberConsultationPage />
+        </MemoryRouter>
+      </I18nProvider>
     );
     expect(screen.getByText('Hỗ trợ với nhân viên')).toBeInTheDocument();
     expect(screen.getByText('+ Tạo cuộc tư vấn mới')).toBeInTheDocument();
   });
 
   it('renders StaffConsultationInboxPage header and filter bar', () => {
-    render(<MemoryRouter><StaffConsultationInboxPage currentUser={{ role: 'STAFF' }} /></MemoryRouter>);
+    render(<I18nProvider initialLanguage="vi"><MemoryRouter><StaffConsultationInboxPage currentUser={{ role: 'STAFF' }} /></MemoryRouter></I18nProvider>);
     expect(screen.getByText('Hộp thư tư vấn')).toBeInTheDocument();
     expect(screen.getByRole('combobox')).toBeInTheDocument();
   });
