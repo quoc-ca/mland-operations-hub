@@ -1,5 +1,6 @@
 import React from 'react';
 import { useT } from '../../../shared/i18n/I18nProvider';
+import ProtectedMediaImg from '../../../shared/ui/ProtectedMediaImg';
 import { messages } from '../messages';
 
 export function RingDimensionSliders({
@@ -805,7 +806,7 @@ function LaserPreviewThumbnail({ img }) {
         }}
       >
         {imageSrc && !loadError ? (
-          <img
+          <ProtectedMediaImg
             src={imageSrc}
             alt={t('preview.laserAlt')}
             onError={() => setLoadError(true)}

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { useT } from '../../../../shared/i18n/I18nProvider';
+import { useLanguage, useT } from '../../../../shared/i18n/I18nProvider';
 import { messages } from '../../messages';
 import LaserEngravingImageCropper from '../LaserEngravingImageCropper';
 import {
@@ -17,8 +17,17 @@ export default function EngravingControls3D({
   onMoveEngravingTransform,
   onAutoPlaceOuterEngraving,
   showSurfaceTextureWarning,
+  mode = 'all',
 }) {
+  const { language } = useLanguage();
+  const lang = language === 'en' ? 'en' : 'vi';
   const t = useT(messages);
+  const cropperT = {
+    ...messages[lang],
+    customImageSectionTitle: lang === 'en' ? 'Custom Laser Image Engraving' : 'Khắc hình ảnh cá nhân hóa',
+    uploadCustomImageBtn: lang === 'en' ? 'Upload image for laser engraving' : 'Tải ảnh lên để khắc laser',
+    imageItemPrefix: lang === 'en' ? 'Laser Image' : 'Ảnh khắc',
+  };
   const [imageNotice, setImageNotice] = useState('');
   const [placementNotice, setPlacementNotice] = useState('');
   const eng = draft.engraving || { enabled: false, items: [], customImages: [] };
@@ -226,23 +235,31 @@ export default function EngravingControls3D({
     );
   };
 
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }} data-testid="engraving-controls-3d">
-      <div style={{ fontSize: '0.82rem', color: '#475569', background: '#f8fafc', padding: '0.6rem 0.85rem', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-        ℹ️ {t('threed.engBanner')}
-      </div>
+  const showEngravingSection = mode === 'all' || mode === 'engraving';
+  const showLaserSection = mode === 'all' || mode === 'laser';
 
+  return (
+    <div
+      style={{ display: 'flex', flexDirection: 'column', gap: '0.85rem' }}
+      data-testid={mode === 'laser' ? 'laser-controls-3d' : 'engraving-controls-3d'}
+    >
       {placementNotice && (
         <div role="alert" style={{ padding: '0.6rem 0.8rem', borderRadius: '8px', background: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b', fontSize: '0.82rem' }}>
           {placementNotice}
         </div>
       )}
 
-      {showSurfaceTextureWarning && (
-        <div role="note" data-testid="surface-texture-warning-3d" style={{ padding: '0.65rem 0.85rem', borderRadius: '8px', background: '#fffbeb', border: '1px solid #fcd34d', color: '#92400e', fontSize: '0.82rem' }}>
-          {t('threed.engRoughWarning')}
-        </div>
-      )}
+      {showEngravingSection && (
+        <>
+          <div style={{ fontSize: '0.82rem', color: '#475569', background: '#f8fafc', padding: '0.6rem 0.85rem', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+            ℹ️ {t('threed.engBanner')}
+          </div>
+
+          {showSurfaceTextureWarning && (
+            <div role="note" data-testid="surface-texture-warning-3d" style={{ padding: '0.65rem 0.85rem', borderRadius: '8px', background: '#fffbeb', border: '1px solid #fcd34d', color: '#92400e', fontSize: '0.82rem' }}>
+              {t('threed.engRoughWarning')}
+            </div>
+          )}
 
       {/* Standard Text/Symbol Engraving */}
       <div style={{ border: '1px solid #e2e8f0', borderRadius: '10px', padding: '0.9rem' }}>
@@ -253,7 +270,11 @@ export default function EngravingControls3D({
             onChange={(e) => toggleEnabled(e.target.checked)}
             data-testid="toggle-standard-engraving-3d"
           />
-          <span>{t('threed.engStdTitle', { count: items.length })}</span>
+          <span>
+            {lang === 'en'
+              ? `Standard text & symbol engraving (${items.length}/2)`
+              : `Khắc chữ & ký hiệu chuẩn (${items.length}/2)`}
+          </span>
         </label>
 
         {eng.enabled && (
@@ -347,95 +368,64 @@ export default function EngravingControls3D({
           </div>
         )}
       </div>
+      </>
+      )}
 
       {/* Custom Laser Image Upload */}
-      <div style={{ border: '1px solid #e2e8f0', borderRadius: '10px', padding: '0.9rem' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
-          <div>
-            <div style={{ fontWeight: 700, fontSize: '0.92rem' }}>{t('threed.engImgTitle')}</div>
-            <div style={{ fontSize: '0.78rem', color: '#64748b' }}>
-              {t('threed.engImgDesc', { count: customImages.length })}
-            </div>
-          </div>
-          <label
-            style={{
-              padding: '0.4rem 0.75rem',
-              borderRadius: '8px',
-              border: '1px solid #b45309',
-              background: customImages.length >= 2 ? '#e2e8f0' : '#fffbeb',
-              color: customImages.length >= 2 ? '#64748b' : '#92400e',
-              fontWeight: 600,
-              fontSize: '0.82rem',
-              cursor: customImages.length >= 2 ? 'not-allowed' : 'pointer',
+      {showLaserSection && (
+        <>
+          <LaserEngravingImageCropper
+            customImages={customImages}
+            onChangeCustomImages={(nextImages) => {
+              const normalized = (nextImages || []).map((im, idx) => ({
+                ...im,
+                transform: im.transform || {
+                  theta: idx === 0 ? Math.PI : Math.PI / 2,
+                  vOffset: 0,
+                  rotationDeg: 0,
+                  scale: 1.0,
+                },
+              }));
+              onUpdateEngraving({ customImages: normalized });
+              if (normalized.length > customImages.length) {
+                const last = normalized[normalized.length - 1];
+                if (last?.id) onSelectEngraving?.(`image:${last.id}`);
+              }
             }}
-          >
-            {t('threed.engImgUploadBtn', { count: customImages.length })}
-            <input
-              type="file"
-              accept="image/*"
-              disabled={customImages.length >= 2}
-              onChange={handleImageUpload}
-              style={{ display: 'none' }}
-              data-testid="upload-custom-image-3d"
-            />
-          </label>
-        </div>
+            hasStonesOnOuter={hasStones}
+            t={cropperT}
+            hidePriceBadge={true}
+            collapsibleItems={true}
+          />
 
-        {imageNotice && <div style={{ color: '#b91c1c', fontSize: '0.8rem', marginTop: '0.4rem' }}>{imageNotice}</div>}
-
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', marginTop: '0.75rem' }}>
-          {customImages.map((img, idx) => (
-            <div
-              key={img.id}
-              onClick={() => onSelectEngraving?.(`image:${img.id}`)}
-              data-testid={`custom-image-3d-item-${idx}`}
-              style={{ padding: '0.75rem', borderRadius: '8px', border: selectedEngravingKey === `image:${img.id}` ? '2px solid #b45309' : '1px solid #cbd5e1', background: '#f8fafc' }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem', gap: '0.5rem', flexWrap: 'wrap' }}>
-                <strong>{t('threed.engImgLabel', { idx: idx + 1 })}</strong>
-                <div style={{ display: 'flex', gap: '0.5rem' }}>
-                  <select
-                    value={img.placement || 'INNER_BAND'}
-                    onChange={(e) => updateImageField(img.id, { placement: e.target.value })}
-                    data-testid={`custom-image-placement-${idx}`}
-                    style={{ padding: '0.3rem 0.5rem', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.8rem' }}
-                  >
-                    <option value="INNER_BAND">{t('threed.engInnerOption')}</option>
-                    <option value="OUTER_BAND">{t('threed.engOuterOption')}</option>
-                  </select>
-                  <button
-                    type="button"
-                    onClick={() => removeImage(img.id)}
-                    style={{ padding: '0.3rem 0.6rem', borderRadius: '6px', border: '1px solid #fecaca', background: '#fef2f2', color: '#b91c1c', fontSize: '0.78rem', cursor: 'pointer' }}
-                  >
-                    {t('threed.engImgDelete')}
-                  </button>
+          {customImages.length > 0 && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+              {customImages.map((img, idx) => (
+                <div
+                  key={img.id}
+                  onClick={() => onSelectEngraving?.(`image:${img.id}`)}
+                  data-testid={`custom-image-3d-item-${idx}`}
+                  style={{
+                    padding: '0.6rem 0.7rem',
+                    borderRadius: '8px',
+                    border: selectedEngravingKey === `image:${img.id}` ? '2px solid #b45309' : '1px solid #cbd5e1',
+                    background: '#f8fafc',
+                  }}
+                >
+                  <div style={{ fontSize: '0.8rem', fontWeight: 700, marginBottom: '0.25rem' }}>
+                    {t('threed.engImgLabel', { idx: idx + 1 })}
+                  </div>
+                  {renderTransformControls(img, true)}
                 </div>
-              </div>
-              <LaserEngravingImageCropper
-                imageSrc={img.imageUrl}
-                contrast={img.contrast}
-                sharpness={img.sharpness}
-                onChange={({ contrast, sharpness, cropX, cropY, previewDataUrl }) =>
-                  updateImageField(img.id, {
-                    contrast: contrast ?? img.contrast,
-                    sharpness: sharpness ?? img.sharpness,
-                    cropX: cropX ?? img.cropX,
-                    cropY: cropY ?? img.cropY,
-                    previewDataUrl: previewDataUrl || img.previewDataUrl,
-                    processedPreviewReference: previewDataUrl || img.processedPreviewReference,
-                  })
-                }
-              />
-              {renderTransformControls(img, true)}
+              ))}
             </div>
-          ))}
-        </div>
-      </div>
+          )}
 
-      <div style={{ fontSize: '0.78rem', color: '#64748b' }}>
-        {t('threed.engFingerprintTip')}
-      </div>
+          <div style={{ fontSize: '0.78rem', color: '#64748b' }}>
+            {t('threed.engFingerprintTip')}
+          </div>
+        </>
+      )}
     </div>
   );
 }

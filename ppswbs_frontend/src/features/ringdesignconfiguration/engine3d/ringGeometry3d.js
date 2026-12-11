@@ -252,3 +252,56 @@ export function buildRingGeometry(config) {
 
   return geometry;
 }
+
+/**
+ * Computes closed 3D cross-section boundary loops at each sector divider angle
+ * (perpendicular to the XZ horizontal ring plane). Returns [] when sectorCount <= 1.
+ */
+export function buildSectorBoundaryLoops(config, offsetMm = 0.06) {
+  const sectors = config?.sectors && config.sectors.length > 0
+    ? config.sectors
+    : [{ thicknessMm: 1.8, bandWidthMm: 3.5, profileShape: 'domed', surfaceTexture: 'polished' }];
+  const N = sectors.length;
+  if (N <= 1) return [];
+
+  const K = getStepsPerSector(N);
+  const P = PROFILE_SAMPLES;
+  const innerRadius = sizeToInnerRadiusMm(config?.ringSize);
+  const sectorCrossSections = sectors.map((sec) => evalSectorCrossSection(innerRadius, sec));
+
+  const loops = [];
+  for (let i = 0; i < N; i++) {
+    const theta = (i / N) * Math.PI * 2;
+    const cosT = Math.cos(theta);
+    const sinT = Math.sin(theta);
+    const slice = evaluateRingSlice(N, sectorCrossSections, i * K, K);
+
+    let sumR = 0;
+    let sumY = 0;
+    for (let p = 0; p < P; p++) {
+      sumR += slice[p].r;
+      sumY += slice[p].y;
+    }
+    const centerR = sumR / P;
+    const centerY = sumY / P;
+
+    const points = [];
+    for (let p = 0; p <= P; p++) {
+      const sample = slice[p % P];
+      const dr = sample.r - centerR;
+      const dy = sample.y - centerY;
+      const len = Math.hypot(dr, dy) || 1;
+      const rOut = sample.r + (dr / len) * offsetMm;
+      const yOut = sample.y + (dy / len) * offsetMm;
+      points.push(new THREE.Vector3(rOut * cosT, yOut, rOut * sinT));
+    }
+
+    loops.push({
+      boundaryIndex: i,
+      theta,
+      points,
+    });
+  }
+
+  return loops;
+}

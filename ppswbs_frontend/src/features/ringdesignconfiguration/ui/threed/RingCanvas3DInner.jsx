@@ -1,7 +1,18 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useT } from '../../../../shared/i18n/I18nProvider';
+import { useHttp } from '../../../../shared/api/useHttp';
+import ProtectedMediaImg from '../../../../shared/ui/ProtectedMediaImg';
 import { messages } from '../../messages';
 import { RingSceneManager3d } from '../../engine3d/RingSceneManager3d';
+
+function blobToDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+    reader.onerror = () => reject(new Error('Failed to read media blob'));
+    reader.readAsDataURL(blob);
+  });
+}
 
 function isWebGLSupported() {
   if (typeof document === 'undefined') return false;
@@ -18,6 +29,7 @@ export default function RingCanvas3DInner({
   readOnly = false,
   selectedGemstoneId = null,
   selectedEngravingKey = null,
+  selectedSectorIndices = [0],
   onSelectGemstone,
   onSelectEngraving,
   onGemstoneMove,
@@ -28,6 +40,7 @@ export default function RingCanvas3DInner({
   height = 460,
 }) {
   const t = useT(messages);
+  const request = useHttp();
   const wrapperRef = useRef(null);
   const containerRef = useRef(null);
   const managerRef = useRef(null);
@@ -97,7 +110,15 @@ export default function RingCanvas3DInner({
           onEngravingMove: (id, isCustom, theta, v) => callbacksRef.current.onEngravingMove?.(id, isCustom, theta, v),
           onDragBlockedChange: (b) => callbacksRef.current.onDragBlockedChange?.(b),
         },
-        { readOnly },
+        {
+          readOnly,
+          resolveImageUrl: async (url) => {
+            const res = await request(url, { method: 'GET', responseType: 'blob', auth: true });
+            const blob = res?.blob || res;
+            if (!(blob instanceof Blob)) return null;
+            return blobToDataUrl(blob);
+          },
+        },
       );
       managerRef.current = manager;
       if (captureSnapshotRef) {
@@ -128,14 +149,21 @@ export default function RingCanvas3DInner({
     managerRef.current?.setSelectedEngraving(selectedEngravingKey);
   }, [selectedEngravingKey]);
 
+  useEffect(() => {
+    managerRef.current?.setSelectedSectors(selectedSectorIndices);
+  }, [selectedSectorIndices]);
+
+  const resolvedHeight = typeof height === 'number' ? `${height}px` : height;
+  const isFullFill = resolvedHeight === '100%';
+
   if (webglError) {
     return (
       <div
         data-testid="ring-canvas-3d-fallback"
         style={{
-          height: `${height}px`,
-          borderRadius: '12px',
-          background: '#0f172a',
+          height: resolvedHeight,
+          borderRadius: isFullFill ? 0 : '12px',
+          background: '#111318',
           color: '#e2e8f0',
           display: 'flex',
           flexDirection: 'column',
@@ -147,7 +175,7 @@ export default function RingCanvas3DInner({
         }}
       >
         {fallbackImageUrl ? (
-          <img
+          <ProtectedMediaImg
             src={fallbackImageUrl}
             alt="3D Ring Preview"
             style={{ maxWidth: '100%', maxHeight: '75%', borderRadius: '8px', objectFit: 'contain' }}
@@ -173,10 +201,10 @@ export default function RingCanvas3DInner({
               width: '100vw',
               height: '100vh',
               zIndex: 9999,
-              background: '#0f172a',
+              background: '#111318',
               overflow: 'hidden',
             }
-          : { position: 'relative', width: '100%', height: `${height}px`, borderRadius: '12px', overflow: 'hidden' }
+          : { position: 'relative', width: '100%', height: resolvedHeight, borderRadius: isFullFill ? 0 : '12px', overflow: 'hidden' }
       }
       data-testid="ring-canvas-3d-wrapper"
     >

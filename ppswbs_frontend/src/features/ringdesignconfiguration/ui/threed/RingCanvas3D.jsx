@@ -6,15 +6,17 @@ const LazyRingCanvas3DInner = lazy(() => import('./RingCanvas3DInner'));
 
 export default function RingCanvas3D(props) {
   const t = useT(messages);
-  const height = props.height || 460;
+  const rawHeight = props.height ?? 460;
+  const resolvedHeight = typeof rawHeight === 'number' ? `${rawHeight}px` : rawHeight;
+  const isFullFill = resolvedHeight === '100%';
   return (
     <Suspense
       fallback={
         <div
           style={{
-            height: `${height}px`,
-            borderRadius: '12px',
-            background: '#0f172a',
+            height: resolvedHeight,
+            borderRadius: isFullFill ? 0 : '12px',
+            background: '#111318',
             color: '#94a3b8',
             display: 'flex',
             alignItems: 'center',

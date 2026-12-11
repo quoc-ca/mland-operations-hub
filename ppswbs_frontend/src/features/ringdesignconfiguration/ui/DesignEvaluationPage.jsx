@@ -14,6 +14,7 @@ import { wholeMoney } from '../domain/designFormat';
 import { listWorkshopPackages } from '../../../api/workshops';
 import RingPreview from './RingPreview';
 import RingCanvas3D from './threed/RingCanvas3D';
+import ProtectedMediaImg from '../../../shared/ui/ProtectedMediaImg';
 import { derivePreviewModel, derive3dPreviewModel, getDifficultyMeta } from '../domain/designPreview';
 import { getErrorMessage } from '../domain/designErrors';
 import { messages } from '../messages';
@@ -670,7 +671,7 @@ export default function DesignEvaluationPage() {
                       return (
                         <div key={img.id || idx} style={{ border: '1px solid #cbd5e1', borderRadius: '4px', padding: '4px', background: '#f8fafc', textAlign: 'center' }}>
                           {imgUrl ? (
-                            <img
+                            <ProtectedMediaImg
                               src={imgUrl}
                               alt={`Laser ${idx + 1}`}
                               style={{ width: '56px', height: '56px', objectFit: 'contain', imageRendering: 'pixelated', display: 'block', margin: '0 auto' }}

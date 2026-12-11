@@ -9,3 +9,14 @@ export const viT = (key, params) => translate(messages, 'vi', key, params);
 export function wholeMoney(fmt, amount) {
   return fmt.money(String(Math.round(Number(amount) || 0)));
 }
+
+/**
+ * Normalizes bilingual strings formatted as "Vietnamese (English)" into a single language.
+ */
+export function localizeBilingualName(text, lang = 'vi') {
+  if (!text) return '';
+  const str = String(text).trim();
+  const match = str.match(/^(.+?)\s*\(([^()]+)\)\s*$/);
+  if (!match) return str;
+  return lang === 'en' ? match[2].trim() : match[1].trim();
+}

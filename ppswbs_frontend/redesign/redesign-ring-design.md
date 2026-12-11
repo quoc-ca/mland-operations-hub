@@ -103,3 +103,78 @@
 # 3D Design
 
 ## Laptop
+- **Toàn trang `100vh`**: bỏ Navbar (`MainTopbar`) và Footer (`SiteFooter`) cho `/design/configure-3d` (đã quy định ở đầu tài liệu); khóa cuộn cả trang (`height: 100vh; overflow: hidden`).
+
+### Div tổng
+- `width`: col 1 - col 12 (`display: grid; grid-template-columns: repeat(12, minmax(0, 1fr))`).
+- `height`: `100vh; overflow: hidden`.
+
+#### Sub Div 1 (3D Viewport & Floating Summary)
+- `width`: col 1 - col 9 (`height: 100vh; position: relative; overflow: hidden`).
+- **Canvas 3D (`RingCanvas3D`)**: chiếm `100%` chiều rộng và `100%` chiều cao `Sub Div 1` (`100vh`, bỏ bo góc), nền Three.js tối (`#111318`).
+- **Nét đứt chia Sector & Đánh số trên mô hình 3D**:
+  - Khi `sectorCount > 1`, luôn vẽ các vòng nét đứt màu vàng đậm/dày (`#facc15`, dạng đoạn 3D nổi rõ) ôm sát mặt cắt vòng nhẫn tại từng góc ranh giới `theta_i = i * 2π / N`, **vuông góc với mặt phẳng nằm của nhẫn** (mặt phẳng XZ).
+  - Đánh ký tự trực tiếp lên bề mặt ngoài mỗi sector (`S1`, `S2`, `S3`, ...) tại trung điểm góc của sector đó; làm nổi bật sector đang chọn (`selectedSectorIndices`).
+  - Tự động ẩn toàn bộ nét đứt và nhãn `S1..SN` khi gọi `captureSnapshotDataUrl()` để ảnh snapshot lưu thiết kế không bị dính ký hiệu phụ trợ.
+- **Banner `dragBlocked`**: hiển thị nổi ở góc trên-giữa trên nền canvas khi kéo thả đá hoặc chữ khắc bị chặn do vi phạm khoảng cách tối thiểu `5 mm`.
+- **Summary Drawer (trái)**: nút pill `Summary` cố định ở góc dưới-trái trên nền canvas; bấm vào sẽ trượt mở **drawer từ trái qua phải** (`width: 4 cols`), có backdrop mờ, nút `×` và phím `Esc` để đóng, hiển thị:
+  - **Material**
+  - **Structure** (`sectorCount` sectors · Size `X` · `C Y mm`)
+  - **Estimated Weight** (`~g`, kèm chi tiết vượt định mức `3.0 g` nếu có)
+  - **Specs** (số lượng đá, decor, khắc chữ/ảnh)
+
+#### Sub Div 2 (Control Sidebar)
+- `width`: col 10 - col 12 (`height: 100vh; overflow-y: auto; overflow-x: hidden`).
+- Bản thân `Sub Div 2` cuộn dọc độc lập bên trong (không cuộn cả trang); các `sub div` con được giãn cách rõ ràng (`gap` / nền trắng trên nền xám nhạt) và hiển thị đúng 1 ngôn ngữ đang chọn (`en` hoặc `vi`, chuẩn hóa tên option không lẫn Việt–Anh).
+- **Collapse 2 cấp**:
+  - Cấp 1: mỗi `sub div 1..6` đều có nút thu gọn/mở rộng trên header (mặc định mở `Material` và `Ring Size & Profiles`; mặc định thu gọn `Gemstones`, `Decoratives`, `Engraving`, `Laser Images`).
+  - Cấp 2: bên trong `Laser Images`, từng ảnh đã tải lên có nút thu gọn/mở rộng riêng trên header của ảnh (ảnh mới tải lên mặc định mở).
+- Các tooltip `?` giải thích phí/cách tính bung hợp lý để không bị mép trên/phải che khuất.
+
+##### sub div 0 (Sticky Action & Status Bar)
+- `position: sticky; top: 0; z-index: 20` ở đỉnh `Sub Div 2`.
+- Gồm hàng nút:
+  - `Quay lại` (`Back`)
+  - `Save & Evaluate` (disable khi `!clientValidation.isValid` hoặc đang `saving`)
+- Kèm badge `Unsaved` (khi `isDirty`), thông báo lỗi `commandError` / `firstValidationMsg`, và `guestSaveHint` (khi chưa đăng nhập).
+
+##### sub div 1 — Material
+- H3: `Material`
+- Trình bày **1 cột dọc** giống 2D (cho phép `overflow-x: auto` nếu cần): mỗi card gồm swatch màu kim loại tròn nhỏ, tên vật liệu theo đúng 1 ngôn ngữ đang chọn (`en` hoặc `vi`), mô tả ngắn, giá thành; giữ trạng thái `selected` và `disabled` (`DIFFICULTY_SCORE_PENDING`).
+
+##### sub div 2 — Ring Size & Profiles
+- H3: `Ring Size & Profiles`
+- **Ring Size**: ô nhập `input[type="number"]` (`min: 6`, `max: 29`) kèm nút `-` / `+` ở hai bên và nút mở popup **Ring Size Guide** giống 2D (gõ tự do khi nhập, báo lỗi dưới ô nhập nếu trống/ngoài `6..29`, clamp khi `blur`), kèm chú thích `Ø ~X mm · C Y mm`.
+- **Sector Count (`1..8`)** & **Sector Tabs** (khi `sectorCount > 1`): wrap gọn, không cuộn ngang.
+- **Sliders**: `Thickness` (`1.0 - 3.0 mm`, step `0.1`) và `Band Width` (`1.5 - 6.0 mm`, step `0.1`) xếp dọc 1 cột (`100% width`).
+- **Profile Shape (6)** & **Surface Texture (7)**: lưới 2 cột gọn trong `col 10–12`, không tràn ngang, không scroll ngang.
+
+##### sub div 3 — Gemstones
+- H3: `Gemstones` + icon `?` tooltip giải thích giá mỗi viên đá (bỏ mô tả đá và bỏ pill giá).
+- Ban đầu chưa có đá hiển thị nút `+`. Khi bấm `+`, thêm 1 viên đá mới và hiển thị card cho từng viên (`G1`–`G10`):
+  - Mã đá (`G1`, `G2`, ..., `G10`)
+  - Dropdown chọn loại đá
+  - Nút `(×)` xóa
+- Click vào card để highlight viên đá tương ứng trên mô hình 3D; nút `+` vẫn hiện bên dưới khi tổng số đá `< 10`.
+
+##### sub div 4 — Decoratives
+- H3: `Decoratives` + icon `?` tooltip giải thích phí mỗi decor (bỏ pill giá vàng).
+- Trình bày 1 cột dọc giống 2D: tên + mô tả ngắn; click cả card để toggle chọn/bỏ chọn, khi chọn đổi nền sang xanh nhạt (`#eff6ff`), giữ nguyên viền và bỏ badge `Active`.
+
+##### sub div 5 — Engraving
+- H3: `Engraving` + icon `?` tooltip giải thích phí `+80.000đ` (không ghi giá tiền ở ngoài tooltip).
+- Tách riêng khỏi Laser Images: bật/tắt khắc chữ & ký hiệu, thêm/sửa/xóa tối đa 2 item (`TEXT` / `SYMBOL`), chọn `INNER_BAND` / `OUTER_BAND`, quick symbols, điều khiển vị trí 3D (`theta`, `vOffset`, auto-place), cảnh báo bề mặt gồ ghề nếu cần.
+
+##### sub div 6 — Laser Images
+- H3: `Laser Images` + icon `?` tooltip giải thích phí `+100.000đ/ảnh` (không ghi giá tiền ở ngoài tooltip).
+- Tách riêng thành khối độc lập: dùng `LaserEngravingImageCropper` (upload ảnh, crop `160×160`, `contrast`/`sharpness`, `INNER_BAND`/`OUTER_BAND`, tối đa 2 ảnh) kèm thanh chỉnh vị trí/xoay/scale 3D bên dưới cho từng ảnh.
+
+## Tablet (768px - 1023px)
+- Giữ bố cục **2 cột** cao `100vh`: `Sub Div 1` (Canvas 3D + Summary nổi) chiếm `col 1 - col 7`, `Sub Div 2` (Sidebar cuộn dọc) chiếm `col 8 - col 12`.
+
+## Phone (< 768px)
+- Bỏ khóa `100vh` toàn trang, chuyển sang **xếp dọc**:
+  - `sub div 0` (thanh nút `Quay lại` + `Save & Evaluate`) cố định ở trên cùng (`position: sticky; top: 0; z-index: 30`).
+  - `Sub Div 1` (Canvas 3D cao `~46vh`, kèm Summary gọn bên dưới hoặc nổi).
+  - `Sub Div 2` (`sub div 1..6`) xếp dọc bên dưới và cuộn cùng trang.
+

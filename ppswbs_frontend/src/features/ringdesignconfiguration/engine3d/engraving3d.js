@@ -176,7 +176,7 @@ function createTextEngravingTexture(item, isSelected, hasConflict) {
   return tex;
 }
 
-function createImageEngravingTexture(imgItem, isSelected, hasConflict, onReady) {
+function createImageEngravingTexture(imgItem, isSelected, hasConflict, onReady, resolveImageUrl) {
   const canvas = document.createElement('canvas');
   canvas.width = 160;
   canvas.height = 160;
@@ -201,10 +201,13 @@ function createImageEngravingTexture(imgItem, isSelected, hasConflict, onReady) 
     drawFrame();
   }
 
-  const src = imgItem?.imageUrl || imgItem?.previewDataUrl || imgItem?.processedPreviewReference;
+  const src = imgItem?.previewDataUrl || imgItem?.processedPreviewReference || imgItem?.imageUrl;
   if (src && typeof Image !== 'undefined') {
     const img = new Image();
-    img.crossOrigin = 'anonymous';
+    const isExternalHttp = /^https?:\/\//i.test(src) && (typeof window === 'undefined' || !src.startsWith(window.location.origin));
+    if (isExternalHttp) {
+      img.crossOrigin = 'anonymous';
+    }
     img.onload = () => {
       if (!ctx) return;
       ctx.clearRect(0, 0, 160, 160);
@@ -234,7 +237,19 @@ function createImageEngravingTexture(imgItem, isSelected, hasConflict, onReady) 
       }
       drawFrame();
     };
-    img.src = src;
+    const isProtectedApiUrl =
+      typeof src === 'string' &&
+      (src.startsWith('/api/') ||
+        (typeof window !== 'undefined' && src.startsWith(`${window.location.origin}/api/`)));
+    if (isProtectedApiUrl && typeof resolveImageUrl === 'function') {
+      Promise.resolve(resolveImageUrl(src))
+        .then((resolvedSrc) => {
+          if (resolvedSrc) img.src = resolvedSrc;
+        })
+        .catch(() => {});
+    } else {
+      img.src = src;
+    }
   }
 
   return tex;
@@ -245,7 +260,7 @@ function createImageEngravingTexture(imgItem, isSelected, hasConflict, onReady) 
  * Guaranteed single-face isolation: clamps vertices within |v| <= 0.40 and orients facing
  * exclusively outward (OUTER_BAND) or inward toward the ring center (INNER_BAND).
  */
-export function createEngravingDecalMesh(item, config, { isCustomImage = false, isSelected = false, hasConflict = false, onReady } = {}) {
+export function createEngravingDecalMesh(item, config, { isCustomImage = false, isSelected = false, hasConflict = false, onReady, resolveImageUrl = null } = {}) {
   const metrics = computeAutoFittedEngravingMetrics(item, config, isCustomImage);
   const segX = 12;
   const segY = 6;
@@ -306,7 +321,7 @@ export function createEngravingDecalMesh(item, config, { isCustomImage = false, 
   geo.computeVertexNormals();
 
   const texture = isCustomImage
-    ? createImageEngravingTexture(item, isSelected, hasConflict, onReady)
+    ? createImageEngravingTexture(item, isSelected, hasConflict, onReady, resolveImageUrl)
     : createTextEngravingTexture(item, isSelected, hasConflict);
 
   const material = new THREE.MeshBasicMaterial({
