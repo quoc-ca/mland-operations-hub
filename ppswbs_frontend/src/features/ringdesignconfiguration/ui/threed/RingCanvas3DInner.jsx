@@ -28,9 +28,37 @@ export default function RingCanvas3DInner({
   height = 460,
 }) {
   const t = useT(messages);
+  const wrapperRef = useRef(null);
   const containerRef = useRef(null);
   const managerRef = useRef(null);
   const [webglError, setWebglError] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
+  useEffect(() => {
+    const onFsChange = () => {
+      const active = document.fullscreenElement === wrapperRef.current;
+      setIsFullscreen(active);
+      setTimeout(() => managerRef.current?.handleResize(), 50);
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, []);
+
+  const toggleFullscreen = async () => {
+    const el = wrapperRef.current;
+    if (!el) return;
+    try {
+      if (document.fullscreenElement === el) {
+        await document.exitFullscreen();
+      } else if (el.requestFullscreen) {
+        await el.requestFullscreen();
+      } else {
+        setIsFullscreen((prev) => !prev);
+      }
+    } catch {
+      setIsFullscreen((prev) => !prev);
+    }
+  };
 
   const callbacksRef = useRef({
     onSelectGemstone,
@@ -135,28 +163,68 @@ export default function RingCanvas3DInner({
   }
 
   return (
-    <div style={{ position: 'relative', width: '100%', height: `${height}px`, borderRadius: '12px', overflow: 'hidden' }}>
+    <div
+      ref={wrapperRef}
+      style={
+        isFullscreen
+          ? {
+              position: 'fixed',
+              inset: 0,
+              width: '100vw',
+              height: '100vh',
+              zIndex: 9999,
+              background: '#0f172a',
+              overflow: 'hidden',
+            }
+          : { position: 'relative', width: '100%', height: `${height}px`, borderRadius: '12px', overflow: 'hidden' }
+      }
+      data-testid="ring-canvas-3d-wrapper"
+    >
       <div ref={containerRef} style={{ width: '100%', height: '100%' }} data-testid="ring-canvas-3d-webgl" />
-      <button
-        type="button"
-        onClick={() => managerRef.current?.resetCamera()}
+      <div
         style={{
           position: 'absolute',
           top: '0.65rem',
           right: '0.65rem',
-          padding: '0.35rem 0.7rem',
-          borderRadius: '8px',
-          border: '1px solid rgba(255,255,255,0.2)',
-          background: 'rgba(15, 23, 42, 0.78)',
-          color: '#f8fafc',
-          fontSize: '0.78rem',
-          fontWeight: 600,
-          cursor: 'pointer',
+          display: 'flex',
+          gap: '0.45rem',
         }}
-        data-testid="reset-3d-camera-btn"
       >
-        {t('threed.canvasReset')}
-      </button>
+        <button
+          type="button"
+          onClick={toggleFullscreen}
+          style={{
+            padding: '0.35rem 0.7rem',
+            borderRadius: '8px',
+            border: '1px solid rgba(255,255,255,0.2)',
+            background: 'rgba(15, 23, 42, 0.78)',
+            color: '#f8fafc',
+            fontSize: '0.78rem',
+            fontWeight: 600,
+            cursor: 'pointer',
+          }}
+          data-testid="fullscreen-3d-btn"
+        >
+          {isFullscreen ? (t('threed.canvasExitFullscreen') || 'Thu nhỏ') : (t('threed.canvasFullscreen') || 'Toàn màn hình')}
+        </button>
+        <button
+          type="button"
+          onClick={() => managerRef.current?.resetCamera()}
+          style={{
+            padding: '0.35rem 0.7rem',
+            borderRadius: '8px',
+            border: '1px solid rgba(255,255,255,0.2)',
+            background: 'rgba(15, 23, 42, 0.78)',
+            color: '#f8fafc',
+            fontSize: '0.78rem',
+            fontWeight: 600,
+            cursor: 'pointer',
+          }}
+          data-testid="reset-3d-camera-btn"
+        >
+          {t('threed.canvasReset')}
+        </button>
+      </div>
       <div
         style={{
           position: 'absolute',

@@ -1,8 +1,12 @@
 package edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.ActorRole;
+import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.ActorStatus;
+import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.CurrentAccountActor;
 import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.dto.*;
 import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.facade.WorkshopRingDesignFacade;
+import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.service.DesignMediaService;
 import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.service.RingDesignException;
 import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.service.WorkshopRingDesignApplicationService;
 import org.junit.jupiter.api.BeforeEach;
@@ -26,6 +30,7 @@ class RingDesign3dIntegrationTest {
 
     @Autowired private WorkshopRingDesignApplicationService designService;
     @Autowired private WorkshopRingDesignFacade facade;
+    @Autowired private DesignMediaService designMediaService;
     @Autowired private RingDifficultyTestSeedHelper seedHelper;
 
     @BeforeEach
@@ -87,7 +92,7 @@ class RingDesign3dIntegrationTest {
                                 .build()))
                         .customImages(List.of())
                         .build())
-                .previewImageUrl("data:image/webp;base64,UklGRh4AAABXRUJQVlA4")
+                .previewImageUrl("https://res.cloudinary.com/demo/image/upload/ring-3d-preview.webp")
                 .build();
 
         DesignResponseDto saved = designService.saveVersion(
@@ -96,7 +101,7 @@ class RingDesign3dIntegrationTest {
         assertThat(saved.getStatus()).isEqualTo("SAVED");
         assertThat(saved.getComponentSnapshot().get("renderMode")).isEqualTo("3D");
         assertThat(saved.getComponentSnapshot().get("sectorCount")).isEqualTo(2);
-        assertThat(saved.getComponentSnapshot().get("previewImageUrl")).isEqualTo("data:image/webp;base64,UklGRh4AAABXRUJQVlA4");
+        assertThat(saved.getComponentSnapshot().get("previewImageUrl")).isEqualTo("https://res.cloudinary.com/demo/image/upload/ring-3d-preview.webp");
         assertThat(saved.getEvaluation().getWarnings()).anyMatch(w -> w.contains("gồ ghề"));
         // Score: Silver(1.0) + Max(1.3+0.8=2.1) + 1*0.25 + CZ(0.8) + BeadEdge(1.2) + Eng(0.5) = 5.8500
         assertThat(saved.getEvaluation().getDifficultyScore()).isEqualTo("5.8500");
@@ -120,12 +125,12 @@ class RingDesign3dIntegrationTest {
         var orderSnapOpt = facade.getOwnedActiveDesignSnapshot(memberId, draft.getDesignId());
         assertThat(orderSnapOpt).isPresent();
         assertThat(orderSnapOpt.get().getSnapshot().get("renderMode")).isEqualTo("3D");
-        assertThat(orderSnapOpt.get().getSnapshot().get("previewImageUrl")).isEqualTo("data:image/webp;base64,UklGRh4AAABXRUJQVlA4");
+        assertThat(orderSnapOpt.get().getSnapshot().get("previewImageUrl")).isEqualTo("https://res.cloudinary.com/demo/image/upload/ring-3d-preview.webp");
 
         var consultOptions = facade.findMemberDesignsForConsultation(memberId);
         assertThat(consultOptions).hasSize(1);
         assertThat(consultOptions.get(0).previewSummary()).startsWith("Thiết kế 3D (2 phần)");
-        assertThat(consultOptions.get(0).previewImageUrl()).isEqualTo("data:image/webp;base64,UklGRh4AAABXRUJQVlA4");
+        assertThat(consultOptions.get(0).previewImageUrl()).isEqualTo("https://res.cloudinary.com/demo/image/upload/ring-3d-preview.webp");
 
         // 5. Technical projection exposes renderMode/sectorCount and masks private data
         WorkshopRingDesignTechnicalProjectionDto tech = designService.getTechnicalProjection(draft.getDesignId());

@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import RingPreview from '../../ringdesignconfiguration/ui/RingPreview';
+import ProtectedMediaImg from '../../../shared/ui/ProtectedMediaImg';
 import RingCanvas3D from '../../ringdesignconfiguration/ui/threed/RingCanvas3D';
 import { derivePreviewModel, derive3dPreviewModel, getRingCircumferenceMm, getRingDiameterMm } from '../../ringdesignconfiguration/domain/designPreview';
 import { messages } from '../../ringdesignconfiguration/messages';
@@ -246,7 +247,7 @@ export default function Design3dDetailModal({
                         return (
                           <div key={img.id || idx} style={{ textAlign: 'center' }}>
                             {imgUrl ? (
-                              <img
+                              <ProtectedMediaImg
                                 src={imgUrl}
                                 alt="Ảnh khắc laser"
                                 style={{

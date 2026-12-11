@@ -185,7 +185,7 @@ data or unnecessary personal data.
 27. **3D Render Mode & Multi-Sector Continuity**: When `renderMode == '3D'`, `sectorCount` must be `1..8`, `sectors.size() == sectorCount`, every sector satisfies $1.0 \le T_i \le 3.0\text{ mm}$ and $1.5 \le W_i \le 6.0\text{ mm}$, and total volumetric mass is the mean over all sectors: $M = \frac{1}{N}\sum_{i=0}^{N-1}\frac{(P+\pi T_i)T_i W_i}{1000}D$. A design cannot transition between `'2D'` and `'3D'` once created.
 28. **3D Gemstone Spacing**: In `'3D'` mode, distinct gemstone 3D surface positions computed by `evaluateOuterSurfacePoint(ringSize, sectors, theta, vOffset)` must maintain Euclidean center-to-center distance $\ge 5.0\text{ mm}$ alongside the aggregate limit `<= 10`.
 29. **3D Engraving Isolation & Clearance**: In `'3D'` mode, every engraving text/symbol item or custom image targets exclusively `INNER_BAND` or `OUTER_BAND`, auto-scales to stay inside `|v| <= 0.40` (never overflowing to the opposite face), and when placed on `OUTER_BAND` alongside gemstones must keep minimum distance $\ge 5.0\text{ mm}$ on a `3×3` fitted quad sample grid against every gemstone center.
-30. **Snapshot Image Cap**: Inline 3D snapshot thumbnails persisted in `componentSnapshot.previewImageUrl` must be `data:image/(png|jpeg|webp);base64,...` or safe server reference under `210,000` characters ($\le 150\text{ KB}$ binary).
+30. **Snapshot & Custom Engraving Cloudinary Storage (2026-12-11)**: All newly persisted 3D thumbnail snapshots (`componentSnapshot.previewImageUrl`) and custom laser engraving images (`customEngraving.items[].imageUrl` / `previewDataUrl`) MUST reference Cloudinary-backed `SharedMediaFacade` URLs (`/api/v1/workshop-designs/media/{mediaId}`), never inline `data:image/...` base64. New writes with `data:image/...` are rejected (`400`/`422`), while existing legacy base64 rows remain readable via dual-read.
 
 ### 2.11 3D Component Snapshot Schema (`renderMode: '3D'`)
 
@@ -227,14 +227,14 @@ Backward-compatible extension of `component_snapshot` (`ring_designs.component_s
       {
         "id": "img-1",
         "placement": "INNER_BAND",
-        "imageUrl": "data:image/png;base64,...",
+        "imageUrl": "/api/v1/workshop-designs/media/00000000-0000-0000-0000-000000000001",
         "contrast": 50,
         "sharpness": 50,
         "transform": { "theta": 1.57, "vOffset": 0.0, "rotationDeg": 15, "scale": 0.9 }
       }
     ]
   },
-  "previewImageUrl": "data:image/webp;base64,..."
+  "previewImageUrl": "/api/v1/workshop-designs/media/00000000-0000-0000-0000-000000000002"
 }
 ```
 

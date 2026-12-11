@@ -5,6 +5,7 @@ import { useRole } from '../../../shared/auth/useRole';
 import { RequireSession } from '../../../shared/auth/RequireSession';
 import { useT, useLanguage } from '../../../shared/i18n/I18nProvider';
 import { ErrorNotice, Field, Loading, SuccessNotice, useCommand } from '../../../shared/ui/components';
+import ProtectedMediaImg from '../../../shared/ui/ProtectedMediaImg';
 import { useDesignReviewApi } from '../api/useDesignReviewApi';
 import { useWorkshopRingDesignApi } from '../../ringdesignconfiguration/api/useWorkshopRingDesignApi';
 import { derivePreviewModel } from '../../ringdesignconfiguration/domain/designPreview';
@@ -454,7 +455,7 @@ export default function DesignWorkspacePage() {
                         </div>
                         <div style={{ display: 'flex', gap: '1rem', alignItems: 'flex-start', flexWrap: 'wrap' }}>
                           {is3d && snap.previewImageUrl && (
-                            <img
+                            <ProtectedMediaImg
                               src={snap.previewImageUrl}
                               alt={`3D ${selectedDesignObj.designId}`}
                               style={{ width: '96px', height: '72px', borderRadius: '8px', objectFit: 'cover', background: '#0f172a', border: '1px solid #cbd5e1', flexShrink: 0 }}
