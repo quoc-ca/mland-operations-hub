@@ -277,3 +277,22 @@ Do **NOT** sign off FE-001 or hand off to production until:
 - **Bootstrap technical unavailability**: Verified bootstrap error preserves original URL, renders neutral unavailable message with explicit retry button, and does NOT route to `/404` or use cached roles.
 - **Generic `/404` (`NotFoundPage`)**: Verified generic copy ("404 Not Found", "Trang không tồn tại"), single Home link (`to="/"`), and zero disclosure of role, status, scope, or authorization reason.
 - **Guest access & Post-entry API `403`**: Verified guest accesses redirect to `/login` with `replace`, and post-entry API 403 retains session with generic feature-owned recovery.
+
+---
+
+## 4.10 Revision R-NAD-V2 — Post-Merger Administrative Directory `VN-2026-V2` (`T135`–`T138`, Partial Verification)
+
+**Date:** `2026-12-11`  
+**Verification status:** Backend address tests and Frontend FE-001 tests + production build **PASS**. Flyway fresh/staging-upgrade MySQL verification (`ddl-auto=validate`) and FE-008 cross-branch sync remain open before signing off `T138`.
+
+- **Backend (`ppswbs_backend`)**:
+  - Command: `./mvnw.cmd test "-Dtest=AdministrativeDivisionServiceTest,MemberAddressServiceTest,MemberAddressIntegrationTest"`
+  - Result: **13/13 passed** (`MemberAddressIntegrationTest`: 8/8, `AdministrativeDivisionServiceTest`: 3/3, `MemberAddressServiceTest`: 2/2; `BUILD SUCCESS`).
+- **Frontend (`ppswbs_frontend`)**:
+  - Removed 4-level legacy `listDistricts`/`listWards` API calls and `provinceId`/`wardId`/`districtId`/`hamletId` compatibility fields from `AddressApiClient.ts`, `useMemberAddresses.ts`, `AddressModal.tsx`, and `AddressBookPage.tsx`, and updated `addressBook.test.tsx`.
+  - Command: `npx vitest run src/features/accountmanagement/tests/` → **12/12 files passed, 155/155 tests passed** (including `addressBook.test.tsx` 16/16).
+  - Command: `npm run build` (`vite build`) → **PASS** (`799 modules transformed`, built in `47.85s`).
+  - Note on full `npm test`: An earlier full `npm test` run executed concurrently with Maven compilation and a second Vitest process experienced CPU-contention 5000ms timeouts across unrelated feature suites; FE-001 (`src/features/accountmanagement/tests/`) was re-run cleanly without contention and passed 155/155.
+- **Open items for `T138` sign-off**:
+  - Verify Flyway `V228__vietnam_administrative_divisions_vn_2026_v2.sql` on fresh MySQL and staging-upgrade MySQL with `spring.jpa.hibernate.ddl-auto=validate`.
+  - Coordinate FE-008 `RetailDeliveryZoneService` alignment on its separate branch.
