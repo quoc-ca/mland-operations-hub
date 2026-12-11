@@ -337,11 +337,6 @@ export function derivePreviewModel(draft, t = viT) {
     placement: att.placement || 'OUTER_SURFACE',
   }));
 
-  const standardEngravingCost = draft.engraving?.enabled ? 80000 : 0;
-  const customImages = draft.engraving?.customImages || [];
-  const customImagesCost = customImages.length * 100000;
-  const totalEngravingCost = standardEngravingCost + customImagesCost;
-
   const engravingItems = draft.engraving?.enabled ? (draft.engraving.items || []) : [];
   let engravingText = '';
   if (draft.engraving?.enabled) {
@@ -351,6 +346,11 @@ export function derivePreviewModel(draft, t = viT) {
       engravingText = engravingItems.map((it) => it.content).filter(Boolean).join(' | ');
     }
   }
+
+  const standardEngravingCost = draft.engraving?.enabled && Boolean(engravingText) ? 80000 : 0;
+  const customImages = draft.engraving?.customImages || [];
+  const customImagesCost = customImages.length * 100000;
+  const totalEngravingCost = standardEngravingCost + customImagesCost;
 
   const TEXTURED_SHAPES = ['SHP-HAMMERED', 'SHP-BALL-PEEN', 'SHP-SINGLE-TWIST', 'SHP-TWISTED', 'SHP-WAVE'];
   const isTexturedSurface = TEXTURED_SHAPES.includes(draft.shapeReference) ||

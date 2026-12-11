@@ -193,15 +193,19 @@ describe('Feature-012 Workshop Ring Design Configuration Screens', () => {
       expect(await screen.findByTestId('ring-configuration-page')).toBeInTheDocument();
       expect(screen.getByTestId('ring-preview-container')).toBeInTheDocument();
       expect(screen.getByTestId('ring-side-view-card')).toBeInTheDocument();
+      expect(screen.getByTestId('ring-size-input')).toBeInTheDocument();
+      expect(screen.getByTestId('thickness-slider')).toBeInTheDocument();
+      expect(screen.getByTestId('bandwidth-slider')).toBeInTheDocument();
+
+      const user = userEvent.setup();
+      await user.click(screen.getByTestId('ring-tab-materials'));
       expect(screen.getByTestId('material-card-MAT-SILVER-925')).toBeInTheDocument();
       expect(screen.getByTestId('material-card-MAT-COPPER')).toBeInTheDocument();
       expect(screen.getByTestId('material-card-MAT-STAINLESS-STEEL')).toBeInTheDocument();
       expect(screen.queryByTestId('material-card-MAT-GOLD-14K')).not.toBeInTheDocument();
+
+      await user.click(screen.getByTestId('ring-tab-shapes'));
       expect(screen.getByTestId('shape-card-SHP-CLASSIC-ROUND')).toBeInTheDocument();
-      expect(screen.getByTestId('size-pill-29')).toBeInTheDocument();
-      expect(screen.getByTestId('size-pill-29')).toHaveTextContent('69 mm');
-      expect(screen.getByTestId('thickness-slider')).toBeInTheDocument();
-      expect(screen.getByTestId('bandwidth-slider')).toBeInTheDocument();
     });
 
     it('redirects unauthenticated guest to login when clicking save and evaluate', async () => {
@@ -246,11 +250,13 @@ describe('Feature-012 Workshop Ring Design Configuration Screens', () => {
 
       expect(await screen.findByTestId('ring-configuration-page')).toBeInTheDocument();
 
-      // Click size 12 pill
-      const size12Pill = screen.getByTestId('size-pill-12');
-      await user.click(size12Pill);
+      // Update ring size to 12 via number input
+      const sizeInput = screen.getByTestId('ring-size-input');
+      await user.clear(sizeInput);
+      await user.type(sizeInput, '12');
 
-      // Toggle engraving
+      // Switch to Engraving tab and toggle engraving
+      await user.click(screen.getByTestId('ring-tab-engraving'));
       const engravingToggle = screen.getByTestId('engraving-toggle');
       await user.click(engravingToggle);
 
@@ -278,11 +284,13 @@ describe('Feature-012 Workshop Ring Design Configuration Screens', () => {
 
       expect(await screen.findByTestId('ring-configuration-page')).toBeInTheDocument();
 
-      // Select Twisted shape (SHP-TWISTED)
+      // Switch to Band Shape tab and select Twisted shape (SHP-TWISTED)
+      await user.click(screen.getByTestId('ring-tab-shapes'));
       const twistedShape = screen.getByTestId('shape-card-SHP-TWISTED');
       await user.click(twistedShape);
 
-      // Enable engraving
+      // Switch to Engraving tab and enable engraving
+      await user.click(screen.getByTestId('ring-tab-engraving'));
       const engravingToggle = screen.getByTestId('engraving-toggle');
       await user.click(engravingToggle);
 
@@ -311,7 +319,8 @@ describe('Feature-012 Workshop Ring Design Configuration Screens', () => {
 
       expect(await screen.findByTestId('ring-configuration-page')).toBeInTheDocument();
 
-      // Enable engraving
+      // Switch to Engraving tab and enable engraving
+      await user.click(screen.getByTestId('ring-tab-engraving'));
       const engravingToggle = screen.getByTestId('engraving-toggle');
       await user.click(engravingToggle);
 
@@ -321,6 +330,9 @@ describe('Feature-012 Workshop Ring Design Configuration Screens', () => {
 
       expect(screen.getByTestId('engraving-item-0')).toBeInTheDocument();
       expect(screen.getByTestId('engraving-item-1')).toBeInTheDocument();
+
+      // Switch to Laser tab for custom image cropper
+      await user.click(screen.getByTestId('ring-tab-laser'));
       expect(screen.getByTestId('upload-engraving-image-btn')).toBeInTheDocument();
     });
   });
