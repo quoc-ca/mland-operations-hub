@@ -68,39 +68,6 @@ function getStatusMeta(reviewStatus, requestStatus) {
   }
 }
 
-function buildClarificationFallbackImages(customerClarification) {
-  if (!customerClarification) return [];
-  const match = customerClarification.match(/\[Tệp ảnh tham khảo tải kèm:\s*([^\]]+)\]/i);
-  if (!match || !match[1]) return [];
-  return match[1]
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean)
-    .map((name, i) => ({
-      id: `ref_img_${i}`,
-      imageReference: `IMG-REF-${i}`,
-      name,
-      originalFilename: name,
-      qualityStatus: 'PASS',
-      isTextExtracted: true,
-      imageUrl:
-        'data:image/svg+xml;utf8,' +
-        encodeURIComponent(
-          '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400">' +
-            '<defs><radialGradient id="ringGrad" cx="50%" cy="50%" r="50%"><stop offset="0%" stop-color="#f8fafc"/><stop offset="60%" stop-color="#cbd5e1"/><stop offset="100%" stop-color="#94a3b8"/></radialGradient></defs>' +
-            '<rect width="100%" height="100%" fill="#f1f5f9" rx="12"/>' +
-            '<ellipse cx="200" cy="200" rx="120" ry="80" fill="none" stroke="#64748b" stroke-width="24"/>' +
-            '<ellipse cx="200" cy="190" rx="112" ry="74" fill="none" stroke="url(#ringGrad)" stroke-width="16"/>' +
-            '<polygon points="200,85 220,115 200,145 180,115" fill="#38bdf8" stroke="#0284c7" stroke-width="2"/>' +
-            '<text x="200" y="270" text-anchor="middle" font-family="system-ui, sans-serif" font-size="14" font-weight="600" fill="#334155">BẢN VẼ PHÁC THẢO THAM KHẢO</text>' +
-            '<text x="200" y="295" text-anchor="middle" font-family="system-ui, sans-serif" font-size="12" fill="#64748b">Tệp: ' +
-            name +
-            '</text>' +
-            '</svg>'
-        ),
-    }));
-}
-
 export default function ReviewDetailPage() {
   const { reviewRequestId } = useParams();
   const t = useT(designReviewMessages);
@@ -132,7 +99,6 @@ export default function ReviewDetailPage() {
   const [isDragging, setIsDragging] = useState(false);
   const dragStartRef = useRef(null);
   const zoomViewportRef = useRef(null);
-  const [serverClarificationImages, setServerClarificationImages] = useState([]);
 
   // Quote preparation & manager action state
   const [quoteAmount, setQuoteAmount] = useState('');
@@ -148,20 +114,6 @@ export default function ReviewDetailPage() {
   const [managerApproveConfirmOpen, setManagerApproveConfirmOpen] = useState(false);
   const [managerRejectConfirmOpen, setManagerRejectConfirmOpen] = useState(false);
   const [managerRejectReason, setManagerRejectReason] = useState('');
-
-  useEffect(() => {
-    if (!reviewRequestId) return;
-    if (typeof api?.getClarificationImages === 'function') {
-      api
-        .getClarificationImages(reviewRequestId)
-        .then((res) => {
-          if (Array.isArray(res) && res.length > 0) {
-            setServerClarificationImages(res);
-          }
-        })
-        .catch(() => {});
-    }
-  }, [api, reviewRequestId]);
 
   const { loading, error, data, reload, setData } = useResource(
     () => api.getDesignRequest(reviewRequestId),
@@ -556,31 +508,7 @@ export default function ReviewDetailPage() {
     }
   }
 
-  // Retrieve clarification images
-  let clarificationImages = [];
-  if (serverClarificationImages && serverClarificationImages.length > 0) {
-    clarificationImages = serverClarificationImages;
-  } else if (typeof localStorage !== 'undefined') {
-    try {
-      const cached =
-        localStorage.getItem(`mland_clarify_images_${data.id}`) ||
-        localStorage.getItem(`mland_clarify_images_${data.requestReference}`);
-      if (cached) {
-        const parsed = JSON.parse(cached);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          clarificationImages = parsed;
-        }
-      }
-    } catch {
-      // ignore storage errors
-    }
-  }
-
-  if (clarificationImages.length === 0 && customerClarification) {
-    clarificationImages = buildClarificationFallbackImages(customerClarification);
-  }
-
-  // Merge sample images + clarification images into Sub div 3 gallery
+  // All persisted reference images come from data.images
   const galleryImages = (() => {
     const map = new Map();
     sampleImages.forEach((img, i) => {
@@ -589,15 +517,6 @@ export default function ReviewDetailPage() {
         ...img,
         _source: 'SAMPLE',
         _displayName: img.originalFilename || img.name || `Ảnh mẫu ${i + 1}`,
-      });
-    });
-    clarificationImages.forEach((img, i) => {
-      const key = img.imageReference || img.id || img.imageUrl || `clarify_${i}`;
-      map.set(key, {
-        ...img,
-        _source: 'CLARIFY',
-        _displayName: img.name || img.originalFilename || `Ảnh làm rõ ${i + 1}`,
-        _clarifyIdx: i,
       });
     });
     return Array.from(map.values());
@@ -1030,9 +949,9 @@ export default function ReviewDetailPage() {
                 </h4>
                 <div style={{ fontSize: '0.88rem', color: '#334155', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
                   {engravingText ? (
-                    <div>
+                    <div style={{ overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
                       <strong>Chữ khắc:</strong> &ldquo;{engravingText}&rdquo; (
-                      {engravingPlacement === 'INNER_BAND' ? tr('threed.engInnerOption') : tr('threed.engOuterOption')})
+                      {engravingPlacement === 'OUTER_BAND' ? 'Mặt ngoài' : 'Mặt trong'})
                     </div>
                   ) : (
                     <div style={{ color: '#64748b', fontStyle: 'italic' }}>Không khắc chữ.</div>

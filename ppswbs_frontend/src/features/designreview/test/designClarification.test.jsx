@@ -12,8 +12,6 @@ const mockApi = {
   reviseCustomDesignRequest: vi.fn(),
   getCustomDesignQuote: vi.fn(),
   recordReviewDecision: vi.fn(),
-  getClarificationImages: vi.fn().mockResolvedValue([]),
-  saveClarificationImages: vi.fn().mockResolvedValue({ ok: true }),
 };
 
 const mockWorkshopRingApi = {
@@ -172,9 +170,10 @@ describe('Clarification Required Flow & Status Correction on DesignDetailPage', 
     const designSelect = screen.getByTestId('clarify-design-select');
     fireEvent.change(designSelect, { target: { value: 'DSG-NEW-002' } });
 
-    // Update description
+    // Old description is displayed in disabled textarea (non-editable)
     const descTextarea = screen.getByTestId('clarify-description-textarea');
-    fireEvent.change(descTextarea, { target: { value: 'Mô tả nhẫn đã được cập nhật sang vàng 18K size 12.' } });
+    expect(descTextarea).toBeDisabled();
+    expect(descTextarea).toHaveValue('Nhẫn ban đầu');
 
     // Upload an image
     const file = new File(['dummy-image-content'], 'reference_ring.png', { type: 'image/png' });
@@ -185,7 +184,21 @@ describe('Clarification Required Flow & Status Correction on DesignDetailPage', 
     const clarifyTextarea = screen.getByTestId('clarify-response-textarea');
     fireEvent.change(clarifyTextarea, { target: { value: 'Đã đổi sang mẫu DSG-NEW-002 và gửi kèm ảnh mẫu thực tế.' } });
 
-    // Wait for image validation to finish so submit button is enabled
+    // Request had no prior images: user must read & accept consent before submitting
+    await waitFor(() => {
+      expect(screen.getByTestId('clarify-consent-checkbox')).not.toBeChecked();
+    });
+    expect(screen.getByTestId('submit-clarify-btn')).toBeDisabled();
+
+    fireEvent.click(screen.getByTestId('clarify-consent-checkbox'));
+    const termsBox = await screen.findByTestId('clarify-terms-scroll-box');
+    Object.defineProperty(termsBox, 'scrollHeight', { value: 500, configurable: true });
+    Object.defineProperty(termsBox, 'clientHeight', { value: 260, configurable: true });
+    Object.defineProperty(termsBox, 'scrollTop', { value: 240, configurable: true });
+    fireEvent.scroll(termsBox);
+    fireEvent.click(screen.getByTestId('clarify-terms-accept-btn'));
+
+    // Wait for image validation + consent to finish so submit button is enabled
     await waitFor(() => {
       expect(screen.getByTestId('submit-clarify-btn')).not.toBeDisabled();
     });
@@ -200,6 +213,8 @@ describe('Clarification Required Flow & Status Correction on DesignDetailPage', 
           designReference: 'DSG-NEW-002',
           designVersion: 2,
           clarificationResponse: 'Đã đổi sang mẫu DSG-NEW-002 và gửi kèm ảnh mẫu thực tế.',
+          consentVersion: rules.CONSENT_VERSION,
+          removedImageReferences: [],
           images: expect.arrayContaining([file]),
         }),
         expect.objectContaining({
@@ -255,9 +270,6 @@ describe('Clarification Required Flow & Status Correction on DesignDetailPage', 
       },
     ];
 
-    // Cache test clarification images in localStorage
-    localStorage.setItem('mland_clarify_images_REQ-REVIEW-002', JSON.stringify(testImages));
-
     mockApi.getDesignRequest.mockResolvedValue({
       id: 'REQ-REVIEW-002',
       requestReference: 'DR-TEST-002',
@@ -286,7 +298,7 @@ describe('Clarification Required Flow & Status Correction on DesignDetailPage', 
     expect(screen.getByText(/Hình ảnh mẫu & đính kèm/)).toBeInTheDocument();
 
     // Verify thumbnail is present
-    const thumb = screen.getByTestId('clarification-image-thumb-0');
+    const thumb = screen.getByTestId('sample-image-thumb-0');
     expect(thumb).toBeInTheDocument();
     expect(within(imagesGrid).getByText('sample_ring_sketch.png')).toBeInTheDocument();
 
@@ -354,81 +366,219 @@ describe('Clarification Required Flow & Status Correction on DesignDetailPage', 
     expect(mockApi.reviseCustomDesignRequest).not.toHaveBeenCalled();
   });
 
-  it('ReviewDetailPage loads clarification images via getClarificationImages server API without localStorage', async () => {
-    localStorage.clear();
-    const serverImages = [
-      {
-        id: 'srv-img-1',
-        name: 'remote_ring_model.png',
-        originalFilename: 'remote_ring_model.png',
-        imageUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
-        dataUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
-      },
-    ];
+  it('allows removing existing images to replace within 5-image limit and pre-checks consent when request already has images', async () => {
+    vi.spyOn(rules, 'detectImageBlur').mockResolvedValue({ status: 'PASS', score: 150, reason: '' });
+    const existingImages = Array.from({ length: 5 }, (_, i) => ({
+      imageReference: `IMG-EXIST-${i}`,
+      originalFilename: `existing_${i}.png`,
+      imageUrl: `/api/v1/design-requests/images/IMG-EXIST-${i}`,
+    }));
 
-    mockApi.getClarificationImages.mockResolvedValueOnce(serverImages);
-    mockApi.getDesignRequest.mockResolvedValueOnce({
-      id: 'REQ-SERVER-001',
-      requestReference: 'DR-SRV-001',
-      requestVersion: 2,
+    mockApi.getDesignRequest.mockResolvedValue({
+      id: 'REQ-CLARIFY-REPLACE',
+      requestReference: 'DR-REPLACE-001',
+      reviewStatus: 'CLARIFICATION_REQUIRED',
+      version: 4,
+      decisionExplanation: 'Vui lòng thay 1 ảnh rõ hơn.',
+      description: 'Nhẫn vàng',
+      images: existingImages,
+    });
+    mockApi.reviseCustomDesignRequest.mockResolvedValue({
+      id: 'REQ-CLARIFY-REPLACE',
       reviewStatus: 'NEED_REVIEW',
-      requestStatus: 'ACTIVE',
-      clarificationResponse: 'Đây là ảnh gửi từ thiết bị khác của khách hàng.',
-      description: 'Nhẫn kim cương vàng trắng',
-      images: [],
+      version: 5,
     });
 
     render(
-      <AuthContext.Provider value={{ status: 'signed-in', userId: 'staff-456' }}>
-        <MemoryRouter initialEntries={['/design-review-requests/REQ-SERVER-001']}>
+      <AuthContext.Provider value={authValue}>
+        <MemoryRouter initialEntries={['/design-requests/REQ-CLARIFY-REPLACE']}>
           <Routes>
-            <Route path="/design-review-requests/:reviewRequestId" element={<ReviewDetailPage />} />
+            <Route path="/design-requests/:designRequestId" element={<DesignDetailPage />} />
           </Routes>
         </MemoryRouter>
       </AuthContext.Provider>
     );
 
-    const imagesGrid = await screen.findByTestId('clarification-images-grid');
-    expect(imagesGrid).toBeInTheDocument();
-    expect(within(imagesGrid).getByText('remote_ring_model.png')).toBeInTheDocument();
+    fireEvent.click(await screen.findByTestId('open-clarify-modal-btn'));
+    expect(screen.getByTestId('clarify-existing-images-list')).toBeInTheDocument();
 
-    const thumb = screen.getByTestId('clarification-image-thumb-0');
-    fireEvent.click(thumb);
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
-    fireEvent.click(screen.getByText('Đóng'));
+    // At 5/5 existing images, upload button is disabled
+    expect(screen.getByTestId('clarify-upload-image-btn')).toBeDisabled();
+
+    // Remove one existing image -> frees 1 slot (4/5)
+    fireEvent.click(screen.getByTestId('clarify-toggle-remove-existing-0'));
+    expect(screen.getByTestId('clarify-upload-image-btn')).not.toBeDisabled();
+
+    // Upload 1 replacement image -> 5/5 active
+    const newFile = new File(['sharp-bytes'], 'replacement.png', { type: 'image/png' });
+    fireEvent.change(screen.getByTestId('clarify-image-input'), { target: { files: [newFile] } });
+
+    // Request already had images -> consent checkbox is pre-checked
+    const consentCheckbox = await screen.findByTestId('clarify-consent-checkbox');
+    expect(consentCheckbox).toBeChecked();
+
+    fireEvent.change(screen.getByTestId('clarify-response-textarea'), {
+      target: { value: 'Đã thay ảnh 0 bằng ảnh mới rõ nét hơn.' },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByTestId('submit-clarify-btn')).not.toBeDisabled();
+    });
+    fireEvent.click(screen.getByTestId('submit-clarify-btn'));
+
+    await waitFor(() => {
+      expect(mockApi.reviseCustomDesignRequest).toHaveBeenCalledWith(
+        'DR-REPLACE-001',
+        expect.objectContaining({
+          consentVersion: rules.CONSENT_VERSION,
+          removedImageReferences: ['IMG-EXIST-0'],
+          images: [newFile],
+        }),
+        expect.objectContaining({ ifMatchVersion: 4 })
+      );
+    });
   });
 
-  it('ReviewDetailPage extracts referenced filenames from customer clarification text as fallback', async () => {
-    localStorage.clear();
-    mockApi.getClarificationImages.mockResolvedValueOnce([]);
-    mockApi.getDesignRequest.mockResolvedValueOnce({
-      id: 'REQ-TEXT-FALLBACK',
-      requestReference: 'DR-TEXT-001',
-      requestVersion: 2,
+  it('renders top back/create-new/reload buttons, inline specs without fullscreen modal, and ReviewDetailPage-style layout', async () => {
+    mockApi.getDesignRequest.mockResolvedValue({
+      id: 'REQ-LAYOUT-001',
+      requestReference: 'DR-LAYOUT-001',
       reviewStatus: 'NEED_REVIEW',
-      requestStatus: 'ACTIVE',
-      clarificationResponse: 'Tôi đã cập nhật thông số. [Tệp ảnh tham khảo tải kèm: test-reference-ring.png]',
-      description: 'Nhẫn bạc trơn',
-      images: [],
+      requestVersion: 2,
+      description: 'Nhẫn bạc khắc chữ\n\n--- [Phản hồi làm rõ từ khách hàng] ---\nĐã xác nhận size 14.',
+      designReference: 'DSG-LAYOUT-1',
+      designSnapshot: {
+        ringSize: 14,
+        thicknessMm: 1.8,
+        bandWidthMm: 3.5,
+        materialReference: 'Bạc Ý 925',
+        engraving: { text: 'MLAND', placement: 'INNER_BAND' },
+        components: [{ label: 'Kim cương 2mm', quantity: 1 }],
+      },
+      images: [
+        {
+          imageReference: 'IMG-1',
+          originalFilename: 'ring_ref.png',
+          imageUrl: '/api/v1/design-requests/images/IMG-1',
+        },
+      ],
     });
 
-    render(
-      <AuthContext.Provider value={{ status: 'signed-in', userId: 'staff-456' }}>
-        <MemoryRouter initialEntries={['/design-review-requests/REQ-TEXT-FALLBACK']}>
+    const { container } = render(
+      <AuthContext.Provider value={authValue}>
+        <MemoryRouter initialEntries={['/design-requests/REQ-LAYOUT-001']}>
           <Routes>
-            <Route path="/design-review-requests/:reviewRequestId" element={<ReviewDetailPage />} />
+            <Route path="/design-requests/:designRequestId" element={<DesignDetailPage />} />
           </Routes>
         </MemoryRouter>
       </AuthContext.Provider>
     );
 
-    const imagesGrid = await screen.findByTestId('clarification-images-grid');
-    expect(imagesGrid).toBeInTheDocument();
-    expect(within(imagesGrid).getByText('test-reference-ring.png')).toBeInTheDocument();
+    const topActions = await screen.findByTestId('design-detail-top-actions');
+    const backBtn = within(topActions).getByTestId('back-to-designs-btn');
+    const createBtn = within(topActions).getByTestId('create-new-design-btn');
+    const reloadBtn = within(topActions).getByTestId('reload-design-detail-btn');
 
-    const thumb = screen.getByTestId('clarification-image-thumb-0');
-    fireEvent.click(thumb);
-    expect(screen.getByRole('dialog')).toBeInTheDocument();
-    fireEvent.click(screen.getByText('Đóng'));
+    expect(backBtn).toHaveAttribute('href', '/my/designs?tab=custom');
+    expect(createBtn).toHaveAttribute('href', '/design-requests/new');
+
+    // No fullscreen popup button
+    expect(screen.queryByTestId('open-specs-modal-btn')).not.toBeInTheDocument();
+
+    // Specs & layout match ReviewDetailPage (.rd-page, .rd-div1, .rd-div2, .rd-div3)
+    expect(container.querySelector('.rd-page')).toBeInTheDocument();
+    expect(container.querySelector('.rd-div1')).toBeInTheDocument();
+    expect(container.querySelector('.rd-div2')).toBeInTheDocument();
+    expect(container.querySelector('.rd-div3')).toBeInTheDocument();
+    expect(screen.getByText('1. Kích thước & Vật liệu')).toBeInTheDocument();
+    expect(screen.getByText('2. Đá quý đính kèm')).toBeInTheDocument();
+    expect(screen.getByText('3. Nội dung Khắc Laser')).toBeInTheDocument();
+    expect(screen.getByText(/Kim cương 2mm/)).toBeInTheDocument();
+    expect(screen.getByTestId('member-images-gallery')).toBeInTheDocument();
+
+    // Reload button triggers getDesignRequest again
+    expect(mockApi.getDesignRequest).toHaveBeenCalledTimes(1);
+    fireEvent.click(reloadBtn);
+    await waitFor(() => {
+      expect(mockApi.getDesignRequest).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  it('shows only a single status notification matching current state and renders clarify modal 6-div structure', async () => {
+    mockApi.getDesignRequest.mockResolvedValue({
+      id: 'REQ-SINGLE-NOTICE',
+      requestReference: 'DR-SINGLE-001',
+      reviewStatus: 'CLARIFICATION_REQUIRED',
+      version: 2,
+      decisionExplanation: 'test clarify 1',
+      description: 'Nhẫn bạc cổ điển',
+    });
+
+    render(
+      <AuthContext.Provider value={authValue}>
+        <MemoryRouter
+          initialEntries={[
+            {
+              pathname: '/design-requests/REQ-SINGLE-NOTICE',
+              state: { successMessage: 'Yêu cầu đã được gửi thành công, đang đợi phản hồi của nhân viên' },
+            },
+          ]}
+        >
+          <Routes>
+            <Route path="/design-requests/:designRequestId" element={<DesignDetailPage />} />
+          </Routes>
+        </MemoryRouter>
+      </AuthContext.Provider>
+    );
+
+    // Only CLARIFICATION_REQUIRED callout is shown; stale successMessage & pending card are NOT shown
+    expect(await screen.findByTestId('clarification-callout-box')).toBeInTheDocument();
+    expect(screen.queryByText('Yêu cầu đã được gửi thành công, đang đợi phản hồi của nhân viên')).not.toBeInTheDocument();
+    expect(screen.queryByText('Yêu cầu đang chờ nhân viên thẩm duyệt')).not.toBeInTheDocument();
+
+    // Open clarify modal and verify 6-div headings & col 2-10 class
+    fireEvent.click(screen.getByTestId('open-clarify-modal-btn'));
+    const modal = screen.getByTestId('clarify-revision-modal');
+    expect(modal.querySelector('.rd-clarify-modal')).toBeInTheDocument();
+    expect(within(modal).getByRole('heading', { level: 1, name: 'Phản hồi làm rõ thông tin' })).toBeInTheDocument();
+    expect(within(modal).getByRole('heading', { level: 2, name: 'Ghi chú từ staff' })).toBeInTheDocument();
+    expect(within(modal).getByRole('heading', { level: 2, name: 'Nội dung cũ' })).toBeInTheDocument();
+    expect(within(modal).getByRole('heading', { level: 2, name: /Thông tin bổ sung/ })).toBeInTheDocument();
+    expect(within(modal).getByRole('heading', { level: 2, name: 'Mẫu thiết kế (Tùy chọn thay đổi)' })).toBeInTheDocument();
+    expect(within(modal).getByRole('heading', { level: 2, name: /Ảnh tham khảo/ })).toBeInTheDocument();
+
+    // Verify 3 subdivs, duplicate image check, card structure, and concise consent
+    expect(screen.getByTestId('clarify-images-subdiv1')).toBeInTheDocument();
+    expect(screen.getByTestId('clarify-images-subdiv2')).toBeInTheDocument();
+    const dupFile1 = new File(['same-bytes'], 'dup_ring.png', { type: 'image/png' });
+    const dupFile2 = new File(['same-bytes'], 'dup_ring.png', { type: 'image/png' });
+    const imageInput = screen.getByTestId('clarify-image-input');
+    fireEvent.change(imageInput, { target: { files: [dupFile1] } });
+    fireEvent.change(imageInput, { target: { files: [dupFile2] } });
+
+    expect(await screen.findByTestId('clarify-image-error')).toHaveTextContent('trùng lặp');
+    expect(screen.getAllByTestId(/clarify-selected-image-/)).toHaveLength(1);
+    const card = screen.getByTestId('clarify-selected-image-0');
+    expect(card.querySelector('.rd-clarify-card-media')).toBeInTheDocument();
+    expect(card.querySelector('.rd-clarify-card-body')).toBeInTheDocument();
+    expect(screen.getByTestId('clarify-images-subdiv3')).toBeInTheDocument();
+    expect(within(screen.getByTestId('clarify-consent-box')).getByText('Điều khoản sử dụng')).toBeInTheDocument();
+
+    // Background scroll is locked while modal is open
+    expect(document.body.style.overflow).toBe('hidden');
+
+    // Open terms modal: clicking outside terms modal does NOT close it
+    fireEvent.click(screen.getByTestId('clarify-review-terms-btn'));
+    const termsModal = await screen.findByTestId('clarify-terms-modal');
+    fireEvent.click(termsModal);
+    expect(screen.getByTestId('clarify-terms-modal')).toBeInTheDocument();
+
+    // Close terms modal via Decline, then clicking outside clarify modal closes it and restores scroll
+    fireEvent.click(within(termsModal).getByText('Từ chối'));
+    expect(screen.queryByTestId('clarify-terms-modal')).not.toBeInTheDocument();
+
+    fireEvent.click(modal);
+    expect(screen.queryByTestId('clarify-revision-modal')).not.toBeInTheDocument();
+    expect(document.body.style.overflow).not.toBe('hidden');
   });
 });

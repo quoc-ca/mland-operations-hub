@@ -2,8 +2,10 @@ package edu.fpt.sep490_g22.ppswbs_backend.designreview;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import edu.fpt.sep490_g22.ppswbs_backend.designreview.application.ImageRateLimiter;
+import edu.fpt.sep490_g22.ppswbs_backend.designreview.domain.DesignRequestImage;
 import edu.fpt.sep490_g22.ppswbs_backend.designreview.domain.ImageConsent;
 import edu.fpt.sep490_g22.ppswbs_backend.designreview.domain.TemporaryImageReference;
+import edu.fpt.sep490_g22.ppswbs_backend.designreview.infrastructure.DesignRequestImageRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.designreview.infrastructure.ImageConsentRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.designreview.infrastructure.TemporaryImageReferenceRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.AccountFacade;
@@ -59,6 +61,9 @@ public class DesignRequestIT {
     private TemporaryImageReferenceRepository temporaryImageRepository;
 
     @Autowired
+    private DesignRequestImageRepository designRequestImageRepository;
+
+    @Autowired
     private ImageConsentRepository consentRepository;
 
     private final Long testMemberId = 1001L;
@@ -71,6 +76,26 @@ public class DesignRequestIT {
 
     private final String staffToken = "token-staff-test";
     private final String staffUid = "uid-staff-test";
+
+    private static byte[] sharpJpegBytes() {
+        try {
+            java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(120, 120, java.awt.image.BufferedImage.TYPE_INT_RGB);
+            java.awt.Graphics2D g = img.createGraphics();
+            g.setColor(java.awt.Color.WHITE);
+            g.fillRect(0, 0, 120, 120);
+            g.setColor(java.awt.Color.BLACK);
+            for (int i = 0; i < 120; i += 6) {
+                g.drawLine(i, 0, i, 120);
+                g.drawLine(0, i, 120, i);
+            }
+            g.dispose();
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            javax.imageio.ImageIO.write(img, "jpg", out);
+            return out.toByteArray();
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
 
     @BeforeEach
     void setUp() {
@@ -109,7 +134,7 @@ public class DesignRequestIT {
         mockMvc.perform(multipart("/api/v1/design-requests")
                         .file(file)
                         .param("description", "Nhẫn bạc đính đá")
-                        .param("consentVersion", "v1.0.0")
+                        .param("consentVersion", "2026-12-10-v2")
                         .header("Idempotency-Key", "idemp-001"))
                 .andExpect(status().isUnauthorized());
     }
@@ -122,13 +147,13 @@ public class DesignRequestIT {
 
     @Test
     void whenValidSubmissionWithImage_thenReturns202WithCandidateFeaturesAndImageDeleted() throws Exception {
-        MockMultipartFile file = new MockMultipartFile("image", "ring.jpg", "image/jpeg", "valid-jpeg-bytes".getBytes());
+        MockMultipartFile file = new MockMultipartFile("image", "ring.jpg", "image/jpeg", sharpJpegBytes());
 
         MvcResult result = mockMvc.perform(multipart("/api/v1/design-requests")
                         .file(file)
                         .param("description", "Nhẫn bạc chế tác thủ công dáng lượn sóng")
                         .param("catalogueReference", "CAT-RING-SILVER-01")
-                        .param("consentVersion", "v1.0.0")
+                        .param("consentVersion", "2026-12-10-v2")
                         .param("consentPurpose", "INDEPENDENT_DESIGN_IMAGE_ANALYSIS")
                         .param("designVersion", "1")
                         .header("Authorization", "Bearer " + testMemberToken)
@@ -152,11 +177,14 @@ public class DesignRequestIT {
                 .andExpect(jsonPath("$.paymentStatus").doesNotExist())
                 .andReturn();
 
-        // Verify temporary image immediate deletion
-        List<TemporaryImageReference> images = temporaryImageRepository.findAll();
-        assertThat(images).isNotEmpty();
-        assertThat(images.get(images.size() - 1).getDeletionOutcome()).isEqualTo("DELETED_AFTER_PROCESSING");
-        assertThat(images.get(images.size() - 1).getDeletedAt()).isNotNull();
+        // Verify no fake temporary_image_references row is written, and persistent DesignRequestImage is saved
+        List<TemporaryImageReference> tempImages = temporaryImageRepository.findAll();
+        assertThat(tempImages).isEmpty();
+
+        List<DesignRequestImage> persistedImages = designRequestImageRepository.findAll();
+        assertThat(persistedImages).isNotEmpty();
+        DesignRequestImage lastImage = persistedImages.get(persistedImages.size() - 1);
+        assertThat(lastImage.getStorageProvider()).isEqualTo("LOCAL_DISK");
 
         // Verify consent persisted with independent purpose
         List<ImageConsent> consents = consentRepository.findAll();
@@ -210,7 +238,7 @@ public class DesignRequestIT {
 
     @Test
     void whenImageSubmissionWithoutConsent_thenReturns422ConsentRequired() throws Exception {
-        MockMultipartFile file = new MockMultipartFile("image", "ring.jpg", "image/jpeg", "valid-jpeg-bytes".getBytes());
+        MockMultipartFile file = new MockMultipartFile("image", "ring.jpg", "image/jpeg", sharpJpegBytes());
 
         mockMvc.perform(multipart("/api/v1/design-requests")
                         .file(file)
@@ -223,12 +251,12 @@ public class DesignRequestIT {
 
     @Test
     void whenDuplicateIdempotencyKey_thenReturnsExistingWithoutConsumingRateLimit() throws Exception {
-        MockMultipartFile file = new MockMultipartFile("image", "ring.jpg", "image/jpeg", "valid-jpeg-bytes".getBytes());
+        MockMultipartFile file = new MockMultipartFile("image", "ring.jpg", "image/jpeg", sharpJpegBytes());
 
         mockMvc.perform(multipart("/api/v1/design-requests")
                         .file(file)
                         .param("description", "Mẫu nhẫn đúc sáp")
-                        .param("consentVersion", "v1.0.0")
+                        .param("consentVersion", "2026-12-10-v2")
                         .param("designVersion", "1")
                         .header("Authorization", "Bearer " + testMemberToken)
                         .header("Idempotency-Key", "idemp-duplicate-test"))
@@ -238,7 +266,7 @@ public class DesignRequestIT {
         mockMvc.perform(multipart("/api/v1/design-requests")
                         .file(file)
                         .param("description", "Mẫu nhẫn đúc sáp")
-                        .param("consentVersion", "v1.0.0")
+                        .param("consentVersion", "2026-12-10-v2")
                         .param("designVersion", "1")
                         .header("Authorization", "Bearer " + testMemberToken)
                         .header("Idempotency-Key", "idemp-duplicate-test"))
@@ -247,14 +275,14 @@ public class DesignRequestIT {
 
     @Test
     void whenDuplicateIdempotencyKeyWithDifferentPayload_thenReturns409Conflict() throws Exception {
-        MockMultipartFile file1 = new MockMultipartFile("image", "ring1.jpg", "image/jpeg", "valid-jpeg-bytes".getBytes());
-        MockMultipartFile file2 = new MockMultipartFile("image", "ring2.jpg", "image/jpeg", "valid-jpeg-bytes".getBytes());
+        MockMultipartFile file1 = new MockMultipartFile("image", "ring1.jpg", "image/jpeg", sharpJpegBytes());
+        MockMultipartFile file2 = new MockMultipartFile("image", "ring2.jpg", "image/jpeg", sharpJpegBytes());
 
         // First call creates the request
         mockMvc.perform(multipart("/api/v1/design-requests")
                         .file(file1)
                         .param("description", "Mẫu nhẫn đúc sáp ban đầu")
-                        .param("consentVersion", "v1.0.0")
+                        .param("consentVersion", "2026-12-10-v2")
                         .param("designVersion", "1")
                         .header("Authorization", "Bearer " + testMemberToken)
                         .header("Idempotency-Key", "idemp-conflict-test"))
@@ -264,7 +292,7 @@ public class DesignRequestIT {
         mockMvc.perform(multipart("/api/v1/design-requests")
                         .file(file1)
                         .param("description", "Mẫu nhẫn vàng 18k khác hoàn toàn")
-                        .param("consentVersion", "v1.0.0")
+                        .param("consentVersion", "2026-12-10-v2")
                         .param("designVersion", "1")
                         .header("Authorization", "Bearer " + testMemberToken)
                         .header("Idempotency-Key", "idemp-conflict-test"))
@@ -275,7 +303,7 @@ public class DesignRequestIT {
         mockMvc.perform(multipart("/api/v1/design-requests")
                         .file(file2)
                         .param("description", "Mẫu nhẫn đúc sáp ban đầu")
-                        .param("consentVersion", "v1.0.0")
+                        .param("consentVersion", "2026-12-10-v2")
                         .param("designVersion", "1")
                         .header("Authorization", "Bearer " + testMemberToken)
                         .header("Idempotency-Key", "idemp-conflict-test"))
@@ -285,13 +313,13 @@ public class DesignRequestIT {
 
     @Test
     void whenImageRateLimitExceeded_thenReturns429WithRetryAfter() throws Exception {
-        MockMultipartFile file = new MockMultipartFile("image", "ring.jpg", "image/jpeg", "valid-jpeg-bytes".getBytes());
+        MockMultipartFile file = new MockMultipartFile("image", "ring.jpg", "image/jpeg", sharpJpegBytes());
 
         for (int i = 1; i <= 3; i++) {
             mockMvc.perform(multipart("/api/v1/design-requests")
                             .file(file)
                             .param("description", "Mẫu thử " + i)
-                            .param("consentVersion", "v1.0.0")
+                            .param("consentVersion", "2026-12-10-v2")
                             .header("Authorization", "Bearer " + testMemberToken)
                             .header("Idempotency-Key", "idemp-rate-" + i))
                     .andExpect(status().isAccepted());
@@ -301,7 +329,7 @@ public class DesignRequestIT {
         mockMvc.perform(multipart("/api/v1/design-requests")
                         .file(file)
                         .param("description", "Mẫu thử 4")
-                        .param("consentVersion", "v1.0.0")
+                        .param("consentVersion", "2026-12-10-v2")
                         .header("Authorization", "Bearer " + testMemberToken)
                         .header("Idempotency-Key", "idemp-rate-4"))
                 .andExpect(status().isTooManyRequests())
@@ -311,12 +339,12 @@ public class DesignRequestIT {
 
     @Test
     void whenMemberViewsOwnRequest_thenReturns200() throws Exception {
-        MockMultipartFile file = new MockMultipartFile("image", "ring.jpg", "image/jpeg", "valid-jpeg-bytes".getBytes());
+        MockMultipartFile file = new MockMultipartFile("image", "ring.jpg", "image/jpeg", sharpJpegBytes());
 
         String responseBody = mockMvc.perform(multipart("/api/v1/design-requests")
                         .file(file)
                         .param("description", "Mẫu xem riêng")
-                        .param("consentVersion", "v1.0.0")
+                        .param("consentVersion", "2026-12-10-v2")
                         .header("Authorization", "Bearer " + testMemberToken)
                         .header("Idempotency-Key", "idemp-view-test"))
                 .andExpect(status().isAccepted())
@@ -334,12 +362,12 @@ public class DesignRequestIT {
 
     @Test
     void whenMemberViewsOtherMemberRequest_thenReturns404NotFoundToPreventLeakage() throws Exception {
-        MockMultipartFile file = new MockMultipartFile("image", "ring.jpg", "image/jpeg", "valid-jpeg-bytes".getBytes());
+        MockMultipartFile file = new MockMultipartFile("image", "ring.jpg", "image/jpeg", sharpJpegBytes());
 
         String responseBody = mockMvc.perform(multipart("/api/v1/design-requests")
                         .file(file)
                         .param("description", "Mẫu cách ly")
-                        .param("consentVersion", "v1.0.0")
+                        .param("consentVersion", "2026-12-10-v2")
                         .header("Authorization", "Bearer " + testMemberToken)
                         .header("Idempotency-Key", "idemp-isolation-test"))
                 .andExpect(status().isAccepted())
@@ -381,7 +409,7 @@ public class DesignRequestIT {
                         .file(file5)
                         .file(file6)
                         .param("description", "Nhẫn thử 6 ảnh vượt giới hạn")
-                        .param("consentVersion", "v1.0.0")
+                        .param("consentVersion", "2026-12-10-v2")
                         .param("consentPurpose", "INDEPENDENT_DESIGN_IMAGE_ANALYSIS")
                         .header("Authorization", "Bearer " + testMemberToken)
                         .header("Idempotency-Key", "idemp-6-images-test"))
@@ -408,7 +436,7 @@ public class DesignRequestIT {
         // Multipart create rejected
         mockMvc.perform(multipart("/api/v1/design-requests")
                         .param("description", "Nhẫn bạc")
-                        .param("consentVersion", "v1.0.0")
+                        .param("consentVersion", "2026-12-10-v2")
                         .header("Authorization", "Bearer " + unverifiedToken)
                         .header("Idempotency-Key", "idemp-unverified-01"))
                 .andExpect(status().isForbidden())

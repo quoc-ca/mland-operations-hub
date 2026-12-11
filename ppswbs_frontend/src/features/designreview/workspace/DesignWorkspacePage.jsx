@@ -761,7 +761,7 @@ export default function DesignWorkspacePage() {
                 <>
                   <h4>1. Purpose of Using Crafting Images</h4>
                   <p>
-                    Mland Workshop will use reference images, sketches, and materials provided by you exclusively for technical feasibility analysis, 3D modeling, and custom handmade ring crafting according to your individual order. By submitting images with this request, you consent to our store, technicians, and jewelers storing and using the images throughout the design, crafting, and warranty processes.
+                    Mland Workshop will use reference images, sketches, and materials provided by you exclusively for human design feasibility review, 3D modeling, custom handmade ring crafting, and maintaining manufacturing history for 5 years according to your individual order. By submitting images with this request, you consent to our store, staff, and jewelers storing the images for 5 years and using them throughout the design review, crafting, and manufacturing-history processes.
                   </p>
                   <h4>2. Disclaimer of Copyright & Intellectual Property Liability</h4>
                   <p>
@@ -787,7 +787,7 @@ export default function DesignWorkspacePage() {
                 <>
                   <h4>1. Mục đích sử dụng hình ảnh chế tác</h4>
                   <p>
-                    Workshop Mland sẽ sử dụng hình ảnh, bản phác thảo và tài liệu tham khảo do Quý khách cung cấp độc quyền phục vụ việc nghiên cứu tính khả thi kỹ thuật, lập bản vẽ mô phỏng 3D và trực tiếp gia công chế tác sản phẩm nhẫn thủ công theo đơn đặt hàng cá nhân của Quý khách. Khi gửi hình ảnh này kèm theo yêu cầu, Quý khách chấp thuận việc cửa hàng, chuyên viên kỹ thuật và nghệ nhân kim hoàn lưu trữ và sử dụng hình ảnh cho toàn bộ quy trình thiết kế, chế tác và bảo hành sản phẩm.
+                    Workshop Mland sẽ sử dụng hình ảnh, bản phác thảo và tài liệu tham khảo do Quý khách cung cấp độc quyền phục vụ việc thẩm duyệt tính khả thi thiết kế thủ công, lập bản vẽ mô phỏng 3D, trực tiếp gia công chế tác sản phẩm nhẫn thủ công và lưu trữ lịch sử chế tác trong 5 năm theo đơn đặt hàng cá nhân của Quý khách. Khi gửi hình ảnh này kèm theo yêu cầu, Quý khách chấp thuận việc cửa hàng, chuyên viên thẩm duyệt và nghệ nhân kim hoàn lưu trữ hình ảnh trong 5 năm và sử dụng hình ảnh cho quy trình thẩm duyệt thiết kế, chế tác và lưu lịch sử chế tác sản phẩm.
                   </p>
                   <h4>2. Miễn trừ trách nhiệm về bản quyền và sở hữu trí tuệ</h4>
                   <p>
