@@ -226,8 +226,115 @@ export default function DesignEvaluationPage() {
 
   const evalData = design?.evaluation || {};
 
+  const evaluationMetricsBlock = (
+    <div className="ring-section-card">
+      <h2 className="ring-section-title">{t('eval.metricsHeading')}</h2>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '1rem', marginTop: '1rem' }}>
+        <div style={{ background: '#f8fafc', padding: '1.25rem', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+          <div style={{ fontSize: '0.85rem', color: '#64748b', marginBottom: '0.35rem' }}>
+            {t.estimatedPriceLabel}
+          </div>
+          <div style={{ fontSize: '1.5rem', fontWeight: 700, color: '#b45309' }}>
+            {evalData.estimatedPrice
+              ? wholeMoney(fmt, evalData.estimatedPrice)
+              : t('eval.perPackage')}
+          </div>
+          <div style={{ fontSize: '0.75rem', color: '#94a3b8', marginTop: '0.25rem' }}>
+            {t.advisoryBadge} {t('eval.depositUnchanged')}
+          </div>
+        </div>
+
+        {(() => {
+          const effExcessCost = Number(evalData.excessMaterialCost || previewModel.excessMaterialCost || 0);
+          return (
+            <div style={{ background: '#f8fafc', padding: '1.25rem', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+              <div style={{ fontSize: '0.85rem', color: '#64748b', marginBottom: '0.35rem' }}>
+                {t.weightSummary}
+              </div>
+              <div style={{ fontSize: '1.5rem', fontWeight: 700, color: '#0f172a' }}>
+                {evalData.estimatedWeightGrams
+                  ? `${evalData.estimatedWeightGrams} g`
+                  : `${previewModel.estimatedWeightGrams?.toFixed(2) || '3.00'} g`}
+              </div>
+              <div style={{ fontSize: '0.75rem', color: effExcessCost > 0 ? '#b45309' : '#166534', marginTop: '0.25rem' }}>
+                {effExcessCost > 0
+                  ? t('eval.overQuota', { amount: wholeMoney(fmt, effExcessCost) })
+                  : t('eval.withinQuota')}
+              </div>
+            </div>
+          );
+        })()}
+
+        {(() => {
+          const diffMeta = getDifficultyMeta(evalData.difficultyScore, t);
+          const levelLabel = evalData.difficultyLevel ? (t(`difficulty.${evalData.difficultyLevel}`) || diffMeta.label) : diffMeta.label;
+          return (
+            <div
+              style={{ background: '#f8fafc', padding: '1.25rem', borderRadius: '8px', border: '1px solid #e2e8f0' }}
+              data-testid="evaluation-difficulty-card"
+            >
+              <div style={{ fontSize: '0.85rem', color: '#64748b', marginBottom: '0.35rem' }}>
+                {t.difficultyLabel}
+              </div>
+              <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.5rem' }}>
+                <span style={{ fontSize: '1.5rem', fontWeight: 700, color: '#0f172a' }}>
+                  {diffMeta.score}
+                </span>
+                <span
+                  style={{
+                    fontSize: '0.8rem',
+                    fontWeight: 600,
+                    color: diffMeta.badgeColor,
+                    backgroundColor: diffMeta.badgeBg,
+                    padding: '0.15rem 0.5rem',
+                    borderRadius: '4px',
+                  }}
+                  data-testid="difficulty-badge"
+                >
+                  {levelLabel}
+                </span>
+              </div>
+              <div style={{ fontSize: '0.75rem', color: '#475569', marginTop: '0.35rem', lineHeight: 1.4 }} data-testid="difficulty-note">
+                {diffMeta.isVeryHard ? (
+                  <span style={{ color: '#b91c1c', fontWeight: 600 }}>
+                    ⚠️ {t('eval.note')}: {diffMeta.note}
+                  </span>
+                ) : (
+                  <span>{t('eval.note')}: {diffMeta.note}</span>
+                )}
+              </div>
+              {evalData.rulesVersion && (
+                <div style={{ fontSize: '0.7rem', color: '#94a3b8', marginTop: '0.25rem' }}>
+                  {t.rulesVersionLabel}: {evalData.rulesVersion}
+                </div>
+              )}
+              {diffMeta.isVeryHard && (
+                <div
+                  style={{
+                    marginTop: '0.6rem',
+                    padding: '0.5rem 0.75rem',
+                    background: '#fef2f2',
+                    border: '1px solid #fecaca',
+                    borderRadius: '6px',
+                    color: '#991b1b',
+                    fontSize: '0.75rem',
+                    lineHeight: 1.4,
+                  }}
+                  data-testid="difficulty-very-hard-warning"
+                >
+                  💡 <strong>{t('eval.advicePrefix')}</strong> {diffMeta.advice}
+                </div>
+              )}
+            </div>
+          );
+        })()}
+      </div>
+    </div>
+  );
+
   return (
-    <div className="ring-design-container" data-testid="design-evaluation-page">
+    <div className="ring-design-container ring-eval-page" data-testid="design-evaluation-page">
+      {/* DIV 0: Header */}
       <div className="ring-design-header">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}>
           <div>
@@ -273,272 +380,9 @@ export default function DesignEvaluationPage() {
         </div>
       )}
 
-      <div className="ring-configurator-layout">
-        {/* Left Column: Evaluation Metrics & Details */}
-        <div className="ring-controls-panel">
-          {/* Card: Advisory Price & Difficulty */}
-          <div className="ring-section-card">
-            <h2 className="ring-section-title">{t('eval.metricsHeading')}</h2>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '1rem', marginTop: '1rem' }}>
-              <div style={{ background: '#f8fafc', padding: '1.25rem', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-                <div style={{ fontSize: '0.85rem', color: '#64748b', marginBottom: '0.35rem' }}>
-                  {t.estimatedPriceLabel}
-                </div>
-                <div style={{ fontSize: '1.5rem', fontWeight: 700, color: '#b45309' }}>
-                  {evalData.estimatedPrice
-                    ? wholeMoney(fmt, evalData.estimatedPrice)
-                    : t('eval.perPackage')}
-                </div>
-                <div style={{ fontSize: '0.75rem', color: '#94a3b8', marginTop: '0.25rem' }}>
-                  {t.advisoryBadge} {t('eval.depositUnchanged')}
-                </div>
-              </div>
-
-              {(() => {
-                const effExcessCost = Number(evalData.excessMaterialCost || previewModel.excessMaterialCost || 0);
-                return (
-                  <div style={{ background: '#f8fafc', padding: '1.25rem', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-                    <div style={{ fontSize: '0.85rem', color: '#64748b', marginBottom: '0.35rem' }}>
-                      {t.weightSummary}
-                    </div>
-                    <div style={{ fontSize: '1.5rem', fontWeight: 700, color: '#0f172a' }}>
-                      {evalData.estimatedWeightGrams
-                        ? `${evalData.estimatedWeightGrams} g`
-                        : `${previewModel.estimatedWeightGrams?.toFixed(2) || '3.00'} g`}
-                    </div>
-                    <div style={{ fontSize: '0.75rem', color: effExcessCost > 0 ? '#b45309' : '#166534', marginTop: '0.25rem' }}>
-                      {effExcessCost > 0
-                        ? t('eval.overQuota', { amount: wholeMoney(fmt, effExcessCost) })
-                        : t('eval.withinQuota')}
-                    </div>
-                  </div>
-                );
-              })()}
-
-              {(() => {
-                const diffMeta = getDifficultyMeta(evalData.difficultyScore, t);
-                const levelLabel = evalData.difficultyLevel ? (t(`difficulty.${evalData.difficultyLevel}`) || diffMeta.label) : diffMeta.label;
-                return (
-                  <div
-                    style={{ background: '#f8fafc', padding: '1.25rem', borderRadius: '8px', border: '1px solid #e2e8f0' }}
-                    data-testid="evaluation-difficulty-card"
-                  >
-                    <div style={{ fontSize: '0.85rem', color: '#64748b', marginBottom: '0.35rem' }}>
-                      {t.difficultyLabel}
-                    </div>
-                    <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.5rem' }}>
-                      <span style={{ fontSize: '1.5rem', fontWeight: 700, color: '#0f172a' }}>
-                        {diffMeta.score}
-                      </span>
-                      <span
-                        style={{
-                          fontSize: '0.8rem',
-                          fontWeight: 600,
-                          color: diffMeta.badgeColor,
-                          backgroundColor: diffMeta.badgeBg,
-                          padding: '0.15rem 0.5rem',
-                          borderRadius: '4px',
-                        }}
-                        data-testid="difficulty-badge"
-                      >
-                        {levelLabel}
-                      </span>
-                    </div>
-                    <div style={{ fontSize: '0.75rem', color: '#475569', marginTop: '0.35rem', lineHeight: 1.4 }} data-testid="difficulty-note">
-                      {diffMeta.isVeryHard ? (
-                        <span style={{ color: '#b91c1c', fontWeight: 600 }}>
-                          ⚠️ {t('eval.note')}: {diffMeta.note}
-                        </span>
-                      ) : (
-                        <span>{t('eval.note')}: {diffMeta.note}</span>
-                      )}
-                    </div>
-                    {evalData.rulesVersion && (
-                      <div style={{ fontSize: '0.7rem', color: '#94a3b8', marginTop: '0.25rem' }}>
-                        {t.rulesVersionLabel}: {evalData.rulesVersion}
-                      </div>
-                    )}
-                    {diffMeta.isVeryHard && (
-                      <div
-                        style={{
-                          marginTop: '0.6rem',
-                          padding: '0.5rem 0.75rem',
-                          background: '#fef2f2',
-                          border: '1px solid #fecaca',
-                          borderRadius: '6px',
-                          color: '#991b1b',
-                          fontSize: '0.75rem',
-                          lineHeight: 1.4,
-                        }}
-                        data-testid="difficulty-very-hard-warning"
-                      >
-                        💡 <strong>{t('eval.advicePrefix')}</strong> {diffMeta.advice}
-                      </div>
-                    )}
-                  </div>
-                );
-              })()}
-            </div>
-          </div>
-
-          {/* Card: Configuration Breakdown */}
-          <div className="ring-section-card">
-            <h2 className="ring-section-title">{t.summaryHeading}</h2>
-            <div className="ring-summary-box" style={{ background: 'transparent', padding: 0 }}>
-              <div className="ring-summary-item">
-                <span className="ring-summary-label">{t.materialSummary}</span>
-                <span className="ring-summary-value">{previewModel.material?.label}</span>
-              </div>
-              <div className="ring-summary-item">
-                <span className="ring-summary-label">{t.shapeSummary}</span>
-                <span className="ring-summary-value">
-                  {is3dMode
-                    ? t('eval.design3dBadge', { count: previewModel.sectorCount })
-                    : previewModel.shape?.label}
-                </span>
-              </div>
-              {is3dMode && previewModel.sectors?.length > 0 && (
-                <div className="ring-summary-item">
-                  <span className="ring-summary-label">{t('eval.sectorDetailsTitle')}</span>
-                  <div className="ring-summary-value" style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
-                    {previewModel.sectors.map((s, idx) => (
-                      <div key={idx} style={{ fontSize: '0.8rem', color: '#334155' }}>
-                        {t('eval.sectorLine', {
-                          idx: idx + 1,
-                          profile: t(`threed.profile.${s.profileShape}`) || s.profileShape,
-                          texture: t(`threed.texture.${s.surfaceTexture}`) || s.surfaceTexture,
-                          thickness: s.thicknessMm,
-                          width: s.bandWidthMm,
-                        })}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-              <div className="ring-summary-item">
-                <span className="ring-summary-label">{t.sizeSummary}</span>
-                <span className="ring-summary-value">Size {previewModel.ringSize} ({previewModel.circumferenceMm} mm)</span>
-              </div>
-              <div className="ring-summary-item">
-                <span className="ring-summary-label">{t.thicknessSummary}</span>
-                <span className="ring-summary-value">{previewModel.thicknessMm?.toFixed(1)} mm</span>
-              </div>
-              <div className="ring-summary-item">
-                <span className="ring-summary-label">{t.bandWidthSummary}</span>
-                <span className="ring-summary-value">{previewModel.bandWidthMm?.toFixed(1)} mm</span>
-              </div>
-              <div className="ring-summary-item">
-                <span className="ring-summary-label">{t.weightSummary}</span>
-                <span className="ring-summary-value">
-                  {evalData.estimatedWeightGrams || previewModel.estimatedWeightGrams?.toFixed(2)} g
-                  {(Number(evalData.excessMaterialCost || previewModel.excessMaterialCost || 0) > 0) && (
-                    <span style={{ fontSize: '0.8rem', color: '#b45309', display: 'block' }}>
-                      {t('eval.excessSurcharge', { amount: wholeMoney(fmt, evalData.excessMaterialCost || previewModel.excessMaterialCost) })}
-                    </span>
-                  )}
-                </span>
-              </div>
-              <div className="ring-summary-item">
-                <span className="ring-summary-label">{t.gemstonesSummary}</span>
-                <span className="ring-summary-value">
-                  {previewModel.gemstoneGroups?.length > 0
-                    ? previewModel.gemstoneGroups.map((g) => `${g.quantity}x ${g.label}`).join(', ')
-                    : previewModel.gemstones?.length > 0
-                      ? previewModel.gemstones.map((g) => `${g.quantity || 1}x ${g.label}`).join(', ')
-                      : t.none}
-                </span>
-              </div>
-              <div className="ring-summary-item">
-                <span className="ring-summary-label">{t.attachmentsSummary}</span>
-                <span className="ring-summary-value">
-                  {previewModel.attachments.length > 0
-                    ? previewModel.attachments.map((a) => `${a.quantity}x ${a.reference}`).join(', ')
-                    : t.none}
-                </span>
-              </div>
-              <div className="ring-summary-item" data-testid="eval-engraving-items">
-                <span className="ring-summary-label">{t.engravingSummary}</span>
-                <div className="ring-summary-value">
-                  {previewModel.engravingItems && previewModel.engravingItems.length > 0 ? (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                      {previewModel.engravingItems.map((item, idx) => (
-                        <div key={item.id || idx} style={{ fontSize: '0.85rem' }} data-testid={`eval-engraving-item-${idx}`}>
-                          <span style={{
-                            display: 'inline-block',
-                            fontSize: '0.7rem',
-                            padding: '1px 5px',
-                            borderRadius: '4px',
-                            background: '#e0e7ff',
-                            color: '#3730a3',
-                            marginRight: '0.35rem',
-                            fontWeight: 600
-                          }}>
-                            {lang === 'en' ? `Pos #${idx + 1}` : `Vị trí #${idx + 1}`}
-                          </span>
-                          <strong>"{item.content}"</strong>
-                          <span style={{ color: '#64748b', fontSize: '0.75rem', marginLeft: '0.35rem' }}>
-                            ({item.placement === 'OUTER_BAND' ? (lang === 'en' ? 'Outer band' : 'Mặt ngoài') : (lang === 'en' ? 'Inner band' : 'Mặt trong')})
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  ) : previewModel.engravingText ? (
-                    `"${previewModel.engravingText}"`
-                  ) : (
-                    t.none
-                  )}
-                  {previewModel.standardEngravingCost > 0 && (
-                    <span style={{ fontSize: '0.8rem', color: '#0369a1', display: 'block', fontWeight: 500, marginTop: '0.25rem' }}>
-                      (+80.000 đ)
-                    </span>
-                  )}
-                </div>
-              </div>
-              {previewModel.customImages?.length > 0 && (
-                <div className="ring-summary-item" data-testid="eval-custom-images">
-                  <span className="ring-summary-label">{lang === 'en' ? 'Laser images' : 'Ảnh khắc laser'}</span>
-                  <div className="ring-summary-value">
-                    <span>
-                      {previewModel.customImages.length} {lang === 'en' ? 'image(s)' : 'ảnh'}
-                      <span style={{ fontSize: '0.8rem', color: '#0369a1', display: 'block', fontWeight: 500 }}>
-                        (+{(previewModel.customImages.length * 100000).toLocaleString('vi-VN')} đ)
-                      </span>
-                    </span>
-                    <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.5rem', flexWrap: 'wrap' }}>
-                      {previewModel.customImages.map((img, idx) => {
-                        const imgUrl = img.previewDataUrl || img.processedPreviewReference || img.imageReference || img.imageUrl;
-                        return (
-                          <div key={img.id || idx} style={{ border: '1px solid #cbd5e1', borderRadius: '4px', padding: '4px', background: '#f8fafc', textAlign: 'center' }}>
-                            {imgUrl ? (
-                              <img
-                                src={imgUrl}
-                                alt={`Laser ${idx + 1}`}
-                                style={{ width: '56px', height: '56px', objectFit: 'contain', imageRendering: 'pixelated', display: 'block', margin: '0 auto' }}
-                              />
-                            ) : (
-                              <div style={{ width: '56px', height: '56px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.65rem', color: '#ef4444' }}>
-                                {lang === 'en' ? 'Image error' : 'Lỗi ảnh'}
-                              </div>
-                            )}
-                            <div style={{ fontSize: '0.65rem', color: '#64748b', marginTop: '2px' }}>
-                              C:{img.contrast ?? 50} S:{img.sharpness ?? 50}
-                            </div>
-                            <div style={{ fontSize: '0.65rem', color: '#94a3b8' }}>
-                              {img.placement === 'OUTER_BAND' ? (lang === 'en' ? 'Outer' : 'Ngoài') : (lang === 'en' ? 'Inner' : 'Trong')}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* Right Column: Preview & Final Actions */}
-        <div className="ring-preview-panel">
+      {/* DIV 1 (col 1-6) & DIV 2 (col 7-12) */}
+      <div className="ring-eval-top-grid">
+        <section className="ring-eval-div1" data-testid="eval-div1">
           {is3dMode ? (
             <RingCanvas3D
               config={design.componentSnapshot}
@@ -547,213 +391,390 @@ export default function DesignEvaluationPage() {
               height={420}
             />
           ) : (
-            <RingPreview previewModel={previewModel} readOnly={true} />
+            <RingPreview previewModel={previewModel} readOnly={true} viewMode="front" />
           )}
+        </section>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem', marginTop: '1rem' }}>
+        <section className="ring-eval-div2" data-testid="eval-div2">
+          {is3dMode ? (
+            evaluationMetricsBlock
+          ) : (
+            <>
+              <RingPreview previewModel={previewModel} readOnly={true} viewMode="side" />
+              <div className="ring-section-card ring-eval-dims-card">
+                <h3 className="ring-section-title" style={{ marginBottom: '0.75rem' }}>{t('dimensionsHeading')}</h3>
+                <div className="ring-summary-box" style={{ background: 'transparent', padding: 0 }}>
+                  <div className="ring-summary-item">
+                    <span className="ring-summary-label">{t.sizeSummary}</span>
+                    <span className="ring-summary-value">Size {previewModel.ringSize} ({previewModel.circumferenceMm} mm)</span>
+                  </div>
+                  <div className="ring-summary-item">
+                    <span className="ring-summary-label">{t.thicknessSummary}</span>
+                    <span className="ring-summary-value">{previewModel.thicknessMm?.toFixed(1)} mm</span>
+                  </div>
+                  <div className="ring-summary-item">
+                    <span className="ring-summary-label">{t.bandWidthSummary}</span>
+                    <span className="ring-summary-value">{previewModel.bandWidthMm?.toFixed(1)} mm</span>
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
+        </section>
+      </div>
+
+      {/* DIV 3 (col 1-12): Metrics (2D), Workshop Recommendation, Summary & Horizontal Action Buttons */}
+      <section className="ring-eval-div3" data-testid="eval-div3">
+        {!is3dMode && evaluationMetricsBlock}
+
+        {/* Workshop Recommendation or Too Risky */}
+        {recommendation.isTooRisky ? (
+          <div
+            className="ring-section-card"
+            style={{
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '0.65rem',
+              background: '#fef2f2',
+              borderColor: '#fecaca',
+            }}
+            data-testid="too-risky-recommendation-card"
+          >
+            <div style={{ fontWeight: 700, fontSize: '1rem', color: '#991b1b', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+              ⚠️ Cảnh báo độ khó chế tác
+            </div>
             <div
               style={{
-                background: '#f0fdf4',
-                border: '1px solid #bbf7d0',
-                borderRadius: '8px',
-                padding: '0.75rem 1rem',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '0.5rem',
-                color: '#166534',
                 fontSize: '0.9rem',
+                color: '#991b1b',
                 fontWeight: 600,
+                lineHeight: 1.45,
               }}
-              data-testid="design-saved-status-badge"
+              data-testid="recommended-workshop-reason"
             >
-              <span>✓</span>
-              <span>{t.designSavedSuccess}</span>
+              {recommendation.reason}
             </div>
-
-            <button
-              type="button"
-              className="ring-btn-secondary"
-              style={{
-                background: '#f0fdf4',
-                borderColor: '#86efac',
-                color: '#166534',
-                fontWeight: 700,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '0.4rem',
-              }}
-              onClick={() => navigate('/my/designs')}
-              data-testid="view-saved-designs-btn"
-            >
-              💍 {t.viewSavedDesigns}
-            </button>
-
-            <button
-              type="button"
-              className="ring-btn-primary"
-              onClick={handleProceedBooking}
-              data-testid="proceed-booking-btn"
-            >
-              {t.proceedToBooking}
-            </button>
-
-            {design?.status !== 'LOCKED' && design?.status !== 'ARCHIVED' && (
-              <button
-                type="button"
-                className="ring-btn-secondary"
-                onClick={() =>
-                  navigate(
-                    `/workshops/${encodeURIComponent(packageReference)}/design/${is3dMode ? 'configure-3d' : 'configure'}?mode=EDIT&designId=${encodeURIComponent(
-                      designId
-                    )}`
-                  )
-                }
-              >
-                {t.editDesign}
-              </button>
-            )}
-
-            {canConsult && (
-              <button
-                type="button"
-                className="ring-btn-secondary"
-                onClick={handleCustomDesignRequest}
-                data-testid="request-custom-order-btn"
-              >
-                {lang === 'en' ? 'Request Custom Manufacturing' : 'Yêu cầu chế tác theo mẫu này'}
-              </button>
-            )}
-
-            {design?.status !== 'ARCHIVED' && design?.status !== 'LOCKED' && design?.status !== 'ATTACHED_TO_BOOKING' && (
-              <button
-                type="button"
-                className="ring-btn-secondary"
-                style={{ color: '#ef4444', borderColor: '#fca5a5' }}
-                disabled={archiving}
-                onClick={() => setShowArchiveConfirm(true)}
-                data-testid="archive-design-btn"
-              >
-                {archiving ? t.archiving : t.archiveDesign}
-              </button>
-            )}
-
-            {recommendation.isTooRisky ? (
+            {recommendation.note && (
               <div
                 style={{
-                  marginTop: '1rem',
-                  paddingTop: '1rem',
-                  borderTop: '1px solid #e2e8f0',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '0.65rem',
-                  background: '#fef2f2',
-                  padding: '1rem',
-                  borderRadius: '8px',
-                  border: '1px solid #fecaca',
+                  fontSize: '0.8rem',
+                  color: '#7f1d1d',
+                  lineHeight: 1.4,
                 }}
-                data-testid="too-risky-recommendation-card"
+                data-testid="recommended-workshop-note"
               >
-                <div style={{ fontWeight: 700, fontSize: '1rem', color: '#991b1b', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                  ⚠️ Cảnh báo độ khó chế tác
-                </div>
-                <div
-                  style={{
-                    fontSize: '0.9rem',
-                    color: '#991b1b',
-                    fontWeight: 600,
-                    lineHeight: 1.45,
-                  }}
-                  data-testid="recommended-workshop-reason"
-                >
-                  {recommendation.reason}
-                </div>
-                {recommendation.note && (
-                  <div
-                    style={{
-                      fontSize: '0.8rem',
-                      color: '#7f1d1d',
-                      lineHeight: 1.4,
-                    }}
-                    data-testid="recommended-workshop-note"
-                  >
-                    {recommendation.note}
-                  </div>
-                )}
-                <button
-                  type="button"
-                  className="ring-btn-secondary"
-                  style={{
-                    marginTop: '0.35rem',
-                    color: '#0284c7',
-                    borderColor: '#bae6fd',
-                    backgroundColor: '#ffffff',
-                    width: '100%',
-                    textAlign: 'center',
-                  }}
-                  onClick={() => navigate(`/design-requests/new?designReference=${encodeURIComponent(designId)}`)}
-                >
-                  Gửi yêu cầu thiết kế cho mẫu này →
-                </button>
+                {recommendation.note}
               </div>
-            ) : (
-              <div
+            )}
+            <div>
+              <button
+                type="button"
+                className="ring-btn-secondary"
                 style={{
-                  marginTop: '1rem',
-                  paddingTop: '1rem',
-                  borderTop: '1px solid #e2e8f0',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: '0.5rem',
+                  color: '#0284c7',
+                  borderColor: '#bae6fd',
+                  backgroundColor: '#ffffff',
                 }}
-                data-testid="workshop-recommendation-card"
+                onClick={() => navigate(`/design-requests/new?designReference=${encodeURIComponent(designId)}`)}
               >
-                <div style={{ fontWeight: 700, fontSize: '1rem', color: '#0f172a' }}>
-                  {t('rec.heading')}
+                Gửi yêu cầu thiết kế cho mẫu này →
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="ring-section-card" data-testid="workshop-recommendation-card">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
+              <div style={{ fontWeight: 700, fontSize: '1rem', color: '#0f172a' }}>
+                {t('rec.heading')}
+              </div>
+              <button
+                type="button"
+                className="ring-btn-primary"
+                style={{
+                  backgroundColor: '#0284c7',
+                  borderColor: '#0284c7',
+                  color: '#ffffff',
+                  width: 'auto',
+                }}
+                onClick={() => navigate(`/workshops/${encodeURIComponent(recommendation.packageId)}`)}
+                data-testid="recommended-workshop-btn"
+              >
+                {recommendation.packageName}
+              </button>
+            </div>
+            <p
+              style={{
+                margin: '0.6rem 0 0',
+                fontSize: '0.85rem',
+                color: '#475569',
+                lineHeight: 1.45,
+              }}
+              data-testid="recommended-workshop-reason"
+            >
+              {recommendation.reason}
+            </p>
+            {recommendation.note && (
+              <p
+                style={{
+                  margin: '0.45rem 0 0',
+                  fontSize: '0.8rem',
+                  color: '#b45309',
+                  fontWeight: 600,
+                  lineHeight: 1.4,
+                }}
+                data-testid="recommended-workshop-note"
+              >
+                ⚠️ Ghi chú: {recommendation.note}
+              </p>
+            )}
+          </div>
+        )}
+
+        {/* Configuration Breakdown (Summary) */}
+        <div className="ring-section-card">
+          <h2 className="ring-section-title">{t.summaryHeading}</h2>
+          <div className="ring-summary-box" style={{ background: 'transparent', padding: 0 }}>
+            <div className="ring-summary-item">
+              <span className="ring-summary-label">{t.materialSummary}</span>
+              <span className="ring-summary-value">{previewModel.material?.label}</span>
+            </div>
+            <div className="ring-summary-item">
+              <span className="ring-summary-label">{t.shapeSummary}</span>
+              <span className="ring-summary-value">
+                {is3dMode
+                  ? t('eval.design3dBadge', { count: previewModel.sectorCount })
+                  : previewModel.shape?.label}
+              </span>
+            </div>
+            {is3dMode && previewModel.sectors?.length > 0 && (
+              <div className="ring-summary-item">
+                <span className="ring-summary-label">{t('eval.sectorDetailsTitle')}</span>
+                <div className="ring-summary-value" style={{ display: 'flex', flexDirection: 'column', gap: '0.2rem' }}>
+                  {previewModel.sectors.map((s, idx) => (
+                    <div key={idx} style={{ fontSize: '0.8rem', color: '#334155' }}>
+                      {t('eval.sectorLine', {
+                        idx: idx + 1,
+                        profile: t(`threed.profile.${s.profileShape}`) || s.profileShape,
+                        texture: t(`threed.texture.${s.surfaceTexture}`) || s.surfaceTexture,
+                        thickness: s.thicknessMm,
+                        width: s.bandWidthMm,
+                      })}
+                    </div>
+                  ))}
                 </div>
-                <button
-                  type="button"
-                  className="ring-btn-primary"
-                  style={{
-                    backgroundColor: '#0284c7',
-                    borderColor: '#0284c7',
-                    color: '#ffffff',
-                  }}
-                  onClick={() => navigate(`/workshops/${encodeURIComponent(recommendation.packageId)}`)}
-                  data-testid="recommended-workshop-btn"
-                >
-                  {recommendation.packageName}
-                </button>
-                <p
-                  style={{
-                    margin: 0,
-                    fontSize: '0.85rem',
-                    color: '#475569',
-                    lineHeight: 1.45,
-                  }}
-                  data-testid="recommended-workshop-reason"
-                >
-                  {recommendation.reason}
-                </p>
-                {recommendation.note && (
-                  <p
-                    style={{
-                      margin: 0,
-                      fontSize: '0.8rem',
-                      color: '#b45309',
-                      fontWeight: 600,
-                      lineHeight: 1.4,
-                    }}
-                    data-testid="recommended-workshop-note"
-                  >
-                    ⚠️ Ghi chú: {recommendation.note}
-                  </p>
+              </div>
+            )}
+            <div className="ring-summary-item">
+              <span className="ring-summary-label">{t.sizeSummary}</span>
+              <span className="ring-summary-value">Size {previewModel.ringSize} ({previewModel.circumferenceMm} mm)</span>
+            </div>
+            <div className="ring-summary-item">
+              <span className="ring-summary-label">{t.thicknessSummary}</span>
+              <span className="ring-summary-value">{previewModel.thicknessMm?.toFixed(1)} mm</span>
+            </div>
+            <div className="ring-summary-item">
+              <span className="ring-summary-label">{t.bandWidthSummary}</span>
+              <span className="ring-summary-value">{previewModel.bandWidthMm?.toFixed(1)} mm</span>
+            </div>
+            <div className="ring-summary-item">
+              <span className="ring-summary-label">{t.weightSummary}</span>
+              <span className="ring-summary-value">
+                {evalData.estimatedWeightGrams || previewModel.estimatedWeightGrams?.toFixed(2)} g
+                {(Number(evalData.excessMaterialCost || previewModel.excessMaterialCost || 0) > 0) && (
+                  <span style={{ fontSize: '0.8rem', color: '#b45309', display: 'block' }}>
+                    {t('eval.excessSurcharge', { amount: wholeMoney(fmt, evalData.excessMaterialCost || previewModel.excessMaterialCost) })}
+                  </span>
                 )}
+              </span>
+            </div>
+            <div className="ring-summary-item">
+              <span className="ring-summary-label">{t.gemstonesSummary}</span>
+              <span className="ring-summary-value">
+                {previewModel.gemstoneGroups?.length > 0
+                  ? previewModel.gemstoneGroups.map((g) => `${g.quantity}x ${g.label}`).join(', ')
+                  : previewModel.gemstones?.length > 0
+                    ? previewModel.gemstones.map((g) => `${g.quantity || 1}x ${g.label}`).join(', ')
+                    : t.none}
+              </span>
+            </div>
+            <div className="ring-summary-item">
+              <span className="ring-summary-label">{t.attachmentsSummary}</span>
+              <span className="ring-summary-value">
+                {previewModel.attachments.length > 0
+                  ? previewModel.attachments.map((a) => `${a.quantity}x ${a.reference}`).join(', ')
+                  : t.none}
+              </span>
+            </div>
+            <div className="ring-summary-item" data-testid="eval-engraving-items">
+              <span className="ring-summary-label">{t.engravingSummary}</span>
+              <div className="ring-summary-value">
+                {previewModel.engravingItems && previewModel.engravingItems.length > 0 ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
+                    {previewModel.engravingItems.map((item, idx) => (
+                      <div key={item.id || idx} style={{ fontSize: '0.85rem' }} data-testid={`eval-engraving-item-${idx}`}>
+                        <span style={{
+                          display: 'inline-block',
+                          fontSize: '0.7rem',
+                          padding: '1px 5px',
+                          borderRadius: '4px',
+                          background: '#e0e7ff',
+                          color: '#3730a3',
+                          marginRight: '0.35rem',
+                          fontWeight: 600
+                        }}>
+                          {lang === 'en' ? `Pos #${idx + 1}` : `Vị trí #${idx + 1}`}
+                        </span>
+                        <strong>"{item.content}"</strong>
+                        <span style={{ color: '#64748b', fontSize: '0.75rem', marginLeft: '0.35rem' }}>
+                          ({item.placement === 'OUTER_BAND' ? (lang === 'en' ? 'Outer band' : 'Mặt ngoài') : (lang === 'en' ? 'Inner band' : 'Mặt trong')})
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                ) : previewModel.engravingText ? (
+                  `"${previewModel.engravingText}"`
+                ) : (
+                  t.none
+                )}
+                {previewModel.standardEngravingCost > 0 && (
+                  <span style={{ fontSize: '0.8rem', color: '#0369a1', display: 'block', fontWeight: 500, marginTop: '0.25rem' }}>
+                    (+80.000 đ)
+                  </span>
+                )}
+              </div>
+            </div>
+            {previewModel.customImages?.length > 0 && (
+              <div className="ring-summary-item" data-testid="eval-custom-images">
+                <span className="ring-summary-label">{lang === 'en' ? 'Laser images' : 'Ảnh khắc laser'}</span>
+                <div className="ring-summary-value">
+                  <span>
+                    {previewModel.customImages.length} {lang === 'en' ? 'image(s)' : 'ảnh'}
+                    <span style={{ fontSize: '0.8rem', color: '#0369a1', display: 'block', fontWeight: 500 }}>
+                      (+{(previewModel.customImages.length * 100000).toLocaleString('vi-VN')} đ)
+                    </span>
+                  </span>
+                  <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.5rem', flexWrap: 'wrap' }}>
+                    {previewModel.customImages.map((img, idx) => {
+                      const imgUrl = img.previewDataUrl || img.processedPreviewReference || img.imageReference || img.imageUrl;
+                      return (
+                        <div key={img.id || idx} style={{ border: '1px solid #cbd5e1', borderRadius: '4px', padding: '4px', background: '#f8fafc', textAlign: 'center' }}>
+                          {imgUrl ? (
+                            <img
+                              src={imgUrl}
+                              alt={`Laser ${idx + 1}`}
+                              style={{ width: '56px', height: '56px', objectFit: 'contain', imageRendering: 'pixelated', display: 'block', margin: '0 auto' }}
+                            />
+                          ) : (
+                            <div style={{ width: '56px', height: '56px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.65rem', color: '#ef4444' }}>
+                              {lang === 'en' ? 'Image error' : 'Lỗi ảnh'}
+                            </div>
+                          )}
+                          <div style={{ fontSize: '0.65rem', color: '#64748b', marginTop: '2px' }}>
+                            C:{img.contrast ?? 50} S:{img.sharpness ?? 50}
+                          </div>
+                          <div style={{ fontSize: '0.65rem', color: '#94a3b8' }}>
+                            {img.placement === 'OUTER_BAND' ? (lang === 'en' ? 'Outer' : 'Ngoài') : (lang === 'en' ? 'Inner' : 'Trong')}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
             )}
           </div>
         </div>
-      </div>
+
+        {/* Saved Status Badge + Action Buttons (Horizontal on >= 768px, Vertical on < 768px) */}
+        <div
+          style={{
+            background: '#f0fdf4',
+            border: '1px solid #bbf7d0',
+            borderRadius: '8px',
+            padding: '0.75rem 1rem',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.5rem',
+            color: '#166534',
+            fontSize: '0.9rem',
+            fontWeight: 600,
+          }}
+          data-testid="design-saved-status-badge"
+        >
+          <span>✓</span>
+          <span>{t.designSavedSuccess}</span>
+        </div>
+
+        <div className="ring-eval-actions-row" data-testid="eval-actions-row">
+          <button
+            type="button"
+            className="ring-btn-primary"
+            onClick={handleProceedBooking}
+            data-testid="proceed-booking-btn"
+          >
+            {t.proceedToBooking}
+          </button>
+
+          <button
+            type="button"
+            className="ring-btn-secondary"
+            style={{
+              background: '#f0fdf4',
+              borderColor: '#86efac',
+              color: '#166534',
+              fontWeight: 700,
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '0.4rem',
+            }}
+            onClick={() => navigate('/my/designs')}
+            data-testid="view-saved-designs-btn"
+          >
+            💍 {t.viewSavedDesigns}
+          </button>
+
+          {design?.status !== 'LOCKED' && design?.status !== 'ARCHIVED' && (
+            <button
+              type="button"
+              className="ring-btn-secondary"
+              onClick={() =>
+                navigate(
+                  `/workshops/${encodeURIComponent(packageReference)}/design/${is3dMode ? 'configure-3d' : 'configure'}?mode=EDIT&designId=${encodeURIComponent(
+                    designId
+                  )}`
+                )
+              }
+            >
+              {t.editDesign}
+            </button>
+          )}
+
+          {canConsult && (
+            <button
+              type="button"
+              className="ring-btn-secondary"
+              onClick={handleCustomDesignRequest}
+              data-testid="request-custom-order-btn"
+            >
+              {lang === 'en' ? 'Request Custom Manufacturing' : 'Yêu cầu chế tác theo mẫu này'}
+            </button>
+          )}
+
+          {design?.status !== 'ARCHIVED' && design?.status !== 'LOCKED' && design?.status !== 'ATTACHED_TO_BOOKING' && (
+            <button
+              type="button"
+              className="ring-btn-secondary"
+              style={{ color: '#ef4444', borderColor: '#fca5a5' }}
+              disabled={archiving}
+              onClick={() => setShowArchiveConfirm(true)}
+              data-testid="archive-design-btn"
+            >
+              {archiving ? t.archiving : t.archiveDesign}
+            </button>
+          )}
+        </div>
+      </section>
 
       {showArchiveConfirm && (
         <div
