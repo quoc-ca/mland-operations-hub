@@ -3,29 +3,55 @@ package edu.fpt.sep490_g22.ppswbs_backend.features.consultationchat.web;
 import edu.fpt.sep490_g22.ppswbs_backend.features.consultationchat.application.ConsultationApplicationService;
 import edu.fpt.sep490_g22.ppswbs_backend.features.consultationchat.application.ConsultationContextService;
 import edu.fpt.sep490_g22.ppswbs_backend.features.consultationchat.application.ConsultationException;
+import edu.fpt.sep490_g22.ppswbs_backend.features.consultationchat.application.ConsultationMediaService;
 import edu.fpt.sep490_g22.ppswbs_backend.features.consultationchat.application.dto.*;
 import edu.fpt.sep490_g22.ppswbs_backend.features.consultationchat.domain.AccountActorPort;
 import edu.fpt.sep490_g22.ppswbs_backend.features.consultationchat.domain.ConsultationStatus;
+import edu.fpt.sep490_g22.ppswbs_backend.features.productmanagement.facade.SharedMediaFacade;
 import jakarta.validation.Valid;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.io.InputStreamResource;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import java.io.IOException;
 import java.util.List;
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/consultations")
-@RequiredArgsConstructor
 @Slf4j
 public class ConsultationController {
 
     private final ConsultationApplicationService applicationService;
     private final ConsultationContextService contextService;
     private final AccountActorPort accountActorPort;
+    private final ConsultationMediaService consultationMediaService;
+
+    public ConsultationController(
+            ConsultationApplicationService applicationService,
+            ConsultationContextService contextService,
+            AccountActorPort accountActorPort) {
+        this(applicationService, contextService, accountActorPort, null);
+    }
+
+    @Autowired
+    public ConsultationController(
+            ConsultationApplicationService applicationService,
+            ConsultationContextService contextService,
+            AccountActorPort accountActorPort,
+            ConsultationMediaService consultationMediaService) {
+        this.applicationService = applicationService;
+        this.contextService = contextService;
+        this.accountActorPort = accountActorPort;
+        this.consultationMediaService = consultationMediaService;
+    }
 
     @GetMapping("/context-options")
     public ResponseEntity<ContextOptionListDto> getContextOptions(
@@ -110,6 +136,41 @@ public class ConsultationController {
         AccountActorPort.CallerActor caller = requireCaller();
         MessageDto result = applicationService.sendMessage(conversationReference, body, caller, idempotencyKey, correlationId);
         return ResponseEntity.status(HttpStatus.CREATED).body(result);
+    }
+
+    @PostMapping(value = "/{conversationReference}/media", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<ConsultationMediaUploadResponse> uploadChatMedia(
+            @PathVariable("conversationReference") String conversationReference,
+            @RequestHeader("Idempotency-Key") String idempotencyKey,
+            @RequestPart("file") MultipartFile file
+    ) throws IOException {
+        AccountActorPort.CallerActor caller = requireCaller();
+        applicationService.authorizeConversationAccess(conversationReference, caller);
+        UUID commandId;
+        try {
+            commandId = UUID.fromString(idempotencyKey.trim());
+        } catch (Exception ex) {
+            throw ConsultationException.badRequest("CHAT_MEDIA_INVALID", "Idempotency-Key phải là UUID hợp lệ.");
+        }
+        ConsultationMediaUploadResponse res = consultationMediaService.uploadChatMedia(
+                conversationReference, caller, commandId, file.getContentType(), file.getBytes());
+        return ResponseEntity.status(HttpStatus.CREATED).body(res);
+    }
+
+    @GetMapping("/{conversationReference}/media/{mediaId}")
+    public ResponseEntity<InputStreamResource> getChatMedia(
+            @PathVariable("conversationReference") String conversationReference,
+            @PathVariable("mediaId") UUID mediaId
+    ) {
+        AccountActorPort.CallerActor caller = requireCaller();
+        applicationService.authorizeConversationAccess(conversationReference, caller);
+        SharedMediaFacade.Content content = consultationMediaService.openChatMedia(
+                conversationReference, mediaId, caller);
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(content.contentType()))
+                .cacheControl(CacheControl.noStore())
+                .header("X-Content-Type-Options", "nosniff")
+                .body(new InputStreamResource(content.content()));
     }
 
     @PostMapping("/{conversationReference}/claim")
