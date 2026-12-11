@@ -2,16 +2,17 @@ import React, { useState } from 'react';
 import { describe, expect, it } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { I18nProvider } from '../shared/i18n/I18nProvider';
 import { CartQuoteDialog } from './CartQuoteDialog';
 
 function Host({ busy = false }) {
   const [open, setOpen] = useState(false);
-  return <div>
+  return <I18nProvider initialLanguage="vi"><div>
     <button onClick={() => setOpen(true)}>open</button>
     <CartQuoteDialog open={open} title="Báo giá" busy={busy} onClose={() => setOpen(false)}>
       <button>inside</button>
     </CartQuoteDialog>
-  </div>;
+  </div></I18nProvider>;
 }
 
 describe('CartQuoteDialog', () => {

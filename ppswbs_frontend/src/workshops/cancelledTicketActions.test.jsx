@@ -3,6 +3,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { json, mockFetch } from '../test/render';
+import { I18nProvider } from '../shared/i18n/I18nProvider';
 import { GroupDetailCard } from './GroupDetailCard';
 
 // 003.1 FR-041f / spec line "holder of a confirmed ticket": recipient and change actions belong to a confirmed ticket only.
@@ -30,7 +31,7 @@ describe('a cancelled ticket loses its recipient actions without waiting for the
       'POST /api/v1/workshop-tickets/WT-9/cancellations': json(201, { ticketCode: 'WT-9', benefitOutcome: 'VALID_CANCELLATION', pointsReturned: 0 }),
     });
     // The parent keeps the old group, as WorkshopLookupPage does when its reload fails or is rate-limited.
-    render(<GroupDetailCard group={group} authorization="Bearer member-token" onTicketUpdated={() => {}} />);
+    render(<I18nProvider initialLanguage="vi"><GroupDetailCard group={group} authorization="Bearer member-token" onTicketUpdated={() => {}} /></I18nProvider>);
     expect(screen.getByRole('button', { name: 'Gửi vé' })).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Hủy vé' }));

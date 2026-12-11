@@ -192,7 +192,7 @@
 2. **Add Address**: `POST /api/v1/accounts/me/addresses`:
    - Checks existing count: if already >= 10, rejects with `409 ADDRESS_LIMIT_EXCEEDED`.
    - Normalizes phone number: strips spaces/delimiters, converts `+84`/`84` to `0`, validates against `^0[35789]\d{8}$`.
-   - Validates province, district, ward (and optional level-4 hamlet) against administrative division catalogue.
+   - Validates `provinceCode` and `communeCode` against the active administrative directory (`VN-2026-V2`), resolves canonical `provinceName`, `communeName`, `communeType`, and `directoryVersion` on the server (ignoring any client-supplied names).
    - If first address, auto-sets `is_default = true`.
    - If `is_default == true` requested, atomically clears `is_default` on previous default address in the same transaction.
    - Persists into `member_addresses` with timestamps in `Asia/Ho_Chi_Minh`.
@@ -214,7 +214,7 @@
 
 1. FE-008 invokes Java Modulith facade: `AccountFacade.findDefaultShippingAddress(accountId)` or `findShippingAddressById(accountId, addressId)`.
 2. Facade queries `member_addresses` for the given account ID and returns `Optional<MemberAddressSnapshot>`.
-3. FE-008 clones all snapshot fields (`recipientName`, `phoneNumber`, `provinceId`, `provinceName`, `districtId`, `districtName`, `wardId`, `wardName`, `hamletId`, `hamletName`, `detailAddress`, `addressType`) directly into its order persistence.
+3. FE-008 clones all snapshot fields (`id`, `recipientName`, `phoneNumber`, `provinceCode`, `provinceName`, `communeCode`, `communeName`, `communeType`, `detailAddress`, `directoryVersion`, `addressType`, `version`) directly into its order persistence.
 4. Subsequent modifications or deletions of the address in FE-001 have zero side effects on existing FE-008 orders.
 
 ---

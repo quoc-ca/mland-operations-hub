@@ -20,7 +20,7 @@ import java.util.*;
 @Slf4j
 public class AdministrativeDivisionService {
 
-    public static final String DEFAULT_DIRECTORY_VERSION = "VN-2026-V1";
+    public static final String DEFAULT_DIRECTORY_VERSION = "VN-2026-V2";
 
     private final AdministrativeDirectoryVersionRepository directoryVersionRepository;
     private final AdministrativeProvinceRepository provinceRepository;
@@ -71,17 +71,7 @@ public class AdministrativeDivisionService {
 
     private String normalizeProvinceCode(String code) {
         if (code == null) return "";
-        String upper = code.trim().toUpperCase();
-        return switch (upper) {
-            case "01" -> "HN";
-            case "79" -> "HCM";
-            case "48" -> "DN";
-            case "74" -> "BDG";
-            case "75" -> "DNA";
-            case "31" -> "HP";
-            case "92" -> "CT";
-            default -> upper;
-        };
+        return code.trim().toUpperCase();
     }
 
     @Transactional(readOnly = true)
@@ -162,73 +152,28 @@ public class AdministrativeDivisionService {
     }
 
     private static void initFallbackData() {
-        addFallback("HN", "Thành phố Hà Nội", List.of(
-            new FallbackCommune("PHTR", "Phường Hàng Trống", CommuneType.WARD),
-            new FallbackCommune("PHB", "Phường Hàng Bạc", CommuneType.WARD),
-            new FallbackCommune("PHG", "Phường Hàng Gai", CommuneType.WARD),
-            new FallbackCommune("PTT", "Phường Tràng Tiền", CommuneType.WARD),
-            new FallbackCommune("PDB", "Phường Điện Bàn", CommuneType.WARD),
-            new FallbackCommune("PDC", "Phường Đội Cấn", CommuneType.WARD),
-            new FallbackCommune("PGV", "Phường Giảng Võ", CommuneType.WARD),
-            new FallbackCommune("PDV", "Phường Dịch Vọng", CommuneType.WARD),
-            new FallbackCommune("PYH", "Phường Yên Hòa", CommuneType.WARD),
-            new FallbackCommune("PTH", "Phường Trung Hòa", CommuneType.WARD),
-            new FallbackCommune("PCL", "Phường Cát Linh", CommuneType.WARD),
-            new FallbackCommune("PLH", "Phường Láng Hạ", CommuneType.WARD),
-            new FallbackCommune("POCD", "Phường Ô Chợ Dừa", CommuneType.WARD)
+        addFallback("01", "Thành phố Hà Nội", List.of(
+            new FallbackCommune("00004", "Phường Ba Đình", CommuneType.WARD),
+            new FallbackCommune("00008", "Phường Ngọc Hà", CommuneType.WARD),
+            new FallbackCommune("00025", "Phường Giảng Võ", CommuneType.WARD),
+            new FallbackCommune("00070", "Phường Hoàn Kiếm", CommuneType.WARD),
+            new FallbackCommune("00082", "Phường Cửa Nam", CommuneType.WARD)
         ));
 
-        addFallback("HCM", "Thành phố Hồ Chí Minh", List.of(
-            new FallbackCommune("PBN", "Phường Bến Nghé", CommuneType.WARD),
-            new FallbackCommune("PBT", "Phường Bến Thành", CommuneType.WARD),
-            new FallbackCommune("PDK", "Phường Đa Kao", CommuneType.WARD),
-            new FallbackCommune("PTD", "Phường Tân Định", CommuneType.WARD),
-            new FallbackCommune("PCOL", "Phường Cầu Ông Lãnh", CommuneType.WARD),
-            new FallbackCommune("PVTS", "Phường Võ Thị Sáu", CommuneType.WARD),
-            new FallbackCommune("PSG", "Phường Sài Gòn", CommuneType.WARD),
-            new FallbackCommune("PTP", "Phường Tân Phong", CommuneType.WARD),
-            new FallbackCommune("PTPH", "Phường Tân Phú", CommuneType.WARD),
-            new FallbackCommune("PPM", "Phường Phú Mỹ", CommuneType.WARD),
-            new FallbackCommune("PTD1", "Phường Thảo Điền", CommuneType.WARD),
-            new FallbackCommune("PAP", "Phường An Phú", CommuneType.WARD),
-            new FallbackCommune("PLT", "Phường Linh Trung", CommuneType.WARD),
-            new FallbackCommune("PHP", "Phường Hiệp Phú", CommuneType.WARD)
+        addFallback("79", "Thành phố Hồ Chí Minh", List.of(
+            new FallbackCommune("25747", "Phường Thủ Dầu Một", CommuneType.WARD),
+            new FallbackCommune("25750", "Phường Phú Lợi", CommuneType.WARD),
+            new FallbackCommune("25760", "Phường Bình Dương", CommuneType.WARD),
+            new FallbackCommune("25768", "Phường Phú An", CommuneType.WARD),
+            new FallbackCommune("25771", "Phường Chánh Hiệp", CommuneType.WARD)
         ));
 
-        addFallback("DN", "Thành phố Đà Nẵng", List.of(
-            new FallbackCommune("PTT2", "Phường Thạch Thang", CommuneType.WARD),
-            new FallbackCommune("PHC1", "Phường Hải Châu 1", CommuneType.WARD),
-            new FallbackCommune("PBH", "Phường Bình Hiên", CommuneType.WARD),
-            new FallbackCommune("PVT", "Phường Vĩnh Trung", CommuneType.WARD),
-            new FallbackCommune("PTC", "Phường Tân Chính", CommuneType.WARD),
-            new FallbackCommune("PAHB", "Phường An Hải Bắc", CommuneType.WARD),
-            new FallbackCommune("PPM2", "Phường Phước Mỹ", CommuneType.WARD)
-        ));
-
-        addFallback("BDG", "Tỉnh Bình Dương", List.of(
-            new FallbackCommune("PPC", "Phường Phú Cường", CommuneType.WARD),
-            new FallbackCommune("PHT", "Phường Hiệp Thành", CommuneType.WARD),
-            new FallbackCommune("PLTH", "Phường Lái Thiêu", CommuneType.WARD),
-            new FallbackCommune("PAP2", "Phường An Phú", CommuneType.WARD)
-        ));
-
-        addFallback("DNA", "Tỉnh Đồng Nai", List.of(
-            new FallbackCommune("PTD3", "Phường Trảng Dài", CommuneType.WARD),
-            new FallbackCommune("PTP2", "Phường Tân Phong", CommuneType.WARD),
-            new FallbackCommune("PQT", "Phường Quyết Thắng", CommuneType.WARD)
-        ));
-
-        addFallback("HP", "Thành phố Hải Phòng", List.of(
-            new FallbackCommune("PHVT", "Phường Hoàng Văn Thụ", CommuneType.WARD),
-            new FallbackCommune("PPBC", "Phường Phan Bội Châu", CommuneType.WARD),
-            new FallbackCommune("PMT", "Phường Máy Tơ", CommuneType.WARD),
-            new FallbackCommune("PCD", "Phường Cầu Đất", CommuneType.WARD)
-        ));
-
-        addFallback("CT", "Thành phố Cần Thơ", List.of(
-            new FallbackCommune("PTA", "Phường Tân An", CommuneType.WARD),
-            new FallbackCommune("PAC", "Phường An Cư", CommuneType.WARD),
-            new FallbackCommune("PXK", "Phường Xuân Khánh", CommuneType.WARD)
+        addFallback("48", "Thành phố Đà Nẵng", List.of(
+            new FallbackCommune("20194", "Phường Hải Vân", CommuneType.WARD),
+            new FallbackCommune("20197", "Phường Liên Chiểu", CommuneType.WARD),
+            new FallbackCommune("20200", "Phường Hòa Khánh", CommuneType.WARD),
+            new FallbackCommune("20209", "Phường Thanh Khê", CommuneType.WARD),
+            new FallbackCommune("20242", "Phường Hải Châu", CommuneType.WARD)
         ));
     }
 

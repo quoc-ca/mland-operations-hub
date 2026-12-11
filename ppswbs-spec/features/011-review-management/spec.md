@@ -1,9 +1,9 @@
 # Feature-011 — Review Management
 
 Date created: 2026-11-03
-Date updated: 2026-11-28
+Date updated: 2026-12-11
 Author: Ngô Tiến Đạt
-Last updated by: Hồ Hoàng Quốc
+Last updated by: Ngô Tiến Đạt
 
 Status: `PUBLIC-READ / MEMBER-WRITE REBASELINE — IMPLEMENTATION PLAN REQUIRED`
 
@@ -76,8 +76,12 @@ REMOVED ──terminal──> REMOVED
 ```
 
 - Rating is an integer from 1 to 5; text is optional and at most 2,000 chars.
-- Photo rules remain those already approved by the backend contract; no new
-  Guest path is created by this rebaseline.
+- **Photo storage & Cloudinary compliance (updated 2026-12-11):**
+  - Review photos must be uploaded beforehand via `POST /api/v1/reviews/media` (Member-only, `Idempotency-Key` UUID, JPEG/PNG/WebP) to Cloudinary (`type=authenticated` via `002` `SharedMediaFacade`).
+  - `POST /api/v1/reviews` and `PATCH /api/v1/reviews/{reviewId}` accept only canonical `/api/v1/reviews/media/{mediaId}` (or `/api/v1/reviews/{reviewId}/media/{mediaId}`) references; any new `data:image/...` base64 payload is rejected (`400`/`422`).
+  - Existing legacy `data:image/...` rows in DB remain readable (dual-read fallback) without blocking display.
+  - Reading a review photo via `GET /api/v1/reviews/{reviewId}/media/{mediaId}` enforces review visibility: `PUBLIC` review photos are readable by Guest/all (`Cache-Control: no-store`, `X-Content-Type-Options: nosniff`); `HIDDEN` and `REMOVED` review photos are accessible only to the owning `MEMBER`, `STAFF`, or `MANAGER` (`401` Guest, `403` `ADMIN` or non-owner Member).
+  - Storage dependency failures fail closed with HTTP `503`.
 - Owner edit never changes `PUBLIC` to a pending state.
 - `REMOVED` is a soft state; history is never hard-deleted.
 - Only `PUBLIC` reviews contribute to lists and aggregates.
@@ -90,7 +94,9 @@ REMOVED ──terminal──> REMOVED
 ```text
 GET   /api/v1/reviews
 GET   /api/v1/reviews/{reviewId}
+GET   /api/v1/reviews/{reviewId}/media/{mediaId}  # PUBLIC -> all; HIDDEN/REMOVED -> Owner/Staff/Manager
 GET   /api/v1/reviews/eligible-sources       # Member only
+POST  /api/v1/reviews/media                  # Member only (multipart -> Cloudinary SharedMediaFacade)
 POST  /api/v1/reviews                       # Member only
 PATCH /api/v1/reviews/{reviewId}             # Member owner only
 PATCH /api/v1/reviews/{reviewId}/visibility  # Staff/Manager only

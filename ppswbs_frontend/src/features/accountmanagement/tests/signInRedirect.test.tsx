@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render as rtlRender, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
+import { I18nProvider } from '../../../shared/i18n/I18nProvider';
+
+const render = (ui: React.ReactElement) => rtlRender(<I18nProvider initialLanguage="vi">{ui}</I18nProvider>);
 import AuthPage from '../components/AuthPage';
 import { firebaseAuthClient } from '../auth/FirebaseAuthClient';
 import { accountManagementApiClient } from '../api/AccountManagementApiClient';

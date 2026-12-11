@@ -26,19 +26,23 @@
 .ops-signout-error { color: #b3261e; font-size: 10px; text-align: center; }
 
 .ops-page { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.ops-header { background: #fff; border-bottom: 1px solid var(--ops-line); padding: 14px 32px 0; }
-.ops-back { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; margin-bottom: 8px; padding: 4px 12px; border: 1px solid var(--ops-line); border-radius: 6px; background: #fff; color: var(--ops-ink); font-size: 13px; cursor: pointer; }
+.ops-header { background: #fff; border-bottom: 1px solid var(--ops-line); padding: 14px 25px 0; }
+.ops-subnav-div1, .ops-subnav-div2 { width: 100%; }
+.ops-subnav-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.ops-back { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; margin: 0; padding: 4px 12px; border: 1px solid var(--ops-line); border-radius: 6px; background: #fff; color: var(--ops-ink); font-size: 13px; cursor: pointer; }
 .ops-back:hover { border-color: var(--ops-ink); }
 .ops-crumb { display: flex; flex-wrap: wrap; gap: 6px; color: var(--ops-mute); font-size: 12px; }
 .ops-titlebar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 6px 0 12px; }
 .ops-titlebar h1 { margin: 0; font-size: 22px; font-weight: 600; color: var(--ops-ink); }
 .ops-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .ops-actions-slot { display: contents; }
-.ops-tabs { display: flex; flex-wrap: wrap; gap: 4px; }
+.ops-tabs { display: flex; flex-wrap: wrap; gap: 4px; width: 100%; }
 .ops-tab { color: var(--ops-mute); font-size: 14px; text-decoration: none; padding: 8px 12px; border-bottom: 2px solid transparent; margin-bottom: -1px; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
 .ops-tab:hover { color: var(--ops-ink); }
 .ops-tab.active { color: var(--ops-ink); border-bottom-color: var(--ops-ink); font-weight: 600; }
 .ops-content { flex: 1; min-width: 0; }
+.main-content { margin: 0 25px; }
+.main-content-backbar { padding-top: 16px; }
 
 .ops-toggle { border: 1px solid var(--ops-line); background: #f8f9fa; color: var(--ops-ink); width: 28px; height: 24px; border-radius: 6px; cursor: pointer; display: flex; align-items: center; justify-content: center; margin: 0 auto 4px; }
 .ops-toggle:hover { background: var(--ops-act); border-color: var(--ops-act); }
@@ -49,16 +53,19 @@
 .ops-shell.collapsed .ops-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .ops-shell.collapsed .ops-lang { flex-direction: column; }
 
-/* Pages written for the old sidebar layout keep their markup; the shell supplies the rail, title and breadcrumb. */
+/* Pages written for the old sidebar layout keep their markup; the shell supplies the rail, title, breadcrumb, and 25px main-content margin. */
 .ops-content .wsp-workspace { display: block; min-height: 0; background: transparent; }
 .ops-content .wsp-topline { display: none; }
-.ops-content .wsp-main { padding-top: 20px; }
+.ops-content .wsp-main { padding: 20px 0 48px; }
+.ops-content .wsp-container { max-width: none; margin: 0; padding: 20px 0 48px; }
 .ops-content .wsp-page-heading { padding: 0 0 16px; }
 .ops-content .app-shell.pm-shell, .ops-content .app-shell.lp-shell { display: block; min-height: 0; }
 .ops-content .pm-topbar, .ops-content .lp-topbar { display: none; }
-.ops-content .pm-shell .workspace, .ops-content .lp-shell .workspace { padding-top: 20px; }
+.ops-content .pm-shell .workspace, .ops-content .lp-shell .workspace { padding: 20px 0 48px; }
+.ops-content .container { width: 100%; max-width: none; margin: 0; }
+.ops-content .design-container { width: 100%; max-width: none; margin: 0; padding: 20px 0 48px; }
 
-.ops-hamburger { display: none; border: 1px solid var(--ops-line); background: #fff; color: var(--ops-ink); width: 36px; height: 36px; border-radius: 8px; align-items: center; justify-content: center; cursor: pointer; margin-bottom: 8px; }
+.ops-hamburger { display: none; border: 1px solid var(--ops-line); background: #fff; color: var(--ops-ink); width: 36px; height: 36px; border-radius: 8px; align-items: center; justify-content: center; cursor: pointer; margin-bottom: 6px; }
 .ops-hamburger:hover { background: var(--ops-act); border-color: var(--ops-act); }
 .ops-drawer-backdrop { display: none; }
 
@@ -88,8 +95,8 @@
   }
   .ops-shell.collapsed .ops-label { position: static; width: auto; height: auto; overflow: visible; clip: auto; }
   .ops-shell.collapsed .ops-rail-item { justify-content: flex-start; padding: 7px 10px; }
-  .ops-header { padding: 12px 16px 0; }
-  .ops-tabs { overflow-x: auto; }
+  .ops-header { padding: 14px 25px 0; }
+  .ops-tabs { flex-wrap: wrap; }
 }
 
 @media (max-width: 767px) {
@@ -98,7 +105,7 @@
     width: min(85vw, 320px);
     max-width: min(85vw, 320px);
   }
-  .ops-content .wsp-main { padding: 16px 16px 32px; }
+  .ops-content .wsp-main { padding: 16px 0 32px; }
 }
 
 /* GHTK partner portal (CARRIER, Session 2026-11-23): GHTK green, "G" logo, language and sign-out at the top right. */
@@ -110,7 +117,7 @@
 .ops-shell.carrier-theme .ops-tab.active { color: #00602f; border-bottom-color: #069255; }
 .ops-shell.carrier-theme .ops-titlebar h1 { color: #00602f; }
 .ops-shell.carrier-theme .ops-crumb { color: #069255; font-weight: 600; }
-.ops-topright { float: right; display: flex; align-items: center; gap: 10px; margin-left: 12px; }
+.ops-topright { display: flex; align-items: center; gap: 10px; margin-left: auto; }
 .ops-topright-user { font-size: 13px; color: #374151; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ops-topright .ops-lang button { background: #eef6f1; color: #00602f; padding: 4px 8px; font-size: 12px; }
 .ops-topright .ops-lang button.active { background: #069255; color: #fff; }

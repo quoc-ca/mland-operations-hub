@@ -10,20 +10,20 @@
 import { translate } from '../shared/i18n/I18nProvider';
 import { messages } from './messages';
 
-const L = (lang, key, params) => translate(messages, lang || 'vi', key, params);
+const L = (lang, key, params) => translate(messages, lang || 'en', key, params);
 
 export const PHONE_COUNTRIES = [
-  { iso: 'VN', dial: '84', name: L('vi', 'country.VN'), trunk: true, national: /^[35789]\d{8}$/ },
-  { iso: 'US', dial: '1', name: L('vi', 'country.US'), trunk: false, national: /^[2-9]\d{9}$/ },
-  { iso: 'JP', dial: '81', name: L('vi', 'country.JP'), trunk: true, national: /^[1-9]\d{8,9}$/ },
-  { iso: 'KR', dial: '82', name: L('vi', 'country.KR'), trunk: true, national: /^[1-9]\d{7,9}$/ },
-  { iso: 'CN', dial: '86', name: L('vi', 'country.CN'), trunk: true, national: /^1[3-9]\d{9}$/ },
+  { iso: 'VN', dial: '84', name: L('en', 'country.VN'), trunk: true, national: /^[35789]\d{8}$/ },
+  { iso: 'US', dial: '1', name: L('en', 'country.US'), trunk: false, national: /^[2-9]\d{9}$/ },
+  { iso: 'JP', dial: '81', name: L('en', 'country.JP'), trunk: true, national: /^[1-9]\d{8,9}$/ },
+  { iso: 'KR', dial: '82', name: L('en', 'country.KR'), trunk: true, national: /^[1-9]\d{7,9}$/ },
+  { iso: 'CN', dial: '86', name: L('en', 'country.CN'), trunk: true, national: /^1[3-9]\d{9}$/ },
   { iso: 'SG', dial: '65', name: 'Singapore', trunk: false, national: /^[3689]\d{7}$/ },
-  { iso: 'TH', dial: '66', name: L('vi', 'country.TH'), trunk: true, national: /^[1-9]\d{7,8}$/ },
-  { iso: 'AU', dial: '61', name: L('vi', 'country.AU'), trunk: true, national: /^[2-478]\d{8}$/ },
-  { iso: 'GB', dial: '44', name: 'Anh', trunk: true, national: /^[1-9]\d{9}$/ },
-  { iso: 'FR', dial: '33', name: L('vi', 'country.FR'), trunk: true, national: /^[1-9]\d{8}$/ },
-  { iso: 'DE', dial: '49', name: L('vi', 'country.DE'), trunk: true, national: /^[1-9]\d{9,10}$/ },
+  { iso: 'TH', dial: '66', name: L('en', 'country.TH'), trunk: true, national: /^[1-9]\d{7,8}$/ },
+  { iso: 'AU', dial: '61', name: L('en', 'country.AU'), trunk: true, national: /^[2-478]\d{8}$/ },
+  { iso: 'GB', dial: '44', name: 'United Kingdom', trunk: true, national: /^[1-9]\d{9}$/ },
+  { iso: 'FR', dial: '33', name: L('en', 'country.FR'), trunk: true, national: /^[1-9]\d{8}$/ },
+  { iso: 'DE', dial: '49', name: L('en', 'country.DE'), trunk: true, national: /^[1-9]\d{9,10}$/ },
 ];
 
 export const DEFAULT_PHONE_COUNTRY = 'VN';
@@ -82,15 +82,15 @@ export function isValidPhone(iso, typed) {
   return digits !== null && country.national.test(digits);
 }
 
-export const EMAIL_ERROR = L('vi', 'helper.emailInvalid');
-export const phoneError = (iso, lang = 'vi') => L(lang, 'helper.phoneInvalid', { country: countryName(iso, lang), dial: countryOf(iso).dial });
+export const EMAIL_ERROR = L('en', 'helper.emailInvalid');
+export const phoneError = (iso, lang = 'en') => L(lang, 'helper.phoneInvalid', { country: countryName(iso, lang), dial: countryOf(iso).dial });
 export const emailError = lang => L(lang, 'helper.emailInvalid');
 
-/** Country name for the select in the given language (`name` itself stays the Vietnamese one). */
-export const countryName = (iso, lang = 'vi') => L(lang, `country.${countryOf(iso).iso}`);
+/** Country name for the select in the given language (`name` itself stays the default one). */
+export const countryName = (iso, lang = 'en') => L(lang, `country.${countryOf(iso).iso}`);
 
 /** { contactEmail?, contactPhone? } with a message per invalid field; empty when the contact can be sent. */
-export function validateBookingContact(contact, lang = 'vi') {
+export function validateBookingContact(contact, lang = 'en') {
   const errors = {};
   if (!isValidEmail(contact?.contactEmail)) errors.contactEmail = emailError(lang);
   if (!isValidPhone(contact?.contactPhoneCountry, contact?.contactPhone)) {

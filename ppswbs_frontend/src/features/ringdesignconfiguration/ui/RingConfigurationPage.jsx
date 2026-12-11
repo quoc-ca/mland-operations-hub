@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useParams, useSearchParams, useNavigate } from 'react-router';
 import { useLanguage, useT } from '../../../shared/i18n/I18nProvider';
 import { useWorkshopDesignOptions } from '../application/useWorkshopDesignOptions';
@@ -11,10 +11,10 @@ import {
   useEmailVerificationGate,
 } from '../../accountmanagement';
 import { setStoredGuestSession, getStoredGuestSession } from '../api/workshopRingDesignApi';
-import RingPreview from './RingPreview';
+import RingPreview, { RingDimensionSliders } from './RingPreview';
 import DesignControlField from './DesignControlField';
 import LaserEngravingImageCropper from './LaserEngravingImageCropper';
-import { getRingCircumferenceMm, getRingDiameterMm } from '../domain/designPreview';
+import { getRingCircumferenceMm, getRingDiameterMm, MATERIAL_PALETTES } from '../domain/designPreview';
 import { messages } from '../messages';
 import '../ring-design.css';
 
@@ -37,6 +37,19 @@ export default function RingConfigurationPage() {
   const [loadedDesign, setLoadedDesign] = useState(null);
   const [initialLoading, setInitialLoading] = useState(Boolean(targetDesignId));
   const [showSizeGuideModal, setShowSizeGuideModal] = useState(false);
+  const [activeTab, setActiveTab] = useState(null);
+  const [renderedTab, setRenderedTab] = useState(null);
+  const [isTabMenuOpen, setIsTabMenuOpen] = useState(false);
+  const [pendingTab, setPendingTab] = useState(null);
+  const [pendingBackToMenu, setPendingBackToMenu] = useState(false);
+  const [isNearTrigger, setIsNearTrigger] = useState(false);
+  const [isOnTrigger, setIsOnTrigger] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const pageRef = useRef(null);
+  const div3Ref = useRef(null);
+  const mobileMenuRef = useRef(null);
+  const [sizeInput, setSizeInput] = useState('10');
+  const [sizeInputError, setSizeInputError] = useState('');
   const [sampleMeasurementImg, setSampleMeasurementImg] = useState(null);
   const [imageNotice, setImageNotice] = useState('');
 
@@ -63,6 +76,83 @@ export default function RingConfigurationPage() {
   } = useWorkshopDesignDraft(packageReference, null, t);
 
   const { loading: saving, error: commandError, executeCreate, executeSave } = useWorkshopDesignCommand(isAuthenticated);
+
+  useEffect(() => {
+    if (draft.ringSize !== undefined && draft.ringSize !== null) {
+      setSizeInput(String(draft.ringSize));
+      setSizeInputError('');
+    }
+  }, [draft.ringSize]);
+
+  useEffect(() => {
+    if (activeTab) setRenderedTab(activeTab);
+  }, [activeTab]);
+
+  useEffect(() => {
+    const handleMouseMove = (e) => {
+      if (!pageRef.current) return;
+      const rect = pageRef.current.getBoundingClientRect();
+      const col9Start = rect.left + (rect.width * 8) / 12;
+      setIsNearTrigger(e.clientX >= col9Start && e.clientX <= window.innerWidth);
+    };
+    window.addEventListener('mousemove', handleMouseMove, { passive: true });
+    return () => window.removeEventListener('mousemove', handleMouseMove);
+  }, []);
+
+  useEffect(() => {
+    if (!isTabMenuOpen && !activeTab) return undefined;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setPendingTab(null);
+        setPendingBackToMenu(false);
+        setIsTabMenuOpen(false);
+        setActiveTab(null);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isTabMenuOpen, activeTab]);
+
+  useEffect(() => {
+    if (!pendingTab || isTabMenuOpen) return undefined;
+    const timer = setTimeout(() => {
+      setActiveTab(pendingTab);
+      setPendingTab(null);
+    }, 260);
+    return () => clearTimeout(timer);
+  }, [pendingTab, isTabMenuOpen]);
+
+  useEffect(() => {
+    if (!pendingBackToMenu || activeTab) return undefined;
+    const timer = setTimeout(() => {
+      setRenderedTab(null);
+      setPendingBackToMenu(false);
+      setIsTabMenuOpen(true);
+    }, 260);
+    return () => clearTimeout(timer);
+  }, [pendingBackToMenu, activeTab]);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const handleOutsideMenu = (e) => {
+      if (mobileMenuRef.current && !mobileMenuRef.current.contains(e.target)) {
+        setMobileMenuOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideMenu);
+    return () => document.removeEventListener('mousedown', handleOutsideMenu);
+  }, [mobileMenuOpen]);
+
+  useEffect(() => {
+    if (!activeTab) return;
+    const handleOutside = (e) => {
+      if (div3Ref.current && !div3Ref.current.contains(e.target)) {
+        setActiveTab(null);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [activeTab]);
 
   // Initialize draft when model is selected
   useEffect(() => {
@@ -157,93 +247,574 @@ export default function RingConfigurationPage() {
   }
 
   const hasStonesOnOuter = (draft.components || []).some((c) => (Number(c.quantity) || 1) > 0);
+  const totalStones = (draft.components || []).reduce((sum, c) => sum + (Number(c.quantity) || 1), 0);
+  const selectedShapeOption = (options?.shapes || []).find((s) => s.reference === draft.shapeReference);
+  const shapeAdjustmentCost = Number(selectedShapeOption?.priceAdjustment) || 0;
+  const stonesCost = (draft.components || []).reduce((sum, c) => {
+    const qty = Number(c.quantity) || 1;
+    const opt = (options?.components || []).find((o) => o.reference === c.reference);
+    return sum + qty * (Number(opt?.unitPrice) || 50000);
+  }, 0);
+  const attachmentsCost = (draft.attachments || []).reduce((sum, a) => {
+    const opt = (options?.attachments || []).find((o) => o.reference === a.reference);
+    return sum + (Number(opt?.unitPrice) || 100000);
+  }, 0);
+  const customImagesCost = (previewModel.customImages?.length || 0) * 100000;
+  const totalEstimatedCost =
+    (previewModel.totalMaterialCost || 0) +
+    shapeAdjustmentCost +
+    stonesCost +
+    attachmentsCost +
+    (previewModel.standardEngravingCost || 0) +
+    customImagesCost;
+
+  const parsedSize = Number(sizeInput);
+  const isSizeInputValid = sizeInput !== '' && Number.isInteger(parsedSize) && parsedSize >= 6 && parsedSize <= 29;
+  const effectiveCanSave = clientValidation.isValid && isSizeInputValid && !sizeInputError && !saving;
+
+  const handleSizeInputChange = (raw) => {
+    setSizeInput(raw);
+    if (raw.trim() === '') {
+      setSizeInputError(t.ringSizeRangeError);
+      return;
+    }
+    const n = Number(raw);
+    if (!Number.isInteger(n) || n < 6 || n > 29) {
+      setSizeInputError(t.ringSizeRangeError);
+      return;
+    }
+    setSizeInputError('');
+    updateRingSize(String(n));
+  };
+
+  const handleSizeInputBlur = () => {
+    const n = Number(sizeInput);
+    if (sizeInput.trim() === '' || Number.isNaN(n)) {
+      setSizeInput(String(draft.ringSize || '10'));
+      setSizeInputError('');
+      return;
+    }
+    const clamped = Math.min(29, Math.max(6, Math.round(n)));
+    setSizeInput(String(clamped));
+    setSizeInputError('');
+    updateRingSize(String(clamped));
+  };
+
+  const stepRingSize = (delta) => {
+    const base = Number(draft.ringSize) || 10;
+    const next = Math.min(29, Math.max(6, base + delta));
+    setSizeInput(String(next));
+    setSizeInputError('');
+    updateRingSize(String(next));
+  };
+
+  const backTarget = mode === 'MODEL'
+    ? `/workshops/${encodeURIComponent(packageReference)}/design/models`
+    : `/workshops/${encodeURIComponent(packageReference)}/design`;
+
+  const tabErrors = {
+    materials: Boolean(clientValidation.errors.materialReference),
+    shapes: Boolean(clientValidation.errors.shapeReference),
+    gemstones: Boolean(clientValidation.errors.components),
+    attachments: false,
+    engraving: Boolean(clientValidation.errors.engravingText || clientValidation.errors.engraving),
+    laser: false,
+  };
+
+  const tabs = [
+    { id: 'materials', label: tFn('tab.materials') },
+    { id: 'shapes', label: tFn('tab.shapes') },
+    { id: 'gemstones', label: tFn('tab.gemstones') },
+    { id: 'attachments', label: tFn('tab.attachments') },
+    { id: 'engraving', label: tFn('tab.engraving') },
+    { id: 'laser', label: tFn('tab.laser') },
+  ];
 
   return (
-    <div className="ring-design-container" data-testid="ring-configuration-page">
-      <div className="ring-design-header">
-        <h1 className="ring-design-title">{t.featureTitle}</h1>
-        <p className="ring-design-subtitle">{t.featureSubtitle}</p>
-        <div className="ring-notice-banner" role="note">
-          <span>⚠️</span>
-          <span>{t.advisoryWarning}</span>
+    <div ref={pageRef} className="ring-design-container ring-2d-redesign" data-testid="ring-configuration-page">
+      {/* DIV 0: Top Action & Status Bar (12 cols) */}
+      <div className="ring-div0-bar" data-testid="ring-div0-bar">
+        <div className="ring-div0-left">
+          <button
+            type="button"
+            className="ring-back-btn"
+            onClick={() => navigate(backTarget)}
+            aria-label={tFn('back')}
+            title={tFn('back')}
+            data-testid="ring-back-btn"
+          >
+            <span aria-hidden="true">←</span>
+            <span className="ring-btn-text"> {tFn('back')}</span>
+          </button>
+          <span className="ring-status-badge draft">{tFn('status.DRAFT')}</span>
+          <span className="ring-advisory-badge">{t.advisoryBadge}</span>
+          {isDirty && (
+            <span className="ring-status-badge ring-unsaved-badge" role="status" data-testid="unsaved-badge">
+              {lang === 'en' ? 'Unsaved' : 'Chưa lưu'}
+            </span>
+          )}
         </div>
-        {!isAuthenticated && (
-          <div className="ring-notice-banner" role="note" style={{ background: '#eff6ff', borderColor: '#bfdbfe', color: '#1e40af', marginTop: '0.75rem' }}>
-            <span>ℹ️</span>
-            <span>Bạn đang xem trước với tư cách Khách. Vui lòng đăng nhập để lưu hoặc thẩm định thiết kế này.</span>
-          </div>
-        )}
+
+        <div className="ring-div0-actions">
+          <button
+            type="button"
+            className="ring-btn-primary"
+            disabled={!effectiveCanSave}
+            onClick={() => handleSaveAndEvaluate('evaluate')}
+            aria-label={saving ? t.saving : t.saveAndEvaluate}
+            title={saving ? t.saving : t.saveAndEvaluate}
+            data-testid="save-and-evaluate-btn"
+          >
+            <span className="ring-btn-icon" aria-hidden="true">✓</span>
+            <span className="ring-btn-text">{saving ? t.saving : t.saveAndEvaluate}</span>
+          </button>
+          <button
+            type="button"
+            className="ring-btn-secondary ring-btn-history"
+            disabled={!effectiveCanSave}
+            onClick={() => handleSaveAndEvaluate('history')}
+            aria-label={t.saveAndGoToHistory}
+            title={t.saveAndGoToHistory}
+            data-testid="save-and-go-history-btn"
+          >
+            <span aria-hidden="true">💾</span>
+            <span className="ring-btn-text"> {t.saveAndGoToHistory}</span>
+          </button>
+        </div>
       </div>
 
+      {/* PHONE HAMBURGER BAR (sticky below Div 0 on < 768px) */}
+      <div ref={mobileMenuRef} className="ring-phone-hamburger-wrap">
+        <div className="ring-phone-hamburger-bar">
+          <button
+            type="button"
+            className="ring-phone-hamburger-btn"
+            onClick={() => setMobileMenuOpen((prev) => !prev)}
+            aria-expanded={mobileMenuOpen}
+            data-testid="phone-hamburger-btn"
+          >
+            <span aria-hidden="true">☰</span>
+            <span>{activeTab ? tabs.find((tb) => tb.id === activeTab)?.label : (lang === 'en' ? 'Design Options' : 'Tùy chọn thiết kế')}</span>
+            {Object.values(tabErrors).some(Boolean) && <span className="ring-tab-error-dot" aria-label="error" />}
+          </button>
+        </div>
+
+        <div
+          className={`ring-phone-menu-drawer ${mobileMenuOpen ? 'is-open' : ''}`}
+          aria-hidden={!mobileMenuOpen}
+          data-testid="phone-hamburger-drawer"
+        >
+          <div className="ring-phone-menu-list">
+            {tabs.map((tab) => {
+              const isActive = activeTab === tab.id;
+              const hasErr = tabErrors[tab.id];
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  className={`ring-phone-menu-item ${isActive ? 'is-active' : ''}`}
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    setActiveTab(tab.id);
+                  }}
+                  data-testid={`phone-menu-tab-${tab.id}`}
+                >
+                  <span>{tab.label}</span>
+                  {hasErr && <span className="ring-tab-error-dot" aria-label="error" />}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* Thin status/error banners right below Div 0 */}
+      {!isAuthenticated && (
+        <div className="ring-thin-banner ring-thin-banner-info" role="note">
+          ℹ️ {lang === 'en'
+            ? 'You are previewing as a Guest. Sign in to save or submit this design for evaluation.'
+            : 'Bạn đang xem trước với tư cách Khách. Vui lòng đăng nhập để lưu hoặc thẩm định thiết kế này.'}
+        </div>
+      )}
       {optionsError && (
         <div className="ring-error-card" role="alert">
           {optionsError.message || 'Không thể tải tùy chọn gói workshop.'}
         </div>
       )}
-
       {commandError && (
         <div className="ring-error-card" role="alert">
           {commandError}
         </div>
       )}
 
-      <div className="ring-configurator-layout">
-        {/* Left Column: Interactive Controls */}
-        <div className="ring-controls-panel">
-          {/* Section 1: Material */}
-          <div className="ring-section-card">
-            <h2 className="ring-section-title">{t.materialSection}</h2>
-            <p className="ring-section-desc">{t.materialSectionDesc}</p>
-            <div className="ring-cards-grid">
-              {(options?.materials || []).map((mat) => {
-                const isSelected = draft.materialReference === mat.reference;
-                const isDisabled = mat.selectable === false;
-                return (
-                  <div
-                    key={mat.reference}
-                    className={`ring-option-card ${isSelected ? 'selected' : ''} ${isDisabled ? 'disabled' : ''}`}
-                    onClick={() => { if (!isDisabled) updateMaterial(mat.reference); }}
-                    role="button"
-                    tabIndex={isDisabled ? -1 : 0}
-                    aria-pressed={isSelected}
-                    aria-disabled={isDisabled}
-                    style={isDisabled ? { opacity: 0.55, cursor: 'not-allowed' } : undefined}
-                    data-testid={`material-card-${mat.reference}`}
+      {/* WORKSPACE: (Div 1 + Div 2) & Div 3 */}
+      <div className="ring-2d-workspace">
+      {/* TOP 12-COL GRID: Div 1 (col 1-6) + Div 2 (col 7-12) */}
+      <div className="ring-2d-top-grid">
+        {/* DIV 1: Front / Top View Preview */}
+        <section className="ring-div1-card" data-testid="ring-div1-front">
+          <RingPreview
+            previewModel={previewModel}
+            onGemstoneMove={moveGemstone}
+            viewMode="front"
+          />
+        </section>
+
+        {/* DIV 2: Side View + Sliders/Size + Summary */}
+        <section className="ring-div2-card" data-testid="ring-div2-panel">
+          {/* Sub div 1: Side View */}
+          <div className="ring-div2-sub1">
+            <RingPreview previewModel={previewModel} viewMode="side" />
+          </div>
+
+          {/* Sub div 2: 2 Sliders + Ring Size input & Size Guide */}
+          <div className="ring-div2-sub2">
+            <RingDimensionSliders
+              thicknessMm={previewModel.thicknessMm}
+              bandWidthMm={previewModel.bandWidthMm}
+              onThicknessChange={updateThickness}
+              onBandWidthChange={updateBandWidth}
+            />
+
+            <div className="ring-size-input-block">
+              <div className="ring-size-input-head">
+                <label htmlFor="ring-size-number-input" className="ring-slider-label">
+                  {t.ringSizeLabel} <span style={{ color: '#dc2626' }}>*</span>
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setShowSizeGuideModal(true)}
+                  className="ring-size-guide-btn"
+                  data-testid="open-size-guide-modal-btn"
+                  title={lang === 'en' ? 'Open ring size guide and conversion chart' : 'Bấm để xem ảnh bảng quy đổi và hướng dẫn đo size nhẫn'}
+                >
+                  📏 {lang === 'en' ? 'Ring Size Guide & Chart' : 'Bảng quy đổi kích cỡ nhẫn'}
+                </button>
+              </div>
+
+              <div className="ring-size-stepper-row">
+                <div className="ring-size-stepper">
+                  <button
+                    type="button"
+                    className="ring-stepper-btn"
+                    onClick={() => stepRingSize(-1)}
+                    disabled={Number(draft.ringSize) <= 6}
+                    aria-label={lang === 'en' ? 'Decrease ring size' : 'Giảm cỡ nhẫn'}
+                    data-testid="ring-size-decrease"
                   >
-                    <div>
-                      <div className="ring-option-name">{mat.name}</div>
-                      <div className="ring-option-desc">{mat.description}</div>
-                      {isDisabled && mat.unavailableReason === 'DIFFICULTY_SCORE_PENDING' && (
-                        <div style={{ fontSize: '0.75rem', color: '#b45309', marginTop: '0.25rem' }} data-testid={`option-pending-${mat.reference}`}>
-                          {lang === 'en' ? 'Difficulty score pending Admin publication' : 'Đang chờ Admin cập nhật điểm độ khó'}
-                        </div>
-                      )}
-                    </div>
-                    {mat.unitPrice && (
-                      <div className="ring-option-price">
-                        {Number(mat.unitPrice).toLocaleString('vi-VN')} {mat.currency || 'đ'}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
+                    −
+                  </button>
+                  <input
+                    id="ring-size-number-input"
+                    type="number"
+                    min={6}
+                    max={29}
+                    step={1}
+                    value={sizeInput}
+                    onChange={(e) => handleSizeInputChange(e.target.value)}
+                    onBlur={handleSizeInputBlur}
+                    className="ring-size-number-input"
+                    data-testid="ring-size-input"
+                    aria-label={t.ringSizeLabel}
+                  />
+                  <button
+                    type="button"
+                    className="ring-stepper-btn"
+                    onClick={() => stepRingSize(1)}
+                    disabled={Number(draft.ringSize) >= 29}
+                    aria-label={lang === 'en' ? 'Increase ring size' : 'Tăng cỡ nhẫn'}
+                    data-testid="ring-size-increase"
+                  >
+                    +
+                  </button>
+                </div>
+
+                <span className="ring-size-mm-caption" data-testid="ring-size-mm-caption">
+                  Ø ~{getRingDiameterMm(draft.ringSize)} mm · C {getRingCircumferenceMm(draft.ringSize)} mm (6–29)
+                </span>
+              </div>
+
+              {(sizeInputError || clientValidation.errors.ringSize) && (
+                <div className="ring-field-error" role="alert" data-testid="ring-size-error">
+                  {sizeInputError || clientValidation.errors.ringSize}
+                </div>
+              )}
             </div>
           </div>
 
-          {/* Section 2: Shape & Size */}
-          <div className="ring-section-card">
-            <h2 className="ring-section-title">{t.shapeSection}</h2>
-            <p className="ring-section-desc">{t.shapeSectionDesc}</p>
+          {/* Sub div 3: Summary (overflow-y auto) */}
+          <div className="ring-div2-sub3" data-testid="ring-div2-summary">
+            <div className="ring-summary-box ring-summary-compact">
+              <div className="ring-summary-item">
+                <span className="ring-summary-label">{t.materialSummary}</span>
+                <span className="ring-summary-value">{previewModel.material?.label}</span>
+              </div>
+              <div className="ring-summary-item">
+                <span className="ring-summary-label">{t.shapeSummary}</span>
+                <span className="ring-summary-value">{previewModel.shape?.label}</span>
+              </div>
+              <div className="ring-summary-item">
+                <span className="ring-summary-label">{t.weightSummary}</span>
+                <span className="ring-summary-value" data-testid="weight-summary-value">
+                  ~{previewModel.estimatedWeightGrams?.toFixed(2)} g
+                  {previewModel.excessWeightGrams > 0 ? (
+                    <span className="ring-summary-sub ring-summary-sub-warn">
+                      (+{previewModel.excessWeightGrams.toFixed(2)}g: +{previewModel.excessMaterialCost?.toLocaleString('vi-VN')} đ)
+                    </span>
+                  ) : (
+                    <span className="ring-summary-sub ring-summary-sub-ok">
+                      ({lang === 'en' ? 'Standard quota ≤ 3.0g' : 'Định mức ≤ 3.0g'})
+                    </span>
+                  )}
+                </span>
+              </div>
+              <div className="ring-summary-item">
+                <span className="ring-summary-label">{t.gemstonesSummary}</span>
+                <span className="ring-summary-value">
+                  {previewModel.gemstoneGroups?.length > 0
+                    ? previewModel.gemstoneGroups.map((g) => `${g.quantity}x ${g.label}`).join(', ')
+                    : previewModel.gemstones?.length > 0
+                      ? previewModel.gemstones.map((g) => `${g.quantity || 1}x ${g.label}`).join(', ')
+                      : t.none}
+                </span>
+              </div>
+              <div className="ring-summary-item">
+                <span className="ring-summary-label">{t.engravingSummary}</span>
+                <span className="ring-summary-value">
+                  {previewModel.engravingText ? `"${previewModel.engravingText}"` : t.none}
+                  {previewModel.customImages?.length > 0 && (
+                    <span className="ring-summary-sub ring-summary-sub-info" data-testid="summary-custom-images">
+                      {previewModel.customImages.length} {lang === 'en' ? 'laser image(s)' : 'ảnh laser'} (+{(previewModel.customImages.length * 100000).toLocaleString('vi-VN')} đ)
+                    </span>
+                  )}
+                </span>
+              </div>
+              <div className="ring-summary-item ring-summary-total" data-testid="summary-total-cost">
+                <span className="ring-summary-label">
+                  {tFn('totalEstimatedCostSummary')}
+                  <span className="ring-summary-advisory-note"> ({t.advisoryBadge})</span>
+                </span>
+                <span className="ring-summary-total-value">
+                  {totalEstimatedCost.toLocaleString('vi-VN')} đ
+                </span>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
 
-            <DesignControlField label={t.shapeSummary || (lang === 'en' ? 'Band Shape' : 'Dáng đai nhẫn')} required errorText={clientValidation.errors.shapeReference}>
-              <div className="ring-cards-grid" style={{ marginBottom: '1.25rem' }}>
+      {/* DIV 3: Floating Edge Trigger, 6-Tab Selector Drawer & 6-Col Tab Content Drawer */}
+      <section ref={div3Ref} className="ring-div3-tabs-shell" data-testid="ring-div3-tabs">
+        <button
+          type="button"
+          data-testid="ring-drawer-trigger"
+          className={`ring-drawer-trigger${isNearTrigger ? ' is-near' : ''}${isOnTrigger ? ' is-hovered' : ''}`}
+          onMouseEnter={() => setIsOnTrigger(true)}
+          onMouseLeave={() => setIsOnTrigger(false)}
+          onClick={() => {
+            setPendingTab(null);
+            setPendingBackToMenu(false);
+            setActiveTab(null);
+            setIsTabMenuOpen(true);
+          }}
+          aria-label={lang === 'en' ? 'Open design options' : 'Mở tùy chọn thiết kế'}
+          title={lang === 'en' ? 'Design Options' : 'Tùy chọn thiết kế'}
+        >
+          <span className="material-symbols-outlined ring-drawer-trigger-icon" aria-hidden="true">
+            tune
+          </span>
+          {Object.values(tabErrors).some(Boolean) && (
+            <span className="ring-tab-error-dot ring-drawer-trigger-dot" aria-label="error" />
+          )}
+        </button>
+
+        {/* 6-Tab Selector Drawer (100vh, right-aligned) */}
+        <div
+          className={`ring-tab-menu-backdrop${isTabMenuOpen ? ' is-open' : ''}`}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setPendingTab(null);
+              setIsTabMenuOpen(false);
+            }
+          }}
+          aria-hidden={!isTabMenuOpen}
+        >
+          <aside
+            className="ring-tab-menu-drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-label={lang === 'en' ? 'Ring configuration tabs' : 'Các mục cấu hình nhẫn'}
+            data-testid="ring-tab-menu-drawer"
+            onTransitionEnd={(e) => {
+              if (e.target === e.currentTarget && !isTabMenuOpen && pendingTab) {
+                setActiveTab(pendingTab);
+                setPendingTab(null);
+              }
+            }}
+          >
+            <div className="ring-tab-menu-header">
+              <h3 className="ring-section-title" style={{ margin: 0 }}>
+                {lang === 'en' ? 'Design Options' : 'Tùy chọn thiết kế'}
+              </h3>
+              <button
+                type="button"
+                className="ring-drawer-close-btn"
+                onClick={() => {
+                  setPendingTab(null);
+                  setIsTabMenuOpen(false);
+                }}
+                aria-label={lang === 'en' ? 'Close menu' : 'Đóng menu'}
+                data-testid="close-tab-menu-btn"
+              >
+                ×
+              </button>
+            </div>
+            <div className="ring-tab-menu-list" role="tablist" aria-label={lang === 'en' ? 'Ring configuration tabs' : 'Các mục cấu hình nhẫn'}>
+              {tabs.map((tab) => {
+                const isActive = activeTab === tab.id;
+                const hasErr = tabErrors[tab.id];
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    className={`ring-tab-menu-item${isActive ? ' is-active' : ''}`}
+                    onClick={() => {
+                      setPendingTab(tab.id);
+                      setIsTabMenuOpen(false);
+                    }}
+                    data-testid={`ring-tab-${tab.id}`}
+                  >
+                    <span>{tab.label}</span>
+                    {hasErr && <span className="ring-tab-error-dot" aria-label="error" data-testid={`ring-tab-error-${tab.id}`} />}
+                  </button>
+                );
+              })}
+            </div>
+          </aside>
+        </div>
+
+        {/* 6-Col Tab Content Drawer (col 12 -> col 7 on Laptop/Tablet; bottom sheet on Phone) */}
+        <div
+          className={`ring-tab-drawer-backdrop${activeTab ? ' is-open' : ''}`}
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setPendingBackToMenu(false);
+              setActiveTab(null);
+            }
+          }}
+        >
+        <div
+          className={`ring-tab-drawer ${activeTab ? 'is-open' : ''}`}
+          role="tabpanel"
+          aria-hidden={!activeTab}
+          data-testid="ring-tab-drawer"
+          onTransitionEnd={(e) => {
+            if (e.target === e.currentTarget && !activeTab) {
+              setRenderedTab(null);
+              if (pendingBackToMenu) {
+                setPendingBackToMenu(false);
+                setIsTabMenuOpen(true);
+              }
+            }
+          }}
+        >
+          {renderedTab && (
+            <div className="ring-tab-panel">
+              <div className="ring-drawer-actions-bar">
+                <button
+                  type="button"
+                  className="ring-drawer-back-btn"
+                  onClick={() => {
+                    setPendingBackToMenu(true);
+                    setActiveTab(null);
+                  }}
+                  aria-label={lang === 'en' ? 'Back to options menu' : 'Quay lại danh sách mục'}
+                  data-testid="back-to-tab-menu-btn"
+                >
+                  <span aria-hidden="true">←</span>
+                  <span>{lang === 'en' ? 'All Options' : 'Tất cả mục'}</span>
+                </button>
+                <button
+                  type="button"
+                  className="ring-drawer-close-btn"
+                  onClick={() => {
+                    setPendingBackToMenu(false);
+                    setActiveTab(null);
+                  }}
+                  aria-label={lang === 'en' ? 'Close panel' : 'Đóng bảng tùy chọn'}
+                  data-testid="close-tab-drawer-btn"
+                >
+                  ×
+                </button>
+              </div>
+          {/* Sub div 1 — Tab 1: Ring Materials (3-col grid: 4 cols/card) */}
+          {renderedTab === 'materials' && (
+            <div className="ring-subdiv" data-testid="tab-panel-materials">
+              <h3 className="ring-section-title">{tFn('tab.materials')}</h3>
+              <div className="ring-materials-grid">
+                {(options?.materials || []).map((mat) => {
+                  const isSelected = draft.materialReference === mat.reference;
+                  const isDisabled = mat.selectable === false;
+                  const palette = MATERIAL_PALETTES[mat.reference];
+                  return (
+                    <div
+                      key={mat.reference}
+                      className={`ring-option-card ${isSelected ? 'selected' : ''} ${isDisabled ? 'disabled' : ''}`}
+                      onClick={() => { if (!isDisabled) updateMaterial(mat.reference); }}
+                      role="button"
+                      tabIndex={isDisabled ? -1 : 0}
+                      aria-pressed={isSelected}
+                      aria-disabled={isDisabled}
+                      style={isDisabled ? { opacity: 0.55, cursor: 'not-allowed' } : undefined}
+                      data-testid={`material-card-${mat.reference}`}
+                    >
+                      <div>
+                        <div className="ring-material-head">
+                          {palette && (
+                            <span
+                              className="ring-material-swatch"
+                              style={{ background: `linear-gradient(135deg, ${palette.highlight}, ${palette.primary}, ${palette.shadow})` }}
+                              aria-hidden="true"
+                            />
+                          )}
+                          <h4 className="ring-option-name" style={{ margin: 0 }}>{mat.name}</h4>
+                        </div>
+                        <div className="ring-option-desc">{mat.description}</div>
+                        {isDisabled && mat.unavailableReason === 'DIFFICULTY_SCORE_PENDING' && (
+                          <div style={{ fontSize: '0.75rem', color: '#b45309', marginTop: '0.25rem' }} data-testid={`option-pending-${mat.reference}`}>
+                            {lang === 'en' ? 'Difficulty score pending Admin publication' : 'Đang chờ Admin cập nhật điểm độ khó'}
+                          </div>
+                        )}
+                      </div>
+                      {mat.unitPrice && (
+                        <div className="ring-option-price">
+                          {Number(mat.unitPrice).toLocaleString('vi-VN')} {mat.currency || 'đ'}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Sub div 2 — Tab 2: Band Shape (1 horizontal scrollable row) */}
+          {renderedTab === 'shapes' && (
+            <div className="ring-subdiv" data-testid="tab-panel-shapes">
+              <h3 className="ring-section-title">{tFn('tab.shapes')}</h3>
+              {clientValidation.errors.shapeReference && (
+                <div className="ring-field-error" role="alert">{clientValidation.errors.shapeReference}</div>
+              )}
+              <div className="ring-horizontal-scroll-row">
                 {(options?.shapes || []).map((shp) => {
                   const isSelected = draft.shapeReference === shp.reference;
                   const isDisabled = shp.selectable === false;
                   return (
                     <div
                       key={shp.reference}
-                      className={`ring-option-card ${isSelected ? 'selected' : ''} ${isDisabled ? 'disabled' : ''}`}
+                      className={`ring-option-card ring-shape-card-item ${isSelected ? 'selected' : ''} ${isDisabled ? 'disabled' : ''}`}
                       onClick={() => { if (!isDisabled) updateShape(shp.reference); }}
                       role="button"
                       tabIndex={isDisabled ? -1 : 0}
@@ -253,676 +824,419 @@ export default function RingConfigurationPage() {
                       data-testid={`shape-card-${shp.reference}`}
                     >
                       <div>
-                        <div className="ring-option-name">{shp.name}</div>
-                        <div className="ring-option-desc">{shp.description}</div>
+                        <h4 className="ring-option-name" style={{ margin: '0 0 0.35rem' }}>{shp.name}</h4>
+                        <div className="ring-option-desc" style={{ marginBottom: 0 }}>{shp.description}</div>
                         {isDisabled && shp.unavailableReason === 'DIFFICULTY_SCORE_PENDING' && (
                           <div style={{ fontSize: '0.75rem', color: '#b45309', marginTop: '0.25rem' }} data-testid={`option-pending-${shp.reference}`}>
                             {lang === 'en' ? 'Difficulty score pending Admin publication' : 'Đang chờ Admin cập nhật điểm độ khó'}
                           </div>
                         )}
                       </div>
-                      {shp.priceAdjustment && Number(shp.priceAdjustment) > 0 && (
-                        <div className="ring-option-price">
-                          +{Number(shp.priceAdjustment).toLocaleString('vi-VN')} đ
-                        </div>
-                      )}
                     </div>
                   );
                 })}
               </div>
-            </DesignControlField>
-
-            <DesignControlField
-              label={
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', width: '100%' }}>
-                  <span>{t.ringSizeLabel}</span>
-                  <button
-                    type="button"
-                    onClick={() => setShowSizeGuideModal(true)}
-                    style={{
-                      fontSize: '0.8rem',
-                      padding: '0.25rem 0.65rem',
-                      color: '#0284c7',
-                      border: '1px solid #bae6fd',
-                      background: '#f0f9ff',
-                      borderRadius: 6,
-                      cursor: 'pointer',
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '0.35rem',
-                      fontWeight: 500,
-                    }}
-                    data-testid="open-size-guide-modal-btn"
-                    title="Bấm để xem ảnh bảng quy đổi và hướng dẫn đo size nhẫn"
-                  >
-                    📏 {lang === 'en' ? 'Ring Size Guide & Chart' : 'Bảng quy đổi kích cỡ nhẫn'}
-                  </button>
-                </div>
-              }
-              helperText={`${t.ringSizeHelper} ${lang === 'en' ? 'Selected' : 'Đã chọn'}: Size ${draft.ringSize} — ${lang === 'en' ? 'Circumference' : 'Chu vi'}: ${getRingCircumferenceMm(draft.ringSize)} mm (${lang === 'en' ? 'Inner diameter' : 'Đường kính trong'}: ~${getRingDiameterMm(draft.ringSize)} mm)`}
-              required
-              errorText={clientValidation.errors.ringSize}
-            >
-              <div className="ring-pills-row" data-testid="ring-sizes-row">
-                {(options?.sizes || Array.from({ length: 24 }, (_, i) => String(i + 6))).map((size) => {
-                  const isSelected = draft.ringSize === String(size);
-                  const circ = getRingCircumferenceMm(size);
-                  return (
-                    <button
-                      type="button"
-                      key={size}
-                      className={`ring-size-pill ${isSelected ? 'selected' : ''}`}
-                      onClick={() => updateRingSize(size)}
-                      data-testid={`size-pill-${size}`}
-                      title={`Size ${size} - Chu vi: ${circ} mm`}
-                    >
-                      <span className="ring-size-pill-num">Size {size}</span>
-                      <span className="ring-size-pill-circ">({circ} mm)</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </DesignControlField>
-          </div>
-
-          {/* Section 3: Gemstones */}
-          <div className="ring-section-card">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.25rem' }}>
-              <h2 className="ring-section-title" style={{ margin: 0 }}>{t.gemstoneSection}</h2>
-              <span className="ring-gemstone-total-badge" data-testid="gemstone-total-counter">
-                {(t.gemstoneTotalCount || 'Tổng số đá: {count}/10').replace('{count}', (draft.components || []).reduce((sum, c) => sum + (Number(c.quantity) || 1), 0))}
-              </span>
-            </div>
-            <p className="ring-section-desc">{t.gemstoneSectionDesc}</p>
-
-            {((draft.components || []).reduce((sum, c) => sum + (Number(c.quantity) || 1), 0) >= 10) && (
-              <div
-                style={{
-                  background: '#fee2e2',
-                  border: '1px solid #f87171',
-                  borderRadius: '8px',
-                  padding: '0.65rem 1rem',
-                  color: '#b91c1c',
-                  fontSize: '0.85rem',
-                  fontWeight: 500,
-                  marginBottom: '1rem',
-                }}
-                data-testid="gemstone-limit-reached-message"
-              >
-                ⚠️ {t.gemstoneTotalLimitReached || 'Đã đạt giới hạn tối đa 10 viên đá quý.'}
-              </div>
-            )}
-
-            <div className="ring-gemstone-instruction" data-testid="gemstone-drag-instruction">
-              {lang === 'en' ? (
-                <>✨ <strong>Customize quantity & placement:</strong> Select quantity for each stone, then <strong>drag & drop the stone</strong> directly on the <em>Top View</em> window to position it anywhere along the ring band!</>
-              ) : (
-                <>✨ <strong>Tùy chỉnh số lượng & vị trí:</strong> Chọn số lượng từng loại đá, sau đó <strong>nhấn giữ & kéo thả viên đá</strong> trực tiếp trên cửa sổ <em>Mặt chính diện (Top View)</em> để đặt vị trí bất kỳ quanh đường tròn nhẫn!</>
-              )}
-            </div>
-
-            <div className="ring-cards-grid">
-              {(options?.components || []).map((gem) => {
-                const selectedItem = draft.components.find((c) => c.reference === gem.reference);
-                const isSelected = Boolean(selectedItem);
-                const currentQty = selectedItem ? Number(selectedItem.quantity) || 1 : 0;
-                const maxQty = gem.maxQuantity || 10;
-                const totalSelected = (draft.components || []).reduce((sum, c) => sum + (Number(c.quantity) || 1), 0);
-                const isTotalLimitReached = totalSelected >= 10;
-
-                return (
-                  <div
-                    key={gem.reference}
-                    className={`ring-option-card ring-gemstone-card ${isSelected ? 'selected' : ''}`}
-                    onClick={() => {
-                      if (!isSelected && !isTotalLimitReached) {
-                        setComponentQuantity(gem.reference, 1, maxQty);
-                      }
-                    }}
-                    role={isSelected ? 'group' : 'button'}
-                    tabIndex={isSelected ? -1 : 0}
-                    aria-label={gem.name}
-                    aria-pressed={isSelected ? true : undefined}
-                    data-testid={`gemstone-card-${gem.reference}`}
-                  >
-                    <div>
-                      <div className="ring-option-name">{gem.name}</div>
-                      <div className="ring-option-desc">{gem.description}</div>
-                    </div>
-
-                    <div className="ring-gemstone-footer">
-                      <div className="ring-option-price">
-                        {Number(gem.unitPrice).toLocaleString('vi-VN')} đ / {lang === 'en' ? 'stone' : 'viên'}
-                        <span className="ring-gem-max-label"> ({lang === 'en' ? `Max ${maxQty}` : `Tối đa ${maxQty}`})</span>
-                      </div>
-
-                      {!isSelected ? (
-                        <button
-                          type="button"
-                          className="ring-gem-btn-add"
-                          disabled={isTotalLimitReached}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            if (!isTotalLimitReached) {
-                              setComponentQuantity(gem.reference, 1, maxQty);
-                            }
-                          }}
-                          style={{
-                            opacity: isTotalLimitReached ? 0.5 : 1,
-                            cursor: isTotalLimitReached ? 'not-allowed' : 'pointer',
-                          }}
-                          data-testid={`add-gemstone-${gem.reference}`}
-                        >
-                          {lang === 'en' ? '+ Add stone' : '+ Thêm đá'}
-                        </button>
-                      ) : (
-                        <div
-                          className="ring-gemstone-stepper"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <button
-                            type="button"
-                            className="ring-stepper-btn ring-stepper-minus"
-                            onClick={() => setComponentQuantity(gem.reference, currentQty - 1, maxQty)}
-                            aria-label={lang === 'en' ? `Decrease quantity of ${gem.name}` : `Giảm số lượng ${gem.name}`}
-                            data-testid={`decrease-gem-${gem.reference}`}
-                          >
-                            −
-                          </button>
-                          <span className="ring-stepper-value" data-testid={`qty-gem-${gem.reference}`}>
-                            {currentQty} {lang === 'en' ? 'stone(s)' : 'viên'}
-                          </span>
-                          <button
-                            type="button"
-                            className="ring-stepper-btn ring-stepper-plus"
-                            onClick={() => {
-                              if (!isTotalLimitReached && currentQty < maxQty) {
-                                setComponentQuantity(gem.reference, currentQty + 1, maxQty);
-                              }
-                            }}
-                            disabled={currentQty >= maxQty || isTotalLimitReached}
-                            aria-label={lang === 'en' ? `Increase quantity of ${gem.name}` : `Tăng số lượng ${gem.name}`}
-                            data-testid={`increase-gem-${gem.reference}`}
-                          >
-                            +
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Section 4: Attachments */}
-          <div className="ring-section-card">
-            <h2 className="ring-section-title">{t.attachmentSection}</h2>
-            <p className="ring-section-desc">{t.attachmentSectionDesc}</p>
-            <div className="ring-cards-grid">
-              {(options?.attachments || []).map((att) => {
-                const isSelected = draft.attachments.some((a) => a.reference === att.reference);
-                return (
-                  <div
-                    key={att.reference}
-                    className={`ring-option-card ${isSelected ? 'selected' : ''}`}
-                    onClick={() => toggleAttachment(att.reference)}
-                    role="button"
-                    tabIndex={0}
-                    aria-pressed={isSelected}
-                    data-testid={`attachment-card-${att.reference}`}
-                  >
-                    <div>
-                      <div className="ring-option-name">{att.name}</div>
-                      <div className="ring-option-desc">{att.description}</div>
-                    </div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <div className="ring-option-price">
-                        +{Number(att.unitPrice).toLocaleString('vi-VN')} đ
-                      </div>
-                      {isSelected && (
-                        <span style={{ fontSize: '0.75rem', fontWeight: 600, color: '#166534' }}>{lang === 'en' ? '✓ Selected' : '✓ Đã chọn'}</span>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Section 5: Engraving & Custom Image */}
-          <div className="ring-section-card">
-            <h2 className="ring-section-title">{t.engravingSection}</h2>
-            <p className="ring-section-desc">{t.engravingSectionDesc}</p>
-
-            {/* Surface Texture Collision Warning */}
-            {previewModel.showSurfaceTextureWarning && (
-              <div
-                style={{
-                  marginBottom: '1.25rem',
-                  padding: '0.85rem 1rem',
-                  borderRadius: '8px',
-                  background: '#fffbeb',
-                  border: '1.5px solid #f59e0b',
-                  color: '#92400e',
-                  fontSize: '0.875rem',
-                  lineHeight: 1.5,
-                  display: 'flex',
-                  alignItems: 'flex-start',
-                  gap: '0.5rem',
-                }}
-                data-testid="surface-texture-warning"
-              >
-                <span>{t.surfaceTextureWarning}</span>
-              </div>
-            )}
-
-            {/* Standard Text/Symbol Engraving Option */}
-            <div style={{ marginBottom: '1rem' }}>
-              <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer', fontWeight: 600 }}>
-                <input
-                  type="checkbox"
-                  checked={Boolean(draft.engraving?.enabled)}
-                  onChange={(e) => {
-                    const enabled = e.target.checked;
-                    if (enabled && (!draft.engraving?.items || draft.engraving.items.length === 0)) {
-                      updateEngraving({
-                        enabled: true,
-                        items: [
-                          {
-                            id: 'eng-1',
-                            type: 'TEXT',
-                            content: draft.engraving?.text || '',
-                            placement: draft.engraving?.placement || 'INNER_BAND',
-                          },
-                        ],
-                      });
-                    } else {
-                      updateEngraving({ enabled });
-                    }
-                  }}
-                  data-testid="engraving-toggle"
-                />
-                <span>{t.standardEngravingTitle || 'Khắc chữ & biểu tượng tiêu chuẩn (Phí 1 lần: +80.000 đ)'}</span>
-              </label>
-              <p style={{ margin: '0.25rem 0 0 1.5rem', fontSize: '0.85rem', color: '#64748b' }}>
-                {t.standardEngravingDesc ||
-                  'Chỉ trả phí 1 lần (+80.000 đ) — Khắc không giới hạn số lượng chữ và ký hiệu cả mặt trong và mặt ngoài nhẫn.'}
-              </p>
-            </div>
-
-            {draft.engraving?.enabled && (() => {
-              const rawItems = draft.engraving?.items || [];
-              const totalCount = rawItems.length;
-              const isLimitReached = totalCount >= 2;
-
-              return (
-                <div style={{ marginLeft: '1.5rem', marginBottom: '1.5rem' }}>
-                  {/* Quota Counter */}
-                  <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', marginBottom: '0.75rem', flexWrap: 'wrap' }}>
-                    <span
-                      style={{
-                        fontSize: '0.8rem',
-                        background: isLimitReached ? '#fee2e2' : '#f1f5f9',
-                        color: isLimitReached ? '#e11d48' : '#475569',
-                        padding: '0.15rem 0.5rem',
-                        borderRadius: '999px',
-                        fontWeight: 600,
-                      }}
-                      data-testid="engraving-text-counter"
-                    >
-                      {(t.engravingItemsCounter || 'Khắc chữ & biểu tượng: {count}/2').replace('{count}', totalCount)}
-                    </span>
-                  </div>
-
-                  {isLimitReached && (
-                    <div
-                      style={{ color: '#e11d48', fontSize: '0.85rem', marginBottom: '0.5rem', fontWeight: 500 }}
-                      data-testid="text-engraving-limit-message"
-                    >
-                      {t.engravingItemsLimitReached || 'Đã đạt tối đa 2 vị trí khắc chữ & biểu tượng.'}
-                    </div>
-                  )}
-
-                  {/* Standard Engraving Items */}
-                  {rawItems.map((item, idx) => {
-                    const updateItem = (patch) => {
-                      const currentItems = [...rawItems];
-                      currentItems[idx] = { ...currentItems[idx], ...patch };
-                      const firstText = currentItems[0]?.content || '';
-                      const firstPlacement = currentItems[0]?.placement || 'INNER_BAND';
-                      updateEngraving({
-                        items: currentItems,
-                        text: firstText,
-                        placement: firstPlacement,
-                      });
-                    };
-
-                    const removeItem = () => {
-                      const currentItems = rawItems.filter((_, i) => i !== idx);
-                      const firstText = currentItems[0]?.content || '';
-                      const firstPlacement = currentItems[0]?.placement || 'INNER_BAND';
-                      updateEngraving({
-                        items: currentItems,
-                        text: firstText,
-                        placement: firstPlacement,
-                      });
-                    };
-
-                    return (
-                      <div
-                        key={item.id || idx}
-                        style={{
-                          padding: '0.75rem',
-                          marginBottom: '0.75rem',
-                          background: '#f8fafc',
-                          border: '1px solid #e2e8f0',
-                          borderRadius: '8px',
-                        }}
-                        data-testid={`engraving-item-${idx}`}
-                      >
-                        <div
-                          style={{
-                            display: 'flex',
-                            justifyContent: 'space-between',
-                            alignItems: 'center',
-                            marginBottom: '0.35rem',
-                          }}
-                        >
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                            <span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#334155' }}>
-                              {lang === 'en' ? `Placement #${idx + 1}` : `Vị trí #${idx + 1}`}
-                            </span>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={removeItem}
-                            style={{
-                              background: 'none',
-                              border: 'none',
-                              color: '#ef4444',
-                              fontSize: '0.8rem',
-                              cursor: 'pointer',
-                            }}
-                            data-testid={`remove-engraving-item-${idx}`}
-                          >
-                            {t.removeEngravingItem || 'Xóa'}
-                          </button>
-                        </div>
-
-                        <DesignControlField
-                          label={t.engravingTextInputLabel || (lang === 'en' ? 'Engraving content (up to 50 characters)' : 'Nội dung khắc (tối đa 50 ký tự)')}
-                          errorText={idx === 0 ? clientValidation.errors.engravingText : undefined}
-                        >
-                          <input
-                            type="text"
-                            maxLength={50}
-                            placeholder={t.engravingPlaceholder || 'Ví dụ: Forever Love 2026 ♥'}
-                            value={item.content || ''}
-                            onChange={(e) => updateItem({ content: e.target.value })}
-                            style={{
-                              width: '100%',
-                              padding: '0.6rem 0.8rem',
-                              borderRadius: '6px',
-                              border: '1px solid #cbd5e1',
-                              fontSize: '0.9rem',
-                            }}
-                            data-testid={idx === 0 ? 'engraving-input' : `engraving-input-${idx}`}
-                          />
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '0.35rem', fontSize: '0.78rem', color: '#64748b' }}>
-                            <span>{lang === 'en' ? 'Note: Maximum 50 characters (including spaces).' : 'Lưu ý: Giới hạn tối đa 50 ký tự (tính cả khoảng trắng).'}</span>
-                            <span style={{ fontWeight: 600, color: (item.content?.length || 0) > 50 ? '#dc2626' : '#475569' }}>
-                              {item.content?.length || 0}/50 ký tự
-                            </span>
-                          </div>
-                        </DesignControlField>
-
-                        {/* Quick Symbol Buttons */}
-                        <div
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '0.4rem',
-                            marginTop: '0.35rem',
-                            marginBottom: '0.65rem',
-                          }}
-                        >
-                          <span style={{ fontSize: '0.75rem', color: '#64748b' }}>
-                            {t.quickSymbols || 'Ký hiệu nhanh:'}
-                          </span>
-                          {['♥', '∞', '★', '✿', '💍'].map((sym) => (
-                            <button
-                              key={sym}
-                              type="button"
-                              onClick={() => {
-                                const current = item.content || '';
-                                if (current.length + sym.length <= 50) {
-                                  updateItem({ content: `${current}${sym}` });
-                                }
-                              }}
-                              style={{
-                                border: '1px solid #cbd5e1',
-                                background: '#ffffff',
-                                borderRadius: '4px',
-                                padding: '0.15rem 0.4rem',
-                                fontSize: '0.85rem',
-                                cursor: 'pointer',
-                              }}
-                              title={lang === 'en' ? `Insert ${sym}` : `Chèn ${sym}`}
-                            >
-                              {sym}
-                            </button>
-                          ))}
-                        </div>
-
-                        <DesignControlField label={t.engravingPlacementLabel}>
-                          <div className="ring-pills-row">
-                            <button
-                              type="button"
-                              className={`ring-size-pill ring-placement-pill ${item.placement === 'INNER_BAND' ? 'selected' : ''}`}
-                              onClick={() => updateItem({ placement: 'INNER_BAND' })}
-                              data-testid={idx === 0 ? 'placement-inner' : `placement-inner-${idx}`}
-                            >
-                              {t.innerBand}
-                            </button>
-                            <button
-                              type="button"
-                              disabled={hasStonesOnOuter}
-                              className={`ring-size-pill ring-placement-pill ${item.placement === 'OUTER_BAND' ? 'selected' : ''}`}
-                              onClick={() => {
-                                if (!hasStonesOnOuter) {
-                                  updateItem({ placement: 'OUTER_BAND' });
-                                }
-                              }}
-                              style={hasStonesOnOuter ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}
-                              data-testid={idx === 0 ? 'placement-outer' : `placement-outer-${idx}`}
-                              title={hasStonesOnOuter ? (lang === 'en' ? 'Outer laser engraving is disabled because gemstones are mounted on the outer surface.' : 'Do mẫu thiết kế có đính đá ở ngoài nên không thể khắc lazer') : undefined}
-                            >
-                              {t.outerBand}
-                            </button>
-                          </div>
-                          {hasStonesOnOuter && (
-                            <div style={{ color: '#dc2626', fontSize: '0.8rem', marginTop: '0.35rem', fontWeight: 500 }} data-testid="outer-engraving-blocked-notice">
-                              ⚠️ {lang === 'en' ? 'Outer laser engraving is disabled because gemstones are mounted on the outer surface.' : 'Do mẫu thiết kế có đính đá ở ngoài nên không thể khắc lazer'}
-                            </div>
-                          )}
-                        </DesignControlField>
-                      </div>
-                    );
-                  })}
-
-                  {/* Add Button */}
-                  <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.5rem' }}>
-                    <button
-                      type="button"
-                      disabled={isLimitReached}
-                      onClick={() => {
-                        if (totalCount >= 2) return;
-                        const currentItems = [...rawItems];
-                        currentItems.push({
-                          id: `eng-${Date.now().toString().slice(-4)}`,
-                          type: 'TEXT',
-                          content: '',
-                          placement: 'INNER_BAND',
-                        });
-                        const firstText = currentItems[0]?.content || '';
-                        const firstPlacement = currentItems[0]?.placement || 'INNER_BAND';
-                        updateEngraving({ items: currentItems, text: firstText, placement: firstPlacement });
-                      }}
-                      style={{
-                        padding: '0.4rem 0.8rem',
-                        background: isLimitReached ? '#f8fafc' : '#f1f5f9',
-                        border: '1px dashed #94a3b8',
-                        borderRadius: '6px',
-                        color: isLimitReached ? '#94a3b8' : '#334155',
-                        fontSize: '0.85rem',
-                        cursor: isLimitReached ? 'not-allowed' : 'pointer',
-                        fontWeight: 500,
-                        opacity: isLimitReached ? 0.6 : 1,
-                      }}
-                      data-testid="add-engraving-item-btn"
-                    >
-                      {t.addEngravingItem || '+ Thêm vị trí khắc (Tối đa 2)'}
-                    </button>
-                  </div>
-                </div>
-              );
-            })()}
-
-            {/* Custom Laser Image Cropper */}
-            <LaserEngravingImageCropper
-              customImages={draft.engraving?.customImages || []}
-              onChangeCustomImages={(customImages) => updateEngraving({ customImages })}
-              hasStonesOnOuter={hasStonesOnOuter}
-              t={t}
-            />
-          </div>
-        </div>
-
-        {/* Right Column: Sticky Live Preview & Summary */}
-        <div className="ring-preview-panel">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <span className="ring-status-badge draft">{t.DRAFT}</span>
-            <span className="ring-advisory-badge">{t.advisoryBadge}</span>
-          </div>
-
-          <RingPreview
-            previewModel={previewModel}
-            onThicknessChange={updateThickness}
-            onBandWidthChange={updateBandWidth}
-            onGemstoneMove={moveGemstone}
-          />
-
-          {isDirty && (
-            <div style={{ fontSize: '0.85rem', color: '#b45309', background: '#fffbeb', padding: '0.5rem 0.75rem', borderRadius: '6px' }}>
-              {t.unsavedChangesNotice}
             </div>
           )}
 
-          <div className="ring-summary-box">
-            <div className="ring-summary-item">
-              <span className="ring-summary-label">{t.materialSummary}</span>
-              <span className="ring-summary-value">{previewModel.material?.label}</span>
-            </div>
-            <div className="ring-summary-item">
-              <span className="ring-summary-label">{t.shapeSummary}</span>
-              <span className="ring-summary-value">{previewModel.shape?.label}</span>
-            </div>
-            <div className="ring-summary-item">
-              <span className="ring-summary-label">{t.sizeSummary}</span>
-              <span className="ring-summary-value">Size {previewModel.ringSize} ({previewModel.circumferenceMm} mm)</span>
-            </div>
-            <div className="ring-summary-item">
-              <span className="ring-summary-label">{t.thicknessSummary}</span>
-              <span className="ring-summary-value">{previewModel.thicknessMm?.toFixed(1)} mm</span>
-            </div>
-            <div className="ring-summary-item">
-              <span className="ring-summary-label">{t.bandWidthSummary}</span>
-              <span className="ring-summary-value">{previewModel.bandWidthMm?.toFixed(1)} mm</span>
-            </div>
-            <div className="ring-summary-item">
-              <span className="ring-summary-label">{t.weightSummary}</span>
-              <span className="ring-summary-value" data-testid="weight-summary-value">
-                ~{previewModel.estimatedWeightGrams?.toFixed(2)} g
-                {previewModel.excessWeightGrams > 0 ? (
-                  <span style={{ fontSize: '0.8rem', color: '#b45309', display: 'block', fontWeight: 500 }}>
-                    (+{previewModel.excessWeightGrams.toFixed(2)}g: +{previewModel.excessMaterialCost?.toLocaleString('vi-VN')} đ)
-                  </span>
-                ) : (
-                  <span style={{ fontSize: '0.8rem', color: '#166534', display: 'block', fontWeight: 500 }}>
-                    ({lang === 'en' ? 'Standard quota ≤ 3.0g' : 'Định mức ≤ 3.0g'})
-                  </span>
-                )}
-              </span>
-            </div>
-            <div className="ring-summary-item">
-              <span className="ring-summary-label">{t.gemstonesSummary}</span>
-              <span className="ring-summary-value">
-                {previewModel.gemstoneGroups?.length > 0
-                  ? previewModel.gemstoneGroups.map((g) => `${g.quantity}x ${g.label}`).join(', ')
-                  : previewModel.gemstones?.length > 0
-                    ? previewModel.gemstones.map((g) => `${g.quantity || 1}x ${g.label}`).join(', ')
-                    : t.none}
-              </span>
-            </div>
-            <div className="ring-summary-item">
-              <span className="ring-summary-label">{t.engravingSummary}</span>
-              <span className="ring-summary-value">
-                {previewModel.engravingText ? `"${previewModel.engravingText}"` : t.none}
-                {previewModel.standardEngravingCost > 0 && (
-                  <span style={{ fontSize: '0.8rem', color: '#0369a1', display: 'block', fontWeight: 500 }}>
-                    (+80.000 đ)
-                  </span>
-                )}
-              </span>
-            </div>
-            {previewModel.customImages?.length > 0 && (
-              <div className="ring-summary-item" data-testid="summary-custom-images">
-                <span className="ring-summary-label">{lang === 'en' ? 'Laser images' : 'Ảnh khắc laser'}</span>
-                <span className="ring-summary-value">
-                  {previewModel.customImages.length} {lang === 'en' ? 'image(s)' : 'ảnh'}
-                  <span style={{ fontSize: '0.8rem', color: '#0369a1', display: 'block', fontWeight: 500 }}>
-                    (+{(previewModel.customImages.length * 100000).toLocaleString('vi-VN')} đ)
+          {/* Sub div 3 — Tab 3: Gemstones */}
+          {renderedTab === 'gemstones' && (
+            <div className="ring-subdiv" data-testid="tab-panel-gemstones">
+              <div className="ring-tab-header-row">
+                <h3 className="ring-section-title" style={{ margin: 0 }}>{tFn('tab.gemstones')}</h3>
+                <span className="ring-price-tooltip-wrap">
+                  <span className="ring-tooltip-trigger" tabIndex={0} aria-label={tFn('gemstoneFeeTooltip')}>
+                    ?
+                    <span className="ring-tooltip-box" role="tooltip">{tFn('gemstoneFeeTooltip')}</span>
                   </span>
                 </span>
               </div>
-            )}
-          </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
-            <button
-              type="button"
-              className="ring-btn-primary"
-              disabled={!clientValidation.isValid || saving}
-              onClick={() => handleSaveAndEvaluate('evaluate')}
-              data-testid="save-and-evaluate-btn"
-            >
-              {saving ? t.saving : t.saveAndEvaluate}
-            </button>
+              <div className="ring-horizontal-scroll-row">
+                {(options?.components || []).map((gem) => {
+                  const selectedItem = draft.components.find((c) => c.reference === gem.reference);
+                  const isSelected = Boolean(selectedItem);
+                  const currentQty = selectedItem ? Number(selectedItem.quantity) || 1 : 0;
+                  const maxQty = gem.maxQuantity || 10;
+                  const isTotalLimitReached = totalStones >= 10;
 
-            <button
-              type="button"
-              className="ring-btn-secondary"
-              style={{
-                borderColor: '#0284c7',
-                color: '#0369a1',
-                fontWeight: 600,
-                background: '#f0f9ff',
-              }}
-              disabled={!clientValidation.isValid || saving}
-              onClick={() => handleSaveAndEvaluate('history')}
-              data-testid="save-and-go-history-btn"
-            >
-              💾 {t.saveAndGoToHistory}
-            </button>
-          </div>
+                  return (
+                    <div
+                      key={gem.reference}
+                      className={`ring-option-card ring-gemstone-box ${isSelected ? 'selected' : ''}`}
+                      data-testid={`gemstone-card-${gem.reference}`}
+                    >
+                      {/* a: 2-line info (name top, description bottom) */}
+                      <div className="ring-gemstone-box-info">
+                        <div className="ring-option-name" style={{ marginBottom: '0.25rem' }}>{gem.name}</div>
+                        <div className="ring-option-desc" style={{ marginBottom: 0 }}>{gem.description}</div>
+                      </div>
 
-          {commandError && (
-            <div className="ring-error-card" style={{ marginTop: '0.75rem' }} role="alert">
-              {commandError}
+                      {/* b: Add button or - qty + stepper */}
+                      <div className="ring-gemstone-box-action">
+                        {!isSelected ? (
+                          <button
+                            type="button"
+                            className="ring-gem-btn-add"
+                            disabled={isTotalLimitReached}
+                            onClick={() => {
+                              if (!isTotalLimitReached) setComponentQuantity(gem.reference, 1, maxQty);
+                            }}
+                            data-testid={`add-gemstone-${gem.reference}`}
+                          >
+                            {lang === 'en' ? '+ Add' : '+ Thêm đá'}
+                          </button>
+                        ) : (
+                          <div className="ring-gemstone-stepper">
+                            <button
+                              type="button"
+                              className="ring-stepper-btn ring-stepper-minus"
+                              onClick={() => setComponentQuantity(gem.reference, currentQty - 1, maxQty)}
+                              aria-label={lang === 'en' ? `Decrease quantity of ${gem.name}` : `Giảm số lượng ${gem.name}`}
+                              data-testid={`decrease-gem-${gem.reference}`}
+                            >
+                              −
+                            </button>
+                            <span className="ring-stepper-value" data-testid={`qty-gem-${gem.reference}`}>
+                              {currentQty}
+                            </span>
+                            <button
+                              type="button"
+                              className="ring-stepper-btn ring-stepper-plus"
+                              onClick={() => {
+                                if (!isTotalLimitReached && currentQty < maxQty) {
+                                  setComponentQuantity(gem.reference, currentQty + 1, maxQty);
+                                }
+                              }}
+                              disabled={currentQty >= maxQty || isTotalLimitReached}
+                              aria-label={lang === 'en' ? `Increase quantity of ${gem.name}` : `Tăng số lượng ${gem.name}`}
+                              data-testid={`increase-gem-${gem.reference}`}
+                            >
+                              +
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Sub div 4 — Tab 4: Decorative Attachments (horizontal scroll, 4 cols/card) */}
+          {renderedTab === 'attachments' && (
+            <div className="ring-subdiv" data-testid="tab-panel-attachments">
+              <div className="ring-tab-header-row">
+                <h3 className="ring-section-title" style={{ margin: 0 }}>{tFn('tab.attachments')}</h3>
+                <span className="ring-price-tooltip-wrap">
+                  <span className="ring-tooltip-trigger" tabIndex={0} aria-label={tFn('attachmentFeeTooltip')}>
+                    ?
+                    <span className="ring-tooltip-box" role="tooltip">{tFn('attachmentFeeTooltip')}</span>
+                  </span>
+                </span>
+              </div>
+
+              <div className="ring-horizontal-scroll-row">
+                {(options?.attachments || []).map((att) => {
+                  const isSelected = draft.attachments.some((a) => a.reference === att.reference);
+                  const isDisabled = att.selectable === false;
+                  return (
+                    <div
+                      key={att.reference}
+                      className={`ring-option-card ring-attachment-card-4col ${isSelected ? 'selected' : ''} ${isDisabled ? 'disabled' : ''}`}
+                      onClick={() => { if (!isDisabled) toggleAttachment(att.reference); }}
+                      role="button"
+                      tabIndex={isDisabled ? -1 : 0}
+                      aria-pressed={isSelected}
+                      aria-disabled={isDisabled}
+                      style={isDisabled ? { opacity: 0.55, cursor: 'not-allowed' } : undefined}
+                      data-testid={`attachment-card-${att.reference}`}
+                    >
+                      <div>
+                        <h4 className="ring-option-name" style={{ margin: '0 0 0.35rem' }}>{att.name}</h4>
+                        <div className="ring-option-desc" style={{ marginBottom: 0 }}>{att.description}</div>
+                        {isDisabled && att.unavailableReason === 'DIFFICULTY_SCORE_PENDING' && (
+                          <div style={{ fontSize: '0.75rem', color: '#b45309', marginTop: '0.25rem' }} data-testid={`option-pending-${att.reference}`}>
+                            {lang === 'en' ? 'Difficulty score pending Admin publication' : 'Đang chờ Admin cập nhật điểm độ khó'}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Sub div 5 — Tab 5: Engraving */}
+          {renderedTab === 'engraving' && (
+            <div className="ring-subdiv" data-testid="tab-panel-engraving">
+              {previewModel.showSurfaceTextureWarning && (
+                <div
+                  style={{
+                    padding: '0.85rem 1rem',
+                    borderRadius: '8px',
+                    background: '#fffbeb',
+                    border: '1.5px solid #f59e0b',
+                    color: '#92400e',
+                    fontSize: '0.875rem',
+                    lineHeight: 1.5,
+                  }}
+                  data-testid="surface-texture-warning"
+                >
+                  <span>{t.surfaceTextureWarning}</span>
+                </div>
+              )}
+
+              <div className="ring-tab-header-row">
+                <h3 className="ring-section-title" style={{ margin: 0 }}>{tFn('tab.engraving')}</h3>
+                <span className="ring-price-tooltip-wrap">
+                  <span className="ring-tooltip-trigger" tabIndex={0} aria-label={tFn('engravingFeeTooltip')}>
+                    ?
+                    <span className="ring-tooltip-box" role="tooltip">{tFn('engravingFeeTooltip')}</span>
+                  </span>
+                </span>
+              </div>
+
+              <div>
+                <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer', fontWeight: 600 }}>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(draft.engraving?.enabled)}
+                    onChange={(e) => {
+                      const enabled = e.target.checked;
+                      if (enabled && (!draft.engraving?.items || draft.engraving.items.length === 0)) {
+                        updateEngraving({
+                          enabled: true,
+                          items: [
+                            {
+                              id: 'eng-1',
+                              type: 'TEXT',
+                              content: draft.engraving?.text || '',
+                              placement: draft.engraving?.placement || 'INNER_BAND',
+                            },
+                          ],
+                        });
+                      } else {
+                        updateEngraving({ enabled });
+                      }
+                    }}
+                    data-testid="engraving-toggle"
+                  />
+                  <span>{t.standardEngravingTitle || 'Khắc chữ & biểu tượng tiêu chuẩn (Phí 1 lần: +80.000 đ)'}</span>
+                </label>
+              </div>
+
+                {draft.engraving?.enabled && (() => {
+                  const rawItems = draft.engraving?.items || [];
+                  const totalCount = rawItems.length;
+                  const isLimitReached = totalCount >= 2;
+
+                  return (
+                    <div style={{ marginLeft: '1.5rem' }}>
+                      <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', marginBottom: '0.75rem', flexWrap: 'wrap' }}>
+                        <span
+                          style={{
+                            fontSize: '0.8rem',
+                            background: isLimitReached ? '#fee2e2' : '#f1f5f9',
+                            color: isLimitReached ? '#e11d48' : '#475569',
+                            padding: '0.15rem 0.5rem',
+                            borderRadius: '999px',
+                            fontWeight: 600,
+                          }}
+                          data-testid="engraving-text-counter"
+                        >
+                          {(t.engravingItemsCounter || 'Khắc chữ & biểu tượng: {count}/2').replace('{count}', totalCount)}
+                        </span>
+                      </div>
+
+                      {isLimitReached && (
+                        <div
+                          style={{ color: '#e11d48', fontSize: '0.85rem', marginBottom: '0.5rem', fontWeight: 500 }}
+                          data-testid="text-engraving-limit-message"
+                        >
+                          {t.engravingItemsLimitReached || 'Đã đạt tối đa 2 vị trí khắc chữ & biểu tượng.'}
+                        </div>
+                      )}
+
+                      {rawItems.map((item, idx) => {
+                        const updateItem = (patch) => {
+                          const currentItems = [...rawItems];
+                          currentItems[idx] = { ...currentItems[idx], ...patch };
+                          const firstText = currentItems[0]?.content || '';
+                          const firstPlacement = currentItems[0]?.placement || 'INNER_BAND';
+                          updateEngraving({ items: currentItems, text: firstText, placement: firstPlacement });
+                        };
+
+                        const removeItem = () => {
+                          const currentItems = rawItems.filter((_, i) => i !== idx);
+                          const firstText = currentItems[0]?.content || '';
+                          const firstPlacement = currentItems[0]?.placement || 'INNER_BAND';
+                          updateEngraving({ items: currentItems, text: firstText, placement: firstPlacement });
+                        };
+
+                        return (
+                          <div
+                            key={item.id || idx}
+                            style={{
+                              padding: '0.75rem',
+                              marginBottom: '0.75rem',
+                              background: '#f8fafc',
+                              border: '1px solid #e2e8f0',
+                              borderRadius: '8px',
+                            }}
+                            data-testid={`engraving-item-${idx}`}
+                          >
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.35rem' }}>
+                              <span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#334155' }}>
+                                {lang === 'en' ? `Placement #${idx + 1}` : `Vị trí #${idx + 1}`}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={removeItem}
+                                style={{ background: 'none', border: 'none', color: '#ef4444', fontSize: '0.8rem', cursor: 'pointer' }}
+                                data-testid={`remove-engraving-item-${idx}`}
+                              >
+                                {t.removeEngravingItem || 'Xóa'}
+                              </button>
+                            </div>
+
+                            <DesignControlField
+                              label={t.engravingTextInputLabel || (lang === 'en' ? 'Engraving content (up to 50 characters)' : 'Nội dung khắc (tối đa 50 ký tự)')}
+                              errorText={idx === 0 ? clientValidation.errors.engravingText : undefined}
+                            >
+                              <input
+                                type="text"
+                                maxLength={50}
+                                placeholder={t.engravingPlaceholder || 'Ví dụ: Forever Love 2026 ♥'}
+                                value={item.content || ''}
+                                onChange={(e) => updateItem({ content: e.target.value })}
+                                style={{ width: '100%', padding: '0.6rem 0.8rem', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.9rem' }}
+                                data-testid={idx === 0 ? 'engraving-input' : `engraving-input-${idx}`}
+                              />
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '0.35rem', fontSize: '0.78rem', color: '#64748b' }}>
+                                <span>{lang === 'en' ? 'Note: Maximum 50 characters (including spaces).' : 'Lưu ý: Giới hạn tối đa 50 ký tự (tính cả khoảng trắng).'}</span>
+                                <span style={{ fontWeight: 600, color: (item.content?.length || 0) > 50 ? '#dc2626' : '#475569' }}>
+                                  {item.content?.length || 0}/50 ký tự
+                                </span>
+                              </div>
+                            </DesignControlField>
+
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', marginTop: '0.35rem', marginBottom: '0.65rem' }}>
+                              <span style={{ fontSize: '0.75rem', color: '#64748b' }}>{t.quickSymbols || 'Ký hiệu nhanh:'}</span>
+                              {['♥', '∞', '★', '✿', '💍'].map((sym) => (
+                                <button
+                                  key={sym}
+                                  type="button"
+                                  onClick={() => {
+                                    const current = item.content || '';
+                                    if (current.length + sym.length <= 50) updateItem({ content: `${current}${sym}` });
+                                  }}
+                                  style={{ border: '1px solid #cbd5e1', background: '#ffffff', borderRadius: '4px', padding: '0.15rem 0.4rem', fontSize: '0.85rem', cursor: 'pointer' }}
+                                  title={lang === 'en' ? `Insert ${sym}` : `Chèn ${sym}`}
+                                >
+                                  {sym}
+                                </button>
+                              ))}
+                            </div>
+
+                            <DesignControlField label={t.engravingPlacementLabel}>
+                              <div className="ring-pills-row">
+                                <button
+                                  type="button"
+                                  className={`ring-size-pill ring-placement-pill ${item.placement === 'INNER_BAND' ? 'selected' : ''}`}
+                                  onClick={() => updateItem({ placement: 'INNER_BAND' })}
+                                  data-testid={idx === 0 ? 'placement-inner' : `placement-inner-${idx}`}
+                                >
+                                  {t.innerBand}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={hasStonesOnOuter}
+                                  className={`ring-size-pill ring-placement-pill ${item.placement === 'OUTER_BAND' ? 'selected' : ''}`}
+                                  onClick={() => { if (!hasStonesOnOuter) updateItem({ placement: 'OUTER_BAND' }); }}
+                                  style={hasStonesOnOuter ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}
+                                  data-testid={idx === 0 ? 'placement-outer' : `placement-outer-${idx}`}
+                                  title={hasStonesOnOuter ? (lang === 'en' ? 'Outer laser engraving is disabled because gemstones are mounted on the outer surface.' : 'Do mẫu thiết kế có đính đá ở ngoài nên không thể khắc lazer') : undefined}
+                                >
+                                  {t.outerBand}
+                                </button>
+                              </div>
+                              {hasStonesOnOuter && (
+                                <div style={{ color: '#dc2626', fontSize: '0.8rem', marginTop: '0.35rem', fontWeight: 500 }} data-testid="outer-engraving-blocked-notice">
+                                  ⚠️ {lang === 'en' ? 'Outer laser engraving is disabled because gemstones are mounted on the outer surface.' : 'Do mẫu thiết kế có đính đá ở ngoài nên không thể khắc lazer'}
+                                </div>
+                              )}
+                            </DesignControlField>
+                          </div>
+                        );
+                      })}
+
+                      <button
+                        type="button"
+                        disabled={isLimitReached}
+                        onClick={() => {
+                          if (totalCount >= 2) return;
+                          const currentItems = [...rawItems];
+                          currentItems.push({
+                            id: `eng-${Date.now().toString().slice(-4)}`,
+                            type: 'TEXT',
+                            content: '',
+                            placement: 'INNER_BAND',
+                          });
+                          updateEngraving({
+                            items: currentItems,
+                            text: currentItems[0]?.content || '',
+                            placement: currentItems[0]?.placement || 'INNER_BAND',
+                          });
+                        }}
+                        style={{
+                          padding: '0.4rem 0.8rem',
+                          background: isLimitReached ? '#f8fafc' : '#f1f5f9',
+                          border: '1px dashed #94a3b8',
+                          borderRadius: '6px',
+                          color: isLimitReached ? '#94a3b8' : '#334155',
+                          fontSize: '0.85rem',
+                          cursor: isLimitReached ? 'not-allowed' : 'pointer',
+                          fontWeight: 500,
+                          opacity: isLimitReached ? 0.6 : 1,
+                        }}
+                        data-testid="add-engraving-item-btn"
+                      >
+                        {t.addEngravingItem || '+ Thêm vị trí khắc (Tối đa 2)'}
+                      </button>
+                    </div>
+                  );
+                })()}
+            </div>
+          )}
+
+          {/* Sub div 6 — Tab 6: Laser */}
+          {renderedTab === 'laser' && (
+            <div className="ring-subdiv" data-testid="tab-panel-laser">
+              <div className="ring-tab-header-row">
+                <h3 className="ring-section-title" style={{ margin: 0 }}>{tFn('tab.laser')}</h3>
+                <span className="ring-price-tooltip-wrap">
+                  <span className="ring-tooltip-trigger" tabIndex={0} aria-label={tFn('laserImageFeeTooltip')}>
+                    ?
+                    <span className="ring-tooltip-box" role="tooltip">{tFn('laserImageFeeTooltip')}</span>
+                  </span>
+                </span>
+              </div>
+              <LaserEngravingImageCropper
+                customImages={draft.engraving?.customImages || []}
+                onChangeCustomImages={(customImages) => updateEngraving({ customImages })}
+                hasStonesOnOuter={hasStonesOnOuter}
+                t={t}
+              />
+            </div>
+          )}
             </div>
           )}
         </div>
+        </div>
+      </section>
       </div>
 
       {/* Ring Size Guide & Interactive Selection Modal */}

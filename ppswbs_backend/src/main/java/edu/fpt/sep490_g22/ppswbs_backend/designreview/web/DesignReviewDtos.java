@@ -190,6 +190,8 @@ public class DesignReviewDtos {
         private String designReference;
         private Integer designVersion;
         private List<String> imageReferences;
+        private List<String> removedImageReferences;
+        private String consentVersion;
         private String clarificationResponse;
     }
 

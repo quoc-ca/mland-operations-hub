@@ -69,19 +69,19 @@ class MemberAddressServiceTest {
         AddressCreateRequest createReq = new AddressCreateRequest(
             "Nguyen Van A",
             "0912345678",
-            "HN",
-            "PHTR",
+            "01",
+            "00070",
             "123 Hang Trong",
             AddressType.HOME,
             false // requests isDefault=false, but first address must auto-default
         );
 
-        when(divisionService.getActiveDirectoryVersion()).thenReturn("VN-2026-V1");
-        when(divisionService.resolveProvince("VN-2026-V1", "HN")).thenReturn(
-            AdministrativeProvince.builder().directoryVersion("VN-2026-V1").code("HN").name("Thành phố Hà Nội").build()
+        when(divisionService.getActiveDirectoryVersion()).thenReturn("VN-2026-V2");
+        when(divisionService.resolveProvince("VN-2026-V2", "01")).thenReturn(
+            AdministrativeProvince.builder().directoryVersion("VN-2026-V2").code("01").name("Thành phố Hà Nội").build()
         );
-        when(divisionService.resolveCommune("VN-2026-V1", "HN", "PHTR")).thenReturn(
-            AdministrativeCommune.builder().directoryVersion("VN-2026-V1").provinceCode("HN").code("PHTR").name("Phường Hàng Trống").type(CommuneType.WARD).build()
+        when(divisionService.resolveCommune("VN-2026-V2", "01", "00070")).thenReturn(
+            AdministrativeCommune.builder().directoryVersion("VN-2026-V2").provinceCode("01").code("00070").name("Phường Hoàn Kiếm").type(CommuneType.WARD).build()
         );
 
         // Action 1: First address auto-becomes default
@@ -109,7 +109,7 @@ class MemberAddressServiceTest {
         AddressResponse firstResponse = memberAddressService.createAddress(accountId, createReq);
         assertThat(firstResponse.isDefault()).isTrue();
         assertThat(firstResponse.provinceName()).isEqualTo("Thành phố Hà Nội");
-        assertThat(firstResponse.communeName()).isEqualTo("Phường Hàng Trống");
+        assertThat(firstResponse.communeName()).isEqualTo("Phường Hoàn Kiếm");
 
         // Action 2: Exceeding max quota (10 addresses) throws AddressLimitExceededException
         when(addressRepository.countByAccountId(accountId)).thenReturn(10L);

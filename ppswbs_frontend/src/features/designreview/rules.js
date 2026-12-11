@@ -12,7 +12,7 @@ export const LIMITS = {
 export const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
 export const CONSENT_PURPOSE = 'INDEPENDENT_DESIGN_IMAGE_ANALYSIS';
-export const CONSENT_VERSION = 'v1.0';
+export const CONSENT_VERSION = '2026-12-10-v2';
 
 export function formatFileSize(bytes) {
   if (!bytes || isNaN(bytes)) return '0 B';

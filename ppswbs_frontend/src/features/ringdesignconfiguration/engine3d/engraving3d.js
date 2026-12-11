@@ -269,8 +269,8 @@ export function createEngravingDecalMesh(item, config, { isCustomImage = false, 
       const ry = lx * sinA + ly * cosA;
 
       const sTheta = isInner
-        ? metrics.theta - rx / metrics.surfaceRadius
-        : metrics.theta + rx / metrics.surfaceRadius;
+        ? metrics.theta + rx / metrics.surfaceRadius
+        : metrics.theta - rx / metrics.surfaceRadius;
       const sV = Math.max(
         -ENGRAVING_MAX_V,
         Math.min(ENGRAVING_MAX_V, metrics.clampedVOffset + ry / metrics.bandWidthAtTheta),
@@ -283,7 +283,7 @@ export function createEngravingDecalMesh(item, config, { isCustomImage = false, 
       positions[vIdx * 3 + 1] = slice.y;
       positions[vIdx * 3 + 2] = r * Math.sin(sTheta);
 
-      uvs[vIdx * 2] = isInner ? 1 - tx : tx;
+      uvs[vIdx * 2] = tx;
       uvs[vIdx * 2 + 1] = ty;
     }
   }
@@ -295,13 +295,7 @@ export function createEngravingDecalMesh(item, config, { isCustomImage = false, 
       const b = a + 1;
       const c = (iy + 1) * cols + ix;
       const d = c + 1;
-      if (isInner) {
-        // Face inward toward ring center
-        indices.push(a, b, d, a, d, c);
-      } else {
-        // Face outward
-        indices.push(a, d, b, a, c, d);
-      }
+      indices.push(a, b, d, a, d, c);
     }
   }
 

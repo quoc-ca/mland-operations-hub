@@ -1,7 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render as rtlRender, screen, fireEvent, waitFor } from '@testing-library/react';
 import { renderHook, act } from '@testing-library/react';
+import { I18nProvider } from '../../../shared/i18n/I18nProvider';
+
+const render = (ui: React.ReactElement) => rtlRender(<I18nProvider initialLanguage="vi">{ui}</I18nProvider>);
 import { useVerifiedEmailGate } from '../hooks/useVerifiedEmailGate';
 import ProfilePage from '../components/ProfilePage';
 import { firebaseAuthClient } from '../auth/FirebaseAuthClient';

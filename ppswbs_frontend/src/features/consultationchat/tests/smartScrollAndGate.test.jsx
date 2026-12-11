@@ -62,7 +62,7 @@ describe('Feature 013 (T013-063, T013-076, T013-077): Smart Auto-Scroll, Focus R
     });
 
     const { container } = render(
-      <I18nProvider>
+      <I18nProvider initialLanguage="vi">
         <AuthContext.Provider value={{ status: 'signed-in', userId: 'u-1', getIdToken: async () => 'tok' }}>
           <MemoryRouter>
             <EmailVerificationGateProvider>
@@ -151,7 +151,7 @@ describe('Feature 013 (T013-063, T013-076, T013-077): Smart Auto-Scroll, Focus R
     });
 
     render(
-      <I18nProvider>
+      <I18nProvider initialLanguage="vi">
         <AuthContext.Provider value={{ status: 'signed-in', userId: 's-99', getIdToken: async () => 'tok' }}>
           <MemoryRouter>
             <StaffConsultationInboxPage currentUser={{ id: 99, role: 'STAFF' }} />
@@ -204,7 +204,7 @@ describe('Feature 013 (T013-063, T013-076, T013-077): Smart Auto-Scroll, Focus R
     globalThis.fetch = fetchSpy;
 
     render(
-      <I18nProvider>
+      <I18nProvider initialLanguage="vi">
         <AuthContext.Provider value={{ status: 'signed-in', userId: 'u-unv', getIdToken: async () => 'tok' }}>
           <MemoryRouter>
             <EmailVerificationGateProvider>

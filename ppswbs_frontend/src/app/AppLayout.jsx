@@ -10,6 +10,7 @@ export default function AppLayout() {
   const location = useLocation();
 
   const isAuthPage = ['/sign-in', '/login', '/register', '/forgot-password'].includes(location.pathname);
+  const isRingConfigurator = /\/design\/(configure|blank|configure-3d)$/.test(location.pathname);
   const isOperationsWorkspace =
     location.pathname.startsWith('/operations') ||
     location.pathname.startsWith('/settlement') ||
@@ -24,7 +25,7 @@ export default function AppLayout() {
 
   // Every new page opens at the top; Back and Forward return to where the reader was (2026-11-20: the checkout used to
   // open scrolled down because it kept the cart's scroll position).
-  if (isAuthPage) return <><ScrollRestoration /><Outlet /></>;
+  if (isAuthPage || isRingConfigurator) return <><ScrollRestoration /><Outlet /></>;
   // Operations screens sit in the shell: rail of groups, page header with actions, and the group's tabs.
   if (isShellPath(location.pathname)) return <><ScrollRestoration /><OperationsShell /></>;
   if (isOperationsWorkspace) return <><ScrollRestoration /><Outlet /></>;

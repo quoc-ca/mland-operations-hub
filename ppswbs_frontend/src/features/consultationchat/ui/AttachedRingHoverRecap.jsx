@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import ProtectedMediaImg from '../../../shared/ui/ProtectedMediaImg';
 import { useLanguage } from '../../../shared/i18n/I18nProvider';
 import { MATERIAL_PALETTES, SHAPE_STROKES, getRingCircumferenceMm, getRingDiameterMm } from '../../ringdesignconfiguration/domain/designPreview';
 
@@ -166,7 +167,7 @@ export default function AttachedRingHoverRecap({ conversation, children }) {
                   <span>{isEn ? `${sectorCount3d} sectors` : `${sectorCount3d} phần`}</span>
                 </div>
                 {thumbnailUrl ? (
-                  <img
+                  <ProtectedMediaImg
                     src={thumbnailUrl}
                     alt={`3D ${code}`}
                     style={{ width: '100%', maxHeight: '140px', borderRadius: '6px', objectFit: 'contain' }}

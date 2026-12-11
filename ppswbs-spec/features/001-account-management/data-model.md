@@ -21,9 +21,9 @@ The deferred T117 retirement command requires definitive nonterminal-obligation 
 | InternalAccountProvisioning | `accountmanagement` | Account creation request identity, idempotency key, normalized request digest, intended email/role/location snapshot, Firebase UID, Account ID, lifecycle/progress and retry diagnostics. Unique idempotency key; same key/different digest conflicts. |
 | AccountAuditEvent | `accountmanagement` | actor/target Account IDs nullable, action, outcome, correlation ID, safe metadata, occurred time. Retain five years; never store password, raw token/action-link, full name, phone. |
 | NotificationIntent | FE-07-owned delivery record | Account writes a referenceable intent in the same business commit for invitation, lock/unlock, or role change. No raw Firebase action link is persisted. |
-| AdministrativeDirectoryVersion | `accountmanagement` | Versioned reference-data set: `version` (unique), `source_url`, `effective_from`, `status` (`DRAFT`, `ACTIVE`, `ARCHIVED`), creator/time. Exactly one `ACTIVE` version. An active version is immutable; Admin creates a new draft by copying it. Active version `VN-2026-V1` provides complete baseline reference data for all 63 provinces and ~10,500 nationwide communes/special zones. |
-| AdministrativeProvince | `accountmanagement` | Directory-version-scoped official `code` and resolved `name`. Code is unique within its directory version. Covers all 63 provinces/centrally-run cities of Vietnam in `VN-2026-V1`. |
-| AdministrativeCommune | `accountmanagement` | Directory-version-scoped official `code`, `name`, `type` (`WARD`, `COMMUNE`, `SPECIAL_ZONE`) and parent province. Commune code is unique within its directory version and must have a parent province in the same version. Covers ~10,500 units in `VN-2026-V1` including island/special zones (Hoàng Sa, Trường Sa, Phú Quốc, Côn Đảo, Lý Sơn, Cô Tô...). |
+| AdministrativeDirectoryVersion | `accountmanagement` | Versioned reference-data set: `version` (unique), `source_url`, `effective_from`, `status` (`DRAFT`, `ACTIVE`, `ARCHIVED`), creator/time. Exactly one `ACTIVE` version. Managed via append-only Flyway migrations (Admin UI/API CRUD deferred). `VN-2026-V2` is `ACTIVE` (post-merger 34 provinces/centrally-run cities and their nationwide communes/wards/special zones); `VN-2026-V1` is `ARCHIVED`. |
+| AdministrativeProvince | `accountmanagement` | Directory-version-scoped official `code` (standardized 2-digit GSO numeric code `01`–`96` in `VN-2026-V2`) and resolved `name`. Code is unique within its directory version. Covers all 34 post-merger provinces/centrally-run cities of Vietnam in `VN-2026-V2`. |
+| AdministrativeCommune | `accountmanagement` | Directory-version-scoped official `code`, `name`, `type` (`WARD`, `COMMUNE`, `SPECIAL_ZONE`) and parent province. Commune code is unique within its directory version and must have a parent province in the same version. Covers all nationwide units under the 34 provinces in `VN-2026-V2`. |
 | MemberAddress | `accountmanagement` | `id`, FK `account_id`, recipient contact, `province_code`/resolved `province_name`, `commune_code`/resolved `commune_name`/`commune_type`, `detail_address`, `directory_version`, `address_type` (`HOME`/`OFFICE`), `is_default`, optimistic-lock `version`, timestamps. Hard delete; maximum 10 addresses per account; exactly one default address if address count > 0. |
 
 ## Enumerations and lifecycle
@@ -147,13 +147,8 @@ persistence so later Account Management changes never alter historical records.
 
 ## Address-directory migration decision
 
-This development-stage revision may reset mock `member_addresses` rows. The next
-reserved Flyway migration replaces the legacy province/district/ward/hamlet shape
-with the two-level province/commune shape, adds `directory_version` and the
-optimistic-lock version, and creates the directory-version/province/commune tables.
-It must affect only FE-001-owned address/reference-data tables, never reset Account,
-cart, checkout, order or another feature's records. Production data-preservation
-policy is not selected by this development-only reset decision.
+- **Stage 1 (`V150`/`V166`, applied)**: Replaced the legacy 4-level shape with the two-level province/commune shape and seeded `VN-2026-V1` (63 pre-merger provinces).
+- **Stage 2 (`VN-2026-V2`, proposed pending Tech Lead approval)**: An append-only Flyway migration archives `VN-2026-V1`, inserts and activates `VN-2026-V2` (34 post-merger provinces using 2-digit GSO numeric codes `01`–`96` and their nationwide communes/wards/special zones from the curated JSON source), and resets `member_addresses` rows on staging so no pre-merger `VN-2026-V1` addresses remain selectable. It must affect only FE-001-owned address/reference-data tables, never reset `Account`, cart, checkout, order or another feature's records (historical orders retain their copied `MemberAddressSnapshot`).
 
 ## Timezone storage contract — approved baseline
 

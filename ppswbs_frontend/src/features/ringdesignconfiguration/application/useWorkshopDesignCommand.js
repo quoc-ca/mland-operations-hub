@@ -6,6 +6,60 @@ import { useT } from '../../../shared/i18n/I18nProvider';
 import { getErrorMessage } from '../domain/designErrors';
 import { messages } from '../messages';
 
+async function dataUrlToBlob(dataUrl) {
+  const res = await fetch(dataUrl);
+  return res.blob();
+}
+
+async function uploadInlineDesignMedia(api, payload) {
+  if (!payload || typeof payload !== 'object' || typeof api?.uploadDesignMedia !== 'function') {
+    return payload;
+  }
+  const uploadedCache = new Map();
+  const resolveUrl = async (val, filename) => {
+    if (typeof val !== 'string' || !val.startsWith('data:image/')) return val;
+    if (uploadedCache.has(val)) return uploadedCache.get(val);
+    const blob = await dataUrlToBlob(val);
+    const ext = blob.type === 'image/webp' ? 'webp' : blob.type === 'image/jpeg' ? 'jpg' : 'png';
+    const file = new File([blob], `${filename}.${ext}`, { type: blob.type || 'image/png' });
+    const uploaded = await api.uploadDesignMedia(newCommandId(), file);
+    const canonical = uploaded?.previewUrl || `/api/v1/workshop-designs/media/${uploaded?.mediaId}`;
+    uploadedCache.set(val, canonical);
+    return canonical;
+  };
+
+  let nextPayload = { ...payload };
+  if (typeof nextPayload.previewImageUrl === 'string' && nextPayload.previewImageUrl.startsWith('data:image/')) {
+    nextPayload.previewImageUrl = await resolveUrl(nextPayload.previewImageUrl, 'ring-preview-3d');
+  }
+  if (Array.isArray(nextPayload.engraving?.customImages) && nextPayload.engraving.customImages.length > 0) {
+    const nextImages = [];
+    for (let i = 0; i < nextPayload.engraving.customImages.length; i += 1) {
+      const img = nextPayload.engraving.customImages[i];
+      // eslint-disable-next-line no-await-in-loop
+      const imageUrl = await resolveUrl(img.imageUrl, `engraving-${i + 1}`);
+      // eslint-disable-next-line no-await-in-loop
+      const previewDataUrl = await resolveUrl(img.previewDataUrl, `engraving-${i + 1}`);
+      // eslint-disable-next-line no-await-in-loop
+      const processedPreviewReference = await resolveUrl(img.processedPreviewReference, `engraving-${i + 1}`);
+      nextImages.push({
+        ...img,
+        imageUrl,
+        previewDataUrl,
+        processedPreviewReference,
+      });
+    }
+    nextPayload = {
+      ...nextPayload,
+      engraving: {
+        ...nextPayload.engraving,
+        customImages: nextImages,
+      },
+    };
+  }
+  return nextPayload;
+}
+
 export function useWorkshopDesignCommand(isAuthenticated = false) {
   const api = useWorkshopRingDesignApi();
   const t = useT(messages);
@@ -83,7 +137,8 @@ export function useWorkshopDesignCommand(isAuthenticated = false) {
     const key = getOrCreateCommandKey();
     try {
       const guestSession = getStoredGuestSession();
-      const res = await api.saveVersion(key, designId, savePayload, expectedVersion, guestSession, isAuthenticated);
+      const preparedPayload = await uploadInlineDesignMedia(api, savePayload);
+      const res = await api.saveVersion(key, designId, preparedPayload, expectedVersion, guestSession, isAuthenticated);
       resetCommandKey();
       return res;
     } catch (err) {
@@ -104,7 +159,8 @@ export function useWorkshopDesignCommand(isAuthenticated = false) {
     const key = getOrCreateCommandKey();
     try {
       const guestSession = getStoredGuestSession();
-      const res = await api.evaluateDesign(key, designId, savePayload, expectedVersion, guestSession, isAuthenticated);
+      const preparedPayload = await uploadInlineDesignMedia(api, savePayload);
+      const res = await api.evaluateDesign(key, designId, preparedPayload, expectedVersion, guestSession, isAuthenticated);
       resetCommandKey();
       return res;
     } catch (err) {

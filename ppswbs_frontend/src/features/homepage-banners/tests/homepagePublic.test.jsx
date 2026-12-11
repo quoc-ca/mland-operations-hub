@@ -73,7 +73,7 @@ describe('HomepageSplashGate, BannerCarousel & useHomepageBanners', () => {
 
     const { rerender } = render(
       <MemoryRouter>
-        <I18nProvider>
+        <I18nProvider initialLanguage="vi">
           <BannerCarousel source="published" publishedSlides={oneSlide} fallbackSlides={[]} />
         </I18nProvider>
       </MemoryRouter>,
@@ -84,7 +84,7 @@ describe('HomepageSplashGate, BannerCarousel & useHomepageBanners', () => {
 
     rerender(
       <MemoryRouter>
-        <I18nProvider>
+        <I18nProvider initialLanguage="vi">
           <BannerCarousel
             source="published"
             publishedSlides={[...oneSlide, { ...oneSlide[0], slideKey: 's2' }]}
@@ -109,7 +109,7 @@ describe('HomepageSplashGate, BannerCarousel & useHomepageBanners', () => {
 
     render(
       <MemoryRouter>
-        <I18nProvider>
+        <I18nProvider initialLanguage="vi">
           <AuthProvider source={fakeSession('signed-out')}>
             <HookHarness />
           </AuthProvider>
@@ -136,7 +136,7 @@ describe('HomepageSplashGate, BannerCarousel & useHomepageBanners', () => {
 
     render(
       <MemoryRouter>
-        <I18nProvider>
+        <I18nProvider initialLanguage="vi">
           <AuthProvider source={fakeSession('signed-out')}>
             <HookHarness />
           </AuthProvider>

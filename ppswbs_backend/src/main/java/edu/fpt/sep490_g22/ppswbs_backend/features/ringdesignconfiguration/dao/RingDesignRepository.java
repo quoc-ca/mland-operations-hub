@@ -28,5 +28,8 @@ public interface RingDesignRepository extends JpaRepository<RingDesign, Long> {
     List<RingDesign> findAllVersions(@Param("designReference") String designReference);
 
     boolean existsBySourceModelReference(String sourceModelReference);
+
+    @Query("SELECT DISTINCT r.designReference FROM RingDesign r WHERE r.componentSnapshot LIKE CONCAT('%', :mediaId, '%')")
+    List<String> findDesignReferencesReferencingMedia(@Param("mediaId") String mediaId);
 }
 

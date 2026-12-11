@@ -1,5 +1,26 @@
 # Tech Lead Approval Record: Account Management (FE-001)
 
+## Revision R-NAD-V2 — 2026-12-11 Post-Merger Two-Level Administrative Directory
+
+**Decision state:** **APPROVED FOR SCOPED IMPLEMENTATION of `T135`–`T138`**. **Approved by (Tech Lead):** **Phan Sơn**. **Approval date:** `2026-12-11`. **Authority/evidence:** explicit Tech Lead instruction in this specification session on `2026-12-11` confirming that the JSON dataset (`local-notes/vn_provinces.json`) is finalized, FE-008 is being updated on another branch to use the new administrative directory (`VN-2026-V2`), and `R-NAD-V2` is approved. Supersedes the pre-merger 63-province `VN-2026-V1` data scope in `R-NAD`.
+
+**Approved revision and paths:**
+- `ppswbs-spec/features/001-account-management/spec.md` (`In scope`, `Decisions`, `FR-038`, `FR-041` updated to `VN-2026-V2` 34 provinces with 2-digit GSO codes `01`–`96` and nationwide communes/wards/special zones; `FR-042` deferred to migration-managed seed; `Key Entities` `Member Address` cleaned up to 2-level)
+- `ppswbs-spec/features/001-account-management/data-model.md` (`VN-2026-V2` entity descriptions and Stage 2 migration/reset decision)
+- `ppswbs-spec/features/001-account-management/design/workflows.md` (`WF-09`, `WF-10` cleaned up from 4-level `district`/`hamlet` to 2-level `provinceCode`/`communeCode`)
+- `ppswbs-spec/features/001-account-management/contracts/interfaces.md` (`MemberAddressSnapshot` aligned to 2-level fields)
+- `ppswbs-spec/features/001-account-management/quickstart.md` (`Scenario V-10` updated to 2-level `VN-2026-V2`)
+- `ppswbs-spec/features/001-account-management/verification.md` (`V-15` added for `VN-2026-V2`)
+- `ppswbs-spec/features/001-account-management/plan.md` (`Revision 2026-12-11`)
+- `ppswbs-spec/features/001-account-management/tasks.md` (`Phase 20`, `T135`–`T138`)
+
+**Approved scope & cross-feature note:**
+- Activate `VN-2026-V2` via append-only Flyway migration from the finalized JSON dataset, archive `VN-2026-V1`, and reset `member_addresses` (leaving historical FE-008 `address_snapshot_json` untouched).
+- Update `AdministrativeDivisionService` (`DEFAULT_DIRECTORY_VERSION = "VN-2026-V2"`, remove `normalizeProvinceCode`, update in-memory fallback to `01`/`79`/`48`) and remove legacy 4-level aliases/fallbacks (`/api/v1/addresses/districts`, `/api/v1/addresses/wards`, FE `provinceId`/`wardId`).
+- FE-008 is being updated independently on another branch to align with `VN-2026-V2`.
+
+---
+
 ## Revision R-EVG — 2026-11-30 Email Verification Gate Expansion & Registration Reminder
 
 **Decision state:** **APPROVED FOR SCOPED IMPLEMENTATION of `T131`–`T134`**. **Approved by (Tech Lead):** **Phan Sơn**. **Approval date:** `2026-11-30`. **Authority/evidence:** explicit Tech Lead instruction in this specification session (“Approve & cập nhật approval.md + gỡ nhãn DRAFT/PENDING tại đây”). Does not alter open external/verification gates (`T047`, `T116`, `T117`, `T124`, `T130`) and does not claim production code or runtime tests are complete yet.

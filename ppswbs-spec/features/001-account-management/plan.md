@@ -339,4 +339,18 @@ This revision reconciles `FR-002`, `FR-046`, and `FR-047` with the 2026-11-29 cl
 | `ppswbs_frontend/src/features/accountmanagement/api/AccountManagementApiClient.ts` & `messages.auth.js` | `approved (R-GRD)` | Map auth/bootstrap failures into distinct cause-specific localized messages (`collision`, `TOKEN_EXPIRED`/`TOKEN_REVOKED`, `TOKEN_RETRIEVAL_FAILED`, `ACCOUNT_NOT_FOUND`, `403 SUSPENDED`/`PENDING_SETUP`, network/5xx with `correlationId`) instead of collapsing all 401s into `"Thông tin đăng nhập không hợp lệ hoặc phiên đã hết hạn."`. |
 | `ppswbs_frontend/src/shared/auth/firebaseConfig.js` & `ppswbs_frontend/vercel.json` | `approved (R-GRD)` | Support Vercel preview/staging deployments (`mland-operations-hub-git-develop-mland-team.vercel.app`, etc.) with `authDomain` defaulting to `window.location.host` on non-localhost browser hosts (when `VITE_FIREBASE_AUTH_DOMAIN` is unset or proxy-enabled) and `vercel.json` rewrites `/__/auth/:path*` and `/__/firebase/:path*` to `https://mland-operation-hub.firebaseapp.com/...` (matching `vite.config.js` local proxy). |
 
+---
+
+## Revision 2026-12-11 — Post-Merger Two-Level Administrative Directory `VN-2026-V2` (`approved — Revision R-NAD-V2`)
+
+This revision updates `FR-041` and `FR-042` (`spec.md`), `data-model.md`, `design/workflows.md`, and `contracts/interfaces.md` to transition from the pre-merger 63-province directory (`VN-2026-V1`) to the post-merger 34-province two-level directory (`VN-2026-V2`), using standardized 2-digit GSO numeric province codes (`01`–`96`), migration-managed JSON seeding (deferring `FR-042` Admin UI/API CRUD), resetting staging `member_addresses`, and removing remaining 4-level legacy aliases/fallbacks.
+
+| Unit / Artifact | Status | Planned change & boundary |
+| --- | --- | --- |
+| `ppswbs_backend/src/main/resources/db/migration/V<next>__vietnam_administrative_divisions_vn_2026_v2.sql` | `approved (R-NAD-V2)` | Append-only Flyway migration: archive `VN-2026-V1`, insert and activate `VN-2026-V2` (34 provinces with 2-digit GSO codes + nationwide communes/wards/special zones from curated JSON), and reset `member_addresses` (leaving historical FE-008 `address_snapshot_json` untouched). |
+| `ppswbs_backend/.../service/AdministrativeDivisionService.java` | `approved (R-NAD-V2)` | Update `DEFAULT_DIRECTORY_VERSION` to `"VN-2026-V2"`, remove `normalizeProvinceCode` legacy `HN`/`HCM`/`DN`/`BDG` mapping, and update in-memory fallback dataset to minimal `VN-2026-V2` entries (`01`, `79`, `48`...) for resilience/unit tests. |
+| `ppswbs_backend/.../controller/AdministrativeDivisionController.java` | `approved (R-NAD-V2)` | Remove legacy 4-level compatibility alias endpoints (`/api/v1/addresses/districts`, `/api/v1/addresses/wards`). |
+| `ppswbs_frontend/src/features/accountmanagement/components/AddressModal.tsx` | `approved (R-NAD-V2)` | Remove legacy `provinceId`/`wardId` fallback reads on edit. |
+| Cross-feature sync (FE-008) | `external (other branch)` | FE-008 is being updated on another branch to align with `VN-2026-V2`. |
+
 **Affected gates (Revision 2026-11-29 / R-GRD)**: `D04`, `D05`, `D09`, `D14`, `D16` are **APPROVED FOR `T125`–`T130`** in `approval.md` (Phan Sơn, 2026-11-29); implementation requires fresh test & verification evidence in `verification.md`.

@@ -309,7 +309,7 @@ when effective scope is unavailable.
 1. Open http://localhost:5173/profile/addresses
 2. Click "Thêm địa chỉ mới" (Add new address)
    → Recipient name and phone pre-filled from AccountProfile
-3. Select Province -> District -> Ward from cascading dropdown
+3. Select Province/City -> Commune/Ward/Special Zone from progressive two-level controls (`VN-2026-V2`)
 4. Enter phone with punctuation/delimiters (e.g. "+84 901-234-567")
 5. Save address
    → System auto-normalizes phone to "0901234567"

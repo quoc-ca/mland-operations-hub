@@ -286,92 +286,63 @@ export function designReviewApi(request) {
 
     /**
      * Submit revision after clarification request (Feature-004 Revision Flow).
-     * Supports updating description, attaching a different ring design reference, and uploading new images.
+     * Supports updating description, attaching a different ring design reference,
+     * removing prior images, and uploading new images.
      */
-    async reviseCustomDesignRequest(requestId, { description, designReference, designVersion, clarificationResponse, images = [] }, { idempotencyKey, ifMatchVersion, requestReference } = {}) {
+    async reviseCustomDesignRequest(
+      requestId,
+      { description, designReference, designVersion, clarificationResponse, consentVersion, removedImageReferences = [], images = [] },
+      { idempotencyKey, ifMatchVersion } = {}
+    ) {
       const headers = {};
-      if (ifMatchVersion) {
+      if (ifMatchVersion !== undefined && ifMatchVersion !== null) {
         headers['If-Match-Version'] = String(ifMatchVersion);
       }
 
-      if (Array.isArray(images) && images.length > 0) {
-        // Automatically persist clarification images for multi-browser and staff visibility
-        const serializableImages = images.map((img, idx) => ({
-          id: img.id || `img_${idx}`,
-          imageReference: img.imageReference || `IMG-REV-${idx}-${Date.now().toString(36).toUpperCase()}`,
-          name: img.name || img.file?.name || `Ảnh đính kèm ${idx + 1}`,
-          originalFilename: img.name || img.file?.name || `Ảnh đính kèm ${idx + 1}`,
-          size: img.size || img.file?.size || 0,
-          dataUrl: img.dataUrl || img.imageUrl || img.previewUrl,
-          imageUrl: img.dataUrl || img.imageUrl || img.previewUrl,
-          qualityStatus: img.qualityStatus || img.quality?.status || 'PASS',
-          qualityScore: img.qualityScore ?? img.quality?.score ?? 100,
-        }));
-        this.saveClarificationImages(requestId, serializableImages, { requestReference }).catch(() => {});
+      const normalizedRemoved = Array.isArray(removedImageReferences)
+        ? removedImageReferences.map((r) => (typeof r === 'string' ? r.trim() : '')).filter(Boolean)
+        : [];
 
-        try {
-          const form = new FormData();
-          if (description !== undefined && description !== null) form.append('description', description);
-          if (designReference !== undefined && designReference !== null) form.append('designReference', designReference);
-          if (designVersion !== undefined && designVersion !== null) form.append('designVersion', String(designVersion));
-          if (clarificationResponse !== undefined && clarificationResponse !== null) form.append('clarificationResponse', clarificationResponse);
-          images.forEach(f => {
-            const fileObj = f.file || f;
-            if (fileObj instanceof Blob || fileObj instanceof File) {
-              form.append('images', fileObj);
-            }
-          });
-          return await request(`/api/v1/custom-design-requests/${encodeURIComponent(requestId)}`, {
-            method: 'POST',
-            form,
-            idempotencyKey,
-            headers,
-            auth: true,
-          });
-        } catch (err) {
-          // If server rejects multipart (e.g. 500, 415 or 400), gracefully fallback to JSON
-          console.warn('Multipart revision submission failed, falling back to JSON:', err);
+      if (Array.isArray(images) && images.length > 0) {
+        const form = new FormData();
+        if (description !== undefined && description !== null) form.append('description', description);
+        if (designReference !== undefined && designReference !== null) form.append('designReference', designReference);
+        if (designVersion !== undefined && designVersion !== null) form.append('designVersion', String(designVersion));
+        if (clarificationResponse !== undefined && clarificationResponse !== null) form.append('clarificationResponse', clarificationResponse);
+        if (consentVersion !== undefined && consentVersion !== null && consentVersion !== '') {
+          form.append('consentVersion', consentVersion);
         }
+        normalizedRemoved.forEach((ref) => form.append('removedImageReferences', ref));
+        images.forEach((f) => {
+          const fileObj = f.file || f;
+          if (fileObj instanceof Blob || fileObj instanceof File) {
+            form.append('images', fileObj);
+          }
+        });
+        return request(`/api/v1/custom-design-requests/${encodeURIComponent(requestId)}`, {
+          method: 'POST',
+          form,
+          idempotencyKey,
+          headers,
+          auth: true,
+        });
+      }
+
+      const body = { description, designReference, designVersion, clarificationResponse };
+      if (consentVersion !== undefined && consentVersion !== null && consentVersion !== '') {
+        body.consentVersion = consentVersion;
+      }
+      if (normalizedRemoved.length > 0) {
+        body.removedImageReferences = normalizedRemoved;
       }
 
       return request(`/api/v1/custom-design-requests/${encodeURIComponent(requestId)}`, {
         method: 'POST',
-        body: { description, designReference, designVersion, clarificationResponse },
+        body,
         idempotencyKey,
         headers,
         auth: true,
       });
-    },
-
-    /**
-     * Save clarification images for cross-browser / staff visibility.
-     */
-    async saveClarificationImages(requestId, images, { requestReference } = {}) {
-      try {
-        return await request(`/api/v1/clarification-images/${encodeURIComponent(requestId)}`, {
-          method: 'POST',
-          body: { images, requestReference },
-          auth: true,
-        });
-      } catch (e) {
-        console.warn('Could not persist clarification images to server:', e);
-        return { ok: false };
-      }
-    },
-
-    /**
-     * Get clarification images for a request.
-     */
-    async getClarificationImages(requestId) {
-      try {
-        const res = await request(`/api/v1/clarification-images/${encodeURIComponent(requestId)}`, {
-          method: 'GET',
-          auth: true,
-        });
-        return Array.isArray(res) ? res : [];
-      } catch (e) {
-        return [];
-      }
     },
 
     /**

@@ -1,7 +1,7 @@
 # Feature-004 Data Model — Design Request and Human Review
 
 Date created: 2026-11-20
-Date updated: 2026-11-29
+Date updated: 2026-12-10
 Author: Ngô Tiến Đạt
 Last updated by: Phan Sơn
 
@@ -27,11 +27,17 @@ design, catalogue or AI data.
 
 ### `design_request_images`
 
-- Parent request and opaque image reference.
-- Maximum five rows per request.
+- Parent request and opaque image reference (`IMG-...`).
+- Maximum five **active** rows per request (`[PROPOSED 2026-12-10]` during `CLARIFICATION_REQUIRED`, Members may remove prior images and add new ones up to 5 active images; removed images are hard-deleted from DB and deleted `afterCommit` from storage).
 - Validated MIME/signature, size, dimensions and checksum.
 - `quality_status`: `PROCESSING`, `PASS`, `TOO_BLURRY`, `QUALITY_CHECK_FAILED`.
 - Safe quality reason/score projection and deletion outcome audit.
+- `storage_path` (`VARCHAR(512) NOT NULL`, from `V191`): Cloudinary `public_id` (`ppswbs/design-requests/<uuid>`) or local-disk UUID key.
+- `[PROPOSED 2026-12-10 — V225]` Persistent storage metadata:
+  - `storage_provider` (`VARCHAR(32) NOT NULL DEFAULT 'LOCAL_DISK'`): `CLOUDINARY` | `LOCAL_DISK` (routes read/delete deterministically; legacy pre-V225 rows default to `LOCAL_DISK`).
+  - `provider_asset_id` (`VARCHAR(128) NULL`): Cloudinary `asset_id` for provider traceability (matching `002`/`003.3`).
+  - `provider_version` (`VARCHAR(64) NULL`): Cloudinary asset version for signed authenticated URL generation.
+  - `provider_format` (`VARCHAR(32) NULL`): Cloudinary asset format (e.g. `jpg`, `png`, `webp`).
 
 ### `design_review_decisions`
 
@@ -53,15 +59,15 @@ rejection, conflict and deletion. Raw images, raw tokens and unnecessary PII are
 
 ## Invariants
 
-1. A request contains at least a description or one image and no more than five images.
-2. `TOO_BLURRY` or unavailable quality status cannot be submitted.
+1. A request contains at least a description or one image and no more than five **active** images (`[PROPOSED 2026-12-10]` during `CLARIFICATION_REQUIRED`, Members may remove prior images—hard-deleted on commit—and attach new ones up to 5 active images; enforced under `If-Match-Version` and a DB row lock on `design_requests`).
+2. `TOO_BLURRY` or unavailable quality status cannot be submitted (both on initial submission and on clarification revision, alongside `ImageRateLimiter` and `consentVersion` checks `[PROPOSED 2026-12-10]`).
 3. New requests start at `NEED_REVIEW`.
 4. Only `STAFF` executes the 3 review options (`ACCEPTED`+quote atomically → `QUOTE_PENDING`, `REJECTED`, or `CLARIFICATION_REQUIRED`); only `MANAGER` approves or rejects a pending quote (no self-approval bypass).
 5. Manager quote rejection (`REJECTED_BY_MANAGER` + mandatory reason) preserves historical audit records and returns `design_requests.review_status` to `NEED_REVIEW` so Staff may choose any of the 3 options again; `ACCEPTED` is set **only** when Manager approves.
 6. Admin has technical oversight only and no business decision authority.
 7. Every persisted request has an active Member owner.
 8. Idempotent retries cannot create duplicates.
-9. Review history, Manager rejection reasons, and audit records are append-only and not hard-deleted.
+9. Review history, Manager rejection reasons, and audit records are append-only and not hard-deleted (`[PROPOSED 2026-12-10]` reference images explicitly removed by the owning Member during `CLARIFICATION_REQUIRED` are hard-deleted from `design_request_images` and storage `afterCommit`).
 10. While `review_status` is in `{NEED_REVIEW, QUOTE_PENDING}` (including after internal Manager rejections), Member API projections mask internal `quoted_amount`, `quote_reference`, and `manager_reason` and expose only `PROCESSING` (`"Đang xử lý"`).
 11. No entity or foreign key references Workshop Booking, Payment or Feature-012 internals.
 

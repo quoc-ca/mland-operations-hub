@@ -161,4 +161,11 @@ markers above do not prove this scope exists or passes verification.
 - [x] T052 Update downstream Feature-004 (`Design3dDetailModal.jsx`, `DesignWorkspacePage.jsx`, `DesignDetailPage.jsx`, `CustomOrderDetailPage.jsx`) and Feature-013 (`AttachedRingHoverRecap.jsx`) for `'3D'` snapshots.
 - [x] T053 Add Vitest suites (`engine3d.test.js`, `screens3d.test.jsx`) & `npm run build` + complete 4-layer QA (Unit Tests `UTC-012-004..008`, Integration Tests `ITC-012-004..005`, E2E `E2E-012-027..032`, Strict Mock UAT `E2E-UAT-004`).
 
+## Phase 13 — Member 2D/3D Cloudinary Image Storage Standardization (2026-12-11)
+
+- [x] T054 Update `012-workshop-ring-design-configuration` specs (`spec.md`, `data-model.md`, `plan.md`, `tasks.md`) for Cloudinary storage via `SharedMediaFacade`.
+- [ ] T055 Add `POST /api/v1/workshop-designs/media` & `GET /api/v1/workshop-designs/media/{mediaId}` (Owner/Staff/Manager) in `WorkshopRingDesignController`, attach/release media in `WorkshopRingDesignApplicationService`, and reject new `data:image/...` in `ManagerDesignRuleAdapter` (`400`/`422`).
+- [ ] T056 Refactor FE `RingSceneManager3d.js`, `LaserEngravingImageCropper.jsx`, `EngravingControls3D.jsx`, and `useRingDesignStudio` / `designDraftCodec` to upload blobs to `/api/v1/workshop-designs/media`, verify `004`/`013` dual-read rendering, and handle `503` in `vi`/`en`.
+- [ ] T057 Add/update backend & Vitest tests plus `browsermcp` E2E verification (`E2E-012-CLOUDINARY-01`, `E2E-CLOUD-FAIL-503`) and DB persistence check.
+
 

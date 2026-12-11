@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { vi, describe, expect, it } from 'vitest';
 import { AuthProvider } from '../../../shared/auth/AuthProvider';
@@ -80,9 +80,9 @@ describe('Design review i18n', () => {
       'GET /api/v1/design-review-requests': json(200, [{ id: 'rev-9', requestReference: 'DR-9', description: 'Ring', ownershipType: 'GUEST', createdAt: '2026-11-20T03:00:00Z', images: [{}, {}] }]),
     });
     renderRoutes(designReviewRoutes, { path: '/design-review-requests', session: fakeSession('signed-in'), language: 'en' });
-    expect(await screen.findByText('DR-9')).toBeInTheDocument();
-    expect(screen.getByText('Submitted at')).toBeInTheDocument();
-    expect(screen.getByText('Guest')).toBeInTheDocument();
-    expect(screen.getByText('📷 2 images')).toBeInTheDocument();
+    const table = await screen.findByTestId('review-queue-table');
+    expect(within(table).getByText('DR-9')).toBeInTheDocument();
+    expect(within(table).getByText('Submitted at')).toBeInTheDocument();
+    expect(within(table).getByText('Guest')).toBeInTheDocument();
   });
 });

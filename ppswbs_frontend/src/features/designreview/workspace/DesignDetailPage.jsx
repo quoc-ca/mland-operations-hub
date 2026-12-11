@@ -11,7 +11,6 @@ import {
   useEmailVerificationGate,
 } from '../../accountmanagement';
 import DesignImage from '../components/DesignImage';
-import Design3dDetailModal from '../components/Design3dDetailModal';
 import RingPreview from '../../ringdesignconfiguration/ui/RingPreview';
 import RingCanvas3D from '../../ringdesignconfiguration/ui/threed/RingCanvas3D';
 import { derivePreviewModel, derive3dPreviewModel, getRingCircumferenceMm, getRingDiameterMm } from '../../ringdesignconfiguration/domain/designPreview';
@@ -19,6 +18,7 @@ import { messages as ringMessages } from '../../ringdesignconfiguration/messages
 import { designReviewMessages } from '../messages';
 import { sharedMessages } from '../../../shared/ui/messages';
 import {
+  CONSENT_VERSION,
   LIMITS,
   detectImageBlur,
   formatFileSize,
@@ -109,8 +109,7 @@ export default function DesignDetailPage() {
   const tokenFromUrl = searchParams.get('token');
   const [copiedLink, setCopiedLink] = useState(false);
   const [selectedPreviewImage, setSelectedPreviewImage] = useState(null);
-  const [serverClarificationImages, setServerClarificationImages] = useState([]);
-  const [is3dModalOpen, setIs3dModalOpen] = useState(false);
+  const [carouselIndex, setCarouselIndex] = useState(0);
   const [isClarifyModalOpen, setIsClarifyModalOpen] = useState(false);
   const [clarifyResponseText, setClarifyResponseText] = useState('');
   const [newDescription, setNewDescription] = useState('');
@@ -122,28 +121,29 @@ export default function DesignDetailPage() {
   const [availableDesigns, setAvailableDesigns] = useState([]);
   const [selectedDesignRef, setSelectedDesignRef] = useState('');
   const [selectedImages, setSelectedImages] = useState([]);
+  const [removedImageReferences, setRemovedImageReferences] = useState([]);
   const [imageError, setImageError] = useState(null);
+  const [clarifyConsentAgreed, setClarifyConsentAgreed] = useState(false);
+  const [showClarifyTermsModal, setShowClarifyTermsModal] = useState(false);
+  const [hasScrolledClarifyTerms, setHasScrolledClarifyTerms] = useState(false);
+  const clarifyTermsScrollRef = useRef(null);
 
   const successMessage = location.state?.successMessage;
+
+  const hasAnyModalOpen = Boolean(selectedPreviewImage || isClarifyModalOpen || showClarifyTermsModal);
+  useEffect(() => {
+    if (!hasAnyModalOpen || typeof document === 'undefined') return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [hasAnyModalOpen]);
 
   const { loading, error, data, reload } = useResource(
     () => api.getDesignRequest(designRequestId, { auth: isAuthenticated, token: tokenFromUrl }),
     [designRequestId, isAuthenticated, tokenFromUrl]
   );
-
-  useEffect(() => {
-    if (!data?.id && !data?.requestReference) return;
-    const targetId = data.id || data.requestReference;
-    if (typeof api?.getClarificationImages === 'function') {
-      api.getClarificationImages(targetId)
-        .then(res => {
-          if (Array.isArray(res) && res.length > 0) {
-            setServerClarificationImages(res);
-          }
-        })
-        .catch(() => {});
-    }
-  }, [api, data?.id, data?.requestReference]);
 
   const is3dMode = data?.designSnapshot?.renderMode === '3D';
   const previewModel = useMemo(() => {
@@ -152,23 +152,6 @@ export default function DesignDetailPage() {
       ? derive3dPreviewModel(data?.designSnapshot, (k) => ringMessages.vi[k] || k)
       : derivePreviewModel(data?.designSnapshot, (k) => ringMessages.vi[k] || k);
   }, [data, is3dMode]);
-
-  const clarificationImages = useMemo(() => {
-    if (serverClarificationImages && serverClarificationImages.length > 0) {
-      return serverClarificationImages;
-    }
-    if (typeof localStorage !== 'undefined' && data) {
-      try {
-        const cached = localStorage.getItem(`mland_clarify_images_${data.id}`) ||
-                       localStorage.getItem(`mland_clarify_images_${data.requestReference}`);
-        if (cached) {
-          const parsed = JSON.parse(cached);
-          if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-        }
-      } catch {}
-    }
-    return [];
-  }, [data, serverClarificationImages]);
 
   function handleCopyCurrentLink() {
     navigator.clipboard.writeText(window.location.href).then(() => {
@@ -187,16 +170,18 @@ export default function DesignDetailPage() {
 
   if (loading) {
     return (
-      <div className="design-container">
-        <Loading />
+      <div className="rd-page">
+        <div style={{ gridColumn: '1 / -1' }}><Loading /></div>
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className="design-container">
-        <ErrorNotice error={error} messages={designReviewMessages} onReload={reload} />
+      <div className="rd-page">
+        <div style={{ gridColumn: '1 / -1' }}>
+          <ErrorNotice error={error} messages={designReviewMessages} onReload={reload} />
+        </div>
       </div>
     );
   }
@@ -229,6 +214,11 @@ export default function DesignDetailPage() {
 
   const explanation = isProcessing ? '' : (data.decisionExplanation || data.safeExplanation || '');
   const images = Array.isArray(data.images) ? data.images : [];
+  const hasExistingImages = images.length > 0;
+  const activeExistingImagesCount = images.filter(
+    (img) => !removedImageReferences.includes(img.imageReference)
+  ).length;
+  const totalActiveImagesCount = activeExistingImagesCount + selectedImages.length;
   const isGuestView = Boolean(tokenFromUrl) || (!isAuthenticated && data.guestSessionId);
 
   const ringSize = data.designSnapshot?.ringSize || previewModel?.ringSize || 12;
@@ -248,6 +238,10 @@ export default function DesignDetailPage() {
       }
     });
     setSelectedImages([]);
+    setRemovedImageReferences([]);
+    setClarifyConsentAgreed(hasExistingImages);
+    setShowClarifyTermsModal(false);
+    setHasScrolledClarifyTerms(false);
     setImageError(null);
     setClarifyError(null);
     setIsClarifyModalOpen(true);
@@ -262,19 +256,78 @@ export default function DesignDetailPage() {
     }
   };
 
+  const handleToggleRemoveExistingImage = (imageReference) => {
+    if (!imageReference) return;
+    setImageError(null);
+    setRemovedImageReferences((prev) => {
+      if (prev.includes(imageReference)) {
+        if (totalActiveImagesCount >= LIMITS.maxImages) {
+          setImageError(t('validation.maxImagesExceeded') || 'Chỉ được đính kèm tối đa 5 ảnh cho mỗi yêu cầu.');
+          return prev;
+        }
+        return prev.filter((ref) => ref !== imageReference);
+      }
+      return [...prev, imageReference];
+    });
+  };
+
+  const handleClarifyTermsScroll = () => {
+    const el = clarifyTermsScrollRef.current;
+    if (!el) return;
+    if (el.scrollTop + el.clientHeight >= el.scrollHeight - 20) {
+      setHasScrolledClarifyTerms(true);
+    }
+  };
+
   const handleImageUpload = async (e) => {
     const rawFiles = Array.from(e.target.files || []);
     if (!rawFiles.length) return;
     if (fileInputRef.current) fileInputRef.current.value = '';
 
-    const availableSlots = LIMITS.maxImages - selectedImages.length;
+    const availableSlots = LIMITS.maxImages - totalActiveImagesCount;
     if (availableSlots <= 0) {
       setImageError(t('validation.maxImagesExceeded') || 'Chỉ được tải lên tối đa 5 ảnh tham khảo.');
       return;
     }
 
-    const filesToProcess = rawFiles.slice(0, availableSlots);
-    if (rawFiles.length > availableSlots) {
+    const activeExistingImages = images.filter((img) => !removedImageReferences.includes(img.imageReference));
+    const uniqueFiles = [];
+    const duplicateNames = [];
+
+    for (const file of rawFiles) {
+      const isDupExisting = activeExistingImages.some((img) => {
+        const existingName = (img.originalFilename || img.name || '').trim().toLowerCase();
+        if (!existingName || existingName !== file.name.trim().toLowerCase()) return false;
+        if (img.fileSize != null) return Number(img.fileSize) === file.size;
+        return true;
+      });
+      const isDupSelected = selectedImages.some(
+        (item) =>
+          (item.name || item.file?.name || '').trim().toLowerCase() === file.name.trim().toLowerCase() &&
+          (item.size ?? item.file?.size) === file.size
+      );
+      const isDupBatch = uniqueFiles.some(
+        (f) => f.name.trim().toLowerCase() === file.name.trim().toLowerCase() && f.size === file.size
+      );
+
+      if (isDupExisting || isDupSelected || isDupBatch) {
+        duplicateNames.push(file.name);
+      } else {
+        uniqueFiles.push(file);
+      }
+    }
+
+    if (uniqueFiles.length === 0) {
+      setImageError(`Ảnh bị trùng lặp: ${duplicateNames.join(', ')}. Vui lòng chọn ảnh khác.`);
+      return;
+    }
+
+    const filesToProcess = uniqueFiles.slice(0, availableSlots);
+    if (duplicateNames.length > 0 && uniqueFiles.length > availableSlots) {
+      setImageError(`Đã bỏ qua ảnh trùng (${duplicateNames.join(', ')}) và vượt quá giới hạn tối đa ${LIMITS.maxImages} ảnh.`);
+    } else if (duplicateNames.length > 0) {
+      setImageError(`Đã bỏ qua ảnh bị trùng lặp: ${duplicateNames.join(', ')}.`);
+    } else if (uniqueFiles.length > availableSlots) {
       setImageError(t('validation.maxImagesExceeded') || 'Chỉ được tải lên tối đa 5 ảnh tham khảo.');
     } else {
       setImageError(null);
@@ -371,6 +424,14 @@ export default function DesignDetailPage() {
       setImageError('Một số ảnh không hợp lệ hoặc vượt kích thước cho phép.');
       return;
     }
+    if (totalActiveImagesCount > LIMITS.maxImages) {
+      setImageError(t('validation.maxImagesExceeded') || 'Chỉ được đính kèm tối đa 5 ảnh cho mỗi yêu cầu.');
+      return;
+    }
+    if (selectedImages.length > 0 && !clarifyConsentAgreed) {
+      setClarifyError(t('validation.consentRequired') || 'Bạn phải tích chọn đồng ý xử lý hình ảnh trước khi gửi.');
+      return;
+    }
 
     if (isAuthenticated) {
       const verified = await ensureVerifiedEmail({ role: 'MEMBER' });
@@ -386,53 +447,9 @@ export default function DesignDetailPage() {
 
       const cleanDesc = newDescription.trim();
       const clarificationText = clarifyResponseText.trim();
-      let extraClarificationNote = clarificationText;
-      if (selectedImages && selectedImages.length > 0) {
-        const imageNames = selectedImages.map((f) => f.name || f.file?.name).filter(Boolean).join(', ');
-        if (imageNames && !extraClarificationNote.includes(imageNames)) {
-          extraClarificationNote += `\n[Tệp ảnh tham khảo tải kèm: ${imageNames}]`;
-        }
-      }
       const combinedDescription = cleanDesc
-        ? `${cleanDesc}\n\n--- [Phản hồi làm rõ từ khách hàng] ---\n${extraClarificationNote}`
-        : `--- [Phản hồi làm rõ từ khách hàng] ---\n${extraClarificationNote}`;
-
-      // Ensure all selected images have dataUrl
-      const processedImages = await Promise.all(selectedImages.map(async (img, idx) => {
-        let finalDataUrl = img.dataUrl;
-        if (!finalDataUrl && (img.file || img)) {
-          finalDataUrl = await readImageAsDataUrl(img.file || img);
-        }
-        return {
-          id: img.id || crypto.randomUUID(),
-          imageReference: img.imageReference || `IMG-CLARIFY-${idx}-${Date.now().toString(36).toUpperCase()}`,
-          name: img.name || img.file?.name || `Ảnh đính kèm ${idx + 1}`,
-          originalFilename: img.name || img.file?.name || `Ảnh đính kèm ${idx + 1}`,
-          size: img.size || img.file?.size || 0,
-          dataUrl: finalDataUrl || img.previewUrl,
-          imageUrl: finalDataUrl || img.previewUrl,
-          qualityStatus: img.quality?.status || 'PASS',
-          qualityScore: img.quality?.score ?? 100,
-          file: img.file,
-        };
-      }));
-
-      if (processedImages.length > 0) {
-        if (typeof localStorage !== 'undefined') {
-          try {
-            const reqId = data.id || data.requestReference;
-            localStorage.setItem(`mland_clarify_images_${reqId}`, JSON.stringify(processedImages));
-            if (data.requestReference) {
-              localStorage.setItem(`mland_clarify_images_${data.requestReference}`, JSON.stringify(processedImages));
-            }
-          } catch (e) {
-            console.warn('Could not store clarification images in localStorage:', e);
-          }
-        }
-        if (typeof api?.saveClarificationImages === 'function') {
-          api.saveClarificationImages(data.id || data.requestReference, processedImages, { requestReference: data.requestReference }).catch(() => {});
-        }
-      }
+        ? `${cleanDesc}\n\n--- [Phản hồi làm rõ từ khách hàng] ---\n${clarificationText}`
+        : `--- [Phản hồi làm rõ từ khách hàng] ---\n${clarificationText}`;
 
       const rawFileObjects = selectedImages.map(item => item.file || item).filter(Boolean);
 
@@ -443,12 +460,13 @@ export default function DesignDetailPage() {
           clarificationResponse: clarificationText,
           designReference: targetDesignRef,
           designVersion: targetDesignVersion,
+          consentVersion: selectedImages.length > 0 && clarifyConsentAgreed ? CONSENT_VERSION : undefined,
+          removedImageReferences,
           images: rawFileObjects,
         },
         {
           idempotencyKey: `clarify_${data.requestReference || data.id}_${Date.now()}`,
-          ifMatchVersion: data.version || data.requestVersion,
-          requestReference: data.requestReference,
+          ifMatchVersion: data.version ?? data.requestVersion,
         }
       );
       setIsClarifyModalOpen(false);
@@ -465,340 +483,589 @@ export default function DesignDetailPage() {
     }
   };
 
+  const hasClarificationSeparator = Boolean(
+    data.description && data.description.includes('--- [Phản hồi làm rõ từ khách hàng] ---')
+  );
+  let customerClarification = data.clarificationResponse || '';
+  let cleanDescription = data.description || '';
+  if (hasClarificationSeparator) {
+    const parts = data.description.split('--- [Phản hồi làm rõ từ khách hàng] ---');
+    cleanDescription = parts[0].trim();
+    if (!customerClarification && parts[1]) {
+      customerClarification = parts[1].trim();
+    }
+  }
+
+  const effectiveSnapshot = data.designSnapshot || null;
+  const hasDesignSpec = Boolean(effectiveSnapshot || data.designReference);
+  const gemstones =
+    previewModel?.components && previewModel.components.length > 0
+      ? previewModel.components
+      : effectiveSnapshot?.components || previewModel?.stones || previewModel?.gemstones || [];
+  const customLaserImages = effectiveSnapshot?.engraving?.customImages || previewModel?.customImages || [];
+  const engravingText = previewModel?.engravingText || effectiveSnapshot?.engraving?.text || '';
+  const engravingPlacement =
+    previewModel?.engravingPlacement || effectiveSnapshot?.engraving?.placement || 'INNER_BAND';
+
+  const statusMeta = isAccepted
+    ? { icon: 'task_alt', headingClass: 'rd-status-heading--accepted', isClosed: true }
+    : isRejected
+      ? { icon: 'block', headingClass: 'rd-status-heading--rejected', isClosed: true }
+      : isClarify
+        ? { icon: 'warning', headingClass: 'rd-status-heading--clarify', isClosed: false }
+        : { icon: 'hourglass_top', headingClass: 'rd-status-heading--review', isClosed: false };
+
   return (
-    <div className="design-container">
-      {(successMessage || actionNotice) && (
-        <div style={{ marginBottom: '1.5rem' }}>
-          <SuccessNotice>{actionNotice || successMessage}</SuccessNotice>
+    <div className="rd-page">
+      {/* Top Action Bar: Back, Create New, Reload */}
+      <div
+        style={{
+          gridColumn: '1 / -1',
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: '0.75rem',
+        }}
+        data-testid="design-detail-top-actions"
+      >
+        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+          {isAuthenticated && (
+            <Link
+              to="/my/designs?tab=custom"
+              className="button outline small"
+              data-testid="back-to-designs-btn"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
+            >
+              <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: 18 }}>
+                arrow_back
+              </span>
+              <span>{t('dd.history')}</span>
+            </Link>
+          )}
+          <Link
+            to="/design-requests/new"
+            className="button primary small"
+            data-testid="create-new-design-btn"
+            style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
+          >
+            <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: 18 }}>
+              add
+            </span>
+            <span>{t('detail.createNew')}</span>
+          </Link>
         </div>
-      )}
 
-      {isGuestView && (
-        <div className="guest-tracking-card" style={{ marginBottom: '1.5rem', padding: '1rem 1.25rem' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
-            <div>
-              <strong>{t('detail.guestBanner')}</strong>
-              <div className="small muted">{t('dd.keepLink')}</div>
-            </div>
-            <button type="button" className="button outline small" onClick={handleCopyCurrentLink}>
-              {copiedLink ? `✓ ${t('guest.copied')}` : `📋 ${t('guest.copyLink')}`}
-            </button>
-          </div>
-        </div>
-      )}
-
-      <header className="page-header">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}>
-          <div>
-            <h1>{t('detail.title')}</h1>
-            <p className="muted">
-              {t('detail.reference', { ref: data.requestReference || data.id })}
-            </p>
-          </div>
-          <span className={`badge-tag ${reviewStatusBadgeClass}`} style={{ fontSize: '0.95rem', padding: '0.4rem 0.8rem' }}>
-            {reviewStatusText}
+        <button
+          type="button"
+          className="button outline small"
+          onClick={() => {
+            setActionNotice(null);
+            reload();
+          }}
+          disabled={loading}
+          data-testid="reload-design-detail-btn"
+          style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
+        >
+          <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: 18 }}>
+            refresh
           </span>
+          <span>Tải lại trạng thái</span>
+        </button>
+      </div>
+
+      {/* DIV 1: Title + Metadata */}
+      <header className={`rd-div1${statusMeta.isClosed ? ' rd-div1--closed' : ''}`}>
+        <h1 className="rd-div1-title">{t('detail.title')}</h1>
+        <div className="rd-div1-meta">
+          <span>{t('detail.reference', { ref: data.requestReference || data.id })}</span>
+          <span>|</span>
+          <span>{t('detail.version', { version: data.requestVersion || data.version || 1 })}</span>
+          {data.designReference && (
+            <>
+              <span>|</span>
+              <span>
+                Mã thiết kế: <code>{data.designReference}</code>
+              </span>
+            </>
+          )}
         </div>
       </header>
 
-      {/* Reviewer Decision and Explanation Callout */}
-      {isDecided && explanation && (
-        <div className="reviewer-feedback-box">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem' }}>
-            <span style={{ fontSize: '1.25rem' }}>{isAccepted ? '✅' : '❌'}</span>
-            <h3 style={{ margin: 0, color: isAccepted ? '#166534' : '#991b1b' }}>
-              {isAccepted ? t('dd.acceptedTitle') : t('dd.rejectedTitle')}
-            </h3>
-          </div>
-          <h4 style={{ margin: '0.75rem 0 0.25rem', fontSize: '0.9rem', color: '#475569' }}>
-            {t('detail.decisionExplanation')}:
-          </h4>
-          <p style={{ margin: 0, whiteSpace: 'pre-wrap', lineHeight: 1.6, fontSize: '0.95rem' }}>
-            {explanation}
-          </p>
-        </div>
-      )}
+      {/* DIV 2: Status Heading + Contextual Notices & Cards */}
+      <section className="rd-div2" aria-label="Trạng thái yêu cầu thiết kế">
+        <h2 className={`rd-status-heading ${statusMeta.headingClass}`} data-testid="design-status-heading">
+          <span className="material-symbols-outlined" aria-hidden="true">
+            {statusMeta.icon}
+          </span>
+          <span>{reviewStatusText}</span>
+        </h2>
 
-      {/* Clarification Required Callout */}
-      {isClarify && (
-        <div
-          className="reviewer-feedback-box"
-          style={{
-            borderLeftColor: '#f59e0b',
-            background: '#fffbeb',
-            border: '1px solid #fde68a',
-            borderRadius: 8,
-            padding: '1.25rem',
-            marginBottom: '1.5rem',
-          }}
-          data-testid="clarification-callout-box"
-        >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '0.75rem' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <span style={{ fontSize: '1.25rem' }}>⚠️</span>
-              <h3 style={{ margin: 0, color: '#b45309', fontSize: '1.1rem' }}>
-                Yêu cầu cần làm rõ thêm thông tin
-              </h3>
-            </div>
-            {!isGuestView && (
-              <button
-                type="button"
-                className="button button-primary small"
-                onClick={handleOpenClarifyModal}
-                data-testid="open-clarify-modal-btn"
-                style={{
-                  backgroundColor: '#d97706',
-                  color: '#ffffff',
-                  fontWeight: 600,
-                  padding: '0.5rem 1rem',
-                  borderRadius: 6,
-                  border: 'none',
-                  cursor: 'pointer',
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: '0.35rem',
-                }}
-              >
-                <span>✏️</span>
-                <span>Phản hồi &amp; Chỉnh sửa yêu cầu</span>
+        {isGuestView && (
+          <div className="rd-context-card" style={{ borderColor: '#cbd5e1', background: '#f8fafc' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+              <div>
+                <strong>{t('detail.guestBanner')}</strong>
+                <div className="small muted">{t('dd.keepLink')}</div>
+              </div>
+              <button type="button" className="button outline small" onClick={handleCopyCurrentLink}>
+                {copiedLink ? `✓ ${t('guest.copied')}` : `📋 ${t('guest.copyLink')}`}
               </button>
+            </div>
+          </div>
+        )}
+
+        {/* Single Status Notice matching current request state */}
+        {isDecided ? (
+          explanation && (
+            <div
+              className="rd-context-card"
+              style={{
+                borderColor: isAccepted ? '#86efac' : '#fca5a5',
+                background: isAccepted ? '#f0fdf4' : '#fef2f2',
+              }}
+            >
+              <h3 style={{ color: isAccepted ? '#166534' : '#991b1b' }}>
+                <span className="material-symbols-outlined" aria-hidden="true">
+                  {isAccepted ? 'task_alt' : 'block'}
+                </span>
+                <span>{isAccepted ? t('dd.acceptedTitle') : t('dd.rejectedTitle')}</span>
+              </h3>
+              <p style={{ margin: '0.25rem 0 0', whiteSpace: 'pre-wrap', lineHeight: 1.6, fontSize: '0.92rem' }}>
+                <strong>{t('detail.decisionExplanation')}:</strong> {explanation}
+              </p>
+            </div>
+          )
+        ) : isClarify ? (
+          <div
+            className="rd-context-card"
+            style={{
+              borderColor: '#fde68a',
+              borderLeft: '4px solid #f59e0b',
+              background: '#fffbeb',
+            }}
+            data-testid="clarification-callout-box"
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '0.75rem' }}>
+              <h3 style={{ color: '#b45309', margin: 0 }}>
+                <span className="material-symbols-outlined" aria-hidden="true">warning</span>
+                <span>Yêu cầu cần làm rõ thêm thông tin</span>
+              </h3>
+              {!isGuestView && (
+                <button
+                  type="button"
+                  className="button primary small"
+                  onClick={handleOpenClarifyModal}
+                  data-testid="open-clarify-modal-btn"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '0.35rem',
+                  }}
+                >
+                  <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: 16 }}>
+                    edit_note
+                  </span>
+                  <span>Phản hồi &amp; Chỉnh sửa yêu cầu</span>
+                </button>
+              )}
+            </div>
+            {explanation && (
+              <div style={{ marginTop: '0.75rem' }}>
+                <div style={{ margin: '0 0 0.35rem', fontSize: '0.9rem', fontWeight: 600, color: '#92400e' }}>
+                  Ghi chú từ nhân viên thẩm duyệt:
+                </div>
+                <p
+                  style={{
+                    margin: 0,
+                    whiteSpace: 'pre-wrap',
+                    lineHeight: 1.6,
+                    fontSize: '0.95rem',
+                    color: '#78350f',
+                    backgroundColor: '#ffffff',
+                    padding: '0.75rem',
+                    borderRadius: 6,
+                    border: '1px solid #fef3c7',
+                  }}
+                  data-testid="clarification-explanation-text"
+                >
+                  {explanation}
+                </p>
+              </div>
+            )}
+            <p style={{ margin: '0.75rem 0 0', fontSize: '0.875rem', color: '#92400e', lineHeight: 1.5 }}>
+              Vui lòng nhấn nút <strong>Phản hồi &amp; Chỉnh sửa yêu cầu</strong> để bổ sung thông tin giải trình hoặc điều chỉnh mô tả thiết kế theo hướng dẫn của nhân viên.
+            </p>
+          </div>
+        ) : (actionNotice || successMessage) ? (
+          <SuccessNotice>{actionNotice || successMessage}</SuccessNotice>
+        ) : (
+          <div className="rd-context-card" style={{ borderColor: '#fef08a', background: '#fefce8' }}>
+            <h3 style={{ color: '#854d0e' }}>
+              <span className="material-symbols-outlined" aria-hidden="true">hourglass_top</span>
+              <span>{t('dd.pendingTitle')}</span>
+            </h3>
+            <p style={{ margin: 0, color: '#713f12', fontSize: '0.9rem' }}>
+              {t('dd.pendingBody')}
+            </p>
+          </div>
+        )}
+
+        {/* Submitted Customer Clarification Response */}
+        {!isClarify && customerClarification && (
+          <div
+            className="rd-context-card"
+            data-testid="member-clarification-response-box"
+            style={{
+              backgroundColor: '#f0fdf4',
+              borderColor: '#86efac',
+              borderLeft: '4px solid #16a34a',
+            }}
+          >
+            <h3 style={{ color: '#166534' }}>
+              <span className="material-symbols-outlined" aria-hidden="true">forum</span>
+              <span>Phản hồi làm rõ đã gửi (Phiên bản #{data.requestVersion || data.version || 1})</span>
+            </h3>
+            <p
+              style={{
+                margin: 0,
+                whiteSpace: 'pre-wrap',
+                lineHeight: 1.6,
+                fontSize: '0.95rem',
+                color: '#14532d',
+                backgroundColor: '#ffffff',
+                padding: '0.75rem',
+                borderRadius: 6,
+                border: '1px solid #bbf7d0',
+              }}
+            >
+              {customerClarification}
+            </p>
+          </div>
+        )}
+
+        {/* Free-Text Description */}
+        {cleanDescription && (
+          <div className="rd-context-card">
+            <h3 style={{ color: '#0f172a' }}>
+              <span className="material-symbols-outlined" aria-hidden="true">description</span>
+              <span>{t('workspace.descriptionLabel')}</span>
+            </h3>
+            <p style={{ whiteSpace: 'pre-wrap', margin: 0, lineHeight: 1.6, color: '#334155' }}>
+              {cleanDescription}
+            </p>
+            {data.catalogueReference && (
+              <p className="muted small" style={{ marginTop: '0.5rem', marginBottom: 0 }}>
+                {t('workspace.catalogueRefLabel')}: <code>{data.catalogueReference}</code>
+              </p>
             )}
           </div>
-          {explanation && (
-            <div style={{ marginTop: '0.75rem' }}>
-              <h4 style={{ margin: '0 0 0.35rem', fontSize: '0.9rem', color: '#92400e' }}>
-                Ghi chú từ nhân viên thẩm duyệt:
+        )}
+      </section>
+
+      {/* DIV 3: Chi tiết thiết kế (matching ReviewDetailPage layout) */}
+      <section className="rd-div3" data-testid={hasDesignSpec ? 'linked-ring-design-section' : undefined}>
+        <h3 className="rd-div3-heading">Chi tiết thiết kế</h3>
+
+        <div className="rd-detail-grid">
+          {/* Sub div 1: Spec Boxes */}
+          <div className="rd-subdiv1">
+            {/* Box 1: Kích thước & Vật liệu */}
+            <article className="rd-spec-box">
+              <h4 className="rd-spec-box-title">
+                <span className="material-symbols-outlined" aria-hidden="true">straighten</span>
+                <span>1. Kích thước &amp; Vật liệu</span>
               </h4>
-              <p
-                style={{
-                  margin: 0,
-                  whiteSpace: 'pre-wrap',
-                  lineHeight: 1.6,
-                  fontSize: '0.95rem',
-                  color: '#78350f',
-                  backgroundColor: '#ffffff',
-                  padding: '0.75rem',
-                  borderRadius: 6,
-                  border: '1px solid #fef3c7',
-                }}
-                data-testid="clarification-explanation-text"
-              >
-                {explanation}
-              </p>
-            </div>
-          )}
-          <p style={{ margin: '0.75rem 0 0', fontSize: '0.875rem', color: '#92400e', lineHeight: 1.5 }}>
-            Vui lòng nhấn nút <strong>Phản hồi &amp; Chỉnh sửa yêu cầu</strong> để bổ sung thông tin giải trình hoặc điều chỉnh mô tả thiết kế theo hướng dẫn của nhân viên.
-          </p>
-        </div>
-      )}
-
-      {!isDecided && !isClarify && (
-        <div className="card" style={{ padding: '1.25rem', border: '1px solid #fef08a', background: '#fefce8', borderRadius: '8px', marginBottom: '1.5rem' }}>
-          <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
-            <span style={{ fontSize: '1.5rem' }}>⏳</span>
-            <div>
-              <h3 style={{ margin: 0, color: '#854d0e' }}>{t('dd.pendingTitle')}</h3>
-              <p style={{ margin: '0.25rem 0 0', color: '#713f12', fontSize: '0.9rem' }}>
-                {t('dd.pendingBody')}
-              </p>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Linked Ring Design & SVG Preview */}
-      {Boolean(data.designSnapshot || data.designReference) && (
-        <section
-          className="card"
-          style={{
-            marginBottom: '1.5rem',
-            padding: '1.5rem',
-            border: '1px solid #bae6fd',
-            borderRadius: '8px',
-            background: '#ffffff',
-            boxShadow: '0 1px 3px rgba(0,0,0,0.05)',
-          }}
-          data-testid="linked-ring-design-section"
-        >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem', marginBottom: '1.25rem', borderBottom: '1px solid #e0f2fe', paddingBottom: '0.75rem' }}>
-            <h3 style={{ margin: 0, color: '#0369a1', fontSize: '1.15rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <span>💍</span>
-              <span>Thông tin chi tiết mẫu nhẫn thiết kế</span>
-            </h3>
-            <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-              {data.designReference && (
-                <span style={{ fontSize: '0.85rem', color: '#0284c7', background: '#e0f2fe', padding: '3px 8px', borderRadius: 4, fontWeight: 600 }}>
-                  Mã thiết kế: <code>{data.designReference}</code>
-                </span>
-              )}
-              <button
-                type="button"
-                className="button button-outline small"
-                onClick={() => setIs3dModalOpen(true)}
-                data-testid="open-specs-modal-btn"
-                style={{ fontSize: '0.85rem' }}
-              >
-                🔍 Xem toàn màn hình
-              </button>
-            </div>
-          </div>
-
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))', gap: '1.5rem', alignItems: 'start' }}>
-            {/* SVG / 3D Ring Preview */}
-            <div style={{ background: '#f8fafc', padding: '1rem', borderRadius: 8, border: '1px solid #e2e8f0' }} data-testid="ring-svg-preview-container">
-              <h4 style={{ margin: '0 0 0.5rem 0', fontSize: '0.9rem', color: '#475569' }}>
-                {is3dMode ? 'Mô hình nhẫn 3D tương tác (360°):' : 'Bản vẽ trực quan 2D / SVG:'}
-              </h4>
-              {is3dMode ? (
-                <RingCanvas3D
-                  config={data.designSnapshot}
-                  readOnly={true}
-                  fallbackImageUrl={data.designSnapshot?.previewImageUrl}
-                  height={320}
-                />
+              {hasDesignSpec ? (
+                <div className="rd-spec-kv-grid">
+                  <div className="rd-spec-kv-item">
+                    <span className="rd-spec-kv-label">Chất liệu</span>
+                    <span className="rd-spec-kv-value">
+                      {previewModel?.material?.label || effectiveSnapshot?.materialReference || effectiveSnapshot?.metalType || 'Bạc Ý 925'}
+                    </span>
+                  </div>
+                  <div className="rd-spec-kv-item">
+                    <span className="rd-spec-kv-label">Dáng đai</span>
+                    <span className="rd-spec-kv-value">
+                      {is3dMode
+                        ? `3D (${effectiveSnapshot?.sectorCount || effectiveSnapshot?.sectors?.length || 1} phần)`
+                        : (previewModel?.shape?.label || effectiveSnapshot?.shapeReference || 'Tròn cổ điển')}
+                    </span>
+                  </div>
+                  <div className="rd-spec-kv-item">
+                    <span className="rd-spec-kv-label">Size nhẫn</span>
+                    <span className="rd-spec-kv-value">Size {ringSize} ({circMm} mm)</span>
+                  </div>
+                  <div className="rd-spec-kv-item">
+                    <span className="rd-spec-kv-label">Đường kính trong</span>
+                    <span className="rd-spec-kv-value">~{diamMm} mm</span>
+                  </div>
+                  <div className="rd-spec-kv-item">
+                    <span className="rd-spec-kv-label">Bản rộng đai</span>
+                    <span className="rd-spec-kv-value">{previewModel?.bandWidthMm || 3.5} mm</span>
+                  </div>
+                  <div className="rd-spec-kv-item">
+                    <span className="rd-spec-kv-label">Độ dày đai</span>
+                    <span className="rd-spec-kv-value">{previewModel?.thicknessMm || 1.8} mm</span>
+                  </div>
+                </div>
               ) : (
-                <RingPreview previewModel={previewModel} readOnly={true} />
+                <p className="muted small" style={{ margin: 0 }}>
+                  Yêu cầu này không đính kèm cấu hình thông số 2D/3D (xem chi tiết ở mô tả và ảnh mẫu).
+                </p>
               )}
-            </div>
+            </article>
 
-            {/* Specifications Details */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-              <h4 style={{ margin: '0 0 0.25rem 0', fontSize: '0.95rem', color: '#1e293b' }}>
-                Thông số kỹ thuật chế tác
+            {/* Box 2: Đá quý đính kèm */}
+            <article className="rd-spec-box">
+              <h4 className="rd-spec-box-title">
+                <span className="material-symbols-outlined" aria-hidden="true">diamond</span>
+                <span>2. Đá quý đính kèm</span>
               </h4>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '0.75rem' }}>
-                <div style={{ background: '#f8fafc', padding: '0.5rem 0.75rem', borderRadius: 6, border: '1px solid #f1f5f9' }}>
-                  <span style={{ fontSize: '0.75rem', color: '#64748b', display: 'block' }}>Chất liệu:</span>
-                  <strong style={{ fontSize: '0.9rem', color: '#0f172a' }}>
-                    {previewModel?.material?.label || data.designSnapshot?.materialReference || 'Bạc Ý 925'}
-                  </strong>
-                </div>
-                <div style={{ background: '#f8fafc', padding: '0.5rem 0.75rem', borderRadius: 6, border: '1px solid #f1f5f9' }}>
-                  <span style={{ fontSize: '0.75rem', color: '#64748b', display: 'block' }}>Dáng nhẫn:</span>
-                  <strong style={{ fontSize: '0.9rem', color: '#0f172a' }}>
-                    {is3dMode
-                      ? `3D (${data.designSnapshot?.sectorCount || data.designSnapshot?.sectors?.length || 1} phần)`
-                      : (previewModel?.shape?.label || data.designSnapshot?.shapeReference || 'Tròn cổ điển')}
-                  </strong>
-                </div>
-                <div style={{ background: '#f8fafc', padding: '0.5rem 0.75rem', borderRadius: 6, border: '1px solid #f1f5f9' }}>
-                  <span style={{ fontSize: '0.75rem', color: '#64748b', display: 'block' }}>Kích thước:</span>
-                  <strong style={{ fontSize: '0.9rem', color: '#0f172a' }}>
-                    Size {ringSize} (~{circMm} mm / Ø {diamMm} mm)
-                  </strong>
-                </div>
-                <div style={{ background: '#f8fafc', padding: '0.5rem 0.75rem', borderRadius: 6, border: '1px solid #f1f5f9' }}>
-                  <span style={{ fontSize: '0.75rem', color: '#64748b', display: 'block' }}>Độ dày &amp; Bản rộng:</span>
-                  <strong style={{ fontSize: '0.9rem', color: '#0f172a' }}>
-                    {previewModel?.thicknessMm || 1.8} mm &times; {previewModel?.bandWidthMm || 3.5} mm
-                  </strong>
-                </div>
-              </div>
-
-              {(previewModel?.engravingText || data.designSnapshot?.engraving?.text) && (
-                <div style={{ background: '#fdf4ff', padding: '0.5rem 0.75rem', borderRadius: 6, border: '1px solid #f5d0fe' }}>
-                  <span style={{ fontSize: '0.75rem', color: '#86198f', display: 'block' }}>Nội dung khắc laser:</span>
-                  <strong style={{ fontSize: '0.9rem', color: '#701a75' }}>
-                    &ldquo;{previewModel?.engravingText || data.designSnapshot?.engraving?.text}&rdquo;
-                  </strong>
-                  <span style={{ fontSize: '0.75rem', color: '#a21caf', marginLeft: '0.5rem' }}>
-                    ({previewModel?.engravingPlacement === 'OUTER_BAND' ? 'Mặt ngoài lòng nhẫn' : 'Mặt trong lòng nhẫn'})
-                  </span>
-                </div>
+              {gemstones.length > 0 ? (
+                <ul style={{ margin: 0, paddingLeft: '1.2rem', fontSize: '0.88rem', color: '#334155', lineHeight: 1.65 }}>
+                  {gemstones.map((c, i) => (
+                    <li key={i}>
+                      {c.label || c.reference || c.stoneType || 'Đá quý'} (Số lượng: {c.quantity || 1})
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p style={{ margin: 0, fontSize: '0.88rem', color: '#64748b', fontStyle: 'italic' }}>
+                  Không đính đá quý (Nhẫn trơn).
+                </p>
               )}
+            </article>
 
-              {((previewModel?.gemstones?.length > 0) || (previewModel?.stones?.length > 0) || (data.designSnapshot?.components?.length > 0)) && (
-                <div style={{ background: '#f0fdf4', padding: '0.5rem 0.75rem', borderRadius: 6, border: '1px solid #bbf7d0' }}>
-                  <span style={{ fontSize: '0.75rem', color: '#166534', display: 'block' }}>Đá đính kèm:</span>
-                  <strong style={{ fontSize: '0.9rem', color: '#14532d' }}>
-                    {(previewModel?.stones || previewModel?.gemstones || data.designSnapshot?.components || []).length} viên đá trang trí
-                  </strong>
-                </div>
-              )}
-            </div>
+            {/* Box 3: Nội dung Khắc Laser */}
+            <article className="rd-spec-box">
+              <h4 className="rd-spec-box-title">
+                <span className="material-symbols-outlined" aria-hidden="true">stylus_laser_pointer</span>
+                <span>3. Nội dung Khắc Laser</span>
+              </h4>
+              <div style={{ fontSize: '0.88rem', color: '#334155', display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                {engravingText ? (
+                  <div style={{ overflowWrap: 'anywhere', wordBreak: 'break-word' }}>
+                    <strong>Chữ khắc:</strong> &ldquo;{engravingText}&rdquo; (
+                    {engravingPlacement === 'OUTER_BAND' ? 'Mặt ngoài' : 'Mặt trong'})
+                  </div>
+                ) : (
+                  <div style={{ color: '#64748b', fontStyle: 'italic' }}>Không khắc chữ.</div>
+                )}
+
+                {customLaserImages.length > 0 && (
+                  <div>
+                    <strong>Ảnh khắc laser ({customLaserImages.length} ảnh — bấm để xem lớn):</strong>
+                    <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.4rem', flexWrap: 'wrap' }}>
+                      {customLaserImages.map((img, idx) => {
+                        const imgUrl =
+                          img.previewDataUrl ||
+                          img.processedPreviewReference ||
+                          img.imageReference ||
+                          img.imageUrl;
+                        return (
+                          <button
+                            key={img.id || idx}
+                            type="button"
+                            onClick={() =>
+                              setSelectedPreviewImage({
+                                imageUrl: imgUrl,
+                                originalFilename: img.name || `Ảnh khắc laser #${idx + 1}`,
+                              })
+                            }
+                            style={{
+                              padding: 2,
+                              border: '1px solid #cbd5e1',
+                              borderRadius: 6,
+                              background: '#f8fafc',
+                              cursor: 'pointer',
+                            }}
+                            title="Bấm để xem ảnh khắc laser"
+                          >
+                            {imgUrl ? (
+                              <img
+                                src={imgUrl}
+                                alt={`Ảnh khắc laser ${idx + 1}`}
+                                style={{ width: 56, height: 56, objectFit: 'contain', display: 'block' }}
+                              />
+                            ) : (
+                              <span className="small muted">#{idx + 1}</span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </article>
           </div>
-        </section>
-      )}
 
-      {/* Description */}
-      {data.description && (
-        <section className="card" style={{ marginBottom: '1.5rem', padding: '1.25rem', border: '1px solid #e2e8f0', borderRadius: '8px', background: '#ffffff' }}>
-          <h3 style={{ marginTop: 0 }}>{t('workspace.descriptionLabel')}</h3>
-          <p style={{ whiteSpace: 'pre-wrap', margin: 0 }}>{data.description}</p>
-          {data.catalogueReference && (
-            <p className="muted small" style={{ marginTop: '0.75rem' }}>
-              {t('workspace.catalogueRefLabel')}: <code>{data.catalogueReference}</code>
-            </p>
-          )}
-        </section>
-      )}
+          {/* Sub div 2: Visual Views + Ring Size */}
+          <div className="rd-subdiv2" data-testid="ring-svg-preview-container">
+            {hasDesignSpec ? (
+              is3dMode ? (
+                <>
+                  <article className="rd-spec-box">
+                    <h4 className="rd-spec-box-title">
+                      <span className="material-symbols-outlined" aria-hidden="true">3d_rotation</span>
+                      <span>Mô hình nhẫn 3D tương tác (360°)</span>
+                    </h4>
+                    <RingCanvas3D
+                      config={effectiveSnapshot}
+                      readOnly={true}
+                      fallbackImageUrl={effectiveSnapshot?.previewImageUrl}
+                      height={280}
+                    />
+                  </article>
 
-      {/* Attached Clarification Images Gallery */}
-      {clarificationImages.length > 0 && (
-        <section style={{ marginBottom: '2rem' }} data-testid="member-clarification-images-section">
-          <h3 style={{ color: '#166534', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <span>📷</span>
-            <span>Hình ảnh tham khảo đính kèm phản hồi làm rõ ({clarificationImages.length})</span>
-          </h3>
-          <div className="image-upload-grid">
-            {clarificationImages.map((img, idx) => (
-              <div
-                key={img.id || img.imageReference || idx}
-                className="image-upload-card"
-                style={{ cursor: 'pointer', border: '1px solid #86efac' }}
-                onClick={() => setSelectedPreviewImage(img)}
-                data-testid={`member-clarify-image-card-${idx}`}
-              >
-                <DesignImage
-                  image={img}
-                  alt={img.name || img.originalFilename || `Ảnh tham khảo ${idx + 1}`}
-                  className="image-upload-thumb"
-                />
-                <div className="image-upload-info">
-                  <span style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={img.name || img.originalFilename}>
-                    {img.name || img.originalFilename || `Ảnh ${idx + 1}`}
-                  </span>
-                  <span className="badge-tag badge-success" style={{ alignSelf: 'flex-start', fontSize: '0.7rem' }}>
-                    ✓ Sắc nét
-                  </span>
+                  <article className="rd-spec-box">
+                    <h4 className="rd-spec-box-title">
+                      <span className="material-symbols-outlined" aria-hidden="true">donut_large</span>
+                      <span>Kích thước nhẫn</span>
+                    </h4>
+                    <div className="rd-spec-kv-grid">
+                      <div className="rd-spec-kv-item">
+                        <span className="rd-spec-kv-label">Size nhẫn</span>
+                        <span className="rd-spec-kv-value">Size {ringSize}</span>
+                      </div>
+                      <div className="rd-spec-kv-item">
+                        <span className="rd-spec-kv-label">Chu vi</span>
+                        <span className="rd-spec-kv-value">{circMm} mm</span>
+                      </div>
+                      <div className="rd-spec-kv-item">
+                        <span className="rd-spec-kv-label">Đường kính trong</span>
+                        <span className="rd-spec-kv-value">~{diamMm} mm</span>
+                      </div>
+                      <div className="rd-spec-kv-item">
+                        <span className="rd-spec-kv-label">Bản rộng / Độ dày</span>
+                        <span className="rd-spec-kv-value">
+                          {previewModel?.bandWidthMm || 3.5} mm / {previewModel?.thicknessMm || 1.8} mm
+                        </span>
+                      </div>
+                    </div>
+                  </article>
+                </>
+              ) : (
+                <>
+                  <article className="rd-spec-box rd-view-box">
+                    <h4 className="rd-spec-box-title">
+                      <span className="material-symbols-outlined" aria-hidden="true">radio_button_unchecked</span>
+                      <span>Mặt chính diện</span>
+                    </h4>
+                    <RingPreview previewModel={previewModel} readOnly={true} viewMode="front" />
+                  </article>
+
+                  <article className="rd-spec-box rd-view-box">
+                    <h4 className="rd-spec-box-title">
+                      <span className="material-symbols-outlined" aria-hidden="true">view_column</span>
+                      <span>Mặt cạnh</span>
+                    </h4>
+                    <RingPreview previewModel={previewModel} readOnly={true} viewMode="side" />
+                  </article>
+
+                  <article className="rd-spec-box">
+                    <h4 className="rd-spec-box-title">
+                      <span className="material-symbols-outlined" aria-hidden="true">donut_large</span>
+                      <span>Kích thước nhẫn</span>
+                    </h4>
+                    <div className="rd-spec-kv-grid">
+                      <div className="rd-spec-kv-item">
+                        <span className="rd-spec-kv-label">Size nhẫn</span>
+                        <span className="rd-spec-kv-value">Size {ringSize}</span>
+                      </div>
+                      <div className="rd-spec-kv-item">
+                        <span className="rd-spec-kv-label">Chu vi</span>
+                        <span className="rd-spec-kv-value">{circMm} mm</span>
+                      </div>
+                      <div className="rd-spec-kv-item">
+                        <span className="rd-spec-kv-label">Đường kính trong</span>
+                        <span className="rd-spec-kv-value">~{diamMm} mm</span>
+                      </div>
+                      <div className="rd-spec-kv-item">
+                        <span className="rd-spec-kv-label">Bản rộng / Độ dày</span>
+                        <span className="rd-spec-kv-value">
+                          {previewModel?.bandWidthMm || 3.5} mm / {previewModel?.thicknessMm || 1.8} mm
+                        </span>
+                      </div>
+                    </div>
+                  </article>
+                </>
+              )
+            ) : (
+              <article className="rd-spec-box" style={{ textAlign: 'center', padding: '2rem 1.25rem', background: '#f8fafc' }}>
+                <span className="material-symbols-outlined" style={{ fontSize: 36, color: '#94a3b8' }} aria-hidden="true">
+                  design_services
+                </span>
+                <h4 style={{ margin: '0.5rem 0 0.25rem', color: '#334155' }}>Chưa có bản vẽ kỹ thuật 2D/3D</h4>
+                <p className="muted small" style={{ margin: 0 }}>
+                  Yêu cầu này được gửi bằng mô tả ý tưởng và ảnh mẫu tham khảo.
+                </p>
+              </article>
+            )}
+          </div>
+
+          {/* Sub div 3: Reference Images Horizontal Gallery / Carousel */}
+          {images.length > 0 && (() => {
+            const safeCarouselIdx = carouselIndex % images.length;
+            return (
+              <div className="rd-subdiv3" data-testid="member-images-gallery">
+                <h4 style={{ margin: '0.5rem 0 0.75rem', fontSize: '1.05rem', color: '#0f172a', display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+                  <span className="material-symbols-outlined" aria-hidden="true">photo_library</span>
+                  <span>{t('detail.imagesGallery', { count: images.length })}</span>
+                </h4>
+                <div className="rd-gallery-carousel-wrap">
+                  {images.length > 1 && (
+                    <>
+                      <button
+                        type="button"
+                        className="rd-carousel-nav rd-carousel-nav--prev"
+                        aria-label="Ảnh trước"
+                        onClick={() => setCarouselIndex((i) => (i - 1 + images.length) % images.length)}
+                      >
+                        <span className="material-symbols-outlined" aria-hidden="true">chevron_left</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="rd-carousel-nav rd-carousel-nav--next"
+                        aria-label="Ảnh tiếp theo"
+                        onClick={() => setCarouselIndex((i) => (i + 1) % images.length)}
+                      >
+                        <span className="material-symbols-outlined" aria-hidden="true">chevron_right</span>
+                      </button>
+                      <span className="rd-carousel-indicator">
+                        {safeCarouselIdx + 1} / {images.length}
+                      </span>
+                    </>
+                  )}
+                  <div className="rd-gallery-scroll" style={{ '--carousel-index': safeCarouselIdx }}>
+                    {images.map((img, idx) => (
+                      <div
+                        key={img.imageReference || idx}
+                        className="rd-gallery-card"
+                        onClick={() => setSelectedPreviewImage(img)}
+                      >
+                        <div className="rd-gallery-thumb-wrap">
+                          <DesignImage
+                            image={img}
+                            alt={img.originalFilename || t('dd.imageFallback', { n: idx + 1 })}
+                            className="rd-gallery-thumb"
+                          />
+                        </div>
+                        <div className="rd-gallery-card-caption">
+                          <span className="rd-gallery-card-name" title={img.originalFilename}>
+                            {img.originalFilename || t('dd.imageFallback', { n: idx + 1 })}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               </div>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {/* Uploaded Images Gallery */}
-      {images.length > 0 && (
-        <section style={{ marginBottom: '2rem' }}>
-          <h3>{t('detail.imagesGallery', { count: images.length })}</h3>
-          <div className="image-upload-grid">
-            {images.map((img, idx) => (
-              <div
-                key={img.imageReference || idx}
-                className="image-upload-card"
-                style={{ cursor: 'pointer' }}
-                onClick={() => setSelectedPreviewImage(img)}
-              >
-                <DesignImage
-                  image={img}
-                  alt={img.originalFilename || t('dd.imageFallback', { n: idx + 1 })}
-                  className="image-upload-thumb"
-                />
-                <div className="image-upload-info">
-                  <span style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={img.originalFilename}>
-                    {img.originalFilename || t('dd.imageFallback', { n: idx + 1 })}
-                  </span>
-                  <span className="badge-tag badge-success" style={{ alignSelf: 'flex-start', fontSize: '0.7rem' }}>
-                    ✓ {t('dd.sharp')}
-                  </span>
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
+            );
+          })()}
+        </div>
+      </section>
 
       {/* Full-size image modal */}
       {selectedPreviewImage && (
@@ -848,16 +1115,6 @@ export default function DesignDetailPage() {
         </div>
       )}
 
-      {/* Full-size 3D/Technical Specs Modal */}
-      {is3dModalOpen && (
-        <Design3dDetailModal
-          isOpen={is3dModalOpen}
-          onClose={() => setIs3dModalOpen(false)}
-          designSnapshot={data.designSnapshot}
-          designReference={data.designReference || data.requestReference || data.id}
-        />
-      )}
-
       {/* Clarification & Revision Modal */}
       {isClarifyModalOpen && (
         <div
@@ -882,22 +1139,14 @@ export default function DesignDetailPage() {
           onClick={() => !submittingClarify && setIsClarifyModalOpen(false)}
         >
           <div
-            style={{
-              backgroundColor: '#ffffff',
-              borderRadius: '12px',
-              padding: '1.75rem',
-              maxWidth: '560px',
-              width: '100%',
-              boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.2)',
-              position: 'relative',
-            }}
+            className="rd-clarify-modal"
             onClick={(e) => e.stopPropagation()}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem' }}>
-              <h2 id="clarify-modal-title" style={{ margin: 0, fontSize: '1.25rem', color: '#0f172a', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                <span>✏️</span>
-                <span>Phản hồi làm rõ &amp; Chỉnh sửa yêu cầu</span>
-              </h2>
+            {/* Div 1: H1 Phản hồi làm rõ thông tin */}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
+              <h1 id="clarify-modal-title" style={{ margin: 0, fontSize: '1.3rem', color: '#0f172a' }}>
+                Phản hồi làm rõ thông tin
+              </h1>
               <button
                 type="button"
                 onClick={() => setIsClarifyModalOpen(false)}
@@ -914,17 +1163,6 @@ export default function DesignDetailPage() {
               </button>
             </div>
 
-            {explanation && (
-              <div style={{ backgroundColor: '#fffbeb', border: '1px solid #fde68a', borderRadius: '8px', padding: '0.85rem', marginBottom: '1.25rem' }}>
-                <strong style={{ fontSize: '0.85rem', color: '#92400e', display: 'block', marginBottom: '0.25rem' }}>
-                  Ghi chú yêu cầu làm rõ của thẩm duyệt viên:
-                </strong>
-                <p style={{ margin: 0, fontSize: '0.9rem', color: '#78350f', whiteSpace: 'pre-wrap' }}>
-                  {explanation}
-                </p>
-              </div>
-            )}
-
             {clarifyError && (
               <div style={{ backgroundColor: '#fef2f2', border: '1px solid #fecaca', borderRadius: '8px', padding: '0.75rem', marginBottom: '1rem', color: '#b91c1c', fontSize: '0.875rem' }}>
                 {clarifyError}
@@ -932,15 +1170,55 @@ export default function DesignDetailPage() {
             )}
 
             <form onSubmit={handleSubmitClarify}>
+              {/* Div 2: H2 Ghi chú từ staff */}
+              <div style={{ backgroundColor: '#fffbeb', border: '1px solid #fde68a', borderRadius: '8px', padding: '0.85rem', marginBottom: '1rem' }}>
+                <h2 style={{ margin: '0 0 0.35rem', fontSize: '0.95rem', color: '#92400e' }}>
+                  Ghi chú từ staff
+                </h2>
+                <p style={{ margin: 0, fontSize: '0.9rem', color: '#78350f', whiteSpace: 'pre-wrap' }}>
+                  {explanation || 'Không có ghi chú thêm.'}
+                </p>
+              </div>
+
+              {/* Div 3: H2 Nội dung cũ (disabled, non-editable) */}
               <div style={{ marginBottom: '1rem' }}>
-                <label style={{ display: 'block', fontWeight: 600, fontSize: '0.875rem', color: '#334155', marginBottom: '0.35rem' }}>
-                  Nội dung phản hồi làm rõ <span style={{ color: '#dc2626' }}>*</span>
-                </label>
+                <h2 style={{ margin: '0 0 0.35rem', fontSize: '0.95rem', color: '#334155' }}>
+                  Nội dung cũ
+                </h2>
                 <textarea
+                  value={newDescription}
+                  disabled
+                  readOnly
+                  rows={3}
+                  style={{
+                    width: '100%',
+                    boxSizing: 'border-box',
+                    padding: '0.65rem 0.85rem',
+                    borderRadius: '6px',
+                    border: '1px solid #e2e8f0',
+                    backgroundColor: '#f1f5f9',
+                    color: '#475569',
+                    fontSize: '0.9rem',
+                    lineHeight: 1.5,
+                    fontFamily: 'inherit',
+                  }}
+                  data-testid="clarify-description-textarea"
+                />
+              </div>
+
+              {/* Div 4: Input text, label H2 Thông tin bổ sung */}
+              <div style={{ marginBottom: '1rem' }}>
+                <label htmlFor="clarify-response-input" style={{ display: 'block', marginBottom: '0.35rem' }}>
+                  <h2 style={{ margin: 0, fontSize: '0.95rem', color: '#334155' }}>
+                    Thông tin bổ sung <span style={{ color: '#dc2626' }}>*</span>
+                  </h2>
+                </label>
+                <input
+                  id="clarify-response-input"
+                  type="text"
                   value={clarifyResponseText}
                   onChange={(e) => setClarifyResponseText(e.target.value)}
-                  placeholder="Nhập thông tin giải trình chi tiết hoặc giải đáp các thắc mắc của nhân viên..."
-                  rows={4}
+                  placeholder="Nhập thông tin bổ sung giải đáp thắc mắc của nhân viên..."
                   style={{
                     width: '100%',
                     boxSizing: 'border-box',
@@ -948,7 +1226,6 @@ export default function DesignDetailPage() {
                     borderRadius: '6px',
                     border: '1px solid #cbd5e1',
                     fontSize: '0.95rem',
-                    lineHeight: 1.5,
                     fontFamily: 'inherit',
                   }}
                   data-testid="clarify-response-textarea"
@@ -956,10 +1233,11 @@ export default function DesignDetailPage() {
                 />
               </div>
 
-              <div style={{ marginBottom: '1.25rem' }}>
-                <label style={{ display: 'block', fontWeight: 600, fontSize: '0.875rem', color: '#334155', marginBottom: '0.35rem' }}>
-                  💍 Mẫu nhẫn thiết kế đính kèm (Tùy chọn thay đổi)
-                </label>
+              {/* Div 5: H2 Mẫu thiết kế (Tùy chọn thay đổi) */}
+              <div style={{ marginBottom: '1rem' }}>
+                <h2 style={{ margin: '0 0 0.35rem', fontSize: '0.95rem', color: '#334155' }}>
+                  Mẫu thiết kế (Tùy chọn thay đổi)
+                </h2>
                 <select
                   value={selectedDesignRef}
                   onChange={(e) => setSelectedDesignRef(e.target.value)}
@@ -994,160 +1272,254 @@ export default function DesignDetailPage() {
                 )}
               </div>
 
+              {/* Div 6: Ảnh tham khảo (3 subdivs: subdiv1 tiêu đề, subdiv2 danh sách ảnh + nút chọn ảnh, subdiv3 consent) */}
               <div style={{ marginBottom: '1.25rem' }}>
-                <label style={{ display: 'block', fontWeight: 600, fontSize: '0.875rem', color: '#334155', marginBottom: '0.35rem' }}>
-                  Mô tả yêu cầu thiết kế (Tùy chọn cập nhật)
-                </label>
-                <textarea
-                  value={newDescription}
-                  onChange={(e) => setNewDescription(e.target.value)}
-                  placeholder="Điều chỉnh mô tả chi tiết mẫu nhẫn nếu cần thiết..."
-                  rows={3}
-                  style={{
-                    width: '100%',
-                    boxSizing: 'border-box',
-                    padding: '0.65rem 0.85rem',
-                    borderRadius: '6px',
-                    border: '1px solid #cbd5e1',
-                    fontSize: '0.95rem',
-                    lineHeight: 1.5,
-                    fontFamily: 'inherit',
-                  }}
-                  data-testid="clarify-description-textarea"
-                  disabled={submittingClarify}
-                />
-              </div>
+                {/* Subdiv 1: Tiêu đề */}
+                <div data-testid="clarify-images-subdiv1" style={{ marginBottom: '0.5rem' }}>
+                  <h2 style={{ margin: 0, fontSize: '0.95rem', color: '#334155' }}>
+                    Ảnh tham khảo ({totalActiveImagesCount}/{LIMITS.maxImages})
+                  </h2>
+                </div>
 
-              <div style={{ marginBottom: '1.5rem' }}>
-                <label style={{ display: 'block', fontWeight: 600, fontSize: '0.875rem', color: '#334155', marginBottom: '0.35rem' }}>
-                  📷 Ảnh tham khảo bổ sung (Tùy chọn tải lên)
-                </label>
-                <input
-                  type="file"
-                  ref={fileInputRef}
-                  multiple
-                  accept="image/jpeg,image/png,image/webp"
-                  onChange={handleImageUpload}
-                  style={{ display: 'none' }}
-                  data-testid="clarify-image-input"
-                  disabled={submittingClarify}
-                />
-                <button
-                  type="button"
-                  className="button outline small"
-                  onClick={() => fileInputRef.current?.click()}
-                  disabled={submittingClarify || selectedImages.length >= 5}
-                  data-testid="clarify-upload-image-btn"
-                  style={{ fontSize: '0.85rem' }}
-                >
-                  📁 Chọn ảnh từ thiết bị ({selectedImages.length}/5)
-                </button>
-                {imageError && (
-                  <p style={{ margin: '0.35rem 0 0', fontSize: '0.8rem', color: '#dc2626' }} data-testid="clarify-image-error">
-                    {imageError}
-                  </p>
-                )}
-                {hasBlurryImage && (
-                  <div
-                    style={{
-                      marginTop: '0.5rem',
-                      padding: '0.5rem 0.75rem',
-                      background: '#fef2f2',
-                      border: '1px solid #fecaca',
-                      borderRadius: 6,
-                      color: '#dc2626',
-                      fontSize: '0.85rem',
-                    }}
-                    data-testid="blurry-image-warning"
-                  >
-                    ⚠️ {t('validation.imageTooBlurry') || 'Ảnh quá mờ! Vui lòng chọn ảnh khác rõ nét hơn để nhân viên có thể thẩm định.'}
+                {/* Subdiv 2: Danh sách ảnh (card 2 phần, 2 cols, overflow-x auto) & Nút chọn ảnh */}
+                <div data-testid="clarify-images-subdiv2">
+                  <div style={{ marginBottom: '0.65rem' }}>
+                    <input
+                      type="file"
+                      ref={fileInputRef}
+                      multiple
+                      accept="image/jpeg,image/png,image/webp"
+                      onChange={handleImageUpload}
+                      style={{ display: 'none' }}
+                      data-testid="clarify-image-input"
+                      disabled={submittingClarify}
+                    />
+                    <button
+                      type="button"
+                      className="button outline small"
+                      onClick={() => fileInputRef.current?.click()}
+                      disabled={submittingClarify || totalActiveImagesCount >= LIMITS.maxImages}
+                      data-testid="clarify-upload-image-btn"
+                      style={{ fontSize: '0.85rem' }}
+                    >
+                      📁 Chọn ảnh từ thiết bị ({totalActiveImagesCount}/{LIMITS.maxImages})
+                    </button>
                   </div>
-                )}
-                {selectedImages.length > 0 && (
-                  <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', marginTop: '0.75rem' }}>
-                    {selectedImages.map((item, idx) => {
-                      const isBlurry = item.quality?.status === 'TOO_BLURRY';
-                      const isInvalid = item.quality?.status === 'INVALID';
-                      const isChecking = item.quality?.checking;
-                      const isPass = item.quality?.status === 'PASS';
-                      return (
-                        <div
-                          key={item.id || idx}
-                          style={{
-                            position: 'relative',
-                            border: `1px solid ${isBlurry ? '#f87171' : isInvalid ? '#dc2626' : '#cbd5e1'}`,
-                            borderRadius: 6,
-                            padding: '6px 8px',
-                            background: isBlurry ? '#fff5f5' : '#f8fafc',
-                            fontSize: '0.8rem',
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: 8,
-                          }}
-                          data-testid={`clarify-selected-image-${idx}`}
-                        >
-                          {item.previewUrl && (
-                            <img
-                              src={item.previewUrl}
-                              alt={item.name}
-                              style={{ width: 36, height: 36, objectFit: 'cover', borderRadius: 4 }}
-                            />
-                          )}
-                          <div>
-                            <div style={{ fontWeight: 600, color: '#334155', maxWidth: 140, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                              📷 {item.name || item.file?.name}
+
+                  {imageError && (
+                    <p style={{ margin: '0 0 0.5rem', fontSize: '0.8rem', color: '#dc2626' }} data-testid="clarify-image-error">
+                      {imageError}
+                    </p>
+                  )}
+
+                  {hasBlurryImage && (
+                    <div
+                      style={{
+                        marginBottom: '0.5rem',
+                        padding: '0.5rem 0.75rem',
+                        background: '#fef2f2',
+                        border: '1px solid #fecaca',
+                        borderRadius: 6,
+                        color: '#dc2626',
+                        fontSize: '0.85rem',
+                      }}
+                      data-testid="blurry-image-warning"
+                    >
+                      ⚠️ {t('validation.imageTooBlurry') || 'Ảnh quá mờ! Vui lòng chọn ảnh khác rõ nét hơn để nhân viên có thể thẩm định.'}
+                    </div>
+                  )}
+
+                  {(images.length > 0 || selectedImages.length > 0) && (
+                    <div className="rd-clarify-images-row" data-testid="clarify-existing-images-list">
+                      {images.map((img, idx) => {
+                        const ref = img.imageReference;
+                        const isRemoved = removedImageReferences.includes(ref);
+                        const fileName = img.originalFilename || `Ảnh ${idx + 1}`;
+                        return (
+                          <div
+                            key={ref || idx}
+                            data-testid={`clarify-existing-image-${idx}`}
+                            className={`rd-clarify-image-card${isRemoved ? ' rd-clarify-image-card--removed' : ''}`}
+                          >
+                            {/* Div 1: Ảnh */}
+                            <div className="rd-clarify-card-media">
+                              <DesignImage image={img} alt={fileName} />
                             </div>
-                            <div style={{ display: 'flex', gap: 4, alignItems: 'center', marginTop: 2 }}>
-                              <span style={{ fontSize: '0.7rem', color: '#64748b' }}>
-                                {formatFileSize(item.size || item.file?.size)}
-                              </span>
+                            {/* Div 2: Tên ảnh + nút xóa + dung lượng */}
+                            <div className="rd-clarify-card-body">
+                              <div
+                                title={fileName}
+                                style={{
+                                  fontWeight: 600,
+                                  fontSize: '0.8rem',
+                                  color: '#0f172a',
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis',
+                                  whiteSpace: 'nowrap',
+                                  textDecoration: isRemoved ? 'line-through' : 'none',
+                                }}
+                              >
+                                {fileName}
+                              </div>
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.25rem' }}>
+                                <span style={{ fontSize: '0.72rem', color: '#64748b' }}>
+                                  {img.fileSize ? formatFileSize(img.fileSize) : 'Ảnh hiện có'}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleToggleRemoveExistingImage(ref)}
+                                  disabled={submittingClarify}
+                                  data-testid={`clarify-toggle-remove-existing-${idx}`}
+                                  style={{
+                                    background: isRemoved ? '#e2e8f0' : '#fee2e2',
+                                    color: isRemoved ? '#334155' : '#dc2626',
+                                    border: 'none',
+                                    borderRadius: 4,
+                                    padding: '2px 6px',
+                                    cursor: 'pointer',
+                                    fontSize: '0.72rem',
+                                    fontWeight: 600,
+                                  }}
+                                >
+                                  {isRemoved ? 'Hoàn tác' : 'Xóa'}
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+
+                      {selectedImages.map((item, idx) => {
+                        const isBlurry = item.quality?.status === 'TOO_BLURRY';
+                        const isInvalid = item.quality?.status === 'INVALID';
+                        const isChecking = item.quality?.checking;
+                        const fileName = item.name || item.file?.name || `Ảnh mới ${idx + 1}`;
+                        return (
+                          <div
+                            key={item.id || idx}
+                            data-testid={`clarify-selected-image-${idx}`}
+                            className={`rd-clarify-image-card${isBlurry || isInvalid ? ' rd-clarify-image-card--error' : ''}`}
+                          >
+                            {/* Div 1: Ảnh */}
+                            <div className="rd-clarify-card-media">
+                              {item.previewUrl ? (
+                                <img src={item.previewUrl} alt={fileName} />
+                              ) : (
+                                <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#64748b', fontSize: '0.8rem' }}>
+                                  📷
+                                </div>
+                              )}
+                            </div>
+                            {/* Div 2: Tên ảnh + nút xóa + dung lượng */}
+                            <div className="rd-clarify-card-body">
+                              <div
+                                title={fileName}
+                                style={{
+                                  fontWeight: 600,
+                                  fontSize: '0.8rem',
+                                  color: '#0f172a',
+                                  overflow: 'hidden',
+                                  textOverflow: 'ellipsis',
+                                  whiteSpace: 'nowrap',
+                                }}
+                              >
+                                {fileName}
+                              </div>
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.25rem' }}>
+                                <span style={{ fontSize: '0.72rem', color: '#64748b' }}>
+                                  {formatFileSize(item.size || item.file?.size)}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveImage(item.id || idx)}
+                                  disabled={submittingClarify}
+                                  style={{
+                                    background: '#fee2e2',
+                                    color: '#dc2626',
+                                    border: 'none',
+                                    borderRadius: 4,
+                                    padding: '2px 6px',
+                                    cursor: 'pointer',
+                                    fontSize: '0.72rem',
+                                    fontWeight: 600,
+                                  }}
+                                  title="Xóa ảnh này"
+                                >
+                                  Xóa
+                                </button>
+                              </div>
                               {isChecking && (
-                                <span className="badge-tag badge-warning" style={{ fontSize: '0.65rem' }}>
+                                <span className="badge-tag badge-warning" style={{ fontSize: '0.65rem', alignSelf: 'flex-start' }}>
                                   ⏳ Đang kiểm tra...
                                 </span>
                               )}
                               {isBlurry && (
-                                <span className="badge-tag badge-danger" data-testid="image-blurry-badge" style={{ fontSize: '0.65rem', background: '#fee2e2', color: '#dc2626' }}>
+                                <span className="badge-tag badge-danger" data-testid="image-blurry-badge" style={{ fontSize: '0.65rem', alignSelf: 'flex-start', background: '#fee2e2', color: '#dc2626' }}>
                                   ⚠️ Quá mờ ({item.quality?.score})
                                 </span>
                               )}
-                              {isPass && (
-                                <span className="badge-tag badge-success" data-testid="image-sharp-badge" style={{ fontSize: '0.65rem' }}>
-                                  ✓ Sắc nét
-                                </span>
-                              )}
                               {isInvalid && (
-                                <span className="badge-tag badge-danger" style={{ fontSize: '0.65rem' }}>
+                                <span className="badge-tag badge-danger" style={{ fontSize: '0.65rem', alignSelf: 'flex-start' }}>
                                   ✕ Không hợp lệ
                                 </span>
                               )}
                             </div>
                           </div>
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveImage(item.id || idx)}
-                            style={{
-                              background: '#fee2e2',
-                              color: '#dc2626',
-                              border: 'none',
-                              borderRadius: '50%',
-                              width: 20,
-                              height: 20,
-                              cursor: 'pointer',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              fontSize: '0.75rem',
-                              fontWeight: 'bold',
-                              marginLeft: 4,
-                            }}
-                            title="Xóa ảnh này"
-                          >
-                            ✕
-                          </button>
-                        </div>
-                      );
-                    })}
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {/* Subdiv 3: Consent ngắn gọn */}
+                {selectedImages.length > 0 && (
+                  <div data-testid="clarify-images-subdiv3">
+                    <div
+                      data-testid="clarify-consent-box"
+                      style={{
+                        marginTop: '0.75rem',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '0.5rem',
+                        fontSize: '0.88rem',
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        id="clarify-consent-checkbox"
+                        checked={clarifyConsentAgreed}
+                        data-testid="clarify-consent-checkbox"
+                        disabled={submittingClarify}
+                        onChange={() => {
+                          if (!hasExistingImages && !clarifyConsentAgreed) {
+                            setHasScrolledClarifyTerms(false);
+                            setShowClarifyTermsModal(true);
+                          } else {
+                            setClarifyConsentAgreed((prev) => !prev);
+                          }
+                        }}
+                      />
+                      <button
+                        type="button"
+                        data-testid="clarify-review-terms-btn"
+                        onClick={() => {
+                          setHasScrolledClarifyTerms(false);
+                          setShowClarifyTermsModal(true);
+                        }}
+                        style={{
+                          background: 'none',
+                          border: 'none',
+                          padding: 0,
+                          color: 'inherit',
+                          textDecoration: 'underline',
+                          cursor: 'pointer',
+                          fontSize: 'inherit',
+                          fontWeight: 600,
+                        }}
+                      >
+                        Điều khoản sử dụng
+                      </button>
+                    </div>
                   </div>
                 )}
               </div>
@@ -1164,8 +1536,15 @@ export default function DesignDetailPage() {
                 <button
                   type="submit"
                   className="button primary"
-                  style={{ backgroundColor: '#d97706', borderColor: '#d97706' }}
-                  disabled={submittingClarify || !clarifyResponseText.trim() || hasBlurryImage || isEvaluatingImages || hasInvalidImage}
+                  disabled={
+                    submittingClarify ||
+                    !clarifyResponseText.trim() ||
+                    hasBlurryImage ||
+                    isEvaluatingImages ||
+                    hasInvalidImage ||
+                    totalActiveImagesCount > LIMITS.maxImages ||
+                    (selectedImages.length > 0 && !clarifyConsentAgreed)
+                  }
                   data-testid="submit-clarify-btn"
                 >
                   {submittingClarify ? 'Đang gửi...' : 'Gửi phản hồi làm rõ'}
@@ -1176,16 +1555,94 @@ export default function DesignDetailPage() {
         </div>
       )}
 
-      <div className="actions" style={{ marginTop: '2rem', display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
-        <Link to="/design-requests/new" className="button primary">
-          {t('detail.createNew')}
-        </Link>
-        {isAuthenticated && (
-          <Link to="/my/designs?tab=custom" className="button outline">
-            {t('dd.history')}
-          </Link>
-        )}
-      </div>
+      {showClarifyTermsModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          data-testid="clarify-terms-modal"
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.72)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 10001,
+            padding: '1rem',
+          }}
+        >
+          <div
+            style={{
+              background: '#ffffff',
+              borderRadius: '10px',
+              maxWidth: '640px',
+              width: '100%',
+              padding: '1.25rem',
+              boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.25)',
+            }}
+          >
+            <h3 style={{ marginTop: 0 }}>{t('consent.modalTitle')}</h3>
+            <p style={{ fontSize: '0.85rem', color: '#475569' }}>{t('consent.modalSubtitle')}</p>
+            <div
+              ref={clarifyTermsScrollRef}
+              onScroll={handleClarifyTermsScroll}
+              tabIndex={0}
+              data-testid="clarify-terms-scroll-box"
+              style={{
+                maxHeight: '260px',
+                overflowY: 'auto',
+                border: '1px solid #cbd5e1',
+                borderRadius: '6px',
+                padding: '0.85rem',
+                fontSize: '0.85rem',
+                lineHeight: 1.55,
+                background: '#f8fafc',
+              }}
+            >
+              <h4>1. Mục đích sử dụng & lưu trữ hình ảnh chế tác</h4>
+              <p>
+                Workshop Mland sẽ sử dụng hình ảnh, bản phác thảo do Quý khách cung cấp để thẩm duyệt tính khả thi thiết kế thủ công, lập mô phỏng 3D, gia công chế tác và lưu trữ lịch sử chế tác trong thời hạn 5 năm theo đơn đặt hàng cá nhân của Quý khách.
+              </p>
+              <h4>2. Miễn trừ trách nhiệm về bản quyền và sở hữu trí tuệ</h4>
+              <p>
+                Workshop hoạt động với tư cách là cơ sở gia công theo yêu cầu và không chịu trách nhiệm đối với các tranh chấp bản quyền hoặc sở hữu trí tuệ phát sinh từ hình ảnh Quý khách tải lên.
+              </p>
+              <h4>3. Bảo mật nội bộ</h4>
+              <p>
+                Hình ảnh chỉ được lưu hành nội bộ cho nhân viên thẩm duyệt và thợ kim hoàn có thẩm quyền.
+              </p>
+            </div>
+            <div style={{ marginTop: '0.75rem', fontSize: '0.8rem', color: hasScrolledClarifyTerms ? '#166534' : '#b45309' }}>
+              {hasScrolledClarifyTerms ? t('consent.modalScrollSuccess') : t('consent.modalScrollWarning')}
+            </div>
+            <div style={{ marginTop: '1rem', display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' }}>
+              <button
+                type="button"
+                className="button outline"
+                onClick={() => {
+                  setClarifyConsentAgreed(false);
+                  setShowClarifyTermsModal(false);
+                }}
+              >
+                {t('consent.decline')}
+              </button>
+              <button
+                type="button"
+                className="button primary"
+                disabled={!hasScrolledClarifyTerms}
+                data-testid="clarify-terms-accept-btn"
+                onClick={() => {
+                  setClarifyConsentAgreed(true);
+                  setShowClarifyTermsModal(false);
+                }}
+              >
+                {t('consent.accept')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
     </div>
   );
 }

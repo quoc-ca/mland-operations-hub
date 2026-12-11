@@ -23,7 +23,7 @@ vi.mock('../api/useBannerApi', () => ({
 function renderStudio() {
   return render(
     <MemoryRouter>
-      <I18nProvider>
+      <I18nProvider initialLanguage="vi">
         <AuthProvider source={fakeSession()}>
           <BannerStudioPage />
         </AuthProvider>

@@ -43,7 +43,7 @@ describe('Feature 003.1 (FR-064 / T183): Member Email Verification Gate & Guest 
     globalThis.fetch = fetchSpy;
 
     render(
-      <I18nProvider>
+      <I18nProvider initialLanguage="vi">
         <AuthContext.Provider value={{ status: 'signed-in', userId: 'u-unv', getIdToken: async () => 'tok' }}>
           <MemoryRouter initialEntries={['/workshops/1/book?locationId=1&session=S-1&participants=1']}>
             <EmailVerificationGateProvider>
@@ -77,7 +77,7 @@ describe('Feature 003.1 (FR-064 / T183): Member Email Verification Gate & Guest 
     globalThis.fetch = fetchSpy;
 
     render(
-      <I18nProvider>
+      <I18nProvider initialLanguage="vi">
         <AuthContext.Provider value={{ status: 'signed-out', userId: null }}>
           <MemoryRouter>
             <EmailVerificationGateProvider>

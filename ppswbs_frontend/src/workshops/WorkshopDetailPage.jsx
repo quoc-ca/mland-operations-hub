@@ -123,7 +123,7 @@ export function WorkshopDetailPage({ packageId }) {
   const today = useMemo(() => new Date(), []);
   const todayStr = formatDate(today);
   const maxToStr = formatDate(addDays(today, MAX_FILTER_DAYS));
-  const defaultToStr = formatDate(addDays(today, 14));
+  const defaultToStr = formatDate(addDays(today, 4));
 
   const [searchParams, setSearchParams] = useSearchParams();
   const initial = useRef(parseSelection(searchParams)).current;

@@ -12,7 +12,7 @@ import { I18nProvider } from '../../../shared/i18n/I18nProvider';
 
 const renderWithProviders = (ui: React.ReactElement, initialRoute: string = '/') => {
   return render(
-    <I18nProvider initialLocale="vi">
+    <I18nProvider initialLanguage="vi">
       <MemoryRouter initialEntries={[initialRoute]}>
         {ui}
       </MemoryRouter>

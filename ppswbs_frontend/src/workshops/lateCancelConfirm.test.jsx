@@ -3,6 +3,7 @@ import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { json, mockFetch } from '../test/render';
+import { I18nProvider } from '../shared/i18n/I18nProvider';
 import { GroupDetailCard } from './GroupDetailCard';
 import { addCartLine, cartLineMax, clearCart, updateCartLineParticipants } from './cartStorage';
 
@@ -22,7 +23,7 @@ const CANCEL = 'POST /api/v1/workshop-tickets/WT-7/cancellations';
 const PREVIEW = 'GET /api/v1/workshop-ticket-cancellation-previews';
 
 async function startCancel(user, hours) {
-  render(<GroupDetailCard group={group(ticketStartingIn(hours))} authorization="Bearer member-token" onTicketUpdated={() => {}} />);
+  render(<I18nProvider initialLanguage="vi"><GroupDetailCard group={group(ticketStartingIn(hours))} authorization="Bearer member-token" onTicketUpdated={() => {}} /></I18nProvider>);
   await user.click(screen.getByRole('button', { name: 'Hủy vé' }));
   await user.type(screen.getByLabelText('Lý do hủy'), 'Bận việc');
   await user.click(screen.getByRole('button', { name: 'Xác nhận hủy vé' }));

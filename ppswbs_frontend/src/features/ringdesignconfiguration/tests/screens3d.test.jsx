@@ -14,6 +14,7 @@ vi.mock('../../../shared/i18n/I18nProvider', async () => {
   const actual = await vi.importActual('../../../shared/i18n/I18nProvider');
   return {
     ...actual,
+    useLanguage: () => ({ language: 'vi', setLanguage: () => {} }),
     useT: (dict) => (key) => dict?.vi?.[key] || key,
   };
 });
