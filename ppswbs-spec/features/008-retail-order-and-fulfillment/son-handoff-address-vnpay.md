@@ -27,6 +27,8 @@ Nhờ Sơn gửi lại contract/API tạo thanh toán và cách nhận kết qu�
 
 ## 3. Danh mục địa chỉ sau sáp nhập (cập nhật 2026-12-12)
 
+> Đã xong 2026-12-12: Sơn đưa `VN-2026-V2` vào V228 (mã tỉnh GSO, Hà Nội `01`, Đà Nẵng `48`); FE-08 thêm V232 đổi mã tỉnh của chi nhánh. Phần dưới giữ lại để tham khảo.
+
 GHTK chỉ tạo vận đơn khi phường/xã là tên **sau sáp nhập 1/7/2025**. Danh mục hiện tại (V166, `VN-2026-V1`) còn 63 tỉnh và phường/xã cũ, nên đơn có phường cũ đã bị gộp/đổi tên sẽ bị GHTK từ chối lúc Staff bấm "Đã chuẩn bị xong". Phần FE-08 đã sẵn sàng cho danh mục mới; khi Sơn cập nhật, mình cần:
 
 - Thêm danh mục mới bằng **một migration mới** với một `directory_version` mới và đặt nó `ACTIVE`, không sửa V166. FE-08 đọc phiên bản qua `AdministrativeDirectoryFacade.activeDirectoryVersion()`.
