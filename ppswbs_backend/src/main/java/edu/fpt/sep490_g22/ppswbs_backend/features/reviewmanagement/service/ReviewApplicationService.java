@@ -11,8 +11,8 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.reviewmanagement.dto.*;
 import edu.fpt.sep490_g22.ppswbs_backend.features.reviewmanagement.eligibility.EligibleSourceItem;
 import edu.fpt.sep490_g22.ppswbs_backend.features.reviewmanagement.eligibility.RetailFulfilmentReviewPort;
 import edu.fpt.sep490_g22.ppswbs_backend.features.reviewmanagement.eligibility.WorkshopAttendanceReviewPort;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,22 +23,23 @@ import java.util.UUID;
 
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class ReviewApplicationService {
 
-    /**
-     * Photos are stored as data URLs in a MEDIUMTEXT column (16 MB). The client allows 10 MB of files, which is about
-     * 13.4 M base64 characters, so this keeps a margin below the column limit and answers 400 instead of a database error.
-     */
-    static final int MAX_IMAGE_CHARS = 14_000_000;
-
-    static void requireImagesFit(java.util.List<String> images) {
+    static void rejectNewInlineBase64Images(java.util.List<String> images, java.util.List<String> existingImages) {
         if (images == null) return;
-        long total = 0;
-        for (String image : images) total += image == null ? 0 : image.length();
-        if (total > MAX_IMAGE_CHARS) {
-            throw ReviewManagementException.badRequest("IMAGES_TOO_LARGE",
-                    "Tổng dung lượng hình ảnh quá lớn, vui lòng chọn ảnh nhỏ hơn (tối đa 10MB).");
+        java.util.Set<String> legacyPreserved = new java.util.HashSet<>();
+        if (existingImages != null) {
+            for (String u : existingImages) {
+                if (u != null && u.startsWith("data:image/")) {
+                    legacyPreserved.add(u);
+                }
+            }
+        }
+        for (String image : images) {
+            if (image != null && image.trim().startsWith("data:image/") && !legacyPreserved.contains(image.trim())) {
+                throw ReviewManagementException.badRequest("REVIEW_IMAGE_BASE64_NOT_ALLOWED",
+                        "Ảnh đánh giá phải được tải lên Cloudinary qua /api/v1/reviews/media trước khi gửi.");
+            }
         }
     }
 
@@ -51,6 +52,46 @@ public class ReviewApplicationService {
     private final ReviewMaskingService maskingService;
     private final ReviewIdempotencyService idempotencyService;
     private final AccountFacade accountFacade;
+    private final ReviewMediaService reviewMediaService;
+
+    public ReviewApplicationService(
+            ReviewRepository reviewRepository,
+            ReviewRevisionRepository revisionRepository,
+            ReviewReplyRepository replyRepository,
+            ReviewEligibilityService eligibilityService,
+            WorkshopAttendanceReviewPort workshopAttendancePort,
+            RetailFulfilmentReviewPort retailFulfilmentPort,
+            ReviewMaskingService maskingService,
+            ReviewIdempotencyService idempotencyService,
+            AccountFacade accountFacade) {
+        this(reviewRepository, revisionRepository, replyRepository, eligibilityService,
+                workshopAttendancePort, retailFulfilmentPort, maskingService,
+                idempotencyService, accountFacade, null);
+    }
+
+    @Autowired
+    public ReviewApplicationService(
+            ReviewRepository reviewRepository,
+            ReviewRevisionRepository revisionRepository,
+            ReviewReplyRepository replyRepository,
+            ReviewEligibilityService eligibilityService,
+            WorkshopAttendanceReviewPort workshopAttendancePort,
+            RetailFulfilmentReviewPort retailFulfilmentPort,
+            ReviewMaskingService maskingService,
+            ReviewIdempotencyService idempotencyService,
+            AccountFacade accountFacade,
+            ReviewMediaService reviewMediaService) {
+        this.reviewRepository = reviewRepository;
+        this.revisionRepository = revisionRepository;
+        this.replyRepository = replyRepository;
+        this.eligibilityService = eligibilityService;
+        this.workshopAttendancePort = workshopAttendancePort;
+        this.retailFulfilmentPort = retailFulfilmentPort;
+        this.maskingService = maskingService;
+        this.idempotencyService = idempotencyService;
+        this.accountFacade = accountFacade;
+        this.reviewMediaService = reviewMediaService;
+    }
 
     private static final java.util.regex.Pattern SQL_INJECTION_PATTERN = java.util.regex.Pattern.compile(
             "(?i)(\\b(SELECT|INSERT|UPDATE|DELETE|DROP|ALTER|CREATE|TRUNCATE|EXEC|EXECUTE|UNION|DECLARE|CAST)\\b[\\s\\S]*?\\b(FROM|INTO|SET|TABLE|DATABASE|WHERE|ALL|JOIN|ON)\\b)|(--|;|/\\*|\\*/|@@|char\\s*\\(|nchar\\s*\\()",
@@ -184,8 +225,14 @@ public class ReviewApplicationService {
                 .createdAt(now)
                 .updatedAt(now)
                 .build();
-        requireImagesFit(request.getImageUrls());
-        review.setImageList(request.getImageUrls());
+        if (reviewMediaService != null && request.getImageUrls() != null && !request.getImageUrls().isEmpty()) {
+            java.util.List<String> attached = reviewMediaService.attachReviewImages(
+                    ownerReference, reviewId, request.getImageUrls(), java.util.List.of());
+            review.setImageList(attached);
+        } else {
+            rejectNewInlineBase64Images(request.getImageUrls(), java.util.List.of());
+            review.setImageList(request.getImageUrls());
+        }
 
         ReviewRevision revision = ReviewRevision.builder()
                 .id(UUID.randomUUID().toString())
@@ -275,8 +322,14 @@ public class ReviewApplicationService {
         review.setRating(request.getRating());
         review.setBodyText(request.getBodyText() != null ? request.getBodyText().trim() : null);
         if (request.getImageUrls() != null) {
-            requireImagesFit(request.getImageUrls());
-            review.setImageList(request.getImageUrls());
+            if (reviewMediaService != null) {
+                java.util.List<String> attached = reviewMediaService.attachReviewImages(
+                        review.getOwnerReference(), reviewId, request.getImageUrls(), review.getImageList());
+                review.setImageList(attached);
+            } else {
+                rejectNewInlineBase64Images(request.getImageUrls(), review.getImageList());
+                review.setImageList(request.getImageUrls());
+            }
         }
         review.setUpdatedAt(now);
 

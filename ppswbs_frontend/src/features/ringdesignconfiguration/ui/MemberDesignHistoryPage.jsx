@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import ProtectedMediaImg from '../../../shared/ui/ProtectedMediaImg';
 import { useNavigate, useSearchParams } from 'react-router';
 import { useWorkshopRingDesignApi, getStoredGuestSession } from '../api/useWorkshopRingDesignApi';
 import { useDesignReviewApi } from '../../designreview/api/useDesignReviewApi';
@@ -488,7 +489,7 @@ export default function MemberDesignHistoryPage() {
                   data-testid={`design-item-${d.designId}`}
                 >
                   {is3d && snapshot.previewImageUrl && (
-                    <img
+                    <ProtectedMediaImg
                       src={snapshot.previewImageUrl}
                       alt={`3D ${d.designId}`}
                       style={{ width: '64px', height: '48px', borderRadius: '8px', objectFit: 'cover', flexShrink: 0, border: '1px solid #cbd5e1', background: '#0f172a' }}

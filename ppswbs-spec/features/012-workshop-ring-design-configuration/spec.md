@@ -1,9 +1,9 @@
 # Feature-012 — Workshop Ring Design Configuration
 
 **Date created**: 2026-11-01
-**Date updated**: 2026-12-08
+**Date updated**: 2026-12-11
 **Author**: Ngô Tiến Đạt
-**Last updated by**: Phan Sơn
+**Last updated by**: Ngô Tiến Đạt
 
 Status: `APPROVED — MEMBER-ONLY REBASELINE + ADMIN DIFFICULTY POLICY APPROVED (Ngô Tiến Đạt, 2026-11-26); MANAGER SUGGESTED-MODEL CRUD EXTENSION APPROVED (Phan Sơn, 2026-12-08); 3D CONFIGURATOR INTEGRATION APPROVED (Ngô Tiến Đạt, 2026-12-08)`
 
@@ -121,7 +121,11 @@ When `renderMode == '3D'`, the configurator shares active materials (`MAT-SILVER
    - Enforces **single-face isolation and automatic downscaling**: the projected bounding height $H_{\text{proj}} = w_s |\sin\alpha| + h_s |\cos\alpha|$ automatically scales down to fit within $0.78 \cdot H(\theta)$ and `vOffset` is clamped so `|v| <= 0.40`, preventing any overflow onto the opposite ring face.
    - **Relaxed Outer Engraving with Gemstones (3D only)**: Unlike 2D (which blocks all `OUTER_BAND` engraving when `totalGemstones > 0`), 3D permits `OUTER_BAND` engraving alongside gemstones provided every point on a `3×3` grid across the fitted engraving quad keeps a 3D Euclidean distance `>= 5.0 mm` from every gemstone center.
    - **Rough-Texture Technical Warning**: Placing any `OUTER_BAND` engraving on a ring where at least one sector uses `hammered`, `ball-peen`, `knurled`, or `ribbed` emits an advisory technical surface warning.
-5. **Thumbnail Snapshot**: The 3D editor captures a compressed `320×240` WebP/PNG snapshot (`previewImageUrl`, `<= 150 KB`) persisted in `componentSnapshot` so history cards and Consultation Chat hover previews render without extra WebGL contexts, while detail modals use live interactive `<RingCanvas3D readOnly />`.
+5. **Thumbnail Snapshot & Custom Laser Image Storage (Cloudinary Policy Sync 2026-12-11)**:
+   - Both the 3D `320×240` WebP/PNG thumbnail snapshot (`previewImageUrl`) and Member-uploaded custom laser engraving images (`customEngraving.items[].imageUrl` / `processedPreviewReference`) MUST be uploaded beforehand via `POST /api/v1/workshop-designs/media` (Member-only, `Idempotency-Key` UUID) to Cloudinary (`type=authenticated` via `002` `SharedMediaFacade`).
+   - `SaveDesignVersionRequest` / `EvaluateDesignRequest` accept only canonical `/api/v1/workshop-designs/media/{mediaId}` (or `https://`) references; any new `data:image/...` base64 payload in `previewImageUrl` or `customEngraving` is rejected (`400`/`422`).
+   - `GET /api/v1/workshop-designs/media/{mediaId}` authorizes only the owning `MEMBER`, `STAFF`, or `MANAGER` (for `004` Design Review and `013` Consultation Chat inspection); Guest receives `401`, non-owner Members receive `403`. Storage failures fail closed with `503`.
+   - Legacy `data:image/...` rows already stored in DB remain readable (dual-read fallback), while detail modals continue using live interactive `<RingCanvas3D readOnly />` when `sectors` are present.
 
 ### 4.1 Admin-owned difficulty policy — proposed 2026-11-26
 

@@ -4,14 +4,23 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.Actor
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.ActorRole;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.ActorStatus;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.CurrentAccountActor;
+import edu.fpt.sep490_g22.ppswbs_backend.features.productmanagement.facade.SharedMediaFacade;
 import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.dto.*;
+import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.service.DesignMediaService;
 import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.service.RingDesignException;
 import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.service.WorkshopRingDesignApplicationService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.core.io.InputStreamResource;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.io.IOException;
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/workshop-designs")
@@ -19,6 +28,34 @@ import org.springframework.web.bind.annotation.*;
 public class WorkshopRingDesignController {
 
     private final WorkshopRingDesignApplicationService applicationService;
+    private final DesignMediaService designMediaService;
+
+    @PostMapping(value = "/media", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<DesignMediaUploadResponse> uploadDesignMedia(
+            @RequestHeader("Idempotency-Key") String idempotencyKey,
+            @RequestPart("file") MultipartFile file) throws IOException {
+        UUID commandId;
+        try {
+            commandId = UUID.fromString(idempotencyKey.trim());
+        } catch (Exception ex) {
+            throw RingDesignException.badRequest("DESIGN_INPUT_INVALID", "Idempotency-Key phải là UUID hợp lệ.");
+        }
+        var actor = ActorContext.getCurrentActor().orElse(null);
+        DesignMediaUploadResponse res = designMediaService.uploadDesignMedia(
+                actor, commandId, file.getContentType(), file.getBytes());
+        return ResponseEntity.status(HttpStatus.CREATED).body(res);
+    }
+
+    @GetMapping("/media/{mediaId}")
+    public ResponseEntity<InputStreamResource> getDesignMedia(@PathVariable UUID mediaId) {
+        var actor = ActorContext.getCurrentActor().orElse(null);
+        SharedMediaFacade.Content content = designMediaService.openDesignMedia(mediaId, actor);
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(content.contentType()))
+                .cacheControl(CacheControl.noStore())
+                .header("X-Content-Type-Options", "nosniff")
+                .body(new InputStreamResource(content.content()));
+    }
 
     @PostMapping
     public ResponseEntity<DesignResponseDto> createWorkshopDesign(

@@ -239,13 +239,14 @@ public class ManagerDesignRuleAdapter implements DesignOptionRulesPort {
             }
             if (request.getPreviewImageUrl() != null && !request.getPreviewImageUrl().isBlank()) {
                 String url = request.getPreviewImageUrl().trim();
-                boolean validPrefix = url.startsWith("data:image/png;base64,")
-                        || url.startsWith("data:image/jpeg;base64,")
-                        || url.startsWith("data:image/webp;base64,")
-                        || url.startsWith("/api/")
-                        || url.startsWith("https://");
-                if (!validPrefix || url.length() > 210000) {
-                    reasons.add("Ảnh snapshot 3D không đúng định dạng hoặc vượt quá giới hạn dung lượng 150 KB.");
+                if (url.startsWith("data:image/")) {
+                    reasons.add("DESIGN_MEDIA_BASE64_NOT_ALLOWED: Ảnh snapshot 3D phải được tải lên Cloudinary qua /api/v1/workshop-designs/media.");
+                } else {
+                    boolean validPrefix = url.startsWith("/api/")
+                            || url.startsWith("https://");
+                    if (!validPrefix || url.length() > 2048) {
+                        reasons.add("Ảnh snapshot 3D không đúng định dạng URL hợp lệ.");
+                    }
                 }
             }
         }
@@ -406,6 +407,10 @@ public class ManagerDesignRuleAdapter implements DesignOptionRulesPort {
                                     + request.getEngraving().getCustomImages().size() + ").");
                 }
                 for (CustomEngravingImageDto img : request.getEngraving().getCustomImages()) {
+                    if ((img.getImageUrl() != null && img.getImageUrl().trim().startsWith("data:image/"))
+                            || (img.getPreviewDataUrl() != null && img.getPreviewDataUrl().trim().startsWith("data:image/"))) {
+                        reasons.add("DESIGN_MEDIA_BASE64_NOT_ALLOWED: Ảnh khắc laser tùy chỉnh phải được tải lên Cloudinary qua /api/v1/workshop-designs/media.");
+                    }
                     if (img.getPlacement() != null && !img.getPlacement().isBlank()
                             && !ALLOWED_ENGRAVING_PLACEMENTS.contains(img.getPlacement().trim())) {
                         reasons.add("Vị trí khắc ảnh không hợp lệ: " + img.getPlacement());

@@ -8,8 +8,8 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.dao.Ri
 import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.domain.*;
 import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.dto.*;
 import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.rules.DesignOptionRulesPort;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -17,7 +17,6 @@ import java.math.BigDecimal;
 import java.util.*;
 
 @Service
-@RequiredArgsConstructor
 @Slf4j
 public class WorkshopRingDesignApplicationService {
 
@@ -27,6 +26,36 @@ public class WorkshopRingDesignApplicationService {
     private final RingDesignIdempotencyService idempotencyService;
     private final DesignOptionRulesPort rulesPort;
     private final ObjectMapper objectMapper;
+    private final DesignMediaService designMediaService;
+
+    public WorkshopRingDesignApplicationService(
+            RingDesignRepository designRepository,
+            RingCatalogueModelRepository catalogueModelRepository,
+            GuestDesignSessionService guestSessionService,
+            RingDesignIdempotencyService idempotencyService,
+            DesignOptionRulesPort rulesPort,
+            ObjectMapper objectMapper) {
+        this(designRepository, catalogueModelRepository, guestSessionService,
+                idempotencyService, rulesPort, objectMapper, null);
+    }
+
+    @Autowired
+    public WorkshopRingDesignApplicationService(
+            RingDesignRepository designRepository,
+            RingCatalogueModelRepository catalogueModelRepository,
+            GuestDesignSessionService guestSessionService,
+            RingDesignIdempotencyService idempotencyService,
+            DesignOptionRulesPort rulesPort,
+            ObjectMapper objectMapper,
+            DesignMediaService designMediaService) {
+        this.designRepository = designRepository;
+        this.catalogueModelRepository = catalogueModelRepository;
+        this.guestSessionService = guestSessionService;
+        this.idempotencyService = idempotencyService;
+        this.rulesPort = rulesPort;
+        this.objectMapper = objectMapper;
+        this.designMediaService = designMediaService;
+    }
 
     @Transactional
     public DesignResponseDto createDraft(
@@ -353,6 +382,10 @@ public class WorkshopRingDesignApplicationService {
 
         RingDesignOwnerType targetOwnerType = memberAccountId != null ? RingDesignOwnerType.MEMBER : latest.getOwnerType();
         String targetOwnerReference = memberAccountId != null ? String.valueOf(memberAccountId) : latest.getOwnerReference();
+
+        if (designMediaService != null) {
+            designMediaService.attachDesignMedia(targetOwnerReference, latest.getDesignReference(), request);
+        }
 
         // If a member is saving an existing guest design, claim historical versions too
         if (memberAccountId != null && latest.getOwnerType() == RingDesignOwnerType.GUEST_SESSION) {

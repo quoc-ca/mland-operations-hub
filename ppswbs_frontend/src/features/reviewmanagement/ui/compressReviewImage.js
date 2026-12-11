@@ -17,7 +17,11 @@ const loadImage = src => new Promise((resolve, reject) => {
   img.src = src;
 });
 
-/** Resolves { dataUrl, size, name }; falls back to the original file when the browser cannot decode or draw it. */
+const canvasToBlob = (canvas, type, quality) => new Promise((resolve) => {
+  canvas.toBlob((blob) => resolve(blob), type, quality);
+});
+
+/** Resolves { blob, size, name }; falls back to the original file when the browser cannot decode or draw it. */
 export async function compressReviewImage(file) {
   const original = await readAsDataUrl(file);
   try {
@@ -30,12 +34,12 @@ export async function compressReviewImage(file) {
     ctx.fillStyle = '#fff'; // JPEG has no transparency
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-    const dataUrl = canvas.toDataURL('image/jpeg', JPEG_QUALITY);
-    if (dataUrl.startsWith('data:image/jpeg') && dataUrl.length < original.length) {
-      return { dataUrl, size: Math.round((dataUrl.length * 3) / 4), name: file.name };
+    const blob = await canvasToBlob(canvas, 'image/jpeg', JPEG_QUALITY);
+    if (blob && blob.size < file.size) {
+      return { blob, size: blob.size, name: file.name || 'review.jpg' };
     }
   } catch {
     /* keep the original below */
   }
-  return { dataUrl: original, size: file.size, name: file.name };
+  return { blob: file, size: file.size, name: file.name || 'review.jpg' };
 }
