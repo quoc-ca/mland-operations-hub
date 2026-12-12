@@ -259,6 +259,10 @@ when they implement; they are not yet a baseline. Migrations are append-only
   `switched_to_pickup_at` (FR-08-068), `cancellation_cause` (`DELIVERY_FAILED`,
   `CARRIER_RETURNED`, `INSPECTION_FAILED`, `PICKUP_NOT_COLLECTED`), `cancelled_at`,
   `benefit_restoration_state` (`NOT_NEEDED`, `PENDING`, `DONE`; FR-08-074).
+- V234 (T109) adds `retail_orders.benefit_earn_state` (`NOT_NEEDED`, `PENDING`,
+  `DONE`; FR-08-074): `PENDING` when a paid branch order is delivered or picked
+  up, `DONE` once FE-06 granted its points, `NOT_NEEDED` when its checkout earned
+  at payment (accepted before parts) or has no FE-06 benefit.
 - `RetailCheckoutQuoteBranch` stores the derived method and the window so that
   acceptance re-derives and compares (FR-08-053).
 

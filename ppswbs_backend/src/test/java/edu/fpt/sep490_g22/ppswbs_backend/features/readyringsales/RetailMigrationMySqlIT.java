@@ -25,7 +25,7 @@ class RetailMigrationMySqlIT {
     void everyMigrationSucceededUpToTheLatestRetailOne() {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM flyway_schema_history WHERE success = 0", Integer.class)).isZero();
         assertThat(jdbc.queryForList("SELECT version FROM flyway_schema_history WHERE success = 1", String.class))
-            .contains("225", "229", "230", "231", "232", "233");
+            .contains("225", "229", "230", "231", "232", "233", "234");
     }
 
     @Test
@@ -44,7 +44,7 @@ class RetailMigrationMySqlIT {
         assertThat(jdbc.queryForList("""
             SELECT constraint_name FROM information_schema.check_constraints
             WHERE constraint_schema = DATABASE() AND constraint_name LIKE 'chk_retail_orders_%'""", String.class))
-            .contains("chk_retail_orders_benefit_restoration", "chk_retail_orders_cancellation_cause", "chk_retail_orders_delivery_window",
+            .contains("chk_retail_orders_benefit_earn", "chk_retail_orders_benefit_restoration", "chk_retail_orders_cancellation_cause", "chk_retail_orders_delivery_window",
                 "chk_retail_orders_non_negative");
         assertThat(jdbc.queryForList("""
             SELECT constraint_name FROM information_schema.check_constraints
@@ -52,6 +52,11 @@ class RetailMigrationMySqlIT {
         assertThat(jdbc.queryForObject("""
             SELECT check_clause FROM information_schema.check_constraints
             WHERE constraint_schema = DATABASE() AND constraint_name = 'chk_retail_orders_benefit_restoration'""", String.class))
+            .contains("NOT_NEEDED", "PENDING", "DONE");
+        // V234 (T109): the FE-06 earn of a handed-over branch order.
+        assertThat(jdbc.queryForObject("""
+            SELECT check_clause FROM information_schema.check_constraints
+            WHERE constraint_schema = DATABASE() AND constraint_name = 'chk_retail_orders_benefit_earn'""", String.class))
             .contains("NOT_NEEDED", "PENDING", "DONE");
     }
 }

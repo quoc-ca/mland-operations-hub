@@ -82,8 +82,8 @@ public class RetailPaymentEvidenceService implements RetailPaymentEvidenceFacade
                 shipmentCreation.createShipmentsForPaidCheckout(checkout);
                 var outcome = new AuthoritativeOutcome(SourceKind.RETAIL, payment.checkoutId(), "readyringsales", "paid-" + proof,
                         checkout.getVersion(), OutcomeKind.RETAIL_FULLY_PAID, now, deadline, payment.checkoutId(), true, proof);
-                loyalty.settleAcceptedBenefits(outcome);
-                loyalty.grantEarnedPoints(outcome);
+                // Checkouts with parts earn per branch order when it is handed over (T109); older ones earn at payment.
+                if (RetailBenefitOutcomeService.earnsAtPayment(loyalty.settleAcceptedBenefits(outcome))) loyalty.grantEarnedPoints(outcome);
                 return null;
             });
             for (BranchVariant key : branchKeys) catalogue.recordAcceptedSale(UUID.nameUUIDFromBytes(

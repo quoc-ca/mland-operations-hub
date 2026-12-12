@@ -52,5 +52,5 @@ Kiểm tra V228: 34 tỉnh, 3.321 phường/xã, mã không trùng, số đơn v
 
 Còn lại cho Sơn:
 
-- Tổng loại đơn vị: 709 `WARD` / 2.599 `COMMUNE`, trong khi số công bố khoảng 687 phường / 2.621 xã. Có thể khoảng 22 đơn vị bị gán sai loại; cần đối chiếu nguồn GSO.
+- ~~Tổng loại đơn vị: 709 `WARD` / 2.599 `COMMUNE`, trong khi số công bố khoảng 687 phường / 2.621 xã.~~ Đã đóng 2026-12-12: Sơn lấy danh mục từ nguồn của Chính phủ; loại của từng đơn vị khớp tên chính thức (709 "Phường …" là `WARD`, 2.599 "Xã …" là `COMMUNE`, 13 đặc khu là `SPECIAL_ZONE`, tổng 3.321). Số 687/2.621 là số ước lượng FE-08 đối chiếu, không phải lỗi dữ liệu.
 - V228 chạy `TRUNCATE member_addresses`. Migration đã áp nên không sửa được; khi triển khai lên máy chủ có dữ liệu thật, toàn bộ sổ địa chỉ Member sẽ mất — cần báo trước hoặc sao lưu.
