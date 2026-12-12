@@ -501,7 +501,7 @@ After Phase 2 completes:
 
 ---
 
-## Phase 13: Convergence — CARRIER (GHTK) (approved by R-CAR; implemented and E2E specified)
+## Phase 13: Convergence — CARRIER (GHTK) *(Superseded 2026-12-13 — Migration `V237`; historical record only)*
 
 - [x] T084 Add `CARRIER` to the fixed role enum/catalogue and append-only Flyway role constraint migration; do not add a CARRIER enrollment table. (FR-009, FR-010)
 - [x] T085 Extend the existing idempotent provisioning/reconciliation mechanism and Admin creation service to provision Firebase email/password then persist an ACTIVE CARRIER with its UID. Enforce write-only password handling, no location/invitation, duplicate-email rejection, and recovery from partial failure. (FR-011–014, FR-022)
@@ -600,5 +600,13 @@ The checked T110–T115 markers remain historical. This correction implements th
 - [ ] T140 Create `PublicEndpointPolicy.java` in `ppswbs_backend/.../features/accountmanagement/facade/` as a pure stateless/utility Java class (no `@Component`, avoiding `@WebMvcTest` slice failures and keeping 1-way `configuration -> accountmanagement.facade` dependency, no cycle) using exact `AntPathRequestMatcher`s (`HttpMethod` + pattern) directly on `HttpServletRequest` (100% parity, no trailing-slash drift) separating `alwaysPublic` (includes `/api/v1/integrations/payments/simulator/*`, `GET /api/v1/workshop-packages`, `GET /api/v1/workshop-packages/*`, etc.) vs `guestOptionalBearer` (`.permitAll()` in `SecurityConfiguration`, bypassed in `IdentityGateFilter` only when `Authorization` header is absent), plus `OPTIONS` bypass; keep separate from `CatalogueSecurityConfiguration`, `LoyaltySecurityConfiguration`, and `ManagementSecurityConfiguration`, and audit/synchronize 100% of existing `.permitAll()` routes in `SecurityConfiguration`.
 - [ ] T141 Refactor `SecurityConfiguration.java` and `IdentityGateFilter.java` to consume `PublicEndpointPolicy` instead of maintaining two separate hardcoded lists; remove the redundant `isAiSupportMessage` special-case inside `IdentityGateFilter.doFilterInternal` (covered by `PublicEndpointPolicy.guestOptionalBearer`) while preserving `?token=` query parameter handling for filtered routes.
 - [ ] T142 Add full `SecurityFilterChain` (`MockMvc` + `springSecurity()`) tests covering `IntegrationSecurityConfiguration` (verifying unauthenticated `POST /api/v1/integrations/ghtk/shipment-updates` and `GET /api/v1/integrations/payments/vnpay/events` reach controllers without `IdentityGateFilter` or CSRF 403, while unmapped `/api/v1/integrations/**` routes fall through to `SecurityConfiguration`), `PublicEndpointPolicy` (`alwaysPublic` vs `guestOptionalBearer` with/without `Authorization` header, including `simulator/*` and `workshop-packages`), and `ModulithArchitectureTests`; record results in `verification.md`.
+
+---
+
+## Phase 22: Revision 2026-12-13 (R-CAR-RET) — Retire `CARRIER` Role & Frontend Cleanup (`APPROVED FOR IMPLEMENTATION`)
+
+**Implementation Gate**: **APPROVED FOR IMPLEMENTATION (`R-CAR-RET`, `T143`)** — Tech Lead approval by **Phan Sơn** recorded on `2026-12-13` in `ppswbs-spec/features/001-account-management/approval.md`.
+
+- [ ] T143 [P] Remove remaining `CARRIER` leftovers in `ppswbs_frontend/src/features/accountmanagement/` (`accountmanagement.css` lines 827–829, `messages.profile.js` line 140, and `tests/routeAccessGuard.test.tsx` line 185), run focused frontend unit/router tests verifying `/carrier*` resolves to `/404` for all roles, and record results in `verification.md`.
 
 

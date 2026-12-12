@@ -7,7 +7,7 @@
 **Author**: Phan Sơn
 **Last updated by**: Phan Sơn
 
-**Design status**: Approved for the historical baseline through R-NAD and for the CARRIER account/routing boundary through Revision R-CAR; see scoped records in `approval.md`.
+**Design status**: Approved for the historical baseline through R-NAD (and `R-SEC-SYNC` / `R-NAD-V2`); the legacy `CARRIER` boundary (`R-CAR`) was retired in Migration `V237` (2026-12-13). See scoped records in `approval.md`.
 
 ## Scope and source map
 
@@ -22,7 +22,7 @@
 | Member shipping address book | [spec.md](../spec.md) FR-036–FR-039 | FE-001 owns MemberAddress entity, CRUD, quota (max 10), default address rules, phone normalization, and administrative division catalogue | T038–T045 | V-10 |
 | Timezone standardization (UTC+7) | [spec.md](../spec.md) FR-035 | System-wide UTC+7 (`Asia/Ho_Chi_Minh`) for MySQL `DATETIME(6)`, JDBC connection, JVM default timezone and Jackson | T001–T003 | V-11 |
 | Shipping address facade for FE-008 | [spec.md](../spec.md) FR-040; [interfaces.md](../contracts/interfaces.md) | Modulith facade methods returning immutable `MemberAddressSnapshot` for consumer checkout snapshotting | T043 | V-10 |
-| CARRIER account / FE-08 handoff | [spec.md](../spec.md) FR-003, FR-009–019; WF-12 | FE-001 owns identity, fixed role and lifecycle; FE-08 owns `/carrier` and delivery authorization/data projection | T084–T088 | V-14 |
+| CARRIER account / FE-08 handoff *(Retired 2026-12-13 — V237)* | [spec.md](../spec.md) FR-009 (retired) | Legacy `CARRIER` role and `/carrier*` portal removed in `V237` | T084–T088 *(Superseded)* | V-14 *(Superseded)* |
 
 ## Approved decisions and non-decisions
 
@@ -200,7 +200,7 @@ AuthPage (click Google) → setGoogleRedirectPending() → FirebaseAuthClient.si
   → branch valid Google identity
       → AccountManagementApiClient.bootstrapOwnAccount() (PUT /api/v1/accounts/me)
       → clear pending flag + dispatch 'mland:auth-bootstrap-complete'
-      → AuthProvider activates 'signed-in' → navigate(CARRIER ? '/carrier' : '/', { replace: true })
+      → AuthProvider activates 'signed-in' → navigate('/', { replace: true })
   → error branch (getIdToken failure / 401 TOKEN_EXPIRED / TOKEN_REVOKED / ACCOUNT_NOT_FOUND / 403 / 5xx)
       → cause-specific localized message + correlationId + explicit retry / Email-Password fallback on /login
 ```

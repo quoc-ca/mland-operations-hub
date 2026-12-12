@@ -251,7 +251,7 @@ Do **NOT** sign off FE-001 or hand off to production until:
 - [x] 8. Revision R-CAR (Phase 13, T084–T088) CARRIER account E2E test execution verified via browsermcp (E2E-001-025 đến E2E-001-028).
 - [x] 9. Revision R-404 (Phase 10, T074 & T076) Browser route masking executed and verified with V-15 evidence.
 
-## 4.9 Revision R-CAR — CARRIER account evidence (VERIFIED & ACCEPTED)
+## 4.9 Revision R-CAR — CARRIER account evidence *(SUPERSEDED 2026-12-13 — Migration `V237`; historical record only)*
 
 **Verification status:** Backend and Frontend fully verified. Spring Boot integration suite (`CarrierAccountIT.java`) passing, Flyway migration V188 applied, and 100% of E2E browser test scenarios passed with photographic evidence captured via `browsermcp`:
 

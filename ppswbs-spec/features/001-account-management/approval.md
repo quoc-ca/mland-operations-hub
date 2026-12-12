@@ -1,5 +1,27 @@
 # Tech Lead Approval Record: Account Management (FE-001)
 
+## Revision R-CAR-RET — 2026-12-13 Retirement of `CARRIER` Role (Migration `V237`)
+
+**Decision state:** **APPROVED FOR SCOPED IMPLEMENTATION of `T143`** (and spec/design retirement alignment with `V237`). **Approved by (Tech Lead):** **Phan Sơn**. **Approval date:** `2026-12-13`. **Authority/evidence:** explicit Tech Lead instruction in this specification session on `2026-12-13` following pre-approval review (“review nốt trước khi approve... còn ko thì approve”). Does not assert frontend cleanup `T143` or runtime tests are complete yet.
+
+**Proposed revision and paths:**
+- `ppswbs-spec/features/001-account-management/spec.md` (removed `CARRIER` from US1, US3, `FR-002`, `FR-003`, `FR-009`, `FR-011`, `FR-012`, `FR-013`, `FR-017`, `FR-019`)
+- `ppswbs-spec/features/001-account-management/plan.md` (removed `CARRIER` / `/carrier` routing; marked Revision `2026-11-20` superseded)
+- `ppswbs-spec/features/001-account-management/research.md` (marked `D-24` superseded by `V237`)
+- `ppswbs-spec/features/001-account-management/quickstart.md` (removed `/carrier` redirect and `CARRIER` route-masking step; marked `V-14` superseded)
+- `ppswbs-spec/features/001-account-management/contracts/r-inv.openapi.yaml` (removed `CARRIER` from `create-internal-account` description)
+- `ppswbs-spec/features/001-account-management/design/architecture.md` (removed `CARRIER` redirect and marked `R-CAR` boundary retired)
+- `ppswbs-spec/features/001-account-management/design/workflows.md` (removed `CARRIER` / `/carrier` routing; marked `WF-12` superseded)
+- `ppswbs-spec/features/001-account-management/design/ui-flow.md` (removed `CARRIER` actor/route-category/redirect; marked `Revision CARRIER UI` superseded)
+- `ppswbs-spec/features/001-account-management/design/revision-2026-11-24.md` (removed `CARRIER` references in R-INV provisioning/collision rules)
+- `ppswbs-spec/features/001-account-management/tasks.md` (marked `Phase 13` superseded; added `Phase 22` / `T143` for FE cleanup & `/carrier*` → `/404` verification)
+- `ppswbs-spec/features/001-account-management/verification.md` (marked `4.9 Revision R-CAR` superseded)
+
+**Handoff note for code persona (outside `ppswbs-spec` scope):**
+- Backend `V237__remove_carrier_role.sql` and `features/accountmanagement` Java sources already have `CARRIER` removed, whereas frontend `ppswbs_frontend/src/features/accountmanagement/` still retains `CARRIER` leftovers in `accountmanagement.css` (lines 827–829), `messages.profile.js` (line 140), and `tests/routeAccessGuard.test.tsx` (line 185) for cleanup under the frontend code persona.
+
+---
+
 ## Revision R-SEC-SYNC — 2026-12-12 Security Filter-Chain & Public-Route Synchronization
 
 **Decision state:** **APPROVED FOR SCOPED IMPLEMENTATION of `T139`–`T142`**. **Approved by (Tech Lead):** **Phan Sơn**. **Approval date:** `2026-12-12`. **Authority/evidence:** explicit Tech Lead instruction in this specification session on `2026-12-12` following pre-approval review (“Có — cập nhật nốt 2 chi tiết vừa chốt vào T140/T141 và ghi nhận Tech Lead approval (Phan Sơn, 2026-12-12) cho R-SEC-SYNC (T139–T142) vào approval.md, gỡ nhãn DRAFT ở tasks.md Phase 21”). Does not assert production code or runtime tests are complete yet.
@@ -85,7 +107,7 @@
 
 ---
 
-## Revision R-404 — Browser route masking and five-role baseline
+## Revision R-404 — Browser route masking and five-role baseline *(CARRIER role superseded 2026-12-13 — Migration `V237`)*
 
 **Revision date**: 2026-11-20
 **Approved by (Tech Lead)**: **Phan Sơn**
@@ -104,7 +126,7 @@ This approval covers:
 
 ---
 
-## Revision R-CAR — CARRIER (GHTK) account and demo fixture
+## Revision R-CAR — CARRIER (GHTK) account and demo fixture *(Superseded 2026-12-13 — Migration `V237`)*
 
 **Revision date**: 2026-11-20
 **Approved by (Tech Lead)**: **Phan Sơn**
