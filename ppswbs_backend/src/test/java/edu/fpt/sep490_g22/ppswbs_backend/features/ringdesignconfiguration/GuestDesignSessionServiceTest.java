@@ -3,7 +3,6 @@ package edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration;
 import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.dao.GuestDesignSessionRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.domain.GuestDesignSession;
 import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.domain.GuestSessionStatus;
-import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.service.GuestDesignSessionService;
 import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.service.impl.GuestDesignSessionServiceImpl;
 import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.service.RingDesignException;
 import org.junit.jupiter.api.BeforeEach;

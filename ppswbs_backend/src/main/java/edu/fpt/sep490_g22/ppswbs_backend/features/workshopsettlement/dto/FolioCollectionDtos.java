@@ -2,8 +2,6 @@ package edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dto;
 
 import jakarta.validation.constraints.*;
 
-import java.time.LocalDate;
-
 /** Requests and responses of the folio collections and the cash day close (003.3 FR-031..FR-036). */
 public final class FolioCollectionDtos {
 

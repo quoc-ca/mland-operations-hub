@@ -1,6 +1,5 @@
 package edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.facade;
 
-import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.facade.BookingCancellationOutcome;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.facade.BookingRefundStatus;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.facade.SettlementNotificationRecipientQuery;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.facade.BookingRefundStatusResult;

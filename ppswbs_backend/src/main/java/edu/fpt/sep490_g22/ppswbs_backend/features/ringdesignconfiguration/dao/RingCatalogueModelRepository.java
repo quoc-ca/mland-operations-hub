@@ -22,8 +22,10 @@ public interface RingCatalogueModelRepository extends JpaRepository<RingCatalogu
 
     List<RingCatalogueModel> findAllByOrderByIdAsc();
 
-    List<RingCatalogueModel> findAllByPackageReferenceAndIsActiveTrue(String packageReference);
+    List<RingCatalogueModel> findAllByRenderModeOrderByIdAsc(String renderMode);
 
     List<RingCatalogueModel> findAllByIsActiveTrue();
+
+    List<RingCatalogueModel> findAllByRenderModeAndIsActiveTrueOrderByIdAsc(String renderMode);
 }
 

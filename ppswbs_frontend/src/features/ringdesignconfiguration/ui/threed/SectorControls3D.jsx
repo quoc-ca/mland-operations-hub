@@ -29,6 +29,7 @@ export default function SectorControls3D({
   onSelectIndices,
   onSetSectorCount,
   onUpdateSectors,
+  lockDimensions = false,
 }) {
   const { language } = useLanguage();
   const lang = language === 'en' ? 'en' : 'vi';
@@ -147,7 +148,8 @@ export default function SectorControls3D({
         </div>
       )}
 
-      {/* Thickness & Width sliders (1-column) */}
+      {/* Thickness & Width sliders (1-column, hidden when locked by Manager 3D preset) */}
+      {!lockDimensions && (
       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
         <div>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.83rem', fontWeight: 600 }}>
@@ -187,6 +189,7 @@ export default function SectorControls3D({
           />
         </div>
       </div>
+      )}
 
       {/* Profile shapes (6) */}
       <div>

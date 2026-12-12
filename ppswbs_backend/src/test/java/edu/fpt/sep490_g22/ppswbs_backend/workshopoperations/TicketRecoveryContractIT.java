@@ -6,7 +6,6 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.controller.
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.dto.CheckInOverrideRequest;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.dto.ProblemDetailResponse;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.dto.ReasonedRequest;
-import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.dto.StandardizedReasonCode;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.dto.TicketResendRequest;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.facade.RequestBookingTicketRedeliveryCommand;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.facade.TicketRedeliveryOutcome;
@@ -41,7 +40,6 @@ import java.util.Map;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 

@@ -4,7 +4,6 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dto.*;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import org.junit.jupiter.api.Test;
-import java.time.Instant;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class SettlementDtoValidationTest {

@@ -24,8 +24,9 @@ public class RingCatalogueModel {
     @Column(name = "model_code", nullable = false, unique = true, length = 64)
     private String modelCode;
 
-    @Column(name = "package_reference", length = 128)
-    private String packageReference;
+    @Column(name = "render_mode", nullable = false, updatable = false, length = 8)
+    @Builder.Default
+    private String renderMode = "2D";
 
     @Column(name = "name", nullable = false, length = 255)
     private String name;
@@ -41,6 +42,10 @@ public class RingCatalogueModel {
 
     @Column(name = "default_components", columnDefinition = "JSON")
     private String defaultComponents;
+
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "default_3d_config_json", columnDefinition = "JSON")
+    private String default3dConfigJson;
 
     @Column(name = "img_url", columnDefinition = "TEXT")
     private String imgUrl;

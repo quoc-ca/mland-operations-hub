@@ -1,6 +1,5 @@
 package edu.fpt.sep490_g22.ppswbs_backend.features.notificationmanagement.service;
 
-import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import edu.fpt.sep490_g22.ppswbs_backend.features.notificationmanagement.dao.NotificationRequestRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.notificationmanagement.dao.OperationalFailureRepository;

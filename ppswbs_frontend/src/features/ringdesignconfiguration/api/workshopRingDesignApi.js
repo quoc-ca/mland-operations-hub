@@ -48,10 +48,14 @@ export function workshopRingDesignApi(request) {
   }
 
   return {
-    getDesignOptions(packageReference, branchReference) {
+    getDesignOptions(packageReference, branchReference, renderMode) {
       return request('/api/v1/workshop-design-options', {
         method: 'GET',
-        query: { packageReference, branchReference },
+        query: {
+          ...(packageReference ? { packageReference } : {}),
+          ...(branchReference ? { branchReference } : {}),
+          ...(renderMode ? { renderMode } : {}),
+        },
         auth: false,
       });
     },

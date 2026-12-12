@@ -115,7 +115,7 @@ export function useRingDifficultyPolicy() {
             ...prev,
             thresholds: {
               ...prev.thresholds,
-              [field]: field === 'silverClayGemstonesAbove' ? value : value,
+              [field]: value,
             },
           }
         : prev

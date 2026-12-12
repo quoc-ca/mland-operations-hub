@@ -1,7 +1,6 @@
 package edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.dto;
 
 import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.domain.DifficultyLevel;
-import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.domain.RecommendationCode;
 import lombok.*;
 
 import java.time.Instant;
@@ -38,7 +37,6 @@ public class PreviewResultDto {
         private String sampleName;
         private String difficultyScore;
         private DifficultyLevel difficultyLevel;
-        private RecommendationCode recommendationCode;
     }
 
     @Data

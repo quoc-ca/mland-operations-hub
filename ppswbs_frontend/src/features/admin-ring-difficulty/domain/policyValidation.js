@@ -17,8 +17,6 @@ export function toPolicyValues(source) {
         mediumMax: '6',
         hardMax: '9',
         veryHardMax: '11',
-        waxAbove: '9',
-        silverClayGemstonesAbove: 5,
       },
     };
   }
@@ -38,8 +36,6 @@ export function toPolicyValues(source) {
       mediumMax: String(source.thresholds?.mediumMax ?? '').trim(),
       hardMax: String(source.thresholds?.hardMax ?? '').trim(),
       veryHardMax: String(source.thresholds?.veryHardMax ?? '').trim(),
-      waxAbove: String(source.thresholds?.waxAbove ?? '').trim(),
-      silverClayGemstonesAbove: Number(source.thresholds?.silverClayGemstonesAbove ?? 0),
     },
   };
 }
@@ -109,16 +105,11 @@ export function validatePolicyCandidate(candidate) {
   }
 
   const th = candidate.thresholds || {};
-  const decimalThresholdKeys = ['easyMax', 'mediumMax', 'hardMax', 'veryHardMax', 'waxAbove'];
+  const decimalThresholdKeys = ['easyMax', 'mediumMax', 'hardMax', 'veryHardMax'];
   for (const k of decimalThresholdKeys) {
     if (!isValidDecimalScore(th[k])) {
       fieldErrors[`thresholds.${k}`] = 'validation.decimalInvalid';
     }
-  }
-
-  const gemCutoff = th.silverClayGemstonesAbove;
-  if (!Number.isInteger(Number(gemCutoff)) || Number(gemCutoff) < 0 || Number(gemCutoff) > 9 || String(gemCutoff).trim() === '') {
-    fieldErrors['thresholds.silverClayGemstonesAbove'] = 'validation.gemstoneCutoffInvalid';
   }
 
   if (
@@ -134,12 +125,6 @@ export function validatePolicyCandidate(candidate) {
     if (!(e < m)) fieldErrors['thresholds.mediumMax'] = 'validation.cutoffOrder';
     if (!(m < h)) fieldErrors['thresholds.hardMax'] = 'validation.cutoffOrder';
     if (!(h < v)) fieldErrors['thresholds.veryHardMax'] = 'validation.cutoffOrder';
-  }
-
-  if (!fieldErrors['thresholds.waxAbove'] && !fieldErrors['thresholds.veryHardMax']) {
-    if (!(Number(th.waxAbove) < Number(th.veryHardMax))) {
-      fieldErrors['thresholds.waxAbove'] = 'validation.waxBelowVeryHard';
-    }
   }
 
   return {
@@ -171,10 +156,9 @@ export function countChangedFields(activePolicy, candidate) {
 
   const aTh = activePolicy.thresholds || {};
   const cTh = candidate.thresholds || {};
-  for (const k of ['easyMax', 'mediumMax', 'hardMax', 'veryHardMax', 'waxAbove']) {
+  for (const k of ['easyMax', 'mediumMax', 'hardMax', 'veryHardMax']) {
     if (String(aTh[k]) !== String(cTh[k]).trim()) count += 1;
   }
-  if (Number(aTh.silverClayGemstonesAbove) !== Number(cTh.silverClayGemstonesAbove)) count += 1;
 
   return count;
 }

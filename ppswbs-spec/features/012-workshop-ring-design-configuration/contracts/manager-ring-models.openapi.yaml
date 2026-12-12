@@ -92,51 +92,6 @@ paths:
           $ref: '#/components/responses/ErrorResponse'
         '409':
           $ref: '#/components/responses/ErrorResponse'
-  /manager/workshop-ring-difficulty-recommendations:
-    get:
-      tags: [Manager Difficulty Tier Recommendations]
-      security:
-        - bearerAuth: []
-      operationId: getDifficultyTierRecommendations
-      summary: Get current 1-to-1 workshop package mappings for the 4 craftable tiers (EASY, MEDIUM, HARD, VERY_HARD), including stalePackageWarning if a mapped 003.2 package was unpublished
-      responses:
-        '200':
-          description: 4-tier recommendation mappings
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/DifficultyTierRecommendationDto'
-        '403':
-          $ref: '#/components/responses/ErrorResponse'
-    put:
-      tags: [Manager Difficulty Tier Recommendations]
-      security:
-        - bearerAuth: []
-      operationId: updateDifficultyTierRecommendations
-      summary: Update 1-to-1 workshop package mappings for EASY, MEDIUM, HARD, VERY_HARD (TOO_RISKY is forbidden)
-      parameters:
-        - $ref: '#/components/parameters/IdempotencyKey'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/UpdateDifficultyTierRecommendationsRequest'
-      responses:
-        '200':
-          description: Updated mappings
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/DifficultyTierRecommendationDto'
-        '403':
-          $ref: '#/components/responses/ErrorResponse'
-        '422':
-          $ref: '#/components/responses/ErrorResponse'
         '422':
           $ref: '#/components/responses/ErrorResponse'
   /catalogue-management/ring-models/events:
@@ -247,51 +202,6 @@ paths:
           $ref: '#/components/responses/ErrorResponse'
         '409':
           $ref: '#/components/responses/ErrorResponse'
-  /manager/workshop-ring-difficulty-recommendations:
-    get:
-      tags: [Manager Difficulty Tier Recommendations]
-      security:
-        - bearerAuth: []
-      operationId: getDifficultyTierRecommendations
-      summary: Get current 1-to-1 workshop package mappings for the 4 craftable tiers (EASY, MEDIUM, HARD, VERY_HARD), including stalePackageWarning if a mapped 003.2 package was unpublished
-      responses:
-        '200':
-          description: 4-tier recommendation mappings
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/DifficultyTierRecommendationDto'
-        '403':
-          $ref: '#/components/responses/ErrorResponse'
-    put:
-      tags: [Manager Difficulty Tier Recommendations]
-      security:
-        - bearerAuth: []
-      operationId: updateDifficultyTierRecommendations
-      summary: Update 1-to-1 workshop package mappings for EASY, MEDIUM, HARD, VERY_HARD (TOO_RISKY is forbidden)
-      parameters:
-        - $ref: '#/components/parameters/IdempotencyKey'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/UpdateDifficultyTierRecommendationsRequest'
-      responses:
-        '200':
-          description: Updated mappings
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/DifficultyTierRecommendationDto'
-        '403':
-          $ref: '#/components/responses/ErrorResponse'
-        '422':
-          $ref: '#/components/responses/ErrorResponse'
     delete:
       tags: [Manager Suggested Ring Models]
       security:
@@ -316,51 +226,6 @@ paths:
         '403':
           $ref: '#/components/responses/ErrorResponse'
         '409':
-          $ref: '#/components/responses/ErrorResponse'
-  /manager/workshop-ring-difficulty-recommendations:
-    get:
-      tags: [Manager Difficulty Tier Recommendations]
-      security:
-        - bearerAuth: []
-      operationId: getDifficultyTierRecommendations
-      summary: Get current 1-to-1 workshop package mappings for the 4 craftable tiers (EASY, MEDIUM, HARD, VERY_HARD), including stalePackageWarning if a mapped 003.2 package was unpublished
-      responses:
-        '200':
-          description: 4-tier recommendation mappings
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/DifficultyTierRecommendationDto'
-        '403':
-          $ref: '#/components/responses/ErrorResponse'
-    put:
-      tags: [Manager Difficulty Tier Recommendations]
-      security:
-        - bearerAuth: []
-      operationId: updateDifficultyTierRecommendations
-      summary: Update 1-to-1 workshop package mappings for EASY, MEDIUM, HARD, VERY_HARD (TOO_RISKY is forbidden)
-      parameters:
-        - $ref: '#/components/parameters/IdempotencyKey'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/UpdateDifficultyTierRecommendationsRequest'
-      responses:
-        '200':
-          description: Updated mappings
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/DifficultyTierRecommendationDto'
-        '403':
-          $ref: '#/components/responses/ErrorResponse'
-        '422':
           $ref: '#/components/responses/ErrorResponse'
   /catalogue-management/ring-models/{modelCode}/draft:
     put:
@@ -393,51 +258,6 @@ paths:
           $ref: '#/components/responses/ErrorResponse'
         '409':
           $ref: '#/components/responses/ErrorResponse'
-  /manager/workshop-ring-difficulty-recommendations:
-    get:
-      tags: [Manager Difficulty Tier Recommendations]
-      security:
-        - bearerAuth: []
-      operationId: getDifficultyTierRecommendations
-      summary: Get current 1-to-1 workshop package mappings for the 4 craftable tiers (EASY, MEDIUM, HARD, VERY_HARD), including stalePackageWarning if a mapped 003.2 package was unpublished
-      responses:
-        '200':
-          description: 4-tier recommendation mappings
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/DifficultyTierRecommendationDto'
-        '403':
-          $ref: '#/components/responses/ErrorResponse'
-    put:
-      tags: [Manager Difficulty Tier Recommendations]
-      security:
-        - bearerAuth: []
-      operationId: updateDifficultyTierRecommendations
-      summary: Update 1-to-1 workshop package mappings for EASY, MEDIUM, HARD, VERY_HARD (TOO_RISKY is forbidden)
-      parameters:
-        - $ref: '#/components/parameters/IdempotencyKey'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/UpdateDifficultyTierRecommendationsRequest'
-      responses:
-        '200':
-          description: Updated mappings
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/DifficultyTierRecommendationDto'
-        '403':
-          $ref: '#/components/responses/ErrorResponse'
-        '422':
-          $ref: '#/components/responses/ErrorResponse'
   /catalogue-management/ring-models/{modelCode}:
     put:
       tags: [Manager Suggested Ring Models]
@@ -469,53 +289,6 @@ paths:
         '403':
           $ref: '#/components/responses/ErrorResponse'
         '409':
-          $ref: '#/components/responses/ErrorResponse'
-  /manager/workshop-ring-difficulty-recommendations:
-    get:
-      tags: [Manager Difficulty Tier Recommendations]
-      security:
-        - bearerAuth: []
-      operationId: getDifficultyTierRecommendations
-      summary: Get current 1-to-1 workshop package mappings for the 4 craftable tiers (EASY, MEDIUM, HARD, VERY_HARD), including stalePackageWarning if a mapped 003.2 package was unpublished
-      responses:
-        '200':
-          description: 4-tier recommendation mappings
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/DifficultyTierRecommendationDto'
-        '403':
-          $ref: '#/components/responses/ErrorResponse'
-    put:
-      tags: [Manager Difficulty Tier Recommendations]
-      security:
-        - bearerAuth: []
-      operationId: updateDifficultyTierRecommendations
-      summary: Update 1-to-1 workshop package mappings for EASY, MEDIUM, HARD, VERY_HARD (TOO_RISKY is forbidden)
-      parameters:
-        - $ref: '#/components/parameters/IdempotencyKey'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/UpdateDifficultyTierRecommendationsRequest'
-      responses:
-        '200':
-          description: Updated mappings
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/DifficultyTierRecommendationDto'
-        '403':
-          $ref: '#/components/responses/ErrorResponse'
-        '422':
-          $ref: '#/components/responses/ErrorResponse'
-        '422':
           $ref: '#/components/responses/ErrorResponse'
     delete:
       tags: [Manager Suggested Ring Models]

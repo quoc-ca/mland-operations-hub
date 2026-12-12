@@ -43,6 +43,7 @@ export const GROUPS = [
       },
       { id: 'categories', vi: 'Danh mục', en: 'Categories', to: '/catalogue-management/categories', match: ['/catalogue-management/categories*'], visible: staffOrManager },
       { id: 'ring-models', vi: 'Mẫu nhẫn gợi ý', en: 'Suggested ring models', to: '/catalogue-management/ring-models', match: ['/catalogue-management/ring-models*'], visible: manager },
+      { id: 'ring-tier-mapping', vi: 'Difficulty-Tier Workshop Mapping', en: 'Difficulty-Tier Workshop Mapping', to: '/catalogue-management/ring-difficulty-mapping', match: ['/catalogue-management/ring-difficulty-mapping*'], visible: manager },
     ],
   },
   {

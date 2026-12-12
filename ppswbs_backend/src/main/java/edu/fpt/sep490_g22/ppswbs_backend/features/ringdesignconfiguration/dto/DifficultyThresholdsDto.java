@@ -1,10 +1,7 @@
 package edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.dto;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import jakarta.validation.constraints.Max;
-import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import lombok.*;
 
@@ -32,13 +29,4 @@ public class DifficultyThresholdsDto {
     @NotBlank
     @Pattern(regexp = DECIMAL_REGEX, message = "veryHardMax không hợp lệ")
     private String veryHardMax;
-
-    @NotBlank
-    @Pattern(regexp = DECIMAL_REGEX, message = "waxAbove không hợp lệ")
-    private String waxAbove;
-
-    @NotNull
-    @Min(0)
-    @Max(9)
-    private Integer silverClayGemstonesAbove;
 }

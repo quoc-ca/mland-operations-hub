@@ -94,7 +94,7 @@ describe('navigation model', () => {
     expect(visibleTabs(GROUPS.find(group => group.id === 'system'), 'MANAGER')).toHaveLength(4);
     expect(visibleTabs(GROUPS.find(group => group.id === 'system'), 'ADMIN').map(t => t.id)).toEqual(['email-templates', 'delivery-logs', 'ring-difficulty']);
     expect(visibleTabs(GROUPS.find(group => group.id === 'products'), 'STAFF').map(t => t.id)).toEqual(['list', 'categories']);
-    expect(visibleTabs(GROUPS.find(group => group.id === 'products'), 'MANAGER').map(t => t.id)).toEqual(['list', 'categories', 'ring-models']);
+    expect(visibleTabs(GROUPS.find(group => group.id === 'products'), 'MANAGER').map(t => t.id)).toEqual(['list', 'categories', 'ring-models', 'ring-tier-mapping']);
     expect(links('MANAGER')).toContain('/catalogue-management/ring-models');
     expect(links('MANAGER')).toContain('/operations/banners');
     expect(links('STAFF')).not.toContain('/catalogue-management/ring-models');

@@ -27,6 +27,7 @@ public class WorkshopRingDesignApplicationService {
     private final DesignOptionRulesPort rulesPort;
     private final ObjectMapper objectMapper;
     private final DesignMediaService designMediaService;
+    private final ManagerDifficultyTierRecommendationService tierRecommendationService;
 
     public WorkshopRingDesignApplicationService(
             RingDesignRepository designRepository,
@@ -36,7 +37,19 @@ public class WorkshopRingDesignApplicationService {
             DesignOptionRulesPort rulesPort,
             ObjectMapper objectMapper) {
         this(designRepository, catalogueModelRepository, guestSessionService,
-                idempotencyService, rulesPort, objectMapper, null);
+                idempotencyService, rulesPort, objectMapper, null, null);
+    }
+
+    public WorkshopRingDesignApplicationService(
+            RingDesignRepository designRepository,
+            RingCatalogueModelRepository catalogueModelRepository,
+            GuestDesignSessionService guestSessionService,
+            RingDesignIdempotencyService idempotencyService,
+            DesignOptionRulesPort rulesPort,
+            ObjectMapper objectMapper,
+            DesignMediaService designMediaService) {
+        this(designRepository, catalogueModelRepository, guestSessionService,
+                idempotencyService, rulesPort, objectMapper, designMediaService, null);
     }
 
     @Autowired
@@ -47,7 +60,8 @@ public class WorkshopRingDesignApplicationService {
             RingDesignIdempotencyService idempotencyService,
             DesignOptionRulesPort rulesPort,
             ObjectMapper objectMapper,
-            DesignMediaService designMediaService) {
+            DesignMediaService designMediaService,
+            ManagerDifficultyTierRecommendationService tierRecommendationService) {
         this.designRepository = designRepository;
         this.catalogueModelRepository = catalogueModelRepository;
         this.guestSessionService = guestSessionService;
@@ -55,6 +69,7 @@ public class WorkshopRingDesignApplicationService {
         this.rulesPort = rulesPort;
         this.objectMapper = objectMapper;
         this.designMediaService = designMediaService;
+        this.tierRecommendationService = tierRecommendationService;
     }
 
     @Transactional
@@ -85,6 +100,7 @@ public class WorkshopRingDesignApplicationService {
         snapshotMap.put("attachments", Collections.emptyList());
         snapshotMap.put("engraving", Map.of("enabled", false));
         List<RingSectorDto> initialSectors = new ArrayList<>();
+        List<Gemstone3dPlacementDto> initialGemstones3d = new ArrayList<>();
         if (is3dMode) {
             RingSectorDto defaultSector = RingSectorDto.builder()
                     .sectorIndex(0)
@@ -108,8 +124,18 @@ public class WorkshopRingDesignApplicationService {
                     .findByModelCode(request.getSourceModelReference().trim())
                     .orElseThrow(() -> RingDesignException.businessInvalid("DESIGN_OPTION_INVALID",
                             "Mẫu thiết kế catalogue không tồn tại.", List.of(request.getSourceModelReference())));
+            String modelMode = model.getRenderMode() != null ? model.getRenderMode().trim().toUpperCase() : "2D";
+            if (request.getRenderMode() != null && !request.getRenderMode().isBlank()
+                    && !modelMode.equalsIgnoreCase(request.getRenderMode().trim())) {
+                throw RingDesignException.businessInvalid(
+                        "DESIGN_OPTION_INVALID",
+                        "Chế độ hiển thị (renderMode) không khớp với mẫu gợi ý đã chọn.",
+                        List.of("Model renderMode: " + modelMode + ", requested: " + request.getRenderMode()));
+            }
+            is3dMode = "3D".equals(modelMode);
             materialRef = model.getMaterialReference();
             shapeRef = model.getShapeReference();
+            snapshotMap = new HashMap<>();
             if (model.getDefaultComponents() != null) {
                 try {
                     snapshotMap = objectMapper.readValue(model.getDefaultComponents(), new TypeReference<>() {
@@ -117,11 +143,62 @@ public class WorkshopRingDesignApplicationService {
                 } catch (Exception ignored) {
                 }
             }
+            snapshotMap.put("renderMode", modelMode);
+            snapshotMap.putIfAbsent("engraving", Map.of("enabled", false));
+            if (is3dMode) {
+                initialSectors.clear();
+                initialGemstones3d.clear();
+                snapshotMap.put("components", Collections.emptyList());
+                if (model.getDefault3dConfigJson() != null && !model.getDefault3dConfigJson().isBlank()) {
+                    try {
+                        ManagerRingModelDtos.Default3dConfigPayload cfg = objectMapper.readValue(
+                                model.getDefault3dConfigJson(),
+                                ManagerRingModelDtos.Default3dConfigPayload.class);
+                        if (cfg != null && cfg.sectors() != null && !cfg.sectors().isEmpty()) {
+                            for (var s : cfg.sectors()) {
+                                initialSectors.add(RingSectorDto.builder()
+                                        .sectorIndex(s.sectorIndex())
+                                        .profileShape(s.profileShape())
+                                        .surfaceTexture(s.surfaceTexture())
+                                        .bandWidthMm(s.bandWidthMm() != null ? s.bandWidthMm() : new BigDecimal("3.5"))
+                                        .thicknessMm(s.thicknessMm() != null ? s.thicknessMm() : new BigDecimal("1.8"))
+                                        .build());
+                            }
+                            if (cfg.gemstones3d() != null) {
+                                for (var g : cfg.gemstones3d()) {
+                                    initialGemstones3d.add(Gemstone3dPlacementDto.builder()
+                                            .id(g.id())
+                                            .reference(g.reference())
+                                            .theta(g.theta())
+                                            .vOffset(g.vOffset())
+                                            .build());
+                                }
+                            }
+                            snapshotMap.put("sectorCount", cfg.sectorCount());
+                            snapshotMap.put("sectors", initialSectors);
+                            snapshotMap.put("gemstones3d", initialGemstones3d);
+                        }
+                    } catch (Exception ignored) {
+                    }
+                }
+                if (initialSectors.isEmpty()) {
+                    initialSectors.add(RingSectorDto.builder()
+                            .sectorIndex(0)
+                            .bandWidthMm(new BigDecimal("3.5"))
+                            .thicknessMm(new BigDecimal("1.8"))
+                            .profileShape("domed")
+                            .surfaceTexture("polished")
+                            .build());
+                    snapshotMap.put("sectorCount", 1);
+                    snapshotMap.put("sectors", initialSectors);
+                    snapshotMap.put("gemstones3d", Collections.emptyList());
+                }
+            }
         }
 
         List<ComponentSelectionDto> initialComponents = Collections.emptyList();
         List<AttachmentSelectionDto> initialAttachments = Collections.emptyList();
-        if (snapshotMap.get("components") instanceof List<?> list) {
+        if (!is3dMode && snapshotMap.get("components") instanceof List<?> list) {
             try {
                 initialComponents = objectMapper.convertValue(list, new TypeReference<>() {});
             } catch (Exception ignored) {
@@ -137,8 +214,9 @@ public class WorkshopRingDesignApplicationService {
         SaveDesignVersionRequest dummyValidationReq = SaveDesignVersionRequest.builder()
                 .packageReference(request.getPackageReference())
                 .renderMode(is3dMode ? "3D" : "2D")
-                .sectorCount(is3dMode ? 1 : null)
+                .sectorCount(is3dMode ? initialSectors.size() : null)
                 .sectors(initialSectors)
+                .gemstones3d(initialGemstones3d)
                 .materialReference(materialRef)
                 .shapeReference(shapeRef)
                 .ringSize(ringSize)
@@ -148,6 +226,7 @@ public class WorkshopRingDesignApplicationService {
                 .build();
 
         EvaluationResultDto eval = rulesPort.evaluate(dummyValidationReq);
+        applyDynamicRecommendation(eval);
         ValidationResultDto val = rulesPort.validateCompatibility(dummyValidationReq, null);
 
         RingDesign initialDesign = RingDesign.builder()
@@ -174,7 +253,7 @@ public class WorkshopRingDesignApplicationService {
                 .policyVersionId(eval.getPolicyVersionId())
                 .difficultyLevel(eval.getDifficultyLevel() != null ? eval.getDifficultyLevel().name() : null)
                 .recommendationCode(eval.getRecommendationCode() != null ? eval.getRecommendationCode().name() : null)
-                .recommendedPackageReference(eval.getRecommendedPackageReference())
+                .recommendedPackageReference(null)
                 .materialDisclosure(eval.getMaterialDisclosure())
                 .evaluatedAt(java.time.Instant.now())
                 .status(RingDesignStatus.DRAFT)
@@ -264,25 +343,40 @@ public class WorkshopRingDesignApplicationService {
             } catch (IllegalArgumentException ignored) {
             }
         }
-        RecommendationCode recCode = null;
-        if (d.getRecommendationCode() != null) {
-            try {
-                recCode = RecommendationCode.valueOf(d.getRecommendationCode());
-            } catch (IllegalArgumentException ignored) {
-            }
-        }
-        return EvaluationResultDto.builder()
+        EvaluationResultDto dto = EvaluationResultDto.builder()
                 .policyVersionId(d.getPolicyVersionId())
                 .estimatedPrice(d.getEstimatedPrice() != null ? d.getEstimatedPrice().toPlainString() : "0.00")
                 .difficultyScore(d.getDifficultyScore() != null ? d.getDifficultyScore().toPlainString() : "1.0000")
                 .difficultyLevel(level)
-                .recommendationCode(recCode)
-                .recommendedPackageReference(d.getRecommendedPackageReference())
-                .materialDisclosure(d.getMaterialDisclosure())
+                .materialDisclosure(null)
                 .rulesVersion(d.getRulesVersion() != null ? d.getRulesVersion() : "2026.11-v1.0")
                 .currency(d.getCurrency() != null ? d.getCurrency() : "VND")
                 .advisory(true)
                 .build();
+        applyDynamicRecommendation(dto);
+        return dto;
+    }
+
+    private void applyDynamicRecommendation(EvaluationResultDto eval) {
+        if (eval == null) {
+            return;
+        }
+        if (tierRecommendationService != null) {
+            var rec = tierRecommendationService.resolveRecommendation(eval.getDifficultyLevel());
+            eval.setRecommendationCode(rec.recommendationCode());
+            eval.setRecommendedPackageReference(rec.packageReference());
+            eval.setPackageUrl(rec.packageUrl());
+            eval.setRecommendationReason(rec.reason());
+            eval.setMaterialDisclosure(null);
+        } else if (eval.getDifficultyLevel() == DifficultyLevel.TOO_RISKY) {
+            eval.setRecommendationCode(RecommendationCode.TOO_RISKY);
+            eval.setRecommendedPackageReference(null);
+            eval.setPackageUrl(null);
+        } else {
+            eval.setRecommendationCode(RecommendationCode.NO_MAPPED_PACKAGE);
+            eval.setRecommendedPackageReference(null);
+            eval.setPackageUrl("/workshops");
+        }
     }
 
     @Transactional(readOnly = true)
@@ -359,6 +453,7 @@ public class WorkshopRingDesignApplicationService {
         }
 
         EvaluationResultDto eval = rulesPort.evaluate(request);
+        applyDynamicRecommendation(eval);
 
         Map<String, Object> snapshotMap = new HashMap<>();
         snapshotMap.put("renderMode", requestedMode);
@@ -411,7 +506,7 @@ public class WorkshopRingDesignApplicationService {
             latest.setPolicyVersionId(eval.getPolicyVersionId());
             latest.setDifficultyLevel(eval.getDifficultyLevel() != null ? eval.getDifficultyLevel().name() : null);
             latest.setRecommendationCode(eval.getRecommendationCode() != null ? eval.getRecommendationCode().name() : null);
-            latest.setRecommendedPackageReference(eval.getRecommendedPackageReference());
+            latest.setRecommendedPackageReference(null);
             latest.setMaterialDisclosure(eval.getMaterialDisclosure());
             latest.setEvaluatedAt(java.time.Instant.now());
             latest.setStatus(RingDesignStatus.SAVED);
@@ -438,7 +533,7 @@ public class WorkshopRingDesignApplicationService {
                     .policyVersionId(eval.getPolicyVersionId())
                     .difficultyLevel(eval.getDifficultyLevel() != null ? eval.getDifficultyLevel().name() : null)
                     .recommendationCode(eval.getRecommendationCode() != null ? eval.getRecommendationCode().name() : null)
-                    .recommendedPackageReference(eval.getRecommendedPackageReference())
+                    .recommendedPackageReference(null)
                     .materialDisclosure(eval.getMaterialDisclosure())
                     .evaluatedAt(java.time.Instant.now())
                     .status(RingDesignStatus.SAVED)

@@ -1,6 +1,7 @@
 package edu.fpt.sep490_g22.ppswbs_backend.configuration;
 
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.PublicEndpointPolicy;
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.Filter;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -63,6 +64,7 @@ public class SecurityConfiguration {
                                     correlationId);
                         }))
                 .authorizeHttpRequests(auth -> auth
+                        .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll()
                         .requestMatchers(PublicEndpointPolicy.permitAllMatchers()).permitAll()
                         .requestMatchers("/api/**").authenticated()
                         .anyRequest().denyAll());

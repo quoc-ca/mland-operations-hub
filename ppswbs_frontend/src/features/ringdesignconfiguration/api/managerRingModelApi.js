@@ -1,5 +1,18 @@
-export function listManagerRingModels(http) {
-  return http('/api/v1/catalogue-management/ring-models', { method: 'GET' });
+export function listManagerRingModels(http, renderMode) {
+  const qs = renderMode ? `?renderMode=${encodeURIComponent(renderMode)}` : '';
+  return http(`/api/v1/catalogue-management/ring-models${qs}`, { method: 'GET' });
+}
+
+export function getDifficultyTierRecommendations(http) {
+  return http('/api/v1/manager/workshop-ring-difficulty-recommendations', { method: 'GET' });
+}
+
+export function updateDifficultyTierRecommendations(http, mappings, idempotencyKey) {
+  return http('/api/v1/manager/workshop-ring-difficulty-recommendations', {
+    method: 'PUT',
+    body: { mappings },
+    idempotencyKey,
+  });
 }
 
 export function createRingModel(http, payload, idempotencyKey) {

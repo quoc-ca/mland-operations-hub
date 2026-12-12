@@ -12,7 +12,6 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.dto.BookingGro
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.dto.GroupActionOutcomeResponse;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.entity.BookingAuditEvidence;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.entity.BookingGroup;
-import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.entity.BookingGroupLineSession;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.entity.BookingGroupMagicLink;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.entity.BookingStatus;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.entity.MagicLinkLifecycleStatus;

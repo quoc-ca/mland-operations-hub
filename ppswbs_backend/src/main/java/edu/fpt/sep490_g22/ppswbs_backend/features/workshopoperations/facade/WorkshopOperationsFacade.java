@@ -72,7 +72,10 @@ public interface WorkshopOperationsFacade {
     java.util.List<WorkshopLocationSnapshot> listActiveLocations();
 
     /** Minimal published workshop package reference for CTA/model allowlisting (016, 012). */
-    record PublishedPackageRef(String packageId, String name) {
+    record PublishedPackageRef(String packageId, String name, String description) {
+        public PublishedPackageRef(String packageId, String name) {
+            this(packageId, name, null);
+        }
     }
 
     /** Read-only list of currently published workshop packages (016, 012). */

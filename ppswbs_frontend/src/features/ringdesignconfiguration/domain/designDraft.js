@@ -93,9 +93,6 @@ export function createDefaultDraft(packageReference = '', sourceModel = null) {
 export function validateDraftClient(draft, t = viT) {
   const errors = {};
 
-  if (!draft.packageReference) {
-    errors.packageReference = t('validation.package');
-  }
   if (!draft.materialReference) {
     errors.materialReference = t('validation.material');
   }
@@ -211,7 +208,7 @@ export function normalizeDraftForSave(draft) {
   }
 
   return {
-    packageReference: draft.packageReference,
+    packageReference: draft.packageReference || null,
     materialReference: draft.materialReference,
     shapeReference: draft.shapeReference,
     ringSize: String(draft.ringSize),

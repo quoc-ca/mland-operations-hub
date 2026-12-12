@@ -16,9 +16,12 @@ public class WorkshopDesignOptionsController {
     @GetMapping
     public ResponseEntity<DesignOptionsResponseDto> getWorkshopDesignOptions(
             @RequestParam(required = false) String packageReference,
-            @RequestParam(required = false) String branchReference
+            @RequestParam(required = false) String branchReference,
+            @RequestParam(required = false) String renderMode
     ) {
-        DesignOptionsResponseDto response = rulesPort.loadPackageOptions(packageReference, branchReference);
+        DesignOptionsResponseDto response = (renderMode == null || renderMode.isBlank())
+                ? rulesPort.loadPackageOptions(packageReference, branchReference)
+                : rulesPort.loadPackageOptions(packageReference, branchReference, renderMode);
         return ResponseEntity.ok(response);
     }
 }

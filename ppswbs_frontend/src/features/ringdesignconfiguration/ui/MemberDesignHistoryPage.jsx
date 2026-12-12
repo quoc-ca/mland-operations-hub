@@ -453,7 +453,7 @@ export default function MemberDesignHistoryPage() {
                 type="button"
                 className="ring-btn-primary"
                 style={{ width: 'auto', marginTop: '1rem' }}
-                onClick={() => navigate('/workshops/PKG-COUPLE-SILVER/design/configure')}
+                onClick={() => navigate('/design/rings/configure')}
               >
                 {t.createFirstDesign}
               </button>
@@ -542,7 +542,7 @@ export default function MemberDesignHistoryPage() {
                         className="ring-btn-secondary"
                         style={{ whiteSpace: 'nowrap', flexShrink: 0 }}
                         onClick={() =>
-                          navigate(`/workshops/${encodeURIComponent(d.packageReference)}/design/${encodeURIComponent(d.designId)}`)
+                          navigate(`/design/rings/${encodeURIComponent(d.designId)}`)
                         }
                       >
                         {lang === 'en' ? 'Details →' : 'Xem chi tiết →'}
@@ -553,7 +553,7 @@ export default function MemberDesignHistoryPage() {
                         style={{ whiteSpace: 'nowrap', flexShrink: 0 }}
                         onClick={() =>
                           navigate(
-                            `/workshops/${encodeURIComponent(d.packageReference || 'PKG-COUPLE-SILVER')}/design/${is3d ? 'configure-3d' : 'configure'}?mode=EDIT&designId=${encodeURIComponent(
+                            `/design/rings/${is3d ? 'configure-3d' : 'configure'}?mode=EDIT&designId=${encodeURIComponent(
                               d.designId
                             )}`
                           )

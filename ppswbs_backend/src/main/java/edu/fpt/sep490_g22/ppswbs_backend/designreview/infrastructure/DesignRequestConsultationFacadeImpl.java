@@ -2,7 +2,6 @@ package edu.fpt.sep490_g22.ppswbs_backend.designreview.infrastructure;
 
 import edu.fpt.sep490_g22.ppswbs_backend.designreview.domain.DesignRequest;
 import edu.fpt.sep490_g22.ppswbs_backend.designreview.domain.DesignRequestImage;
-import edu.fpt.sep490_g22.ppswbs_backend.designreview.domain.TemporaryImageReference;
 import edu.fpt.sep490_g22.ppswbs_backend.designreview.facade.DesignRequestConsultationFacade;
 import edu.fpt.sep490_g22.ppswbs_backend.designreview.facade.DesignRequestConsultationOption;
 import lombok.RequiredArgsConstructor;

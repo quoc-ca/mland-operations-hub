@@ -13,14 +13,12 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.service.Fac
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.service.FacadeCommandIdempotencyManager.ClaimStatus;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.service.WorkshopPackageReservationPolicy;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.service.WorkshopAddOnService;
-import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.service.AttendanceCorrectionWindowPolicy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.*;
 
 @Service
@@ -429,7 +427,7 @@ public class WorkshopOperationsFacadeImpl implements WorkshopOperationsFacade {
     public List<PublishedPackageRef> listPublishedPackages() {
         if (packageRepository == null) return List.of();
         return packageRepository.findByStateOrderByIdAsc(WorkshopPackageState.PUBLISHED).stream()
-                .map(pkg -> new PublishedPackageRef(String.valueOf(pkg.getId()), pkg.getName()))
+                .map(pkg -> new PublishedPackageRef(String.valueOf(pkg.getId()), pkg.getName(), pkg.getDescription()))
                 .toList();
     }
 }

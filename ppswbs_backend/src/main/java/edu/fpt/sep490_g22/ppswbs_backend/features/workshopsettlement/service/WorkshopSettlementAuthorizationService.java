@@ -8,7 +8,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.UUID;
-import java.util.List;
 
 /** Centralizes Settlement role/status/location checks without reading Firebase claims directly. */
 @Service

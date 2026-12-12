@@ -98,12 +98,12 @@ class ManagerRingModelControllerMockMvcTest {
     void listModelsForManager() throws Exception {
         authenticateAsManager();
         ManagerRingModelDto dto = new ManagerRingModelDto(
-                "MOD-1", "PKG-COUPLE-SILVER", "Classic", "Desc",
-                "MAT-SILVER-925", "SHP-CLASSIC-ROUND", null, UUID.randomUUID(),
+                "MOD-1", "2D", "Classic", "Desc",
+                "MAT-SILVER-925", "SHP-CLASSIC-ROUND", null, null, UUID.randomUUID(),
                 true, "IDLE", null, null, null, null,
-                "1.50", "EASY", "850000", "STANDARD_RECOMMENDED", true, null, false, false
+                "1.50", "EASY", "850000", true, null, false
         );
-        when(modelService.listModels(any())).thenReturn(List.of(dto));
+        when(modelService.listModels(any(), any())).thenReturn(List.of(dto));
 
         mockMvc.perform(get("/api/v1/catalogue-management/ring-models"))
                 .andExpect(status().isOk())

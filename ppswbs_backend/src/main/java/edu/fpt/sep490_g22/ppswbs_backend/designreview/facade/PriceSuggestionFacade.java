@@ -1,6 +1,5 @@
 package edu.fpt.sep490_g22.ppswbs_backend.designreview.facade;
 
-import edu.fpt.sep490_g22.ppswbs_backend.designreview.domain.PriceSuggestion;
 import edu.fpt.sep490_g22.ppswbs_backend.designreview.infrastructure.PriceSuggestionRepository;
 import lombok.AllArgsConstructor;
 import lombok.Builder;

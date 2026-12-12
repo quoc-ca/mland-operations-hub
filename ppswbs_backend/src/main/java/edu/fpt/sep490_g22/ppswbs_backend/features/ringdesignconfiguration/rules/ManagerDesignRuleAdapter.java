@@ -5,11 +5,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.dao.*;
 import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.domain.*;
 import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.dto.*;
-import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.rules.RingDifficultyPolicyEvaluator.OptionKey;
 import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.rules.RingDifficultyPolicyEvaluator.PolicySnapshot;
 import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.rules.RingDifficultyPolicyEvaluator.RecommendationOutcome;
 import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.service.RingDifficultyPolicyAccessService;
 import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.service.RingDifficultyPolicyAccessService.LoadedPolicy;
+import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.service.RingDesignException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -60,9 +60,24 @@ public class ManagerDesignRuleAdapter implements DesignOptionRulesPort {
 
     @Override
     public DesignOptionsResponseDto loadPackageOptions(String packageReference, String branchReference) {
+        return loadPackageOptions(packageReference, branchReference, null);
+    }
+
+    @Override
+    public DesignOptionsResponseDto loadPackageOptions(String packageReference, String branchReference, String renderMode) {
         String normalizedPkg = (packageReference != null && !packageReference.isBlank())
                 ? packageReference.trim()
                 : null;
+        String normalizedMode = null;
+        if (renderMode != null && !renderMode.isBlank()) {
+            normalizedMode = renderMode.trim().toUpperCase();
+            if (!"2D".equals(normalizedMode) && !"3D".equals(normalizedMode)) {
+                throw RingDesignException.businessInvalid(
+                        "DESIGN_VALIDATION_FAILED",
+                        "renderMode không hợp lệ (chỉ hỗ trợ 2D hoặc 3D).",
+                        List.of("Invalid renderMode: " + renderMode));
+            }
+        }
 
         LoadedPolicy loadedPolicy = loadPolicyOrNull();
         PolicySnapshot policy = loadedPolicy != null ? loadedPolicy.snapshot() : null;
@@ -72,8 +87,8 @@ public class ManagerDesignRuleAdapter implements DesignOptionRulesPort {
         List<RingShape> shapes = shapeRepository.findAllByIsActiveTrue();
         List<RingGemstone> gemstones = gemstoneRepository.findAllByIsActiveTrue();
         List<RingAttachment> attachments = attachmentRepository.findAllByIsActiveTrue();
-        List<RingCatalogueModel> models = normalizedPkg != null
-                ? catalogueModelRepository.findAllByPackageReferenceAndIsActiveTrue(normalizedPkg)
+        List<RingCatalogueModel> models = normalizedMode != null
+                ? catalogueModelRepository.findAllByRenderModeAndIsActiveTrueOrderByIdAsc(normalizedMode)
                 : catalogueModelRepository.findAllByIsActiveTrue();
 
         return DesignOptionsResponseDto.builder()
@@ -720,20 +735,20 @@ public class ManagerDesignRuleAdapter implements DesignOptionRulesPort {
                 new BigDecimal("6.0000"),
                 new BigDecimal("9.0000"),
                 new BigDecimal("11.0000"),
-                new BigDecimal("9.0000"),
-                5,
                 Map.of()
         );
     }
 
     @SuppressWarnings("unchecked")
     private DesignOptionsResponseDto.ModelOptionDto toModelOptionDto(RingCatalogueModel mod, PolicySnapshot policy) {
+        String renderMode = mod.getRenderMode() != null ? mod.getRenderMode().trim().toUpperCase() : "2D";
+        boolean is3d = "3D".equals(renderMode);
         List<ComponentSelectionDto> defaultComponents = new ArrayList<>();
         List<AttachmentSelectionDto> defaultAttachments = new ArrayList<>();
         if (mod.getDefaultComponents() != null && !mod.getDefaultComponents().isBlank() && objectMapper != null) {
             try {
                 Map<String, Object> root = objectMapper.readValue(mod.getDefaultComponents(), new TypeReference<>() {});
-                if (root.get("components") instanceof List<?> list) {
+                if (!is3d && root.get("components") instanceof List<?> list) {
                     defaultComponents = objectMapper.convertValue(list, new TypeReference<>() {});
                 }
                 if (root.get("attachments") instanceof List<?> list) {
@@ -743,28 +758,105 @@ public class ManagerDesignRuleAdapter implements DesignOptionRulesPort {
             }
         }
 
+        Integer sectorCount = null;
+        List<RingSectorDto> sectors = null;
+        List<Gemstone3dPlacementDto> gemstones3d = null;
+        if (is3d && mod.getDefault3dConfigJson() != null && !mod.getDefault3dConfigJson().isBlank() && objectMapper != null) {
+            try {
+                ManagerRingModelDtos.Default3dConfigPayload cfg = objectMapper.readValue(
+                        mod.getDefault3dConfigJson(),
+                        ManagerRingModelDtos.Default3dConfigPayload.class
+                );
+                if (cfg != null) {
+                    sectorCount = cfg.sectorCount();
+                    sectors = cfg.sectors() == null ? List.of() : cfg.sectors().stream()
+                            .map(s -> RingSectorDto.builder()
+                                    .sectorIndex(s.sectorIndex())
+                                    .profileShape(s.profileShape())
+                                    .surfaceTexture(s.surfaceTexture())
+                                    .bandWidthMm(s.bandWidthMm() != null ? s.bandWidthMm() : new BigDecimal("3.5"))
+                                    .thicknessMm(s.thicknessMm() != null ? s.thicknessMm() : new BigDecimal("1.8"))
+                                    .build())
+                            .toList();
+                    gemstones3d = cfg.gemstones3d() == null ? List.of() : cfg.gemstones3d().stream()
+                            .map(g -> Gemstone3dPlacementDto.builder()
+                                    .id(g.id())
+                                    .reference(g.reference())
+                                    .theta(g.theta())
+                                    .vOffset(g.vOffset())
+                                    .build())
+                            .toList();
+                }
+            } catch (Exception ignored) {
+            }
+        }
+
         PolicySnapshot effective = policy != null ? policy : defaultFallbackSnapshot();
         BigDecimal total = BigDecimal.ZERO;
         BigDecimal matScore = effective.scoreOf(OptionScoreKind.MATERIAL, mod.getMaterialReference());
-        BigDecimal shpScore = effective.scoreOf(OptionScoreKind.SHAPE, mod.getShapeReference());
         boolean selectable = true;
         if (matScore != null) {
             total = total.add(matScore);
         } else if (policy != null && !policy.optionScores().isEmpty()) {
             selectable = false;
         }
-        if (shpScore != null) {
-            total = total.add(shpScore);
-        } else if (policy != null && !policy.optionScores().isEmpty()) {
-            selectable = false;
-        }
-        for (ComponentSelectionDto c : defaultComponents) {
-            int qty = c.getQuantity() != null ? c.getQuantity() : 1;
-            BigDecimal gs = effective.scoreOf(OptionScoreKind.GEMSTONE, c.getReference());
-            if (gs != null) {
-                total = total.add(gs.multiply(BigDecimal.valueOf(qty)));
+        if (is3d) {
+            if (sectors == null || sectors.isEmpty()) {
+                selectable = false;
+            } else {
+                BigDecimal maxSectorScore = BigDecimal.ZERO;
+                java.util.Set<String> distinct = new java.util.HashSet<>();
+                for (RingSectorDto s : sectors) {
+                    String prof = s.getProfileShape() != null ? s.getProfileShape().trim().toLowerCase() : "";
+                    String tex = s.getSurfaceTexture() != null ? s.getSurfaceTexture().trim().toLowerCase() : "";
+                    BigDecimal ps = effective.scoreOf(OptionScoreKind.PROFILE_3D, prof);
+                    BigDecimal ts = effective.scoreOf(OptionScoreKind.TEXTURE_3D, tex);
+                    if (ps == null && (policy == null || policy.optionScores().isEmpty())) {
+                        ps = defaultProfile3dScore(prof);
+                    }
+                    if (ts == null && (policy == null || policy.optionScores().isEmpty())) {
+                        ts = defaultTexture3dScore(tex);
+                    }
+                    if (ps == null || ts == null) {
+                        selectable = false;
+                    } else {
+                        BigDecimal sum = ps.add(ts);
+                        if (sum.compareTo(maxSectorScore) > 0) {
+                            maxSectorScore = sum;
+                        }
+                    }
+                    distinct.add(prof + "|" + tex);
+                }
+                total = total.add(maxSectorScore);
+                if (distinct.size() > 1) {
+                    total = total.add(effective.effectiveMultiSectorBonus().multiply(BigDecimal.valueOf(distinct.size() - 1)));
+                }
+            }
+            if (gemstones3d != null) {
+                for (Gemstone3dPlacementDto g : gemstones3d) {
+                    BigDecimal gs = effective.scoreOf(OptionScoreKind.GEMSTONE, g.getReference());
+                    if (gs != null) {
+                        total = total.add(gs);
+                    } else if (policy != null && !policy.optionScores().isEmpty()) {
+                        selectable = false;
+                    }
+                }
+            }
+        } else {
+            BigDecimal shpScore = effective.scoreOf(OptionScoreKind.SHAPE, mod.getShapeReference());
+            if (shpScore != null) {
+                total = total.add(shpScore);
             } else if (policy != null && !policy.optionScores().isEmpty()) {
                 selectable = false;
+            }
+            for (ComponentSelectionDto c : defaultComponents) {
+                int qty = c.getQuantity() != null ? c.getQuantity() : 1;
+                BigDecimal gs = effective.scoreOf(OptionScoreKind.GEMSTONE, c.getReference());
+                if (gs != null) {
+                    total = total.add(gs.multiply(BigDecimal.valueOf(qty)));
+                } else if (policy != null && !policy.optionScores().isEmpty()) {
+                    selectable = false;
+                }
             }
         }
         for (AttachmentSelectionDto a : defaultAttachments) {
@@ -787,6 +879,7 @@ public class ManagerDesignRuleAdapter implements DesignOptionRulesPort {
 
         return DesignOptionsResponseDto.ModelOptionDto.builder()
                 .modelReference(mod.getModelCode())
+                .renderMode(renderMode)
                 .name(mod.getName())
                 .description(mod.getDescription())
                 .imageUrl(resolvedImageUrl)
@@ -794,6 +887,9 @@ public class ManagerDesignRuleAdapter implements DesignOptionRulesPort {
                 .shapeReference(mod.getShapeReference())
                 .defaultComponents(defaultComponents)
                 .defaultAttachments(defaultAttachments)
+                .sectorCount(sectorCount)
+                .sectors(sectors)
+                .gemstones3d(gemstones3d)
                 .difficultyScore(selectable ? rounded.toPlainString() : null)
                 .difficultyLevel(selectable ? level.name() : null)
                 .selectable(selectable)
