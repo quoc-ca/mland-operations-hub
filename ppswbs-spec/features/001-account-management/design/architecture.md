@@ -3,7 +3,7 @@
 > **R-INV scoped design approved; implementation open:** [canonical revision](revision-2026-11-24.md). FE-001 owns AdminCollisionController (lookup/review/export), invitation setup, identity reconciliation, durable invitation outbox, creation-based expiry, ADMIN invitation status and the published at-send/manual-content materialization/status facade. FE-007 owns the invitation template, event consumer, two-attempt worker, FAILED state and ADMIN-only transient manual-content API; its module depends on FE-001's named interface only. FE-001 defines the Retail and Workshop Booking consumer readers and DTOs; local-only mock implementations live in the source modules' `facade` packages and yield DEMO/UNAVAILABLE preview data. The browser-only workshop cart has no server facade. Account bootstrap denies reserved pending-email direct login/register and permits only scoped setup exchange before activation. RoleCataloguePage/Controller are removed; business routes gain pre-mount role allowlists. MEMBER retirement and its service/repository remain T117, dependent on authoritative live readers and an approved acceptance/retirement fence. These units remain to be implemented.
 
 **Date created**: 2026-10-28
-**Date updated**: 2026-11-29
+**Date updated**: 2026-12-12
 **Author**: Phan Sơn
 **Last updated by**: Phan Sơn
 
@@ -50,6 +50,7 @@ ppswbs_frontend/src/features/accountmanagement/                         [propose
 
 ppswbs_backend/src/main/java/.../configuration/                         [existing — repository inspection 2026-10-28]
   SecurityConfiguration.java                                             [existing; currently divergent CORS credentials/origins]
+  IntegrationSecurityConfiguration.java                                  [proposed R-SEC-SYNC; @Order(+30) OrRequestMatcher chain for GHTK/VNPay callbacks]
 ppswbs_backend/src/main/java/.../features/accountmanagement/            [existing — repository inspection 2026-10-28]
   controller/{Account,AdminAccount,RoleCatalogue}Controller.java        [existing]
   controller/AccountExceptionHandler.java                               [existing; must conform to approved ownership model]
@@ -57,7 +58,8 @@ ppswbs_backend/src/main/java/.../features/accountmanagement/            [existin
            Profile,EmailSync,AdminAccount,Suspension,Audit}Service.java [existing]
   facade/{AccountFacade,AccountFacadeImpl,CurrentAccountActor}.java     [existing; target-facts/roster contract proposed]
   facade/{AccountId,TargetAccountFacts,TargetFactsOutcome,
-           InternalRosterEntry,RosterOutcome}.java                      [proposed]
+           InternalRosterEntry,RosterOutcome,
+           PublicEndpointPolicy}.java                                   [proposed]
   dao/{Account,AccountProfile,AccountLocationAssignment,
        InternalAccountProvisioning,AccountAuditEvent}Repository.java    [existing]
   entity/{Account,AccountProfile,AccountLocationAssignment,
@@ -78,7 +80,9 @@ Dependency direction is UI component → hook → API/Firebase client → contro
 | `frontend/.../hooks/useVerifiedEmailGate.ts` | hook / proposed | On Profile entry or accessible status-reload icon only, observe Firebase verification, synchronize Account snapshot, and expose allow/blocked/retry state | checkProfileVerification | FirebaseAuthClient; AccountManagementApiClient; no business mutation dependency | FR-004–006, research D-19 |
 | `frontend/.../hooks/useAdminAccounts.ts` | hook / proposed | Admin list/detail/form state/version recovery | search, load, create, resend, updateProfile, assignRoleLocation, changeStatus | API client | FR-011–025 |
 | `frontend/.../components/*Page.tsx` | components / proposed | Render routes/states from `ui-flow.md`; retain safe input only | documented component props | feature hooks/UI foundation | ui-flow.md |
-| `configuration/SecurityConfiguration.java` | configuration / existing | Default-deny chain, exact-origin CORS, bearer-compatible CSRF | securityFilterChain, corsConfigurationSource | identity gate; environment config | FR-027; approved decisions |
+| `configuration/SecurityConfiguration.java` | configuration / existing | Default-deny chain, exact-origin CORS, bearer-compatible CSRF | securityFilterChain, corsConfigurationSource | identity gate; PublicEndpointPolicy; environment config | FR-027; approved decisions |
+| `configuration/IntegrationSecurityConfiguration.java` | configuration / proposed (R-SEC-SYNC) | Dedicated `@Order(Ordered.HIGHEST_PRECEDENCE + 30)` chain using `OrRequestMatcher` for exact server-to-server callbacks (GHTK webhook, VNPay IPN) without `IdentityGateFilter`; CORS/CSRF disabled, `STATELESS` | integrationSecurityFilterChain | Spring Security | FR-027; FE-08 FR-08-083 |
+| `facade/PublicEndpointPolicy.java` | boundary policy / proposed (R-SEC-SYNC) | Single source of truth (`RequestMatcher`s) for `alwaysPublic` (including `simulator/*`) vs `guestOptionalBearer` routes read by both `SecurityConfiguration` and `IdentityGateFilter` (1-way `configuration -> accountmanagement.facade`) | alwaysPublicMatchers, guestOptionalBearerMatchers, shouldBypassIdentityGate | Spring Security `RequestMatcher` | FR-026–027 |
 | `service/IdentityGateFilter.java` | filter / existing | Verify bearer/revocation, resolve actor, default deny and security errors | filter admission | Token verifier; Account facade | FR-026–027 |
 | `service/TokenVerificationService.java` | adapter / existing | Verify Firebase identity evidence | verify | Firebase Admin SDK | FR-001, 027 |
 | `facade/AccountFacade.java` | facade / existing+proposed revision | Current actor and narrow consumer reads | resolveActor; findTargetFacts; findEligibleRoster | repositories; Workshop Location facade | FR-027–032 |

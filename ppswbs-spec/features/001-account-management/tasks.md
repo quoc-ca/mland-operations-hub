@@ -1,7 +1,7 @@
 # Tasks: Account Management (FE-001)
 
 **Date created**: 2026-11-01
-**Date updated**: 2026-11-30
+**Date updated**: 2026-12-12
 **Author**: Phan Sơn
 **Last updated by**: Phan Sơn
 
@@ -587,5 +587,18 @@ The checked T110–T115 markers remain historical. This correction implements th
 - [ ] T136 [US6] Update `AdministrativeDivisionService.java` (`DEFAULT_DIRECTORY_VERSION = "VN-2026-V2"`, remove legacy `normalizeProvinceCode` `HN`/`HCM`/`DN`/`BDG` mapping, and update in-memory fallback dataset to minimal `VN-2026-V2` entries `01`/`79`/`48`) and remove `/api/v1/addresses/districts` and `/api/v1/addresses/wards` from `AdministrativeDivisionController.java`.
 - [ ] T137 [P] [US6] Remove legacy `provinceId`/`wardId` fallback reads from `ppswbs_frontend/src/features/accountmanagement/components/AddressModal.tsx` and update affected frontend tests.
 - [ ] T138 [US6] Run backend/frontend test suites (`mvn test`, `npm test`), verify Flyway fresh + staging-upgrade migration with `ddl-auto=validate`, and record `V-15` evidence in `verification.md` (coordinate FE-008 `RetailDeliveryZoneService` province/commune code sync in FE-008).
+
+---
+
+## Phase 21: Revision 2026-12-12 (R-SEC-SYNC) — Security Filter-Chain & Public-Route Synchronization (`APPROVED FOR IMPLEMENTATION`)
+
+**Implementation Gate**: **APPROVED FOR IMPLEMENTATION (`R-SEC-SYNC`, `T139`–`T142`)** — Tech Lead approval by **Phan Sơn** recorded on `2026-12-12` in `ppswbs-spec/features/001-account-management/approval.md`.
+
+**Goal**: Eliminate drift between `SecurityConfiguration.permitAll()` and `IdentityGateFilter.shouldNotFilter()` (which caused `IdentityGateFilter` to reject `POST /api/v1/integrations/ghtk/shipment-updates` with `401 MISSING_BEARER_TOKEN` and left `GET /api/v1/workshop-packages` / `/*` out of sync). Aligns with `plan.md`, `design/architecture.md`, and `design/workflows.md` (`WF-01`).
+
+- [ ] T139 [P] Create `IntegrationSecurityConfiguration.java` in `ppswbs_backend/.../configuration/` with `@Order(Ordered.HIGHEST_PRECEDENCE + 30)` using `OrRequestMatcher` on exact method+path (`POST /api/v1/integrations/ghtk/shipment-updates` and `GET /api/v1/integrations/payments/vnpay/events` only; other `/api/v1/integrations/**` paths fall through to `SecurityConfiguration`): `STATELESS`, CORS disabled, CSRF disabled, `.authorizeHttpRequests(auth -> auth.anyRequest().permitAll())`, no `IdentityGateFilter`; remove those two paths from `SecurityConfiguration` and `IdentityGateFilter.shouldNotFilter()`.
+- [ ] T140 Create `PublicEndpointPolicy.java` in `ppswbs_backend/.../features/accountmanagement/facade/` as a pure stateless/utility Java class (no `@Component`, avoiding `@WebMvcTest` slice failures and keeping 1-way `configuration -> accountmanagement.facade` dependency, no cycle) using exact `AntPathRequestMatcher`s (`HttpMethod` + pattern) directly on `HttpServletRequest` (100% parity, no trailing-slash drift) separating `alwaysPublic` (includes `/api/v1/integrations/payments/simulator/*`, `GET /api/v1/workshop-packages`, `GET /api/v1/workshop-packages/*`, etc.) vs `guestOptionalBearer` (`.permitAll()` in `SecurityConfiguration`, bypassed in `IdentityGateFilter` only when `Authorization` header is absent), plus `OPTIONS` bypass; keep separate from `CatalogueSecurityConfiguration`, `LoyaltySecurityConfiguration`, and `ManagementSecurityConfiguration`, and audit/synchronize 100% of existing `.permitAll()` routes in `SecurityConfiguration`.
+- [ ] T141 Refactor `SecurityConfiguration.java` and `IdentityGateFilter.java` to consume `PublicEndpointPolicy` instead of maintaining two separate hardcoded lists; remove the redundant `isAiSupportMessage` special-case inside `IdentityGateFilter.doFilterInternal` (covered by `PublicEndpointPolicy.guestOptionalBearer`) while preserving `?token=` query parameter handling for filtered routes.
+- [ ] T142 Add full `SecurityFilterChain` (`MockMvc` + `springSecurity()`) tests covering `IntegrationSecurityConfiguration` (verifying unauthenticated `POST /api/v1/integrations/ghtk/shipment-updates` and `GET /api/v1/integrations/payments/vnpay/events` reach controllers without `IdentityGateFilter` or CSRF 403, while unmapped `/api/v1/integrations/**` routes fall through to `SecurityConfiguration`), `PublicEndpointPolicy` (`alwaysPublic` vs `guestOptionalBearer` with/without `Authorization` header, including `simulator/*` and `workshop-packages`), and `ModulithArchitectureTests`; record results in `verification.md`.
 
 

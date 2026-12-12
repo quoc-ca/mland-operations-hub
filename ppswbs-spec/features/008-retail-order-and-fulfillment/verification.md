@@ -125,14 +125,14 @@ Code on `develop` after `f8a88ce7`. Windows, Java 21, MySQL 8.4 (`ppswbs_test`, 
 - Member endpoints take the Member from the session and check ownership of the cart, checkout and order; no IDOR found. Staff endpoints check the role and the order's branch; Manager endpoints check MANAGER and the branch (delivery zones, refunds, daily cash). Carrier portal needs an active CARRIER.
 - Amounts: prices, fees, discounts, refunds and cash applied amounts come from the server; `amountReceived` only decides the change.
 - Fixed: `RestClientGhtkFeeTransport` put the exception message in its error, and a connection error repeats the request URL with the recipient address, which was then logged. Now only the exception type (`anUnreachableGhtkIsReportedWithoutTheRecipientAddress`).
-- Blocker for FE-01: `IdentityGateFilter` answers `401 MISSING_BEARER_TOKEN` to `POST /api/v1/integrations/ghtk/shipment-updates` (checked with curl on dev), so GHTK cannot reach the webhook. The status job still follows every order. Needs a bypass for that path in FE-01's filter.
+- Blocker for FE-01: `IdentityGateFilter` answers `401 MISSING_BEARER_TOKEN` to `POST /api/v1/integrations/ghtk/shipment-updates` (checked with curl on dev), so GHTK cannot reach the webhook. The status job still follows every order. Tracked as FE-008 `T126` (immediate `shouldNotFilter` bypass by/approved by FE-01 owner Phan Sơn + `MockMvc` `springSecurity()` filter-chain test) and FE-001 `T139`–`T142` (`R-SEC-SYNC` structural fix, pending Tech Lead approval).
 - Known, accepted for V1: the payment reconciliation list shows every branch to a Manager (no branch filter); the cancellation endpoints require an Idempotency-Key but rely on the order state for replays; the carrier portal shows recipient contact for all GHTK shipments and no 30-day obscuring (FR-08-023 not built).
 - Frontend: no token or personal data in storage or URLs, no `dangerouslySetInnerHTML`; `/staff/retail-*`, `/manager/retail-*`, `/carrier/*` and `/member/*` guarded by role (`retailRouteAccess.test.jsx`).
 - Scope: no email/SMS, VNPay refund API, COD or return/exchange flow.
 
 **Staff and Manager look.** `retail-staff-theme.css` puts the Staff order desk and the Manager retail pages in the operations colours (yellow #eedc35 buttons and counts, ink #1a1a1a tabs, grey lines, operations status pills), scoped to `.retail-staff-main` and `.payment-reconciliation` so the Member pages keep their look.
 
-Open after this section: T109 (FE-06, Khương), T122 webhook (needs the FE-01 filter bypass), T052/FR-08-023 (not built by decision), T081 (deployed server URLs).
+Open after this section: T109 (FE-06, Khương), T126 (unblock `IdentityGateFilter` + filter-chain test), T122 webhook (needs T126), T052/FR-08-023 (not built by decision), T081 (deployed server URLs).
 
 ## 2026-12-13 — Full backend and frontend run (FE-08 T056, FE-10 T049)
 

@@ -3,7 +3,7 @@
 > **R-INV scoped workflow approved; implementation open:** [canonical workflow and failure contract](revision-2026-11-24.md) supersedes older WF-03 invitation and role-catalogue steps. Scoped sequence: ADMIN validates email/role/scope → resolves occupancy → optionally reviews/exports a MEMBER with visibly labelled DEMO inventory → stops on MEMBER collision without releasing the email → independently provisions non-colliding STAFF/MANAGER with real UID/PENDING_SETUP → creates invitation with 48-hour expiry/outbox event → FE-007 consumes event after commit and materializes link only at SMTP send → at most two definite attempts → on `FAILED`, ADMIN may retrieve/copy current unexpired email content for outside delivery → invitee exchanges link for bound-UID setup session → links password or Google → backend verifies intended email/UID/current scope and activates → role home. Firebase-only collision has separate confirmation. MEMBER retirement is deferred to T117 until both live owners and an acceptance/retirement fence are approved; DEMO/UNAVAILABLE cannot pass its gate. Every external step has persisted stage, safe retry and explicit failure; direct login/register cannot bootstrap a pending internal email as MEMBER. Resend rotates the link after five minutes and UNKNOWN_OUTCOME reconciliation. No old account history or audit is cascade-deleted.
 
 **Date created**: 2026-10-28
-**Date updated**: 2026-11-30
+**Date updated**: 2026-12-12
 **Author**: Phan Sơn
 **Last updated by**: Phan Sơn
 
@@ -31,6 +31,7 @@
 - **Related architecture flow**: Architecture §Data flows 1.
 
 1. `SecurityConfiguration` treats public access as explicit exception and otherwise routes through `IdentityGateFilter`.
+   - **[APPROVED 2026-12-12 — R-SEC-SYNC, Tech Lead: Phan Sơn]:** Pure server-to-server callbacks (`POST /api/v1/integrations/ghtk/shipment-updates` and `GET /api/v1/integrations/payments/vnpay/events`) are matched by exact method+path `OrRequestMatcher` in `IntegrationSecurityConfiguration` (`@Order(Ordered.HIGHEST_PRECEDENCE + 30)`, `STATELESS`, CORS/CSRF disabled, no `IdentityGateFilter`; unmapped `/api/v1/integrations/**` paths fall through to `SecurityConfiguration`). Remaining `alwaysPublic` (including `/api/v1/integrations/payments/simulator/*`) and `guestOptionalBearer` routes are declared once as shared `AntPathRequestMatcher`s in `accountmanagement/facade/PublicEndpointPolicy` (pure stateless class) and consumed by both `SecurityConfiguration` and `IdentityGateFilter.shouldNotFilter` (`OPTIONS` always bypasses/permits; `guestOptionalBearer` bypasses only when `Authorization` header is absent).
 2. `IdentityGateFilter` asks `TokenVerificationService.verify` to check Firebase evidence and revocation.
 3. `AccountFacade.resolveActor` returns current minimal Account actor from Account data without querying Workshop Location; provider UID/token remain inside the gate.
 4. A location-scoped receiving service separately obtains current effective `activeWorkshopLocationIds` through target/scope facts immediately before authorization or mutation. A scope-independent service does not make that query.

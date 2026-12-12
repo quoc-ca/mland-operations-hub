@@ -1,5 +1,22 @@
 # Tech Lead Approval Record: Account Management (FE-001)
 
+## Revision R-SEC-SYNC — 2026-12-12 Security Filter-Chain & Public-Route Synchronization
+
+**Decision state:** **APPROVED FOR SCOPED IMPLEMENTATION of `T139`–`T142`**. **Approved by (Tech Lead):** **Phan Sơn**. **Approval date:** `2026-12-12`. **Authority/evidence:** explicit Tech Lead instruction in this specification session on `2026-12-12` following pre-approval review (“Có — cập nhật nốt 2 chi tiết vừa chốt vào T140/T141 và ghi nhận Tech Lead approval (Phan Sơn, 2026-12-12) cho R-SEC-SYNC (T139–T142) vào approval.md, gỡ nhãn DRAFT ở tasks.md Phase 21”). Does not assert production code or runtime tests are complete yet.
+
+**Approved revision and paths:**
+- `ppswbs-spec/features/001-account-management/plan.md` (`R-SEC-SYNC` architecture/structure update, updated 2026-12-12)
+- `ppswbs-spec/features/001-account-management/design/architecture.md` (`IntegrationSecurityConfiguration` and `facade/PublicEndpointPolicy`, updated 2026-12-12)
+- `ppswbs-spec/features/001-account-management/design/workflows.md` (`WF-01` `R-SEC-SYNC` admission split, updated 2026-12-12)
+- `ppswbs-spec/features/001-account-management/tasks.md` (`Phase 21`, `T139`–`T142`, updated 2026-12-12)
+
+**Approved scope:**
+- Isolate pure server-to-server callbacks (`POST /api/v1/integrations/ghtk/shipment-updates` and `GET /api/v1/integrations/payments/vnpay/events`) into `configuration/IntegrationSecurityConfiguration` (`@Order(Ordered.HIGHEST_PRECEDENCE + 30)`, exact `OrRequestMatcher`, `STATELESS`, CORS/CSRF disabled, no `IdentityGateFilter`; unmapped `/api/v1/integrations/**` paths fall through to `SecurityConfiguration`).
+- Extract a pure stateless `features/accountmanagement/facade/PublicEndpointPolicy` (no `@Component`, preserving `@WebMvcTest` slices and 1-way `configuration -> accountmanagement.facade` dependency) using exact `AntPathRequestMatcher`s directly on `HttpServletRequest` for `alwaysPublic` (including `/api/v1/integrations/payments/simulator/*`, `GET /api/v1/workshop-packages`, `GET /api/v1/workshop-packages/*`) vs `guestOptionalBearer` (bypass `IdentityGateFilter` only when `Authorization` header is absent) plus `OPTIONS` bypass, separate from `CatalogueSecurityConfiguration`, `LoyaltySecurityConfiguration`, and `ManagementSecurityConfiguration`.
+- Refactor `SecurityConfiguration` and `IdentityGateFilter` to consume `PublicEndpointPolicy`, remove redundant `isAiSupportMessage` special-case in `IdentityGateFilter.doFilterInternal` (preserving `?token=` handling for filtered routes), and add full `SecurityFilterChain` (`MockMvc` + `springSecurity()`) and `ModulithArchitectureTests` verification (`T142`).
+
+---
+
 ## Revision R-NAD-V2 — 2026-12-11 Post-Merger Two-Level Administrative Directory
 
 **Decision state:** **APPROVED FOR SCOPED IMPLEMENTATION of `T135`–`T138`**. **Approved by (Tech Lead):** **Phan Sơn**. **Approval date:** `2026-12-11`. **Authority/evidence:** explicit Tech Lead instruction in this specification session on `2026-12-11` confirming that the JSON dataset (`local-notes/vn_provinces.json`) is finalized, FE-008 is being updated on another branch to use the new administrative directory (`VN-2026-V2`), and `R-NAD-V2` is approved. Supersedes the pre-merger 63-province `VN-2026-V1` data scope in `R-NAD`.

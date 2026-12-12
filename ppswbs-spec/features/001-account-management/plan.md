@@ -1,7 +1,7 @@
 # Implementation Plan: Account Management (FE-001)
 
 **Date created**: 2026-10-26
-**Date updated**: 2026-11-30
+**Date updated**: 2026-12-12
 **Author**: Phan Sơn
 **Last updated by**: Phan Sơn
 
@@ -147,7 +147,8 @@ ppswbs_backend/src/main/java/.../
     │   ├── TargetAccountFacts.java        # FOUND value: accountId, role, status, activeWorkshopLocationIds
     │   ├── TargetFactsOutcome.java        # Sealed: FOUND | NOT_FOUND | UNAVAILABLE
     │   ├── InternalRosterEntry.java       # accountId, displayName, role (STAFF only)
-    │   └── RosterOutcome.java             # Sealed: AVAILABLE(entries) | UNAVAILABLE
+    │   ├── RosterOutcome.java             # Sealed: AVAILABLE(entries) | UNAVAILABLE
+    │   └── PublicEndpointPolicy.java      # [PROPOSED R-SEC-SYNC] Shared RequestMatcher policy for alwaysPublic vs. guestOptionalBearer routes
     ├── dao/
     │   ├── AccountRepository.java
     │   ├── AccountProfileRepository.java
@@ -162,7 +163,8 @@ ppswbs_backend/src/main/java/.../
         └── AccountAuditEvent.java          # actor/target, action, AuditOutcome, correlation_id
 
 ppswbs_backend/src/main/java/.../configuration/
-└── SecurityConfiguration.java             # Default-deny filter chain, exact-origin CORS, bearer CSRF
+├── SecurityConfiguration.java             # Default-deny filter chain, exact-origin CORS, bearer CSRF
+└── IntegrationSecurityConfiguration.java  # [PROPOSED R-SEC-SYNC] @Order(+30) OrRequestMatcher chain for GHTK/VNPay callbacks (CORS/CSRF off, no IdentityGateFilter)
 ```
 
 **Structure Decision**: Web application (Option 2) — separate React + Vite frontend and Spring Boot backend. Backend is a Spring Modulith modular monolith; FE-001 is one module under `features/accountmanagement/`. Dependency direction: UI component → hook → API/Firebase client → controller → service → repository or named facade.
@@ -234,6 +236,8 @@ Approved route groups:
 - `GET /roles` — fixed role catalogue (Admin only)
 
 All routes use `Authorization: Bearer`; public-route allowlist is explicit in `SecurityConfiguration`. Error envelope: `code`, `message`, `correlationId`, `timestamp`, optional `fieldErrors`.
+
+> **[APPROVED 2026-12-12 — R-SEC-SYNC, Tech Lead: Phan Sơn]**: Server-to-server integration callbacks (`POST /api/v1/integrations/ghtk/shipment-updates` and `GET /api/v1/integrations/payments/vnpay/events`) are isolated into `IntegrationSecurityConfiguration` (`@Order(Ordered.HIGHEST_PRECEDENCE + 30)`, `OrRequestMatcher` on exact method+path, CORS/CSRF disabled, `STATELESS`, no `IdentityGateFilter`; any other `/api/v1/integrations/**` route falls through to `SecurityConfiguration`). Remaining `alwaysPublic` (including `/api/v1/integrations/payments/simulator/*`) and `guestOptionalBearer` routes are declared once via shared `AntPathRequestMatcher`s in `accountmanagement/facade/PublicEndpointPolicy` (pure stateless class, no `@Component`) and consumed by both `SecurityConfiguration` and `IdentityGateFilter` (one-way dependency `configuration -> accountmanagement.facade`, no cycle).
 
 ### Validation Guide
 
