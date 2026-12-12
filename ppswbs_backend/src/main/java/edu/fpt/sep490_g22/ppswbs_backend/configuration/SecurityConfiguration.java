@@ -1,5 +1,6 @@
 package edu.fpt.sep490_g22.ppswbs_backend.configuration;
 
+import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.PublicEndpointPolicy;
 import jakarta.servlet.Filter;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -8,7 +9,6 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -63,86 +63,7 @@ public class SecurityConfiguration {
                                     correlationId);
                         }))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                        .requestMatchers("/error").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/addresses/**").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/administrative-divisions/**").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/workshop-packages/*/locations").permitAll()
-                        // Public session discovery for guest/member booking flow (no PII or ticket data
-                        // exposed)
-                        .requestMatchers(HttpMethod.GET, "/api/v1/workshop-packages/*/sessions").permitAll()
-                        // Public package list and detail for booking discovery
-                        .requestMatchers(HttpMethod.GET, "/api/v1/workshop-packages").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/workshop-packages/*").permitAll()
-                        // 003.2 FR-075: the booking settings are public to read; PUT stays authenticated
-                        .requestMatchers(HttpMethod.GET, "/api/v1/workshop-booking-settings").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/v1/ai-support/messages").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/ai-support/quota").permitAll()
-                        // 003.1 FR-031, FR-045, FR-047, FR-048: the group booking journey is open to a
-                        // Guest (contract
-                        // `security: [{}]`); each service authorizes server-side and a bearer, when
-                        // sent, is still verified.
-                        .requestMatchers(HttpMethod.POST, "/api/v1/workshop-cart-quotes").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/v1/workshop-booking-groups").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/v1/workshop-booking-groups/*/payment-attempts")
-                        .permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/v1/workshop-booking-group-lookups").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/v1/workshop-booking-group-magic-links/exchanges")
-                        .permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/v1/workshop-booking-groups/*/pending-hold-release")
-                        .permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/v1/workshop-booking-groups/*/confirmation-deliveries")
-                        .permitAll()
-                        // 003.1 FR-041 (decision 2026-11-13): a Guest buyer proves authority by OTP;
-                        // the services
-                        // authorize every request server-side (bearer optional).
-                        .requestMatchers(HttpMethod.POST, "/api/v1/workshop-booking-groups/*/buyer-verifications")
-                        .permitAll()
-                        .requestMatchers(HttpMethod.POST,
-                                "/api/v1/workshop-booking-groups/*/buyer-verifications/*/confirmations")
-                        .permitAll()
-                        .requestMatchers(HttpMethod.PUT, "/api/v1/workshop-tickets/*/recipient").permitAll()
-                        // 003.1 FR-041d–FR-041f (2026-11-30): duplicate check, resend and revoke, Guest proof as on PUT.
-                        .requestMatchers(HttpMethod.POST, "/api/v1/workshop-tickets/*/recipient/checks",
-                                "/api/v1/workshop-tickets/*/recipient/resends",
-                                "/api/v1/workshop-tickets/*/recipient/revocations").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/v1/workshop-tickets/*/cancellations").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/v1/workshop-booking-groups/*/cancellations").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/v1/workshop-tickets/*/mland-remedy/answers").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/workshop-tickets/*/mland-remedy").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/v1/workshop-booking-groups/*/ticket-changes")
-                        .permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/v1/workshop-tickets/*/changes").permitAll()
-                        // 003.3 FR-040: the single-use refund-account link from email 7 is the
-                        // credential.
-                        .requestMatchers(HttpMethod.POST, "/api/v1/refund-account-links/*").permitAll()
-                        // VNPay calls the signed IPN server-to-server without a Mland bearer token.
-                        // PaymentIngressService performs checksum, owner, amount and deduplication
-                        // checks.
-                        .requestMatchers(HttpMethod.GET, "/api/v1/integrations/payments/vnpay/events").permitAll()
-                        // FE-08 FR-08-083: GHTK posts shipment updates server-to-server; the controller checks the
-                        // URL secret and reads the status back from GHTK instead of trusting the body.
-                        .requestMatchers(HttpMethod.POST, "/api/v1/integrations/ghtk/shipment-updates").permitAll()
-                        // Dev-only payment simulator page; the controller exists only when
-                        // payment-simulator.enabled=true, otherwise these paths are a plain 404.
-                        .requestMatchers("/api/v1/integrations/payments/simulator/*").permitAll()
-                        // Browser return is display-only. It only redirects to the React result page;
-                        // no payment state is accepted from this request.
-                        .requestMatchers(HttpMethod.GET, "/payment/vnpay/return").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/v1/workshop-tickets/*/folio-lookups").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/v1/workshop-tickets/*/change-option-lookups")
-                        .permitAll()
-                        // Feature-011 Public Reviews (public read-only for guest/member)
-                        .requestMatchers(HttpMethod.GET, "/api/v1/reviews/**").permitAll()
-                        // Feature-012 Public Catalogue Options (public read-only for configurator options)
-                        .requestMatchers(HttpMethod.GET, "/api/v1/workshop-design-options/**").permitAll()
-                        // Feature-012 Phase 11 Public Suggested-Model Image
-                        .requestMatchers(HttpMethod.GET, "/api/v1/workshop-design-models/*/image").permitAll()
-                        // Feature-016 Public Homepage Banners & Published Media
-                        .requestMatchers(HttpMethod.GET, "/api/v1/homepage-banners").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/homepage-banners/media/*").permitAll()
-                        // Feature-001 R-INV Internal Account Invitation public exchange
-                        .requestMatchers(HttpMethod.POST, "/api/v1/internal-account-invitations/exchanges").permitAll()
+                        .requestMatchers(PublicEndpointPolicy.permitAllMatchers()).permitAll()
                         .requestMatchers("/api/**").authenticated()
                         .anyRequest().denyAll());
 

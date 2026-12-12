@@ -296,3 +296,20 @@ Do **NOT** sign off FE-001 or hand off to production until:
 - **Open items for `T138` sign-off**:
   - Verify Flyway `V228__vietnam_administrative_divisions_vn_2026_v2.sql` on fresh MySQL and staging-upgrade MySQL with `spring.jpa.hibernate.ddl-auto=validate`.
   - Coordinate FE-008 `RetailDeliveryZoneService` alignment on its separate branch.
+
+---
+
+## 4.11 Revision R-SEC-SYNC — Security Filter-Chain & Public-Route Synchronization (`T139`–`T142`)
+
+**Date:** `2026-12-12`  
+**Verification status:** Backend security & Modulith tests **PASS** (`33/33` tests passed, `0` failures, `0` errors).
+
+- **Implemented files**:
+  - `ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/configuration/IntegrationSecurityConfiguration.java` (`T139`): `@Order(Ordered.HIGHEST_PRECEDENCE + 30)` isolated chain for `POST /api/v1/integrations/ghtk/shipment-updates` and `GET /api/v1/integrations/payments/vnpay/events` (`STATELESS`, CORS/CSRF disabled, no `IdentityGateFilter`).
+  - `ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/features/accountmanagement/facade/PublicEndpointPolicy.java` (`T140`): pure stateless utility using exact `AntPathRequestMatcher`s directly on `HttpServletRequest` separating `ALWAYS_PUBLIC` vs `GUEST_OPTIONAL_BEARER` + `OPTIONS` preflight bypass.
+  - `ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/configuration/SecurityConfiguration.java` & `ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/features/accountmanagement/service/IdentityGateFilter.java` (`T141`): refactored to consume `PublicEndpointPolicy`; removed redundant `isAiSupportMessage` special-case while preserving `?token=` query parameter handling.
+  - `ppswbs_backend/src/test/java/edu/fpt/sep490_g22/ppswbs_backend/configuration/SecurityFilterChainSyncIT.java` & `ppswbs_backend/src/test/java/edu/fpt/sep490_g22/ppswbs_backend/features/accountmanagement/service/IdentityGateFilterTest.java` (`T142`).
+- **Backend test execution (`ppswbs_backend`)**:
+  - Command: `.\mvnw.cmd test "-Dtest=IdentityGateFilterTest,SecurityFilterChainSyncIT,AccountManagementSecurityIT,ModulithArchitectureTests"`
+  - Result: **33/33 passed, 0 failures, 0 errors, BUILD SUCCESS** (`ModulithArchitectureTests`: 9/9 passed; `IdentityGateFilterTest`, `SecurityFilterChainSyncIT`, `AccountManagementSecurityIT`: 24/24 passed).
+  - Note: Test execution uses `application-test.properties` (H2 in-memory `MODE=MySQL`); no DB schema/Flyway migration was added in `R-SEC-SYNC`.

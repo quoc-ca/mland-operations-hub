@@ -23,8 +23,14 @@ class IdentityGateFilterTest {
     }
 
     @Test
-    void guestCanLoadPackageDiscoveryRouteWithTrailingSlashWithoutBearerToken() {
-        assertThat(filter.skips("GET", "/api/v1/workshop-packages/145/locations/")).isTrue();
+    void guestCanLoadPackageListAndDetailWithoutBearerToken() {
+        assertThat(filter.skips("GET", "/api/v1/workshop-packages")).isTrue();
+        assertThat(filter.skips("GET", "/api/v1/workshop-packages/145")).isTrue();
+    }
+
+    @Test
+    void trailingSlashFollowsExactAntPathMatcherParityWithSecurityConfiguration() {
+        assertThat(filter.skips("GET", "/api/v1/workshop-packages/145/locations/")).isFalse();
     }
 
     @Test
@@ -69,15 +75,19 @@ class IdentityGateFilterTest {
     }
 
     @Test
-    void publicReviewReadsStayOpenWithoutBearerToken() {
+    void publicReviewReadsAndEligibleSourcesAllowGuestWithoutBearerButVerifyWhenBearerIsPresent() {
         assertThat(filter.skips("GET", "/api/v1/reviews")).isTrue();
         assertThat(filter.skips("GET", "/api/v1/reviews/some-review-id")).isTrue();
+        assertThat(filter.skips("GET", "/api/v1/reviews/eligible-sources")).isTrue();
+        assertThat(filter.skipsWithBearer("GET", "/api/v1/reviews/eligible-sources")).isFalse();
     }
 
     @Test
-    void aMembersOwnReviewableSourcesNeedTheSignedInActor() {
-        // Regression: this route used to be skipped like the public reads, so a signed-in Member got 401 and was signed out.
-        assertThat(filter.skips("GET", "/api/v1/reviews/eligible-sources")).isFalse();
+    void paymentSimulatorIsAlwaysPublicWhileServerCallbacksAreIsolatedInIntegrationChain() {
+        assertThat(filter.skips("GET", "/api/v1/integrations/payments/simulator/123")).isTrue();
+        assertThat(filter.skips("POST", "/api/v1/integrations/payments/simulator/123")).isTrue();
+        assertThat(filter.skips("POST", "/api/v1/integrations/ghtk/shipment-updates")).isFalse();
+        assertThat(filter.skips("GET", "/api/v1/integrations/payments/vnpay/events")).isFalse();
     }
 
     private static final class ExposedIdentityGateFilter extends IdentityGateFilter {
@@ -100,6 +110,10 @@ class IdentityGateFilterTest {
             MockHttpServletRequest request = new MockHttpServletRequest(method, uri);
             request.setRequestURI(uri);
             request.setContextPath(contextPath);
+            String servletPath = (!contextPath.isEmpty() && uri.startsWith(contextPath))
+                    ? uri.substring(contextPath.length())
+                    : uri;
+            request.setServletPath(servletPath);
             return shouldNotFilter(request);
         }
     }
