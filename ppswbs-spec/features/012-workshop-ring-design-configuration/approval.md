@@ -1,13 +1,13 @@
 # Feature-012 Approval Record
 
 **Date created**: 2026-11-08
-**Date updated**: 2026-12-08
+**Date updated**: 2026-12-12
 **Author**: Ngô Tiến Đạt
 **Last updated by**: Phan Sơn
 
 ## Status
 
-**Current approval status:** `APPROVED — 2026-11-26 FULL-SCOPE REBASELINE APPROVED (Ngô Tiến Đạt); 2026-11-30 T035–T036 APPROVED (Phan Sơn); 2026-12-08 PHASE 11 MANAGER SUGGESTED-MODEL CRUD APPROVED (Phan Sơn)`
+**Current approval status:** `APPROVED — 2026-11-26 FULL-SCOPE REBASELINE APPROVED (Ngô Tiến Đạt); 2026-11-30 T035–T036 APPROVED (Phan Sơn); 2026-12-08 PHASE 11 MANAGER SUGGESTED-MODEL CRUD APPROVED (Phan Sơn); 2026-12-12 T041a MANAGER TIER-RECOMMENDATION MAPPING & MODEL DETACHMENT APPROVED (Phan Sơn)`
 
 > Tech Lead Ngô Tiến Đạt approved the 2026-11-26 full-scope rebaseline via
 > `review-for-approval.md` (covering Member-only flow, retired Guest/booking
@@ -163,3 +163,28 @@ Branch recovery: 457:1795
   - `packageReference` supports both the 4 canonical `012` design-package contexts (`PKG-COUPLE-SILVER`, `PKG-SIGNATURE-BRASS`, `PKG-SILVER-CLAY`, `PKG-WAX-CASTING`) and published `003.2` workshop packages via `WorkshopOperationsFacade.listPublishedPackages()` (non-blocking `stalePackageWarning` if a `003.2` package is later unpublished).
   - Pessimistic `UPDATING` edit lock (canonical decimal MySQL `accountId`, no TTL), header-authenticated `fetch` SSE streaming (`Authorization: Bearer`, zero query-string token), 30s periodic auto-save + per-user `localStorage` fallback, `SharedMediaFacade.upload(...)` (non-transactional UUID `Idempotency-Key` prior to `attachOwned` separating `model-draft:<modelCode>` vs `model:<modelCode>`), `IdentityGateFilter` + `SecurityConfiguration` allowlisting with 7-day HTTP cache on `/api/v1/workshop-design-models/*/image`, and retirement of FE `suggestedModels.js` + `MOD-WS-TRON-TRON-LAZER` hardcoded exclusion.
 - **Pre-coding DB number check**: Verify applied `flyway_schema_history` after `016` (`V217`) before finalizing `V218__ring_model_manager_crud.sql` (no fabricated mock UUIDs on unseeded DBs).
+
+---
+
+## Revision 2026-12-12 — Manager Difficulty-Tier Recommendation Mapping & Model Detachment (`T041a`)
+
+- **Decision state:** **APPROVED FOR IMPLEMENTATION of `T041a`**.
+- **Approved by (Tech Lead):** **Phan Sơn**
+- **Approval date:** `2026-12-12`
+- **Design revision** (SHA-256 prefixes):
+  - `ppswbs-spec/features/012-workshop-ring-design-configuration/spec.md` (`d49e5aca0c0d6d61`)
+  - `ppswbs-spec/features/012-workshop-ring-design-configuration/formula.md` (`8109854a2873d8ea`)
+  - `ppswbs-spec/features/012-workshop-ring-design-configuration/data-model.md` (`e8276fef8372f511`)
+  - `ppswbs-spec/features/012-workshop-ring-design-configuration/plan.md` (`4feda03b761772d7`)
+  - `ppswbs-spec/features/012-workshop-ring-design-configuration/tasks.md` (`e4efc46ee399c3bc`)
+  - `ppswbs-spec/features/012-workshop-ring-design-configuration/contracts/admin-ring-difficulty.openapi.yaml` (`4d2896f56f8a959c`)
+  - `ppswbs-spec/features/012-workshop-ring-design-configuration/contracts/manager-ring-models.openapi.yaml` (`1633bdb45198af97`)
+  - `ppswbs-spec/features/012-workshop-ring-design-configuration/contracts/workshop-ring-design.openapi.yaml` (`53a17bb80af8de02`)
+  - `ppswbs-spec/features/012-workshop-ring-design-configuration/design/architecture.md` (`3681d7ac7cc19cee`)
+  - `ppswbs-spec/features/012-workshop-ring-design-configuration/design/workflows.md` (`6243990d0a4bb669`)
+  - `ppswbs-spec/features/012-workshop-ring-design-configuration/design/ui-flow.md` (`91945d5a814b9bae`)
+- **Approved scope & key decisions**:
+  - Retire `packageReference` (1-Model-to-1-Package) on `ring_catalogue_models` via append-only column drop; suggested models are 2D presets only.
+  - Retire Admin `waxAbove` / `silverClayGemstonesAbove` and hardcoded Copper/Steel `NO_COMPATIBLE_PACKAGE` / S999 overrides.
+  - Manager maps all 4 craftable tiers (`EASY`, `MEDIUM`, `HARD`, `VERY_HARD`) 1-to-1 to published `003.2` packages via `GET/PUT /api/v1/manager/workshop-ring-difficulty-recommendations` (all 4 non-null required on `PUT`, last-write-wins with `Idempotency-Key`, alignment confirmation popup on UI, `stalePackageWarning` on unpublish); `TOO_RISKY` remains unmapped.
+  - Customer saved designs resolve recommendation dynamically from `difficultyLevel` using `003.2` package `description` (fallback to `/workshops` if unmapped or unpublished).

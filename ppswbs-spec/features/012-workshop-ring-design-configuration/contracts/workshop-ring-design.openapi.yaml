@@ -524,8 +524,8 @@ components:
       properties:
         recommendationCode:
           type: string
-          enum: [SIGNATURE_SILVER, SIGNATURE_BRASS, SILVER_CLAY, WAX_CASTING, NO_COMPATIBLE_PACKAGE, TOO_RISKY]
-        packageReference: { type: string, nullable: true, minLength: 1, maxLength: 128 }
+          enum: [TIER_MAPPED, NO_MAPPED_PACKAGE, TOO_RISKY]
+        packageReference: { type: string, nullable: true, minLength: 1, maxLength: 128, description: Dynamically resolved 003.2 workshop package ID mapped by Manager for this difficultyLevel (null if TOO_RISKY, unmapped, or unpublished) }
         packageUrl: { type: string, format: uri-reference, nullable: true }
         reason: { type: string, minLength: 1, maxLength: 500 }
         note: { type: string, nullable: true, maxLength: 500 }

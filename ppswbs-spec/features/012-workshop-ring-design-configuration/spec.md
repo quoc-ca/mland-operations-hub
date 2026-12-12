@@ -47,6 +47,15 @@ booking, payment, quote, custom order, or ticket records.
 - Q: How are Admin difficulty rules, image requirements, and package compatibility enforced when Manager creates or edits a suggested model? → A: On save/preview, the backend automatically computes and returns the model's difficulty score and level using the active Admin difficulty policy (evaluating estimated price at default size `8` with `1.8mm` thickness / `3.5mm` band width, and enforcing `012` component limits: `≤ 10` total gemstones, per-gemstone `maxQuantity`, valid placements). Manager may save a model as Inactive/Draft (`isActive = false`) even without an image or while unscored/`TOO_RISKY`; activating (`isActive = true`) requires a valid uploaded image, active options (if `packageReference` is supplied, it only needs to reference an existing workshop package via `003.2` facade — no material-to-package restriction), full policy scoring, and score at or below `TOO_RISKY`. Later Admin policy changes continue to be guarded by §4.1.
 - Q: How are concurrent Manager edits, legacy seeded images, and deletion handled? → A: Editing an existing model uses a pessimistic **Confirm Edit lock** (`UPDATING` state + `lockedBy` Manager ID) with **no TTL**, pushed in real time via **SSE** so other Managers' UIs immediately show who holds the lock; all update endpoints verify `UPDATING` state and `lockedBy == callerManagerId`. On tab close with unsaved edits, prompt Manager to save or cancel; on browser close while holding a lock, in-progress edits are preserved and the `UPDATING` lock remains held until Manager resumes to save or cancel (meanwhile customers still see the last saved active version). Deactivation (`isActive = false`) is always allowed; hard deletion is allowed only when zero saved Member designs reference the model. Legacy seeded `img_url` values are migrated to `002` `SharedMediaFacade` where matching `catalogue_media_objects` exist, or left `NULL` + `is_active = false` on unseeded/empty DBs (never fabricated mock UUIDs) until Manager uploads real images; `SUGGESTED_RING_MODELS` and hardcoded FE exclusions (`MOD-WS-TRON-TRON-LAZER`) are retired (`is_active = false` in DB). Every model CRUD/lock action emits an audit entry.
 
+### Session 2026-12-12 (Manager Difficulty-Level Workshop Mapping & Model Detachment)
+
+- Q: Should Admin-defined difficulty tiers map directly to workshop packages configured by Manager instead of hardcoding package rules and linking suggested models to packages? → A: Yes. Admin manages the formula weights and the 4 numeric cutoffs (`easyMax < mediumMax < hardMax < veryHardMax`) forming 5 fixed tiers (`EASY`, `MEDIUM`, `HARD`, `VERY_HARD`, `TOO_RISKY`). Manager maps each of the 4 craftable tiers (`EASY`, `MEDIUM`, `HARD`, `VERY_HARD`) to at most **1 specific published `003.2` workshop package** (1-to-1).
+- Q: Can Manager assign a workshop package to `TOO_RISKY` (`score > veryHardMax`)? → A: No. `TOO_RISKY` remains unmapped (no workshop recommendation) and directs the customer to consultation / custom crafting.
+- Q: What happens to legacy recommendation exceptions (`waxAbove`, `silverClayGemstonesAbove`, and Copper/Steel `NO_COMPATIBLE_PACKAGE`)? → A: All three are retired. Recommendation depends solely on the design's `difficultyLevel` and Manager's tier-to-package mapping (advisory only, no material-to-package compatibility enforcement).
+- Q: How do saved customer designs (`ring_designs`) resolve the recommended package, and what happens if a mapped `003.2` package is later unpublished? → A: `ring_designs` persists immutable `difficultyScore`, `difficultyLevel`, and `policyVersionId` at save time; the recommended workshop package is resolved dynamically from Manager's current tier mapping for that `difficultyLevel`. Unpublishing in `003.2` is not blocked; Manager UI surfaces `stalePackageWarning`, and customer UI falls back safely to `/workshops`.
+- Q: How is `packageReference` on suggested ring models (`ring_catalogue_models`) handled? → A: Removed completely (retiring the 1-Model-to-1-Package rule) across Spec, Data Model (append-only column drop), OpenAPI contracts, and Manager UI.
+- Q: Where does the recommendation reason/description text on the customer Recommended card come from, must all 4 tiers be mapped on save, and how is concurrent Manager editing handled? → A: The Recommended card displays the `003.2` workshop package's `description` directly (falling back to a tier-default label if blank). Saving (`PUT`) requires all 4 craftable tiers (`EASY`, `MEDIUM`, `HARD`, `VERY_HARD`) to have non-null published `003.2` packages. Concurrent updates use last-write-wins with `Idempotency-Key` (no edit lock), accompanied by a Manager UI confirmation notice reminding the Manager to align with other Managers before editing.
+
 ## 2. Actors and permissions
 
 | Action | Guest | Member | Staff | Manager | Admin |
@@ -59,6 +68,7 @@ booking, payment, quote, custom order, or ticket records.
 | View workshop recommendation | Public explanation | Own saved design | Deny | Business context | Deny |
 | Change non-difficulty ring-catalogue fields | Deny | Deny | Deny unless separately granted | Allow where the catalogue contract grants it | Deny |
 | Manage suggested ring models (CRUD, media, activation; proposed 2026-12-05) | Deny | Deny | Deny | Allow for an active authorized Manager only | Deny |
+| Configure difficulty-tier workshop recommendations (2026-12-12) | Deny | Deny | Deny | Allow for an active authorized Manager only | Deny |
 | Preview/publish difficulty policy | Deny | Deny | Deny | Deny | Allow for an active authorized Admin only |
 
 Member identity, account status, and **verified email (`emailVerified == true` for create, save version, evaluate, archive, restore — returning `403 EMAIL_NOT_VERIFIED` when unverified)** are checked by the backend on every protected operation. On the frontend, an unverified Member may still open the configurator and adjust local preview parameters, while initiating Save/Evaluate/Archive/Restore is blocked with a clear verification-required notification. The client cannot supply owner, role, price, difficulty or rule version to obtain access.
@@ -78,11 +88,11 @@ Guest/Member sees design entry
 Options are returned by the backend and are never hard-coded as authoritative
 frontend data. The preview is local and clearly marked as a preview until the
 server accepts the version. The general design catalogue includes all active
-published models; a workshop page shows only models compatible with that
-package. A general-catalogue design has no selected package until the Member
-chooses one explicitly; a recommendation never silently selects it. The four
-currently seeded Copper/Steel models remain in general discovery and lead to
-consultation rather than an incompatible Silver workshop package.
+published 2D suggested models; suggested models act strictly as starting presets
+and are **not** linked to any workshop package. A design never has a selected
+workshop package; after saving, the system evaluates the final configuration's
+`difficultyScore` and `difficultyLevel` and displays the advisory workshop
+package mapped by Manager for that tier (if any).
 
 ### 3.1 Parallel 3D Mode (`renderMode: '2D' | '3D'`)
 
@@ -130,13 +140,15 @@ When `renderMode == '3D'`, the configurator shares active materials (`MAT-SILVER
 ### 4.1 Admin-owned difficulty policy — proposed 2026-11-26
 
 The configurable values are the difficulty contribution for each material,
-shape, gemstone/component and attachment reference; the one-time standard
-engraving coefficient; the per-image coefficient; the ordered difficulty-level
-cutoffs; the Wax Casting difficulty cutoff; and the Silver Clay total-gemstone
-cutoff. The additive formula, quantity multiplication, four-decimal `HALF_UP`
-rounding and recommendation precedence are fixed by this feature, not editable
-formula text. Ring size, dimensions, price, density and placement are outside
-this difficulty policy.
+shape, gemstone/component, attachment, 3D profile, and 3D texture reference; the
+one-time standard engraving coefficient; the per-image coefficient; the
+multi-sector bonus; and the four ordered difficulty-level cutoffs (`easyMax <
+mediumMax < hardMax < veryHardMax`). Legacy recommendation-specific cutoffs
+(`waxAbove` and `silverClayGemstonesAbove`) are retired from Admin policy. The
+additive formula, quantity multiplication, four-decimal `HALF_UP` rounding and
+tier classification boundaries are fixed by this feature, not editable formula
+text. Ring size, dimensions, price, density and placement are outside this
+difficulty policy.
 
 An Admin reviews a before/after preview on representative, non-personal
 designs, then confirms one atomic publication of a complete policy version.
@@ -192,18 +204,30 @@ those stored fields and receive a historical level/recommendation only when the
 corresponding legacy policy and input are reconstructible. A score can exceed
 10; no customer UI may append `/10`.
 
-### 4.2 Manager-owned suggested ring model CRUD — proposed 2026-12-05
+### 4.2 Manager-owned suggested ring model CRUD — proposed 2026-12-05 (updated 2026-12-12)
 
 An active authorized **Manager** may create, inspect, update, activate, deactivate,
 and (when unreferenced) delete suggested ring models (`ring_catalogue_models`)
 without modifying Admin-owned difficulty policy parameters or scores.
 
-- **Editable model fields**: `modelCode` (unique and **immutable after creation**), `name`, `description`, `packageReference` (nullable for general-discovery models, or referencing either one of the 4 canonical `012` design-package contexts `PKG-COUPLE-SILVER | PKG-SIGNATURE-BRASS | PKG-SILVER-CLAY | PKG-WAX-CASTING` or an existing published `003.2` workshop package ID via `WorkshopOperationsFacade.listPublishedPackages()` without imposing material-to-package restriction), `materialReference`, `shapeReference`, `defaultComponents` (default gemstones and attachments obeying `012` limits: total gemstones `≤ 10`, per-gemstone `maxQuantity`, valid placements), active status (`isActive`), and model image managed exclusively through `002` `SharedMediaFacade` (`upload` non-transactional with UUID `Idempotency-Key`, then transactional `attachOwned`, `release`, `open`) rather than hardcoded UUIDs or raw file paths. Default physical dimensions (`thicknessMm = 1.8mm`, `bandWidthMm = 3.5mm`, evaluation default `ringSize = 8`) remain system defaults (no new columns added for dimensions/size), and price/difficulty are always server-calculated.
-- **Automatic difficulty feedback, stale-package warning & activation guard**: Whenever Manager creates, edits, or activates a suggested model, the server evaluates its complete default configuration against the currently effective Admin difficulty policy and returns the calculated difficulty score, difficulty level, estimated price, and workshop recommendation eligibility to Manager.
+- **2D-Only Scope & Single General Entry (2026-12-12 clarification)**: Suggested ring models serve **2D ring design only** (`renderMode = 2D`); **3D Studio (`renderMode = 3D`) is strictly customer freestyle (`BLANK_3D`)**. Customer ring design starts exclusively from the single general entry page (`/design/rings`, no workshop-package route parameter) presenting 3 options: **(1) Suggested 2D Models**, **(2) 2D from Blank**, and **(3) 3D Freestyle**. Both the Manager model-management UI and customer Entry/Model-Selection UI MUST clearly label suggested models as applying to **2D design**, and the Frontend MUST block choosing or forwarding any suggested model into the 3D configurator flow. *(Note: Backend currently does not reject `startMode = PUBLISHED_MODEL` when `renderMode = 3D` in `WorkshopRingDesignApplicationService`; keeping enforcement FE-only carries an API-bypass risk if called directly.)*
+- **Manager Configuration UI (2026-12-12 update)**: The Manager Create/Edit screen MUST provide a dedicated copy of the customer **2D Blank Configurator UI** inside `ManagerRingModelsPage` (live 2D SVG preview, material, shape, default gemstones, and default attachments) without modifying the customer `RingConfigurationPage.jsx`, while **hiding/locking** dimension controls (`ringSize = 8`, `thicknessMm = 1.8mm`, `bandWidthMm = 3.5mm` remain fixed system defaults) and engraving controls.
+- **Editable model fields & no-package rule (2026-12-12 update)**: `modelCode` (unique and **immutable after creation**), `name`, `description`, `materialReference`, `shapeReference`, `defaultComponents` (default gemstones and attachments obeying `012` limits: total gemstones `≤ 10`, per-gemstone `maxQuantity`, valid placements), active status (`isActive`), and model image managed exclusively through `002` `SharedMediaFacade` (`upload` non-transactional with UUID `Idempotency-Key`, then transactional `attachOwned`, `release`, `open`) rather than hardcoded UUIDs or raw file paths. Suggested models **do not carry `packageReference`** or link to any workshop package (`package_reference` is dropped via append-only migration). Default physical dimensions (`thicknessMm = 1.8mm`, `bandWidthMm = 3.5mm`, evaluation default `ringSize = 8`) remain system defaults (no new columns added for dimensions/size), and price/difficulty are always server-calculated. Saved customer designs remain isolated by their immutable snapshot when Manager updates or deactivates a model; only newly created designs use the updated model.
+- **Automatic difficulty feedback & activation guard**: Whenever Manager creates, edits, or activates a suggested model, the server evaluates its complete default configuration against the currently effective Admin difficulty policy and returns the calculated difficulty score, difficulty level, and estimated price to Manager.
   - Manager may save a model **in Inactive/Draft state (`isActive = false`)** even if no image is uploaded yet, or if any default option lacks a published difficulty score, or if the calculated score exceeds the `TOO_RISKY` cutoff.
-  - Activating (`isActive = true`) a suggested model MUST require: (1) a valid uploaded image, (2) active material/shape/components/attachments (and a valid `packageReference` matching one of the 4 canonical `012` contexts or an existing `003.2` package if supplied), (3) complete policy scoring, and (4) difficulty score at or below the active `TOO_RISKY` cutoff. Violating any of these MUST reject activation with an actionable validation error.
+  - Activating (`isActive = true`) a suggested model MUST require: (1) a valid uploaded image, (2) active material/shape/components/attachments, (3) complete policy scoring, and (4) difficulty score at or below the active `TOO_RISKY` cutoff (`veryHardMax`). Violating any of these MUST reject activation with an actionable validation error.
   - Symmetrically, §4.1 remains enforced: subsequent Admin difficulty-policy publications are blocked if they would render any currently active suggested model unscored or `TOO_RISKY` until Manager updates or deactivates that model. Admin preview/publish evaluates the committed active fields (ignoring unsubmitted `UPDATING` drafts), while Commit Save re-evaluates against the latest effective policy.
-  - If a numeric `003.2` workshop package linked via `packageReference` is later unpublished in `003.2`, `003.2` is NOT blocked; Manager's model-management screen surfaces a `stalePackageWarning` to update/clear `packageReference`, while general discovery continues functioning normally.
+
+### 4.3 Manager-owned difficulty-tier workshop recommendation mapping — 2026-12-12
+
+An active authorized **Manager** configures which published `003.2` workshop package is recommended for each craftable difficulty tier:
+
+- **Fixed 4-tier mapping**: Manager maps each of `EASY`, `MEDIUM`, `HARD`, and `VERY_HARD` to **1** published `003.2` workshop package (`packageId` from `WorkshopOperationsFacade.listPublishedPackages()` / `GET /api/v1/workshop-packages`). Multi-package mapping per tier is not permitted. Every save (`PUT`) MUST supply valid, published packages for all 4 craftable tiers (`min = max = 4`, non-null).
+- **`TOO_RISKY` exclusion**: The `TOO_RISKY` tier (`score > veryHardMax`) cannot be mapped to any workshop package; it always advises consultation / custom crafting.
+- **No material-to-package enforcement**: Because workshop recommendations are strictly advisory, Manager may assign any published `003.2` package to any of the 4 tiers without material-compatibility or gemstone-count restrictions.
+- **Concurrency & UI notice**: Updates use last-write-wins with `Idempotency-Key` (no pessimistic lock). Before editing tier mappings, Manager UI displays a confirmation/notification popup reminding the Manager to obtain alignment/agreement from other Managers before modifying shared recommendations.
+- **Unpublished package handling (`003.2` decoupling)**: Unpublishing a linked workshop package in `003.2` is never blocked. If a mapped package is later unpublished, Manager's recommendation-mapping UI surfaces a `stalePackageWarning` prompting Manager to reassign the tier, while customer evaluation screens safely fall back to general workshop discovery (`/workshops`) instead of linking to an unavailable package.
+- **Auditability**: Every update to tier-to-package mapping records the acting Manager, timestamp, and before/after values.
 - **Pessimistic Edit Lock (`UPDATING`), SSE notification & Customer isolation**:
   - Before mutating an existing suggested model, Manager MUST confirm edit to acquire an exclusive pessimistic lock (`editStatus = UPDATING`, `lockedBy = callerManagerId`) with **no TTL**.
   - Acquiring, saving, or cancelling the edit lock MUST broadcast an **SSE event** (`fetch` streaming with `Authorization: Bearer` header — never passing raw JWTs in URL query strings) to active Manager sessions so UIs update immediately to show who is editing and disable conflicting edit actions.
@@ -232,35 +256,16 @@ compatibility projection; they do not authorize new Guest actions.
 
 ## 6. Workshop recommendation
 
-Recommendation is calculated on the server from the same effective difficulty
-policy used for the saved evaluation, in this precedence:
+Recommendation is resolved on the server from the design's `difficultyLevel` (classified against the Admin policy active at save/evaluation time) and Manager's current tier-to-package mapping (§4.3):
 
-1. Above the configured too-risky cutoff, return `TOO_RISKY` and no workshop
-   recommendation. Explain the consultation/custom-design path without creating
-   a request or hiding general workshop discovery.
-2. Otherwise, above the configured Wax Casting difficulty cutoff, recommend Wax
-   Casting only when the selected material is supported; explain its two
-   sessions separated by at least two foundry working dates.
-3. Otherwise, above the configured total-gemstone cutoff, recommend Silver Clay
-   for the silver material family only. For a saved S925 design, explicitly
-   disclose that the suggested Silver Clay workshop uses S999; the saved S925
-   material does not change.
-4. Otherwise use the approved material/category mapping for the applicable
-   Signature workshop. If no compatible package exists, return no package
-   recommendation and show consultation and general discovery.
+1. If `difficultyScore > veryHardMax` (`TOO_RISKY`), return `TOO_RISKY` and **no** workshop package recommendation. Explain the consultation/custom-design path without creating a request or hiding general workshop discovery.
+2. Otherwise (`EASY`, `MEDIUM`, `HARD`, or `VERY_HARD`), look up the `003.2` workshop package currently mapped by Manager for that `difficultyLevel`.
+   - If a package is mapped and currently published in `003.2`, return that package (`recommendedPackageReference`, `packageName`, `recommendationCode = TIER_MAPPED`).
+   - If no package is mapped yet or the mapped package is unpublished (`stale`), return no specific package (`NO_MAPPED_PACKAGE`) and direct the Member to general workshop discovery (`/workshops`) or consultation.
 
-The starting cutoffs correspond to the current observed behavior: level
-boundaries `3/6/9/11`, Wax Casting `>9`, Silver Clay `>5` gemstones. They are
-seed values for the proposed policy, not evidence of accuracy. Classification
-and recommendation thresholds change only through Admin publication.
+Legacy hardcoded rules (`waxAbove`, `silverClayGemstonesAbove` S999 disclosure, and Copper/Steel `NO_COMPATIBLE_PACKAGE`) are retired. `ring_designs` persists immutable `difficultyScore`, `difficultyLevel`, and `policyVersionId` at save time; when viewing a saved design, the recommended workshop package is resolved dynamically from Manager's current tier mapping for that `difficultyLevel`.
 
-The recommendation is advisory. It does not force a package, hide other
-workshops, create a booking, or mutate payment. The saved-design page displays
-`Recommended`, a link to the suggested workshop detail, and the approved reason
-text while keeping the general workshop discovery action visible.
-The material-compatibility check applies before returning any suggested
-package. Copper and Steel 316L currently have no approved compatible workshop
-package and therefore receive no package recommendation at any score.
+The recommendation is advisory. It does not force a package, hide other workshops, create a booking, or mutate payment. The saved-design page displays `Recommended`, a link to the suggested workshop detail (when available and published), and the `003.2` workshop package's `description` (falling back to a tier-default message if blank) while keeping the general workshop discovery action (`/workshops`) visible.
 
 ## 7. Member-only API baseline *(plus proposed 2026-12-05 Manager model-CRUD scope)*
 
@@ -277,7 +282,7 @@ POST /api/v1/workshop-designs/{designId}/archive
 POST /api/v1/workshop-designs/{designId}/restore
 ```
 
-*(Proposed 2026-12-05 — pending contract design in `plan.md`/`contracts/`)* Manager suggested-model CRUD operations (list including inactive models, create, update, activate/deactivate, delete when unreferenced, and upload/preview model media via `SharedMediaFacade`) are Manager-only and keep `Idempotency-Key` / optimistic concurrency rules on mutations.
+*(Proposed 2026-12-05 — updated 2026-12-12)* Manager suggested-model CRUD operations (list including inactive models, create, update, activate/deactivate, delete when unreferenced, and upload/preview model media via `SharedMediaFacade`) and Manager difficulty-tier recommendation mapping (`GET / PUT /api/v1/manager/workshop-ring-difficulty-recommendations`) are Manager-only and keep `Idempotency-Key` / optimistic concurrency rules on mutations.
 
 All mutations require `Idempotency-Key`; versioned mutations require
 `If-Match-Version`. There is no current `attach-to-booking` command,
@@ -309,7 +314,8 @@ All mutations require `Idempotency-Key`; versioned mutations require
 | *(Proposed 2026-12-05)* Non-Manager on model CRUD | `403 DESIGN_MODEL_MANAGEMENT_DENIED` |
 | *(Proposed 2026-12-05)* Duplicate `modelCode` or hard-delete referenced model | `409 DESIGN_MODEL_CONFLICT` |
 | *(Proposed 2026-12-05)* Edit/save/delete blocked because model is not locked in `UPDATING` by caller (or locked by another Manager) | `409 DESIGN_MODEL_LOCK_CONFLICT` |
-| *(Proposed 2026-12-05)* Activate model missing image, unscored, `TOO_RISKY`, invalid components, or non-existent package | `422 DESIGN_MODEL_ACTIVATION_INVALID` |
+| *(Proposed 2026-12-05, updated 2026-12-12)* Activate model missing image, unscored, `TOO_RISKY`, or invalid components | `422 DESIGN_MODEL_ACTIVATION_INVALID` |
+| *(Proposed 2026-12-12)* Tier recommendation mapping targets `TOO_RISKY` or non-published/non-existent `003.2` package | `422 DESIGN_TIER_RECOMMENDATION_INVALID` |
 
 Retries reuse the same idempotency key and preserve the Member's local form
 state. No unauthenticated retry may create or mutate a design.
@@ -340,9 +346,7 @@ state. No unauthenticated retry may create or mutate a design.
    backend validation.
 6. Save/Evaluate creates immutable versions and stale updates return `409`.
 7. Archive preserves history and does not hard-delete rows.
-8. Server-owned policy classifies and recommends in the precedence above,
-   including no workshop recommendation beyond the too-risky cutoff; threshold
-   equality follows the documented strict `>` rule.
+8. Server-owned policy classifies `difficultyLevel` across the 5 fixed tiers (`EASY`, `MEDIUM`, `HARD`, `VERY_HARD`, `TOO_RISKY`) using strict `>` boundaries (`<=` stays in the lower tier); `TOO_RISKY` returns no workshop recommendation, and craftable tiers resolve dynamically from Manager's tier-to-package mapping.
 9. Recommendation never hides other workshops or changes booking/payment state.
 10. Feature-012 never creates or locks a booking/ticket design attachment.
 11. Feature-004 can consume only an immutable Member-owned snapshot.
@@ -357,8 +361,9 @@ state. No unauthenticated retry may create or mutate a design.
     required score, become invalid or exceed the candidate too-risky cutoff;
     catalogue activation/retirement cannot bypass this guard.
 15. A 3.5g Silver 925 design remains valid and shows an advisory excess-material
-    amount. Copper/Steel designs remain scoreable without a false workshop
-    recommendation; Silver Clay advice for S925 discloses S999.
+    amount. Copper/Steel designs remain scoreable and follow the same
+    difficulty-tier workshop recommendation mapping without material-blocking
+    exceptions.
 16. *(Proposed 2026-12-05)* An active Manager can create a suggested ring model
     with an uploaded image via shared media, see its live server-computed
     difficulty score under the active Admin policy, save an unscored or `TOO_RISKY`
@@ -371,6 +376,13 @@ state. No unauthenticated retry may create or mutate a design.
     customers until Save completes, allows deactivation at any time, permits hard
     deletion only when unreferenced by Member designs, and denies all non-Manager
     roles.
+18. *(Proposed 2026-12-12)* An active Manager can map each of the 4 craftable
+    difficulty tiers (`EASY`, `MEDIUM`, `HARD`, `VERY_HARD`) to at most 1
+    published `003.2` workshop package (and cannot map `TOO_RISKY`). Suggested
+    models (`ring_catalogue_models`) have no `packageReference` link. When a
+    mapped `003.2` package is later unpublished, Manager sees
+    `stalePackageWarning` and customer evaluation falls back safely to
+    `/workshops`.
 
 ## 12. Technical Projection for Admin & Audit (C7 Compliance)
 

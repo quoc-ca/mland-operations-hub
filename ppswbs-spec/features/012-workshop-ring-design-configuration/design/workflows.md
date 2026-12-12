@@ -184,10 +184,10 @@ disabled with `DIFFICULTY_SCORE_PENDING`; it cannot enter a new saved version.
 An active published model cannot reference it: catalogue publication and policy
 publication reject that state instead of silently disabling the model.
 
-## W15 — Manager Suggested Ring Model Create, Evaluation & Activation (proposed 2026-12-05)
+## W15 — Manager Suggested Ring Model Create, Evaluation & Activation (proposed 2026-12-05, updated 2026-12-12)
 
-1. Active Manager submits `POST /api/v1/catalogue-management/ring-models` with unique `modelCode`, metadata, `defaultComponents`, optional `packageReference`, and uploaded `imageMediaId` (attached via `SharedMediaFacade`).
-2. `ManagerRingModelService` checks `modelCode` uniqueness (`409` on duplicate), verifies optional `packageReference` against the 4 canonical `012` contexts (`PKG-COUPLE-SILVER`, `PKG-SIGNATURE-BRASS`, `PKG-SILVER-CLAY`, `PKG-WAX-CASTING`) or `WorkshopOperationsFacade.listPublishedPackages()` if numeric, validates component rules (`≤ 10` gemstones, `maxQuantity`, placements), and calls `ManagerDesignRuleAdapter` at default size `8` (`1.8mm`/`3.5mm`) under active Admin policy. (Media upload runs non-transactionally via `SharedMediaFacade.upload` with UUID `Idempotency-Key` prior to `attachOwned`.)
+1. Active Manager submits `POST /api/v1/catalogue-management/ring-models` with unique `modelCode`, metadata, `defaultComponents`, and uploaded `imageMediaId` (attached via `SharedMediaFacade`). Suggested models carry no `packageReference`.
+2. `ManagerRingModelService` checks `modelCode` uniqueness (`409` on duplicate), validates component rules (`≤ 10` gemstones, `maxQuantity`, placements), and calls `ManagerDesignRuleAdapter` at default size `8` (`1.8mm`/`3.5mm`) under active Admin policy. (Media upload runs non-transactionally via `SharedMediaFacade.upload` with UUID `Idempotency-Key` prior to `attachOwned`.)
 3. If `active == true`: requires non-null `imageMediaId`, full scoring, and score `<= TOO_RISKY` (`422 DESIGN_MODEL_ACTIVATION_INVALID` otherwise). Saving with `active == false` succeeds even without image or when unscored/`TOO_RISKY` so Manager can continue refining.
 4. Persists entity + `MediaReference` + `RingCatalogueModelAuditEvent` and returns `ManagerRingModelDto` with live calculated score/estimate.
 
@@ -202,3 +202,9 @@ publication reject that state instead of silently disabling the model.
 
 1. Deactivation (`isActive = false` via edit flow) is always permitted and removes the model from public `GET /workshop-design-options`.
 2. Hard deletion (`DELETE .../ring-models/{modelCode}`) checks lock ownership and verifies zero rows in `ring_designs` reference `modelCode` (`409 DESIGN_MODEL_CONFLICT` if referenced, directing Manager to deactivate instead), then deletes the row, releases `SharedMediaFacade` ref, and logs audit.
+
+## W18 — Manager Difficulty-Tier Workshop Recommendation Mapping (proposed 2026-12-12)
+
+1. Active Manager calls `GET /api/v1/manager/workshop-ring-difficulty-recommendations` to view the 4 craftable tiers (`EASY`, `MEDIUM`, `HARD`, `VERY_HARD`), their currently mapped `003.2` workshop package (if any), and `stalePackageWarning` if a mapped package was unpublished in `003.2`.
+2. Manager submits `PUT /api/v1/manager/workshop-ring-difficulty-recommendations` with `Idempotency-Key` assigning 1 published `003.2` package to each of the 4 craftable tiers (`EASY`, `MEDIUM`, `HARD`, `VERY_HARD` — all 4 required non-null; `TOO_RISKY` or incomplete tier sets rejected with `422 DESIGN_TIER_RECOMMENDATION_INVALID`). Service validates each `packageReference` against `WorkshopOperationsFacade.listPublishedPackages()`, updates `ring_difficulty_tier_recommendations` (last-write-wins), and writes `ring_difficulty_tier_recommendation_audit`.
+3. When a Member saves or opens a saved design, `WorkshopRingDesignApplicationService` resolves `recommendedPackageReference` and `reason` (using the `003.2` package's `description`, falling back to a tier-default message if blank) dynamically from `ring_difficulty_tier_recommendations` using the design's saved `difficultyLevel` (`TOO_RISKY` → `null`, unmapped/unpublished → `NO_MAPPED_PACKAGE` fallback to `/workshops`).

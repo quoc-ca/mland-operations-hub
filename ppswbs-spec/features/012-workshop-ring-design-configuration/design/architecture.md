@@ -42,7 +42,7 @@ ppswbs_backend/src/main/java/.../features/ringdesignconfiguration/
 Expected public boundaries:
 
 - `WorkshopRingDesignFacade`
-  - `getAvailableOptions(optionalPackageReference)`
+  - `getAvailableOptions()`
   - `validateDesign(...)`
   - `getDesignSnapshot(...)`
 - `DesignDraftApplicationService`
@@ -51,7 +51,7 @@ Expected public boundaries:
   - `evaluate(...)`
   - `archive(...)`
 - `DesignOptionRulesPort`
-  - `loadOptions(optionalPackageReference)`
+  - `loadOptions()`
   - `validateCompatibility(...)`
   - `evaluate(...)`
 - No Guest design-session or booking attachment port; Guest preview is local-only.
@@ -316,11 +316,12 @@ not approve these units, API fields, authorization or schema.
 | Production unit and location | Status/source | Responsibility and proposed boundary |
 | --- | --- | --- |
 | `controller/ManagerRingModelController.java` | Proposed (`contracts/manager-ring-models.openapi.yaml`) | Expose Manager CRUD, upload/preview media, `edit-lock`, `draft`, SSE `/events`, and public `/workshop-design-models/{modelCode}/image`. |
-| `service/ManagerRingModelService.java` | Proposed (`spec.md` §4.2) | Enforce `MANAGER` auth, `UPDATING` + `lockedBy` lock checks, `012` rule evaluation (at default size `8`, `1.8mm`/`3.5mm`), `WorkshopOperationsFacade` package check, `SharedMediaFacade` attach/release, hard-delete reference guard, and audit logging. |
+| `service/ManagerRingModelService.java` | Proposed (`spec.md` §4.2) | Enforce `MANAGER` auth, `UPDATING` + `lockedBy` lock checks, `012` rule evaluation (at default size `8`, `1.8mm`/`3.5mm`), `SharedMediaFacade` attach/release, hard-delete reference guard, and audit logging (no `packageReference` link). |
+| `controller/ManagerDifficultyTierRecommendationController.java`, `service/ManagerDifficultyTierRecommendationService.java` | Proposed (`spec.md` §4.3) | Expose `GET/PUT /api/v1/manager/workshop-ring-difficulty-recommendations`, validate 4 craftable tiers (`EASY`, `MEDIUM`, `HARD`, `VERY_HARD`; forbid `TOO_RISKY`) against `WorkshopOperationsFacade.listPublishedPackages()`, surface `stalePackageWarning`, and persist audit events. |
 | `service/RingModelSseService.java` | Proposed (reuses `ConsultationSseService` `SseEmitter` pattern) | Broadcast lock/unlock events to active Manager studio subscribers. |
-| `dao/RingCatalogueModelAuditRepository.java`, `entity/RingCatalogueModelAuditEvent.java` | Proposed (`data-model.md` §9) | Append-only audit persistence for model CRUD & lock events. |
-| `ppswbs_frontend/src/features/ringdesignconfiguration/api/managerRingModelApi.js` & `application/useManagerRingModels.js` | Proposed (`spec.md` §4.2) | Manage Manager model CRUD, `fetch` SSE stream lock sync (header `Authorization`, zero query token), 30s auto-save + `localStorage` fallback, and `beforeunload` prompt. |
-| `ppswbs_frontend/src/features/ringdesignconfiguration/ui/ManagerRingModelsPage.jsx`, `RingModelImage.jsx`, `routes.jsx` | Proposed (`ui-flow.md` §10) | Route `/catalogue-management/ring-models` registered directly in `ringdesignconfiguration/routes.jsx` → `src/app/router.jsx` (`products/ring-models`, Manager-only, masked `/404`); authenticated blob preview, `stalePackageWarning`, and public `?v=` cached model image URL. |
+| `dao/RingCatalogueModelAuditRepository.java`, `entity/RingCatalogueModelAuditEvent.java`, `dao/RingDifficultyTierRecommendationRepository.java`, `entity/RingDifficultyTierRecommendation.java` | Proposed (`data-model.md` §8–9) | Persistence for model CRUD/lock audit and 4-tier Manager workshop recommendation mapping + audit. |
+| `ppswbs_frontend/src/features/ringdesignconfiguration/api/managerRingModelApi.js` & `application/useManagerRingModels.js` | Proposed (`spec.md` §4.2–4.3) | Manage Manager model CRUD, tier-to-package recommendation mapping, `fetch` SSE stream lock sync (header `Authorization`, zero query token), 30s auto-save + `localStorage` fallback, and `beforeunload` prompt. |
+| `ppswbs_frontend/src/features/ringdesignconfiguration/ui/ManagerRingModelsPage.jsx`, `RingModelImage.jsx`, `routes.jsx` | Proposed (`ui-flow.md` §10) | Route `/catalogue-management/ring-models` registered directly in `ringdesignconfiguration/routes.jsx` → `src/app/router.jsx` (`products/ring-models`, Manager-only, masked `/404`); authenticated blob preview, tier-recommendation mapping panel with `stalePackageWarning`, and public `?v=` cached model image URL. |
 | `ppswbs_frontend/src/features/ringdesignconfiguration/domain/suggestedModels.js` & `application/useWorkshopDesignOptions.js` | Existing → retire static fallback (`spec.md` §4.2) | Remove `SUGGESTED_RING_MODELS` static array and hardcoded `MOD-WS-TRON-TRON-LAZER` exclusion. |
 
 Data flow: `ManagerRingModelsPage → useManagerRingModels → managerRingModelApi → ManagerRingModelController → ManagerRingModelService → (ManagerDesignRuleAdapter + SharedMediaFacade + WorkshopOperationsFacade + RingCatalogueModelRepository + RingModelSseService)`.
