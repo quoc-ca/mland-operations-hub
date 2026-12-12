@@ -468,7 +468,16 @@ class CustomOrderServiceTest {
         when(accountFacade.findShippingAddressById(
                 new edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.AccountId(memberAccountId), 10L))
                 .thenReturn(Optional.of(addr));
-        String raw = String.join("|", orderId, "Nguyen Van A", "0901234567", "Hà Nội", "Phường Hàng Bạc", "12 Hàng Bạc",
+        String raw = String.join("|",
+                "SHOP_DELIVERY",
+                orderId,
+                "Nguyen Van A",
+                "0901234567",
+                "Hà Nội",
+                "Phường Hàng Bạc",
+                "12 Hàng Bạc",
+                "ANY_TIME",
+                "1",
                 String.valueOf(testQuote.getTotalAmount()));
         String digest;
         try {
@@ -480,6 +489,9 @@ class CustomOrderServiceTest {
         var sq = edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.domain.CustomOrderShippingQuote.builder()
                 .id(99L)
                 .customOrderId(orderId)
+                .fulfilmentMethod("SHOP_DELIVERY")
+                .deliveryWindow("ANY_TIME")
+                .pickupLocationId(1L)
                 .memberAddressId(10L)
                 .shippingFeeVnd(feeVnd)
                 .deliveryAvailable(true)

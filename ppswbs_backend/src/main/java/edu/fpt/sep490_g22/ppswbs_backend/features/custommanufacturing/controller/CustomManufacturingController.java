@@ -6,6 +6,8 @@ import edu.fpt.sep490_g22.ppswbs_backend.designreview.web.DesignReviewDtos.*;
 import edu.fpt.sep490_g22.ppswbs_backend.designreview.web.SecurityIdentityExtractor;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.AccountFacade;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.AccountSummary;
+import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.ActorContext;
+import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.CurrentAccountActor;
 import edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.service.CustomOrderService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -91,15 +93,21 @@ public class CustomManufacturingController {
     }
 
     @PostMapping({"/{customOrderId}/shipment/transitions", "/{customOrderId}/shipment/ready-for-carrier"})
-    public ResponseEntity<CustomOrderProjectionDto> advanceShipmentToReadyForCarrier(
+    public ResponseEntity<CustomOrderProjectionDto> transitionShipment(
             @PathVariable("customOrderId") String customOrderId,
+            @RequestBody(required = false) CustomOrderShipmentTransitionRequestDto body,
             Authentication authentication
     ) {
         String callerUid = SecurityIdentityExtractor.requireUid(authentication);
         boolean isStaff = DesignReviewPermissions.isStaff(authentication.getAuthorities());
         boolean isManager = DesignReviewPermissions.isManager(authentication.getAuthorities());
         if (!isStaff && !isManager) {
-            throw DesignReviewException.forbidden("REVIEW_NOT_AUTHORIZED", "Bạn không có quyền bàn giao vận đơn.");
+            throw DesignReviewException.forbidden("REVIEW_NOT_AUTHORIZED", "Bạn không có quyền thao tác vận đơn.");
+        }
+
+        if (body != null && body.getAction() != null && !body.getAction().isBlank()) {
+            CurrentAccountActor actor = ActorContext.requireCurrentActor();
+            return ResponseEntity.ok(customOrderService.staffTransitionShipment(customOrderId, actor, body));
         }
 
         Long staffAccountId = accountFacade.resolveAccount(callerUid).map(AccountSummary::accountId).orElse(null);

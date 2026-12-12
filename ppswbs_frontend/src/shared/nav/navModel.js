@@ -61,6 +61,7 @@ export const GROUPS = [
     tabs: [
       { id: 'design-review', vi: 'Duyệt thiết kế', en: 'Design review', to: '/design-review-requests', match: ['/design-review-requests*'], visible: staffOrManager },
       { id: 'custom-orders-ops', vi: 'Đơn gia công', en: 'Custom orders', to: '/staff/custom-orders', match: ['/staff/custom-orders*', '/manager/custom-orders*'], visible: staffOrManager },
+      { id: 'custom-refunds', vi: 'Hoàn tiền gia công', en: 'Custom refunds', to: '/manager/custom-refunds', match: ['/manager/custom-refunds*'], visible: manager },
       { id: 'consultations', vi: 'Hỗ trợ', en: 'Consultation', to: '/operations/consultations?status=OPEN', match: ['/operations/consultations*'], visible: staffOrManager },
       { id: 'reviews', vi: 'Đánh giá', en: 'Reviews', to: '/review-moderation', match: ['/review-moderation*'], visible: staffOrManager },
     ],

@@ -32,6 +32,7 @@ export default function CustomOrderDetailPage() {
   const [error, setError] = useState(null);
   const [actionLoading, setActionLoading] = useState(false);
   const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
+  const [switchConfirmOpen, setSwitchConfirmOpen] = useState(false);
   const [selectedImage, setSelectedImage] = useState(null);
   const [paymentNotice, setPaymentNotice] = useState(null);
 
@@ -156,6 +157,32 @@ export default function CustomOrderDetailPage() {
     }
   };
 
+  const handleConfirmSwitchToPickup = async () => {
+    if (actionLoading) return;
+    const verified = await ensureVerifiedEmail({ role: 'MEMBER' });
+    if (!verified) return;
+    setActionLoading(true);
+    setError(null);
+    try {
+      const updated = await api.switchCustomOrderToPickup(order.customOrderReference || customOrderId);
+      setOrder(updated);
+      setSwitchConfirmOpen(false);
+      setPaymentNotice({
+        kind: 'success',
+        message: 'Đã chuyển đơn sang hình thức Nhận tại cửa hàng (giữ vô thời hạn).'
+      });
+    } catch (err) {
+      setSwitchConfirmOpen(false);
+      if (isEmailNotVerifiedError(err)) {
+        openVerificationRequiredNotice();
+        return;
+      }
+      setError(err?.message || 'Không thể chuyển sang nhận tại cửa hàng.');
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
   const formatCurrency = (amount) => fmt.money(wholeAmount(amount || 0));
 
   const formatDate = (isoStr) => fmt.dateTime(isoStr);
@@ -190,8 +217,30 @@ export default function CustomOrderDetailPage() {
   const expired = isQuoteExpired(quote);
   const stage = getOrderStage(order);
   const isCancelled = stage === 'CANCELLED';
-  const isPaid = ['PAID', 'IN_PRODUCTION', 'READY_FOR_FULFILMENT', 'READY_FOR_CARRIER', 'DELIVERING', 'CLOSED'].includes(stage) || quote?.status === 'PAID';
+  const isPaid = [
+    'PAID',
+    'IN_PRODUCTION',
+    'READY_FOR_FULFILMENT',
+    'AWAITING_SHIPPER',
+    'SCHEDULING',
+    'SCHEDULED',
+    'OUT_FOR_DELIVERY',
+    'RETURNING',
+    'READY_FOR_PICKUP',
+    'READY_FOR_CARRIER',
+    'DELIVERING',
+    'CLOSED',
+  ].includes(stage) || quote?.status === 'PAID';
   const canPay = !isCancelled && (order.status === 'FULL_PAYMENT_PENDING' || quote?.status === 'QUOTE_READY') && !expired && !isPaid;
+  const methodUpper = (order.fulfilmentMethod || '').toUpperCase();
+  const shipStatusUpper = (order.shipmentStatus || '').toUpperCase();
+  const canSwitchToPickup = Boolean(
+    isPaid &&
+    !isCancelled &&
+    stage !== 'CLOSED' &&
+    methodUpper === 'SHOP_DELIVERY' &&
+    (!shipStatusUpper || ['PREPARING', 'AWAITING_SHIPPER', 'SCHEDULING', 'SCHEDULED'].includes(shipStatusUpper))
+  );
   const snapshot = order.designSnapshot;
   const badge = getOrderBadgeInfo(order);
 
@@ -309,18 +358,40 @@ export default function CustomOrderDetailPage() {
           </div>
         </div>
 
-        {/* 6-Stage Post-Payment Stepper */}
+        {/* Post-Payment Stepper */}
         {isPaid && (
           <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '1rem', paddingTop: '1rem', borderTop: '1px solid #e2e8f0' }} data-testid="post-payment-stepper">
-            {[
-              { key: 'PAID', label: 'Chuẩn bị gia công' },
-              { key: 'IN_PRODUCTION', label: 'Đang gia công' },
-              { key: 'READY_FOR_FULFILMENT', label: 'Sẵn sàng giao hàng' },
-              { key: 'READY_FOR_CARRIER', label: 'Chờ GHTK lấy hàng' },
-              { key: 'DELIVERING', label: 'Đã giao GHTK' },
-              { key: 'CLOSED', label: 'Hoàn thành' },
-            ].map((step, idx, arr) => {
-              const currentIdx = arr.findIndex((s) => s.key === stage);
+            {(methodUpper === 'GHTK'
+              ? [
+                  { key: 'PAID', label: 'Chuẩn bị gia công' },
+                  { key: 'IN_PRODUCTION', label: 'Đang gia công' },
+                  { key: 'READY_FOR_FULFILMENT', label: 'Sẵn sàng giao hàng' },
+                  { key: 'READY_FOR_CARRIER', label: 'Chờ GHTK lấy hàng' },
+                  { key: 'DELIVERING', label: 'Đã giao GHTK' },
+                  { key: 'CLOSED', label: 'Hoàn thành' },
+                ]
+              : methodUpper === 'PICKUP'
+              ? [
+                  { key: 'PAID', label: 'Chuẩn bị gia công' },
+                  { key: 'IN_PRODUCTION', label: 'Đang gia công' },
+                  { key: 'READY_FOR_FULFILMENT', label: 'Hoàn tất chế tác' },
+                  { key: 'READY_FOR_PICKUP', label: 'Chờ nhận tại shop (vô thời hạn)' },
+                  { key: 'CLOSED', label: 'Đã nhận hàng' },
+                ]
+              : [
+                  { key: 'PAID', label: 'Chuẩn bị gia công' },
+                  { key: 'IN_PRODUCTION', label: 'Đang gia công' },
+                  { key: 'READY_FOR_FULFILMENT', label: 'Đóng gói' },
+                  { key: 'SCHEDULED', label: 'Hẹn lịch giao' },
+                  { key: 'OUT_FOR_DELIVERY', label: 'Đang giao nội thành' },
+                  { key: 'CLOSED', label: 'Hoàn thành' },
+                ]
+            ).map((step, idx, arr) => {
+              const normalizedStage =
+                methodUpper === 'SHOP_DELIVERY' && ['AWAITING_SHIPPER', 'SCHEDULING'].includes(stage)
+                  ? 'SCHEDULED'
+                  : stage;
+              const currentIdx = arr.findIndex((s) => s.key === normalizedStage);
               const reached = currentIdx >= idx;
               return (
                 <span
@@ -342,8 +413,8 @@ export default function CustomOrderDetailPage() {
         )}
       </div>
 
-      {/* GHTK Shipping Tracking Card */}
-      {order.trackingNumber && (
+      {/* Fulfilment / Delivery / Pickup Card */}
+      {(order.trackingNumber || order.fulfilmentMethod) && (
         <div style={{
           background: '#ffffff',
           border: '1px solid #bbf7d0',
@@ -352,12 +423,16 @@ export default function CustomOrderDetailPage() {
           marginBottom: '1.5rem',
           boxShadow: '0 1px 3px rgba(0,0,0,0.05)',
           borderLeft: '5px solid #16a34a'
-        }}>
+        }} data-testid="co-fulfilment-card">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.75rem' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <span style={{ fontSize: '1.25rem' }}>🚚</span>
+              <span style={{ fontSize: '1.25rem' }}>{methodUpper === 'PICKUP' ? '🏬' : '🚚'}</span>
               <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 600, color: '#166534' }}>
-                Thông tin Vận chuyển GHTK
+                {methodUpper === 'PICKUP'
+                  ? 'Nhận trực tiếp tại cửa hàng (Giữ vô thời hạn)'
+                  : methodUpper === 'GHTK'
+                  ? 'Thông tin Vận chuyển GHTK (Đơn cũ)'
+                  : 'Thông tin Giao hàng nội thành Mland'}
               </h3>
             </div>
             <span style={{
@@ -368,33 +443,125 @@ export default function CustomOrderDetailPage() {
               fontSize: '0.85rem',
               fontWeight: 600
             }}>
-              {order.shipmentStatus === 'DELIVERED' ? 'Giao thành công'
-                : order.shipmentStatus === 'HANDED_TO_CARRIER' ? 'Đang giao hàng'
-                : order.shipmentStatus === 'READY_FOR_CARRIER' ? 'Chờ bưu tá lấy hàng'
-                : 'Đang chuẩn bị đóng gói'}
+              {getFulfilmentStatusLabel(order.shipmentStatus || order.fulfilmentStatus)}
             </span>
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1rem', fontSize: '0.9rem' }}>
-            <div>
-              <span style={{ color: '#64748b', display: 'block', fontSize: '0.8rem' }}>Mã vận đơn GHTK:</span>
-              <strong style={{ color: '#0f172a', fontSize: '1.05rem', letterSpacing: '0.05em' }}>
-                {order.trackingNumber}
-              </strong>
-            </div>
-            <div>
-              <span style={{ color: '#64748b', display: 'block', fontSize: '0.8rem' }}>Đơn vị vận chuyển:</span>
-              <span style={{ color: '#334155', fontWeight: 500 }}>Giao Hàng Tiết Kiệm (GHTK)</span>
-            </div>
-            {order.shippingAddress && (
+            {order.trackingNumber && (
+              <div>
+                <span style={{ color: '#64748b', display: 'block', fontSize: '0.8rem' }}>Mã vận đơn:</span>
+                <strong style={{ color: '#0f172a', fontSize: '1.05rem', letterSpacing: '0.05em' }}>
+                  {order.trackingNumber}
+                </strong>
+              </div>
+            )}
+            {order.pickupLocationName && (
+              <div>
+                <span style={{ color: '#64748b', display: 'block', fontSize: '0.8rem' }}>Chi nhánh phụ trách / nhận hàng:</span>
+                <strong style={{ color: '#0f172a' }}>{order.pickupLocationName}</strong>
+              </div>
+            )}
+            {order.deliveryWindow && methodUpper === 'SHOP_DELIVERY' && (
+              <div>
+                <span style={{ color: '#64748b', display: 'block', fontSize: '0.8rem' }}>Khung giờ mong muốn:</span>
+                <span style={{ color: '#334155', fontWeight: 500 }}>
+                  {order.deliveryWindow === 'OFFICE_HOURS' ? 'Giờ hành chính (8:00–17:00 T2–T6)' : 'Bất kỳ lúc nào (8:00–20:00)'}
+                </span>
+              </div>
+            )}
+            {order.shippingAddress && methodUpper !== 'PICKUP' && (
               <div>
                 <span style={{ color: '#64748b', display: 'block', fontSize: '0.8rem' }}>Địa chỉ nhận hàng:</span>
                 <span style={{ color: '#334155', fontWeight: 500 }}>{order.shippingAddress}</span>
               </div>
             )}
+            {order.shipperName && (
+              <div>
+                <span style={{ color: '#64748b', display: 'block', fontSize: '0.8rem' }}>Nhân viên giao hàng:</span>
+                <strong style={{ color: '#0f172a' }}>{order.shipperName} {order.shipperPhone ? `· ${order.shipperPhone}` : ''}</strong>
+              </div>
+            )}
+            {order.appointmentDate && (
+              <div>
+                <span style={{ color: '#64748b', display: 'block', fontSize: '0.8rem' }}>Lịch hẹn giao:</span>
+                <strong style={{ color: '#0369a1' }}>
+                  {order.appointmentDate} ({order.appointmentSlot === 'MORNING' ? 'Sáng' : order.appointmentSlot === 'AFTERNOON' ? 'Chiều' : 'Tối'})
+                </strong>
+              </div>
+            )}
+            {Number(order.failedAttempts) > 0 && (
+              <div>
+                <span style={{ color: '#64748b', display: 'block', fontSize: '0.8rem' }}>Số lần giao không thành công:</span>
+                <strong style={{ color: '#b45309' }}>
+                  {order.failedAttempts}/3 {order.lastFailureReason ? `(${order.lastFailureReason})` : ''}
+                </strong>
+              </div>
+            )}
+          </div>
+
+          {methodUpper === 'PICKUP' && (
+            <div style={{ marginTop: '0.75rem', padding: '0.65rem', background: '#f0fdf4', borderRadius: 6, fontSize: '0.85rem', color: '#166534' }}>
+              Đơn hàng được giữ <strong>vô thời hạn</strong> tại chi nhánh. Không áp dụng hoàn tiền nếu khách không đến nhận.
+            </div>
+          )}
+
+          {canSwitchToPickup && (
+            <div style={{ marginTop: '0.85rem', display: 'flex', justifyContent: 'flex-end' }}>
+              <button
+                type="button"
+                className="button outline small"
+                data-testid="co-switch-to-pickup-btn"
+                disabled={actionLoading}
+                onClick={() => setSwitchConfirmOpen(true)}
+              >
+                🏬 Chuyển sang nhận tại cửa hàng (Giữ vô thời hạn)
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Manual VNPay Refund Card */}
+      {order.refundRequest && (
+        <div
+          data-testid="co-refund-card"
+          style={{
+            background: '#fff7ed',
+            border: '1px solid #fed7aa',
+            borderLeft: '5px solid #ea580c',
+            borderRadius: 8,
+            padding: '1.1rem 1.25rem',
+            marginBottom: '1.5rem',
+          }}
+        >
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+            <strong style={{ color: '#9a3412' }}>💸 Yêu cầu hoàn tiền VNPay thủ công ({order.refundRequest.refundReference})</strong>
+            <span className={`badge-tag ${order.refundRequest.status === 'REFUNDED' ? 'badge-success' : 'badge-warning'}`}>
+              {order.refundRequest.status === 'REFUNDED' ? 'Đã hoàn tiền' : 'Đang chờ Quản lý hoàn tiền'}
+            </span>
+          </div>
+          <div style={{ marginTop: '0.5rem', fontSize: '0.9rem', color: '#7c2d12' }}>
+            Số tiền hoàn: <strong>{formatCurrency(order.refundRequest.refundAmountVnd)}</strong> · Nguyên nhân: <strong>{order.refundRequest.cause}</strong>
+            {order.refundRequest.refundTxCode && (
+              <div>Mã giao dịch hoàn tiền VNPay: <strong>{order.refundRequest.refundTxCode}</strong></div>
+            )}
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={switchConfirmOpen}
+        title="Chuyển sang nhận tại cửa hàng"
+        confirmLabel={actionLoading ? 'Đang chuyển...' : 'Xác nhận chuyển'}
+        onConfirm={handleConfirmSwitchToPickup}
+        onCancel={() => { if (!actionLoading) setSwitchConfirmOpen(false); }}
+        pending={actionLoading}
+      >
+        <p>
+          Đơn hàng sẽ được giữ <strong>vô thời hạn</strong> tại chi nhánh phụ trách. Nếu chưa giao lần nào, phí giao nội thành 30.000đ sẽ được đưa vào danh sách hoàn tiền thủ công cho Quản lý xử lý.
+        </p>
+      </ConfirmDialog>
 
       {/* Quote Summary Box */}
       <div style={{
@@ -423,7 +590,7 @@ export default function CustomOrderDetailPage() {
                 </strong>
                 {hasShippingFee ? (
                   <span style={{ fontSize: '0.8rem', color: '#475569', display: 'block', marginTop: '0.2rem' }}>
-                    Giá chế tác: {formatCurrency(quotedAmount)} + Phí GHTK: {formatCurrency(shippingFee)}
+                    Giá chế tác: {formatCurrency(quotedAmount)} + {methodUpper === 'PICKUP' ? 'Nhận tại cửa hàng' : methodUpper === 'GHTK' ? 'Phí GHTK' : 'Phí giao nội thành'}: {formatCurrency(shippingFee)}
                   </span>
                 ) : (
                   <span style={{ fontSize: '0.8rem', color: '#94a3b8', display: 'block' }}>

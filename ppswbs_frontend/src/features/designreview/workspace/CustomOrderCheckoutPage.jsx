@@ -28,12 +28,19 @@ export default function CustomOrderCheckoutPage() {
   const [orderError, setOrderError] = useState(null);
 
   const addresses = useResource(() => addressApiClient.getOwnAddresses(), []);
+  const branchesRes = useResource(() => api.getCustomOrderPickupBranches(), []);
+  const branches = Array.isArray(branchesRes.data) ? branchesRes.data : [];
+
+  const [fulfilmentMethod, setFulfilmentMethod] = useState('SHOP_DELIVERY');
+  const [deliveryWindow, setDeliveryWindow] = useState('ANY_TIME');
+  const [pickupLocationId, setPickupLocationId] = useState('');
   const [selectedAddressId, setSelectedAddressId] = useState(null);
   const [addressModalOpen, setAddressModalOpen] = useState(false);
 
   const [shippingQuote, setShippingQuote] = useState(null);
   const [quotingShipping, setQuotingShipping] = useState(false);
   const [shippingError, setShippingError] = useState(null);
+  const [outOfZoneError, setOutOfZoneError] = useState(false);
 
   const [submittingPayment, setSubmittingPayment] = useState(false);
   const [paymentError, setPaymentError] = useState(null);
@@ -65,6 +72,12 @@ export default function CustomOrderCheckoutPage() {
     setSelectedAddressId(def.id);
   }, [addresses.data, selectedAddressId]);
 
+  useEffect(() => {
+    if (!branches.length) return;
+    if (pickupLocationId && branches.some((b) => String(b.locationId) === String(pickupLocationId))) return;
+    setPickupLocationId(String(branches[0].locationId));
+  }, [branches, pickupLocationId]);
+
   const quote = order?.quote || null;
   const isExpired = useMemo(() => {
     if (!order) return false;
@@ -79,8 +92,17 @@ export default function CustomOrderCheckoutPage() {
       !isExpired
   );
 
-  const fetchShippingQuote = async (addrId, { skipGate = false } = {}) => {
-    if (!addrId || !isPayable) return;
+  const fetchShippingQuote = async ({
+    method = fulfilmentMethod,
+    addrId = selectedAddressId,
+    windowChoice = deliveryWindow,
+    branchId = pickupLocationId,
+    skipGate = false,
+  } = {}) => {
+    if (!isPayable) return;
+    if (method === 'SHOP_DELIVERY' && !addrId) return;
+    if (method === 'PICKUP' && !branchId) return;
+
     if (!skipGate) {
       const verified = await ensureVerifiedEmail({
         knownEmailVerified: profile?.emailVerified,
@@ -91,13 +113,21 @@ export default function CustomOrderCheckoutPage() {
     }
     setQuotingShipping(true);
     setShippingError(null);
+    setOutOfZoneError(false);
     setShippingQuote(null);
     try {
       const res = await api.quoteCustomOrderShipping(order.customOrderReference || customOrderId, {
-        addressId: addrId,
+        fulfilmentMethod: method,
+        deliveryWindow: method === 'SHOP_DELIVERY' ? windowChoice : undefined,
+        addressId: method === 'SHOP_DELIVERY' ? addrId : undefined,
+        pickupLocationId: method === 'PICKUP' ? Number(branchId) : undefined,
       });
       if (res?.deliveryAvailable === false) {
-        setShippingError(res?.message || 'GHTK hiện chưa hỗ trợ giao hàng đến địa chỉ này. Vui lòng chọn địa chỉ khác.');
+        setOutOfZoneError(true);
+        setShippingError(
+          res?.message ||
+            'Địa chỉ nằm ngoài khu vực giao nội thành áp dụng. Vui lòng chọn địa chỉ nội thành khác hoặc chuyển sang Nhận tại cửa hàng (0đ).'
+        );
         setShippingQuote(null);
       } else {
         setShippingQuote(res);
@@ -107,7 +137,12 @@ export default function CustomOrderCheckoutPage() {
         openVerificationRequiredNotice({ accountId: profile?.id });
         return;
       }
-      setShippingError(err?.message || 'Không thể tính phí vận chuyển GHTK. Vui lòng thử lại hoặc đổi địa chỉ.');
+      if (err?.code === 'CUSTOM_DELIVERY_OUT_OF_ZONE') {
+        setOutOfZoneError(true);
+      }
+      setShippingError(
+        err?.message || 'Không thể kiểm tra phương thức giao nhận. Vui lòng thử lại hoặc chuyển sang Nhận tại cửa hàng.'
+      );
       setShippingQuote(null);
     } finally {
       setQuotingShipping(false);
@@ -115,11 +150,22 @@ export default function CustomOrderCheckoutPage() {
   };
 
   useEffect(() => {
-    if (!profile || profile.emailVerified === false) return;
-    if (selectedAddressId && isPayable) {
-      fetchShippingQuote(selectedAddressId, { skipGate: true });
+    if (!profile || profile.emailVerified === false || !isPayable) return;
+    if (fulfilmentMethod === 'PICKUP') {
+      if (pickupLocationId) {
+        fetchShippingQuote({ method: 'PICKUP', branchId: pickupLocationId, skipGate: true });
+      }
+      return;
     }
-  }, [selectedAddressId, isPayable, profile?.emailVerified]);
+    if (selectedAddressId) {
+      fetchShippingQuote({
+        method: 'SHOP_DELIVERY',
+        addrId: selectedAddressId,
+        windowChoice: deliveryWindow,
+        skipGate: true,
+      });
+    }
+  }, [fulfilmentMethod, selectedAddressId, deliveryWindow, pickupLocationId, isPayable, profile?.emailVerified]);
 
   const handleSaveNewAddress = async (payload) => {
     const verified = await ensureVerifiedEmail({
@@ -146,7 +192,8 @@ export default function CustomOrderCheckoutPage() {
   };
 
   const handlePayNow = async () => {
-    if (!isPayable || !selectedAddressId || submittingPayment) return;
+    const readyForMethod = fulfilmentMethod === 'PICKUP' ? Boolean(pickupLocationId) : Boolean(selectedAddressId);
+    if (!isPayable || !readyForMethod || submittingPayment) return;
     const verified = await ensureVerifiedEmail({
       knownEmailVerified: profile?.emailVerified,
       accountId: profile?.id,
@@ -154,14 +201,17 @@ export default function CustomOrderCheckoutPage() {
     });
     if (!verified) return;
     if (!shippingQuote) {
-      await fetchShippingQuote(selectedAddressId, { skipGate: true });
+      await fetchShippingQuote({ skipGate: true });
       return;
     }
     setSubmittingPayment(true);
     setPaymentError(null);
     try {
       const res = await api.startCustomOrderPayment(order.customOrderReference || customOrderId, {
-        addressId: selectedAddressId,
+        fulfilmentMethod,
+        deliveryWindow: fulfilmentMethod === 'SHOP_DELIVERY' ? deliveryWindow : undefined,
+        pickupLocationId: fulfilmentMethod === 'PICKUP' ? Number(pickupLocationId) : undefined,
+        addressId: fulfilmentMethod === 'SHOP_DELIVERY' ? selectedAddressId : undefined,
         shippingQuoteId: shippingQuote.shippingQuoteId ?? shippingQuote.id,
         idempotencyKey: `cust_pay_${order.customOrderReference || customOrderId}_${Date.now()}`,
       });
@@ -264,87 +314,201 @@ export default function CustomOrderCheckoutPage() {
       )}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '1.25rem' }}>
-        {/* Left: Address & Delivery/Payment Method */}
+        {/* Left: Fulfilment Choice & Address / Branch */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
           <section className="card" style={{ padding: '1.25rem', border: '1px solid #e2e8f0', borderRadius: 8, background: '#fff' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
-              <h3 style={{ margin: 0, fontSize: '1.05rem' }}>1. Địa chỉ nhận hàng</h3>
-              <button
-                type="button"
-                className="button outline small"
-                onClick={() => setAddressModalOpen(true)}
-                data-testid="co-add-address-btn"
+            <h3 style={{ margin: '0 0 0.75rem', fontSize: '1.05rem' }}>1. Phương thức nhận hàng</h3>
+            <div style={{ display: 'grid', gap: '0.65rem' }} role="radiogroup" aria-label="Phương thức nhận hàng">
+              <label
+                style={{
+                  display: 'flex',
+                  gap: '0.6rem',
+                  alignItems: 'flex-start',
+                  padding: '0.8rem',
+                  borderRadius: 6,
+                  border: fulfilmentMethod === 'SHOP_DELIVERY' ? '2px solid #0284c7' : '1px solid #cbd5e1',
+                  background: fulfilmentMethod === 'SHOP_DELIVERY' ? '#f0f9ff' : '#fff',
+                  cursor: 'pointer',
+                }}
               >
-                + Thêm địa chỉ mới
-              </button>
-            </div>
+                <input
+                  type="radio"
+                  name="co-fulfilment-method"
+                  data-testid="co-method-shop-delivery"
+                  checked={fulfilmentMethod === 'SHOP_DELIVERY'}
+                  onChange={() => setFulfilmentMethod('SHOP_DELIVERY')}
+                />
+                <div style={{ fontSize: '0.92rem' }}>
+                  <div><strong>Giao nội thành bởi cửa hàng — 30.000 ₫</strong></div>
+                  <div className="muted" style={{ marginTop: '0.2rem', fontSize: '0.84rem' }}>
+                    Nhân viên Mland trực tiếp giao tận nơi trong các phường nội thành áp dụng, hỗ trợ đồng kiểm &amp; ký nhận (tối đa 3 lần giao). Không hỗ trợ khu vực ngoại thành/liên tỉnh.
+                  </div>
+                </div>
+              </label>
 
-            {addresses.loading && !addresses.data && <Loading />}
-            {addresses.error && <ErrorNotice error={addresses.error} onReload={addresses.reload} />}
-
-            {Array.isArray(addresses.data) && addresses.data.length === 0 ? (
-              <div className="empty-state" style={{ padding: '1rem', textAlign: 'center', background: '#f8fafc', borderRadius: 6 }} data-testid="co-empty-address">
-                <p style={{ margin: '0 0 0.75rem' }}>Bạn chưa có địa chỉ giao hàng nào. Vui lòng tạo địa chỉ để tính phí GHTK.</p>
-                <button type="button" className="button button-primary" onClick={() => setAddressModalOpen(true)}>
-                  Thêm địa chỉ mới
-                </button>
-              </div>
-            ) : (
-              <div role="radiogroup" aria-label="Chọn địa chỉ nhận hàng" style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
-                {(addresses.data || []).map((addr) => {
-                  const selected = Number(selectedAddressId) === Number(addr.id);
-                  return (
-                    <label
-                      key={addr.id}
-                      style={{
-                        display: 'flex',
-                        gap: '0.6rem',
-                        alignItems: 'flex-start',
-                        padding: '0.75rem',
-                        borderRadius: 6,
-                        border: selected ? '2px solid #0284c7' : '1px solid #cbd5e1',
-                        background: selected ? '#f0f9ff' : '#fff',
-                        cursor: 'pointer',
-                      }}
-                    >
-                      <input
-                        type="radio"
-                        name="co-shipping-address"
-                        checked={selected}
-                        onChange={() => setSelectedAddressId(addr.id)}
-                      />
-                      <div style={{ fontSize: '0.9rem' }}>
-                        <div>
-                          <strong>{addr.recipientName}</strong> · {addr.phone}
-                          {addr.isDefault && (
-                            <span className="badge-tag badge-success" style={{ marginLeft: '0.5rem', fontSize: '0.7rem' }}>
-                              Mặc định
-                            </span>
-                          )}
-                        </div>
-                        <div className="muted" style={{ marginTop: '0.2rem' }}>
-                          {[addr.streetAddress, addr.wardName, addr.districtName, addr.provinceName].filter(Boolean).join(', ')}
-                        </div>
-                      </div>
-                    </label>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-
-          <section className="card" style={{ padding: '1.25rem', border: '1px solid #e2e8f0', borderRadius: 8, background: '#fff' }}>
-            <h3 style={{ margin: '0 0 0.75rem', fontSize: '1.05rem' }}>2. Phương thức vận chuyển & thanh toán</h3>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', fontSize: '0.92rem' }}>
-              <div><strong>Vận chuyển:</strong> Giao hàng tận nơi (GHTK)</div>
-              <div><strong>Thanh toán:</strong> VNPay online (100%)</div>
+              <label
+                style={{
+                  display: 'flex',
+                  gap: '0.6rem',
+                  alignItems: 'flex-start',
+                  padding: '0.8rem',
+                  borderRadius: 6,
+                  border: fulfilmentMethod === 'PICKUP' ? '2px solid #16a34a' : '1px solid #cbd5e1',
+                  background: fulfilmentMethod === 'PICKUP' ? '#f0fdf4' : '#fff',
+                  cursor: 'pointer',
+                }}
+              >
+                <input
+                  type="radio"
+                  name="co-fulfilment-method"
+                  data-testid="co-method-pickup"
+                  checked={fulfilmentMethod === 'PICKUP'}
+                  onChange={() => setFulfilmentMethod('PICKUP')}
+                />
+                <div style={{ fontSize: '0.92rem' }}>
+                  <div><strong>Nhận trực tiếp tại cửa hàng — Miễn phí (0 ₫)</strong></div>
+                  <div className="muted" style={{ marginTop: '0.2rem', fontSize: '0.84rem' }}>
+                    Sau khi gia công xong, đơn hàng được giữ vô thời hạn tại chi nhánh bạn chọn. Lưu ý: không áp dụng hoàn tiền nếu khách không đến nhận.
+                  </div>
+                </div>
+              </label>
             </div>
           </section>
+
+          {fulfilmentMethod === 'SHOP_DELIVERY' ? (
+            <>
+              <section className="card" style={{ padding: '1.25rem', border: '1px solid #e2e8f0', borderRadius: 8, background: '#fff' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
+                  <h3 style={{ margin: 0, fontSize: '1.05rem' }}>2. Địa chỉ nhận hàng nội thành</h3>
+                  <button
+                    type="button"
+                    className="button outline small"
+                    onClick={() => setAddressModalOpen(true)}
+                    data-testid="co-add-address-btn"
+                  >
+                    + Thêm địa chỉ mới
+                  </button>
+                </div>
+
+                {addresses.loading && !addresses.data && <Loading />}
+                {addresses.error && <ErrorNotice error={addresses.error} onReload={addresses.reload} />}
+
+                {Array.isArray(addresses.data) && addresses.data.length === 0 ? (
+                  <div className="empty-state" style={{ padding: '1rem', textAlign: 'center', background: '#f8fafc', borderRadius: 6 }} data-testid="co-empty-address">
+                    <p style={{ margin: '0 0 0.75rem' }}>Bạn chưa có địa chỉ nhận hàng nội thành nào. Vui lòng thêm địa chỉ hoặc chọn Nhận tại cửa hàng.</p>
+                    <button type="button" className="button button-primary" onClick={() => setAddressModalOpen(true)}>
+                      Thêm địa chỉ mới
+                    </button>
+                  </div>
+                ) : (
+                  <div role="radiogroup" aria-label="Chọn địa chỉ nhận hàng" style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+                    {(addresses.data || []).map((addr) => {
+                      const selected = Number(selectedAddressId) === Number(addr.id);
+                      return (
+                        <label
+                          key={addr.id}
+                          style={{
+                            display: 'flex',
+                            gap: '0.6rem',
+                            alignItems: 'flex-start',
+                            padding: '0.75rem',
+                            borderRadius: 6,
+                            border: selected ? '2px solid #0284c7' : '1px solid #cbd5e1',
+                            background: selected ? '#f0f9ff' : '#fff',
+                            cursor: 'pointer',
+                          }}
+                        >
+                          <input
+                            type="radio"
+                            name="co-shipping-address"
+                            checked={selected}
+                            onChange={() => setSelectedAddressId(addr.id)}
+                          />
+                          <div style={{ fontSize: '0.9rem' }}>
+                            <div>
+                              <strong>{addr.recipientName}</strong> · {addr.phone}
+                              {addr.isDefault && (
+                                <span className="badge-tag badge-success" style={{ marginLeft: '0.5rem', fontSize: '0.7rem' }}>
+                                  Mặc định
+                                </span>
+                              )}
+                            </div>
+                            <div className="muted" style={{ marginTop: '0.2rem' }}>
+                              {[addr.streetAddress, addr.wardName, addr.districtName, addr.provinceName].filter(Boolean).join(', ')}
+                            </div>
+                          </div>
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+
+              <section className="card" style={{ padding: '1.25rem', border: '1px solid #e2e8f0', borderRadius: 8, background: '#fff' }}>
+                <h3 style={{ margin: '0 0 0.75rem', fontSize: '1.05rem' }}>3. Khung giờ giao mong muốn &amp; thanh toán</h3>
+                <div style={{ display: 'grid', gap: '0.5rem', marginBottom: '0.75rem' }}>
+                  <label style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', cursor: 'pointer', fontSize: '0.9rem' }}>
+                    <input
+                      type="radio"
+                      name="co-delivery-window"
+                      data-testid="co-window-any-time"
+                      checked={deliveryWindow === 'ANY_TIME'}
+                      onChange={() => setDeliveryWindow('ANY_TIME')}
+                    />
+                    <span>Mọi thời điểm trong ngày (8:00–20:00 hàng ngày)</span>
+                  </label>
+                  <label style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', cursor: 'pointer', fontSize: '0.9rem' }}>
+                    <input
+                      type="radio"
+                      name="co-delivery-window"
+                      data-testid="co-window-office-hours"
+                      checked={deliveryWindow === 'OFFICE_HOURS'}
+                      onChange={() => setDeliveryWindow('OFFICE_HOURS')}
+                    />
+                    <span>Giờ hành chính (8:00–17:00, Thứ 2 – Thứ 6)</span>
+                  </label>
+                </div>
+                <div style={{ fontSize: '0.92rem' }}>
+                  <strong>Thanh toán:</strong> VNPay online (100% giá chế tác + phí giao nội thành)
+                </div>
+              </section>
+            </>
+          ) : (
+            <section className="card" style={{ padding: '1.25rem', border: '1px solid #e2e8f0', borderRadius: 8, background: '#fff' }}>
+              <h3 style={{ margin: '0 0 0.75rem', fontSize: '1.05rem' }}>2. Chọn chi nhánh nhận hàng</h3>
+              {branchesRes.loading && !branches.length ? (
+                <Loading />
+              ) : branches.length === 0 ? (
+                <p className="muted">Hiện chưa có chi nhánh khả dụng.</p>
+              ) : (
+                <div style={{ display: 'grid', gap: '0.75rem' }}>
+                  <select
+                    value={pickupLocationId}
+                    onChange={(e) => setPickupLocationId(e.target.value)}
+                    data-testid="co-pickup-branch-select"
+                    style={{ width: '100%', padding: '0.65rem 0.75rem', borderRadius: 6, border: '1px solid #cbd5e1', fontSize: '0.95rem' }}
+                  >
+                    {branches.map((b) => (
+                      <option key={b.locationId} value={String(b.locationId)}>
+                        {b.name} {b.code ? `(${b.code})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                  <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 6, padding: '0.75rem', fontSize: '0.85rem', color: '#166534' }}>
+                    <strong>Chính sách nhận tại cửa hàng:</strong> Sản phẩm sẽ được giữ <strong>vô thời hạn</strong> tại chi nhánh đã chọn. Đơn không đến nhận không được hoàn tiền.
+                  </div>
+                </div>
+              )}
+              <div style={{ fontSize: '0.92rem', marginTop: '0.85rem' }}>
+                <strong>Thanh toán:</strong> VNPay online (100% giá chế tác, phí nhận hàng 0 ₫)
+              </div>
+            </section>
+          )}
         </div>
 
         {/* Right: Summary & Actions */}
         <section className="card" style={{ padding: '1.25rem', border: '1px solid #cbd5e1', borderRadius: 8, background: '#f8fafc', alignSelf: 'start' }}>
-          <h3 style={{ margin: '0 0 1rem', fontSize: '1.05rem' }}>3. Chi tiết thanh toán</h3>
+          <h3 style={{ margin: '0 0 1rem', fontSize: '1.05rem' }}>Chi tiết thanh toán</h3>
 
           <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.6rem' }}>
             <span>Giá chế tác:</span>
@@ -352,9 +516,9 @@ export default function CustomOrderCheckoutPage() {
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.6rem' }}>
-            <span>Phí vận chuyển GHTK:</span>
+            <span>{fulfilmentMethod === 'PICKUP' ? 'Phí nhận tại cửa hàng:' : 'Phí giao nội thành:'}</span>
             {quotingShipping ? (
-              <span className="muted">Đang tính phí GHTK...</span>
+              <span className="muted">Đang kiểm tra...</span>
             ) : shippingFee !== null ? (
               <strong>{formatMoney(shippingFee)}</strong>
             ) : (
@@ -363,17 +527,28 @@ export default function CustomOrderCheckoutPage() {
           </div>
 
           {shippingError && (
-            <div role="alert" style={{ background: '#fef2f2', color: '#991b1b', padding: '0.65rem', borderRadius: 6, border: '1px solid #fecaca', marginBottom: '0.75rem', fontSize: '0.85rem' }} data-testid="co-shipping-error">
+            <div role="alert" style={{ background: '#fef2f2', color: '#991b1b', padding: '0.75rem', borderRadius: 6, border: '1px solid #fecaca', marginBottom: '0.75rem', fontSize: '0.85rem' }} data-testid="co-shipping-error">
               <div>{shippingError}</div>
-              <button
-                type="button"
-                className="button outline small"
-                style={{ marginTop: '0.5rem' }}
-                onClick={() => fetchShippingQuote(selectedAddressId)}
-                disabled={quotingShipping}
-              >
-                Thử lại tính phí
-              </button>
+              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '0.5rem' }}>
+                <button
+                  type="button"
+                  className="button outline small"
+                  onClick={() => fetchShippingQuote()}
+                  disabled={quotingShipping}
+                >
+                  Kiểm tra lại
+                </button>
+                {(outOfZoneError || fulfilmentMethod === 'SHOP_DELIVERY') && (
+                  <button
+                    type="button"
+                    className="button button-primary small"
+                    data-testid="co-switch-pickup-shortcut"
+                    onClick={() => setFulfilmentMethod('PICKUP')}
+                  >
+                    Chuyển sang Nhận tại cửa hàng (0 ₫)
+                  </button>
+                )}
+              </div>
             </div>
           )}
 
@@ -391,7 +566,13 @@ export default function CustomOrderCheckoutPage() {
               type="button"
               className="button button-primary"
               data-testid="co-pay-vnpay-btn"
-              disabled={!isPayable || !selectedAddressId || (!shippingQuote && profile?.emailVerified !== false) || quotingShipping || submittingPayment}
+              disabled={
+                !isPayable ||
+                (fulfilmentMethod === 'PICKUP' ? !pickupLocationId : !selectedAddressId) ||
+                (!shippingQuote && profile?.emailVerified !== false) ||
+                quotingShipping ||
+                submittingPayment
+              }
               onClick={handlePayNow}
               style={{ width: '100%', padding: '0.7rem', fontWeight: 600 }}
             >

@@ -21,7 +21,17 @@ public class CustomOrderShippingQuote {
     @Column(name = "custom_order_id", nullable = false, length = 36)
     private String customOrderId;
 
-    @Column(name = "member_address_id", nullable = false)
+    @Column(name = "fulfilment_method", nullable = false, length = 24)
+    @Builder.Default
+    private String fulfilmentMethod = "SHOP_DELIVERY";
+
+    @Column(name = "delivery_window", length = 16)
+    private String deliveryWindow;
+
+    @Column(name = "pickup_location_id")
+    private Long pickupLocationId;
+
+    @Column(name = "member_address_id")
     private Long memberAddressId;
 
     @Column(name = "shipping_fee_vnd", nullable = false)
@@ -42,7 +52,7 @@ public class CustomOrderShippingQuote {
     @Builder.Default
     private Boolean deliveryAvailable = true;
 
-    @Column(name = "address_snapshot_json", nullable = false, columnDefinition = "TEXT")
+    @Column(name = "address_snapshot_json", columnDefinition = "TEXT")
     private String addressSnapshotJson;
 
     @Column(name = "address_digest", nullable = false, length = 64, columnDefinition = "CHAR(64)")

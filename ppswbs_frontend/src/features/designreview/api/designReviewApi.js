@@ -410,12 +410,26 @@ export function designReviewApi(request) {
     },
 
     /**
-     * Calculate dynamic GHTK shipping fee for a selected Member address.
+     * List active branches for custom order store pickup.
      */
-    quoteCustomOrderShipping(customOrderId, { addressId }) {
+    getCustomOrderPickupBranches() {
+      return request('/api/v1/members/me/custom-orders/pickup-branches', {
+        method: 'GET',
+        auth: true,
+      });
+    },
+
+    /**
+     * Calculate shipping quote / validate delivery zone (SHOP_DELIVERY 30,000đ flat fee, PICKUP 0đ).
+     */
+    quoteCustomOrderShipping(customOrderId, { fulfilmentMethod = 'SHOP_DELIVERY', deliveryWindow = 'ANY_TIME', addressId, pickupLocationId } = {}) {
+      const body = { fulfilmentMethod };
+      if (deliveryWindow) body.deliveryWindow = deliveryWindow;
+      if (addressId !== undefined && addressId !== null) body.addressId = addressId;
+      if (pickupLocationId !== undefined && pickupLocationId !== null) body.pickupLocationId = pickupLocationId;
       return request(`/api/v1/members/me/custom-orders/${encodeURIComponent(customOrderId)}/shipping-quote`, {
         method: 'POST',
-        body: { addressId },
+        body,
         auth: true,
       });
     },
@@ -423,14 +437,28 @@ export function designReviewApi(request) {
     /**
      * Initiate full payment for a Custom Order quote (100% full payment: quotedAmount + shippingFee).
      */
-    startCustomOrderPayment(customOrderId, { addressId, shippingQuoteId, idempotencyKey } = {}) {
+    startCustomOrderPayment(customOrderId, { fulfilmentMethod, deliveryWindow, pickupLocationId, addressId, shippingQuoteId, idempotencyKey } = {}) {
       const body = {};
+      if (fulfilmentMethod) body.fulfilmentMethod = fulfilmentMethod;
+      if (deliveryWindow) body.deliveryWindow = deliveryWindow;
+      if (pickupLocationId !== undefined && pickupLocationId !== null) body.pickupLocationId = pickupLocationId;
       if (addressId !== undefined && addressId !== null) body.addressId = addressId;
       if (shippingQuoteId !== undefined && shippingQuoteId !== null) body.shippingQuoteId = shippingQuoteId;
       return request(`/api/v1/members/me/custom-orders/${encodeURIComponent(customOrderId)}/payment`, {
         method: 'POST',
         body,
         idempotencyKey: idempotencyKey || 'cust_pay_' + Date.now(),
+        auth: true,
+      });
+    },
+
+    /**
+     * Member switches an active SHOP_DELIVERY order to indefinite store PICKUP.
+     */
+    switchCustomOrderToPickup(customOrderId) {
+      return request(`/api/v1/members/me/custom-orders/${encodeURIComponent(customOrderId)}/switch-to-pickup`, {
+        method: 'POST',
+        body: {},
         auth: true,
       });
     },
@@ -490,12 +518,45 @@ export function designReviewApi(request) {
     },
 
     /**
-     * Advance custom order shipment to READY_FOR_CARRIER (Staff handoff).
+     * Transition custom order shipment (SHOP_DELIVERY / PICKUP / legacy GHTK).
+     */
+    async transitionCustomOrderShipment(customOrderId, payload, auth = true) {
+      return request(`/api/v1/staff/custom-orders/${encodeURIComponent(customOrderId)}/shipment/transitions`, {
+        method: 'POST',
+        body: payload,
+        auth,
+      });
+    },
+
+    /**
+     * Advance custom order shipment (legacy GHTK: READY_FOR_CARRIER; new SHOP_DELIVERY: AWAITING_SHIPPER via PACKED).
      */
     async advanceCustomOrderShipmentToReadyForCarrier(customOrderId, auth = true) {
       return request(`/api/v1/staff/custom-orders/${encodeURIComponent(customOrderId)}/shipment/transitions`, {
         method: 'POST',
         auth,
+      });
+    },
+
+    /**
+     * Manager: list custom order manual refund requests.
+     */
+    listManagerCustomRefunds(status) {
+      const query = status && status !== 'ALL' ? `?status=${encodeURIComponent(status)}` : '';
+      return request(`/api/v1/manager/custom-refunds${query}`, {
+        method: 'GET',
+        auth: true,
+      });
+    },
+
+    /**
+     * Manager: mark a custom order refund request as REFUNDED with VNPay refund transaction code.
+     */
+    confirmCustomOrderRefund(refundReference, refundTxCode) {
+      return request(`/api/v1/manager/custom-refunds/${encodeURIComponent(refundReference)}/confirm`, {
+        method: 'POST',
+        body: { refundTxCode },
+        auth: true,
       });
     },
   };

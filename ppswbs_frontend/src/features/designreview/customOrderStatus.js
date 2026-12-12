@@ -52,7 +52,7 @@ export const ORDER_STAGES = [
     key: 'READY_FOR_FULFILMENT',
     label: 'Sẵn sàng giao hàng',
     enLabel: 'Ready for fulfilment',
-    desc: 'Đã chế tác xong, sẵn sàng đóng gói và bàn giao GHTK',
+    desc: 'Đã chế tác xong, sẵn sàng đóng gói hoặc chờ nhận tại cửa hàng',
     productionStatus: 'COMPLETED',
     fulfilmentStatus: 'READY_FOR_FULFILMENT',
     status: 'READY_FOR_FULFILMENT',
@@ -60,10 +60,76 @@ export const ORDER_STAGES = [
     bg: '#dcfce7',
   },
   {
+    key: 'AWAITING_SHIPPER',
+    label: 'Chờ nhân viên nhận giao',
+    enLabel: 'Awaiting inner-city shipper',
+    desc: 'Đã đóng gói xong, chờ nhân viên cửa hàng nhận đơn giao nội thành',
+    productionStatus: 'COMPLETED',
+    fulfilmentStatus: 'AWAITING_SHIPPER',
+    status: 'READY_FOR_FULFILMENT',
+    color: '#7c3aed',
+    bg: '#f3e8ff',
+  },
+  {
+    key: 'SCHEDULING',
+    label: 'Chờ hẹn lịch giao',
+    enLabel: 'Scheduling delivery',
+    desc: 'Nhân viên đã nhận đơn và đang liên hệ hẹn ngày/khung giờ giao',
+    productionStatus: 'COMPLETED',
+    fulfilmentStatus: 'SCHEDULING',
+    status: 'READY_FOR_FULFILMENT',
+    color: '#0369a1',
+    bg: '#e0f2fe',
+  },
+  {
+    key: 'SCHEDULED',
+    label: 'Đã hẹn lịch giao',
+    enLabel: 'Delivery scheduled',
+    desc: 'Đã chốt ngày và khung giờ giao nội thành với khách hàng',
+    productionStatus: 'COMPLETED',
+    fulfilmentStatus: 'SCHEDULED',
+    status: 'READY_FOR_FULFILMENT',
+    color: '#0284c7',
+    bg: '#e0f2fe',
+  },
+  {
+    key: 'OUT_FOR_DELIVERY',
+    label: 'Đang giao nội thành',
+    enLabel: 'Out for delivery',
+    desc: 'Nhân viên cửa hàng đang trên đường giao hàng nội thành',
+    productionStatus: 'COMPLETED',
+    fulfilmentStatus: 'OUT_FOR_DELIVERY',
+    status: 'DELIVERING',
+    color: '#0891b2',
+    bg: '#cffafe',
+  },
+  {
+    key: 'RETURNING',
+    label: 'Chờ nhận lại tại cửa hàng',
+    enLabel: 'Returning to branch',
+    desc: 'Đơn giao không thành công / không đạt kiểm tra, đang mang về chi nhánh',
+    productionStatus: 'COMPLETED',
+    fulfilmentStatus: 'RETURNING',
+    status: 'READY_FOR_FULFILMENT',
+    color: '#b45309',
+    bg: '#fef3c7',
+  },
+  {
+    key: 'READY_FOR_PICKUP',
+    label: 'Chờ khách nhận tại shop',
+    enLabel: 'Ready for pickup (indefinite)',
+    desc: 'Đã sẵn sàng tại chi nhánh (giữ hàng vô thời hạn)',
+    productionStatus: 'COMPLETED',
+    fulfilmentStatus: 'READY_FOR_PICKUP',
+    status: 'READY_FOR_PICKUP',
+    color: '#15803d',
+    bg: '#dcfce7',
+  },
+  {
     key: 'READY_FOR_CARRIER',
     label: 'Chờ GHTK lấy hàng',
     enLabel: 'Ready for GHTK pickup',
-    desc: 'Shop đã đóng gói xong và bàn giao cho bưu tá GHTK đến lấy',
+    desc: 'Shop đã đóng gói xong và bàn giao cho bưu tá GHTK đến lấy (đơn cũ)',
     productionStatus: 'COMPLETED',
     fulfilmentStatus: 'READY_FOR_CARRIER',
     status: 'READY_FOR_CARRIER',
@@ -74,7 +140,7 @@ export const ORDER_STAGES = [
     key: 'DELIVERING',
     label: 'Đã giao GHTK',
     enLabel: 'Handed to GHTK',
-    desc: 'Bưu tá GHTK đã lấy hàng và đang giao tới bạn',
+    desc: 'Bưu tá GHTK đã lấy hàng và đang giao tới bạn (đơn cũ)',
     productionStatus: 'COMPLETED',
     fulfilmentStatus: 'HANDED_TO_CARRIER',
     status: 'DELIVERING',
@@ -115,6 +181,7 @@ export function getOrderStage(order) {
   const status = (order.status || '').toUpperCase();
   const prodStatus = (order.productionStatus || '').toUpperCase();
   const fulfStatus = (order.fulfilmentStatus || '').toUpperCase();
+  const shipStatus = (order.shipmentStatus || '').toUpperCase();
   const quoteStatus = (order.quote?.status || '').toUpperCase();
 
   // Cancelled / expired
@@ -122,17 +189,41 @@ export function getOrderStage(order) {
     return 'CANCELLED';
   }
 
-  // Closed / Delivered / Completed
-  if (status === 'CLOSED' || status === 'COMPLETED' || fulfStatus === 'DELIVERED') {
+  // Closed / Delivered / Picked up
+  if (status === 'CLOSED' || status === 'COMPLETED' || fulfStatus === 'DELIVERED' || fulfStatus === 'PICKED_UP' || shipStatus === 'DELIVERED' || shipStatus === 'PICKED_UP') {
     return 'CLOSED';
   }
 
-  // Delivering / In Transit / Handed to carrier
+  if (fulfStatus === 'RETURNING' || shipStatus === 'RETURNING') {
+    return 'RETURNING';
+  }
+
+  if (status === 'READY_FOR_PICKUP' || fulfStatus === 'READY_FOR_PICKUP' || shipStatus === 'READY_FOR_PICKUP' || shipStatus === 'SWITCHED_TO_PICKUP') {
+    return 'READY_FOR_PICKUP';
+  }
+
+  if (fulfStatus === 'OUT_FOR_DELIVERY' || shipStatus === 'OUT_FOR_DELIVERY') {
+    return 'OUT_FOR_DELIVERY';
+  }
+
+  if (fulfStatus === 'SCHEDULED' || shipStatus === 'SCHEDULED') {
+    return 'SCHEDULED';
+  }
+
+  if (fulfStatus === 'SCHEDULING' || shipStatus === 'SCHEDULING') {
+    return 'SCHEDULING';
+  }
+
+  if (fulfStatus === 'AWAITING_SHIPPER' || shipStatus === 'AWAITING_SHIPPER') {
+    return 'AWAITING_SHIPPER';
+  }
+
+  // Delivering / In Transit / Handed to carrier (legacy GHTK)
   if (status === 'DELIVERING' || fulfStatus === 'HANDED_TO_CARRIER' || fulfStatus === 'IN_TRANSIT') {
     return 'DELIVERING';
   }
 
-  // Ready for GHTK pickup
+  // Ready for GHTK pickup (legacy GHTK)
   if (status === 'READY_FOR_CARRIER' || fulfStatus === 'READY_FOR_CARRIER') {
     return 'READY_FOR_CARRIER';
   }
@@ -197,7 +288,15 @@ export function getProductionStatusLabel(prodStatus, isPaid = true) {
 export function getFulfilmentStatusLabel(fulfStatus) {
   if (!fulfStatus) return 'Chưa bàn giao';
   const s = String(fulfStatus).toUpperCase();
-  if (s === 'READY_FOR_FULFILMENT' || s === 'PREPARING') return 'Sẵn sàng giao hàng';
+  if (s === 'READY_FOR_FULFILMENT' || s === 'PREPARING') return 'Chờ đóng gói';
+  if (s === 'AWAITING_SHIPPER') return 'Chờ nhân viên nhận giao';
+  if (s === 'SCHEDULING') return 'Chờ hẹn lịch giao';
+  if (s === 'SCHEDULED') return 'Đã hẹn lịch giao';
+  if (s === 'OUT_FOR_DELIVERY') return 'Đang giao nội thành';
+  if (s === 'RETURNING') return 'Đang trả về chi nhánh';
+  if (s === 'RETURNED') return 'Đã hoàn về chi nhánh';
+  if (s === 'READY_FOR_PICKUP' || s === 'SWITCHED_TO_PICKUP') return 'Chờ khách nhận tại shop (vô thời hạn)';
+  if (s === 'PICKED_UP') return 'Khách đã nhận tại cửa hàng';
   if (s === 'READY_FOR_CARRIER') return 'Chờ GHTK lấy hàng';
   if (s === 'HANDED_TO_CARRIER' || s === 'IN_TRANSIT') return 'Đã giao GHTK';
   if (s === 'DELIVERED') return 'Hoàn thành';
@@ -221,6 +320,18 @@ export function getOrderBadgeInfo(order) {
       return { text: 'Đang gia công', color: '#b45309', bg: '#fef3c7' };
     case 'READY_FOR_FULFILMENT':
       return { text: 'Sẵn sàng giao hàng', color: '#15803d', bg: '#dcfce7' };
+    case 'AWAITING_SHIPPER':
+      return { text: 'Chờ nhân viên nhận giao', color: '#7c3aed', bg: '#f3e8ff' };
+    case 'SCHEDULING':
+      return { text: 'Chờ hẹn lịch giao', color: '#0369a1', bg: '#e0f2fe' };
+    case 'SCHEDULED':
+      return { text: 'Đã hẹn lịch giao', color: '#0284c7', bg: '#e0f2fe' };
+    case 'OUT_FOR_DELIVERY':
+      return { text: 'Đang giao nội thành', color: '#0891b2', bg: '#cffafe' };
+    case 'RETURNING':
+      return { text: 'Chờ nhận lại hàng', color: '#b45309', bg: '#fef3c7' };
+    case 'READY_FOR_PICKUP':
+      return { text: 'Chờ nhận tại cửa hàng', color: '#15803d', bg: '#dcfce7' };
     case 'READY_FOR_CARRIER':
       return { text: 'Chờ GHTK lấy hàng', color: '#7c3aed', bg: '#f3e8ff' };
     case 'DELIVERING':

@@ -81,6 +81,7 @@ export default function DesignWorkspacePage() {
   const [description, setDescription] = useState('');
   const [selectedImages, setSelectedImages] = useState([]);
   const [consentAgreed, setConsentAgreed] = useState(false);
+  const [deliveryPolicyAgreed, setDeliveryPolicyAgreed] = useState(false);
   const [showTermsModal, setShowTermsModal] = useState(false);
   const [hasScrolledToBottom, setHasScrolledToBottom] = useState(false);
   const [selectedPreviewImage, setSelectedPreviewImage] = useState(null);
@@ -308,6 +309,10 @@ export default function DesignWorkspacePage() {
       newErrors.consent = t('validation.consentRequired');
       setHasScrolledToBottom(false);
       setShowTermsModal(true);
+    }
+
+    if ((hasText || hasImages || hasDesign) && !deliveryPolicyAgreed) {
+      newErrors.deliveryPolicy = t('ws.deliveryDisclaimerRequired');
     }
 
     if (Object.keys(newErrors).length > 0) {
@@ -666,7 +671,7 @@ export default function DesignWorkspacePage() {
           )}
         </div>
 
-        {selectedImages.length > 0 && (
+          {selectedImages.length > 0 && (
           <div className="consent-card" role="region" aria-label={t('consent.title')}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
               <h3 style={{ margin: 0 }}>{t('consent.title')}</h3>
@@ -689,6 +694,7 @@ export default function DesignWorkspacePage() {
               <label className="consent-checkbox" style={{ margin: 0 }}>
                 <input
                   type="checkbox"
+                  data-testid="image-consent-checkbox"
                   checked={consentAgreed}
                   onChange={() => {
                     if (!consentAgreed) {
@@ -712,6 +718,46 @@ export default function DesignWorkspacePage() {
             {errors.consent && <div className="field-error" style={{ marginTop: '0.5rem' }}>{errors.consent}</div>}
           </div>
         )}
+
+        <div
+          className="consent-card"
+          role="region"
+          aria-label={t('ws.deliveryDisclaimerTitle')}
+          data-testid="delivery-disclaimer-banner"
+          style={{
+            background: '#fffbeb',
+            border: '1px solid #fcd34d',
+            borderLeft: '4px solid #d97706',
+            borderRadius: 8,
+            padding: '1rem 1.25rem',
+            marginTop: '1.25rem',
+          }}
+        >
+          <h3 style={{ margin: '0 0 0.4rem', fontSize: '1rem', color: '#92400e' }}>
+            🚚 {t('ws.deliveryDisclaimerTitle')}
+          </h3>
+          <p className="small" style={{ margin: '0 0 0.75rem', color: '#78350f', lineHeight: 1.5 }}>
+            {t('ws.deliveryDisclaimerBody')}
+          </p>
+          <label className="consent-checkbox" style={{ margin: 0, color: '#78350f', fontWeight: 500 }}>
+            <input
+              type="checkbox"
+              data-testid="delivery-policy-checkbox"
+              checked={deliveryPolicyAgreed}
+              onChange={(e) => {
+                setDeliveryPolicyAgreed(e.target.checked);
+                if (errors.deliveryPolicy) setErrors(prev => ({ ...prev, deliveryPolicy: null }));
+              }}
+              disabled={command.pending}
+            />
+            <span>{t('ws.deliveryDisclaimerCheckbox')}</span>
+          </label>
+          {errors.deliveryPolicy && (
+            <div className="field-error" data-testid="delivery-policy-error" style={{ marginTop: '0.5rem' }}>
+              {errors.deliveryPolicy}
+            </div>
+          )}
+        </div>
 
         <div className="actions" style={{ marginTop: '2rem', display: 'flex', justifyContent: 'flex-end' }}>
           <button

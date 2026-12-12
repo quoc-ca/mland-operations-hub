@@ -51,6 +51,7 @@ describe('Feature 004 (T040, T041, T042): DesignWorkspace & AI Chat UX Fixes', (
 
     const textarea = await screen.findByPlaceholderText(/Mô tả chi tiết ý tưởng nhẫn/i);
     fireEvent.change(textarea, { target: { value: 'Nhẫn bạc khắc hoa văn' } });
+    fireEvent.click(screen.getByTestId('delivery-policy-checkbox'));
     fireEvent.click(screen.getByRole('button', { name: 'Gửi yêu cầu thiết kế' }));
 
     expect(await screen.findByRole('button', { name: 'Đang gửi…' })).toBeDisabled();
@@ -84,6 +85,7 @@ describe('Feature 004 (T040, T041, T042): DesignWorkspace & AI Chat UX Fixes', (
 
     const textarea = await screen.findByPlaceholderText(/Mô tả chi tiết ý tưởng nhẫn/i);
     fireEvent.change(textarea, { target: { value: 'Nhẫn vàng trắng' } });
+    fireEvent.click(screen.getByTestId('delivery-policy-checkbox'));
     fireEvent.click(screen.getByRole('button', { name: 'Gửi yêu cầu thiết kế' }));
 
     expect(await screen.findByTestId('email-verification-required-modal')).toBeInTheDocument();

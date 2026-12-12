@@ -311,13 +311,31 @@ public class DesignReviewDtos {
         private Long estimatedFormulaPrice;
         private java.math.BigDecimal difficultyScore;
 
-        // Shipment & Carrier fields (Mock GHTK - Method 1B)
+        // Shipment & Delivery fields (Inner-City Shop Delivery / Store Pickup / Legacy GHTK)
+        private String fulfilmentMethod; // SHOP_DELIVERY, PICKUP, GHTK
+        private String deliveryWindow;   // ANY_TIME, OFFICE_HOURS
+        private Long pickupLocationId;
+        private String pickupLocationName;
+        private String switchedToPickupAt;
         private String trackingNumber;
         private String shipmentStatus;
+        private Integer shipmentVersion;
         private String carrierService;
         private String shipmentReadyAt;
         private String shipmentPickedUpAt;
         private String shipmentDeliveredAt;
+        private String shipperName;
+        private String shipperPhone;
+        private String appointmentDate;
+        private String appointmentSlot;
+        private Integer failedAttempts;
+        private Integer customerReschedules;
+        private String lastFailureReason;
+        private String lastFailureNote;
+        private Boolean inspectionPassed;
+        private String receiverName;
+        private String shipmentReturnedAt;
+        private CustomOrderRefundProjectionDto refundRequest;
     }
 
     @Data
@@ -326,6 +344,9 @@ public class DesignReviewDtos {
     @Builder
     public static class CustomOrderShippingQuoteRequestDto {
         private Long addressId;
+        private String fulfilmentMethod; // SHOP_DELIVERY (default) or PICKUP
+        private String deliveryWindow;   // ANY_TIME (default) or OFFICE_HOURS
+        private Long pickupLocationId;   // required when fulfilmentMethod == PICKUP
     }
 
     @Data
@@ -337,6 +358,10 @@ public class DesignReviewDtos {
         private Long addressId;
         private Long shippingFeeVnd;
         private String carrierCode;
+        private String fulfilmentMethod;
+        private String deliveryWindow;
+        private Long pickupLocationId;
+        private String pickupLocationName;
         private Boolean deliveryAvailable;
         private String message;
         private String expiresAt;
@@ -349,6 +374,61 @@ public class DesignReviewDtos {
     public static class CustomOrderPaymentRequestDto {
         private Long addressId;
         private Long shippingQuoteId;
+        private String fulfilmentMethod;
+        private String deliveryWindow;
+        private Long pickupLocationId;
+    }
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @Builder
+    public static class CustomOrderBranchOptionDto {
+        private Long locationId;
+        private String code;
+        private String name;
+    }
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @Builder
+    public static class CustomOrderShipmentTransitionRequestDto {
+        private String action; // PACKED, TAKE, SCHEDULE, RESCHEDULE_CUSTOMER, RESCHEDULE_SHOP, DEPART, DELIVERED, FAIL, INSPECTION_FAILED, RECEIVED_BACK, PICKED_UP
+        private Integer expectedVersion;
+        private String appointmentDate; // yyyy-MM-dd
+        private String appointmentSlot; // MORNING, AFTERNOON, EVENING
+        private String reason;
+        private String note;
+        private String receiverName;
+        private String orderCode;
+        private Boolean inspectionPassed;
+        private Boolean signed;
+    }
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @Builder
+    public static class CustomOrderRefundProjectionDto {
+        private String refundReference;
+        private String customOrderReference;
+        private Long locationId;
+        private String cause;
+        private Long refundAmountVnd;
+        private String vnpayTransactionNo;
+        private String status;
+        private String refundTxCode;
+        private String refundedAt;
+        private String createdAt;
+    }
+
+    @Data
+    @NoArgsConstructor
+    @AllArgsConstructor
+    @Builder
+    public static class ConfirmCustomOrderRefundRequestDto {
+        private String refundTxCode;
     }
 
     @Data

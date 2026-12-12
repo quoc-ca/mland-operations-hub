@@ -12,6 +12,9 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.Commu
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.CurrentAccountActor;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.MemberAddressSnapshot;
 import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.facade.GhtkFeeQuotePort;
+import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.facade.RetailDeliveryZoneLookupPort;
+import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.facade.WorkshopLocationSnapshot;
+import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.facade.WorkshopOperationsFacade;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.service.TokenVerificationService;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.service.VerifiedIdentity;
 import edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.dao.CustomOrderPaymentContextRepository;
@@ -95,6 +98,12 @@ public class CustomOrderIntegrationTest {
         @MockitoBean
         private GhtkFeeQuotePort ghtkFeeQuotePort;
 
+        @MockitoBean
+        private RetailDeliveryZoneLookupPort retailDeliveryZoneLookupPort;
+
+        @MockitoBean
+        private WorkshopOperationsFacade workshopOperationsFacade;
+
         private static final Long SHIPPING_ADDRESS_ID = 10L;
         private static final Long SHIPPING_FEE_VND = 30_000L;
 
@@ -176,6 +185,14 @@ public class CustomOrderIntegrationTest {
                                 .thenReturn(Optional.of(addr));
                 when(ghtkFeeQuotePort.calculateFee(org.mockito.ArgumentMatchers.any()))
                                 .thenReturn(new GhtkFeeQuotePort.FeeQuoteResult(true, SHIPPING_FEE_VND, "OK"));
+                when(retailDeliveryZoneLookupPort.findFirstInnerCityLocationId("01", "00001"))
+                                .thenReturn(Optional.of(1L));
+                when(retailDeliveryZoneLookupPort.shopDeliveryFeeVnd())
+                                .thenReturn(SHIPPING_FEE_VND);
+                when(workshopOperationsFacade.findLocationById(1L))
+                                .thenReturn(Optional.of(new WorkshopLocationSnapshot(1L, "HN-01", "Mland Hoàn Kiếm", true)));
+                when(workshopOperationsFacade.listActiveLocations())
+                                .thenReturn(List.of(new WorkshopLocationSnapshot(1L, "HN-01", "Mland Hoàn Kiếm", true)));
 
                 // Create design request fixture
                 String designRequestId = "DR-" + UUID.randomUUID().toString().substring(0, 8);
@@ -567,6 +584,7 @@ public class CustomOrderIntegrationTest {
                                 .customOrderReference("REF-" + coId)
                                 .memberAccountId(memberAccountId)
                                 .designRequestId(drId)
+                                .fulfilmentMethod("GHTK")
                                 .status("PAID")
                                 .productionStatus("PENDING")
                                 .createdAt(Instant.now())
@@ -997,8 +1015,19 @@ public class CustomOrderIntegrationTest {
                                         .andExpect(status().isOk())
                                         .andExpect(jsonPath("$.shippingQuoteId").isNumber())
                                         .andExpect(jsonPath("$.shippingFeeVnd").value(SHIPPING_FEE_VND))
-                                        .andExpect(jsonPath("$.carrierCode").value("GHTK"))
+                                        .andExpect(jsonPath("$.carrierCode").value("SHOP_DELIVERY"))
+                                        .andExpect(jsonPath("$.fulfilmentMethod").value("SHOP_DELIVERY"))
+                                        .andExpect(jsonPath("$.deliveryWindow").value("ANY_TIME"))
                                         .andExpect(jsonPath("$.deliveryAvailable").value(true));
+
+                        mockMvc.perform(post("/api/v1/members/me/custom-orders/" + coId + "/shipping-quote")
+                                        .header("Authorization", "Bearer " + memberToken)
+                                        .contentType(MediaType.APPLICATION_JSON)
+                                        .content("{\"fulfilmentMethod\":\"PICKUP\",\"pickupLocationId\":1}"))
+                                        .andExpect(status().isOk())
+                                        .andExpect(jsonPath("$.shippingFeeVnd").value(0))
+                                        .andExpect(jsonPath("$.fulfilmentMethod").value("PICKUP"))
+                                        .andExpect(jsonPath("$.pickupLocationId").value(1));
                 } finally {
                         requiresNew.executeWithoutResult(status -> {
                                 shippingQuoteRepository.deleteAll(
@@ -1014,12 +1043,15 @@ public class CustomOrderIntegrationTest {
 
         private Long seedShippingQuoteId(String customOrderId, long quotedAmount) throws Exception {
                 String raw = String.join("|",
+                                "SHOP_DELIVERY",
                                 customOrderId,
                                 "Nguyen Van A",
                                 "0901234567",
                                 "Hà Nội",
                                 "Phường Hàng Bạc",
                                 "12 Hàng Bạc",
+                                "ANY_TIME",
+                                "1",
                                 String.valueOf(quotedAmount));
                 byte[] bytes = java.security.MessageDigest.getInstance("SHA-256")
                                 .digest(raw.getBytes(java.nio.charset.StandardCharsets.UTF_8));
@@ -1027,9 +1059,12 @@ public class CustomOrderIntegrationTest {
 
                 CustomOrderShippingQuote saved = shippingQuoteRepository.save(CustomOrderShippingQuote.builder()
                                 .customOrderId(customOrderId)
+                                .fulfilmentMethod("SHOP_DELIVERY")
+                                .deliveryWindow("ANY_TIME")
+                                .pickupLocationId(1L)
                                 .memberAddressId(SHIPPING_ADDRESS_ID)
                                 .shippingFeeVnd(SHIPPING_FEE_VND)
-                                .carrierCode("GHTK")
+                                .carrierCode("SHOP_DELIVERY")
                                 .weightGrams(50)
                                 .declaredValueVnd(quotedAmount)
                                 .deliveryAvailable(true)

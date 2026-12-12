@@ -189,4 +189,80 @@ describe('Staff & Manager Custom Order Operations Page (Dev C)', () => {
       });
     });
   });
+
+  it('supports Staff inner-city delivery PACKED transition and Manager manual custom refund confirmation', async () => {
+    const user = userEvent.setup();
+    let shipBody = null;
+
+    mockFetch({
+      'GET /api/v1/staff/custom-orders': json(200, [
+        {
+          customOrderReference: 'CO-SHOP-1',
+          status: 'READY_FOR_FULFILMENT',
+          productionStatus: 'COMPLETED',
+          fulfilmentStatus: 'READY_FOR_FULFILMENT',
+          shipmentStatus: 'PREPARING',
+          fulfilmentMethod: 'SHOP_DELIVERY',
+          createdAt: new Date().toISOString(),
+          customerName: 'Nguyễn Thị Nội Thành',
+          quote: { quoteReference: 'QUO-S1', totalAmount: '6000000', currency: 'VND', status: 'PAID' },
+        },
+      ]),
+      'POST /api/v1/staff/custom-orders/CO-SHOP-1/shipment/transitions': (req) => {
+        shipBody = req.body;
+        return json(200, {
+          customOrderReference: 'CO-SHOP-1',
+          status: 'READY_FOR_FULFILMENT',
+          fulfilmentStatus: 'AWAITING_SHIPPER',
+          shipmentStatus: 'AWAITING_SHIPPER',
+        });
+      },
+    });
+
+    open('/staff/custom-orders', { session: fakeSession('signed-in', { role: 'STAFF' }) });
+    await user.click(await screen.findByRole('tab', { name: /Sẵn sàng giao hàng/i }));
+    const packBtn = await screen.findByRole('button', { name: /Đóng gói xong \(Chờ nhân viên nhận giao\)/i });
+    await user.click(packBtn);
+
+    await waitFor(() => {
+      expect(shipBody).toEqual({ action: 'PACKED' });
+    });
+
+    // Manager Custom Refunds page
+    let refundPayload = null;
+    mockFetch({
+      'GET /api/v1/manager/custom-refunds': json(200, [
+        {
+          refundReference: 'COR-001',
+          customOrderReference: 'CO-DEF-1',
+          cause: 'INSPECTION_FAILED',
+          refundAmountVnd: 6030000,
+          vnpayTransactionNo: 'VNP-ORIG-1',
+          status: 'PENDING',
+          createdAt: new Date().toISOString(),
+        },
+      ]),
+      'POST /api/v1/manager/custom-refunds/COR-001/confirm': (req) => {
+        refundPayload = req.body;
+        return json(200, {
+          refundReference: 'COR-001',
+          customOrderReference: 'CO-DEF-1',
+          cause: 'INSPECTION_FAILED',
+          refundAmountVnd: 6030000,
+          status: 'REFUNDED',
+          refundTxCode: req.body.refundTxCode,
+        });
+      },
+    });
+
+    open('/manager/custom-refunds', { session: fakeSession('signed-in', { role: 'MANAGER' }) });
+    expect(await screen.findByText('COR-001')).toBeInTheDocument();
+    const txInput = screen.getByLabelText(/Mã giao dịch hoàn tiền cho COR-001/i);
+    await user.type(txInput, 'VNP-REF-777');
+    await user.click(screen.getByRole('button', { name: 'Xác nhận đã hoàn tiền' }));
+
+    await waitFor(() => {
+      expect(refundPayload).toEqual({ refundTxCode: 'VNP-REF-777' });
+    });
+  });
 });

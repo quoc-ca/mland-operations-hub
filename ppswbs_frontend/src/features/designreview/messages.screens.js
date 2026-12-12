@@ -54,6 +54,10 @@ export const screensMessages = {
     'ws.engBoth': 'Khắc chữ + ảnh',
     'ws.engText': 'Khắc chữ',
     'ws.engImage': 'Khắc ảnh laser',
+    'ws.deliveryDisclaimerTitle': 'Lưu ý phạm vi giao nhận đơn thiết kế tùy chỉnh',
+    'ws.deliveryDisclaimerBody': 'Mọi đơn đặt làm nhẫn thiết kế riêng chỉ hỗ trợ nhận trực tiếp tại chi nhánh Mland (miễn phí, giữ hàng vô thời hạn) hoặc nhân viên cửa hàng giao tận nơi trong khu vực nội thành áp dụng (phí cố định 30.000đ). Không hỗ trợ giao liên tỉnh qua đơn vị vận chuyển ngoài.',
+    'ws.deliveryDisclaimerCheckbox': 'Tôi đã hiểu và đồng ý rằng đơn thiết kế tùy chỉnh chỉ hỗ trợ giao trong khu vực nội thành áp dụng hoặc nhận trực tiếp tại cửa hàng.',
+    'ws.deliveryDisclaimerRequired': 'Vui lòng xác nhận bạn đã nắm rõ chính sách giao hàng nội thành / nhận tại cửa hàng trước khi gửi yêu cầu.',
 
     // DesignDetailPage
     'dd.keepLink': 'Lưu lại đường dẫn này để kiểm tra tiến độ bất kỳ lúc nào.',
@@ -205,6 +209,10 @@ export const screensMessages = {
     'ws.engBoth': 'Text + image engraving',
     'ws.engText': 'Text engraving',
     'ws.engImage': 'Laser image engraving',
+    'ws.deliveryDisclaimerTitle': 'Custom design delivery & pickup scope notice',
+    'ws.deliveryDisclaimerBody': 'All custom design orders support either free store pickup at an Mland branch (held indefinitely) or inner-city shop delivery within covered wards (flat 30,000 VND fee). Inter-provincial third-party courier shipping is not supported.',
+    'ws.deliveryDisclaimerCheckbox': 'I understand and agree that custom design orders only support covered inner-city delivery or direct store pickup.',
+    'ws.deliveryDisclaimerRequired': 'Please confirm that you understand the inner-city delivery / store pickup policy before submitting.',
 
     // DesignDetailPage
     'dd.keepLink': 'Save this link to check the progress at any time.',

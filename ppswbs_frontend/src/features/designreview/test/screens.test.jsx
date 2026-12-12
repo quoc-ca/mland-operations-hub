@@ -182,8 +182,9 @@ describe('F04-DESIGN-WORKSPACE Screen (/design-requests/new)', () => {
     const submitBtn = screen.getByRole('button', { name: 'Gửi yêu cầu thiết kế' });
     expect(submitBtn).toBeDisabled();
 
-    // Check consent checkbox - opens terms popup
-    const consentCheckbox = screen.getByRole('checkbox');
+    // Tick mandatory delivery policy disclaimer checkbox + image consent checkbox
+    await user.click(screen.getByTestId('delivery-policy-checkbox'));
+    const consentCheckbox = screen.getByTestId('image-consent-checkbox');
     await user.click(consentCheckbox);
 
     // Terms modal appears
@@ -253,7 +254,8 @@ describe('F04-DESIGN-WORKSPACE Screen (/design-requests/new)', () => {
     const fileInput = screen.getByLabelText(/Hình ảnh tham khảo mẫu thiết kế/);
     await user.upload(fileInput, file);
 
-    const consentCheckbox = await screen.findByRole('checkbox');
+    await user.click(screen.getByTestId('delivery-policy-checkbox'));
+    const consentCheckbox = await screen.findByTestId('image-consent-checkbox');
     await user.click(consentCheckbox);
 
     // Accept via modal
@@ -323,6 +325,32 @@ describe('F04-DESIGN-WORKSPACE Screen (/design-requests/new)', () => {
 
     await user.click(declineBtn);
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('requires confirming inner-city delivery / store pickup disclaimer before submitting even without images', async () => {
+    const user = userEvent.setup();
+    const calls = mockFetch({
+      'POST /api/v1/design-requests': json(202, {
+        id: 'req-disclaimer-ok',
+        requestReference: 'DR-DISC-1',
+      }),
+    });
+    open('/design-requests/new', { session: fakeSession('signed-in') });
+
+    expect(await screen.findByTestId('delivery-disclaimer-banner')).toBeInTheDocument();
+    const descInput = await screen.findByPlaceholderText(/Mô tả chi tiết ý tưởng nhẫn/);
+    await user.type(descInput, 'Nhẫn trơn vàng 18k nội thành.');
+
+    await user.click(screen.getByRole('button', { name: 'Gửi yêu cầu thiết kế' }));
+    expect(await screen.findByTestId('delivery-policy-error')).toBeInTheDocument();
+    expect(calls.some(c => c.path === '/api/v1/design-requests')).toBe(false);
+
+    await user.click(screen.getByTestId('delivery-policy-checkbox'));
+    await user.click(screen.getByRole('button', { name: 'Gửi yêu cầu thiết kế' }));
+
+    await waitFor(() => {
+      expect(calls.some(c => c.path === '/api/v1/design-requests')).toBe(true);
+    });
   });
 });
 

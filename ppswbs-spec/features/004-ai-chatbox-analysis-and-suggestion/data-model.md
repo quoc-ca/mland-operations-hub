@@ -1,9 +1,9 @@
 # Feature-004 Data Model — Design Request and Human Review
 
 Date created: 2026-11-20
-Date updated: 2026-12-10
+Date updated: 2026-12-12
 Author: Ngô Tiến Đạt
-Last updated by: Phan Sơn
+Last updated by: Ngô Tiến Đạt
 
 ## Ownership boundary
 
@@ -92,9 +92,9 @@ physical model defines `custom_design_reference_snapshots`, `custom_design_reque
 - Created **only upon Manager quote approval** (eliminating pre-approval zombie/orphan order rows).
 - `custom_order_reference` (`CO-xxxx`), `request_reference` (`design_request_id` unique 1-1 link).
 - `quote_reference`, `quote_generation`.
-- `status`: `FULL_PAYMENT_PENDING`, `PAID`, `IN_PRODUCTION`, `READY_FOR_FULFILMENT`, `READY_FOR_CARRIER`, `DELIVERING`, `CLOSED`, `CANCELLED` (retains compatibility tolerance for pre-V211 `QUOTE_PENDING` rows).
-- `production_status`, `fulfilment_status`, `payment_deadline_at`, `closed_at`, `cancelled_at`, `cancellation_reason`.
-- Immutable GHTK recipient snapshot (frozen upon verified payment from selected payment context): `shipping_address`, `recipient_name`, `recipient_phone`, `province_name`, `district_name`, `ward_name`, `shipping_fee_vnd`.
+- `status`: `FULL_PAYMENT_PENDING`, `PAID`, `IN_PRODUCTION`, `READY_FOR_FULFILMENT`, `READY_FOR_CARRIER` (legacy GHTK), `READY_FOR_PICKUP`, `DELIVERING`, `CLOSED`, `CANCELLED` (retains compatibility tolerance for pre-V211 `QUOTE_PENDING` rows).
+- `production_status`, `fulfilment_status`, `fulfilment_method` (`SHOP_DELIVERY`, `PICKUP`, legacy `GHTK`), `delivery_window` (`ANY_TIME`, `OFFICE_HOURS`, or `NULL`), `pickup_location_id` (branch holding pickup / serving inner-city zone), `switched_to_pickup_at`, `payment_deadline_at`, `closed_at`, `cancelled_at`, `cancellation_reason`.
+- Immutable recipient/pickup snapshot (frozen upon verified payment from selected payment context): `shipping_address`, `recipient_name`, `recipient_phone`, `province_name`, `district_name`, `ward_name`, `shipping_fee_vnd` (`30000` for `SHOP_DELIVERY`, `0` for `PICKUP`).
 
 ### `custom_order_quotes`
 - `quote_reference`, `design_request_id` (`NOT NULL`, owns pre-approval draft/pending quotes), `custom_order_id` (`NULL` until Manager approves and creates `CustomOrder`), `quote_generation` (`1, 2, ...` monotonically increments whenever Staff submits a new proposal after Manager `REJECTED_BY_MANAGER`).
@@ -109,17 +109,21 @@ physical model defines `custom_design_reference_snapshots`, `custom_design_reque
 - `status`: `INITIATED`, `VERIFIED`, `FAILED`, `EXPIRED`.
 - `expires_at`: Payment attempt expiration, capped at $\min(\text{now} + 10\text{m}, \text{quote\_expires\_at})$.
 
-### `custom_order_shipments` (Method 1B — Independent Mock GHTK Entity)
-- `id`: BIGINT AUTO_INCREMENT primary key (exposed to GHTK portal as `CUST_SHIP_{id}`).
+### `custom_order_shipments` (`SHOP_DELIVERY`, `PICKUP` & Legacy GHTK Compatibility)
+- `id`: BIGINT AUTO_INCREMENT primary key (legacy GHTK orders exposed as `CUST_SHIP_{id}`).
 - `custom_order_id`: Reference to `custom_orders(id)`.
 - `custom_order_reference`: Human-readable reference (e.g. `CO-xxxx`).
-- `tracking_number`: Unique tracking identifier with prefix `S` + 10 digits (e.g. `S1450382716`).
-- `status`: `PREPARING`, `READY_FOR_CARRIER`, `HANDED_TO_CARRIER`, `DELIVERED`.
-- Recipient & fee fields (copied from `custom_orders` frozen snapshot): `recipient_name`, `recipient_phone`, `shipping_address`, `province_name`, `district_name`, `ward_name`, `shipping_fee_vnd`.
-- Milestones & metadata: `ready_at` (null until Staff advances to `READY_FOR_CARRIER`), `picked_up_at`, `delivered_at`, `created_at`, `updated_at`, `version`.
+- `tracking_number`: Unique tracking/shipment identifier (`SHOP-...` / `PICK-...` / legacy `S...`).
+- `carrier_service`: `SHOP_DELIVERY`, `PICKUP`, or legacy `GHTK`.
+- `status`: `PREPARING`, `AWAITING_SHIPPER`, `SCHEDULING`, `SCHEDULED`, `OUT_FOR_DELIVERY`, `DELIVERED`, `RETURNING`, `RETURNED`, `SWITCHED_TO_PICKUP`, `READY_FOR_PICKUP`, `PICKED_UP` (plus legacy GHTK `READY_FOR_CARRIER`, `HANDED_TO_CARRIER`).
+- Shipper & appointment metadata (`SHOP_DELIVERY`): `pickup_location_id`, `delivery_window`, `shipper_account_id`, `shipper_name`, `shipper_phone`, `appointment_date`, `appointment_slot` (`MORNING`/`AFTERNOON`/`EVENING`), `failed_attempts` (`0..3`), `customer_reschedules` (`0..2`), `last_failure_reason`, `last_failure_note`, `inspection_passed`, `receiver_name`, `switched_to_pickup_at`, `returned_at`.
+- Pickup hold rule (`2026-12-12`): `PICKUP` and `SWITCHED_TO_PICKUP` orders have no 72h expiry (`pickup_deadline = NULL`), hold indefinitely, and emit no refund if uncollected.
+
+### `custom_order_refund_requests` (Manual VNPay Refund Queue — `2026-12-12`)
+- `id`, `refund_reference` (`CORF-...`), `custom_order_id`, `custom_order_reference`, `location_id`, `cause` (`INSPECTION_FAILED` | `SWITCHED_TO_PICKUP`), `refund_amount_vnd` (`quotedAmount + 30000` for `INSPECTION_FAILED`; `30000` for `SWITCHED_TO_PICKUP` before attempt 1; never created for 3rd delivery failure or uncollected pickup), `vnpay_transaction_no`, `status` (`PENDING` | `REFUNDED`), `refund_tx_code`, `refunded_by_account_id`, `refunded_at`, `created_at`.
 
 ### `custom_order_shipment_status_history` (Append-Only Audit Trail)
-- `id`, `shipment_id`, `status` (`PREPARING`, `READY_FOR_CARRIER`, `HANDED_TO_CARRIER`, `DELIVERED`), `actor_account_id`, `actor_label`, `note`, `occurred_at`.
+- `id`, `shipment_id`, `status`, `actor_account_id`, `actor_role`, `note`, `occurred_at`.
 - Pre-V206 `custom_orders` in `READY_FOR_FULFILMENT` or `CLOSED` without a `custom_order_shipments` row are backfilled by Flyway migration alongside initial history rows.
 
 - A reference snapshot is immutable and created from a Feature-012 `DRAFT` or

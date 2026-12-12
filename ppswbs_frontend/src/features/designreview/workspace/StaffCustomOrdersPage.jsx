@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { Link } from 'react-router';
 import { useHttp } from '../../../shared/api/useHttp';
+import { useRole } from '../../../shared/auth/useRole';
 import { designReviewApi } from '../api/designReviewApi';
 import {
   ORDER_STAGES,
@@ -27,6 +28,12 @@ const TABS = [
   { id: 'PAID', vi: 'Chuẩn bị gia công', en: 'Preparing production' },
   { id: 'IN_PRODUCTION', vi: 'Đang gia công', en: 'In production' },
   { id: 'READY_FOR_FULFILMENT', vi: 'Sẵn sàng giao hàng', en: 'Ready for fulfilment' },
+  { id: 'AWAITING_SHIPPER', vi: 'Chờ nhân viên nhận giao', en: 'Awaiting shipper' },
+  { id: 'SCHEDULING', vi: 'Chờ hẹn lịch', en: 'Scheduling' },
+  { id: 'SCHEDULED', vi: 'Đã hẹn lịch', en: 'Scheduled' },
+  { id: 'OUT_FOR_DELIVERY', vi: 'Đang giao nội thành', en: 'Out for delivery' },
+  { id: 'RETURNING', vi: 'Chờ nhận lại hàng', en: 'Returning' },
+  { id: 'READY_FOR_PICKUP', vi: 'Chờ nhận tại shop', en: 'Ready for pickup' },
   { id: 'READY_FOR_CARRIER', vi: 'Chờ GHTK lấy hàng', en: 'Ready for GHTK pickup' },
   { id: 'DELIVERING', vi: 'Đã giao GHTK', en: 'Handed to GHTK' },
   { id: 'CLOSED', vi: 'Hoàn thành', en: 'Completed' },
@@ -34,25 +41,27 @@ const TABS = [
   { id: 'ALL', vi: 'Tất cả', en: 'All' },
 ];
 
-// Pre-payment states are handled by the design/quote flow, while DELIVERING and
-// CLOSED are advanced by the carrier callback.  This page only exposes the
-// production steps that Staff/Manager can operate.
-const STAFF_OPERATION_STAGES = ORDER_STAGES.filter((stage) => (
-  ['PAID', 'IN_PRODUCTION', 'READY_FOR_FULFILMENT'].includes(stage.key)
-));
-
 const STAFF_VISIBLE_STAGES = new Set([
   'PAID',
   'IN_PRODUCTION',
   'READY_FOR_FULFILMENT',
+  'AWAITING_SHIPPER',
+  'SCHEDULING',
+  'SCHEDULED',
+  'OUT_FOR_DELIVERY',
+  'RETURNING',
+  'READY_FOR_PICKUP',
   'READY_FOR_CARRIER',
   'DELIVERING',
   'CLOSED',
   'CANCELLED',
 ]);
 
+const todayVnDate = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
+
 export default function StaffCustomOrdersPage() {
   const http = useHttp();
+  const role = useRole();
   const api = useMemo(() => designReviewApi(http), [http]);
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -65,8 +74,10 @@ export default function StaffCustomOrdersPage() {
   const [expandedOrders, setExpandedOrders] = useState({});
   const [selected3dOrder, setSelected3dOrder] = useState(null);
 
-  // Confirmation modal state for radio button stage transition
+  // Confirmation modal state for production stage transition
   const [pendingTransition, setPendingTransition] = useState(null);
+  // Shipment operation modal (SCHEDULE, RESCHEDULE_CUSTOMER, RESCHEDULE_SHOP, DELIVERED, FAIL, INSPECTION_FAILED)
+  const [shipmentModal, setShipmentModal] = useState(null);
 
   const loadOrders = useCallback(async () => {
     setLoading(true);
@@ -88,12 +99,17 @@ export default function StaffCustomOrdersPage() {
     loadOrders();
   }, [loadOrders]);
 
-  // Accurate stage counts based on normalized order stage
   const counts = useMemo(() => {
     const map = {
       PAID: 0,
       IN_PRODUCTION: 0,
       READY_FOR_FULFILMENT: 0,
+      AWAITING_SHIPPER: 0,
+      SCHEDULING: 0,
+      SCHEDULED: 0,
+      OUT_FOR_DELIVERY: 0,
+      RETURNING: 0,
+      READY_FOR_PICKUP: 0,
       READY_FOR_CARRIER: 0,
       DELIVERING: 0,
       CLOSED: 0,
@@ -468,20 +484,39 @@ export default function StaffCustomOrdersPage() {
                           <strong>Địa chỉ nhận:</strong> {order.shippingAddress}
                         </p>
                       )}
-                      {(order.shippingFeeVnd != null || order.shippingFee != null) && (
+                      {(order.shippingFeeVnd != null || order.shippingFee != null || order.fulfilmentMethod) && (
                         <p style={{ margin: '0 0 0.35rem 0', fontSize: '0.9rem', color: '#475569' }}>
-                          <strong>Phí ship GHTK:</strong> {formatVND(order.shippingFeeVnd ?? order.shippingFee)}
+                          <strong>Hình thức nhận:</strong>{' '}
+                          {order.fulfilmentMethod === 'PICKUP'
+                            ? `Nhận tại cửa hàng (${order.pickupLocationName || 'Chi nhánh'}) — 0 ₫`
+                            : order.fulfilmentMethod === 'GHTK'
+                            ? `GHTK (Đơn cũ) — ${formatVND(order.shippingFeeVnd ?? order.shippingFee ?? 0)}`
+                            : `Giao nội thành — ${formatVND(order.shippingFeeVnd ?? order.shippingFee ?? 30000)}`}
+                        </p>
+                      )}
+                      {order.shipperName && (
+                        <p style={{ margin: '0 0 0.35rem 0', fontSize: '0.88rem', color: '#0369a1' }}>
+                          <strong>Nhân viên giao:</strong> {order.shipperName} {order.shipperPhone ? `(${order.shipperPhone})` : ''}
+                        </p>
+                      )}
+                      {order.appointmentDate && (
+                        <p style={{ margin: '0 0 0.35rem 0', fontSize: '0.88rem', color: '#15803d' }}>
+                          <strong>Lịch hẹn:</strong> {order.appointmentDate} · {order.appointmentSlot}
+                        </p>
+                      )}
+                      {Number(order.failedAttempts) > 0 && (
+                        <p style={{ margin: '0 0 0.35rem 0', fontSize: '0.88rem', color: '#b45309' }}>
+                          <strong>Số lần giao thất bại:</strong> {order.failedAttempts}/3 {order.lastFailureReason ? `(${order.lastFailureReason})` : ''}
                         </p>
                       )}
                       {order.trackingNumber && (
                         <div style={{ margin: '0.4rem 0', background: '#f0fdf4', padding: '0.4rem 0.6rem', borderRadius: 4, border: '1px solid #bbf7d0' }}>
-                          <span style={{ fontSize: '0.8rem', color: '#166534', fontWeight: 600 }}>🚚 Vận đơn GHTK:</span>
+                          <span style={{ fontSize: '0.8rem', color: '#166534', fontWeight: 600 }}>
+                            {order.fulfilmentMethod === 'PICKUP' ? '🏬 Mã nhận hàng:' : order.fulfilmentMethod === 'GHTK' ? '🚚 Vận đơn GHTK:' : '🚚 Mã giao nội thành:'}
+                          </span>
                           <strong style={{ fontSize: '0.85rem', color: '#14532d', marginLeft: '0.4rem' }}>{order.trackingNumber}</strong>
                           <span style={{ fontSize: '0.75rem', color: '#15803d', display: 'block' }}>
-                            Trạng thái: {order.shipmentStatus === 'DELIVERED' ? 'Đã giao thành công'
-                              : order.shipmentStatus === 'HANDED_TO_CARRIER' ? 'Bưu tá đang giao'
-                              : order.shipmentStatus === 'READY_FOR_CARRIER' ? 'Chờ bưu tá lấy hàng'
-                              : 'Đang chuẩn bị đóng gói'}
+                            Trạng thái: {getFulfilmentStatusLabel(order.shipmentStatus || order.fulfilmentStatus)}
                           </span>
                         </div>
                       )}
@@ -634,13 +669,67 @@ export default function StaffCustomOrdersPage() {
                         )}
 
                         {currentStageKey === 'READY_FOR_FULFILMENT' && (
-                          order.shipmentStatus === 'READY_FOR_CARRIER' ? (
-                            <span style={{ fontSize: '0.85rem', color: '#15803d', fontWeight: 600, padding: '0.4rem 0.75rem', background: '#dcfce7', borderRadius: 6 }}>
-                              🚚 Đã bàn giao bưu tá GHTK ({order.trackingNumber || 'S...'}) &bull; Chờ bưu tá lấy hàng & giao thành công để đóng đơn
-                            </span>
-                          ) : order.shipmentStatus === 'HANDED_TO_CARRIER' ? (
-                            <span style={{ fontSize: '0.85rem', color: '#0369a1', fontWeight: 600, padding: '0.4rem 0.75rem', background: '#e0f2fe', borderRadius: 6 }}>
-                              🚚 Bưu tá GHTK đang giao hàng &bull; Tự động đóng đơn khi bưu tá báo giao thành công
+                          order.fulfilmentMethod === 'GHTK' ? (
+                            order.shipmentStatus === 'READY_FOR_CARRIER' ? (
+                              <span style={{ fontSize: '0.85rem', color: '#15803d', fontWeight: 600, padding: '0.4rem 0.75rem', background: '#dcfce7', borderRadius: 6 }}>
+                                🚚 Đã bàn giao bưu tá GHTK ({order.trackingNumber || 'S...'}) &bull; Chờ bưu tá lấy hàng &amp; giao thành công
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={async () => {
+                                  setActionBusyId(order.customOrderReference);
+                                  setNotification(null);
+                                  try {
+                                    await api.advanceCustomOrderShipmentToReadyForCarrier(order.customOrderReference);
+                                    setNotification({
+                                      type: 'success',
+                                      message: `Đơn hàng ${order.customOrderReference} đã đóng gói xong và chuyển sang "Chờ GHTK lấy hàng" (READY_FOR_CARRIER).`,
+                                    });
+                                    await loadOrders();
+                                  } catch (err) {
+                                    setNotification({ type: 'error', message: err.message || 'Cập nhật thất bại.' });
+                                  } finally {
+                                    setActionBusyId(null);
+                                  }
+                                }}
+                                style={{ padding: '0.5rem 1rem', backgroundColor: '#16a34a', color: '#fff', border: 'none', borderRadius: 6, fontWeight: 600, fontSize: '0.85rem', cursor: isBusy ? 'not-allowed' : 'pointer' }}
+                              >
+                                📦 Đóng gói xong &amp; Bàn giao bưu tá GHTK
+                              </button>
+                            )
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={async () => {
+                                setActionBusyId(order.customOrderReference);
+                                setNotification(null);
+                                try {
+                                  await api.transitionCustomOrderShipment(order.customOrderReference, { action: 'PACKED' });
+                                  setNotification({
+                                    type: 'success',
+                                    message: `Đơn hàng ${order.customOrderReference} đã đóng gói xong, chuyển sang Chờ nhân viên nhận giao.`,
+                                  });
+                                  await loadOrders();
+                                } catch (err) {
+                                  setNotification({ type: 'error', message: err.message || 'Cập nhật đóng gói thất bại.' });
+                                } finally {
+                                  setActionBusyId(null);
+                                }
+                              }}
+                              style={{ padding: '0.5rem 1rem', backgroundColor: '#16a34a', color: '#fff', border: 'none', borderRadius: 6, fontWeight: 600, fontSize: '0.85rem', cursor: isBusy ? 'not-allowed' : 'pointer' }}
+                            >
+                              📦 Đóng gói xong (Chờ nhân viên nhận giao)
+                            </button>
+                          )
+                        )}
+
+                        {currentStageKey === 'AWAITING_SHIPPER' && (
+                          role === 'MANAGER' ? (
+                            <span style={{ fontSize: '0.85rem', color: '#92400e', background: '#fef3c7', padding: '0.45rem 0.75rem', borderRadius: 6, fontWeight: 500 }}>
+                              Quản lý không được nhận giao trực tiếp thay Nhân viên (Staff).
                             </span>
                           ) : (
                             <button
@@ -650,35 +739,198 @@ export default function StaffCustomOrdersPage() {
                                 setActionBusyId(order.customOrderReference);
                                 setNotification(null);
                                 try {
-                                  await api.advanceCustomOrderShipmentToReadyForCarrier(order.customOrderReference);
-                                  setNotification({
-                                    type: 'success',
-                                    message: `Đơn hàng ${order.customOrderReference} đã đóng gói xong và chuyển sang "Chờ GHTK lấy hàng" (READY_FOR_CARRIER).`,
-                                  });
+                                  await api.transitionCustomOrderShipment(order.customOrderReference, { action: 'TAKE' });
+                                  setNotification({ type: 'success', message: `Bạn đã nhận giao đơn ${order.customOrderReference}.` });
                                   await loadOrders();
                                 } catch (err) {
-                                  setNotification({
-                                    type: 'error',
-                                    message: err.message || 'Cập nhật bàn giao bưu tá thất bại.',
-                                  });
+                                  setNotification({ type: 'error', message: err.message || 'Nhận giao thất bại (kiểm tra SĐT tài khoản).' });
                                 } finally {
                                   setActionBusyId(null);
                                 }
                               }}
-                              style={{
-                                padding: '0.5rem 1rem',
-                                backgroundColor: '#16a34a',
-                                color: '#ffffff',
-                                border: 'none',
-                                borderRadius: 6,
-                                fontWeight: 600,
-                                fontSize: '0.85rem',
-                                cursor: isBusy ? 'not-allowed' : 'pointer',
-                              }}
+                              style={{ padding: '0.5rem 1rem', backgroundColor: '#7c3aed', color: '#fff', border: 'none', borderRadius: 6, fontWeight: 600, fontSize: '0.85rem', cursor: isBusy ? 'not-allowed' : 'pointer' }}
                             >
-                              📦 Đóng gói xong & Bàn giao bưu tá GHTK
+                              🚚 Nhận giao đơn nội thành
                             </button>
                           )
+                        )}
+
+                        {currentStageKey === 'SCHEDULING' && (
+                          <>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => setShipmentModal({
+                                order,
+                                action: 'SCHEDULE',
+                                appointmentDate: todayVnDate(),
+                                appointmentSlot: order.deliveryWindow === 'OFFICE_HOURS' ? 'MORNING' : 'AFTERNOON',
+                                note: '',
+                              })}
+                              style={{ padding: '0.5rem 1rem', backgroundColor: '#0284c7', color: '#fff', border: 'none', borderRadius: 6, fontWeight: 600, fontSize: '0.85rem', cursor: 'pointer' }}
+                            >
+                              📅 Chốt lịch hẹn giao
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => setShipmentModal({
+                                order,
+                                action: 'FAIL',
+                                reason: 'NO_ANSWER',
+                                note: '',
+                              })}
+                              style={{ padding: '0.5rem 0.9rem', backgroundColor: '#fff', color: '#dc2626', border: '1px solid #fca5a5', borderRadius: 6, fontWeight: 600, fontSize: '0.85rem', cursor: 'pointer' }}
+                            >
+                              Gọi không nghe máy (Lần lỗi)
+                            </button>
+                          </>
+                        )}
+
+                        {currentStageKey === 'SCHEDULED' && (
+                          <>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={async () => {
+                                setActionBusyId(order.customOrderReference);
+                                setNotification(null);
+                                try {
+                                  await api.transitionCustomOrderShipment(order.customOrderReference, { action: 'DEPART' });
+                                  setNotification({ type: 'success', message: `Đơn ${order.customOrderReference} đã xuất phát đi giao.` });
+                                  await loadOrders();
+                                } catch (err) {
+                                  setNotification({ type: 'error', message: err.message || 'Cập nhật xuất phát thất bại.' });
+                                } finally {
+                                  setActionBusyId(null);
+                                }
+                              }}
+                              style={{ padding: '0.5rem 1rem', backgroundColor: '#0891b2', color: '#fff', border: 'none', borderRadius: 6, fontWeight: 600, fontSize: '0.85rem', cursor: 'pointer' }}
+                            >
+                              🛵 Xuất phát đi giao
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => setShipmentModal({
+                                order,
+                                action: 'RESCHEDULE_CUSTOMER',
+                                appointmentDate: order.appointmentDate || todayVnDate(),
+                                appointmentSlot: order.appointmentSlot || 'MORNING',
+                                note: '',
+                              })}
+                              style={{ padding: '0.5rem 0.85rem', backgroundColor: '#fff', color: '#334155', border: '1px solid #cbd5e1', borderRadius: 6, fontWeight: 600, fontSize: '0.85rem', cursor: 'pointer' }}
+                            >
+                              Khách hẹn lại ({order.customerReschedules || 0}/2)
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => setShipmentModal({
+                                order,
+                                action: 'RESCHEDULE_SHOP',
+                                appointmentDate: order.appointmentDate || todayVnDate(),
+                                appointmentSlot: order.appointmentSlot || 'AFTERNOON',
+                                reason: '',
+                                note: '',
+                              })}
+                              style={{ padding: '0.5rem 0.85rem', backgroundColor: '#fff', color: '#334155', border: '1px solid #cbd5e1', borderRadius: 6, fontWeight: 600, fontSize: '0.85rem', cursor: 'pointer' }}
+                            >
+                              Shop dời lịch
+                            </button>
+                          </>
+                        )}
+
+                        {currentStageKey === 'OUT_FOR_DELIVERY' && (
+                          <>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => setShipmentModal({
+                                order,
+                                action: 'DELIVERED',
+                                inspectionPassed: true,
+                                signed: true,
+                                receiverName: order.customerName || '',
+                                orderCode: '',
+                                note: '',
+                              })}
+                              style={{ padding: '0.5rem 1rem', backgroundColor: '#16a34a', color: '#fff', border: 'none', borderRadius: 6, fontWeight: 600, fontSize: '0.85rem', cursor: 'pointer' }}
+                            >
+                              ✅ Xác nhận giao thành công
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => setShipmentModal({
+                                order,
+                                action: 'FAIL',
+                                reason: 'CUSTOMER_ABSENT',
+                                note: '',
+                              })}
+                              style={{ padding: '0.5rem 0.85rem', backgroundColor: '#fff', color: '#b45309', border: '1px solid #fcd34d', borderRadius: 6, fontWeight: 600, fontSize: '0.85rem', cursor: 'pointer' }}
+                            >
+                              Giao thất bại
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => setShipmentModal({
+                                order,
+                                action: 'INSPECTION_FAILED',
+                                note: '',
+                              })}
+                              style={{ padding: '0.5rem 0.85rem', backgroundColor: '#fee2e2', color: '#dc2626', border: '1px solid #fca5a5', borderRadius: 6, fontWeight: 600, fontSize: '0.85rem', cursor: 'pointer' }}
+                            >
+                              ⚠️ Đồng kiểm không đạt
+                            </button>
+                          </>
+                        )}
+
+                        {currentStageKey === 'RETURNING' && (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={async () => {
+                              setActionBusyId(order.customOrderReference);
+                              setNotification(null);
+                              try {
+                                await api.transitionCustomOrderShipment(order.customOrderReference, { action: 'RECEIVED_BACK' });
+                                setNotification({ type: 'success', message: `Đã xác nhận nhận lại hàng cho đơn ${order.customOrderReference}.` });
+                                await loadOrders();
+                              } catch (err) {
+                                setNotification({ type: 'error', message: err.message || 'Xác nhận nhận lại hàng thất bại.' });
+                              } finally {
+                                setActionBusyId(null);
+                              }
+                            }}
+                            style={{ padding: '0.5rem 1rem', backgroundColor: '#b45309', color: '#fff', border: 'none', borderRadius: 6, fontWeight: 600, fontSize: '0.85rem', cursor: 'pointer' }}
+                          >
+                            📥 Xác nhận đã nhận lại hàng tại shop
+                          </button>
+                        )}
+
+                        {currentStageKey === 'READY_FOR_PICKUP' && (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={async () => {
+                              setActionBusyId(order.customOrderReference);
+                              setNotification(null);
+                              try {
+                                await api.transitionCustomOrderShipment(order.customOrderReference, { action: 'PICKED_UP' });
+                                setNotification({ type: 'success', message: `Khách đã nhận hàng tại cửa hàng cho đơn ${order.customOrderReference}.` });
+                                await loadOrders();
+                              } catch (err) {
+                                setNotification({ type: 'error', message: err.message || 'Xác nhận nhận hàng thất bại.' });
+                              } finally {
+                                setActionBusyId(null);
+                              }
+                            }}
+                            style={{ padding: '0.5rem 1rem', backgroundColor: '#16a34a', color: '#fff', border: 'none', borderRadius: 6, fontWeight: 600, fontSize: '0.85rem', cursor: 'pointer' }}
+                          >
+                            ✅ Xác nhận khách đã nhận tại cửa hàng
+                          </button>
                         )}
                       </div>
 
@@ -901,6 +1153,189 @@ export default function StaffCustomOrdersPage() {
               alt="Ảnh phóng to"
               style={{ maxWidth: '85vw', maxHeight: '80vh', objectFit: 'contain', display: 'block' }}
             />
+          </div>
+        </div>
+      )}
+
+      {/* Shipment Operation Modal (Schedule, Reschedule, Delivered, Fail, Inspection Failed) */}
+      {shipmentModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          style={{
+            position: 'fixed', top: 0, left: 0, right: 0, bottom: 0,
+            backgroundColor: 'rgba(15, 23, 42, 0.65)', zIndex: 9999,
+            display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1.5rem',
+          }}
+        >
+          <div style={{ backgroundColor: '#fff', borderRadius: 12, maxWidth: 480, width: '100%', padding: '1.5rem', border: '1px solid #e2e8f0' }}>
+            <h3 style={{ margin: '0 0 0.75rem' }}>
+              {shipmentModal.action === 'SCHEDULE' && 'Chốt lịch hẹn giao nội thành'}
+              {shipmentModal.action === 'RESCHEDULE_CUSTOMER' && 'Khách hẹn lại lịch giao'}
+              {shipmentModal.action === 'RESCHEDULE_SHOP' && 'Cửa hàng dời lịch giao'}
+              {shipmentModal.action === 'DELIVERED' && 'Xác nhận giao nội thành thành công'}
+              {shipmentModal.action === 'FAIL' && 'Ghi nhận giao thất bại'}
+              {shipmentModal.action === 'INSPECTION_FAILED' && 'Ghi nhận đồng kiểm không đạt (Hoàn 100%)'}
+            </h3>
+            <p className="muted" style={{ marginTop: 0, fontSize: '0.85rem' }}>
+              Đơn hàng: <strong>{shipmentModal.order.customOrderReference}</strong>
+            </p>
+
+            {['SCHEDULE', 'RESCHEDULE_CUSTOMER', 'RESCHEDULE_SHOP'].includes(shipmentModal.action) && (
+              <div style={{ display: 'grid', gap: '0.75rem', marginBottom: '1rem' }}>
+                <label style={{ display: 'grid', gap: '0.25rem', fontSize: '0.9rem' }}>
+                  <span>Ngày hẹn giao</span>
+                  <input
+                    type="date"
+                    min={todayVnDate()}
+                    value={shipmentModal.appointmentDate}
+                    onChange={(e) => setShipmentModal((prev) => ({ ...prev, appointmentDate: e.target.value }))}
+                  />
+                </label>
+                <label style={{ display: 'grid', gap: '0.25rem', fontSize: '0.9rem' }}>
+                  <span>Khung giờ</span>
+                  <select
+                    value={shipmentModal.appointmentSlot}
+                    onChange={(e) => setShipmentModal((prev) => ({ ...prev, appointmentSlot: e.target.value }))}
+                  >
+                    <option value="MORNING">Buổi sáng (8:00–12:00)</option>
+                    <option value="AFTERNOON">Buổi chiều (12:00–17:00)</option>
+                    {shipmentModal.order.deliveryWindow !== 'OFFICE_HOURS' && (
+                      <option value="EVENING">Buổi tối (17:00–20:00)</option>
+                    )}
+                  </select>
+                </label>
+                {shipmentModal.action === 'RESCHEDULE_SHOP' && (
+                  <label style={{ display: 'grid', gap: '0.25rem', fontSize: '0.9rem' }}>
+                    <span>Lý do dời lịch *</span>
+                    <input
+                      type="text"
+                      value={shipmentModal.reason || ''}
+                      placeholder="VD: Thời tiết mưa lớn, hẹn giao sáng hôm sau..."
+                      onChange={(e) => setShipmentModal((prev) => ({ ...prev, reason: e.target.value }))}
+                    />
+                  </label>
+                )}
+              </div>
+            )}
+
+            {shipmentModal.action === 'DELIVERED' && (
+              <div style={{ display: 'grid', gap: '0.75rem', marginBottom: '1rem', fontSize: '0.9rem' }}>
+                <label style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(shipmentModal.inspectionPassed)}
+                    onChange={(e) => setShipmentModal((prev) => ({ ...prev, inspectionPassed: e.target.checked }))}
+                  />
+                  <span>Khách đã đồng kiểm sản phẩm đạt chuẩn</span>
+                </label>
+                <label style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+                  <input
+                    type="checkbox"
+                    checked={Boolean(shipmentModal.signed)}
+                    onChange={(e) => setShipmentModal((prev) => ({ ...prev, signed: e.target.checked }))}
+                  />
+                  <span>Người nhận đã ký xác nhận</span>
+                </label>
+                <label style={{ display: 'grid', gap: '0.25rem' }}>
+                  <span>Tên người nhận thực tế</span>
+                  <input
+                    type="text"
+                    value={shipmentModal.receiverName || ''}
+                    onChange={(e) => setShipmentModal((prev) => ({ ...prev, receiverName: e.target.value }))}
+                  />
+                </label>
+                <label style={{ display: 'grid', gap: '0.25rem' }}>
+                  <span>Mã đơn hàng (Bắt buộc nếu nhận hộ khác tên khách)</span>
+                  <input
+                    type="text"
+                    value={shipmentModal.orderCode || ''}
+                    placeholder={shipmentModal.order.customOrderReference}
+                    onChange={(e) => setShipmentModal((prev) => ({ ...prev, orderCode: e.target.value }))}
+                  />
+                </label>
+              </div>
+            )}
+
+            {shipmentModal.action === 'FAIL' && (
+              <div style={{ display: 'grid', gap: '0.75rem', marginBottom: '1rem', fontSize: '0.9rem' }}>
+                <label style={{ display: 'grid', gap: '0.25rem' }}>
+                  <span>Lý do thất bại</span>
+                  <select
+                    value={shipmentModal.reason}
+                    onChange={(e) => setShipmentModal((prev) => ({ ...prev, reason: e.target.value }))}
+                  >
+                    <option value="NO_ANSWER">Khách không nghe máy</option>
+                    <option value="CUSTOMER_POSTPONED">Khách xin dời lịch lúc đang giao</option>
+                    <option value="CUSTOMER_ABSENT">Khách vắng mặt khi tới nơi</option>
+                  </select>
+                </label>
+                <label style={{ display: 'grid', gap: '0.25rem' }}>
+                  <span>Ghi chú thêm</span>
+                  <input
+                    type="text"
+                    value={shipmentModal.note || ''}
+                    onChange={(e) => setShipmentModal((prev) => ({ ...prev, note: e.target.value }))}
+                  />
+                </label>
+              </div>
+            )}
+
+            {shipmentModal.action === 'INSPECTION_FAILED' && (
+              <div style={{ display: 'grid', gap: '0.75rem', marginBottom: '1rem', fontSize: '0.9rem' }}>
+                <div style={{ background: '#fef2f2', padding: '0.65rem', borderRadius: 6, color: '#991b1b', fontSize: '0.84rem' }}>
+                  Đơn sẽ bị hủy và tự động tạo yêu cầu hoàn tiền <strong>100%</strong> (giá chế tác + phí ship) cho Quản lý xử lý.
+                </div>
+                <label style={{ display: 'grid', gap: '0.25rem' }}>
+                  <span>Mô tả lỗi / Lý do đồng kiểm không đạt</span>
+                  <input
+                    type="text"
+                    value={shipmentModal.note || ''}
+                    placeholder="VD: Sản phẩm bị móp hoặc sai size..."
+                    onChange={(e) => setShipmentModal((prev) => ({ ...prev, note: e.target.value }))}
+                  />
+                </label>
+              </div>
+            )}
+
+            <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'flex-end' }}>
+              <button type="button" className="button outline" onClick={() => setShipmentModal(null)}>
+                Hủy
+              </button>
+              <button
+                type="button"
+                className="button button-primary"
+                disabled={Boolean(actionBusyId)}
+                onClick={async () => {
+                  const ref = shipmentModal.order.customOrderReference;
+                  setActionBusyId(ref);
+                  setNotification(null);
+                  try {
+                    const body = { action: shipmentModal.action };
+                    if (shipmentModal.appointmentDate) body.appointmentDate = shipmentModal.appointmentDate;
+                    if (shipmentModal.appointmentSlot) body.appointmentSlot = shipmentModal.appointmentSlot;
+                    if (shipmentModal.reason) body.reason = shipmentModal.reason;
+                    if (shipmentModal.note) body.note = shipmentModal.note;
+                    if (shipmentModal.action === 'DELIVERED') {
+                      body.inspectionPassed = Boolean(shipmentModal.inspectionPassed);
+                      body.signed = Boolean(shipmentModal.signed);
+                      body.receiverName = shipmentModal.receiverName;
+                      if (shipmentModal.orderCode) body.orderCode = shipmentModal.orderCode;
+                    }
+                    await api.transitionCustomOrderShipment(ref, body);
+                    setShipmentModal(null);
+                    setNotification({ type: 'success', message: `Đã cập nhật vận đơn cho ${ref}.` });
+                    await loadOrders();
+                  } catch (err) {
+                    setNotification({ type: 'error', message: err.message || 'Thao tác vận đơn thất bại.' });
+                  } finally {
+                    setActionBusyId(null);
+                  }
+                }}
+              >
+                {actionBusyId ? 'Đang lưu...' : 'Xác nhận'}
+              </button>
+            </div>
           </div>
         </div>
       )}

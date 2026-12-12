@@ -75,8 +75,8 @@ class CustomOrderShipmentServiceTest {
         CustomOrderShipment result = shipmentService.createShipmentForOrder(testOrder);
 
         assertThat(result).isNotNull();
-        assertThat(result.getTrackingNumber()).matches("^S\\d{10}$");
-        assertThat(result.getCarrierService()).isEqualTo("GHTK");
+        assertThat(result.getTrackingNumber()).matches("^SHOP-\\d{10}$");
+        assertThat(result.getCarrierService()).isEqualTo("SHOP_DELIVERY");
         assertThat(result.getStatus()).isEqualTo("PREPARING");
         assertThat(result.getShippingAddress()).isEqualTo("123 Le Loi, Da Nang");
         assertThat(result.getRecipientName()).contains(orderRef);
@@ -102,12 +102,13 @@ class CustomOrderShipmentServiceTest {
     }
 
     @Test
-    @DisplayName("staffAdvanceToReadyForCarrier advances shipment status to READY_FOR_CARRIER")
+    @DisplayName("staffAdvanceToReadyForCarrier advances legacy GHTK shipment status to READY_FOR_CARRIER")
     void staffAdvanceToReadyForCarrier_Success() {
         CustomOrderShipment shipment = CustomOrderShipment.builder()
                 .id(1L)
                 .customOrderId(orderId)
                 .customOrderReference(orderRef)
+                .carrierService("GHTK")
                 .trackingNumber("S1234567890")
                 .status("PREPARING")
                 .version(1)
@@ -147,6 +148,7 @@ class CustomOrderShipmentServiceTest {
                 .id(1L)
                 .customOrderId(orderId)
                 .customOrderReference(orderRef)
+                .carrierService("GHTK")
                 .trackingNumber("S1234567890")
                 .status("READY_FOR_CARRIER")
                 .version(1)
@@ -169,6 +171,7 @@ class CustomOrderShipmentServiceTest {
                 .id(1L)
                 .customOrderId(orderId)
                 .customOrderReference(orderRef)
+                .carrierService("GHTK")
                 .trackingNumber("S1234567890")
                 .status("HANDED_TO_CARRIER")
                 .version(2)
@@ -194,6 +197,7 @@ class CustomOrderShipmentServiceTest {
                 .id(1L)
                 .customOrderId(orderId)
                 .customOrderReference(orderRef)
+                .carrierService("GHTK")
                 .trackingNumber("S1234567890")
                 .status("READY_FOR_CARRIER")
                 .version(5)
@@ -212,6 +216,7 @@ class CustomOrderShipmentServiceTest {
                 .id(1L)
                 .customOrderId(orderId)
                 .customOrderReference(orderRef)
+                .carrierService("GHTK")
                 .trackingNumber("S1234567890")
                 .status("PREPARING")
                 .version(1)
@@ -224,12 +229,13 @@ class CustomOrderShipmentServiceTest {
     }
 
     @Test
-    @DisplayName("listForCarrier maps all custom shipments to CarrierShipmentDtos.Shipment with CUST_SHIP_ prefix")
+    @DisplayName("listForCarrier maps legacy GHTK custom shipments to CarrierShipmentDtos.Shipment with CUST_SHIP_ prefix")
     void listForCarrier_MapsCorrectly() {
         CustomOrderShipment shipment = CustomOrderShipment.builder()
                 .id(42L)
                 .customOrderId(orderId)
                 .customOrderReference(orderRef)
+                .carrierService("GHTK")
                 .trackingNumber("S9876543210")
                 .status("READY_FOR_CARRIER")
                 .shippingAddress("456 Tran Phu, Da Nang")
@@ -238,7 +244,7 @@ class CustomOrderShipmentServiceTest {
                 .updatedAt(Instant.now())
                 .version(1)
                 .build();
-        when(shipmentRepository.findAllByOrderByCreatedAtDesc()).thenReturn(List.of(shipment));
+        when(shipmentRepository.findAllByCarrierServiceOrderByCreatedAtDesc("GHTK")).thenReturn(List.of(shipment));
 
         List<CarrierShipmentDtos.Shipment> carrierList = shipmentService.listForCarrier();
 

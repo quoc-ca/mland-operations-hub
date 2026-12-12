@@ -1,7 +1,8 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { vi, describe, expect, it } from 'vitest';
 import { fakeSession, json, mockFetch, renderRoutes } from '../../../test/render';
+import { accountManagementApiClient, addressApiClient } from '../../accountmanagement';
 import { designReviewRoutes } from '../routes';
 
 vi.mock('../../../shared/auth/RouteAccessGuard', () => import('../../../test/passThroughGuard'));
@@ -169,5 +170,127 @@ describe('Feature-004 & Custom Manufacturing Frontend (Dev C)', () => {
     // No cart or balance
     expect(screen.queryByText(/thêm vào giỏ/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/đặt cọc/i)).not.toBeInTheDocument();
+  });
+
+  it('supports SHOP_DELIVERY out-of-zone fallback and switching to free indefinite PICKUP on CheckoutPage', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(accountManagementApiClient, 'getOwnProfile').mockResolvedValue({
+      id: 5001,
+      emailVerified: true,
+      role: 'MEMBER',
+      fullName: 'Nguyen Van A',
+      phone: '0901234567',
+    });
+    vi.spyOn(addressApiClient, 'getOwnAddresses').mockResolvedValue([
+      {
+        id: 10,
+        recipientName: 'Nguyen Van A',
+        phone: '0901234567',
+        provinceName: 'Tỉnh Xa',
+        communeName: 'Xã Xa',
+        streetAddress: '99 Đường Xa',
+        isDefault: true,
+      },
+    ]);
+    const calls = mockFetch({
+      'GET /api/v1/members/me/custom-orders/CO-CHK1': json(200, {
+        customOrderReference: 'CO-CHK1',
+        status: 'FULL_PAYMENT_PENDING',
+        quote: {
+          quoteReference: 'QUO-CHK1',
+          totalAmount: 5000000,
+          expiresAt: new Date(Date.now() + 86400000).toISOString(),
+          approvedByManager: true,
+        },
+      }),
+      'GET /api/v1/members/me/custom-orders/pickup-branches': json(200, [
+        { locationId: 2, code: 'HN-02', name: 'Mland Cầu Giấy' },
+      ]),
+      'POST /api/v1/members/me/custom-orders/CO-CHK1/shipping-quote': (req) => {
+        if (req.body.fulfilmentMethod === 'PICKUP') {
+          return json(200, {
+            shippingQuoteId: 91,
+            fulfilmentMethod: 'PICKUP',
+            shippingFeeVnd: 0,
+            pickupLocationId: 2,
+            pickupLocationName: 'Mland Cầu Giấy',
+            deliveryAvailable: true,
+          });
+        }
+        return json(422, {
+          code: 'CUSTOM_DELIVERY_OUT_OF_ZONE',
+          message: 'Địa chỉ nằm ngoài khu vực giao nội thành áp dụng.',
+        });
+      },
+      'POST /api/v1/members/me/custom-orders/CO-CHK1/payment': json(201, {
+        paymentUrl: 'https://sandbox.vnpayment.vn/mock',
+      }),
+    });
+
+    open('/account/my-custom-orders/CO-CHK1/checkout', { session: fakeSession('signed-in') });
+
+    expect(await screen.findByTestId('co-shipping-error')).toBeInTheDocument();
+    expect(screen.getByText(/ngoài khu vực giao nội thành/i)).toBeInTheDocument();
+
+    // Switch via shortcut button to free PICKUP
+    await user.click(screen.getByTestId('co-switch-pickup-shortcut'));
+    expect(await screen.findByTestId('co-pickup-branch-select')).toBeInTheDocument();
+    expect(screen.getByText(/giữ vô thời hạn/i)).toBeInTheDocument();
+    expect(await screen.findByTestId('co-total-payable')).toHaveTextContent(/5\.000\.000/);
+
+    expect(calls.some(c => c.path.includes('shipping-quote') && c.body?.fulfilmentMethod === 'PICKUP')).toBe(true);
+    vi.restoreAllMocks();
+  });
+
+  it('allows Member to switch SHOP_DELIVERY order to indefinite PICKUP and renders refund card on CustomOrderDetailPage', async () => {
+    const user = userEvent.setup();
+    mockFetch({
+      'GET /api/v1/members/me/custom-orders/CO-SW99': json(200, {
+        customOrderReference: 'CO-SW99',
+        status: 'READY_FOR_FULFILMENT',
+        productionStatus: 'COMPLETED',
+        fulfilmentStatus: 'SCHEDULED',
+        shipmentStatus: 'SCHEDULED',
+        fulfilmentMethod: 'SHOP_DELIVERY',
+        deliveryWindow: 'OFFICE_HOURS',
+        pickupLocationName: 'Mland Hoàn Kiếm',
+        shippingFeeVnd: 30000,
+        trackingNumber: 'SHOP-1234567890',
+        shipperName: 'Staff Giao',
+        shipperPhone: '0912345678',
+        appointmentDate: '2026-12-20',
+        appointmentSlot: 'MORNING',
+        createdAt: new Date().toISOString(),
+        quote: { quoteReference: 'QUO-SW99', totalAmount: 8000000, status: 'PAID' },
+      }),
+      'POST /api/v1/members/me/custom-orders/CO-SW99/switch-to-pickup': json(200, {
+        customOrderReference: 'CO-SW99',
+        status: 'READY_FOR_PICKUP',
+        productionStatus: 'COMPLETED',
+        fulfilmentStatus: 'READY_FOR_PICKUP',
+        shipmentStatus: 'READY_FOR_PICKUP',
+        fulfilmentMethod: 'PICKUP',
+        pickupLocationName: 'Mland Hoàn Kiếm',
+        shippingFeeVnd: 30000,
+        trackingNumber: 'SHOP-1234567890',
+        refundRequest: {
+          refundReference: 'COR-SW99',
+          cause: 'SWITCHED_TO_PICKUP',
+          refundAmountVnd: 30000,
+          status: 'PENDING',
+        },
+        quote: { quoteReference: 'QUO-SW99', totalAmount: 8000000, status: 'PAID' },
+      }),
+    });
+
+    open('/account/my-custom-orders/CO-SW99', { session: fakeSession('signed-in') });
+
+    const switchBtn = await screen.findByTestId('co-switch-to-pickup-btn');
+    await user.click(switchBtn);
+    await user.click(await screen.findByRole('button', { name: 'Xác nhận chuyển' }));
+
+    const refundCard = await screen.findByTestId('co-refund-card');
+    expect(within(refundCard).getByText(/COR-SW99/)).toBeInTheDocument();
+    expect(within(refundCard).getByText(/30\.000\s₫/)).toBeInTheDocument();
   });
 });

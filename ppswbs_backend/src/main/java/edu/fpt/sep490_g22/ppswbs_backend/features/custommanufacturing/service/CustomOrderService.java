@@ -14,6 +14,7 @@ import edu.fpt.sep490_g22.ppswbs_backend.designreview.infrastructure.HumanReview
 import edu.fpt.sep490_g22.ppswbs_backend.designreview.web.DesignReviewDtos.*;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.AccountFacade;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.AccountId;
+import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.CurrentAccountActor;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.MemberAddressSnapshot;
 import edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.dao.CustomOrderIdempotencyRecordRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.dao.CustomOrderPaymentContextRepository;
@@ -27,6 +28,9 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.domain.Cus
 import edu.fpt.sep490_g22.ppswbs_backend.features.paymentintegration.facade.PaymentOwnerKind;
 import edu.fpt.sep490_g22.ppswbs_backend.features.paymentintegration.facade.PaymentOwnerRegistry;
 import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.facade.GhtkFeeQuotePort;
+import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.facade.RetailDeliveryZoneLookupPort;
+import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.facade.WorkshopLocationSnapshot;
+import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.facade.WorkshopOperationsFacade;
 import edu.fpt.sep490_g22.ppswbs_backend.common.notification.FrontendLinkBuilder;
 import edu.fpt.sep490_g22.ppswbs_backend.common.notification.NotificationIntentPort;
 import edu.fpt.sep490_g22.ppswbs_backend.common.payment.PaymentGatewayCheckoutPort;
@@ -109,10 +113,42 @@ public class CustomOrderService {
     }
 
     private GhtkFeeQuotePort ghtkFeeQuotePort;
+    private RetailDeliveryZoneLookupPort retailDeliveryZoneLookupPort;
+    private WorkshopOperationsFacade workshopOperationsFacade;
+    private CustomOrderRefundService customOrderRefundService;
 
     @Autowired(required = false)
     public void setGhtkFeeQuotePort(GhtkFeeQuotePort ghtkFeeQuotePort) {
         this.ghtkFeeQuotePort = ghtkFeeQuotePort;
+    }
+
+    @Autowired(required = false)
+    public void setRetailDeliveryZoneLookupPort(RetailDeliveryZoneLookupPort retailDeliveryZoneLookupPort) {
+        this.retailDeliveryZoneLookupPort = retailDeliveryZoneLookupPort;
+    }
+
+    @Autowired(required = false)
+    public void setWorkshopOperationsFacade(WorkshopOperationsFacade workshopOperationsFacade) {
+        this.workshopOperationsFacade = workshopOperationsFacade;
+    }
+
+    @Autowired(required = false)
+    public void setCustomOrderRefundService(CustomOrderRefundService customOrderRefundService) {
+        this.customOrderRefundService = customOrderRefundService;
+    }
+
+    @Transactional(readOnly = true)
+    public List<CustomOrderBranchOptionDto> listActivePickupBranches() {
+        if (workshopOperationsFacade == null) {
+            return List.of();
+        }
+        return workshopOperationsFacade.listActiveLocations().stream()
+                .map(loc -> CustomOrderBranchOptionDto.builder()
+                        .locationId(loc.id())
+                        .code(loc.code())
+                        .name(loc.displayName())
+                        .build())
+                .toList();
     }
 
     @Transactional
@@ -426,15 +462,26 @@ public class CustomOrderService {
         return mapToOrderDto(order);
     }
 
-    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @Transactional
     public CustomOrderShippingQuoteProjectionDto calculateShippingQuote(
             Long memberAccountId,
             String customOrderIdOrRef,
             Long addressId) {
-        if (addressId == null) {
-            throw DesignReviewException.badRequest("ADDRESS_ID_REQUIRED", "Vui lòng chọn địa chỉ giao hàng.");
-        }
+        return calculateShippingQuote(
+                memberAccountId,
+                customOrderIdOrRef,
+                CustomOrderShippingQuoteRequestDto.builder()
+                        .addressId(addressId)
+                        .fulfilmentMethod("SHOP_DELIVERY")
+                        .deliveryWindow("ANY_TIME")
+                        .build());
+    }
 
+    @Transactional
+    public CustomOrderShippingQuoteProjectionDto calculateShippingQuote(
+            Long memberAccountId,
+            String customOrderIdOrRef,
+            CustomOrderShippingQuoteRequestDto req) {
         CustomOrder order = customOrderRepository.findById(customOrderIdOrRef)
                 .or(() -> customOrderRepository.findByCustomOrderReference(customOrderIdOrRef))
                 .orElseThrow(() -> DesignReviewException.notFound("NOT_FOUND", "Không tìm thấy đơn hàng tùy chỉnh."));
@@ -460,48 +507,80 @@ public class CustomOrderService {
                     "Chỉ có thể tính phí vận chuyển cho đơn hàng đang chờ thanh toán.");
         }
 
+        String method = normalizeRequestedFulfilmentMethod(req != null ? req.getFulfilmentMethod() : null);
+        Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        Instant expiresAt = now.plus(15, ChronoUnit.MINUTES);
+
+        if ("PICKUP".equals(method)) {
+            Long branchId = req != null ? req.getPickupLocationId() : null;
+            WorkshopLocationSnapshot branch = resolvePickupBranch(branchId);
+            String digest = computePickupDigest(order.getId(), branch.id(), quote.getTotalAmount());
+            CustomOrderShippingQuote saved = shippingQuoteRepository.save(CustomOrderShippingQuote.builder()
+                    .customOrderId(order.getId())
+                    .fulfilmentMethod("PICKUP")
+                    .deliveryWindow(null)
+                    .pickupLocationId(branch.id())
+                    .memberAddressId(null)
+                    .shippingFeeVnd(0L)
+                    .carrierCode("PICKUP")
+                    .weightGrams(50)
+                    .declaredValueVnd(quote.getTotalAmount())
+                    .deliveryAvailable(true)
+                    .addressSnapshotJson(null)
+                    .addressDigest(digest)
+                    .createdAt(now)
+                    .expiresAt(expiresAt)
+                    .build());
+
+            return CustomOrderShippingQuoteProjectionDto.builder()
+                    .shippingQuoteId(saved.getId())
+                    .addressId(null)
+                    .shippingFeeVnd(0L)
+                    .carrierCode("PICKUP")
+                    .fulfilmentMethod("PICKUP")
+                    .deliveryWindow(null)
+                    .pickupLocationId(branch.id())
+                    .pickupLocationName(branch.displayName())
+                    .deliveryAvailable(true)
+                    .message("OK")
+                    .expiresAt(saved.getExpiresAt().toString())
+                    .build();
+        }
+
+        Long addressId = req != null ? req.getAddressId() : null;
+        if (addressId == null) {
+            throw DesignReviewException.badRequest("ADDRESS_ID_REQUIRED", "Vui lòng chọn địa chỉ giao hàng nội thành.");
+        }
+        String deliveryWindow = normalizeDeliveryWindow(req != null ? req.getDeliveryWindow() : null);
+
         MemberAddressSnapshot address = accountFacade.findShippingAddressById(new AccountId(memberAccountId), addressId)
                 .orElseThrow(() -> DesignReviewException.notFound("ADDRESS_NOT_FOUND",
                         "Không tìm thấy địa chỉ giao hàng trong sổ địa chỉ của bạn."));
 
-        if (ghtkFeeQuotePort == null) {
-            throw new DesignReviewException("GHTK_UNAVAILABLE",
-                    "Dịch vụ tính phí vận chuyển GHTK hiện không khả dụng.", HttpStatus.SERVICE_UNAVAILABLE);
+        if (retailDeliveryZoneLookupPort == null) {
+            throw new DesignReviewException("DELIVERY_ZONE_UNAVAILABLE",
+                    "Dịch vụ kiểm tra vùng giao nội thành hiện không khả dụng.", HttpStatus.SERVICE_UNAVAILABLE);
         }
 
-        GhtkFeeQuotePort.FeeQuoteResult feeResult;
-        try {
-            feeResult = ghtkFeeQuotePort.calculateFee(new GhtkFeeQuotePort.FeeQuoteInput(
-                    address.detailAddress(),
-                    address.provinceName(),
-                    null,
-                    address.communeName(),
-                    50,
-                    quote.getTotalAmount()
-            ));
-        } catch (RuntimeException ex) {
-            log.warn("GHTK shipping quote failed for customOrder={}: {}", order.getCustomOrderReference(), ex.getMessage());
-            throw new DesignReviewException("GHTK_UNAVAILABLE",
-                    "Không thể tính phí vận chuyển GHTK lúc này. Vui lòng thử lại hoặc chọn địa chỉ khác.",
-                    HttpStatus.SERVICE_UNAVAILABLE);
+        Optional<Long> innerCityBranchId = retailDeliveryZoneLookupPort.findFirstInnerCityLocationId(
+                address.provinceCode(), address.communeCode());
+        if (innerCityBranchId.isEmpty()) {
+            throw DesignReviewException.unprocessable("CUSTOM_DELIVERY_OUT_OF_ZONE",
+                    "Địa chỉ này nằm ngoài vùng giao hàng nội thành của cửa hàng. Vui lòng chọn địa chỉ nội thành khác hoặc chọn Nhận tại cửa hàng.");
         }
 
-        if (!feeResult.deliveryAvailable()) {
-            throw DesignReviewException.unprocessable("DELIVERY_UNAVAILABLE",
-                    feeResult.message() != null ? feeResult.message()
-                            : "GHTK hiện chưa hỗ trợ giao hàng đến địa chỉ này.");
-        }
-
-        Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
-        Instant expiresAt = now.plus(15, ChronoUnit.MINUTES);
+        long flatFee = retailDeliveryZoneLookupPort.shopDeliveryFeeVnd();
         String snapshotJson = serializeAddressSnapshot(address);
-        String digest = computeAddressDigest(order.getId(), address, quote.getTotalAmount());
+        String digest = computeAddressDigest(order.getId(), address, deliveryWindow, innerCityBranchId.get(), quote.getTotalAmount());
 
         CustomOrderShippingQuote saved = shippingQuoteRepository.save(CustomOrderShippingQuote.builder()
                 .customOrderId(order.getId())
+                .fulfilmentMethod("SHOP_DELIVERY")
+                .deliveryWindow(deliveryWindow)
+                .pickupLocationId(innerCityBranchId.get())
                 .memberAddressId(address.id())
-                .shippingFeeVnd(feeResult.shippingFeeVnd())
-                .carrierCode("GHTK")
+                .shippingFeeVnd(flatFee)
+                .carrierCode("SHOP_DELIVERY")
                 .weightGrams(50)
                 .declaredValueVnd(quote.getTotalAmount())
                 .deliveryAvailable(true)
@@ -511,11 +590,16 @@ public class CustomOrderService {
                 .expiresAt(expiresAt)
                 .build());
 
+        String branchName = resolveLocationName(innerCityBranchId.get());
         return CustomOrderShippingQuoteProjectionDto.builder()
                 .shippingQuoteId(saved.getId())
                 .addressId(address.id())
                 .shippingFeeVnd(saved.getShippingFeeVnd())
                 .carrierCode(saved.getCarrierCode())
+                .fulfilmentMethod("SHOP_DELIVERY")
+                .deliveryWindow(deliveryWindow)
+                .pickupLocationId(innerCityBranchId.get())
+                .pickupLocationName(branchName)
                 .deliveryAvailable(true)
                 .message("OK")
                 .expiresAt(saved.getExpiresAt().toString())
@@ -576,9 +660,9 @@ public class CustomOrderService {
                     "Báo giá chưa sẵn sàng để thanh toán (cần sự phê duyệt của Manager).");
         }
 
-        if (shippingQuoteId == null || addressId == null) {
+        if (shippingQuoteId == null) {
             throw DesignReviewException.unprocessable("SHIPPING_QUOTE_REQUIRED",
-                    "Vui lòng chọn địa chỉ và tính phí vận chuyển GHTK trước khi thanh toán.");
+                    "Vui lòng chọn phương thức nhận hàng và xác nhận phí vận chuyển trước khi thanh toán.");
         }
 
         CustomOrderShippingQuote shippingQuote = shippingQuoteRepository
@@ -592,14 +676,43 @@ public class CustomOrderService {
                     "Báo giá vận chuyển đã hết hạn. Vui lòng tính lại phí vận chuyển.");
         }
 
-        MemberAddressSnapshot address = accountFacade.findShippingAddressById(new AccountId(memberAccountId), addressId)
-                .orElseThrow(() -> DesignReviewException.unprocessable("ADDRESS_NOT_FOUND",
-                        "Địa chỉ giao hàng không tồn tại."));
-
-        String expectedDigest = computeAddressDigest(order.getId(), address, quote.getTotalAmount());
-        if (!Objects.equals(expectedDigest, shippingQuote.getAddressDigest())) {
-            throw DesignReviewException.unprocessable("SHIPPING_QUOTE_MISMATCH",
-                    "Địa chỉ giao hàng hoặc số tiền báo giá đã thay đổi. Vui lòng tính lại phí vận chuyển.");
+        String quoteMethod = normalizeRequestedFulfilmentMethod(shippingQuote.getFulfilmentMethod());
+        if ("PICKUP".equals(quoteMethod)) {
+            Long branchId = shippingQuote.getPickupLocationId();
+            if (branchId == null) {
+                throw DesignReviewException.unprocessable("PICKUP_BRANCH_REQUIRED", "Vui lòng chọn chi nhánh nhận hàng.");
+            }
+            String expectedDigest = computePickupDigest(order.getId(), branchId, quote.getTotalAmount());
+            if (!Objects.equals(expectedDigest, shippingQuote.getAddressDigest())) {
+                throw DesignReviewException.unprocessable("SHIPPING_QUOTE_MISMATCH",
+                        "Thông tin chi nhánh nhận hàng hoặc báo giá đã thay đổi.");
+            }
+        } else {
+            if (addressId == null) {
+                throw DesignReviewException.unprocessable("ADDRESS_ID_REQUIRED",
+                        "Vui lòng chọn địa chỉ giao hàng nội thành.");
+            }
+            MemberAddressSnapshot address = accountFacade.findShippingAddressById(new AccountId(memberAccountId), addressId)
+                    .orElseThrow(() -> DesignReviewException.unprocessable("ADDRESS_NOT_FOUND",
+                            "Địa chỉ giao hàng không tồn tại."));
+            if (retailDeliveryZoneLookupPort != null) {
+                Optional<Long> matchedBranch = retailDeliveryZoneLookupPort.findFirstInnerCityLocationId(
+                        address.provinceCode(), address.communeCode());
+                if (matchedBranch.isEmpty()) {
+                    throw DesignReviewException.unprocessable("CUSTOM_DELIVERY_OUT_OF_ZONE",
+                            "Địa chỉ đã nằm ngoài vùng giao nội thành hiện tại. Vui lòng chọn lại địa chỉ hoặc Nhận tại cửa hàng.");
+                }
+            }
+            String expectedDigest = computeAddressDigest(
+                    order.getId(),
+                    address,
+                    normalizeDeliveryWindow(shippingQuote.getDeliveryWindow()),
+                    shippingQuote.getPickupLocationId(),
+                    quote.getTotalAmount());
+            if (!Objects.equals(expectedDigest, shippingQuote.getAddressDigest())) {
+                throw DesignReviewException.unprocessable("SHIPPING_QUOTE_MISMATCH",
+                        "Địa chỉ giao hàng hoặc số tiền báo giá đã thay đổi. Vui lòng tính lại phí vận chuyển.");
+            }
         }
 
         long quotedAmount = quote.getTotalAmount();
@@ -640,6 +753,9 @@ public class CustomOrderService {
                 .amountVnd(totalChargeVnd)
                 .shippingQuoteId(shippingQuote.getId())
                 .addressSnapshotJson(shippingQuote.getAddressSnapshotJson())
+                .fulfilmentMethod(quoteMethod)
+                .deliveryWindow(shippingQuote.getDeliveryWindow())
+                .pickupLocationId(shippingQuote.getPickupLocationId())
                 .currency(quote.getCurrency())
                 .status("INITIATED")
                 .paymentUrl(paymentUrl)
@@ -1022,6 +1138,7 @@ public class CustomOrderService {
             case "IN_PRODUCTION" -> "PRODUCTION_IN_PROGRESS";
             case "READY_FOR_FULFILMENT" -> "AWAITING_CARRIER_HANDOFF";
             case "READY_FOR_CARRIER" -> "AWAITING_CARRIER_PICKUP";
+            case "READY_FOR_PICKUP" -> "AWAITING_CUSTOMER_PICKUP";
             case "DELIVERING" -> "DELIVERY_IN_PROGRESS";
             case "CLOSED" -> "ORDER_COMPLETED";
             case "CANCELLED" -> "ORDER_CANCELLED";
@@ -1036,6 +1153,11 @@ public class CustomOrderService {
                 .nextAction(nextAction)
                 .productionStatus(order.getProductionStatus())
                 .fulfilmentStatus(order.getFulfilmentStatus())
+                .fulfilmentMethod(order.getFulfilmentMethod())
+                .deliveryWindow(order.getDeliveryWindow())
+                .pickupLocationId(order.getPickupLocationId())
+                .pickupLocationName(resolveLocationName(order.getPickupLocationId()))
+                .switchedToPickupAt(order.getSwitchedToPickupAt() != null ? order.getSwitchedToPickupAt().toString() : null)
                 .createdAt(order.getCreatedAt().toString())
                 .updatedAt(order.getUpdatedAt().toString())
                 .memberAccountId(order.getMemberAccountId())
@@ -1089,7 +1211,25 @@ public class CustomOrderService {
                     .ifPresent(shipment -> {
                         builder.trackingNumber(shipment.getTrackingNumber());
                         builder.shipmentStatus(shipment.getStatus());
+                        builder.shipmentVersion(shipment.getVersion());
                         builder.carrierService(shipment.getCarrierService());
+                        if (shipment.getDeliveryWindow() != null) {
+                            builder.deliveryWindow(shipment.getDeliveryWindow());
+                        }
+                        if (shipment.getPickupLocationId() != null) {
+                            builder.pickupLocationId(shipment.getPickupLocationId());
+                            builder.pickupLocationName(resolveLocationName(shipment.getPickupLocationId()));
+                        }
+                        builder.shipperName(shipment.getShipperName());
+                        builder.shipperPhone(shipment.getShipperPhone());
+                        builder.appointmentDate(shipment.getAppointmentDate() != null ? shipment.getAppointmentDate().toString() : null);
+                        builder.appointmentSlot(shipment.getAppointmentSlot());
+                        builder.failedAttempts(shipment.getFailedAttempts());
+                        builder.customerReschedules(shipment.getCustomerReschedules());
+                        builder.lastFailureReason(shipment.getLastFailureReason());
+                        builder.lastFailureNote(shipment.getLastFailureNote());
+                        builder.inspectionPassed(shipment.getInspectionPassed());
+                        builder.receiverName(shipment.getReceiverName());
                         if (shipment.getReadyAt() != null) {
                             builder.shipmentReadyAt(shipment.getReadyAt().toString());
                         }
@@ -1099,10 +1239,41 @@ public class CustomOrderService {
                         if (shipment.getDeliveredAt() != null) {
                             builder.shipmentDeliveredAt(shipment.getDeliveredAt().toString());
                         }
+                        if (shipment.getReturnedAt() != null) {
+                            builder.shipmentReturnedAt(shipment.getReturnedAt().toString());
+                        }
                     });
+        }
+        if (customOrderRefundService != null) {
+            customOrderRefundService.findLatestForOrder(order.getId()).ifPresent(builder::refundRequest);
         }
 
         return builder.build();
+    }
+
+    @Transactional
+    public CustomOrderProjectionDto switchToPickup(Long memberAccountId, String customOrderIdOrRef) {
+        CustomOrder order = customOrderRepository.findById(customOrderIdOrRef)
+                .or(() -> customOrderRepository.findByCustomOrderReference(customOrderIdOrRef))
+                .orElseThrow(() -> DesignReviewException.notFound("NOT_FOUND", "Không tìm thấy đơn hàng tùy chỉnh."));
+        if (!order.getMemberAccountId().equals(memberAccountId)) {
+            throw DesignReviewException.forbidden("ACCESS_DENIED", "Bạn không có quyền thao tác đơn hàng này.");
+        }
+        customOrderShipmentService.switchDeliveryOrderToPickup(order, memberAccountId);
+        return mapToOrderDto(order);
+    }
+
+    @Transactional
+    public CustomOrderProjectionDto staffTransitionShipment(
+            String customOrderIdOrRef,
+            CurrentAccountActor actor,
+            CustomOrderShipmentTransitionRequestDto req) {
+        CustomOrder order = customOrderRepository.findById(customOrderIdOrRef)
+                .or(() -> customOrderRepository.findByCustomOrderReference(customOrderIdOrRef))
+                .orElseThrow(() -> DesignReviewException.notFound("NOT_FOUND", "Không tìm thấy đơn hàng tùy chỉnh."));
+        customOrderShipmentService.staffTransitionShipment(order.getCustomOrderReference(), actor, req);
+        CustomOrder refreshed = customOrderRepository.findById(order.getId()).orElse(order);
+        return mapToOrderDto(refreshed);
     }
 
     @Transactional
@@ -1135,6 +1306,15 @@ public class CustomOrderService {
         if (context.getShippingFeeVnd() != null) {
             order.setShippingFeeVnd(context.getShippingFeeVnd());
         }
+        if (context.getFulfilmentMethod() != null) {
+            order.setFulfilmentMethod(context.getFulfilmentMethod());
+        }
+        if (context.getDeliveryWindow() != null) {
+            order.setDeliveryWindow(context.getDeliveryWindow());
+        }
+        if (context.getPickupLocationId() != null) {
+            order.setPickupLocationId(context.getPickupLocationId());
+        }
         if (context.getAddressSnapshotJson() == null || context.getAddressSnapshotJson().isBlank()) {
             return;
         }
@@ -1155,6 +1335,45 @@ public class CustomOrderService {
         }
     }
 
+    private WorkshopLocationSnapshot resolvePickupBranch(Long pickupLocationId) {
+        if (workshopOperationsFacade == null) {
+            long id = pickupLocationId != null ? pickupLocationId : 1L;
+            return new WorkshopLocationSnapshot(id, "BRANCH-" + id, "Chi nhánh Mland", true);
+        }
+        if (pickupLocationId == null) {
+            throw DesignReviewException.badRequest("PICKUP_BRANCH_REQUIRED", "Vui lòng chọn chi nhánh nhận hàng.");
+        }
+        return workshopOperationsFacade.findLocationById(pickupLocationId)
+                .orElseThrow(() -> DesignReviewException.unprocessable("PICKUP_BRANCH_INVALID",
+                        "Chi nhánh nhận hàng không hợp lệ hoặc không hoạt động."));
+    }
+
+    private String resolveLocationName(Long locationId) {
+        if (locationId == null || workshopOperationsFacade == null) return null;
+        return workshopOperationsFacade.findLocationById(locationId)
+                .map(WorkshopLocationSnapshot::displayName)
+                .orElse(null);
+    }
+
+    private static String normalizeRequestedFulfilmentMethod(String raw) {
+        if (raw == null || raw.isBlank()) return "SHOP_DELIVERY";
+        String upper = raw.trim().toUpperCase(Locale.ROOT);
+        if ("PICKUP".equals(upper)) return "PICKUP";
+        if ("SHOP_DELIVERY".equals(upper) || "DELIVERY".equals(upper) || "GHTK".equals(upper)) return "SHOP_DELIVERY";
+        throw DesignReviewException.badRequest("FULFILMENT_METHOD_INVALID",
+                "Phương thức nhận hàng chỉ hỗ trợ Nhận tại cửa hàng (PICKUP) hoặc Giao nội thành (SHOP_DELIVERY).");
+    }
+
+    private static String normalizeDeliveryWindow(String raw) {
+        if (raw == null || raw.isBlank()) return "ANY_TIME";
+        String upper = raw.trim().toUpperCase(Locale.ROOT);
+        if (!"ANY_TIME".equals(upper) && !"OFFICE_HOURS".equals(upper)) {
+            throw DesignReviewException.badRequest("DELIVERY_WINDOW_INVALID",
+                    "Khung giờ giao phải là ANY_TIME (Bất kỳ lúc nào) hoặc OFFICE_HOURS (Giờ hành chính).");
+        }
+        return upper;
+    }
+
     private String serializeAddressSnapshot(MemberAddressSnapshot address) {
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("addressId", address.id());
@@ -1171,15 +1390,29 @@ public class CustomOrderService {
         }
     }
 
-    private String computeAddressDigest(String customOrderId, MemberAddressSnapshot address, long quotedAmount) {
-        String raw = String.join("|",
+    private String computePickupDigest(String customOrderId, Long pickupLocationId, long quotedAmount) {
+        return sha256(String.join("|",
+                "PICKUP",
+                nullToEmpty(customOrderId),
+                String.valueOf(pickupLocationId),
+                String.valueOf(quotedAmount)));
+    }
+
+    private String computeAddressDigest(String customOrderId, MemberAddressSnapshot address, String window, Long branchId, long quotedAmount) {
+        return sha256(String.join("|",
+                "SHOP_DELIVERY",
                 nullToEmpty(customOrderId),
                 nullToEmpty(address.recipientName()),
                 nullToEmpty(address.phoneNumber()),
                 nullToEmpty(address.provinceName()),
                 nullToEmpty(address.communeName()),
                 nullToEmpty(address.detailAddress()),
-                String.valueOf(quotedAmount));
+                nullToEmpty(window),
+                String.valueOf(branchId),
+                String.valueOf(quotedAmount)));
+    }
+
+    private String sha256(String raw) {
         try {
             MessageDigest md = MessageDigest.getInstance("SHA-256");
             byte[] digest = md.digest(raw.getBytes(StandardCharsets.UTF_8));

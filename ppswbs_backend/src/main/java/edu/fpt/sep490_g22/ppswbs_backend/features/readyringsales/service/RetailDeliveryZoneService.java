@@ -88,6 +88,25 @@ public class RetailDeliveryZoneService {
             .orElse(false);
     }
 
+    /**
+     * Returns the lowest-id branch location whose configured inner-city wards contain (provinceCode, communeCode).
+     */
+    @Transactional(readOnly = true)
+    public java.util.Optional<Long> findFirstInnerCityLocationId(String provinceCode, String communeCode) {
+        if (provinceCode == null || provinceCode.isBlank() || communeCode == null || communeCode.isBlank()) {
+            return java.util.Optional.empty();
+        }
+        String prov = provinceCode.trim();
+        String comm = communeCode.trim();
+        String activeVersion = directory.activeDirectoryVersion();
+        return zones.findAll().stream()
+            .filter(z -> prov.equals(z.getProvinceCode()))
+            .sorted(java.util.Comparator.comparing(RetailBranchDeliveryZone::getLocationId))
+            .map(RetailBranchDeliveryZone::getLocationId)
+            .filter(locId -> wards.existsByLocationIdAndCommuneCodeAndDirectoryVersion(locId, comm, activeVersion))
+            .findFirst();
+    }
+
     private RetailConflictException refused(String code, String provinceCode) {
         var found = directory.findCommune(code);
         String why;

@@ -59,6 +59,16 @@ public class AccountFacadeImpl implements AccountFacade {
 
     @Override
     @Transactional(readOnly = true)
+    public Optional<String> findAccountPhoneNumber(Long accountId) {
+        if (accountId == null) return Optional.empty();
+        return profileRepository.findByAccountId(accountId)
+            .map(AccountProfile::getPhone)
+            .map(String::trim)
+            .filter(phone -> !phone.isEmpty());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Optional<String> findAccountEmail(Long accountId) {
         if (accountId == null) return Optional.empty();
         return accountRepository.findById(accountId)

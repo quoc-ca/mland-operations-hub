@@ -37,6 +37,18 @@ public class CustomOrder {
     @Column(name = "fulfilment_status", length = 32)
     private String fulfilmentStatus;
 
+    @Column(name = "fulfilment_method", length = 24)
+    private String fulfilmentMethod;
+
+    @Column(name = "delivery_window", length = 16)
+    private String deliveryWindow;
+
+    @Column(name = "pickup_location_id")
+    private Long pickupLocationId;
+
+    @Column(name = "switched_to_pickup_at")
+    private Instant switchedToPickupAt;
+
     @Column(name = "shipping_address", length = 500)
     private String shippingAddress;
 
