@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   createDefaultDraft,
   validateDraftClient,
@@ -15,6 +15,8 @@ import {
   SHAPE_STROKES,
 } from '../domain/designPreview';
 import { getErrorMessage } from '../domain/designErrors';
+import { uploadInlineDesignMedia } from '../application/useWorkshopDesignCommand';
+import { messages } from '../messages';
 
 describe('Design Draft Domain Logic', () => {
   it('creates default blank draft when no source model is provided', () => {
@@ -493,6 +495,54 @@ describe('Gemstone Non-overlapping Angle Distribution', () => {
       // Steel: 3.5g -> excess 0.5g -> +60k -> total 810,000 VND
       expect(estimateExcessMaterialCost(3.5, 'MAT-STAINLESS-STEEL')).toBe(60000);
       expect(estimateTotalMaterialCost(3.5, 'MAT-STAINLESS-STEEL')).toBe(810000);
+    });
+  });
+
+  describe('Media Error Localization & 503 Thumbnail Fallback', () => {
+    it('translates DESIGN_IMAGE_STORAGE_UNAVAILABLE and DESIGN_MEDIA_BASE64_NOT_ALLOWED in vi and en without raw keys', () => {
+      const tVi = (key) => messages.vi[key] || key;
+      const tEn = (key) => messages.en[key] || key;
+
+      const msgVi = getErrorMessage({ code: 'DESIGN_IMAGE_STORAGE_UNAVAILABLE' }, tVi);
+      const msgEn = getErrorMessage({ code: 'DESIGN_IMAGE_STORAGE_UNAVAILABLE' }, tEn);
+      const baseVi = getErrorMessage({ code: 'DESIGN_MEDIA_BASE64_NOT_ALLOWED' }, tVi);
+      const baseEn = getErrorMessage({ code: 'DESIGN_MEDIA_BASE64_NOT_ALLOWED' }, tEn);
+
+      expect(msgVi).not.toContain('error.');
+      expect(msgEn).not.toContain('error.');
+      expect(baseVi).not.toContain('error.');
+      expect(baseEn).not.toContain('error.');
+    });
+
+    it('drops optional previewImageUrl to null when media upload returns 503, while failing closed on user customImages', async () => {
+      const origFetch = globalThis.fetch;
+      globalThis.fetch = vi.fn().mockResolvedValue({
+        blob: async () => new Blob(['fake'], { type: 'image/webp' }),
+      });
+      try {
+        const api503 = {
+          uploadDesignMedia: vi.fn().mockRejectedValue(Object.assign(new Error('Storage down'), {
+            status: 503,
+            code: 'DESIGN_IMAGE_STORAGE_UNAVAILABLE',
+          })),
+        };
+
+        const res = await uploadInlineDesignMedia(api503, {
+          previewImageUrl: 'data:image/webp;base64,AAAA',
+          engraving: { enabled: true, text: 'ML3D', customImages: [] },
+        });
+        expect(res.previewImageUrl).toBeNull();
+
+        await expect(uploadInlineDesignMedia(api503, {
+          previewImageUrl: null,
+          engraving: {
+            enabled: true,
+            customImages: [{ imageUrl: 'data:image/png;base64,BBBB' }],
+          },
+        })).rejects.toThrow('Storage down');
+      } finally {
+        globalThis.fetch = origFetch;
+      }
     });
   });
 });

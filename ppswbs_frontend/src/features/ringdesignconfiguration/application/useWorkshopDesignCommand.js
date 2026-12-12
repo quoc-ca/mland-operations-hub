@@ -11,7 +11,7 @@ async function dataUrlToBlob(dataUrl) {
   return res.blob();
 }
 
-async function uploadInlineDesignMedia(api, payload) {
+export async function uploadInlineDesignMedia(api, payload) {
   if (!payload || typeof payload !== 'object' || typeof api?.uploadDesignMedia !== 'function') {
     return payload;
   }
@@ -30,7 +30,18 @@ async function uploadInlineDesignMedia(api, payload) {
 
   let nextPayload = { ...payload };
   if (typeof nextPayload.previewImageUrl === 'string' && nextPayload.previewImageUrl.startsWith('data:image/')) {
-    nextPayload.previewImageUrl = await resolveUrl(nextPayload.previewImageUrl, 'ring-preview-3d');
+    try {
+      nextPayload.previewImageUrl = await resolveUrl(nextPayload.previewImageUrl, 'ring-preview-3d');
+    } catch (err) {
+      const code = err?.code || err?.body?.code;
+      if (err?.status === 503 || code === 'DESIGN_IMAGE_STORAGE_UNAVAILABLE') {
+        // Optional auto-captured 3D thumbnail falls back to null so design configuration remains savable
+        // while still obeying the no-inline-base64 persistence policy (live 3D canvas renders interactively).
+        nextPayload.previewImageUrl = null;
+      } else {
+        throw err;
+      }
+    }
   }
   if (Array.isArray(nextPayload.engraving?.customImages) && nextPayload.engraving.customImages.length > 0) {
     const nextImages = [];

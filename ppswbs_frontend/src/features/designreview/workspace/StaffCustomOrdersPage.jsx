@@ -192,9 +192,9 @@ export default function StaffCustomOrdersPage() {
     <div style={{ padding: '20px 0 48px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '1rem', marginBottom: '1.5rem' }}>
         <div>
-          <h1 style={{ fontSize: '1.75rem', fontWeight: 700, color: '#0f172a', margin: '0 0 0.25rem 0' }}>
+          <h2 style={{ fontSize: '1.5rem', fontWeight: 700, color: '#0f172a', margin: '0 0 0.25rem 0' }}>
             Đơn gia công
-          </h1>
+          </h2>
           <p style={{ margin: 0, color: '#475569', fontSize: '0.95rem' }}>
             Theo dõi tiến độ, chuẩn bị chế tác tại xưởng và hoàn tất giao hàng cho các đơn gia công đã thanh toán.
           </p>
@@ -1298,6 +1298,24 @@ export default function StaffCustomOrdersPage() {
               </div>
             )}
 
+            {shipmentModal.error && (
+              <div
+                role="alert"
+                data-testid="shipment-modal-error"
+                style={{
+                  background: '#fef2f2',
+                  color: '#991b1b',
+                  padding: '0.65rem 0.75rem',
+                  borderRadius: 6,
+                  border: '1px solid #fecaca',
+                  marginBottom: '0.9rem',
+                  fontSize: '0.85rem',
+                }}
+              >
+                {shipmentModal.error}
+              </div>
+            )}
+
             <div style={{ display: 'flex', gap: '0.75rem', justifyContent: 'flex-end' }}>
               <button type="button" className="button outline" onClick={() => setShipmentModal(null)}>
                 Hủy
@@ -1310,6 +1328,7 @@ export default function StaffCustomOrdersPage() {
                   const ref = shipmentModal.order.customOrderReference;
                   setActionBusyId(ref);
                   setNotification(null);
+                  setShipmentModal((prev) => (prev ? { ...prev, error: null } : prev));
                   try {
                     const body = { action: shipmentModal.action };
                     if (shipmentModal.appointmentDate) body.appointmentDate = shipmentModal.appointmentDate;
@@ -1327,7 +1346,9 @@ export default function StaffCustomOrdersPage() {
                     setNotification({ type: 'success', message: `Đã cập nhật vận đơn cho ${ref}.` });
                     await loadOrders();
                   } catch (err) {
-                    setNotification({ type: 'error', message: err.message || 'Thao tác vận đơn thất bại.' });
+                    const msg = err?.message || 'Thao tác vận đơn thất bại.';
+                    setShipmentModal((prev) => (prev ? { ...prev, error: msg } : prev));
+                    setNotification({ type: 'error', message: msg });
                   } finally {
                     setActionBusyId(null);
                   }

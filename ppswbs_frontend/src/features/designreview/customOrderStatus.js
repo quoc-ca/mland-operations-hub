@@ -184,6 +184,11 @@ export function getOrderStage(order) {
   const shipStatus = (order.shipmentStatus || '').toUpperCase();
   const quoteStatus = (order.quote?.status || '').toUpperCase();
 
+  // Physical return in transit takes priority over CANCELLED until RECEIVED_BACK -> RETURNED
+  if (fulfStatus === 'RETURNING' || shipStatus === 'RETURNING') {
+    return 'RETURNING';
+  }
+
   // Cancelled / expired
   if (status === 'CANCELLED' || status === 'QUOTE_EXPIRED' || quoteStatus === 'CANCELLED' || quoteStatus === 'QUOTE_EXPIRED') {
     return 'CANCELLED';
@@ -192,10 +197,6 @@ export function getOrderStage(order) {
   // Closed / Delivered / Picked up
   if (status === 'CLOSED' || status === 'COMPLETED' || fulfStatus === 'DELIVERED' || fulfStatus === 'PICKED_UP' || shipStatus === 'DELIVERED' || shipStatus === 'PICKED_UP') {
     return 'CLOSED';
-  }
-
-  if (fulfStatus === 'RETURNING' || shipStatus === 'RETURNING') {
-    return 'RETURNING';
   }
 
   if (status === 'READY_FOR_PICKUP' || fulfStatus === 'READY_FOR_PICKUP' || shipStatus === 'READY_FOR_PICKUP' || shipStatus === 'SWITCHED_TO_PICKUP') {
@@ -273,41 +274,46 @@ export function getStageConfig(stageKey) {
 /**
  * Friendly label for production status.
  */
-export function getProductionStatusLabel(prodStatus, isPaid = true) {
-  if (!prodStatus) return isPaid ? 'Chờ chế tác' : 'Chưa bắt đầu';
+export function getProductionStatusLabel(prodStatus, isPaid = true, lang = 'vi') {
+  const en = lang === 'en';
+  if (!prodStatus) return isPaid ? (en ? 'Preparing crafting' : 'Chờ chế tác') : (en ? 'Not started' : 'Chưa bắt đầu');
   const s = String(prodStatus).toUpperCase();
-  if (s === 'PENDING') return 'Chờ chế tác';
-  if (s === 'IN_PRODUCTION') return 'Đang gia công tại xưởng';
-  if (s === 'COMPLETED') return 'Đã hoàn thành chế tác';
+  if (s === 'PENDING') return en ? 'Preparing crafting' : 'Chờ chế tác';
+  if (s === 'IN_PRODUCTION') return en ? 'In workshop production' : 'Đang gia công tại xưởng';
+  if (s === 'COMPLETED') return en ? 'Crafting completed' : 'Đã hoàn thành chế tác';
   return prodStatus;
 }
 
 /**
  * Friendly label for fulfilment status.
  */
-export function getFulfilmentStatusLabel(fulfStatus) {
-  if (!fulfStatus) return 'Chưa bàn giao';
+export function getFulfilmentStatusLabel(fulfStatus, lang = 'vi') {
+  const en = lang === 'en';
+  if (!fulfStatus) return en ? 'Not handed over' : 'Chưa bàn giao';
   const s = String(fulfStatus).toUpperCase();
-  if (s === 'READY_FOR_FULFILMENT' || s === 'PREPARING') return 'Chờ đóng gói';
-  if (s === 'AWAITING_SHIPPER') return 'Chờ nhân viên nhận giao';
-  if (s === 'SCHEDULING') return 'Chờ hẹn lịch giao';
-  if (s === 'SCHEDULED') return 'Đã hẹn lịch giao';
-  if (s === 'OUT_FOR_DELIVERY') return 'Đang giao nội thành';
-  if (s === 'RETURNING') return 'Đang trả về chi nhánh';
-  if (s === 'RETURNED') return 'Đã hoàn về chi nhánh';
-  if (s === 'READY_FOR_PICKUP' || s === 'SWITCHED_TO_PICKUP') return 'Chờ khách nhận tại shop (vô thời hạn)';
-  if (s === 'PICKED_UP') return 'Khách đã nhận tại cửa hàng';
-  if (s === 'READY_FOR_CARRIER') return 'Chờ GHTK lấy hàng';
-  if (s === 'HANDED_TO_CARRIER' || s === 'IN_TRANSIT') return 'Đã giao GHTK';
-  if (s === 'DELIVERED') return 'Hoàn thành';
+  if (s === 'READY_FOR_FULFILMENT' || s === 'PREPARING') return en ? 'Awaiting packing' : 'Chờ đóng gói';
+  if (s === 'AWAITING_SHIPPER') return en ? 'Awaiting staff shipper' : 'Chờ nhân viên nhận giao';
+  if (s === 'SCHEDULING') return en ? 'Scheduling delivery' : 'Chờ hẹn lịch giao';
+  if (s === 'SCHEDULED') return en ? 'Delivery scheduled' : 'Đã hẹn lịch giao';
+  if (s === 'OUT_FOR_DELIVERY') return en ? 'Out for inner-city delivery' : 'Đang giao nội thành';
+  if (s === 'RETURNING') return en ? 'Returning to branch' : 'Đang trả về chi nhánh';
+  if (s === 'RETURNED') return en ? 'Returned to branch' : 'Đã hoàn về chi nhánh';
+  if (s === 'READY_FOR_PICKUP' || s === 'SWITCHED_TO_PICKUP') {
+    return en ? 'Ready for store pickup (held indefinitely)' : 'Chờ khách nhận tại shop (vô thời hạn)';
+  }
+  if (s === 'PICKED_UP') return en ? 'Picked up at store' : 'Khách đã nhận tại cửa hàng';
+  if (s === 'READY_FOR_CARRIER') return en ? 'Awaiting GHTK pickup' : 'Chờ GHTK lấy hàng';
+  if (s === 'HANDED_TO_CARRIER' || s === 'IN_TRANSIT') return en ? 'Handed to GHTK' : 'Đã giao GHTK';
+  if (s === 'DELIVERED') return en ? 'Completed' : 'Hoàn thành';
   return fulfStatus;
 }
 
 /**
  * Resolves badge display text and colors for both internal staff and members.
  */
-export function getOrderBadgeInfo(order) {
-  if (!order) return { text: 'Không rõ', color: '#64748b', bg: '#f1f5f9' };
+export function getOrderBadgeInfo(order, lang = 'vi') {
+  const en = lang === 'en';
+  if (!order) return { text: en ? 'Unknown' : 'Không rõ', color: '#64748b', bg: '#f1f5f9' };
 
   const stage = getOrderStage(order);
   const quote = order.quote;
@@ -315,39 +321,39 @@ export function getOrderBadgeInfo(order) {
 
   switch (stage) {
     case 'PAID':
-      return { text: 'Chuẩn bị gia công', color: '#0284c7', bg: '#e0f2fe' };
+      return { text: en ? 'Preparing production' : 'Chuẩn bị gia công', color: '#0284c7', bg: '#e0f2fe' };
     case 'IN_PRODUCTION':
-      return { text: 'Đang gia công', color: '#b45309', bg: '#fef3c7' };
+      return { text: en ? 'In production' : 'Đang gia công', color: '#b45309', bg: '#fef3c7' };
     case 'READY_FOR_FULFILMENT':
-      return { text: 'Sẵn sàng giao hàng', color: '#15803d', bg: '#dcfce7' };
+      return { text: en ? 'Ready for fulfilment' : 'Sẵn sàng giao hàng', color: '#15803d', bg: '#dcfce7' };
     case 'AWAITING_SHIPPER':
-      return { text: 'Chờ nhân viên nhận giao', color: '#7c3aed', bg: '#f3e8ff' };
+      return { text: en ? 'Awaiting inner-city shipper' : 'Chờ nhân viên nhận giao', color: '#7c3aed', bg: '#f3e8ff' };
     case 'SCHEDULING':
-      return { text: 'Chờ hẹn lịch giao', color: '#0369a1', bg: '#e0f2fe' };
+      return { text: en ? 'Scheduling delivery' : 'Chờ hẹn lịch giao', color: '#0369a1', bg: '#e0f2fe' };
     case 'SCHEDULED':
-      return { text: 'Đã hẹn lịch giao', color: '#0284c7', bg: '#e0f2fe' };
+      return { text: en ? 'Delivery scheduled' : 'Đã hẹn lịch giao', color: '#0284c7', bg: '#e0f2fe' };
     case 'OUT_FOR_DELIVERY':
-      return { text: 'Đang giao nội thành', color: '#0891b2', bg: '#cffafe' };
+      return { text: en ? 'Out for delivery' : 'Đang giao nội thành', color: '#0891b2', bg: '#cffafe' };
     case 'RETURNING':
-      return { text: 'Chờ nhận lại hàng', color: '#b45309', bg: '#fef3c7' };
+      return { text: en ? 'Returning to branch' : 'Chờ nhận lại hàng', color: '#b45309', bg: '#fef3c7' };
     case 'READY_FOR_PICKUP':
-      return { text: 'Chờ nhận tại cửa hàng', color: '#15803d', bg: '#dcfce7' };
+      return { text: en ? 'Ready for store pickup' : 'Chờ nhận tại cửa hàng', color: '#15803d', bg: '#dcfce7' };
     case 'READY_FOR_CARRIER':
-      return { text: 'Chờ GHTK lấy hàng', color: '#7c3aed', bg: '#f3e8ff' };
+      return { text: en ? 'Awaiting GHTK pickup' : 'Chờ GHTK lấy hàng', color: '#7c3aed', bg: '#f3e8ff' };
     case 'DELIVERING':
-      return { text: 'Đã giao GHTK', color: '#0891b2', bg: '#cffafe' };
+      return { text: en ? 'Handed to GHTK' : 'Đã giao GHTK', color: '#0891b2', bg: '#cffafe' };
     case 'CLOSED':
-      return { text: 'Hoàn thành', color: '#334155', bg: '#e2e8f0' };
+      return { text: en ? 'Completed' : 'Hoàn thành', color: '#334155', bg: '#e2e8f0' };
     case 'CANCELLED':
-      return { text: 'Đã hủy', color: '#dc2626', bg: '#fee2e2' };
+      return { text: en ? 'Cancelled' : 'Đã hủy', color: '#dc2626', bg: '#fee2e2' };
     case 'FULL_PAYMENT_PENDING':
       return expired
-        ? { text: 'Đã hủy (Quá hạn)', color: '#dc2626', bg: '#fee2e2' }
-        : { text: 'Chờ thanh toán (100%)', color: '#d97706', bg: '#fef3c7' };
+        ? { text: en ? 'Cancelled (Expired)' : 'Đã hủy (Quá hạn)', color: '#dc2626', bg: '#fee2e2' }
+        : { text: en ? 'Awaiting payment (100%)' : 'Chờ thanh toán (100%)', color: '#d97706', bg: '#fef3c7' };
     case 'QUOTE_PENDING':
-      return { text: 'Đang xử lý', color: '#ea580c', bg: '#ffedd5' };
+      return { text: en ? 'Processing' : 'Đang xử lý', color: '#ea580c', bg: '#ffedd5' };
     case 'QUOTE_EXPIRED':
-      return { text: 'Đã hủy (Quá hạn)', color: '#dc2626', bg: '#fee2e2' };
+      return { text: en ? 'Cancelled (Expired)' : 'Đã hủy (Quá hạn)', color: '#dc2626', bg: '#fee2e2' };
     default:
       return { text: stage, color: '#64748b', bg: '#f1f5f9' };
   }

@@ -27,7 +27,7 @@ public class ManagerCustomRefundController {
         return ResponseEntity.ok(refundService.listForManager(actor, status));
     }
 
-    @PostMapping("/{refundId}/refunded")
+    @PostMapping({"/{refundId}/confirm", "/{refundId}/refunded"})
     public ResponseEntity<CustomOrderRefundProjectionDto> confirmRefunded(
             @PathVariable("refundId") String refundId,
             @RequestBody ConfirmCustomOrderRefundRequestDto body) {

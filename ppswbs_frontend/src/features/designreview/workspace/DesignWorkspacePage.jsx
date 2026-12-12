@@ -25,20 +25,22 @@ import {
   validateImageFile,
 } from '../rules';
 
-function formatDesignOptionLabel(d) {
+function formatDesignOptionLabel(d, isEn = false) {
   if (!d) return '';
   const snap = d.componentSnapshot || {};
   const is3d = snap.renderMode === '3D';
   const preview = derivePreviewModel(snap);
 
-  const mat = preview.material?.label || 'Bạc Ý 925';
+  const mat = preview.material?.label || (isEn ? 'Sterling Silver 925' : 'Bạc Ý 925');
   const shape = is3d
-    ? `[3D · ${snap.sectorCount || snap.sectors?.length || 1} phần]`
-    : (preview.shape?.label || 'Tròn cổ điển');
+    ? `[3D · ${snap.sectorCount || snap.sectors?.length || 1} ${isEn ? 'segments' : 'phần'}]`
+    : (preview.shape?.label || (isEn ? 'Classic Round' : 'Tròn cổ điển'));
   const size = `Size ${preview.ringSize || '8'} (${preview.circumferenceMm || 48}mm)`;
 
   const totalGems = (snap.components || []).reduce((sum, c) => sum + (Number(c.quantity) || 1), 0);
-  const gemsText = totalGems > 0 ? `${totalGems} đá quý` : 'Không đính đá';
+  const gemsText = totalGems > 0
+    ? (isEn ? `${totalGems} gem(s)` : `${totalGems} đá quý`)
+    : (isEn ? 'No gems' : 'Không đính đá');
 
   const hasTextEngraving = Boolean(
     snap.engravingText || (snap.engravings && snap.engravings.length > 0) || (snap.engraving?.enabled && snap.engraving?.items?.length > 0)
@@ -46,17 +48,17 @@ function formatDesignOptionLabel(d) {
   const hasImgEngraving = Boolean(
     (snap.customImages && snap.customImages.length > 0) || (snap.engraving?.customImages?.length > 0)
   );
-  let engravingText = 'Không khắc';
+  let engravingText = isEn ? 'No engraving' : 'Không khắc';
   if (hasTextEngraving && hasImgEngraving) {
-    engravingText = 'Khắc chữ + ảnh';
+    engravingText = isEn ? 'Text + laser image' : 'Khắc chữ + ảnh';
   } else if (hasTextEngraving) {
-    engravingText = 'Khắc chữ';
+    engravingText = isEn ? 'Engraved text' : 'Khắc chữ';
   } else if (hasImgEngraving) {
-    engravingText = 'Khắc ảnh laser';
+    engravingText = isEn ? 'Laser image engraving' : 'Khắc ảnh laser';
   }
 
   const shortId = d.designId?.length > 10 ? d.designId.slice(-6).toUpperCase() : d.designId;
-  return `Mẫu #${shortId}: ${mat} · ${shape} · ${size} · ${gemsText} · ${engravingText} (v${d.designVersion || 1})`;
+  return `${isEn ? 'Design' : 'Mẫu'} #${shortId}: ${mat} · ${shape} · ${size} · ${gemsText} · ${engravingText} (v${d.designVersion || 1})`;
 }
 
 export default function DesignWorkspacePage() {
@@ -354,7 +356,7 @@ export default function DesignWorkspacePage() {
   if (!isAuthenticated) {
     return (
       <div className="design-container">
-        <RequireSession requiredText="Vui lòng đăng nhập để tạo yêu cầu thiết kế tùy chỉnh" />
+        <RequireSession requiredText={lang === 'en' ? 'Please sign in to create a custom design request' : 'Vui lòng đăng nhập để tạo yêu cầu thiết kế tùy chỉnh'} />
       </div>
     );
   }
@@ -365,14 +367,14 @@ export default function DesignWorkspacePage() {
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '1rem' }}>
             <div>
               <div className="design-workspace-eyebrow">
-                <span>✨</span> Chế tác thủ công riêng biệt · Personal Custom Request
+                <span>✨</span> {lang === 'en' ? 'Bespoke Craftsmanship · Personal Custom Request' : 'Chế tác thủ công riêng biệt · Personal Custom Request'}
               </div>
               <h1 className="design-workspace-title">{t('workspace.title')}</h1>
               <p className="design-workspace-subtitle">{t('workspace.subtitle')}</p>
             </div>
             {isAuthenticated && (
                 <Link to="/my/designs?tab=custom" className="button outline" style={{ textDecoration: 'none', display: 'inline-flex', alignItems: 'center', gap: '0.5rem', fontWeight: 600, padding: '0.6rem 1.25rem', borderRadius: '8px', border: '1.5px solid #cbd5e1' }}>
-                  <span>📋</span> Xem yêu cầu của tôi
+                  <span>📋</span> {lang === 'en' ? 'View my requests' : 'Xem yêu cầu của tôi'}
                 </Link>
           )}
               </div>
@@ -385,10 +387,12 @@ export default function DesignWorkspacePage() {
           {/* Feature-012 Ring Design Attachment */}
             <div className="design-workspace-card" data-testid="ring-design-attachment-field">
               <h2 className="design-workspace-card-title">
-                <span>💍</span> Mẫu thiết kế nhẫn Feature-012 đính kèm (Tùy chọn)
+                <span>💍</span> {lang === 'en' ? 'Attached Ring Design (Optional)' : 'Mẫu thiết kế nhẫn Feature-012 đính kèm (Tùy chọn)'}
               </h2>
               <p className="design-workspace-card-desc">
-                Bạn có thể liên kết một mẫu thiết kế nhẫn đã lưu hoặc hoàn thành trước đó để nghệ nhân kim hoàn tham chiếu kích thước, chất liệu và cấu trúc.
+                {lang === 'en'
+                  ? 'You can link a saved or completed ring design so our jewelers can reference your size, material, and structure.'
+                  : 'Bạn có thể liên kết một mẫu thiết kế nhẫn đã lưu hoặc hoàn thành trước đó để nghệ nhân kim hoàn tham chiếu kích thước, chất liệu và cấu trúc.'}
               </p>
               {isAuthenticated ? (
                 <div>
@@ -402,10 +406,10 @@ export default function DesignWorkspacePage() {
                       style={{ flex: 1, minWidth: '260px', padding: '0.75rem 1rem', borderRadius: '8px', border: '1.5px solid #cbd5e1', fontSize: '0.925rem', backgroundColor: '#ffffff' }}
                       data-testid="ring-design-select"
                     >
-                      <option value="">-- Không đính kèm mẫu thiết kế --</option>
+                      <option value="">{lang === 'en' ? '-- Do not attach a design --' : '-- Không đính kèm mẫu thiết kế --'}</option>
                       {availableDesigns.map((d) => (
                         <option key={d.designId} value={d.designId}>
-                          {formatDesignOptionLabel(d)}
+                          {formatDesignOptionLabel(d, lang === 'en')}
                         </option>
                       ))}
                     </select>
@@ -417,7 +421,7 @@ export default function DesignWorkspacePage() {
                         data-testid="clear-design-btn"
                         style={{ padding: '0.7rem 1rem', borderRadius: '8px', fontWeight: 600 }}
                       >
-                        ✕ Gỡ đính kèm
+                        ✕ {lang === 'en' ? 'Detach' : 'Gỡ đính kèm'}
                       </button>
                     )}
                   </div>
@@ -431,13 +435,15 @@ export default function DesignWorkspacePage() {
                     const diffScore = selectedDesignObj.evaluation?.difficultyScore;
                     const engItems = snap.engraving?.enabled ? (snap.engraving?.items || []) : [];
                     const customImages = snap.engraving?.customImages || snap.customImages || [];
+                    const imgSuffix = lang === 'en' ? 'laser image(s)' : 'ảnh laser';
+                    const textPrefix = lang === 'en' ? 'Text:' : 'Chữ:';
                     const engravingDisplay = snap.engravingText
-                      ? `Chữ: "${snap.engravingText}"`
+                      ? `${textPrefix} "${snap.engravingText}"`
                       : engItems.length > 0
-                        ? engItems.map((it) => `"${it.content}"`).join(', ') + (customImages.length > 0 ? ` + ${customImages.length} ảnh laser` : '')
+                        ? engItems.map((it) => `"${it.content}"`).join(', ') + (customImages.length > 0 ? ` + ${customImages.length} ${imgSuffix}` : '')
                         : snap.engraving?.text
-                          ? `Chữ: "${snap.engraving.text}"`
-                          : (customImages.length > 0 ? `${customImages.length} ảnh laser` : 'Không có');
+                          ? `${textPrefix} "${snap.engraving.text}"`
+                          : (customImages.length > 0 ? `${customImages.length} ${imgSuffix}` : (lang === 'en' ? 'None' : 'Không có'));
                     return (
                       <div
                         style={{
@@ -452,10 +458,10 @@ export default function DesignWorkspacePage() {
                       >
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem', flexWrap: 'wrap', gap: '0.5rem' }}>
                           <span style={{ fontWeight: 700, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
-                            <span>💎</span> Chi tiết mẫu đã chọn: <code style={{ color: '#0284c7', background: '#e0f2fe', padding: '0.2rem 0.5rem', borderRadius: '4px', fontWeight: 600 }}>{selectedDesignObj.designId}</code>
+                            <span>💎</span> {lang === 'en' ? 'Selected design details:' : 'Chi tiết mẫu đã chọn:'} <code style={{ color: '#0284c7', background: '#e0f2fe', padding: '0.2rem 0.5rem', borderRadius: '4px', fontWeight: 600 }}>{selectedDesignObj.designId}</code>
                           </span>
                           <span style={{ fontSize: '0.75rem', padding: '0.25rem 0.6rem', background: '#dbeafe', color: '#1d4ed8', borderRadius: '6px', fontWeight: 700 }}>
-                            Phiên bản {selectedDesignObj.designVersion} · {selectedDesignObj.status || 'SAVED'}
+                            {lang === 'en' ? 'Version' : 'Phiên bản'} {selectedDesignObj.designVersion} · {selectedDesignObj.status || 'SAVED'}
                           </span>
                         </div>
                         <div style={{ display: 'flex', gap: '1rem', alignItems: 'flex-start', flexWrap: 'wrap' }}>
@@ -467,17 +473,17 @@ export default function DesignWorkspacePage() {
                             />
                           )}
                           <div style={{ flex: '1 1 260px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '0.75rem', color: '#334155', lineHeight: 1.5 }}>
-                            <div><strong>Chất liệu:</strong> {preview.material?.label || 'Bạc Ý 925'}</div>
-                            <div><strong>Dáng đai:</strong> {is3d ? `Thiết kế 3D (${snap.sectorCount || snap.sectors?.length || 1} phần)` : (preview.shape?.label || 'Tròn cổ điển')}</div>
-                            <div><strong>Kích cỡ:</strong> Size {preview.ringSize || '8'} (Chu vi ~{preview.circumferenceMm} mm)</div>
-                            <div><strong>Kích thước đai:</strong> Dày {preview.thicknessMm} mm · Rộng {preview.bandWidthMm} mm</div>
-                            <div><strong>Đá quý:</strong> {totalGems > 0 ? `${totalGems} viên` : 'Không có'}</div>
-                            <div><strong>Khắc cá nhân:</strong> {engravingDisplay}</div>
+                            <div><strong>{lang === 'en' ? 'Material:' : 'Chất liệu:'}</strong> {preview.material?.label || (lang === 'en' ? 'Sterling Silver 925' : 'Bạc Ý 925')}</div>
+                            <div><strong>{lang === 'en' ? 'Band style:' : 'Dáng đai:'}</strong> {is3d ? `${lang === 'en' ? '3D Design' : 'Thiết kế 3D'} (${snap.sectorCount || snap.sectors?.length || 1} ${lang === 'en' ? 'segments' : 'phần'})` : (preview.shape?.label || (lang === 'en' ? 'Classic Round' : 'Tròn cổ điển'))}</div>
+                            <div><strong>{lang === 'en' ? 'Size:' : 'Kích cỡ:'}</strong> Size {preview.ringSize || '8'} ({lang === 'en' ? 'Circ.' : 'Chu vi'} ~{preview.circumferenceMm} mm)</div>
+                            <div><strong>{lang === 'en' ? 'Band dimensions:' : 'Kích thước đai:'}</strong> {lang === 'en' ? `Thick ${preview.thicknessMm} mm · Width ${preview.bandWidthMm} mm` : `Dày ${preview.thicknessMm} mm · Rộng ${preview.bandWidthMm} mm`}</div>
+                            <div><strong>{lang === 'en' ? 'Gemstones:' : 'Đá quý:'}</strong> {totalGems > 0 ? (lang === 'en' ? `${totalGems} stone(s)` : `${totalGems} viên`) : (lang === 'en' ? 'None' : 'Không có')}</div>
+                            <div><strong>{lang === 'en' ? 'Engraving:' : 'Khắc cá nhân:'}</strong> {engravingDisplay}</div>
                             {cost != null && (
-                              <div><strong>Giá thẩm định ước tính:</strong> {Number(cost).toLocaleString('vi-VN')} đ</div>
+                              <div><strong>{lang === 'en' ? 'Estimated quote ref:' : 'Giá thẩm định ước tính:'}</strong> {Number(cost).toLocaleString(lang === 'en' ? 'en-US' : 'vi-VN')} {lang === 'en' ? 'VND' : 'đ'}</div>
                             )}
                             {diffScore != null && (
-                              <div><strong>Độ khó tham khảo:</strong> {diffScore}/10</div>
+                              <div><strong>{lang === 'en' ? 'Difficulty:' : 'Độ khó tham khảo:'}</strong> {diffScore}/10</div>
                             )}
                           </div>
                         </div>
@@ -487,8 +493,8 @@ export default function DesignWorkspacePage() {
                 </div>
               ) : (
                 <p className="muted small" style={{ margin: 0 }}>
-                  Bạn chưa có mẫu thiết kế nào được lưu.{' '}
-                  <Link to="/ring-design" target="_blank" style={{ color: '#b45309', fontWeight: 600 }}>Thiết kế mẫu nhẫn ngay ↗</Link>
+                  {lang === 'en' ? "You don't have any saved ring designs yet." : 'Bạn chưa có mẫu thiết kế nào được lưu.'}{' '}
+                  <Link to="/ring-design" target="_blank" style={{ color: '#b45309', fontWeight: 600 }}>{lang === 'en' ? 'Design a ring now ↗' : 'Thiết kế mẫu nhẫn ngay ↗'}</Link>
                 </p>
               )}
             </div>
@@ -497,14 +503,16 @@ export default function DesignWorkspacePage() {
               <input
                 id="ring-design-select"
                 type="text"
-                placeholder="Nhập mã thiết kế (VD: DES-176378...)"
+                placeholder={lang === 'en' ? 'Enter design reference (e.g. DES-176378...)' : 'Nhập mã thiết kế (VD: DES-176378...)'}
                 value={selectedDesignRef}
                 onChange={(e) => setSelectedDesignRef(e.target.value)}
                 style={{ width: '100%', padding: '0.75rem 1rem', borderRadius: '8px', border: '1.5px solid #cbd5e1' }}
                 data-testid="guest-ring-design-input"
               />
               <span className="muted small" style={{ display: 'block', marginTop: '0.4rem' }}>
-                Nếu bạn đã lưu một mẫu thiết kế nhẫn ở bước workshop, nhập mã thiết kế tại đây để nhân viên tham khảo.
+                {lang === 'en'
+                  ? 'If you saved a ring design during a workshop session, enter its reference here for staff to review.'
+                  : 'Nếu bạn đã lưu một mẫu thiết kế nhẫn ở bước workshop, nhập mã thiết kế tại đây để nhân viên tham khảo.'}
               </span>
             </div>
           )}
@@ -513,10 +521,12 @@ export default function DesignWorkspacePage() {
         {/* Request Description Card */}
         <div className="design-workspace-card">
           <h2 className="design-workspace-card-title">
-            <span>📝</span> Mô tả ý tưởng & Yêu cầu chế tác
+            <span>📝</span> {lang === 'en' ? 'Design Idea & Crafting Request' : 'Mô tả ý tưởng & Yêu cầu chế tác'}
           </h2>
           <p className="design-workspace-card-desc">
-            Hãy mô tả chi tiết mong muốn của bạn về chiếc nhẫn (chất liệu, họa tiết, kích thước đặc biệt, ngân sách hoặc thời gian dự kiến).
+            {lang === 'en'
+              ? 'Describe your ideal ring in detail (material, motifs, special sizing, budget, or expected timeline).'
+              : 'Hãy mô tả chi tiết mong muốn của bạn về chiếc nhẫn (chất liệu, họa tiết, kích thước đặc biệt, ngân sách hoặc thời gian dự kiến).'}
           </p>
           <Field
             label={t('workspace.descriptionLabel')}
@@ -550,19 +560,21 @@ export default function DesignWorkspacePage() {
         <div className="design-workspace-card">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '0.35rem' }}>
             <h2 className="design-workspace-card-title" style={{ margin: 0 }}>
-              <span>🖼️</span> Hình ảnh tham khảo mẫu thiết kế
+              <span>🖼️</span> {lang === 'en' ? 'Reference Images' : 'Hình ảnh tham khảo mẫu thiết kế'}
             </h2>
             <span style={{ fontSize: '0.85rem', fontWeight: 600, padding: '0.2rem 0.6rem', background: '#f1f5f9', borderRadius: '12px', color: '#475569' }}>
-              {selectedImages.length}/{LIMITS.maxImages} ảnh
+              {selectedImages.length}/{LIMITS.maxImages} {lang === 'en' ? 'images' : 'ảnh'}
             </span>
           </div>
           <p className="design-workspace-card-desc">
-            Tải lên bản vẽ, ảnh phác thảo hoặc hình chụp chiếc nhẫn bạn muốn chế tác. Tối đa 5 ảnh (JPEG, PNG, WEBP, tối đa 5 MB/ảnh).
+            {lang === 'en'
+              ? 'Upload sketches, drawings, or photos of the ring you want crafted. Up to 5 images (JPEG, PNG, WEBP, max 5 MB each).'
+              : 'Tải lên bản vẽ, ảnh phác thảo hoặc hình chụp chiếc nhẫn bạn muốn chế tác. Tối đa 5 ảnh (JPEG, PNG, WEBP, tối đa 5 MB/ảnh).'}
           </p>
 
           <div className="field">
             <label htmlFor="design-images-upload" style={{ fontWeight: 600, fontSize: '0.95rem', color: '#1e293b', marginBottom: '0.5rem', display: 'block' }}>
-              Hình ảnh tham khảo mẫu thiết kế (Tối đa 5 ảnh, định dạng JPEG/PNG/WEBP)
+              {lang === 'en' ? 'Reference design images (Max 5 images, JPEG/PNG/WEBP)' : 'Hình ảnh tham khảo mẫu thiết kế (Tối đa 5 ảnh, định dạng JPEG/PNG/WEBP)'}
             </label>
             <label
               htmlFor="design-images-upload"
@@ -571,10 +583,14 @@ export default function DesignWorkspacePage() {
             >
               <div className="image-dropzone-icon">📷</div>
               <div className="image-dropzone-text">
-                {selectedImages.length >= LIMITS.maxImages ? 'Đã đạt giới hạn tối đa 5 ảnh' : 'Nhấn để chọn ảnh từ máy tính hoặc kéo thả vào đây'}
+                {selectedImages.length >= LIMITS.maxImages
+                  ? (lang === 'en' ? 'Maximum limit of 5 images reached' : 'Đã đạt giới hạn tối đa 5 ảnh')
+                  : (lang === 'en' ? 'Click to select images from your device or drag and drop here' : 'Nhấn để chọn ảnh từ máy tính hoặc kéo thả vào đây')}
               </div>
               <div className="image-dropzone-subtext">
-                Định dạng hỗ trợ: JPEG, PNG, WEBP · Dung lượng tối đa: 5 MB/ảnh · Tự động kiểm tra độ sắc nét
+                {lang === 'en'
+                  ? 'Supported: JPEG, PNG, WEBP · Max size: 5 MB/image · Automatic blur & sharpness check'
+                  : 'Định dạng hỗ trợ: JPEG, PNG, WEBP · Dung lượng tối đa: 5 MB/ảnh · Tự động kiểm tra độ sắc nét'}
               </div>
               <input
                 id="design-images-upload"
@@ -588,7 +604,9 @@ export default function DesignWorkspacePage() {
               />
             </label>
             <span className="muted small" style={{ display: 'block', marginTop: '0.35rem' }}>
-              Đã chọn: {selectedImages.length}/{LIMITS.maxImages} ảnh. Dung lượng tối đa 5 MB/ảnh. Hệ thống tự động kiểm tra độ sắc nét từng ảnh ngay khi chọn.
+              {lang === 'en'
+                ? `Selected: ${selectedImages.length}/${LIMITS.maxImages} image(s). Max 5 MB/image. Each image is checked automatically for sharpness.`
+                : `Đã chọn: ${selectedImages.length}/${LIMITS.maxImages} ảnh. Dung lượng tối đa 5 MB/ảnh. Hệ thống tự động kiểm tra độ sắc nét từng ảnh ngay khi chọn.`}
             </span>
             {errors.images && <span className="field-error" style={{ display: 'block', marginTop: '0.5rem' }}>{errors.images}</span>}
           </div>
@@ -774,9 +792,9 @@ export default function DesignWorkspacePage() {
             {command.pending
               ? t('workspace.submitting')
               : isEvaluatingImages
-              ? 'Đang kiểm tra ảnh…'
+              ? (lang === 'en' ? 'Checking images…' : 'Đang kiểm tra ảnh…')
               : hasBlurryImage
-              ? 'Vui lòng thay ảnh mờ'
+              ? (lang === 'en' ? 'Please replace blurry images' : 'Vui lòng thay ảnh mờ')
               : t('workspace.submit')}
           </button>
         </div>

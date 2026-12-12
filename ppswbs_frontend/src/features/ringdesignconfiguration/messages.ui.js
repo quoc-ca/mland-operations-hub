@@ -74,6 +74,8 @@ export const uiMessages = {
     'error.DESIGN_RULES_UNAVAILABLE': 'Hệ thống định giá và thẩm định quy tắc tạm thời không khả dụng. Vui lòng thử lại sau.',
     'error.AUTHENTICATION_REQUIRED': 'Vui lòng đăng nhập tài khoản hội viên để thực hiện thao tác này.',
     'error.EMAIL_NOT_VERIFIED': 'Vui lòng xác thực email trước khi thực hiện thao tác thiết kế nhẫn.',
+    'error.DESIGN_IMAGE_STORAGE_UNAVAILABLE': 'Hệ thống lưu trữ hình ảnh tạm thời gián đoạn. Vui lòng thử lại sau hoặc bỏ qua ảnh laser tùy chọn.',
+    'error.DESIGN_MEDIA_BASE64_NOT_ALLOWED': 'Hình ảnh chưa được tải lên máy chủ hợp lệ. Vui lòng tải lại ảnh.',
 
     // Branch compatibility page
     'branch.defaultReason': 'Chi nhánh này chưa hỗ trợ một số vật liệu kim hoàn đặc thù của mẫu nhẫn.',
@@ -390,6 +392,8 @@ export const uiMessages = {
     'error.DESIGN_RULES_UNAVAILABLE': 'The pricing and rule evaluation system is temporarily unavailable. Please try again later.',
     'error.AUTHENTICATION_REQUIRED': 'Please sign in with a member account to perform this action.',
     'error.EMAIL_NOT_VERIFIED': 'Please verify your email before performing this ring design action.',
+    'error.DESIGN_IMAGE_STORAGE_UNAVAILABLE': 'Image storage service is temporarily unavailable. Please try again later or remove optional laser images.',
+    'error.DESIGN_MEDIA_BASE64_NOT_ALLOWED': 'Image must be uploaded through the media service instead of inline base64 data.',
 
     'branch.defaultReason': 'This branch does not yet support some of the special jewelry materials used in this ring design.',
     'branch.ariaLabel': 'Branch compatibility warning',

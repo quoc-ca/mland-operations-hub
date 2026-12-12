@@ -1540,3 +1540,120 @@ Mọi lỗi phát hiện trong quá trình kiểm thử Unit, Integration hoặc
   - Screenshot: ![Trang gói](../ppswbs-spec/features/003-workshop-management/003.1-workshop-booking/test-results/screenshots/E2E-003-001--step2-a-package-page.jpg)
   - Screenshot: ![Màn hình đặt vé](../ppswbs-spec/features/003-workshop-management/003.1-workshop-booking/test-results/screenshots/E2E-003-001--step2-c-dat-ngay-booking-screen.jpg)
 - Sửa & Kiểm lại (2026-12-09): đổi giá trị `vi` của `booking.checkoutTitle` thành "Đặt vé" (`ppswbs_frontend/src/workshops/messages.booking.js`) và `detail.offersHeading` thành "Ưu đãi và voucher hiện có" (`messages.detail.js`); bản `en` giữ nguyên. Cập nhật kỳ vọng tên heading/region trong `emailVerificationGate.test.jsx` và `workshopOfferPrices.test.jsx`; Vitest `src/workshops` 29 file / 184 test PASS. Kiểm lại trên trình duyệt (Guest, tiếng Việt): trang gói hiện "ƯU ĐÃI VÀ VOUCHER HIỆN CÓ", màn hình sau "Đặt ngay" hiện "ĐẶT VÉ". Ảnh: `test-results/screenshots/BUG-E2E-0066--retest-package-page.jpg`, `BUG-E2E-0066--retest-booking-screen.jpg`. Trạng thái: **CLOSED**.
+
+## BUG-E2E-0067 — CLOSED
+
+- Ngày: 2026-12-13
+- Phát hiện bởi: QA Agent — Chrome Real-Browser E2E (`/workshops/PKG-COUPLE-SILVER/design/configure-3d`)
+- Feature: 012 Ring Design Configuration (`designErrors.js`, `messages.ui.js`)
+- Kịch bản liên quan: Custom Order 3D E2E Flow B (khởi tạo mẫu nhẫn 3D)
+- Mức độ nghiêm trọng: MAJOR
+- Phân loại / Gán cho: Frontend 012 (i18n)
+- Mô tả lỗi: Khi `POST /api/v1/workshop-designs/media` trả về lỗi `503 DESIGN_IMAGE_STORAGE_UNAVAILABLE` (hoặc `400 DESIGN_MEDIA_BASE64_NOT_ALLOWED`), giao diện hiển thị nguyên khóa dịch thô `error.DESIGN_IMAGE_STORAGE_UNAVAILABLE` cho người dùng thay vì thông báo tiếng Việt/Anh dễ hiểu.
+- Nguyên nhân gốc rễ: `ppswbs_frontend/src/features/ringdesignconfiguration/domain/designErrors.js` liệt kê `DESIGN_IMAGE_STORAGE_UNAVAILABLE` và `DESIGN_MEDIA_BASE64_NOT_ALLOWED` trong `KNOWN_CODES`, nên `getErrorMessage()` gọi `t('error.' + code)`, nhưng hai khóa `error.DESIGN_IMAGE_STORAGE_UNAVAILABLE` và `error.DESIGN_MEDIA_BASE64_NOT_ALLOWED` bị thiếu trong `messages.ui.js` (`vi` và `en`).
+- Bằng chứng:
+  - Screenshot: ![Raw i18n key error on 3D save](../ppswbs-spec/features/004-ai-chatbox-analysis-and-suggestion/test-results/screenshots/BUG-E2E-0067--3d-raw-i18n-error.jpg)
+- Sửa & Kiểm lại (2026-12-13): Bổ sung hai khóa `error.DESIGN_IMAGE_STORAGE_UNAVAILABLE` và `error.DESIGN_MEDIA_BASE64_NOT_ALLOWED` cho cả `vi` và `en` trong `ppswbs_frontend/src/features/ringdesignconfiguration/messages.ui.js`; thêm unit test trong `designDomain.test.js` kiểm tra không còn trả khóa thô `error.*`. Trạng thái: **CLOSED**.
+
+## BUG-E2E-0068 — CLOSED
+
+- Ngày: 2026-12-13
+- Phát hiện bởi: QA Agent — Chrome Real-Browser E2E (`/workshops/PKG-COUPLE-SILVER/design/configure-3d`)
+- Feature: 012 Ring Design Configuration (`useWorkshopDesignCommand.js`)
+- Kịch bản liên quan: Custom Order 3D E2E Flow B (lưu & thẩm định mẫu nhẫn 3D)
+- Mức độ nghiêm trọng: BLOCKER
+- Phân loại / Gán cho: Frontend 012
+- Mô tả lỗi: Khi người dùng bấm `Lưu & Thẩm định` ở màn hình thiết kế 3D trong môi trường local chưa cấu hình Cloudinary (`POST /api/v1/workshop-designs/media` trả `503`), toàn bộ thao tác lưu và thẩm định cấu hình 3D bị hủy bỏ thay vì bỏ qua ảnh thumbnail phụ `previewImageUrl` (`null`) để cấu hình 3D vẫn được lưu bình thường.
+- Nguyên nhân gốc rễ: `uploadInlineDesignMedia()` trong `ppswbs_frontend/src/features/ringdesignconfiguration/application/useWorkshopDesignCommand.js` gọi `resolveUrl(nextPayload.previewImageUrl, 'ring-preview-3d')` không có fallback cho `previewImageUrl` tùy chọn; chỉ riêng `engraving.customImages` (ảnh người dùng chủ động tải lên) mới bắt buộc fail-closed khi storage `503`.
+- Bằng chứng:
+  - Screenshot: ![3D save aborted on thumbnail 503](../ppswbs-spec/features/004-ai-chatbox-analysis-and-suggestion/test-results/screenshots/BUG-E2E-0067--3d-raw-i18n-error.jpg)
+- Sửa & Kiểm lại (2026-12-13): Cập nhật `uploadInlineDesignMedia()` trong `useWorkshopDesignCommand.js` để `previewImageUrl` tự động bỏ qua (`null`) khi media storage trả `503` (giữ nguyên fail-closed cho `engraving.customImages`), thêm unit test `designDomain.test.js`. Kiểm lại trên Chrome: bấm `Lưu & Thẩm định` mẫu 3D tạo thành công `DSG-4af61910-509f-4afd-b9ea-66606e56a994` và điều hướng trang thẩm định 3D đầy đủ (`BUG-E2E-0068--retest-3d-eval-success.jpg`). Trạng thái: **CLOSED**.
+
+## BUG-E2E-0069 — CLOSED
+
+- Ngày: 2026-12-13
+- Phát hiện bởi: QA Agent — Chrome Real-Browser E2E (`/workshops/PKG-COUPLE-SILVER/design/configure-3d`)
+- Feature: 012 Ring Design Configuration (`RingConfiguration3DPage.jsx`)
+- Kịch bản liên quan: Custom Order 3D E2E Flow B
+- Mức độ nghiêm trọng: MINOR
+- Phân loại / Gán cho: Frontend 012 (i18n / a11y)
+- Mô tả lỗi: Ở ngôn ngữ Tiếng Việt trên màn hình thiết kế 3D, 4 biểu tượng `?` của các mục `Đá quý`, `Chi tiết trang trí`, `Khắc chữ & Ký hiệu`, `Khắc ảnh Laser` gán cứng `aria-label` tiếng Anh (`"Gemstone pricing info"`, `"Decorative pricing info"`, `"Engraving pricing info"`, `"Laser image pricing info"`).
+- Nguyên nhân gốc rễ: `ppswbs_frontend/src/features/ringdesignconfiguration/ui/RingConfiguration3DPage.jsx` dòng 530, 565, 596, 632 dùng chuỗi tiếng Anh tĩnh thay vì phân nhánh theo `lang === 'en'`.
+- Sửa & Kiểm lại (2026-12-13): Chuyển 4 `aria-label` sang chuỗi `lang === 'en'`. Kiểm lại snapshot thực trên `/workshops/PKG-COUPLE-SILVER/design/configure-3d`: hiển thị đúng `Thông tin giá đá quý`, `Thông tin giá chi tiết trang trí`, `Thông tin giá khắc chữ`, `Thông tin giá khắc ảnh laser`. Trạng thái: **CLOSED**.
+
+## BUG-E2E-0070 — CLOSED
+
+- Ngày: 2026-12-13
+- Phát hiện bởi: QA Agent — Chrome Real-Browser E2E (`/manager/custom-refunds`, `/staff/custom-orders`)
+- Feature: 004 Custom Order (`ManagerCustomRefundsPage.jsx`, `StaffCustomOrdersPage.jsx`)
+- Kịch bản liên quan: Custom Order Stage 0 Admin Check
+- Mức độ nghiêm trọng: MINOR
+- Phân loại / Gán cho: Frontend 004 (a11y)
+- Mô tả lỗi: Trang `/manager/custom-refunds` (và `/staff/custom-orders`) render hai thẻ `<h1>` lồng nhau: một `<h1>` của `AppLayout` shell và một `<h1>` nội bộ trong nội dung trang.
+- Nguyên nhân gốc rễ: `ManagerCustomRefundsPage.jsx` (dòng 67) và `StaffCustomOrdersPage.jsx` (dòng 195) dùng thẻ `<h1>` cho tiêu đề nội dung thay vì `<h2>` khi đã nằm trong `AppLayout`.
+- Sửa & Kiểm lại (2026-12-13): Đổi `<h1>` nội bộ thành `<h2>` ở cả hai trang. Kiểm lại DOM thực trên Chrome tại `/staff/custom-orders`, `/manager/custom-orders` và `/manager/custom-refunds`: mỗi trang đều có `h1Count = 1`. Trạng thái: **CLOSED**.
+
+## BUG-E2E-0071 — CLOSED
+
+- Ngày: 2026-12-13
+- Phát hiện bởi: QA Agent — Chrome Real-Browser E2E (`/design-requests/new?designReference=DSG-...`, EN mode)
+- Feature: 004 Custom Order (`DesignWorkspacePage.jsx`)
+- Kịch bản liên quan: Custom Order 2D/3D E2E Bilingual Verification
+- Mức độ nghiêm trọng: MAJOR
+- Phân loại / Gán cho: Frontend 004 (i18n)
+- Mô tả lỗi: Khi chuyển sang ngôn ngữ Tiếng Anh (`EN`) trên màn hình Tạo yêu cầu thiết kế mới (`/design-requests/new`), banner cảnh báo giao nhận và tiêu đề trang đã chuyển sang Tiếng Anh nhưng nhiều tiêu đề phần, mô tả gợi ý, lựa chọn dropdown và nút bấm vẫn hiển thị cứng Tiếng Việt (`"Xem yêu cầu của tôi"`, `"Mẫu thiết kế nhẫn Feature-012 đính kèm (Tùy chọn)"`, `"-- Không đính kèm mẫu thiết kế --"`, `"Gỡ đính kèm"`, `"Mô tả ý tưởng & Yêu cầu chế tác"`, `"Hình ảnh tham khảo mẫu thiết kế"`...).
+- Nguyên nhân gốc rễ: `ppswbs_frontend/src/features/designreview/workspace/DesignWorkspacePage.jsx` (dòng 375–570) gán cứng chuỗi Tiếng Việt thay vì đọc ngôn ngữ `lang` hoặc khóa dịch từ `messages.js`.
+- Bằng chứng:
+  - Screenshot: ![EN mixed VI on DesignWorkspacePage](../ppswbs-spec/features/004-ai-chatbox-analysis-and-suggestion/test-results/screenshots/BUG-E2E-0071--en-mixed-vi-design-workspace.jpg)
+- Sửa & Kiểm lại (2026-12-13): Bản địa hóa toàn bộ `formatDesignOptionLabel()` và các thẻ/nhãn chưa dịch trong `DesignWorkspacePage.jsx` theo `lang === 'en'`. Kiểm lại trên Chrome chế độ `EN`: tất cả tiêu đề và nút (`View my requests`, `Attached Ring Design (Optional)`, `Design Idea & Crafting Request`, `Reference Images`, `Custom design delivery & pickup scope notice`, `Submit design request`) hiển thị 100% tiếng Anh. Trạng thái: **CLOSED**.
+
+## BUG-E2E-0072 — CLOSED
+
+- Ngày: 2026-12-13
+- Phát hiện bởi: QA Agent — Chrome Real-Browser E2E (`/account/my-custom-orders/{id}/checkout` & `/account/my-custom-orders/{id}`, EN mode)
+- Feature: 004 Custom Order (`CustomOrderCheckoutPage.jsx`, `CustomOrderDetailPage.jsx`)
+- Kịch bản liên quan: Custom Order 2D/3D E2E Bilingual Verification & Payment Simulator
+- Mức độ nghiêm trọng: MAJOR
+- Phân loại / Gán cho: Frontend 004 (i18n / local simulator UX)
+- Mô tả lỗi:
+  1. Khi chuyển sang ngôn ngữ Tiếng Anh (`EN`) tại `/account/my-custom-orders/{id}/checkout`, toàn bộ nội dung trang (`Thanh toán đơn hàng gia công`, `1. Phương thức nhận hàng`, `2. Địa chỉ nhận hàng nội thành`, cảnh báo ngoài vùng, `Thanh toán qua VNPay`, `Hủy đơn`) giữ nguyên Tiếng Việt viết cứng.
+  2. Tại `/account/my-custom-orders/{id}` ở chế độ `EN`, một số nhãn mới (phương thức giao nội thành, nhận tại cửa hàng, hoàn tiền VNPay thủ công, `Tải lại tiến trình`, `Hủy đơn`, `Chờ thanh toán (100%)`) vẫn hiển thị Tiếng Việt viết cứng.
+  3. `CustomOrderCheckoutPage.jsx` chuyển thẳng sang `res.paymentUrl` (`sandbox.vnpayment.vn`), bỏ qua cấu hình `VITE_PAYMENT_SIMULATOR_BASE_URL` của môi trường local (khác với `SettlementWorkspacePage.jsx`), khiến kiểm thử cục bộ bằng trình duyệt bị chặn tại trang lỗi VNPay (`Error.html?code=72`).
+- Nguyên nhân gốc rễ: Các chuỗi giao diện mới bổ sung ở `CustomOrderCheckoutPage.jsx` và `CustomOrderDetailPage.jsx` chưa phân nhánh `useLanguage()` (`en`/`vi`), và luồng redirect thanh toán chưa hỗ trợ helper `VITE_PAYMENT_SIMULATOR_BASE_URL` như `SettlementWorkspacePage`.
+- Sửa & Kiểm lại (2026-12-13): Bổ sung `lang` cho `customOrderStatus.js`, `CustomOrderDetailPage.jsx`, và `CustomOrderCheckoutPage.jsx`, đồng thời thêm `resolveCustomCheckoutRedirectUrl()` dùng `VITE_PAYMENT_SIMULATOR_BASE_URL` kèm unit test `customOrders.test.jsx`. Kiểm lại trên Chrome chế độ `EN`: trang Checkout (`Custom order checkout #CO-E9EBC319`) và Order Detail (`CO-BF248148` `Completed`, `REFUNDED`, `Manual VNPay Refund Request`) hiển thị 100% tiếng Anh, thanh toán qua simulator hoạt động hoàn chỉnh cho cả 5 đơn 2D/3D. Trạng thái: **CLOSED**.
+
+## BUG-E2E-0073 — CLOSED
+
+- Ngày: 2026-12-13
+- Phát hiện bởi: QA Agent — Chrome Real-Browser E2E (`/staff/custom-orders`, `SCHEDULE` modal)
+- Feature: 004 Custom Order (`StaffCustomOrdersPage.jsx`)
+- Kịch bản liên quan: Custom Order 3D Delivery Scheduling (Weekend blocked for `OFFICE_HOURS`)
+- Mức độ nghiêm trọng: MAJOR
+- Phân loại / Gán cho: Frontend 004 (Modal error UX)
+- Mô tả lỗi: Khi Staff thao tác trong popup vận đơn (ví dụ: chọn ngày Chủ Nhật `2026-12-13` cho đơn `OFFICE_HOURS` -> API trả `400 Bad Request`), hộp thoại `Chốt lịch hẹn giao nội thành` vẫn mở (`z-index: 9999`) che kín trang, còn thông báo lỗi lại chỉ render ở `notification` nằm sau backdrop modal nên người dùng không thấy lý do bị từ chối bên trong popup.
+- Nguyên nhân gốc rễ: Handler nút `Xác nhận` trong `StaffCustomOrdersPage.jsx` (dòng 1329–1331) chỉ gọi `setNotification({ type: 'error', ... })` bên ngoài modal và không lưu/hiển thị lỗi trong `shipmentModal`.
+- Sửa & Kiểm lại (2026-12-13): Lưu lỗi vào `shipmentModal.error` và render `[data-testid="shipment-modal-error"]` ngay trong hộp thoại; thêm unit test `staffCustomOrders.test.jsx`. Kiểm lại trên Chrome: chọn Chủ Nhật cho đơn `OFFICE_HOURS` hiện rõ thông báo đỏ ngay trong modal `"Khung giờ hành chính chỉ nhận giao sáng/chiều từ Thứ 2 đến Thứ 6."`. Trạng thái: **CLOSED**.
+
+## BUG-E2E-0074 — CLOSED
+
+- Ngày: 2026-12-13
+- Phát hiện bởi: QA Agent — Chrome Real-Browser E2E (`/staff/custom-orders`, `INSPECTION_FAILED` -> `RETURNING`)
+- Feature: 004 Custom Order (`customOrderStatus.js`, `StaffCustomOrdersPage.jsx`)
+- Kịch bản liên quan: Custom Order 3D Delivery `INSPECTION_FAILED` -> `RECEIVED_BACK`
+- Mức độ nghiêm trọng: BLOCKER
+- Phân loại / Gán cho: Frontend 004 (State classification)
+- Mô tả lỗi: Khi Staff xác nhận `⚠️ Đồng kiểm không đạt` (`INSPECTION_FAILED`), backend đặt `status = 'CANCELLED'` và `fulfilmentStatus = 'RETURNING'`. Tuy nhiên đơn bị phân loại vào tab `Đã hủy` (`CANCELLED`) thay vì `Chờ nhận lại hàng` (`RETURNING`), khiến nút xác nhận đã nhận hàng quay về chi nhánh (`RECEIVED_BACK`) hoàn toàn không hiển thị cho Staff.
+- Nguyên nhân gốc rễ: `getOrderStage()` trong `ppswbs_frontend/src/features/designreview/customOrderStatus.js` (dòng 188–199) kiểm tra `status === 'CANCELLED'` trước `fulfStatus === 'RETURNING' || shipStatus === 'RETURNING'`. Khi chuyển kiểm tra `RETURNING` lên trước `CANCELLED`, đơn giữ ở `RETURNING` cho tới khi Staff bấm `RECEIVED_BACK` (chuyển sang `RETURNED`), sau đó tự động rơi về `CANCELLED`.
+- Sửa & Kiểm lại (2026-12-13): Sửa thứ tự nhánh trong `customOrderStatus.js` và bổ sung test hồi quy `staffCustomOrders.test.jsx`. Kiểm lại trên Chrome với `CO-512BC2B7`: đơn xuất hiện trong `Chờ nhận lại hàng 1`, nút `📥 Xác nhận đã nhận lại hàng tại shop` hoạt động và chuyển sang `Đã hủy 1`. Trạng thái: **CLOSED**.
+
+## BUG-E2E-0075 — CLOSED
+
+- Ngày: 2026-12-13
+- Phát hiện bởi: QA Agent — Chrome Real-Browser E2E (`/manager/custom-refunds`)
+- Feature: 004 Custom Order (`ManagerCustomRefundController.java`, `designReviewApi.js`)
+- Kịch bản liên quan: Manager confirms manual VNPay refund (`INSPECTION_FAILED` 100% / `SWITCHED_TO_PICKUP` 30k)
+- Mức độ nghiêm trọng: BLOCKER
+- Phân loại / Gán cho: Backend 004 (`ManagerCustomRefundController.java`) / Contract Sync
+- Mô tả lỗi: Khi Quản lý nhập mã giao dịch VNPay trên `/manager/custom-refunds` và bấm `Xác nhận đã hoàn tiền`, API trả về **`HTTP 404 Not Found`** và UI hiện thông báo `HTTP_404`.
+- Nguyên nhân gốc rễ: Frontend `designReviewApi.js` (dòng 556) gọi `POST /api/v1/manager/custom-refunds/{refundReference}/confirm`, trong khi Backend `ManagerCustomRefundController.java` (dòng 30) chỉ khai báo `@PostMapping("/{refundId}/refunded")`. Unit test frontend `staffCustomOrders.test.jsx` mock `/confirm` nên không phát hiện lệch path cho tới khi test E2E trình duyệt thật.
+- Sửa & Kiểm lại (2026-12-13): Cập nhật `ManagerCustomRefundController.java` hỗ trợ cả `/{refundId}/confirm` và `/{refundId}/refunded`, khởi động lại backend và kiểm lại trên Chrome tại `/manager/custom-refunds`: xác nhận thành công cả `CORF-DDBE46D8` (`30.000 ₫`, `VNP-REF-E2E-30K`) và `CORF-FC0F1443` (`1.230.000 ₫`, `VNP-REF-E2E-100`), trang Member hiển thị `ĐÃ HOÀN TIỀN` cùng mã giao dịch. Trạng thái: **CLOSED**.

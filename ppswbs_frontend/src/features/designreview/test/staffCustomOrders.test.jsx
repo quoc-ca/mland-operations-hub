@@ -265,4 +265,59 @@ describe('Staff & Manager Custom Order Operations Page (Dev C)', () => {
       expect(refundPayload).toEqual({ refundTxCode: 'VNP-REF-777' });
     });
   });
+
+  it('classifies CANCELLED + RETURNING orders under RETURNING so RECEIVED_BACK button renders and shows modal errors inline', async () => {
+    const user = userEvent.setup();
+    let receivedBackBody = null;
+    mockFetch({
+      'GET /api/v1/staff/custom-orders': json(200, [
+        {
+          customOrderReference: 'CO-RET-1',
+          status: 'CANCELLED',
+          productionStatus: 'COMPLETED',
+          fulfilmentStatus: 'RETURNING',
+          shipmentStatus: 'RETURNING',
+          fulfilmentMethod: 'SHOP_DELIVERY',
+          createdAt: new Date().toISOString(),
+          customerName: 'Khách Trả Hàng',
+          quote: { quoteReference: 'QUO-R1', totalAmount: '5000000', currency: 'VND', status: 'PAID' },
+        },
+        {
+          customOrderReference: 'CO-SCH-1',
+          status: 'READY_FOR_FULFILMENT',
+          productionStatus: 'COMPLETED',
+          fulfilmentStatus: 'SCHEDULING',
+          shipmentStatus: 'SCHEDULING',
+          fulfilmentMethod: 'SHOP_DELIVERY',
+          deliveryWindow: 'OFFICE_HOURS',
+          createdAt: new Date().toISOString(),
+          customerName: 'Khách Hẹn Lịch',
+          quote: { quoteReference: 'QUO-S2', totalAmount: '5000000', currency: 'VND', status: 'PAID' },
+        },
+      ]),
+      'POST /api/v1/staff/custom-orders/CO-RET-1/shipment/transitions': (req) => {
+        receivedBackBody = req.body;
+        return json(200, { customOrderReference: 'CO-RET-1', status: 'CANCELLED', fulfilmentStatus: 'RETURNED', shipmentStatus: 'RETURNED' });
+      },
+      'POST /api/v1/staff/custom-orders/CO-SCH-1/shipment/transitions': json(400, {
+        message: 'Khung giờ hành chính chỉ nhận giao sáng/chiều từ Thứ 2 đến Thứ 6.',
+      }),
+    });
+
+    open('/staff/custom-orders', { session: fakeSession('signed-in', { role: 'STAFF' }) });
+    await user.click(await screen.findByRole('tab', { name: /Chờ nhận lại hàng/i }));
+    const receivedBtn = await screen.findByRole('button', { name: /Xác nhận đã nhận lại hàng tại shop/i });
+    await user.click(receivedBtn);
+
+    await waitFor(() => {
+      expect(receivedBackBody).toEqual({ action: 'RECEIVED_BACK' });
+    });
+
+    await user.click(await screen.findByRole('tab', { name: /Chờ hẹn lịch/i }));
+    await user.click(await screen.findByRole('button', { name: /Chốt lịch hẹn giao/i }));
+    await user.click(await screen.findByRole('button', { name: 'Xác nhận' }));
+
+    const modalErr = await screen.findByTestId('shipment-modal-error');
+    expect(modalErr).toHaveTextContent(/Khung giờ hành chính/);
+  });
 });

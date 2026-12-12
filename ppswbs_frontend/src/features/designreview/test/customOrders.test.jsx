@@ -4,6 +4,7 @@ import { vi, describe, expect, it } from 'vitest';
 import { fakeSession, json, mockFetch, renderRoutes } from '../../../test/render';
 import { accountManagementApiClient, addressApiClient } from '../../accountmanagement';
 import { designReviewRoutes } from '../routes';
+import { resolveCustomCheckoutRedirectUrl } from '../workspace/CustomOrderCheckoutPage';
 
 vi.mock('../../../shared/auth/RouteAccessGuard', () => import('../../../test/passThroughGuard'));
 
@@ -292,5 +293,13 @@ describe('Feature-004 & Custom Manufacturing Frontend (Dev C)', () => {
     const refundCard = await screen.findByTestId('co-refund-card');
     expect(within(refundCard).getByText(/COR-SW99/)).toBeInTheDocument();
     expect(within(refundCard).getByText(/30\.000\s₫/)).toBeInTheDocument();
+  });
+
+  it('routes custom checkout paymentUrl to local simulator when VITE_PAYMENT_SIMULATOR_BASE_URL is configured', () => {
+    const payUrl = 'https://sandbox.vnpayment.vn/paymentv2/vpcpay.html?vnp_Amount=88000000&vnp_TxnRef=CO-E9EBC319-123';
+    expect(resolveCustomCheckoutRedirectUrl(payUrl, 'http://localhost:5173/')).toBe(
+      'http://localhost:5173/api/v1/integrations/payments/simulator/CO-E9EBC319-123'
+    );
+    expect(resolveCustomCheckoutRedirectUrl(payUrl, '')).toBe(payUrl);
   });
 });

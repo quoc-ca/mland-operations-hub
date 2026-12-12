@@ -527,7 +527,7 @@ export default function RingConfiguration3DPage() {
               <span className="ring-3d-collapse-chevron" aria-hidden="true">{openSections.gemstones ? '▾' : '▸'}</span>
               <h3 className="ring-3d-sub-heading">{lang === 'en' ? 'Gemstones' : 'Đá quý'}</h3>
             </div>
-            <span className="ring-tooltip-trigger" tabIndex={0} aria-label="Gemstone pricing info" onClick={(e) => e.stopPropagation()}>
+            <span className="ring-tooltip-trigger" tabIndex={0} aria-label={lang === 'en' ? 'Gemstone pricing info' : 'Thông tin giá đá quý'} onClick={(e) => e.stopPropagation()}>
               ?
               <span className="ring-tooltip-box ring-3d-tooltip-box">
                 {lang === 'en' ? 'Each gemstone adds 50,000 VND (max 10 stones, >= 5 mm apart).' : 'Mỗi viên đá tính thêm 50.000đ (tối đa 10 viên, cách nhau >= 5 mm).'}
@@ -562,7 +562,7 @@ export default function RingConfiguration3DPage() {
               <span className="ring-3d-collapse-chevron" aria-hidden="true">{openSections.decoratives ? '▾' : '▸'}</span>
               <h3 className="ring-3d-sub-heading">{lang === 'en' ? 'Decoratives' : 'Chi tiết trang trí'}</h3>
             </div>
-            <span className="ring-tooltip-trigger" tabIndex={0} aria-label="Decorative pricing info" onClick={(e) => e.stopPropagation()}>
+            <span className="ring-tooltip-trigger" tabIndex={0} aria-label={lang === 'en' ? 'Decorative pricing info' : 'Thông tin giá chi tiết trang trí'} onClick={(e) => e.stopPropagation()}>
               ?
               <span className="ring-tooltip-box ring-3d-tooltip-box">
                 {lang === 'en' ? 'Each decorative attachment adds 100,000 VND.' : 'Mỗi chi tiết trang trí tính thêm 100.000đ.'}
@@ -593,7 +593,7 @@ export default function RingConfiguration3DPage() {
               <span className="ring-3d-collapse-chevron" aria-hidden="true">{openSections.engraving ? '▾' : '▸'}</span>
               <h3 className="ring-3d-sub-heading">{lang === 'en' ? 'Engraving' : 'Khắc chữ & Ký hiệu'}</h3>
             </div>
-            <span className="ring-tooltip-trigger" tabIndex={0} aria-label="Engraving pricing info" onClick={(e) => e.stopPropagation()}>
+            <span className="ring-tooltip-trigger" tabIndex={0} aria-label={lang === 'en' ? 'Engraving pricing info' : 'Thông tin giá khắc chữ'} onClick={(e) => e.stopPropagation()}>
               ?
               <span className="ring-tooltip-box ring-3d-tooltip-box">
                 {lang === 'en' ? 'Standard text/symbol engraving adds +80,000 VND.' : 'Khắc chữ & ký hiệu chuẩn tính phí +80.000đ.'}
@@ -629,7 +629,7 @@ export default function RingConfiguration3DPage() {
               <span className="ring-3d-collapse-chevron" aria-hidden="true">{openSections.laser ? '▾' : '▸'}</span>
               <h3 className="ring-3d-sub-heading">{lang === 'en' ? 'Laser Images' : 'Khắc ảnh Laser'}</h3>
             </div>
-            <span className="ring-tooltip-trigger" tabIndex={0} aria-label="Laser image pricing info" onClick={(e) => e.stopPropagation()}>
+            <span className="ring-tooltip-trigger" tabIndex={0} aria-label={lang === 'en' ? 'Laser image pricing info' : 'Thông tin giá khắc ảnh laser'} onClick={(e) => e.stopPropagation()}>
               ?
               <span className="ring-tooltip-box ring-3d-tooltip-box">
                 {lang === 'en' ? 'Custom laser image engraving adds +100,000 VND per image (max 2).' : 'Khắc ảnh laser tính phí +100.000đ/ảnh (tối đa 2 ảnh).'}
