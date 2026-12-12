@@ -60,8 +60,8 @@ describe('Staff & Manager Custom Order Operations Page (Dev C)', () => {
     expect(screen.getByText(/Kim cương tự nhiên/)).toBeInTheDocument();
     expect(screen.getAllByText('Chuẩn bị gia công').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Đang gia công').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Chờ GHTK lấy hàng').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Đã giao GHTK').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Sẵn sàng giao hàng').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Chờ nhận tại shop').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Hoàn thành').length).toBeGreaterThan(0);
   });
 

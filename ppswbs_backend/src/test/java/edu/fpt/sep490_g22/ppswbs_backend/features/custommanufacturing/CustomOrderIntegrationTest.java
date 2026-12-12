@@ -138,7 +138,7 @@ public class CustomOrderIntegrationTest {
                                 new VerifiedIdentity(staffUid, "staff-co@mland.vn", true, Instant.now()));
                 when(accountFacade.resolveActor(staffUid, true)).thenReturn(Optional.of(
                                 new CurrentAccountActor(staffAccountId, ActorRole.STAFF, ActorStatus.ACTIVE, true,
-                                                List.of())));
+                                                List.of(1L))));
                 when(accountFacade.resolveAccount(staffUid)).thenReturn(Optional.of(
                                 new AccountSummary(staffAccountId, ActorRole.STAFF, ActorStatus.ACTIVE,
                                                 "staff-co@mland.vn", Instant.now(), Instant.now())));
@@ -148,7 +148,7 @@ public class CustomOrderIntegrationTest {
                                 new VerifiedIdentity(managerUid, "manager-co@mland.vn", true, Instant.now()));
                 when(accountFacade.resolveActor(managerUid, true)).thenReturn(Optional.of(
                                 new CurrentAccountActor(managerAccountId, ActorRole.MANAGER, ActorStatus.ACTIVE, true,
-                                                List.of())));
+                                                List.of(1L))));
                 when(accountFacade.resolveAccount(managerUid)).thenReturn(Optional.of(
                                 new AccountSummary(managerAccountId, ActorRole.MANAGER, ActorStatus.ACTIVE,
                                                 "manager-co@mland.vn", Instant.now(), Instant.now())));
@@ -977,7 +977,7 @@ public class CustomOrderIntegrationTest {
                                         .requestReference("REF-" + drId)
                                         .ownerAccountId(memberAccountId)
                                         .ownershipType("MEMBER")
-                                        .description("Kiểm thử GHTK shipping quote")
+                                        .description("Kiểm thử SHOP_DELIVERY shipping quote")
                                         .requestVersion(1)
                                         .idempotencyKey("idemp-" + drId)
                                         .requestStatus("ACTIVE")

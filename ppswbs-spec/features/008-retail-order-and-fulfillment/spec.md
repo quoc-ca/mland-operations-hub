@@ -780,8 +780,7 @@ carriage part (insurance 0.5% of a declared value from 1,000,000 VND).
   GHTK cancel. This amends FR-08-025.
 - Q: What happens to the simulated portal in live mode? → A: It still lists the
   retail GHTK shipments, read-only; their steps come from GHTK (FR-08-085).
-  Custom-order shipments (FE-07) keep using the portal unchanged. *(Superseded,
-  Session 2026-12-12: the portal no longer lists retail shipments.)*
+  *(Superseded, Session 2026-12-12 & 2026-12-13: the simulated portal no longer lists retail shipments and was permanently retired in `V237`/`V238`.)*
 - Q: How does the platform learn the GHTK status? → A: GHTK's webhook, plus a
   periodic status job for a missed webhook and for local runs that GHTK cannot
   reach (FR-08-083, FR-08-084).
@@ -798,9 +797,9 @@ carriage part (insurance 0.5% of a declared value from 1,000,000 VND).
   xem hàng). The tag 11 named in Session 2026-12-09 is not in GHTK's list; "cho
   xem hàng" is tag 10 (api.ghtk.vn, read 2026-12-11).
 
-### Session 2026-12-13 (Retirement of simulated `CARRIER` role & `/carrier*` portal — Migration `V237`)
+### Session 2026-12-13 (Retirement of simulated `CARRIER` role, `/carrier*` portal & legacy `GHTK` custom orders — Migrations `V237`, `V238`)
 
-- Following FE-008 migration to live GHTK API & webhook integration (`FR-08-079..086`) and FE-004 migration to `PICKUP` + inner-city `SHOP_DELIVERY`, the `CARRIER` account role, `CustomShipmentCarrierPort`, `/api/v1/carrier/shipments`, and browser routes `/carrier`, `/carrier/orders`, `/carrier/stats` are permanently removed across backend, DB (`V237__remove_carrier_role.sql`), frontend, and OpenAPI contracts. Historical `CARRIER`-era records remain read-only where present.
+- Following FE-008 migration to live GHTK API & webhook integration (`FR-08-079..086`) and FE-004 migration to `PICKUP` + inner-city `SHOP_DELIVERY`, the `CARRIER` account role, `CustomShipmentCarrierPort`, `/api/v1/carrier/shipments`, and browser routes `/carrier`, `/carrier/orders`, `/carrier/stats` are permanently removed across backend, DB (`V237__remove_carrier_role.sql`), frontend, and OpenAPI contracts. In `V238__remove_legacy_ghtk_custom_orders.sql`, any remaining legacy `GHTK` custom-order / `READY_FOR_CARRIER` / `HANDED_TO_CARRIER` records and UI/backend compatibility paths are also deleted.
 
 ### Session 2026-12-12 (retail GHTK orders leave the simulated partner portal)
 
@@ -809,13 +808,10 @@ carriage part (insurance 0.5% of a declared value from 1,000,000 VND).
   FR-08-086, so FE-08 no longer uses the simulated path. Every GHTK branch
   order is created at GHTK when Staff record "Đã chuẩn bị xong"; its steps and
   its return come only from GHTK (webhook and status job, FR-08-082 to
-  FR-08-084). The portal (role `CARRIER`, `/carrier/orders`, `/carrier/stats`)
-  stays only for the custom-order GHTK shipments created before 2026-12-12:
-  from spec 004 v2.3 (2026-12-12) new custom orders use store pickup or shop
-  delivery and never GHTK. Which custom shipments the portal shows is decided
-  by Feature 004 through `CustomShipmentCarrierPort`. The portal no longer
-  lists retail shipments and answers 404 for a retail shipment id. Its "Trả
-  hàng" and "Đã hủy" tabs go away: custom-order shipments have neither.
+  FR-08-084). *(Superseded 2026-12-13, `V237`/`V238`: the `CARRIER` role and
+  `/carrier/orders`, `/carrier/stats`, `CustomShipmentCarrierPort` portal paths
+  were permanently removed, and legacy `GHTK` custom-order records/paths were
+  deleted.)*
 - Q: What if live shipments are off or GHTK is not configured? → A: "Đã chuẩn
   bị xong" on a GHTK order is refused with 503
   `RETAIL_INTEGRATION_UNAVAILABLE`, nothing is sent and the order stays

@@ -39,7 +39,7 @@ public class CustomOrderShippingQuote {
 
     @Column(name = "carrier_code", nullable = false, length = 16)
     @Builder.Default
-    private String carrierCode = "GHTK";
+    private String carrierCode = "SHOP_DELIVERY";
 
     @Column(name = "weight_grams", nullable = false)
     @Builder.Default
@@ -70,7 +70,7 @@ public class CustomOrderShippingQuote {
             this.createdAt = Instant.now();
         }
         if (this.carrierCode == null) {
-            this.carrierCode = "GHTK";
+            this.carrierCode = "SHOP_DELIVERY";
         }
         if (this.weightGrams == null) {
             this.weightGrams = 50;

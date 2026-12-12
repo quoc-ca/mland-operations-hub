@@ -35,6 +35,4 @@ public interface CustomOrderShipmentRepository extends JpaRepository<CustomOrder
     List<CustomOrderShipment> findByStatusInOrderByCreatedAtDesc(List<String> statuses);
 
     List<CustomOrderShipment> findAllByOrderByCreatedAtDesc();
-
-    List<CustomOrderShipment> findAllByCarrierServiceOrderByCreatedAtDesc(String carrierService);
 }

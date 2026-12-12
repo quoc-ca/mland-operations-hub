@@ -240,8 +240,6 @@ export default function CustomOrderDetailPage() {
     'OUT_FOR_DELIVERY',
     'RETURNING',
     'READY_FOR_PICKUP',
-    'READY_FOR_CARRIER',
-    'DELIVERING',
     'CLOSED',
   ].includes(stage) || quote?.status === 'PAID';
   const canPay = !isCancelled && (order.status === 'FULL_PAYMENT_PENDING' || quote?.status === 'QUOTE_READY') && !expired && !isPaid;
@@ -374,16 +372,7 @@ export default function CustomOrderDetailPage() {
         {/* Post-Payment Stepper */}
         {isPaid && (
           <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginTop: '1rem', paddingTop: '1rem', borderTop: '1px solid #e2e8f0' }} data-testid="post-payment-stepper">
-            {(methodUpper === 'GHTK'
-              ? [
-                  { key: 'PAID', label: isEn ? 'Preparing crafting' : 'Chuẩn bị gia công' },
-                  { key: 'IN_PRODUCTION', label: isEn ? 'In production' : 'Đang gia công' },
-                  { key: 'READY_FOR_FULFILMENT', label: isEn ? 'Ready for delivery' : 'Sẵn sàng giao hàng' },
-                  { key: 'READY_FOR_CARRIER', label: isEn ? 'Awaiting GHTK pickup' : 'Chờ GHTK lấy hàng' },
-                  { key: 'DELIVERING', label: isEn ? 'Handed to GHTK' : 'Đã giao GHTK' },
-                  { key: 'CLOSED', label: isEn ? 'Completed' : 'Hoàn thành' },
-                ]
-              : methodUpper === 'PICKUP'
+            {(methodUpper === 'PICKUP'
               ? [
                   { key: 'PAID', label: isEn ? 'Preparing crafting' : 'Chuẩn bị gia công' },
                   { key: 'IN_PRODUCTION', label: isEn ? 'In production' : 'Đang gia công' },
@@ -443,8 +432,6 @@ export default function CustomOrderDetailPage() {
               <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 600, color: '#166534' }}>
                 {methodUpper === 'PICKUP'
                   ? (isEn ? 'Direct Store Pickup (Held Indefinitely)' : 'Nhận trực tiếp tại cửa hàng (Giữ vô thời hạn)')
-                  : methodUpper === 'GHTK'
-                  ? (isEn ? 'GHTK Shipping Information (Legacy)' : 'Thông tin Vận chuyển GHTK (Đơn cũ)')
                   : (isEn ? 'Mland Inner-City Delivery Information' : 'Thông tin Giao hàng nội thành Mland')}
               </h3>
             </div>
@@ -620,8 +607,6 @@ export default function CustomOrderDetailPage() {
                     {isEn ? 'Crafting' : 'Giá chế tác'}: {formatCurrency(quotedAmount)} +{' '}
                     {methodUpper === 'PICKUP'
                       ? (isEn ? 'Store pickup' : 'Nhận tại cửa hàng')
-                      : methodUpper === 'GHTK'
-                      ? (isEn ? 'GHTK shipping' : 'Phí GHTK')
                       : (isEn ? 'Inner-city delivery fee' : 'Phí giao nội thành')}
                     : {formatCurrency(shippingFee)}
                   </span>

@@ -477,7 +477,7 @@ export function designReviewApi(request) {
 
     /**
      * List custom orders for staff/manager operations queue.
-     * Can be filtered by status: PAID, IN_PRODUCTION, READY_FOR_FULFILMENT, READY_FOR_CARRIER, DELIVERING, CLOSED, CANCELLED, ALL.
+     * Can be filtered by status: PAID, IN_PRODUCTION, READY_FOR_FULFILMENT, READY_FOR_PICKUP, CLOSED, CANCELLED, ALL.
      */
     async listOperationalCustomOrders({ status = '' } = {}, auth = true) {
       const query = status ? `?status=${encodeURIComponent(status)}` : '';
@@ -518,7 +518,7 @@ export function designReviewApi(request) {
     },
 
     /**
-     * Transition custom order shipment (SHOP_DELIVERY / PICKUP / legacy GHTK).
+     * Transition custom order shipment (SHOP_DELIVERY / PICKUP).
      */
     async transitionCustomOrderShipment(customOrderId, payload, auth = true) {
       return request(`/api/v1/staff/custom-orders/${encodeURIComponent(customOrderId)}/shipment/transitions`, {

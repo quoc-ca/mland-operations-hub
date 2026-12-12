@@ -21,12 +21,15 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.security.SecureRandom;
+import java.time.Clock;
 import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -37,7 +40,6 @@ import java.util.Set;
  *   * Attempt 3 fail -> RETURNING -> RETURNED -> switches order to indefinite PICKUP (no refund).
  *   * Inspection failed -> RETURNING -> RETURNED + cancels order + 100% manual refund for Manager.
  *   * Member switch to pickup -> holds indefinitely, refunds 30k if attempt 1 never started.
- * - Legacy pre-2026-12-12 GHTK shipments: read-only status preserved.
  */
 @Service
 @RequiredArgsConstructor
@@ -47,8 +49,21 @@ public class CustomOrderShipmentService {
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final ZoneId VN_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
     private static final Set<String> ALLOWED_SLOTS = Set.of("MORNING", "AFTERNOON", "EVENING");
+    private static final Map<String, LocalTime> SLOT_END_TIMES = Map.of(
+            "MORNING", LocalTime.of(12, 0),
+            "AFTERNOON", LocalTime.of(17, 0),
+            "EVENING", LocalTime.of(20, 0)
+    );
+    private static final Set<String> SHOP_RESCHEDULE_REASONS = Set.of(
+            "SHIPPER_UNAVAILABLE", "SHOP_MISSED_APPOINTMENT");
     private static final Set<String> ALLOWED_FAILURE_REASONS = Set.of(
-            "NO_ANSWER", "CUSTOMER_POSTPONED", "CUSTOMER_ABSENT", "CUSTOMER_RESCHEDULED_TOO_OFTEN");
+            "NO_ANSWER", "CUSTOMER_POSTPONED", "CUSTOMER_ABSENT");
+
+    private Clock clock = Clock.system(VN_ZONE);
+
+    void setClock(Clock clock) {
+        this.clock = clock;
+    }
 
     private final CustomOrderShipmentRepository shipmentRepository;
     private final CustomOrderRepository customOrderRepository;
@@ -82,10 +97,9 @@ public class CustomOrderShipmentService {
         }
 
         boolean isPickup = "PICKUP".equalsIgnoreCase(order.getFulfilmentMethod());
-        boolean isLegacyGhtk = "GHTK".equalsIgnoreCase(order.getFulfilmentMethod());
-        String carrierService = isPickup ? "PICKUP" : (isLegacyGhtk ? "GHTK" : "SHOP_DELIVERY");
+        String carrierService = isPickup ? "PICKUP" : "SHOP_DELIVERY";
         String initialStatus = isPickup ? "READY_FOR_PICKUP" : "PREPARING";
-        String trackingPrefix = isPickup ? "PICK-" : (isLegacyGhtk ? "S" : "SHOP-");
+        String trackingPrefix = isPickup ? "PICK-" : "SHOP-";
         String trackingNumber = generateTrackingNumber(trackingPrefix);
 
         String shippingAddr = order.getShippingAddress() != null && !order.getShippingAddress().isBlank()
@@ -160,6 +174,13 @@ public class CustomOrderShipmentService {
                         "Đơn hàng chưa khởi tạo vận đơn (cần chuyển sang READY_FOR_FULFILMENT trước)."));
         CustomOrderShipment shipment = shipmentRepository.lockById(found.getId()).orElse(found);
 
+        if (shipment.getPickupLocationId() != null
+                && (actor.activeLocationIds() == null
+                || !actor.activeLocationIds().contains(shipment.getPickupLocationId()))) {
+            throw DesignReviewException.forbidden("ACCESS_DENIED",
+                    "Bạn không có quyền thao tác vận đơn của chi nhánh khác.");
+        }
+
         if (req != null && req.getExpectedVersion() != null && !req.getExpectedVersion().equals(shipment.getVersion())) {
             throw DesignReviewException.conflict("STALE_SHIPMENT_VERSION",
                     "Vận đơn vừa được người khác cập nhật. Vui lòng tải lại.");
@@ -174,10 +195,6 @@ public class CustomOrderShipmentService {
                 if (!"PREPARING".equalsIgnoreCase(cur)) {
                     throw DesignReviewException.conflict("CUSTOM_ORDER_STATUS_CONFLICT",
                             "Chỉ có thể đóng gói khi vận đơn đang ở PREPARING.");
-                }
-                if ("GHTK".equalsIgnoreCase(shipment.getCarrierService())) {
-                    throw DesignReviewException.conflict("LEGACY_GHTK_UNSUPPORTED",
-                            "Đơn GHTK cũ trước ngày cắt đổi không còn hỗ trợ thao tác qua cổng đối tác.");
                 }
                 shipment.setStatus("AWAITING_SHIPPER");
                 shipment.setReadyAt(now);
@@ -231,25 +248,27 @@ public class CustomOrderShipmentService {
                 }
                 int used = shipment.getCustomerReschedules() != null ? shipment.getCustomerReschedules() : 0;
                 if (used >= 2) {
-                    applyFailedAttempt(order, shipment, "CUSTOMER_RESCHEDULED_TOO_OFTEN",
-                            note != null ? note : "Khách hẹn lại quá 2 lần", now);
-                } else {
-                    LocalDate apptDate = parseAndValidateAppointmentDate(req != null ? req.getAppointmentDate() : null);
-                    String slot = validateSlotForWindow(req != null ? req.getAppointmentSlot() : null, apptDate, shipment.getDeliveryWindow());
-                    shipment.setCustomerReschedules(used + 1);
-                    shipment.setAppointmentDate(apptDate);
-                    shipment.setAppointmentSlot(slot);
-                    shipment.setStatus("SCHEDULED");
+                    throw DesignReviewException.conflict("CUSTOM_ORDER_RESCHEDULE_LIMIT",
+                            "Khách đã dời lịch 2 lần; lần xin dời thứ 3 phải ghi nhận giao thất bại (FAIL).");
                 }
+                LocalDate apptDate = parseAndValidateAppointmentDate(req != null ? req.getAppointmentDate() : null);
+                String slot = validateSlotForWindow(req != null ? req.getAppointmentSlot() : null, apptDate, shipment.getDeliveryWindow());
+                shipment.setCustomerReschedules(used + 1);
+                shipment.setAppointmentDate(apptDate);
+                shipment.setAppointmentSlot(slot);
+                shipment.setStatus("SCHEDULED");
             }
             case "RESCHEDULE_SHOP" -> {
                 if (!"SCHEDULED".equalsIgnoreCase(cur)) {
                     throw DesignReviewException.conflict("CUSTOM_ORDER_STATUS_CONFLICT",
                             "Chỉ có thể đổi lịch do cửa hàng khi đơn đang ở SCHEDULED.");
                 }
-                if (req == null || req.getReason() == null || req.getReason().isBlank()) {
-                    throw DesignReviewException.badRequest("RESCHEDULE_REASON_REQUIRED",
-                            "Vui lòng nhập lý do dời lịch từ phía cửa hàng.");
+                String reason = req != null && req.getReason() != null
+                        ? req.getReason().trim().toUpperCase(Locale.ROOT)
+                        : "";
+                if (!SHOP_RESCHEDULE_REASONS.contains(reason)) {
+                    throw DesignReviewException.badRequest("INVALID_RESCHEDULE_REASON",
+                            "Lý do dời lịch từ phía cửa hàng phải là SHIPPER_UNAVAILABLE hoặc SHOP_MISSED_APPOINTMENT.");
                 }
                 LocalDate apptDate = parseAndValidateAppointmentDate(req.getAppointmentDate());
                 String slot = validateSlotForWindow(req.getAppointmentSlot(), apptDate, shipment.getDeliveryWindow());
@@ -468,7 +487,7 @@ public class CustomOrderShipmentService {
         } catch (Exception ex) {
             throw DesignReviewException.badRequest("APPOINTMENT_DATE_INVALID", "Định dạng ngày hẹn không hợp lệ (yyyy-MM-dd).");
         }
-        LocalDate today = LocalDate.now(VN_ZONE);
+        LocalDate today = LocalDate.now(clock);
         if (date.isBefore(today) || date.isAfter(today.plusDays(3))) {
             throw DesignReviewException.badRequest("APPOINTMENT_DATE_OUT_OF_RANGE",
                     "Ngày hẹn giao phải từ hôm nay đến tối đa 3 ngày tới.");
@@ -481,6 +500,12 @@ public class CustomOrderShipmentService {
         if (!ALLOWED_SLOTS.contains(slot)) {
             throw DesignReviewException.badRequest("APPOINTMENT_SLOT_INVALID",
                     "Ca giao hàng phải là MORNING, AFTERNOON hoặc EVENING.");
+        }
+        LocalDate today = LocalDate.now(clock);
+        LocalTime slotEnd = SLOT_END_TIMES.get(slot);
+        if (date.equals(today) && slotEnd != null && !LocalTime.now(clock).isBefore(slotEnd)) {
+            throw DesignReviewException.badRequest("APPOINTMENT_SLOT_PASSED",
+                    "Khung giờ hẹn trong ngày đã qua giờ kết thúc ca.");
         }
         if ("OFFICE_HOURS".equalsIgnoreCase(deliveryWindow)) {
             DayOfWeek dow = date.getDayOfWeek();

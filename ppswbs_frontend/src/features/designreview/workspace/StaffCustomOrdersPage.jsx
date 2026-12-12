@@ -34,8 +34,6 @@ const TABS = [
   { id: 'OUT_FOR_DELIVERY', vi: 'Đang giao nội thành', en: 'Out for delivery' },
   { id: 'RETURNING', vi: 'Chờ nhận lại hàng', en: 'Returning' },
   { id: 'READY_FOR_PICKUP', vi: 'Chờ nhận tại shop', en: 'Ready for pickup' },
-  { id: 'READY_FOR_CARRIER', vi: 'Chờ GHTK lấy hàng', en: 'Ready for GHTK pickup' },
-  { id: 'DELIVERING', vi: 'Đã giao GHTK', en: 'Handed to GHTK' },
   { id: 'CLOSED', vi: 'Hoàn thành', en: 'Completed' },
   { id: 'CANCELLED', vi: 'Đã hủy', en: 'Cancelled' },
   { id: 'ALL', vi: 'Tất cả', en: 'All' },
@@ -51,13 +49,32 @@ const STAFF_VISIBLE_STAGES = new Set([
   'OUT_FOR_DELIVERY',
   'RETURNING',
   'READY_FOR_PICKUP',
-  'READY_FOR_CARRIER',
-  'DELIVERING',
   'CLOSED',
   'CANCELLED',
 ]);
 
 const todayVnDate = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
+
+const currentVnMinutes = () => {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  })
+    .format(new Date())
+    .split(':');
+  return Number(parts[0]) * 60 + Number(parts[1]);
+};
+
+const isSlotPassedToday = (dateStr, slot) => {
+  if (dateStr !== todayVnDate()) return false;
+  const mins = currentVnMinutes();
+  if (slot === 'MORNING') return mins >= 12 * 60;
+  if (slot === 'AFTERNOON') return mins >= 17 * 60;
+  if (slot === 'EVENING') return mins >= 20 * 60;
+  return false;
+};
 
 export default function StaffCustomOrdersPage() {
   const http = useHttp();
@@ -110,8 +127,6 @@ export default function StaffCustomOrdersPage() {
       OUT_FOR_DELIVERY: 0,
       RETURNING: 0,
       READY_FOR_PICKUP: 0,
-      READY_FOR_CARRIER: 0,
-      DELIVERING: 0,
       CLOSED: 0,
       CANCELLED: 0,
       ALL: orders.length,
@@ -272,8 +287,8 @@ export default function StaffCustomOrdersPage() {
           <strong style={{ fontSize: '1.5rem', color: '#15803d' }}>{counts.READY_FOR_FULFILMENT || 0}</strong>
         </div>
         <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, padding: '1rem' }}>
-          <span style={{ fontSize: '0.85rem', color: '#64748b', display: 'block' }}>Chờ GHTK lấy hàng</span>
-          <strong style={{ fontSize: '1.5rem', color: '#7c3aed' }}>{counts.READY_FOR_CARRIER || 0}</strong>
+          <span style={{ fontSize: '0.85rem', color: '#64748b', display: 'block' }}>Chờ nhận tại shop</span>
+          <strong style={{ fontSize: '1.5rem', color: '#7c3aed' }}>{counts.READY_FOR_PICKUP || 0}</strong>
         </div>
         <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 8, padding: '1rem' }}>
           <span style={{ fontSize: '0.85rem', color: '#64748b', display: 'block' }}>Hoàn thành</span>
@@ -489,8 +504,6 @@ export default function StaffCustomOrdersPage() {
                           <strong>Hình thức nhận:</strong>{' '}
                           {order.fulfilmentMethod === 'PICKUP'
                             ? `Nhận tại cửa hàng (${order.pickupLocationName || 'Chi nhánh'}) — 0 ₫`
-                            : order.fulfilmentMethod === 'GHTK'
-                            ? `GHTK (Đơn cũ) — ${formatVND(order.shippingFeeVnd ?? order.shippingFee ?? 0)}`
                             : `Giao nội thành — ${formatVND(order.shippingFeeVnd ?? order.shippingFee ?? 30000)}`}
                         </p>
                       )}
@@ -512,7 +525,7 @@ export default function StaffCustomOrdersPage() {
                       {order.trackingNumber && (
                         <div style={{ margin: '0.4rem 0', background: '#f0fdf4', padding: '0.4rem 0.6rem', borderRadius: 4, border: '1px solid #bbf7d0' }}>
                           <span style={{ fontSize: '0.8rem', color: '#166534', fontWeight: 600 }}>
-                            {order.fulfilmentMethod === 'PICKUP' ? '🏬 Mã nhận hàng:' : order.fulfilmentMethod === 'GHTK' ? '🚚 Vận đơn GHTK:' : '🚚 Mã giao nội thành:'}
+                            {order.fulfilmentMethod === 'PICKUP' ? '🏬 Mã nhận hàng:' : '🚚 Mã giao nội thành:'}
                           </span>
                           <strong style={{ fontSize: '0.85rem', color: '#14532d', marginLeft: '0.4rem' }}>{order.trackingNumber}</strong>
                           <span style={{ fontSize: '0.75rem', color: '#15803d', display: 'block' }}>
@@ -669,11 +682,6 @@ export default function StaffCustomOrdersPage() {
                         )}
 
                         {currentStageKey === 'READY_FOR_FULFILMENT' && (
-                          order.fulfilmentMethod === 'GHTK' ? (
-                            <span style={{ fontSize: '0.85rem', color: '#475569', fontWeight: 600, padding: '0.4rem 0.75rem', background: '#f1f5f9', borderRadius: 6 }}>
-                              🚚 Đơn GHTK cũ ({order.trackingNumber || '---'}) • Chỉ xem lịch sử
-                            </span>
-                          ) : (
                             <button
                               type="button"
                               disabled={isBusy}
@@ -697,7 +705,6 @@ export default function StaffCustomOrdersPage() {
                             >
                               📦 Đóng gói xong (Chờ nhân viên nhận giao)
                             </button>
-                          )
                         )}
 
                         {currentStageKey === 'AWAITING_SHIPPER' && (
@@ -783,20 +790,22 @@ export default function StaffCustomOrdersPage() {
                             >
                               🛵 Xuất phát đi giao
                             </button>
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() => setShipmentModal({
-                                order,
-                                action: 'RESCHEDULE_CUSTOMER',
-                                appointmentDate: order.appointmentDate || todayVnDate(),
-                                appointmentSlot: order.appointmentSlot || 'MORNING',
-                                note: '',
-                              })}
-                              style={{ padding: '0.5rem 0.85rem', backgroundColor: '#fff', color: '#334155', border: '1px solid #cbd5e1', borderRadius: 6, fontWeight: 600, fontSize: '0.85rem', cursor: 'pointer' }}
-                            >
-                              Khách hẹn lại ({order.customerReschedules || 0}/2)
-                            </button>
+                            {(order.customerReschedules || 0) < 2 && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => setShipmentModal({
+                                  order,
+                                  action: 'RESCHEDULE_CUSTOMER',
+                                  appointmentDate: order.appointmentDate || todayVnDate(),
+                                  appointmentSlot: order.appointmentSlot || 'MORNING',
+                                  note: '',
+                                })}
+                                style={{ padding: '0.5rem 0.85rem', backgroundColor: '#fff', color: '#334155', border: '1px solid #cbd5e1', borderRadius: 6, fontWeight: 600, fontSize: '0.85rem', cursor: 'pointer' }}
+                              >
+                                Khách hẹn lại ({order.customerReschedules || 0}/2)
+                              </button>
+                            )}
                             <button
                               type="button"
                               disabled={isBusy}
@@ -805,7 +814,7 @@ export default function StaffCustomOrdersPage() {
                                 action: 'RESCHEDULE_SHOP',
                                 appointmentDate: order.appointmentDate || todayVnDate(),
                                 appointmentSlot: order.appointmentSlot || 'AFTERNOON',
-                                reason: '',
+                                reason: 'SHIPPER_UNAVAILABLE',
                                 note: '',
                               })}
                               style={{ padding: '0.5rem 0.85rem', backgroundColor: '#fff', color: '#334155', border: '1px solid #cbd5e1', borderRadius: 6, fontWeight: 600, fontSize: '0.85rem', cursor: 'pointer' }}
@@ -1172,22 +1181,29 @@ export default function StaffCustomOrdersPage() {
                     value={shipmentModal.appointmentSlot}
                     onChange={(e) => setShipmentModal((prev) => ({ ...prev, appointmentSlot: e.target.value }))}
                   >
-                    <option value="MORNING">Buổi sáng (8:00–12:00)</option>
-                    <option value="AFTERNOON">Buổi chiều (12:00–17:00)</option>
+                    <option value="MORNING" disabled={isSlotPassedToday(shipmentModal.appointmentDate, 'MORNING')}>
+                      Buổi sáng (8:00–12:00){isSlotPassedToday(shipmentModal.appointmentDate, 'MORNING') ? ' — Đã qua giờ' : ''}
+                    </option>
+                    <option value="AFTERNOON" disabled={isSlotPassedToday(shipmentModal.appointmentDate, 'AFTERNOON')}>
+                      Buổi chiều (12:00–17:00){isSlotPassedToday(shipmentModal.appointmentDate, 'AFTERNOON') ? ' — Đã qua giờ' : ''}
+                    </option>
                     {shipmentModal.order.deliveryWindow !== 'OFFICE_HOURS' && (
-                      <option value="EVENING">Buổi tối (17:00–20:00)</option>
+                      <option value="EVENING" disabled={isSlotPassedToday(shipmentModal.appointmentDate, 'EVENING')}>
+                        Buổi tối (17:00–20:00){isSlotPassedToday(shipmentModal.appointmentDate, 'EVENING') ? ' — Đã qua giờ' : ''}
+                      </option>
                     )}
                   </select>
                 </label>
                 {shipmentModal.action === 'RESCHEDULE_SHOP' && (
                   <label style={{ display: 'grid', gap: '0.25rem', fontSize: '0.9rem' }}>
                     <span>Lý do dời lịch *</span>
-                    <input
-                      type="text"
-                      value={shipmentModal.reason || ''}
-                      placeholder="VD: Thời tiết mưa lớn, hẹn giao sáng hôm sau..."
+                    <select
+                      value={shipmentModal.reason || 'SHIPPER_UNAVAILABLE'}
                       onChange={(e) => setShipmentModal((prev) => ({ ...prev, reason: e.target.value }))}
-                    />
+                    >
+                      <option value="SHIPPER_UNAVAILABLE">Nhân viên giao bận (SHIPPER_UNAVAILABLE)</option>
+                      <option value="SHOP_MISSED_APPOINTMENT">Shop lỡ hẹn (SHOP_MISSED_APPOINTMENT)</option>
+                    </select>
                   </label>
                 )}
               </div>

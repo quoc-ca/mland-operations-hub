@@ -71,7 +71,7 @@ public class CustomOrderService {
      * more (spec 004 2.1).
      */
     private static final Set<String> QUOTE_LOCKED_STATUSES = Set.of(
-            "PAID", "IN_PRODUCTION", "READY_FOR_FULFILMENT", "READY_FOR_CARRIER", "DELIVERING", "CLOSED");
+            "PAID", "IN_PRODUCTION", "READY_FOR_FULFILMENT", "DELIVERING", "CLOSED");
 
     private static void requireQuoteUnlocked(CustomOrder order) {
         if (QUOTE_LOCKED_STATUSES.contains(order.getStatus())
@@ -1136,8 +1136,7 @@ public class CustomOrderService {
             case "FULL_PAYMENT_PENDING" -> "PAY_FULL_AMOUNT";
             case "PAID" -> "PREPARING_PRODUCTION";
             case "IN_PRODUCTION" -> "PRODUCTION_IN_PROGRESS";
-            case "READY_FOR_FULFILMENT" -> "AWAITING_CARRIER_HANDOFF";
-            case "READY_FOR_CARRIER" -> "AWAITING_CARRIER_PICKUP";
+            case "READY_FOR_FULFILMENT" -> "AWAITING_FULFILMENT";
             case "READY_FOR_PICKUP" -> "AWAITING_CUSTOMER_PICKUP";
             case "DELIVERING" -> "DELIVERY_IN_PROGRESS";
             case "CLOSED" -> "ORDER_COMPLETED";
@@ -1333,7 +1332,7 @@ public class CustomOrderService {
         if (raw == null || raw.isBlank()) return "SHOP_DELIVERY";
         String upper = raw.trim().toUpperCase(Locale.ROOT);
         if ("PICKUP".equals(upper)) return "PICKUP";
-        if ("SHOP_DELIVERY".equals(upper) || "DELIVERY".equals(upper) || "GHTK".equals(upper)) return "SHOP_DELIVERY";
+        if ("SHOP_DELIVERY".equals(upper) || "DELIVERY".equals(upper)) return "SHOP_DELIVERY";
         throw DesignReviewException.badRequest("FULFILMENT_METHOD_INVALID",
                 "Phương thức nhận hàng chỉ hỗ trợ Nhận tại cửa hàng (PICKUP) hoặc Giao nội thành (SHOP_DELIVERY).");
     }
