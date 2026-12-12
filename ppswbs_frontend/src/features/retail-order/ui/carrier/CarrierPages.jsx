@@ -11,7 +11,7 @@ import { messages as retailMessages } from '../../messages';
 
 /**
  * Simulated GHTK partner portal (Session 2026-11-20): an account with role CARRIER records only the courier's steps.
- * Statuses use GHTK's own words. Since Session 2026-12-12 it shows only the custom-order shipments (FE-07): retail
+ * Statuses use GHTK's own words. Since Session 2026-12-12 it shows only the custom-order GHTK shipments created before that day (spec 004 v2.3): retail
  * GHTK orders go to the real GHTK, which moves them by webhook and the status job.
  */
 // The wording of each status (carrier.status.*) and tab (carrier.tab.*) is in the dictionary, in GHTK's own words (VI/EN switch, Session 2026-11-23).

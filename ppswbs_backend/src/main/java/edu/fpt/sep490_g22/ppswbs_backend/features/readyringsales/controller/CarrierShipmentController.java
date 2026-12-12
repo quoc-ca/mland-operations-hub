@@ -16,7 +16,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** The simulated GHTK partner portal (Session 2026-11-20): FE-07 custom-order shipments only since Session 2026-12-12. */
+/**
+ * The simulated GHTK partner portal (Session 2026-11-20): only custom-order GHTK shipments created before 2026-12-12
+ * (spec 004 v2.3).
+ */
 @RestController
 @RequestMapping(value = "/api/v1/carrier/shipments", produces = MediaType.APPLICATION_JSON_VALUE)
 @RequiredArgsConstructor

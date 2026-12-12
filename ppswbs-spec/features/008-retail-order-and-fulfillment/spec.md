@@ -426,8 +426,8 @@ configuration, accounting, or executive reporting in FE-10.
   to delivery, shipping fees of delivered shipments, a trend chart and a
   per-branch table. No failed delivery or return. Until FE-01 adds the role,
   Staff keeps recording the two courier steps as a simulation. *(Superseded for
-  retail orders, Session 2026-12-12: the portal shows FE-07 custom-order
-  shipments only.)*
+  retail orders, Session 2026-12-12: the portal shows only the custom-order
+  GHTK shipments created before 2026-12-12, spec 004 v2.3.)*
 - Q: FE-01 now provides `CARRIER` (V190, Sơn). What changes? → A: (Thinh,
   2026-11-20) The FE-01 partner home stays at `/carrier` and links to the
   orders page, now `/carrier/orders`; statistics stay at `/carrier/stats`.
@@ -806,9 +806,12 @@ carriage part (insurance 0.5% of a declared value from 1,000,000 VND).
   order is created at GHTK when Staff record "Đã chuẩn bị xong"; its steps and
   its return come only from GHTK (webhook and status job, FR-08-082 to
   FR-08-084). The portal (role `CARRIER`, `/carrier/orders`, `/carrier/stats`)
-  stays for the FE-07 custom-order shipments, as already approved for FE-07; it
-  no longer lists retail shipments and answers 404 for a retail shipment id.
-  Its "Trả hàng" and "Đã hủy" tabs go away: custom-order shipments have neither.
+  stays only for the custom-order GHTK shipments created before 2026-12-12:
+  from spec 004 v2.3 (2026-12-12) new custom orders use store pickup or shop
+  delivery and never GHTK. Which custom shipments the portal shows is decided
+  by Feature 004 through `CustomShipmentCarrierPort`. The portal no longer
+  lists retail shipments and answers 404 for a retail shipment id. Its "Trả
+  hàng" and "Đã hủy" tabs go away: custom-order shipments have neither.
 - Q: What if live shipments are off or GHTK is not configured? → A: "Đã chuẩn
   bị xong" on a GHTK order is refused with 503
   `RETAIL_INTEGRATION_UNAVAILABLE`, nothing is sent and the order stays
@@ -1804,7 +1807,8 @@ Live GHTK shipments (Session 2026-12-11, approved by Tech Lead Phan Sơn)
   least recently read first; a GHTK error leaves the shipment for the next run.
 - **FR-08-085** *(amended Session 2026-12-12)*: The simulated partner portal
   MUST NOT list retail shipments and MUST answer 404 for a retail shipment id;
-  it serves FE-07 custom-order shipments only. The Staff card MUST
+  it serves only the custom-order GHTK shipments created before 2026-12-12
+  (spec 004 v2.3). The Staff card MUST
   show the GHTK label, GHTK status, last update and any creation error. The
   Member card MUST show the GHTK label as tracking number and GHTK's estimated
   delivery (FR-08-030). Whether a shipment is live is fixed when it is created

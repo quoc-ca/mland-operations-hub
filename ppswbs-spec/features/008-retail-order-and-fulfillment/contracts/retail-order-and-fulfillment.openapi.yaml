@@ -415,9 +415,10 @@ paths:
       summary: List the custom-order shipments of the simulated GHTK partner portal
       description: >-
         Session 2026-11-20. Only an active account with role CARRIER (added by
-        FE-01). Newest first. Session 2026-12-12: lists only FE-07 custom-order
-        shipments (ids prefixed CUST_SHIP_); retail GHTK shipments are created
-        at GHTK and never appear here. The partner sees where to collect, whom to
+        FE-01). Newest first. Session 2026-12-12: lists only the custom-order
+        GHTK shipments created before 2026-12-12 (ids prefixed CUST_SHIP_; spec
+        004 v2.3: new custom orders never use GHTK); retail GHTK shipments are
+        created at GHTK and never appear here. The partner sees where to collect, whom to
         deliver to and the shipping fee; never product prices, vouchers,
         points or Member account data.
       security:
@@ -461,7 +462,8 @@ paths:
         HANDED_TO_CARRIER (or an older IN_TRANSIT shipment) to DELIVERED and
         completes the order. Packing stays with Staff. A stale
         expectedVersion is refused. Session 2026-12-12 (FR-08-070, FR-08-085):
-        only FE-07 custom-order shipments; a retail shipment id answers 404,
+        only the custom-order GHTK shipments created before 2026-12-12 (spec
+        004 v2.3); a retail shipment id answers 404,
         so RETAIL_CARRIER_LIVE is no longer used.
       security:
         - firebaseBearer: []
@@ -1549,8 +1551,9 @@ components:
         live:
           type: boolean
           description: >-
-            Always false since Session 2026-12-12 (the portal holds custom-order
-            shipments only); kept for compatibility.
+            Always false since Session 2026-12-12 (the portal holds only the
+            custom-order GHTK shipments created before that day); kept for
+            compatibility.
         status:
           $ref: '#/components/schemas/RetailShipmentStatus'
         version:

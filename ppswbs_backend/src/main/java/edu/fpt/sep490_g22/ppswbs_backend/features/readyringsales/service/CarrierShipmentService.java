@@ -16,7 +16,7 @@ import java.util.List;
 
 /**
  * The simulated GHTK partner portal (Session 2026-11-20). Since Session 2026-12-12 it serves only the custom-order
- * shipments of FE-07 ({@link CustomShipmentCarrierPort}): retail GHTK orders are created at GHTK when Staff pack them
+ * shipments ({@link CustomShipmentCarrierPort}; from spec 004 v2.3 only the GHTK ones created before 2026-12-12): retail GHTK orders are created at GHTK when Staff pack them
  * and move by GHTK's webhook and the status job (FR-08-079 to FR-08-086), so the portal neither lists nor moves them.
  * An active account with role CARRIER (FE-01) records the courier's two steps: collected ("Đã lấy hàng") and
  * delivered ("Giao thành công").

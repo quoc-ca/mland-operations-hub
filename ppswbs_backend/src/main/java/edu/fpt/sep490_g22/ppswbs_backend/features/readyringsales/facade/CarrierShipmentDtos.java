@@ -9,7 +9,7 @@ import java.util.List;
 /**
  * What the GHTK partner (role CARRIER, simulated courier portal, Session 2026-11-20) sees of a shipment: where to
  * collect, whom to deliver to, the fee, and when each step happened. No product prices, vouchers, points or Member
- * account data. Since Session 2026-12-12 only FE-07 custom-order shipments are listed; retail GHTK orders move at GHTK.
+ * account data. Since Session 2026-12-12 only custom-order GHTK shipments created before that day are listed; retail GHTK orders move at GHTK.
  */
 public final class CarrierShipmentDtos {
     private CarrierShipmentDtos() { }
