@@ -29,8 +29,7 @@ WHERE custom_order_id IN (SELECT id FROM tmp_legacy_ghtk_custom_orders);
 DELETE FROM custom_order_payment_context
 WHERE custom_order_id IN (SELECT id FROM tmp_legacy_ghtk_custom_orders);
 
-DELETE FROM custom_order_idempotency_records
-WHERE custom_order_id IN (SELECT id FROM tmp_legacy_ghtk_custom_orders);
+-- Preserve idempotency records: V192 stores no order ID on these rows.
 
 DELETE FROM custom_order_quotes
 WHERE custom_order_id IN (SELECT id FROM tmp_legacy_ghtk_custom_orders);
