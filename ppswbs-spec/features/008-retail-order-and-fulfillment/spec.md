@@ -653,6 +653,9 @@ All answers below are Thinh's decisions of 2026-12-09 unless marked otherwise.
   back the points earned. FE-06 today only releases held (unpaid) benefits for
   retail; the outcome is requested from FE-06 (Khương). Until it exists the
   cancellation and refund still happen and FE-08 keeps the restoration pending.
+  *(Superseded Session 2026-12-12, FE-06 D-016: points are earned when the
+  branch order is delivered or picked up, so a cancelled paid order has none to
+  take back; FE-06 gives back the used points and voucher. See FR-08-074.)*
 
 ### Session 2026-12-10 (Slice B screens and contract)
 
@@ -1368,8 +1371,13 @@ sees the code; an uncollected pickup order is cancelled after 3 days the same wa
   branch orders, inventory holds, immutable price snapshots, and benefit holds;
   failure of any required operation MUST roll back the complete acceptance.
 - **FR-08-037**: After verified full payment or approved zero-total acceptance,
-  FE-08 MUST settle reserved benefits and then grant earned points exactly once,
-  using the same source reference and idempotent outcome version for retries.
+  FE-08 MUST settle reserved benefits exactly once, using the same source
+  reference and idempotent outcome version for retries. *(Session 2026-12-12,
+  FE-06 D-016: every checkout is accepted with one FE-06 part per branch order;
+  a branch order's earned points are granted when it is delivered or picked up
+  (FR-08-074), not at payment. A cash branch order still earns when its cash is
+  collected. Checkouts accepted before this change earned at payment and keep
+  those points.)*
 - **FR-08-038**: After authoritative unpaid payment failure or expiry, FE-08
   MUST release held benefits, mark pending point earning ineligible, release
   inventory holds, and restore the source cart. Ambiguous, late, or conflicting
@@ -1658,14 +1666,23 @@ Refunds, stock and benefits
 - **FR-08-073**: Staff of the branch MUST confirm "Đã nhận lại hàng" for a
   `RETURNING` shipment; the confirmation moves it to `RETURNED` and returns its
   quantities to the branch's sellable stock exactly once.
-- **FR-08-074**: When a paid branch order is cancelled (FR-08-065, FR-08-067,
-  FR-08-069, FR-08-070), FE-08 MUST report it to FE-06 as a new outcome for a
-  retail branch order cancelled after payment, which gives back the points used
-  by that branch order, gives back the voucher when it is still valid and every
-  branch order carrying its share has ended unpaid or cancelled, and takes back
-  the points earned. **Dependency**: FE-06 does not have this outcome yet; it is
-  requested from FE-06 (Khương). Until it exists FE-08 MUST record the
-  restoration as pending and MUST NOT block the cancellation or refund.
+- **FR-08-074**: When a paid branch order is delivered or picked up, FE-08 MUST
+  report `RETAIL_BRANCH_COMPLETED` for it to FE-06, which grants its earned
+  points once. When a paid branch order is cancelled (FR-08-065, FR-08-067,
+  FR-08-069, FR-08-070), FE-08 MUST report `RETAIL_BRANCH_CANCELLED_AFTER_PAYMENT`,
+  which gives back the points used by that branch order and gives back the
+  voucher when it is still valid and every branch order carrying its share has
+  ended unpaid or cancelled. Earned points are never taken back: a branch order
+  earns only once it is handed over, so a cancelled one has earned nothing.
+  Both outcomes are sent after the handover or cancellation has committed, in a
+  separate transaction. The branch order keeps `benefit_earn_state` or
+  `benefit_restoration_state` `PENDING` until FE-06 accepts (`DONE`), and a job
+  retries pending ones, so FE-06 never blocks the handover, cancellation or
+  refund. For a checkout accepted before parts existed, a handover sends nothing
+  (`NOT_NEEDED`: it earned at payment); a cancellation sends
+  `RETAIL_CANCELLED_AFTER_PAYMENT` for the whole checkout only when it has one
+  branch order, otherwise it stays `PENDING`. *(Session 2026-12-12, FE-06
+  T144/D-016; replaces "takes back the points earned".)*
 
 Visibility, audit and pages
 
@@ -2038,8 +2055,8 @@ inferred from a browser redirect.
   Report 3 rules. Retention behavior and typed error codes must remain aligned
   with the final contract before implementation.
 - Delivery redesign (Session 2026-12-09) open items:
-  - FE-06 outcome for a retail branch order cancelled after payment (FR-08-074)
-    is requested from Khương; until delivered, restoration stays pending.
+  - FE-06 outcome for a retail branch order cancelled after payment (FR-08-074):
+    delivered by FE-06 on 2026-12-12 (T144, D-016) and connected by FE-08 (T109).
   - Decided 2026-12-09: the Member always sees the Staff in charge (any Staff of
     the branch may record the steps); handover to another person who gives the
     order code; no third-attempt fee.

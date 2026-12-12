@@ -40,6 +40,15 @@ public interface RetailOrderRepository extends JpaRepository<RetailOrder, String
         + "and (o.fulfilmentState is null or o.fulfilmentState <> 'PICKED_UP') order by o.pickupDeadline asc")
     List<String> findPickupDeadlinePassed(@Param("now") java.time.Instant now, org.springframework.data.domain.Pageable page);
 
+    /**
+     * FR-08-074, T109: orders whose FE-06 earn or restoration is still PENDING, most recent first, so older checkouts
+     * that must wait (several branch orders, no parts) never hold back new ones.
+     */
+    @Transactional(readOnly = true)
+    @Query("select o.id from RetailOrder o where o.benefitEarnState = 'PENDING' or o.benefitRestorationState = 'PENDING' "
+        + "order by coalesce(o.cancelledAt, o.completedAt) desc, o.id asc")
+    List<String> findBenefitOutcomesPending(org.springframework.data.domain.Pageable page);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select o from RetailOrder o join fetch o.groupedCheckout where o.id = :orderId")
     Optional<RetailOrder> lockOrder(@Param("orderId") String orderId);

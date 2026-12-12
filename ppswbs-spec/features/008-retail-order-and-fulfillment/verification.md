@@ -148,3 +148,20 @@ Not caused by FE-08 or FE-10, left to their owners:
 - `CatalogueMySqlIT`, `WorkshopPackageAvailabilityIT.migrationSeedsTheInitialMatrix`: they create a fresh database and the local test user has no CREATE DATABASE right.
 - `CatalogueCloudinaryIT`: needs a real Cloudinary account (`CLOUDINARY_*`).
 - `LoyaltyEarnIT.anUnknownSourceIsAConflictAndCreditsNothing`: assumes account 123 has no wallet; the shared test schema already has one (test data, not code).
+
+## 2026-12-12 — T109: FE-06 earn on handover and restoration after payment
+
+FE-06 delivered `RETAIL_BRANCH_COMPLETED`, `RETAIL_BRANCH_CANCELLED_AFTER_PAYMENT` and `RETAIL_CANCELLED_AFTER_PAYMENT` (006 T144, D-016, PR #258). FE-08 connects them as FR-08-074 now reads; earned points are never taken back.
+
+| Check | Result |
+| --- | --- |
+| `RetailBenefitOutcomeServiceTest` (own part earns once on pickup or delivery; cancellation gives the part back; FE-06 failure keeps `PENDING`; older checkout: no earn at handover, one order restored as a whole, several orders stay `PENDING`; no FE-06 reservation → `NOT_NEEDED`) | 10/10 |
+| `RetailBenefitOutcomeMySqlIT` (real FE-06 on MySQL: VNPay checkout has one part, nothing earned at payment, pickup earns once; cancelled paid order gets its 100 points and voucher back, earn `INELIGIBLE`) | 2/2 |
+| `RetailMigrationMySqlIT` (V234 applied, `chk_retail_orders_benefit_earn`) | 3/3 |
+| readyringsales + fulfilment (unit and MySQL), `ModulithArchitectureTests`, `LoyaltyBranchSettlementFacadeIT`, `LoyaltyRetailSourceIntegrationIT` | 406 run, 0 failures, 1 skipped |
+
+`RetailCatalogueMySqlIntegrationTest` now expects earn `PENDING` right after a verified VNPay payment (three assertions). FE-06's `LoyaltyRetailCheckoutIT` is updated the same way with Khương's agreement: earn `PENDING` after payment and after a zero-total accept, the balance after payment is exactly 500 − 100 used (nothing earned before handover) — 8/8.
+
+Test data note: an earlier full run pointed `WORKSHOP_OPERATIONS_TEST_JDBC_URL` at the shared `ppswbs_test`, and the workshop-operations ITs `TRUNCATE workshop_locations`. The V161 branches (ids 1–3) were restored from `ppswbs_dev`; the local run script no longer sets that variable.
+
+**After pulling `36a28fe8` (FE-01, Phan Sơn).** The GHTK webhook has its own security chain without `IdentityGateFilter` (T126 done): `SecurityFilterChainSyncIT` 5/5, `IdentityGateFilterTest` 12/12, `GhtkWebhookControllerTest` 4/4, `ModulithArchitectureTests` 9/9. Still open: T122 webhook run through a tunnel, T052/FR-08-023 (not built by decision), T081 (deployed server URLs), T112 (report).

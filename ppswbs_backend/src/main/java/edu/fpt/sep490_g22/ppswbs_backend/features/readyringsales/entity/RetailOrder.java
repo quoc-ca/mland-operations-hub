@@ -56,8 +56,10 @@ public class RetailOrder {
     /** DELIVERY_FAILED, CARRIER_RETURNED, INSPECTION_FAILED or PICKUP_NOT_COLLECTED; later slice. */
     @Column(name = "cancellation_cause", length = 32) private String cancellationCause;
     @Column(name = "cancelled_at") private Instant cancelledAt;
-    /** NOT_NEEDED, PENDING or DONE (FR-08-074); later slice. */
+    /** NOT_NEEDED, PENDING or DONE (FR-08-074): FE-06 gives the used points/voucher back after the cancellation commits. */
     @Column(name = "benefit_restoration_state", length = 16) private String benefitRestorationState;
+    /** NOT_NEEDED, PENDING or DONE (FR-08-074, T109): FE-06 earns this order's points after the handover commits. */
+    @Column(name = "benefit_earn_state", length = 16) private String benefitEarnState;
     @OneToMany(mappedBy = "retailOrder", cascade = CascadeType.ALL, orphanRemoval = true) private final List<OrderItem> items = new ArrayList<>();
 
     public RetailOrder(GroupedCheckout groupedCheckout, Long locationId, String fulfilmentMethod,
@@ -124,7 +126,12 @@ public class RetailOrder {
             this.pickupReadyConfirmed = false;
         }
     }
-    public void markPickedUp() { fulfilmentState = "PICKED_UP"; if (completedAt == null) completedAt = Instant.now(); }
+    public void markPickedUp() { fulfilmentState = "PICKED_UP"; complete(); }
+    /** Delivered or picked up: the order is done and, once paid, its FE-06 points are earned after commit (T109). */
+    private void complete() {
+        if (completedAt == null) completedAt = Instant.now();
+        if (benefitEarnState == null && paymentState == PaymentState.PAID) benefitEarnState = "PENDING";
+    }
     /**
      * Mirrors the fictional GHTK shipment status onto this branch order's fulfilment state.
      * Called by Staff shipment transitions; only meaningful for GHTK branch orders and a no-op for PICKUP.
@@ -140,7 +147,7 @@ public class RetailOrder {
             case READY_FOR_CARRIER -> fulfilmentState = "READY_FOR_CARRIER";
             case HANDED_TO_CARRIER -> fulfilmentState = "HANDED_TO_CARRIER";
             case IN_TRANSIT -> fulfilmentState = "IN_TRANSIT";
-            case DELIVERED -> { fulfilmentState = "DELIVERED"; if (completedAt == null) completedAt = Instant.now(); }
+            case DELIVERED -> { fulfilmentState = "DELIVERED"; complete(); }
             // Shop delivery (Session 2026-12-09): the order shows the same step as its shipment.
             case AWAITING_SHIPPER, SCHEDULING, SCHEDULED, OUT_FOR_DELIVERY, RETURNING, RETURNED ->
                 fulfilmentState = shipmentStatus.name();
@@ -149,8 +156,8 @@ public class RetailOrder {
     }
     /**
      * A paid branch order cancelled after payment (FR-08-065, FR-08-067, FR-08-069, FR-08-070): it stays PAID, so the
-     * payment is still known, and records its cause and time. The FE-06 benefit restoration waits for the new FE-06
-     * outcome (FR-08-074, T109) and never blocks the cancellation.
+     * payment is still known, and records its cause and time. The FE-06 benefit restoration is sent after the
+     * cancellation commits (FR-08-074, T109), so it never blocks the cancellation.
      */
     public void cancelAfterPayment(RetailRefundCause cause, Instant at) {
         if (cause == RetailRefundCause.SWITCHED_TO_PICKUP) throw new IllegalArgumentException("A switch to pickup is not a cancellation");
@@ -162,6 +169,15 @@ public class RetailOrder {
     }
 
     public boolean isCancelledAfterPayment() { return cancelledAt != null; }
+
+    public boolean isBenefitEarnPending() { return "PENDING".equals(benefitEarnState); }
+    public boolean isBenefitRestorationPending() { return "PENDING".equals(benefitRestorationState); }
+    /** FE-06 earned this order's points ({@code granted}), or nothing is to be earned here (earned at payment, no benefit). */
+    public void finishBenefitEarn(boolean granted) { if (isBenefitEarnPending()) benefitEarnState = granted ? "DONE" : "NOT_NEEDED"; }
+    /** FE-06 gave this order's used points/voucher back ({@code restored}), or there is no benefit to give back. */
+    public void finishBenefitRestoration(boolean restored) {
+        if (isBenefitRestorationPending()) benefitRestorationState = restored ? "DONE" : "NOT_NEEDED";
+    }
 
     public void cancel() { paymentState = PaymentState.CANCELLED; }
     public void expireLocalDemo() { paymentState = PaymentState.EXPIRED; }
