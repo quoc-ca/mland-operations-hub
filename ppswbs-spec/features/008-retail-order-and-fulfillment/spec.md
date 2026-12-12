@@ -1809,10 +1809,7 @@ Live GHTK shipments (Session 2026-12-11, approved by Tech Lead Phan Sơn)
   local profile, for live shipments that are `READY_FOR_CARRIER` or
   `HANDED_TO_CARRIER` or whose creation state is `UNKNOWN`, at most 100 per run,
   least recently read first; a GHTK error leaves the shipment for the next run.
-- **FR-08-085** *(amended Session 2026-12-12)*: The simulated partner portal
-  MUST NOT list retail shipments and MUST answer 404 for a retail shipment id;
-  it serves only the custom-order GHTK shipments created before 2026-12-12
-  (spec 004 v2.3). The Staff card MUST
+- **FR-08-085** *(amended Session 2026-12-13, Migration `V237`)*: The simulated partner portal has been permanently removed across backend, database, frontend, and OpenAPI (only real GHTK API/Webhook shipments exist for GHTK orders). The Staff card MUST
   show the GHTK label, GHTK status, last update and any creation error. The
   Member card MUST show the GHTK label as tracking number and GHTK's estimated
   delivery (FR-08-030). Whether a shipment is live is fixed when it is created
