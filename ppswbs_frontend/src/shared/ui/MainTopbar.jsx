@@ -331,7 +331,7 @@ export default function MainTopbar({ homeUtility = null, homeNotifications = nul
         title={t('account.options')}
       >
         <span className="main-topbar-chip-name">{resolvedName}</span>
-        {(isInternal || isCarrier) && (
+        {isInternal && (
           <span className="main-topbar-role-badge">{userRole}</span>
         )}
         <span className="main-topbar-caret" aria-hidden="true">▼</span>

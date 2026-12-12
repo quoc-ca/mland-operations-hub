@@ -69,7 +69,7 @@ describe('R-INV Frontend Implementation (T112, T113, T115)', () => {
 
       // Validation errors
       expect(await screen.findByText('Họ và tên là bắt buộc.')).toBeInTheDocument();
-      expect(screen.getByText('Email đăng nhập là bắt buộc đối với Đối tác vận chuyển.')).toBeInTheDocument();
+      expect(screen.getByText('Email là bắt buộc.')).toBeInTheDocument();
     });
   });
 

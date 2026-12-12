@@ -84,7 +84,7 @@ export const InternalAccountCreatePage: React.FC = () => {
     // Email is required and normalized for all roles (R-INV FR-048)
     const trimmedEmail = email.trim();
     if (!trimmedEmail) {
-      errors.email = 'Email là bắt buộc.';
+      errors.email = t('create.val.emailRequired');
     } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
       errors.email = t('create.val.emailFormat');
     }
@@ -151,14 +151,13 @@ export const InternalAccountCreatePage: React.FC = () => {
       }
     } catch (colErr: any) {
       setCheckingCollision(false);
-        // If endpoint is not found in mock/test, fall through to creation
-        if (colErr?.status !== 404) {
-          setCollisionNotice({
-            type: 'ERROR',
-            message: colErr?.message || 'Không thể kiểm tra xung đột email.',
-          });
-          return;
-        }
+      // If endpoint is not found in mock/test, fall through to creation
+      if (colErr?.status !== 404) {
+        setCollisionNotice({
+          type: 'ERROR',
+          message: colErr?.message || 'Không thể kiểm tra xung đột email.',
+        });
+        return;
       }
     }
 

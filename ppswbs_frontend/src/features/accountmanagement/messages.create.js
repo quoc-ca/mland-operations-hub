@@ -2,6 +2,7 @@ export const createMessages = {
   vi: {
     'create.val.nameRequired': 'Họ và tên là bắt buộc.',
     'create.val.nameLength': 'Họ và tên không được vượt quá 100 ký tự.',
+    'create.val.emailRequired': 'Email là bắt buộc.',
     'create.val.emailFormat': 'Địa chỉ email không đúng định dạng.',
     'create.val.passwordLength': 'Mật khẩu phải chứa ít nhất 6 ký tự.',
     'create.val.phoneLength': 'Số điện thoại phải từ 7 đến 30 ký tự.',
@@ -48,6 +49,7 @@ export const createMessages = {
   en: {
     'create.val.nameRequired': 'Full name is required.',
     'create.val.nameLength': 'Full name must not exceed 100 characters.',
+    'create.val.emailRequired': 'Email is required.',
     'create.val.emailFormat': 'The email address is not in a valid format.',
     'create.val.passwordLength': 'The password must be at least 6 characters.',
     'create.val.phoneLength': 'The phone number must be 7 to 30 characters.',
