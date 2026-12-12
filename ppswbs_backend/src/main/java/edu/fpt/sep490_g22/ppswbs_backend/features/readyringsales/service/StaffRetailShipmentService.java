@@ -131,10 +131,9 @@ public class StaffRetailShipmentService {
         if (expectedVersion == null) {
             throw new RetailConflictException("The current shipment version is required");
         }
-        // Since FE-01 added the GHTK partner role (V190), Staff only packs; the courier pickup and the delivery are
-        // recorded by the partner on /api/v1/carrier/shipments.
+        // Staff only packs; GHTK records the pickup and the delivery (webhook and status job, Session 2026-12-12).
         if (nextStatus != RetailShipmentStatus.READY_FOR_CARRIER) {
-            throw new RetailConflictException("Bước này do đối tác GHTK ghi nhận trên cổng đối tác.");
+            throw new RetailConflictException("Bước này do GHTK cập nhật.");
         }
         RetailShipment shipment = shipments.lockById(shipmentId)
             .orElseThrow(() -> new RetailNotFoundException("Retail shipment does not exist"));
@@ -145,8 +144,8 @@ public class StaffRetailShipmentService {
             throw new RetailConflictException("The shipment changed; refresh before retrying");
         }
         try {
-            // FR-08-079: with live GHTK the packing creates the GHTK order; a refusal keeps it PREPARING.
-            if (ghtk != null && ghtk.handles(shipment)) ghtk.createAtPacking(shipment, actor.accountId(), actorLabel(actor));
+            // FR-08-079: the packing of a GHTK order creates the GHTK order; a refusal keeps it PREPARING.
+            if (!shipment.isShopDelivery()) packAtGhtk(shipment, actor.accountId(), actorLabel(actor));
             else shipment.advanceTo(nextStatus, actor.accountId(), actorLabel(actor), note);
         } catch (IllegalStateException ex) {
             throw new RetailConflictException(ex.getMessage());
@@ -156,6 +155,11 @@ public class StaffRetailShipmentService {
         shipments.flush();
         return new StaffRetailShipmentTransitionResult(shipment.getId(), shipment.getStatus(),
             shipment.getVersion(), shipment.getUpdatedAt());
+    }
+
+    private void packAtGhtk(RetailShipment shipment, Long actorId, String label) {
+        if (ghtk == null) throw new RetailIntegrationUnavailableException("GHTK chưa được cấu hình đủ để tạo đơn.");
+        ghtk.createAtPacking(shipment, actorId, label);
     }
 
     private void requireActiveStaffOrManager(CurrentAccountActor actor) {

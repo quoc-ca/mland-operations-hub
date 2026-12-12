@@ -4,12 +4,11 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { json, mockFetch, renderRoutes } from '../../../test/render';
 import { I18nProvider } from '../../../shared/i18n/I18nProvider';
 import { StaffOrders, ghtkStatus } from '../ui/manager/StaffRetailOrdersPage';
-import { CarrierOrdersPage, canReturnToShop } from '../ui/carrier/CarrierPages';
 import { MemberDeliveryLines } from '../ui/shopDelivery';
 import { messages } from '../messages';
 
-// FE-08 Session 2026-12-11 (T121, FR-08-080, FR-08-085): live GHTK shipments on the Staff page, the partner portal
-// and the Member card.
+// FE-08 Session 2026-12-11 (T121, FR-08-080, FR-08-085): live GHTK shipments on the Staff page
+// and the Member card (the partner portal left them on Session 2026-12-12).
 vi.mock('../../../shared/auth/useRole', () => ({ useRole: () => 'STAFF' }));
 
 const ghtkRow = (status, ghtk) => ({
@@ -68,21 +67,6 @@ describe('Live GHTK shipments (Session 2026-12-11)', () => {
     const card = (await screen.findByText('ML-g1')).closest('article');
     expect(within(card).getByText(/GHTK S23174273\.HN4-A8\.1000069586/)).toBeInTheDocument();
     expect(within(card).queryByText(/S0000000001/)).toBeNull();
-  });
-
-  it('keeps a real GHTK order read-only in the partner portal', async () => {
-    const item = { id: 'g1', trackingNumber: 'S23174273.HN4-A8.1', status: 'HANDED_TO_CARRIER', version: 3, orderCode: 'ML-g1',
-      pickupLocationId: 1, recipientName: 'Khách G', itemQuantity: 1, shippingCharge: '30000', createdAt: '2026-12-11T01:00:00Z', live: true };
-    expect(canReturnToShop(item)).toBe(false);
-    mockFetch({
-      'GET /api/v1/product-selling-locations': json(200, []),
-      'GET /api/v1/carrier/shipments': json(200, { items: [item], page: 0, size: 200, totalElements: 1, totalPages: 1 }),
-    });
-    renderRoutes([{ path: '/carrier/orders', element: <CarrierOrdersPage /> }], { path: '/carrier/orders' });
-
-    const card = (await screen.findByText('S23174273.HN4-A8.1')).closest('article');
-    expect(within(card).getByText('Đơn GHTK thật: GHTK cập nhật trạng thái, cổng này chỉ để xem.')).toBeInTheDocument();
-    expect(within(card).queryAllByRole('button')).toHaveLength(0);
   });
 
   it('gives the Member the GHTK tracking number and GHTK\'s estimated delivery', async () => {

@@ -59,9 +59,13 @@ public class GhtkShipmentService {
         this.clock = clock;
     }
 
-    /** "Đã chuẩn bị xong" goes to GHTK when live shipments are on or the order already is at GHTK (FR-08-085). */
+    /**
+     * "Đã chuẩn bị xong" of every GHTK shipment goes to GHTK (Session 2026-12-12): retail GHTK orders no longer use the
+     * simulated partner portal, so with the switch off or without GHTK configuration the packing answers 503 instead
+     * of a simulated step.
+     */
     public boolean handles(RetailShipment shipment) {
-        return !shipment.isShopDelivery() && (shipment.isLiveGhtk() || properties.isEnabled());
+        return !shipment.isShopDelivery();
     }
 
     /**
@@ -81,6 +85,10 @@ public class GhtkShipmentService {
                 adopt(shipment, existing.get(), actorId, actorLabel, now);
                 return;
             }
+        }
+        // The switch only stops new creations; an order already at GHTK is still adopted above and followed (sync, webhook).
+        if (!properties.isEnabled()) {
+            throw new RetailIntegrationUnavailableException("Tạo đơn GHTK đang tắt.");
         }
         switch (gateway.create(request(shipment, partnerOrderId))) {
             case GhtkShipmentGateway.Created created -> shipment.ghtkCreated(created.label(), created.fee(),

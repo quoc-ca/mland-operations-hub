@@ -17,7 +17,7 @@ credentials are available.
 **Delivery redesign (Session 2026-12-09, after the defense committee's
 feedback)**: delivery inside the branch's inner-city wards is made by the shop's
 own Staff for a flat 30,000 VND, at most three attempts, each agreed with the
-customer first; other addresses go to GHTK (simulated partner portal in V1), and
+customer first; other addresses go to GHTK (real GHTK orders, Session 2026-12-12), and
 out-of-zone branch orders over 20,000,000 VND are pickup only. Delivery is
 prepaid, the customer inspects the goods with the shipper (đồng kiểm) before
 signing, and nothing is returned after sign-off. Failed deliveries, GHTK returns
@@ -72,7 +72,9 @@ baseline inventories must be synchronized with this decision before implementati
   provider API, stores the returned tracking identifiers, receives status
   webhooks, and uses status retrieval as a fallback. *(Deferred beyond V1,
   Session 2026-11-25: V1 records the shipment in the platform and the simulated
-  GHTK partner portal records its steps.)*
+  GHTK partner portal records its steps. Lifted by Session 2026-12-11 and, for
+  every retail GHTK order, by Session 2026-12-12: the order is created at GHTK
+  and its steps come from GHTK.)*
 - Delivery status is visible to the Member. *(Session 2026-12-09 replaces "no
   delivery-failure resolution, cancellation or refund workflows": FE-08 now
   counts failed attempts, cancels the order after three failures, a GHTK return
@@ -423,7 +425,9 @@ configuration, accounting, or executive reporting in FE-10.
   shipments received, picked up and delivered, the average time from pickup
   to delivery, shipping fees of delivered shipments, a trend chart and a
   per-branch table. No failed delivery or return. Until FE-01 adds the role,
-  Staff keeps recording the two courier steps as a simulation.
+  Staff keeps recording the two courier steps as a simulation. *(Superseded for
+  retail orders, Session 2026-12-12: the portal shows FE-07 custom-order
+  shipments only.)*
 - Q: FE-01 now provides `CARRIER` (V190, Sơn). What changes? → A: (Thinh,
   2026-11-20) The FE-01 partner home stays at `/carrier` and links to the
   orders page, now `/carrier/orders`; statistics stay at `/carrier/stats`.
@@ -482,7 +486,8 @@ configuration, accounting, or executive reporting in FE-10.
 - Q: Which GHTK functions are in V1? → A: (Thinh, 2026-11-25) Only the delivery-fee
   quotation (FR-08-024). The shipment record, its internal tracking number and its
   status history live in the platform; the GHTK partner portal (Session 2026-11-20)
-  records "Đã lấy hàng" and "Giao thành công". Shipment creation, retry, webhook,
+  records "Đã lấy hàng" and "Giao thành công". *(Superseded, Session 2026-12-12:
+  retail GHTK orders are created at GHTK and leave the portal.)* Shipment creation, retry, webhook,
   status API and provider estimated delivery (FR-08-025 to FR-08-034) wait for a real
   partner agreement. The route allowlist of the partner role includes `/carrier`,
   `/carrier/orders` and `/carrier/stats`.
@@ -632,7 +637,8 @@ All answers below are Thinh's decisions of 2026-12-09 unless marked otherwise.
   are already at the branch and return to stock at once. Cash pickup orders keep
   their own 72-hour rule (FR-08-043/046) and need no refund.
 - Q: What happens with GHTK failures? → A: GHTK retries on its own; V1 records
-  its result through the simulated partner portal. A GHTK return is handled like
+  its result through the simulated partner portal (since Session 2026-12-12:
+  from GHTK's own status, FR-08-082). A GHTK return is handled like
   three failed attempts (goods refunded, fee kept), except a return because the
   inspection failed, which is refunded in full.
 - Q: How is money refunded? → A: By hand, outside the system. The cancellation
@@ -735,6 +741,8 @@ below are Thinh's decisions of 2026-12-10.
   "Chờ nhận lại hàng" follows "Đã giao GHTK" and offers "Đã nhận lại hàng", asked
   again before it is recorded. On a `HANDED_TO_CARRIER` shipment the GHTK partner
   portal offers "Hoàn về shop" and "Đồng kiểm không đạt", each asked again.
+  *(Superseded, Session 2026-12-12: the portal no longer has these buttons; a
+  GHTK return comes from GHTK.)*
 
 ### Session 2026-12-11 (refund on the VNPay sandbox)
 
@@ -762,7 +770,8 @@ carriage part (insurance 0.5% of a declared value from 1,000,000 VND).
 - Q: Does V1 create real GHTK orders? → A: Yes, behind a switch (Thinh,
   2026-12-11). With live shipments on, a GHTK branch order gets a real GHTK
   order (FR-08-079 to FR-08-086); with them off, the simulated partner portal
-  of Session 2026-11-20 works as before. This lifts the deferral of FR-08-025
+  of Session 2026-11-20 works as before. *(Superseded, Session 2026-12-12: with
+  them off, packing a GHTK order is refused; there is no simulated path.)* This lifts the deferral of FR-08-025
   to FR-08-030 in Session 2026-11-25 for live mode. A production deployment runs
   with live shipments on, so FR-08-031 still holds there.
 - Q: When is the GHTK order created? → A: When Staff record "Đã chuẩn bị xong"
@@ -771,7 +780,8 @@ carriage part (insurance 0.5% of a declared value from 1,000,000 VND).
   GHTK cancel. This amends FR-08-025.
 - Q: What happens to the simulated portal in live mode? → A: It still lists the
   retail GHTK shipments, read-only; their steps come from GHTK (FR-08-085).
-  Custom-order shipments (FE-07) keep using the portal unchanged.
+  Custom-order shipments (FE-07) keep using the portal unchanged. *(Superseded,
+  Session 2026-12-12: the portal no longer lists retail shipments.)*
 - Q: How does the platform learn the GHTK status? → A: GHTK's webhook, plus a
   periodic status job for a missed webhook and for local runs that GHTK cannot
   reach (FR-08-083, FR-08-084).
@@ -783,10 +793,35 @@ carriage part (insurance 0.5% of a declared value from 1,000,000 VND).
   refunded because GHTK carried the parcel (Thinh, 2026-12-11). GHTK has no
   "inspection failed" status, so a live GHTK shipment never gets the full refund
   of `INSPECTION_FAILED`; that result stays with shop delivery and the simulated
-  portal.
+  portal (since Session 2026-12-12: with shop delivery only).
 - Q: Which GHTK order tags? → A: Tag 2 (Giá trị cao/Đặc biệt) and tag 10 (Cho
   xem hàng). The tag 11 named in Session 2026-12-09 is not in GHTK's list; "cho
   xem hàng" is tag 10 (api.ghtk.vn, read 2026-12-11).
+
+### Session 2026-12-12 (retail GHTK orders leave the simulated partner portal)
+
+- Q: Do retail GHTK orders still use the simulated partner portal? → A: No
+  (Thinh, 2026-12-12). The deployments now carry the GHTK configuration of
+  FR-08-086, so FE-08 no longer uses the simulated path. Every GHTK branch
+  order is created at GHTK when Staff record "Đã chuẩn bị xong"; its steps and
+  its return come only from GHTK (webhook and status job, FR-08-082 to
+  FR-08-084). The portal (role `CARRIER`, `/carrier/orders`, `/carrier/stats`)
+  stays for the FE-07 custom-order shipments, as already approved for FE-07; it
+  no longer lists retail shipments and answers 404 for a retail shipment id.
+  Its "Trả hàng" and "Đã hủy" tabs go away: custom-order shipments have neither.
+- Q: What if live shipments are off or GHTK is not configured? → A: "Đã chuẩn
+  bị xong" on a GHTK order is refused with 503
+  `RETAIL_INTEGRATION_UNAVAILABLE`, nothing is sent and the order stays
+  `PREPARING`. The switch `GHTK_SHIPMENT_ENABLED` still stops only new
+  creations: an order whose creation is `UNKNOWN` is still looked up and
+  adopted, and created orders keep following GHTK.
+- Q: What becomes of FR-08-070 and the 409 `RETAIL_CARRIER_LIVE`? → A: The
+  portal's "Hoàn về shop" and "Đồng kiểm không đạt" go away for retail
+  orders: a GHTK return arrives as GHTK's status with `CARRIER_RETURNED`
+  (FR-08-082), and `INSPECTION_FAILED` stays with shop delivery
+  (FR-08-065). The 409 is no longer needed because no retail shipment reaches
+  the portal. Shipments moved by the portal earlier keep their history; no
+  migration.
 
 ## User Scenarios & Testing
 
@@ -1632,12 +1667,13 @@ Switching to pickup, pickup hold, GHTK returns
   the branch's sellable stock at once, and create a goods-only refund request.
   Cash pickup orders keep FR-08-043/FR-08-046. Orders that were ready for pickup
   before this rule is released get no deadline.
-- **FR-08-070**: The simulated GHTK partner portal MUST add two results for a
-  `HANDED_TO_CARRIER` shipment: "Hoàn về shop" (`CARRIER_RETURNED`, the customer
-  could not be reached or refused) and "Đồng kiểm không đạt"
-  (`INSPECTION_FAILED`). Both move it to `RETURNING` and cancel the branch order;
-  the first creates a goods-only refund request, the second a full one. V1 does
-  not model GHTK's own retries.
+- **FR-08-070** *(amended Session 2026-12-12)*: A GHTK return MUST come from
+  GHTK's own status (FR-08-082): the shipment moves to `RETURNING`, the branch
+  order is cancelled with `CARRIER_RETURNED` (the customer could not be reached
+  or refused) and a goods-only refund request is created. The simulated partner
+  portal MUST NOT record any step or result of a retail shipment;
+  `INSPECTION_FAILED` with its full refund is recorded only on shop delivery
+  (FR-08-065). V1 does not model GHTK's own retries.
 
 Refunds, stock and benefits
 
@@ -1766,9 +1802,9 @@ Live GHTK shipments (Session 2026-12-11, approved by Tech Lead Phan Sơn)
   local profile, for live shipments that are `READY_FOR_CARRIER` or
   `HANDED_TO_CARRIER` or whose creation state is `UNKNOWN`, at most 100 per run,
   least recently read first; a GHTK error leaves the shipment for the next run.
-- **FR-08-085**: In live mode the GHTK partner portal MUST show live retail
-  shipments with their GHTK label and status and no buttons, and the server MUST
-  refuse a portal step on them (409 `RETAIL_CARRIER_LIVE`). The Staff card MUST
+- **FR-08-085** *(amended Session 2026-12-12)*: The simulated partner portal
+  MUST NOT list retail shipments and MUST answer 404 for a retail shipment id;
+  it serves FE-07 custom-order shipments only. The Staff card MUST
   show the GHTK label, GHTK status, last update and any creation error. The
   Member card MUST show the GHTK label as tracking number and GHTK's estimated
   delivery (FR-08-030). Whether a shipment is live is fixed when it is created
@@ -1779,7 +1815,9 @@ Live GHTK shipments (Session 2026-12-11, approved by Tech Lead Phan Sơn)
   300000), reusing `GHTK_BASE_URL`, `GHTK_TOKEN`, `GHTK_CLIENT_SOURCE` and
   `GHTK_PICKUP_ADDRESS/PROVINCE/DISTRICT/WARD`. When live shipments are on but
   a required value is missing, "Đã chuẩn bị xong" MUST be refused with
-  `RETAIL_INTEGRATION_UNAVAILABLE` and nothing is sent.
+  `RETAIL_INTEGRATION_UNAVAILABLE` and nothing is sent. Since Session
+  2026-12-12 the same refusal applies when live shipments are off: no simulated
+  path remains for retail GHTK orders.
 - **FR-08-087** (approved 2026-12-12, Tech Lead: Phan Sơn): An
   inner-city ward MUST count only under the administrative directory version it
   was saved with. When the active directory changes (for example to the
@@ -1855,9 +1893,10 @@ PREPARING/AWAITING_SHIPPER/SCHEDULING/SCHEDULED
         ──Member switches to pickup──> SWITCHED_TO_PICKUP (order becomes pickup)
 ```
 
-GHTK (simulated partner portal) adds `HANDED_TO_CARRIER ──"Hoàn về shop" /
-"Đồng kiểm không đạt"──> RETURNING ──> RETURNED`, and `PREPARING` or
-`READY_FOR_CARRIER ──Member switches──> SWITCHED_TO_PICKUP`.
+GHTK (GHTK's own status since Session 2026-12-12, FR-08-082) adds
+`HANDED_TO_CARRIER ──GHTK return──> RETURNING ──Staff "Đã nhận lại hàng"──>
+RETURNED`, and `PREPARING` or `READY_FOR_CARRIER ──Member switches──>
+SWITCHED_TO_PICKUP`.
 
 Paid pickup (VNPay, zero-total or switched): ready for pickup ── 72 hours without
 handover ──> cancelled, stock returned, goods-only refund request.

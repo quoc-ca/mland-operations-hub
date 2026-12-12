@@ -311,9 +311,10 @@ when they implement; they are not yet a baseline. Migrations are append-only
   "GHTK"; `reason` holds the GHTK status and reason codes.
 - `mock_tracking_number` stays; the views show `ghtk_label` instead when present.
 - Endpoints: `POST /api/v1/integrations/ghtk/shipment-updates` (GHTK webhook,
-  form-encoded, secret in `hash`); Staff `PACKED` unchanged in shape; carrier
-  portal transitions answer 409 `RETAIL_CARRIER_LIVE` on a live shipment; Staff,
-  carrier and Member shipment views add the GHTK label, GHTK status text, last
+  form-encoded, secret in `hash`); Staff `PACKED` unchanged in shape; the
+  carrier portal no longer holds retail shipments (Session 2026-12-12, so no
+  409 `RETAIL_CARRIER_LIVE`); Staff
+  and Member shipment views add the GHTK label, GHTK status text, last
   update, creation error (Staff only) and estimated delivery.
 
 ### RetailRefundRequest (FR-08-071, FR-08-072)

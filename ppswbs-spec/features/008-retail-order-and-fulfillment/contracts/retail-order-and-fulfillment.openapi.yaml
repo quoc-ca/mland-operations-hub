@@ -412,10 +412,12 @@ paths:
           $ref: '#/components/responses/Conflict'
   /carrier/shipments:
     get:
-      summary: List GHTK shipments of every branch for the GHTK partner portal
+      summary: List the custom-order shipments of the simulated GHTK partner portal
       description: >-
         Session 2026-11-20. Only an active account with role CARRIER (added by
-        FE-01). Newest first. The partner sees where to collect, whom to
+        FE-01). Newest first. Session 2026-12-12: lists only FE-07 custom-order
+        shipments (ids prefixed CUST_SHIP_); retail GHTK shipments are created
+        at GHTK and never appear here. The partner sees where to collect, whom to
         deliver to and the shipping fee; never product prices, vouchers,
         points or Member account data.
       security:
@@ -457,10 +459,10 @@ paths:
       description: >-
         PICKED_UP moves READY_FOR_CARRIER to HANDED_TO_CARRIER; DELIVERED moves
         HANDED_TO_CARRIER (or an older IN_TRANSIT shipment) to DELIVERED and
-        completes the branch order. Packing stays with Staff. A stale
-        expectedVersion is refused. Session 2026-12-11 (FR-08-085): a live GHTK
-        shipment is read-only here and any step answers 409
-        RETAIL_CARRIER_LIVE ("Đơn này do GHTK cập nhật trạng thái.").
+        completes the order. Packing stays with Staff. A stale
+        expectedVersion is refused. Session 2026-12-12 (FR-08-070, FR-08-085):
+        only FE-07 custom-order shipments; a retail shipment id answers 404,
+        so RETAIL_CARRIER_LIVE is no longer used.
       security:
         - firebaseBearer: []
       parameters:
@@ -566,7 +568,7 @@ paths:
       summary: Record a Staff step of a branch order shipment
       description: >-
         GHTK: Staff or Manager packs (action PACKED, or the older nextStatus
-        READY_FOR_CARRIER); later steps are the partner's. SHOP_DELIVERY
+        READY_FOR_CARRIER); later steps are GHTK's (webhook, status job). SHOP_DELIVERY
         (FR-08-059 to FR-08-064, Session 2026-12-10): PACKED by Staff or
         Manager; TAKE, SCHEDULE, RESCHEDULE_CUSTOMER, RESCHEDULE_SHOP, DEPART,
         DELIVERED and FAIL by any active Staff of the branch, never a Manager
@@ -584,7 +586,11 @@ paths:
         unknown answer keeps PREPARING with 200 and records the creation state
         on the shipment (ghtk.creationState FAILED or UNKNOWN). Live
         configuration incomplete or GHTK rejecting the token answers 503
-        RETAIL_INTEGRATION_UNAVAILABLE without a state change.
+        RETAIL_INTEGRATION_UNAVAILABLE without a state change. Session
+        2026-12-12: with GHTK_SHIPMENT_ENABLED off, PACKED on a GHTK shipment
+        also answers 503 (no simulated path), except that an order whose
+        creation is UNKNOWN is still looked up and adopted; the courier steps
+        of a GHTK shipment are always refused (409).
       security:
         - firebaseBearer: []
       parameters:
@@ -1543,8 +1549,8 @@ components:
         live:
           type: boolean
           description: >-
-            True for a live GHTK shipment (FR-08-085): shown read-only, the
-            courier steps answer 409 RETAIL_CARRIER_LIVE.
+            Always false since Session 2026-12-12 (the portal holds custom-order
+            shipments only); kept for compatibility.
         status:
           $ref: '#/components/schemas/RetailShipmentStatus'
         version:
@@ -1614,11 +1620,11 @@ components:
       properties:
         action:
           type: string
-          enum: [PICKED_UP, DELIVERED, CARRIER_RETURNED, INSPECTION_FAILED]
+          enum: [PICKED_UP, DELIVERED]
           description: >-
-            CARRIER_RETURNED and INSPECTION_FAILED move the shipment to RETURNING,
-            cancel the paid branch order and request its refund (FR-08-071).
-            Refused with 409 RETAIL_CARRIER_LIVE on a live GHTK shipment.
+            Session 2026-12-12: CARRIER_RETURNED and INSPECTION_FAILED left the
+            portal with the retail shipments; a GHTK return comes from GHTK
+            (FR-08-070, FR-08-082).
         expectedVersion:
           type: integer
     CarrierTransitionResult:
@@ -1863,8 +1869,9 @@ components:
     GhtkShipmentFacts:
       type: object
       description: >-
-        FR-08-085 Staff card facts of a GHTK shipment. live is false for a
-        simulated shipment, whose other fields are null. Never carries the
+        FR-08-085 Staff card facts of a GHTK shipment. live is false until
+        GHTK has the order (and for a shipment simulated before Session
+        2026-12-12); the other fields are then null. Never carries the
         token, the raw GHTK payload or the partner order id.
       required: [live]
       properties:
@@ -2051,8 +2058,8 @@ components:
             for example its member limit is used up or held) and
             RETAIL_POINTS_CHANGED (the point balance or rule changed); the
             checkout drops the benefit and asks the Member to review again.
-            RETAIL_CARRIER_LIVE (409): a live GHTK shipment cannot be moved
-            from the partner portal (Session 2026-12-11).
+            RETAIL_CARRIER_LIVE is no longer used since Session 2026-12-12
+            (retail shipments left the partner portal).
         message:
           type: string
         correlationId:
