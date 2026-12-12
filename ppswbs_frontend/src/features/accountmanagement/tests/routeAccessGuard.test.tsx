@@ -182,7 +182,7 @@ describe('Revision R-404 / FR-046 / T074 & T076: RouteAccessGuard & Browser Rout
       expect(homeLink).toHaveAttribute('href', '/');
 
       // Verifies no role, scope, or forbidden disclosure
-      expect(screen.queryByText(/403|Forbidden|role|scope|admin|carrier/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/403|Forbidden|role|scope|admin/i)).not.toBeInTheDocument();
     });
   });
 
@@ -202,6 +202,42 @@ describe('Revision R-404 / FR-046 / T074 & T076: RouteAccessGuard & Browser Rout
       await waitFor(() => {
         expect(router.state.location.pathname).toBe('/login');
       });
+    });
+  });
+
+  describe('9. Retired /carrier* routes resolve to NotFoundPage (R-CAR-RET / T143)', () => {
+    const allRoles = ['MEMBER', 'STAFF', 'MANAGER', 'ADMIN'];
+
+    for (const role of allRoles) {
+      it(`renders 404 NotFoundPage for ${role} on /carrier and /carrier/shipments`, async () => {
+        for (const path of ['/carrier', '/carrier/shipments']) {
+          const session = mockControlledAuth('signed-in');
+          vi.spyOn(useCurrentAccountModule, 'useCurrentAccount').mockReturnValue(mockAccountSession(role));
+
+          renderRoutes(routes, { path, session });
+
+          expect(screen.getByText('404 Not Found')).toBeInTheDocument();
+          expect(screen.getByRole('heading', { name: 'Trang không tồn tại' })).toBeInTheDocument();
+          cleanup();
+        }
+      });
+    }
+
+    it('renders 404 NotFoundPage for guest on /carrier', async () => {
+      const session = mockControlledAuth('signed-out');
+      vi.spyOn(useCurrentAccountModule, 'useCurrentAccount').mockReturnValue({
+        account: null,
+        status: 'unauthenticated',
+        error: null,
+        reloadAccount: vi.fn(),
+        signOut: vi.fn(),
+        retry: vi.fn(),
+      });
+
+      renderRoutes(routes, { path: '/carrier', session });
+
+      expect(screen.getByText('404 Not Found')).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Trang không tồn tại' })).toBeInTheDocument();
     });
   });
 });

@@ -313,3 +313,18 @@ Do **NOT** sign off FE-001 or hand off to production until:
   - Command: `.\mvnw.cmd test "-Dtest=IdentityGateFilterTest,SecurityFilterChainSyncIT,AccountManagementSecurityIT,ModulithArchitectureTests"`
   - Result: **33/33 passed, 0 failures, 0 errors, BUILD SUCCESS** (`ModulithArchitectureTests`: 9/9 passed; `IdentityGateFilterTest`, `SecurityFilterChainSyncIT`, `AccountManagementSecurityIT`: 24/24 passed).
   - Note: Test execution uses `application-test.properties` (H2 in-memory `MODE=MySQL`); no DB schema/Flyway migration was added in `R-SEC-SYNC`.
+
+---
+
+## 4.12 Revision R-CAR-RET — Retire `CARRIER` Role & Frontend Cleanup (`T143`)
+
+**Date:** `2026-12-13`  
+**Verification status:** Frontend `accountmanagement` unit and router test suite **PASS** (`12/12` files passed, `146/146` tests passed).
+
+- **Implemented changes (`ppswbs_frontend`)**:
+  - `ppswbs_frontend/src/features/accountmanagement/accountmanagement.css`: removed dead `.carrier-today` CSS rules (lines 827–829).
+  - `ppswbs_frontend/src/features/accountmanagement/tests/routeAccessGuard.test.tsx`: removed `carrier` from the `/404` non-disclosure regex and added tests verifying `/carrier` and `/carrier/shipments` resolve to `NotFoundPage` (`404 Not Found` / `Trang không tồn tại`) for all active roles (`MEMBER`, `STAFF`, `MANAGER`, `ADMIN`) and guests.
+  - Note: `messages.profile.js` line 140 (`"compatible with the GHTK carrier"`) was intentionally preserved because it translates `"tương thích đơn vị vận chuyển GHTK"` (shipping carrier, not the retired `CARRIER` user role).
+- **Frontend test execution (`ppswbs_frontend`)**:
+  - Command: `npm test -- src/features/accountmanagement/tests/`
+  - Result: **12/12 files passed, 146/146 tests passed** (`routeAccessGuard.test.tsx`: 18/18 passed).
