@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useDesignReviewApi } from '../api/useDesignReviewApi';
+import ProtectedMediaImg from '../../../shared/ui/ProtectedMediaImg';
 
 export const FALLBACK_RING_PLACEHOLDER = 'data:image/svg+xml;utf8,' + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="200" height="200">' +
@@ -20,6 +21,8 @@ export default function DesignImage({ image, style, ...props }) {
   const directUrl = image?.imageUrl || image?.dataUrl || image?.previewUrl;
   const [loaded, setLoaded] = useState({ reference: null, url: null, failed: false });
 
+  const isProtectedApiUrl = typeof directUrl === 'string' && directUrl.startsWith('/api/');
+
   useEffect(() => {
     if (directUrl || !reference) return undefined;
     let active = true;
@@ -39,6 +42,17 @@ export default function DesignImage({ image, style, ...props }) {
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
   }, [api, reference, directUrl]);
+
+  if (isProtectedApiUrl) {
+    return (
+      <ProtectedMediaImg
+        {...props}
+        src={directUrl}
+        fallbackSrc={FALLBACK_RING_PLACEHOLDER}
+        style={style}
+      />
+    );
+  }
 
   const current = loaded.reference === reference ? loaded : { url: null, failed: false };
   const resolvedSrc = directUrl || current.url || (current.failed ? FALLBACK_RING_PLACEHOLDER : undefined);
