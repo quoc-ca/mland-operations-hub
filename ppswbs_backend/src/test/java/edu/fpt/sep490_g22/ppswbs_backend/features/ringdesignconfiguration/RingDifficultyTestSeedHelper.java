@@ -73,8 +73,6 @@ class RingDifficultyTestSeedHelper {
                             .mediumMax(new BigDecimal("6.0000"))
                             .hardMax(new BigDecimal("9.0000"))
                             .veryHardMax(new BigDecimal("11.0000"))
-                            .waxAbove(new BigDecimal("9.0000"))
-                            .silverClayGemstonesAbove(5)
                             .publishedBy("SYSTEM_SEED")
                             .publishedAt(now)
                             .build()));
@@ -172,7 +170,7 @@ class RingDifficultyTestSeedHelper {
     private void seedModel(String code, String pkg, String name, String mat, String shp, String defaults) {
         if (modelRepository.findByModelCode(code).isEmpty()) {
             modelRepository.save(RingCatalogueModel.builder()
-                    .modelCode(code).packageReference(pkg).name(name)
+                    .modelCode(code).renderMode("2D").name(name)
                     .materialReference(mat).shapeReference(shp)
                     .defaultComponents(defaults).isActive(true).build());
         }

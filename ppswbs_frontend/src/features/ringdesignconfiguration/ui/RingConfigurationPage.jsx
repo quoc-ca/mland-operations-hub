@@ -154,11 +154,11 @@ export default function RingConfigurationPage() {
     return () => document.removeEventListener('mousedown', handleOutside);
   }, [activeTab]);
 
-  // Initialize draft when model is selected
+  // Initialize draft when model is selected (block cross-mode 3D model into 2D configurator)
   useEffect(() => {
     if (options && mode === 'MODEL' && modelRef) {
       const selectedModel = options.models?.find((m) => m.modelReference === modelRef);
-      if (selectedModel) {
+      if (selectedModel && selectedModel.renderMode !== '3D') {
         resetDraftFromModel(selectedModel);
       }
     }
@@ -228,7 +228,7 @@ export default function RingConfigurationPage() {
       if (destination === 'history') {
         navigate('/my/designs');
       } else {
-        navigate(`/workshops/${encodeURIComponent(packageReference)}/design/${encodeURIComponent(targetId)}?saved=true`);
+        navigate(`/design/rings/${encodeURIComponent(targetId)}?saved=true`);
       }
     } catch (err) {
       if (isEmailNotVerifiedError(err)) {
@@ -309,8 +309,8 @@ export default function RingConfigurationPage() {
   };
 
   const backTarget = mode === 'MODEL'
-    ? `/workshops/${encodeURIComponent(packageReference)}/design/models`
-    : `/workshops/${encodeURIComponent(packageReference)}/design`;
+    ? '/design/rings/models'
+    : '/design/rings';
 
   const tabErrors = {
     materials: Boolean(clientValidation.errors.materialReference),

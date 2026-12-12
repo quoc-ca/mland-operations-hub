@@ -32,6 +32,8 @@ public class EvaluationResultDto {
 
     private String recommendedPackageReference;
 
+    private String packageUrl;
+
     private String materialDisclosure;
 
     private String recommendationReason;

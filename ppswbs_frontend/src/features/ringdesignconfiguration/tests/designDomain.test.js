@@ -61,7 +61,7 @@ describe('Design Draft Domain Logic', () => {
 
     const res = validateDraftClient(invalidDraft);
     expect(res.isValid).toBe(false);
-    expect(res.errors.packageReference).toBeDefined();
+    expect(res.errors.packageReference).toBeUndefined();
     expect(res.errors.materialReference).toBeDefined();
     expect(res.errors.shapeReference).toBeDefined();
     expect(res.errors.ringSize).toBeDefined();

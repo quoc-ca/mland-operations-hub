@@ -46,8 +46,9 @@ public class ManagerRingModelController {
     }
 
     @GetMapping("/catalogue-management/ring-models")
-    public ResponseEntity<List<ManagerRingModelDto>> listManagerRingModels() {
-        return ResponseEntity.ok(modelService.listModels(currentActor()));
+    public ResponseEntity<List<ManagerRingModelDto>> listManagerRingModels(
+            @RequestParam(name = "renderMode", required = false) String renderMode) {
+        return ResponseEntity.ok(modelService.listModels(currentActor(), renderMode));
     }
 
     @PostMapping("/catalogue-management/ring-models")

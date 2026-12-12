@@ -429,7 +429,7 @@ public class WorkshopOperationsFacadeImpl implements WorkshopOperationsFacade {
     public List<PublishedPackageRef> listPublishedPackages() {
         if (packageRepository == null) return List.of();
         return packageRepository.findByStateOrderByIdAsc(WorkshopPackageState.PUBLISHED).stream()
-                .map(pkg -> new PublishedPackageRef(String.valueOf(pkg.getId()), pkg.getName()))
+                .map(pkg -> new PublishedPackageRef(String.valueOf(pkg.getId()), pkg.getName(), pkg.getDescription()))
                 .toList();
     }
 }

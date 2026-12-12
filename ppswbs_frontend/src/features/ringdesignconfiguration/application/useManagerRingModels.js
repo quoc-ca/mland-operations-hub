@@ -7,12 +7,15 @@ import {
   cancelRingModelEditLock,
   commitRingModelUpdate,
   createRingModel,
+  getDifficultyTierRecommendations,
   hardDeleteRingModel,
   listManagerRingModels,
   openRingModelSseStream,
   saveRingModelWorkingDraft,
+  updateDifficultyTierRecommendations,
   uploadRingModelMedia,
 } from '../api/managerRingModelApi';
+import { listWorkshopPackages } from '../../../api/workshops';
 
 const AUTO_SAVE_INTERVAL_MS = 30_000;
 
@@ -48,7 +51,7 @@ function clearLocalDraft(uid, modelCode) {
   }
 }
 
-export function useManagerRingModels() {
+export function useManagerRingModels({ skipModels = false, skipTierMappings = false } = {}) {
   const http = useHttp();
   const { user, getIdToken } = useAuth();
   const uid = user?.uid || 'anon';
@@ -62,8 +65,16 @@ export function useManagerRingModels() {
   const [dirty, setDirty] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [mediaUnavailableError, setMediaUnavailableError] = useState(false);
   const [actionError, setActionError] = useState(null);
   const [actionNotice, setActionNotice] = useState(null);
+
+  const [tierMappings, setTierMappings] = useState([]);
+  const [publishedPackages, setPublishedPackages] = useState([]);
+  const [tierLoading, setTierLoading] = useState(false);
+  const [tierSaving, setTierSaving] = useState(false);
+  const [tierError, setTierError] = useState(null);
+  const [tierNotice, setTierNotice] = useState(null);
 
   const formRef = useRef(formState);
   formRef.current = formState;
@@ -83,9 +94,27 @@ export function useManagerRingModels() {
     }
   }, [http]);
 
+  const loadTierMappings = useCallback(async () => {
+    setTierLoading(true);
+    setTierError(null);
+    try {
+      const [mappingsRes, packagesRes] = await Promise.all([
+        getDifficultyTierRecommendations(http),
+        listWorkshopPackages().catch(() => []),
+      ]);
+      setTierMappings(Array.isArray(mappingsRes) ? mappingsRes : []);
+      setPublishedPackages(Array.isArray(packagesRes) ? packagesRes : []);
+    } catch (err) {
+      setTierError(err);
+    } finally {
+      setTierLoading(false);
+    }
+  }, [http]);
+
   useEffect(() => {
-    loadModels();
-  }, [loadModels]);
+    if (!skipModels) loadModels();
+    if (!skipTierMappings) loadTierMappings();
+  }, [loadModels, loadTierMappings, skipModels, skipTierMappings]);
 
   // Real-time SSE lock/unlock sync with exponential backoff
   useEffect(() => {
@@ -180,13 +209,15 @@ export function useManagerRingModels() {
         const localFallback = readLocalDraft(uid, modelCode);
         const source = locked.pendingDraft || localFallback || locked;
         setEditingCode(modelCode);
+        setMediaUnavailableError(false);
         setFormState({
-          packageReference: source.packageReference || '',
+          renderMode: locked.renderMode || source.renderMode || '2D',
           name: source.name || '',
           description: source.description || '',
           materialReference: source.materialReference || '',
           shapeReference: source.shapeReference || '',
           defaultComponents: source.defaultComponents || { components: [], attachments: [] },
+          default3dConfig: source.default3dConfig || null,
           imageMediaId: source.imageMediaId || null,
           active: Boolean(source.active),
         });
@@ -221,19 +252,19 @@ export function useManagerRingModels() {
     }
   }, [editingCode, http, uid]);
 
-  const commitEdit = useCallback(async () => {
+  const commitEdit = useCallback(async (overridePatch = null) => {
     if (!editingCode || !formState) return false;
     setSubmitting(true);
     setActionError(null);
     setActionNotice(null);
     try {
+      const merged = overridePatch ? { ...formState, ...overridePatch } : formState;
       const updated = await commitRingModelUpdate(
         http,
         editingCode,
         {
-          ...formState,
-          packageReference: formState.packageReference || null,
-          description: formState.description || null,
+          ...merged,
+          description: merged.description || null,
         },
         newCommandId(),
       );
@@ -262,7 +293,7 @@ export function useManagerRingModels() {
           http,
           {
             ...payload,
-            packageReference: payload.packageReference || null,
+            renderMode: payload.renderMode || '2D',
             description: payload.description || null,
           },
           newCommandId(),
@@ -305,14 +336,38 @@ export function useManagerRingModels() {
       if (!file) return null;
       setUploading(true);
       setActionError(null);
+      setMediaUnavailableError(false);
       try {
         const res = await uploadRingModelMedia(http, file, newCommandId());
         return res?.mediaId || null;
       } catch (err) {
+        if (err?.status === 503 || err?.code === 'MEDIA_DEPENDENCY_UNAVAILABLE') {
+          setMediaUnavailableError(true);
+        }
         setActionError(err);
         return null;
       } finally {
         setUploading(false);
+      }
+    },
+    [http],
+  );
+
+  const saveTierMappings = useCallback(
+    async (mappings) => {
+      setTierSaving(true);
+      setTierError(null);
+      setTierNotice(null);
+      try {
+        const updated = await updateDifficultyTierRecommendations(http, mappings, newCommandId());
+        setTierMappings(Array.isArray(updated) ? updated : []);
+        setTierNotice('saved');
+        return true;
+      } catch (err) {
+        setTierError(err);
+        return false;
+      } finally {
+        setTierSaving(false);
       }
     },
     [http],
@@ -328,8 +383,17 @@ export function useManagerRingModels() {
     dirty,
     submitting,
     uploading,
+    mediaUnavailableError,
     actionError,
     actionNotice,
+    tierMappings,
+    publishedPackages,
+    tierLoading,
+    tierSaving,
+    tierError,
+    tierNotice,
+    loadTierMappings,
+    saveTierMappings,
     updateForm,
     startEdit,
     cancelEdit,

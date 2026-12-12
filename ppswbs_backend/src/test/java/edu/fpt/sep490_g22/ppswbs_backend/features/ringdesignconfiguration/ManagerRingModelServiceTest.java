@@ -45,7 +45,6 @@ class ManagerRingModelServiceTest {
     @Mock private RingAttachmentRepository attachmentRepository;
     @Mock private DesignOptionRulesPort designOptionRulesPort;
     @Mock private SharedMediaFacade sharedMediaFacade;
-    @Mock private WorkshopOperationsFacade workshopOperationsFacade;
     @Mock private AccountFacade accountFacade;
     @Mock private RingModelSseService sseService;
     @Mock private PlatformTransactionManager transactionManager;
@@ -69,7 +68,6 @@ class ManagerRingModelServiceTest {
                 attachmentRepository,
                 designOptionRulesPort,
                 sharedMediaFacade,
-                workshopOperationsFacade,
                 accountFacade,
                 sseService,
                 new ObjectMapper(),
@@ -101,12 +99,11 @@ class ManagerRingModelServiceTest {
 
         when(modelRepository.findByModelCodeForUpdate("MOD-TEST")).thenReturn(Optional.of(model));
         when(modelRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
-        when(workshopOperationsFacade.listPublishedPackages()).thenReturn(List.of());
         when(designOptionRulesPort.evaluate(any())).thenReturn(EvaluationResultDto.builder()
                 .difficultyScore("1.50")
                 .difficultyLevel(DifficultyLevel.EASY)
                 .estimatedPrice("850000")
-                .recommendationCode(RecommendationCode.SIGNATURE_SILVER)
+                .recommendationCode(RecommendationCode.TIER_MAPPED)
                 .build());
 
         ManagerRingModelDto locked = service.acquireEditLock(managerA, "MOD-TEST", "idem-lock-1");
@@ -126,7 +123,6 @@ class ManagerRingModelServiceTest {
     @DisplayName("Blocks activation when TOO_RISKY or imageMediaId is null")
     void blocksActivationWhenTooRiskyOrMissingImage() {
         when(modelRepository.findByModelCode("MOD-RISKY")).thenReturn(Optional.empty());
-        when(workshopOperationsFacade.listPublishedPackages()).thenReturn(List.of());
         when(materialRepository.findByMaterialCode("MAT-SILVER-925")).thenReturn(Optional.of(new RingMaterial()));
         when(shapeRepository.findByShapeCode("SHP-CLASSIC-ROUND")).thenReturn(Optional.of(new RingShape()));
         when(designOptionRulesPort.evaluate(any())).thenReturn(EvaluationResultDto.builder()
@@ -137,12 +133,13 @@ class ManagerRingModelServiceTest {
 
         CreateRingModelRequest req = new CreateRingModelRequest(
                 "MOD-RISKY",
-                "PKG-COUPLE-SILVER",
+                "2D",
                 "Risky Ring",
                 "Desc",
                 "MAT-SILVER-925",
                 "SHP-CLASSIC-ROUND",
                 new DefaultComponentsPayload(List.of(), List.of()),
+                null,
                 UUID.randomUUID(),
                 true
         );

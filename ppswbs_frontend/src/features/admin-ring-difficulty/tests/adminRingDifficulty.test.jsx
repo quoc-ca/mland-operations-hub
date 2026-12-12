@@ -33,8 +33,6 @@ const activePolicyMock = {
     mediumMax: '6.0000',
     hardMax: '9.0000',
     veryHardMax: '11.0000',
-    waxAbove: '9.0000',
-    silverClayGemstonesAbove: 5,
   },
 };
 
@@ -98,10 +96,10 @@ describe('FE-09 Admin Ring Difficulty Configuration', () => {
 
     const badCutoff = validatePolicyCandidate({
       ...activePolicyMock,
-      thresholds: { ...activePolicyMock.thresholds, waxAbove: '12.0000' },
+      thresholds: { ...activePolicyMock.thresholds, mediumMax: '2.0000' },
     });
     expect(badCutoff.valid).toBe(false);
-    expect(badCutoff.fieldErrors['thresholds.waxAbove']).toBe('validation.waxBelowVeryHard');
+    expect(badCutoff.fieldErrors['thresholds.mediumMax']).toBe('validation.cutoffOrder');
 
     const badScore = validatePolicyCandidate({
       ...activePolicyMock,

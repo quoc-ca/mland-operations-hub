@@ -55,8 +55,6 @@ public class RingDifficultyPolicyAccessService {
                 version.getMediumMax(),
                 version.getHardMax(),
                 version.getVeryHardMax(),
-                version.getWaxAbove(),
-                version.getSilverClayGemstonesAbove(),
                 Map.copyOf(scoreMap)
         );
     }

@@ -38,7 +38,6 @@ public class PreviewResultDto {
         private String sampleName;
         private String difficultyScore;
         private DifficultyLevel difficultyLevel;
-        private RecommendationCode recommendationCode;
     }
 
     @Data

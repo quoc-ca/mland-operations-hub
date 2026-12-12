@@ -1,12 +1,11 @@
 import React from 'react';
-import { useParams, useNavigate } from 'react-router';
+import { useNavigate } from 'react-router';
 import { useAuth } from '../../../shared/auth/AuthProvider';
 import { useT } from '../../../shared/i18n/I18nProvider';
 import { messages } from '../messages';
 import '../ring-design.css';
 
 export default function RingDesignEntryPage() {
-  const { packageReference } = useParams();
   const navigate = useNavigate();
   const { status, userId } = useAuth();
   const isAuthenticated = status === 'signed-in' || Boolean(userId);
@@ -41,9 +40,10 @@ export default function RingDesignEntryPage() {
         </h2>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '1.5rem' }}>
-          {/* Card 1: Choose from models */}
+          {/* Card 1: Choose from suggested models (2D / 3D) */}
           <div
             className="ring-section-card"
+            data-testid="entry-models-card"
             style={{
               cursor: 'pointer',
               border: '2px solid #e2e8f0',
@@ -52,7 +52,7 @@ export default function RingDesignEntryPage() {
               flexDirection: 'column',
               justifyContent: 'space-between',
             }}
-            onClick={() => navigate(`/workshops/${encodeURIComponent(packageReference)}/design/models`)}
+            onClick={() => navigate('/design/rings/models')}
           >
             <div>
               <div style={{ fontSize: '2.5rem', marginBottom: '1rem' }}>💍</div>
@@ -66,10 +66,11 @@ export default function RingDesignEntryPage() {
             <button
               type="button"
               className="ring-btn-primary"
+              data-testid="entry-models-start-btn"
               style={{ marginTop: '1.5rem' }}
               onClick={(e) => {
                 e.stopPropagation();
-                navigate(`/workshops/${encodeURIComponent(packageReference)}/design/models`);
+                navigate('/design/rings/models');
               }}
             >
               {t('selectModel')}
@@ -79,6 +80,7 @@ export default function RingDesignEntryPage() {
           {/* Card 2: Blank 2D design */}
           <div
             className="ring-section-card"
+            data-testid="entry-2d-card"
             style={{
               cursor: 'pointer',
               border: '2px solid #e2e8f0',
@@ -87,7 +89,7 @@ export default function RingDesignEntryPage() {
               flexDirection: 'column',
               justifyContent: 'space-between',
             }}
-            onClick={() => navigate(`/workshops/${encodeURIComponent(packageReference)}/design/configure?mode=BLANK`)}
+            onClick={() => navigate('/design/rings/configure?mode=BLANK')}
           >
             <div>
               <div style={{ fontSize: '2.5rem', marginBottom: '1rem' }}>✨</div>
@@ -101,10 +103,11 @@ export default function RingDesignEntryPage() {
             <button
               type="button"
               className="ring-btn-secondary"
+              data-testid="entry-2d-start-btn"
               style={{ marginTop: '1.5rem', width: '100%' }}
               onClick={(e) => {
                 e.stopPropagation();
-                navigate(`/workshops/${encodeURIComponent(packageReference)}/design/configure?mode=BLANK`);
+                navigate('/design/rings/configure?mode=BLANK');
               }}
             >
               {t('startConfiguring')}
@@ -124,7 +127,7 @@ export default function RingDesignEntryPage() {
               flexDirection: 'column',
               justifyContent: 'space-between',
             }}
-            onClick={() => navigate(`/workshops/${encodeURIComponent(packageReference)}/design/configure-3d`)}
+            onClick={() => navigate('/design/rings/configure-3d')}
           >
             <div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
@@ -147,7 +150,7 @@ export default function RingDesignEntryPage() {
               style={{ marginTop: '1.5rem', background: '#b45309' }}
               onClick={(e) => {
                 e.stopPropagation();
-                navigate(`/workshops/${encodeURIComponent(packageReference)}/design/configure-3d`);
+                navigate('/design/rings/configure-3d');
               }}
             >
               {t('start3DConfiguring')}
@@ -158,4 +161,3 @@ export default function RingDesignEntryPage() {
     </div>
   );
 }
-

@@ -23,10 +23,12 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.domain
 import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.dto.AttachmentSelectionDto;
 import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.dto.ComponentSelectionDto;
 import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.dto.EvaluationResultDto;
+import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.dto.Gemstone3dPlacementDto;
 import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.dto.ManagerRingModelDtos.*;
+import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.dto.RingSectorDto;
 import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.dto.SaveDesignVersionRequest;
 import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.rules.DesignOptionRulesPort;
-import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.facade.WorkshopOperationsFacade;
+import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.rules.RingSurfaceMath3d;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -51,13 +53,6 @@ public class ManagerRingModelService {
     private static final String MODEL_DRAFT_REF_PREFIX = "model-draft:";
     private static final String STAGING_REF_PREFIX = "staging:";
 
-    private static final Set<String> CANONICAL_PACKAGE_REFS = Set.of(
-            "PKG-COUPLE-SILVER",
-            "PKG-SIGNATURE-BRASS",
-            "PKG-SILVER-CLAY",
-            "PKG-WAX-CASTING"
-    );
-
     private static final String DEFAULT_RING_SIZE = "8";
     private static final BigDecimal DEFAULT_THICKNESS_MM = new BigDecimal("1.8");
     private static final BigDecimal DEFAULT_BAND_WIDTH_MM = new BigDecimal("3.5");
@@ -72,7 +67,6 @@ public class ManagerRingModelService {
     private final RingAttachmentRepository attachmentRepository;
     private final DesignOptionRulesPort designOptionRulesPort;
     private final SharedMediaFacade sharedMediaFacade;
-    private final WorkshopOperationsFacade workshopOperationsFacade;
     private final AccountFacade accountFacade;
     private final RingModelSseService sseService;
     private final ObjectMapper objectMapper;
@@ -89,7 +83,6 @@ public class ManagerRingModelService {
             RingAttachmentRepository attachmentRepository,
             DesignOptionRulesPort designOptionRulesPort,
             SharedMediaFacade sharedMediaFacade,
-            WorkshopOperationsFacade workshopOperationsFacade,
             AccountFacade accountFacade,
             RingModelSseService sseService,
             ObjectMapper objectMapper,
@@ -103,7 +96,6 @@ public class ManagerRingModelService {
         this.attachmentRepository = attachmentRepository;
         this.designOptionRulesPort = designOptionRulesPort;
         this.sharedMediaFacade = sharedMediaFacade;
-        this.workshopOperationsFacade = workshopOperationsFacade;
         this.accountFacade = accountFacade;
         this.sseService = sseService;
         this.objectMapper = objectMapper;
@@ -114,10 +106,18 @@ public class ManagerRingModelService {
 
     @Transactional(readOnly = true)
     public List<ManagerRingModelDto> listModels(CurrentAccountActor actor) {
+        return listModels(actor, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ManagerRingModelDto> listModels(CurrentAccountActor actor, String renderMode) {
         requireManager(actor);
-        Set<String> publishedPackageIds = loadPublishedPackageIds();
-        return modelRepository.findAllByOrderByIdAsc().stream()
-                .map(model -> toDto(model, publishedPackageIds))
+        String normalizedMode = normalizeRenderModeFilter(renderMode);
+        List<RingCatalogueModel> models = normalizedMode != null
+                ? modelRepository.findAllByRenderModeOrderByIdAsc(normalizedMode)
+                : modelRepository.findAllByOrderByIdAsc();
+        return models.stream()
+                .map(this::toDto)
                 .toList();
     }
 
@@ -195,20 +195,23 @@ public class ManagerRingModelService {
                     "Model code already exists: " + code);
         }
 
-        Set<String> publishedPackageIds = loadPublishedPackageIds();
+        String renderMode = normalizeRequiredRenderMode(request.renderMode());
+        Default3dConfigPayload normalized3d = "3D".equals(renderMode) ? normalize3dConfig(request.default3dConfig()) : null;
+
         validateModelInputs(
-                request.packageReference(),
+                renderMode,
                 request.materialReference(),
                 request.shapeReference(),
                 request.defaultComponents(),
-                publishedPackageIds
+                normalized3d
         );
 
         EvaluationResultDto evaluation = evaluateModel(
-                request.packageReference(),
+                renderMode,
                 request.materialReference(),
                 request.shapeReference(),
-                request.defaultComponents()
+                request.defaultComponents(),
+                normalized3d
         );
         if (Boolean.TRUE.equals(request.active())) {
             enforceActivationGuards(request.imageMediaId(), evaluation);
@@ -221,20 +224,21 @@ public class ManagerRingModelService {
 
         RingCatalogueModel saved = modelRepository.save(RingCatalogueModel.builder()
                 .modelCode(code)
-                .packageReference(normalizeBlank(request.packageReference()))
+                .renderMode(renderMode)
                 .name(request.name().trim())
                 .description(request.description())
                 .materialReference(request.materialReference().trim())
                 .shapeReference(request.shapeReference().trim())
                 .defaultComponents(toJson(request.defaultComponents()))
+                .default3dConfigJson(normalized3d != null ? toJson(normalized3d) : null)
                 .imageMediaId(request.imageMediaId())
                 .isActive(Boolean.TRUE.equals(request.active()))
                 .editStatus(RingModelEditStatus.IDLE)
                 .build());
 
         recordAudit(code, RingModelAuditAction.CREATE, actorId, "SUCCESS",
-                "Created ring model " + code + " (active=" + saved.getIsActive() + ")");
-        return toDto(saved, publishedPackageIds);
+                "Created ring model " + code + " (" + renderMode + ", active=" + saved.getIsActive() + ")");
+        return toDto(saved);
     }
 
     @Transactional
@@ -258,7 +262,7 @@ public class ManagerRingModelService {
 
         recordAudit(modelCode, RingModelAuditAction.LOCK_ACQUIRED, actorId, "SUCCESS", "Acquired edit lock");
         sseService.broadcastLockEvent(toLockEvent(saved));
-        return toDto(saved, loadPublishedPackageIds());
+        return toDto(saved);
     }
 
     @Transactional
@@ -285,7 +289,7 @@ public class ManagerRingModelService {
 
         recordAudit(modelCode, RingModelAuditAction.LOCK_CANCELLED, actorId, "SUCCESS", "Cancelled edit lock");
         sseService.broadcastLockEvent(toLockEvent(saved));
-        return toDto(saved, loadPublishedPackageIds());
+        return toDto(saved);
     }
 
     @Transactional
@@ -296,6 +300,7 @@ public class ManagerRingModelService {
                         "Ring model not found: " + modelCode));
 
         requireCallerLock(model, actorId);
+        rejectRenderModeMutation(model, request.renderMode());
 
         UpdateRingModelRequest previousPending = parsePendingDraft(model.getPendingDraftJson());
         if (request.imageMediaId() != null && !request.imageMediaId().equals(model.getImageMediaId())) {
@@ -312,7 +317,7 @@ public class ManagerRingModelService {
         RingCatalogueModel saved = modelRepository.save(model);
 
         recordAudit(modelCode, RingModelAuditAction.DRAFT_SAVED, actorId, "SUCCESS", "Saved working draft");
-        return toDto(saved, loadPublishedPackageIds());
+        return toDto(saved);
     }
 
     @Transactional
@@ -328,21 +333,25 @@ public class ManagerRingModelService {
                         "Ring model not found: " + modelCode));
 
         requireCallerLock(model, actorId);
+        rejectRenderModeMutation(model, request.renderMode());
 
-        Set<String> publishedPackageIds = loadPublishedPackageIds();
+        String renderMode = model.getRenderMode() != null ? model.getRenderMode().trim().toUpperCase() : "2D";
+        Default3dConfigPayload normalized3d = "3D".equals(renderMode) ? normalize3dConfig(request.default3dConfig()) : null;
+
         validateModelInputs(
-                request.packageReference(),
+                renderMode,
                 request.materialReference(),
                 request.shapeReference(),
                 request.defaultComponents(),
-                publishedPackageIds
+                normalized3d
         );
 
         EvaluationResultDto evaluation = evaluateModel(
-                request.packageReference(),
+                renderMode,
                 request.materialReference(),
                 request.shapeReference(),
-                request.defaultComponents()
+                request.defaultComponents(),
+                normalized3d
         );
         if (Boolean.TRUE.equals(request.active())) {
             enforceActivationGuards(request.imageMediaId(), evaluation);
@@ -362,12 +371,12 @@ public class ManagerRingModelService {
         boolean wasActive = Boolean.TRUE.equals(model.getIsActive());
         boolean willBeActive = Boolean.TRUE.equals(request.active());
 
-        model.setPackageReference(normalizeBlank(request.packageReference()));
         model.setName(request.name().trim());
         model.setDescription(request.description());
         model.setMaterialReference(request.materialReference().trim());
         model.setShapeReference(request.shapeReference().trim());
         model.setDefaultComponents(toJson(request.defaultComponents()));
+        model.setDefault3dConfigJson(normalized3d != null ? toJson(normalized3d) : null);
         model.setImageMediaId(newMedia);
         model.setIsActive(willBeActive);
         model.setEditStatus(RingModelEditStatus.IDLE);
@@ -385,7 +394,7 @@ public class ManagerRingModelService {
             recordAudit(modelCode, RingModelAuditAction.DEACTIVATED, actorId, "SUCCESS", "Deactivated ring model");
         }
         sseService.broadcastLockEvent(toLockEvent(saved));
-        return toDto(saved, publishedPackageIds);
+        return toDto(saved);
     }
 
     @Transactional
@@ -423,17 +432,11 @@ public class ManagerRingModelService {
     }
 
     private void validateModelInputs(
-            String packageReference,
+            String renderMode,
             String materialReference,
             String shapeReference,
             DefaultComponentsPayload defaultComponents,
-            Set<String> publishedPackageIds) {
-        String pkg = normalizeBlank(packageReference);
-        if (pkg != null && !CANONICAL_PACKAGE_REFS.contains(pkg) && !publishedPackageIds.contains(pkg)) {
-            throw new RingDesignException(HttpStatus.UNPROCESSABLE_ENTITY, "DESIGN_MODEL_VALIDATION_FAILED",
-                    "Unsupported or unpublished packageReference: " + pkg);
-        }
-
+            Default3dConfigPayload default3dConfig) {
         if (materialRepository.findByMaterialCode(materialReference.trim()).isEmpty()) {
             throw new RingDesignException(HttpStatus.UNPROCESSABLE_ENTITY, "DESIGN_MODEL_VALIDATION_FAILED",
                     "Unknown materialReference: " + materialReference);
@@ -443,7 +446,13 @@ public class ManagerRingModelService {
                     "Unknown shapeReference: " + shapeReference);
         }
 
-        if (defaultComponents != null && defaultComponents.components() != null) {
+        if ("3D".equals(renderMode)) {
+            if (defaultComponents != null && defaultComponents.components() != null && !defaultComponents.components().isEmpty()) {
+                throw new RingDesignException(HttpStatus.UNPROCESSABLE_ENTITY, "DESIGN_MODEL_VALIDATION_FAILED",
+                        "3D models must place gemstones in default3dConfig.gemstones3d rather than defaultComponents.components.");
+            }
+            validate3dConfig(default3dConfig);
+        } else if (defaultComponents != null && defaultComponents.components() != null) {
             int totalGemstones = 0;
             for (ComponentDefaultDto comp : defaultComponents.components()) {
                 var gemstone = gemstoneRepository.findByGemstoneCode(comp.reference())
@@ -476,11 +485,68 @@ public class ManagerRingModelService {
         }
     }
 
+    private void validate3dConfig(Default3dConfigPayload config) {
+        if (config == null || config.sectorCount() == null || config.sectors() == null) {
+            throw new RingDesignException(HttpStatus.UNPROCESSABLE_ENTITY, "DESIGN_MODEL_VALIDATION_FAILED",
+                    "default3dConfig with sectorCount and sectors is required for 3D models.");
+        }
+        int sc = config.sectorCount();
+        if (sc < 1 || sc > 8 || config.sectors().size() != sc) {
+            throw new RingDesignException(HttpStatus.UNPROCESSABLE_ENTITY, "DESIGN_MODEL_VALIDATION_FAILED",
+                    "sectorCount must be 1..8 and match sectors.size().");
+        }
+        for (int i = 0; i < config.sectors().size(); i++) {
+            RingModelSectorDto s = config.sectors().get(i);
+            String prof = s.profileShape() != null ? s.profileShape().trim().toLowerCase() : "";
+            String tex = s.surfaceTexture() != null ? s.surfaceTexture().trim().toLowerCase() : "";
+            if (!RingSurfaceMath3d.SUPPORTED_PROFILES.contains(prof)) {
+                throw new RingDesignException(HttpStatus.UNPROCESSABLE_ENTITY, "DESIGN_MODEL_VALIDATION_FAILED",
+                        "Unsupported 3D profileShape at sector " + i + ": " + s.profileShape());
+            }
+            if (!RingSurfaceMath3d.SUPPORTED_TEXTURES.contains(tex)) {
+                throw new RingDesignException(HttpStatus.UNPROCESSABLE_ENTITY, "DESIGN_MODEL_VALIDATION_FAILED",
+                        "Unsupported 3D surfaceTexture at sector " + i + ": " + s.surfaceTexture());
+            }
+        }
+        List<RingModelGemstone3dDto> gems3d = config.gemstones3d() != null ? config.gemstones3d() : List.of();
+        if (gems3d.size() > MAX_TOTAL_GEMSTONES) {
+            throw new RingDesignException(HttpStatus.UNPROCESSABLE_ENTITY, "DESIGN_MODEL_VALIDATION_FAILED",
+                    "Total 3D gemstones cannot exceed " + MAX_TOTAL_GEMSTONES);
+        }
+        java.util.Map<String, Integer> countsByRef = new java.util.LinkedHashMap<>();
+        for (RingModelGemstone3dDto g : gems3d) {
+            var gemstone = gemstoneRepository.findByGemstoneCode(g.reference())
+                    .orElseThrow(() -> new RingDesignException(HttpStatus.UNPROCESSABLE_ENTITY,
+                            "DESIGN_MODEL_VALIDATION_FAILED", "Unknown gemstone reference: " + g.reference()));
+            int newCount = countsByRef.merge(gemstone.getGemstoneCode(), 1, Integer::sum);
+            if (newCount > gemstone.getMaxQuantity()) {
+                throw new RingDesignException(HttpStatus.UNPROCESSABLE_ENTITY, "DESIGN_MODEL_VALIDATION_FAILED",
+                        "Invalid quantity for gemstone " + g.reference());
+            }
+        }
+        SaveDesignVersionRequest clearanceReq = build3dEvalRequest("MAT-SILVER-925", "SHP-ROUND", null, config);
+        List<String> clearanceErrors = RingSurfaceMath3d.validateClearance3d(clearanceReq);
+        if (!clearanceErrors.isEmpty()) {
+            throw RingDesignException.businessInvalid("DESIGN_MODEL_VALIDATION_FAILED",
+                    "3D model geometry fails clearance checks.", clearanceErrors);
+        }
+    }
+
     private EvaluationResultDto evaluateModel(
-            String packageReference,
+            String renderMode,
             String materialReference,
             String shapeReference,
-            DefaultComponentsPayload defaultComponents) {
+            DefaultComponentsPayload defaultComponents,
+            Default3dConfigPayload default3dConfig) {
+        if ("3D".equalsIgnoreCase(renderMode)) {
+            SaveDesignVersionRequest evalRequest = build3dEvalRequest(
+                    materialReference.trim(),
+                    shapeReference.trim(),
+                    defaultComponents,
+                    default3dConfig
+            );
+            return designOptionRulesPort.evaluate(evalRequest);
+        }
         List<ComponentSelectionDto> components = defaultComponents != null && defaultComponents.components() != null
                 ? defaultComponents.components().stream()
                 .map(c -> ComponentSelectionDto.builder()
@@ -501,7 +567,7 @@ public class ManagerRingModelService {
                 : List.of();
 
         SaveDesignVersionRequest evalRequest = SaveDesignVersionRequest.builder()
-                .packageReference(normalizeBlank(packageReference))
+                .renderMode("2D")
                 .materialReference(materialReference.trim())
                 .shapeReference(shapeReference.trim())
                 .ringSize(DEFAULT_RING_SIZE)
@@ -512,6 +578,55 @@ public class ManagerRingModelService {
                 .build();
 
         return designOptionRulesPort.evaluate(evalRequest);
+    }
+
+    private SaveDesignVersionRequest build3dEvalRequest(
+            String materialReference,
+            String shapeReference,
+            DefaultComponentsPayload defaultComponents,
+            Default3dConfigPayload config) {
+        List<RingSectorDto> sectors = config != null && config.sectors() != null
+                ? config.sectors().stream()
+                .map(s -> RingSectorDto.builder()
+                        .sectorIndex(s.sectorIndex())
+                        .profileShape(s.profileShape().trim().toLowerCase())
+                        .surfaceTexture(s.surfaceTexture().trim().toLowerCase())
+                        .bandWidthMm(DEFAULT_BAND_WIDTH_MM)
+                        .thicknessMm(DEFAULT_THICKNESS_MM)
+                        .build())
+                .toList()
+                : List.of();
+        List<Gemstone3dPlacementDto> gems3d = config != null && config.gemstones3d() != null
+                ? config.gemstones3d().stream()
+                .map(g -> Gemstone3dPlacementDto.builder()
+                        .id(g.id())
+                        .reference(g.reference())
+                        .theta(g.theta())
+                        .vOffset(g.vOffset())
+                        .build())
+                .toList()
+                : List.of();
+        List<AttachmentSelectionDto> attachments = defaultComponents != null && defaultComponents.attachments() != null
+                ? defaultComponents.attachments().stream()
+                .map(a -> AttachmentSelectionDto.builder()
+                        .reference(a.reference())
+                        .quantity(a.quantity())
+                        .placement(a.placement())
+                        .build())
+                .toList()
+                : List.of();
+        return SaveDesignVersionRequest.builder()
+                .renderMode("3D")
+                .materialReference(materialReference)
+                .shapeReference(shapeReference)
+                .ringSize(DEFAULT_RING_SIZE)
+                .thicknessMm(DEFAULT_THICKNESS_MM)
+                .bandWidthMm(DEFAULT_BAND_WIDTH_MM)
+                .sectorCount(config != null ? config.sectorCount() : 1)
+                .sectors(sectors)
+                .gemstones3d(gems3d)
+                .attachments(attachments)
+                .build();
     }
 
     private void enforceActivationGuards(UUID imageMediaId, EvaluationResultDto evaluation) {
@@ -529,28 +644,29 @@ public class ManagerRingModelService {
         }
     }
 
-    private ManagerRingModelDto toDto(RingCatalogueModel model, Set<String> publishedPackageIds) {
+    private ManagerRingModelDto toDto(RingCatalogueModel model) {
+        String renderMode = model.getRenderMode() != null ? model.getRenderMode().trim().toUpperCase() : "2D";
         DefaultComponentsPayload defaults = parseDefaultComponents(model.getDefaultComponents());
+        Default3dConfigPayload default3d = "3D".equals(renderMode) ? parseDefault3dConfig(model.getDefault3dConfigJson()) : null;
         UpdateRingModelRequest pendingDraft = parsePendingDraft(model.getPendingDraftJson());
 
         String difficultyScore = null;
         String difficultyLevel = null;
         String estimatedPrice = null;
-        String recommendationCode = null;
         boolean selectable = false;
         String unavailableReason = null;
 
         try {
             EvaluationResultDto eval = evaluateModel(
-                    model.getPackageReference(),
+                    renderMode,
                     model.getMaterialReference(),
                     model.getShapeReference(),
-                    defaults
+                    defaults,
+                    default3d
             );
             difficultyScore = eval.getDifficultyScore();
             difficultyLevel = eval.getDifficultyLevel() != null ? eval.getDifficultyLevel().name() : null;
             estimatedPrice = eval.getEstimatedPrice();
-            recommendationCode = eval.getRecommendationCode() != null ? eval.getRecommendationCode().name() : null;
             selectable = model.getImageMediaId() != null
                     && eval.getDifficultyLevel() != null
                     && eval.getDifficultyLevel() != DifficultyLevel.TOO_RISKY;
@@ -561,19 +677,15 @@ public class ManagerRingModelService {
             unavailableReason = ex.getCode();
         }
 
-        String pkg = normalizeBlank(model.getPackageReference());
-        boolean stalePkg = pkg != null
-                && !CANONICAL_PACKAGE_REFS.contains(pkg)
-                && !publishedPackageIds.contains(pkg);
-
         return new ManagerRingModelDto(
                 model.getModelCode(),
-                pkg,
+                renderMode,
                 model.getName(),
                 model.getDescription(),
                 model.getMaterialReference(),
                 model.getShapeReference(),
                 defaults,
+                default3d,
                 model.getImageMediaId(),
                 Boolean.TRUE.equals(model.getIsActive()),
                 model.getEditStatus() != null ? model.getEditStatus().name() : RingModelEditStatus.IDLE.name(),
@@ -584,11 +696,9 @@ public class ManagerRingModelService {
                 difficultyScore,
                 difficultyLevel,
                 estimatedPrice,
-                recommendationCode,
                 selectable,
                 unavailableReason,
-                ringDesignRepository.existsBySourceModelReference(model.getModelCode()),
-                stalePkg
+                ringDesignRepository.existsBySourceModelReference(model.getModelCode())
         );
     }
 
@@ -624,10 +734,64 @@ public class ManagerRingModelService {
         }
     }
 
-    private Set<String> loadPublishedPackageIds() {
-        return workshopOperationsFacade.listPublishedPackages().stream()
-                .map(WorkshopOperationsFacade.PublishedPackageRef::packageId)
-                .collect(Collectors.toSet());
+    private String normalizeRequiredRenderMode(String renderMode) {
+        if (renderMode == null || renderMode.isBlank()) {
+            throw new RingDesignException(HttpStatus.UNPROCESSABLE_ENTITY, "DESIGN_MODEL_VALIDATION_FAILED",
+                    "renderMode is required (2D or 3D).");
+        }
+        String normalized = renderMode.trim().toUpperCase();
+        if (!"2D".equals(normalized) && !"3D".equals(normalized)) {
+            throw new RingDesignException(HttpStatus.UNPROCESSABLE_ENTITY, "DESIGN_MODEL_VALIDATION_FAILED",
+                    "renderMode must be 2D or 3D.");
+        }
+        return normalized;
+    }
+
+    private String normalizeRenderModeFilter(String renderMode) {
+        if (renderMode == null || renderMode.isBlank()) {
+            return null;
+        }
+        return normalizeRequiredRenderMode(renderMode);
+    }
+
+    private void rejectRenderModeMutation(RingCatalogueModel model, String requestedMode) {
+        if (requestedMode == null || requestedMode.isBlank()) {
+            return;
+        }
+        String current = model.getRenderMode() != null ? model.getRenderMode().trim().toUpperCase() : "2D";
+        if (!current.equalsIgnoreCase(requestedMode.trim())) {
+            throw new RingDesignException(HttpStatus.UNPROCESSABLE_ENTITY, "DESIGN_MODEL_VALIDATION_FAILED",
+                    "renderMode is immutable and cannot be changed from " + current + " to " + requestedMode);
+        }
+    }
+
+    private Default3dConfigPayload normalize3dConfig(Default3dConfigPayload config) {
+        if (config == null) {
+            return null;
+        }
+        List<RingModelSectorDto> normalizedSectors = config.sectors() == null ? List.of()
+                : config.sectors().stream()
+                .map(s -> new RingModelSectorDto(
+                        s.sectorIndex(),
+                        s.profileShape() != null ? s.profileShape().trim().toLowerCase() : null,
+                        s.surfaceTexture() != null ? s.surfaceTexture().trim().toLowerCase() : null,
+                        DEFAULT_BAND_WIDTH_MM,
+                        DEFAULT_THICKNESS_MM
+                ))
+                .toList();
+        List<RingModelGemstone3dDto> gems = config.gemstones3d() != null ? config.gemstones3d() : List.of();
+        return new Default3dConfigPayload(config.sectorCount(), normalizedSectors, gems);
+    }
+
+    private Default3dConfigPayload parseDefault3dConfig(String json) {
+        if (json == null || json.isBlank()) {
+            return null;
+        }
+        try {
+            return objectMapper.readValue(json, Default3dConfigPayload.class);
+        } catch (JsonProcessingException ex) {
+            return null;
+        }
     }
 
     private String resolveActorName(CurrentAccountActor actor) {

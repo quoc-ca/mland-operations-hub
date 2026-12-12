@@ -226,6 +226,42 @@ export function useWorkshopDesign3dDraft(
       : null;
   }, [draft]);
 
+  const resetDraftFromModel = useCallback((model) => {
+    if (!model || model.renderMode !== '3D') return;
+    const sectors = Array.isArray(model.sectors) && model.sectors.length > 0
+      ? model.sectors.map((s, idx) => ({
+          sectorIndex: s.sectorIndex ?? idx,
+          bandWidthMm: Number(s.bandWidthMm) || 3.5,
+          thicknessMm: Number(s.thicknessMm) || 1.8,
+          profileShape: s.profileShape || 'domed',
+          surfaceTexture: s.surfaceTexture || 'polished',
+        }))
+      : createDefault3dDraft(null).sectors;
+
+    setDraft({
+      renderMode: '3D',
+      packageReference: null,
+      sourceModelReference: model.modelReference || null,
+      materialReference: model.materialReference || 'MAT-SILVER-925',
+      shapeReference: model.shapeReference || 'SHP-CLASSIC-ROUND',
+      ringSize: '10',
+      sectorCount: model.sectorCount || sectors.length,
+      sectors,
+      components: [],
+      gemstones3d: Array.isArray(model.gemstones3d) ? model.gemstones3d : [],
+      attachments: Array.isArray(model.defaultAttachments) ? model.defaultAttachments : [],
+      engraving: {
+        enabled: false,
+        text: '',
+        placement: 'INNER_BAND',
+        items: [],
+        customImages: [],
+      },
+      previewImageUrl: null,
+    });
+    setIsDirty(false);
+  }, []);
+
   const resetFromSavedDesign = useCallback((designResponse) => {
     if (!designResponse) return;
     const snap = designResponse.componentSnapshot || {};
@@ -304,6 +340,7 @@ export function useWorkshopDesign3dDraft(
     updateEngraving,
     moveEngravingTransform,
     autoPlaceOuterEngraving,
+    resetDraftFromModel,
     resetFromSavedDesign,
     getPayloadForSave: (previewImageUrl) => normalize3dDraftForSave(draft, previewImageUrl),
   };

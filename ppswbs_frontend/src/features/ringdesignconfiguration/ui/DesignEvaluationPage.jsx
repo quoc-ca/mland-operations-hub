@@ -78,91 +78,54 @@ export default function DesignEvaluationPage() {
 
   const recommendation = useMemo(() => {
     const evalData = design?.evaluation || {};
-    const materialRef = design?.componentSnapshot?.materialReference || previewModel.material?.reference;
+    const code = evalData.recommendationCode;
+    const difficultyLevel = evalData.difficultyLevel || 'EASY';
 
-    // Prefer server-returned recommendation metadata when available
-    if (evalData.recommendationCode) {
-      const code = evalData.recommendationCode;
-      if (code === 'TOO_RISKY') {
-        return {
-          packageId: null,
-          packageName: null,
-          isTooRisky: true,
-          reason: evalData.recommendationReason || 'Mẫu nhẫn quá rủi ro để người dùng tự tay chế tạo',
-          note: evalData.materialDisclosure || 'Độ khó kỹ thuật vượt quá khả năng thực hiện an toàn tại workshop thủ công. Quý khách vui lòng gửi yêu cầu thiết kế riêng để nghệ nhân Mland gia công chuyên nghiệp.',
-        };
-      }
-      if (code === 'NO_COMPATIBLE_PACKAGE') {
-        return {
-          packageId: null,
-          packageName: null,
-          isTooRisky: false,
-          noCompatiblePackage: true,
-          reason: evalData.recommendationReason || 'Chất liệu hiện chưa có gói workshop tự làm tương thích.',
-          note: evalData.materialDisclosure || null,
-        };
-      }
-      const waxPkg = publishedPackages.find((p) => p.name?.toLowerCase().includes('wax')) || { packageId: '10', name: 'Gói Wax Casting' };
-      const silverClayPkg = publishedPackages.find((p) => p.name?.toLowerCase().includes('silver clay')) || { packageId: '8', name: 'Gói Silver Clay' };
-      const signaturePkg = publishedPackages.find((p) => p.name?.toLowerCase().includes('signature')) || { packageId: '6', name: 'Gói Signature Workshop' };
-      const pkgMap = {
-        WAX_CASTING: waxPkg,
-        SILVER_CLAY: silverClayPkg,
-        SIGNATURE_SILVER: signaturePkg,
-        SIGNATURE_BRASS: signaturePkg,
-      };
-      const matched = pkgMap[code];
-      const s999Disclosure = code === 'SILVER_CLAY' && materialRef === 'MAT-SILVER-925'
-        ? 'Lưu ý: Gói Silver Clay sử dụng bạc S999; bản thiết kế đã lưu của bạn vẫn giữ chất liệu Bạc 925.'
-        : null;
-      return {
-        packageId: matched?.packageId || null,
-        packageName: matched?.name || code,
-        reason: evalData.recommendationReason || '',
-        note: evalData.materialDisclosure || s999Disclosure || (code === 'WAX_CASTING' ? 'Workshop Wax Casting cần 2 buổi cách nhau ít nhất 2 ngày làm việc của xưởng.' : null),
-      };
-    }
-
-    const gemCount = previewModel.stones?.length || (previewModel.gemstones || []).reduce((sum, g) => sum + (Number(g.quantity) || 1), 0);
-    const rawDiff = evalData.difficultyScore ?? previewModel.difficultyScore ?? 1;
-    const diffScore = typeof rawDiff === 'number' ? rawDiff : (parseFloat(rawDiff) || 1);
-
-    const waxPkg = publishedPackages.find((p) => p.name?.toLowerCase().includes('wax')) || { packageId: '10', name: 'Gói Wax Casting' };
-    const silverClayPkg = publishedPackages.find((p) => p.name?.toLowerCase().includes('silver clay')) || { packageId: '8', name: 'Gói Silver Clay' };
-    const signaturePkg = publishedPackages.find((p) => p.name?.toLowerCase().includes('signature')) || { packageId: '6', name: 'Gói Signature Workshop' };
-
-    if (diffScore > 11) {
+    if (code === 'TOO_RISKY' || difficultyLevel === 'TOO_RISKY') {
       return {
         packageId: null,
+        packageUrl: null,
         packageName: null,
         isTooRisky: true,
-        reason: 'Mẫu nhẫn quá rủi ro để người dùng tự tay chế tạo',
-        note: 'Độ khó kỹ thuật vượt quá khả năng thực hiện an toàn tại workshop thủ công. Quý khách vui lòng gửi yêu cầu thiết kế riêng để nghệ nhân Mland gia công chuyên nghiệp.',
+        noMappedPackage: false,
+        reason: evalData.recommendationReason || 'Mẫu nhẫn quá rủi ro để người dùng tự tay chế tạo',
+        note: evalData.materialDisclosure || 'Độ khó kỹ thuật vượt quá khả năng thực hiện an toàn tại workshop thủ công. Quý khách vui lòng gửi yêu cầu thiết kế riêng để nghệ nhân Mland gia công chuyên nghiệp.',
       };
     }
-    if (diffScore > 9) {
+
+    if (code === 'NO_MAPPED_PACKAGE' || !evalData.recommendedPackageReference) {
       return {
-        packageId: waxPkg.packageId,
-        packageName: waxPkg.name || 'Gói Wax Casting',
-        reason: 'Nghệ thuật đúc sáp tinh xảo đảm bảo mọi chi tiết trên thiết kế của bạn sẽ nổi bật hơn',
-        note: 'workshop wax casting sẽ mất 2 buổi vào 2 ngày khác nhau',
+        packageId: null,
+        packageUrl: '/workshops',
+        packageName: null,
+        isTooRisky: false,
+        noMappedPackage: true,
+        reason: evalData.recommendationReason || 'Hiện chưa có gói workshop tự làm được cấu hình cho mức độ khó này.',
+        note: evalData.materialDisclosure || null,
       };
     }
-    if (gemCount > 5) {
-      return {
-        packageId: silverClayPkg.packageId,
-        packageName: silverClayPkg.name || 'Gói Silver Clay',
-        reason: 'Những viên đá quý của bạn sẽ tỏa sáng như những vì sao khi bạn chọn gói silverclay',
-        note: materialRef === 'MAT-SILVER-925' ? 'Lưu ý: Gói Silver Clay sử dụng bạc S999; bản thiết kế đã lưu vẫn giữ Bạc 925.' : null,
-      };
-    }
+
+    const ref = evalData.recommendedPackageReference;
+    const matched = publishedPackages.find(
+      (p) =>
+        String(p.packageId ?? '') === String(ref) ||
+        String(p.id ?? '') === String(ref) ||
+        String(p.packageReference ?? '') === String(ref) ||
+        String(p.code ?? '') === String(ref)
+    );
+    const resolvedPackageId = matched?.packageId ?? matched?.id ?? ref;
+    const resolvedUrl = evalData.packageUrl || (resolvedPackageId ? `/workshops/${encodeURIComponent(resolvedPackageId)}` : '/workshops');
+
     return {
-      packageId: signaturePkg.packageId,
-      packageName: signaturePkg.name || 'Gói Signature Workshop',
-      reason: 'Gói signature workshop đảm bảo thiết kế tinh tế của bạn sẽ đạt được kết quả tốt nhất',
-      note: null,
+      packageId: resolvedPackageId,
+      packageUrl: resolvedUrl,
+      packageName: matched?.name || ref,
+      isTooRisky: false,
+      noMappedPackage: false,
+      reason: matched?.description || evalData.recommendationReason || '',
+      note: evalData.materialDisclosure || null,
     };
-  }, [design, previewModel, publishedPackages]);
+  }, [design, publishedPackages]);
 
   const handleArchive = async () => {
     if (isAuthenticated) {
@@ -493,6 +456,48 @@ export default function DesignEvaluationPage() {
               </button>
             </div>
           </div>
+        ) : recommendation.noMappedPackage ? (
+          <div className="ring-section-card" data-testid="no-mapped-package-card">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
+              <div style={{ fontWeight: 700, fontSize: '1rem', color: '#0f172a' }}>
+                {t('rec.heading')}
+              </div>
+              <button
+                type="button"
+                className="ring-btn-secondary"
+                style={{ width: 'auto' }}
+                onClick={() => navigate('/workshops')}
+                data-testid="browse-workshops-btn"
+              >
+                {lang === 'en' ? 'Browse Workshops →' : 'Xem các gói Workshop →'}
+              </button>
+            </div>
+            <p
+              style={{
+                margin: '0.6rem 0 0',
+                fontSize: '0.85rem',
+                color: '#475569',
+                lineHeight: 1.45,
+              }}
+              data-testid="recommended-workshop-reason"
+            >
+              {recommendation.reason}
+            </p>
+            {recommendation.note && (
+              <p
+                style={{
+                  margin: '0.45rem 0 0',
+                  fontSize: '0.8rem',
+                  color: '#b45309',
+                  fontWeight: 600,
+                  lineHeight: 1.4,
+                }}
+                data-testid="recommended-workshop-note"
+              >
+                ⚠️ Ghi chú: {recommendation.note}
+              </p>
+            )}
+          </div>
         ) : (
           <div className="ring-section-card" data-testid="workshop-recommendation-card">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
@@ -508,7 +513,7 @@ export default function DesignEvaluationPage() {
                   color: '#ffffff',
                   width: 'auto',
                 }}
-                onClick={() => navigate(`/workshops/${encodeURIComponent(recommendation.packageId)}`)}
+                onClick={() => navigate(recommendation.packageUrl || `/workshops/${encodeURIComponent(recommendation.packageId)}`)}
                 data-testid="recommended-workshop-btn"
               >
                 {recommendation.packageName}
@@ -752,7 +757,7 @@ export default function DesignEvaluationPage() {
               className="ring-btn-secondary"
               onClick={() =>
                 navigate(
-                  `/workshops/${encodeURIComponent(packageReference)}/design/${is3dMode ? 'configure-3d' : 'configure'}?mode=EDIT&designId=${encodeURIComponent(
+                  `/design/rings/${is3dMode ? 'configure-3d' : 'configure'}?mode=EDIT&designId=${encodeURIComponent(
                     designId
                   )}`
                 )

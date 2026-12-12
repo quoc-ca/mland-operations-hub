@@ -22,11 +22,13 @@ vi.mock('../../../shared/i18n/I18nProvider', async () => {
 describe('3D Entry, Detail Modal & Chat Hover Recap Integration', () => {
   it('renders 3 starting mode cards including Interactive 3D Studio on EntryPage', () => {
     render(
-      <MemoryRouter initialEntries={['/workshops/PKG-COUPLE-SILVER/design']}>
+      <MemoryRouter initialEntries={['/design/rings']}>
         <RingDesignEntryPage />
       </MemoryRouter>,
     );
     expect(screen.getByTestId('ring-design-entry-page')).toBeTruthy();
+    expect(screen.getByTestId('entry-models-card')).toBeTruthy();
+    expect(screen.getByTestId('entry-2d-card')).toBeTruthy();
     expect(screen.getByTestId('entry-3d-card')).toBeTruthy();
     expect(screen.getByTestId('entry-3d-start-btn')).toBeTruthy();
   });

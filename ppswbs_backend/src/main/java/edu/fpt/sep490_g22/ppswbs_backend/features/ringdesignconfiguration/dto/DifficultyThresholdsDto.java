@@ -32,13 +32,4 @@ public class DifficultyThresholdsDto {
     @NotBlank
     @Pattern(regexp = DECIMAL_REGEX, message = "veryHardMax không hợp lệ")
     private String veryHardMax;
-
-    @NotBlank
-    @Pattern(regexp = DECIMAL_REGEX, message = "waxAbove không hợp lệ")
-    private String waxAbove;
-
-    @NotNull
-    @Min(0)
-    @Max(9)
-    private Integer silverClayGemstonesAbove;
 }

@@ -76,8 +76,6 @@ class AdminRingDifficultyIntegrationTest {
                         .mediumMax(active.getThresholds().getMediumMax())
                         .hardMax(active.getThresholds().getHardMax())
                         .veryHardMax(active.getThresholds().getVeryHardMax())
-                        .waxAbove(active.getThresholds().getWaxAbove())
-                        .silverClayGemstonesAbove(active.getThresholds().getSilverClayGemstonesAbove())
                         .build())
                 .build();
     }
@@ -98,9 +96,7 @@ class AdminRingDifficultyIntegrationTest {
 
         DesignOptionsResponseDto silverPkg = rulesPort.loadPackageOptions("PKG-COUPLE-SILVER", null);
         assertThat(silverPkg.getPackageReference()).isEqualTo("PKG-COUPLE-SILVER");
-        assertThat(silverPkg.getModels()).hasSize(8);
-        assertThat(silverPkg.getModels())
-                .allMatch(m -> "MAT-SILVER-925".equals(m.getMaterialReference()));
+        assertThat(silverPkg.getModels()).hasSize(12);
     }
 
     @Test
@@ -282,10 +278,9 @@ class AdminRingDifficultyIntegrationTest {
                 .attachments(List.of())
                 .engraving(EngravingInputDto.builder().enabled(false).build())
                 .build());
-        assertThat(silverClay.getRecommendationCode()).isEqualTo(RecommendationCode.SILVER_CLAY);
-        assertThat(silverClay.getMaterialDisclosure()).contains("S999");
+        assertThat(silverClay.getDifficultyLevel()).isEqualTo(DifficultyLevel.HARD);
 
-        // Copper -> NO_COMPATIBLE_PACKAGE
+        // Copper -> classified by score (dynamic recommendation resolved at design service layer)
         EvaluationResultDto copper = rulesPort.evaluate(SaveDesignVersionRequest.builder()
                 .materialReference("MAT-COPPER")
                 .shapeReference("SHP-CLASSIC-ROUND")
@@ -294,10 +289,10 @@ class AdminRingDifficultyIntegrationTest {
                 .attachments(List.of())
                 .engraving(EngravingInputDto.builder().enabled(false).build())
                 .build());
-        assertThat(copper.getRecommendationCode()).isEqualTo(RecommendationCode.NO_COMPATIBLE_PACKAGE);
+        assertThat(copper.getDifficultyLevel()).isEqualTo(DifficultyLevel.EASY);
         assertThat(copper.getRecommendedPackageReference()).isNull();
 
-        // Wax Casting (>9 and <=11)
+        // Very Hard (>9 and <=11)
         EvaluationResultDto wax = rulesPort.evaluate(SaveDesignVersionRequest.builder()
                 .materialReference("MAT-SILVER-925")
                 .shapeReference("SHP-TWISTED") // 1 + 2 = 3
@@ -308,7 +303,6 @@ class AdminRingDifficultyIntegrationTest {
                 .build());
         assertThat(wax.getDifficultyScore()).isEqualTo("9.5000");
         assertThat(wax.getDifficultyLevel()).isEqualTo(DifficultyLevel.VERY_HARD);
-        assertThat(wax.getRecommendationCode()).isEqualTo(RecommendationCode.WAX_CASTING);
 
         // Too Risky (>11)
         EvaluationResultDto tooRisky = rulesPort.evaluate(SaveDesignVersionRequest.builder()

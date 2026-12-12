@@ -486,8 +486,6 @@ export default function RingDifficultyPolicyPage() {
             { key: 'mediumMax', label: t('field.mediumMax'), mode: 'decimal' },
             { key: 'hardMax', label: t('field.hardMax'), mode: 'decimal' },
             { key: 'veryHardMax', label: t('field.veryHardMax'), mode: 'decimal' },
-            { key: 'waxAbove', label: t('field.waxAbove'), mode: 'decimal' },
-            { key: 'silverClayGemstonesAbove', label: t('field.silverClayGemstonesAbove'), mode: 'numeric' },
           ].map(({ key, label, mode }) => {
             const errKey = localValidation.fieldErrors[`thresholds.${key}`];
             const errId = `err-th-${key}`;

@@ -34,9 +34,12 @@ export default function RingConfiguration3DPage() {
   const t = Object.assign((key, params) => tFn(key, params), messages[lang]);
   const fmt = useFormat();
 
+  const mode = searchParams.get('mode') || 'BLANK_3D';
+  const modelRef = searchParams.get('modelRef') || null;
   const targetDesignId = searchParams.get('designId') || null;
   const api = useWorkshopRingDesignApi();
   const captureSnapshotRef = useRef(null);
+  const [crossModeError, setCrossModeError] = useState(null);
 
   const [loadedDesign, setLoadedDesign] = useState(null);
   const [initialLoading, setInitialLoading] = useState(Boolean(targetDesignId));
@@ -76,6 +79,7 @@ export default function RingConfiguration3DPage() {
     updateEngraving,
     moveEngravingTransform,
     autoPlaceOuterEngraving,
+    resetDraftFromModel,
     resetFromSavedDesign,
     getPayloadForSave,
   } = useWorkshopDesign3dDraft(packageReference, t);
@@ -132,6 +136,22 @@ export default function RingConfiguration3DPage() {
   };
 
   useEffect(() => {
+    if (!options || mode !== 'MODEL' || !modelRef || targetDesignId) return;
+    const selectedModel = options.models?.find((m) => m.modelReference === modelRef);
+    if (!selectedModel) return;
+    if (selectedModel.renderMode !== '3D') {
+      setCrossModeError(
+        lang === 'en'
+          ? 'Selected model is 2D-only and cannot be opened in 3D Studio.'
+          : 'Mẫu đã chọn là mẫu 2D, không thể mở trong 3D Studio.'
+      );
+      return;
+    }
+    setCrossModeError(null);
+    resetDraftFromModel(selectedModel);
+  }, [options, mode, modelRef, targetDesignId, resetDraftFromModel, lang]);
+
+  useEffect(() => {
     if (!targetDesignId) return;
     let active = true;
     async function loadExisting() {
@@ -169,10 +189,12 @@ export default function RingConfiguration3DPage() {
       let currentVersion = loadedDesign?.designVersion;
 
       if (!currentDesignId) {
+        const isModelHydration = mode === 'MODEL' && modelRef && !crossModeError;
         const created = await executeCreate({
-          startMode: 'BLANK_3D',
+          startMode: isModelHydration ? 'PUBLISHED_MODEL' : 'BLANK_3D',
+          ...(isModelHydration ? { sourceModelReference: modelRef } : {}),
           renderMode: '3D',
-          packageReference,
+          ...(packageReference ? { packageReference } : {}),
         });
         currentDesignId = created.designId;
         currentVersion = created.designVersion;
@@ -182,7 +204,7 @@ export default function RingConfiguration3DPage() {
       const snapshotUrl = captureSnapshotRef.current ? captureSnapshotRef.current() : null;
       const payload = getPayloadForSave(snapshotUrl);
       const saved = await executeSave(currentDesignId, payload, currentVersion, true);
-      navigate(`/workshops/${encodeURIComponent(packageReference)}/design/${encodeURIComponent(saved.designId)}`);
+      navigate(`/design/rings/${encodeURIComponent(saved.designId)}`);
     } catch (err) {
       if (isEmailNotVerifiedError(err)) {
         openVerificationRequiredNotice();
@@ -198,10 +220,10 @@ export default function RingConfiguration3DPage() {
     );
   }
 
-  if (optionsError) {
+  if (optionsError || crossModeError) {
     return (
       <div className="ring-design-container">
-        <div className="ring-error-card" role="alert">{optionsError}</div>
+        <div className="ring-error-card" role="alert">{crossModeError || optionsError}</div>
       </div>
     );
   }

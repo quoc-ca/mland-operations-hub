@@ -10,7 +10,9 @@ export default function AppLayout() {
   const location = useLocation();
 
   const isAuthPage = ['/sign-in', '/login', '/register', '/forgot-password'].includes(location.pathname);
-  const isRingConfigurator = /\/design\/(configure|blank|configure-3d)$/.test(location.pathname);
+  const isRingConfigurator =
+    /\/design\/(rings\/)?(configure|blank|configure-3d)$/.test(location.pathname) ||
+    /^\/catalogue-management\/ring-models\/(new|[^/]+\/edit)$/.test(location.pathname);
   const isOperationsWorkspace =
     location.pathname.startsWith('/operations') ||
     location.pathname.startsWith('/settlement') ||
