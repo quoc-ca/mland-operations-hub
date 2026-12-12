@@ -11,6 +11,7 @@ import {
   useEmailVerificationGate,
 } from '../../accountmanagement';
 import DesignImage from '../components/DesignImage';
+import ProtectedMediaImg from '../../../shared/ui/ProtectedMediaImg';
 import RingPreview from '../../ringdesignconfiguration/ui/RingPreview';
 import RingCanvas3D from '../../ringdesignconfiguration/ui/threed/RingCanvas3D';
 import { derivePreviewModel, derive3dPreviewModel, getRingCircumferenceMm, getRingDiameterMm } from '../../ringdesignconfiguration/domain/designPreview';
@@ -883,7 +884,7 @@ export default function DesignDetailPage() {
                             title="Bấm để xem ảnh khắc laser"
                           >
                             {imgUrl ? (
-                              <img
+                              <ProtectedMediaImg
                                 src={imgUrl}
                                 alt={`Ảnh khắc laser ${idx + 1}`}
                                 style={{ width: 56, height: 56, objectFit: 'contain', display: 'block' }}

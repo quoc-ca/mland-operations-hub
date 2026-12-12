@@ -22,6 +22,7 @@ import {
 import { messages as ringMessages } from '../../ringdesignconfiguration/messages';
 import { useDesignReviewApi } from '../api/useDesignReviewApi';
 import DesignImage from '../components/DesignImage';
+import ProtectedMediaImg from '../../../shared/ui/ProtectedMediaImg';
 import { designReviewMessages } from '../messages';
 import { LIMITS } from '../rules';
 
@@ -990,7 +991,7 @@ export default function ReviewDetailPage() {
                               title="Bấm để phóng to ảnh khắc laser"
                             >
                               {imgUrl ? (
-                                <img
+                                <ProtectedMediaImg
                                   src={imgUrl}
                                   alt={`Ảnh khắc laser ${idx + 1}`}
                                   style={{ width: 56, height: 56, objectFit: 'contain', display: 'block' }}
