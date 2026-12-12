@@ -310,6 +310,23 @@ public class AcceptedBenefit {
      * CONSUMED (its programme window had ended when the cancellation was decided, FR-035), while points still come back.
      */
     public Changes restore(String outcomeKey, long outcomeVersion, Instant at, boolean voucherMayComeBack) {
+        return restore(outcomeKey, outcomeVersion, at, voucherMayComeBack, false);
+    }
+
+    /**
+     * A paid retail checkout without parts was cancelled before handover (Session 2026-12-12, D-016). As the workshop
+     * restore, but points already earned at payment stay GRANTED: earned points are never taken back.
+     */
+    public Changes restorePaidRetail(String outcomeKey, long outcomeVersion, Instant at, boolean voucherMayComeBack) {
+        if (settlementOutcomeKey == null) {
+            throw new LoyaltyException(LoyaltyErrorCode.BENEFIT_STATE_CONFLICT,
+                    "Only a paid checkout is cancelled after payment.");
+        }
+        return restore(outcomeKey, outcomeVersion, at, voucherMayComeBack, true);
+    }
+
+    private Changes restore(String outcomeKey, long outcomeVersion, Instant at, boolean voucherMayComeBack,
+                            boolean earnedMayStay) {
         if (isReplay(restoreOutcomeKey, outcomeKey)) {
             return new Changes(false, false, false);
         }
@@ -317,7 +334,7 @@ public class AcceptedBenefit {
         if (restoreOutcomeKey != null) {
             requireSameKey(restoreOutcomeKey, outcomeKey);
         }
-        if (earnState == EarnState.GRANTED) {
+        if (earnState == EarnState.GRANTED && !earnedMayStay) {
             throw new LoyaltyException(LoyaltyErrorCode.BENEFIT_STATE_CONFLICT,
                     "A workshop that already earned points cannot be cancelled here.");
         }
@@ -416,23 +433,12 @@ public class AcceptedBenefit {
     }
 
     /**
-     * Every part that carries a share of the voucher discount ended unpaid while the voucher is still held: the use is
-     * given back once, even if a part without a share was paid. Returns whether the voucher changed.
-     */
-    public boolean releaseVoucherAfterParts() {
-        if (voucherState == ComponentState.HELD) {
-            voucherState = ComponentState.RELEASED;
-            return true;
-        }
-        return false;
-    }
-
-    /**
-     * Workshop cart (Session 2026-11-12, D-012, 003.3 FR-042/FR-043): the group's voucher use comes back once — a held
+     * Workshop cart (Session 2026-11-12, D-012, 003.3 FR-042/FR-043) or retail branch orders that all ended unpaid or
+     * cancelled (D-011, Session 2026-12-12, D-016): the voucher use comes back once — a held
      * use is released, a consumed use is restored (an expired or paused programme is not reactivated). Returns the new
      * voucher state when it changed, otherwise null.
      */
-    public ComponentState giveBackVoucherForTickets(Instant at) {
+    public ComponentState giveBackVoucherForParts(Instant at) {
         if (voucherState == ComponentState.HELD) {
             voucherState = ComponentState.RELEASED;
             return voucherState;

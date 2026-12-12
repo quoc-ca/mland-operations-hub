@@ -25,6 +25,22 @@ public enum OutcomeKind {
     /** One part reached its deadline unpaid (FE-08 confirms). Releases that part only. */
     RETAIL_BRANCH_UNPAID_EXPIRY,
     /**
+     * A paid branch order was handed over to the customer: delivered or picked up (Session 2026-12-12, D-016). Earns
+     * that part's share once; earning only here means earned points never have to be taken back.
+     */
+    RETAIL_BRANCH_COMPLETED,
+    /**
+     * A paid branch order was cancelled before handover (Session 2026-12-12, D-016, 008 FR-08-074). Gives back the
+     * part's used points and closes its earn; the checkout's voucher use comes back once every branch order that
+     * carries a share of it ended unpaid or cancelled, and only while the voucher is still valid.
+     */
+    RETAIL_BRANCH_CANCELLED_AFTER_PAYMENT,
+    /**
+     * A paid checkout with a single branch order, accepted without parts before D-016, was cancelled before handover.
+     * Gives back its used points and its still valid voucher use; points it already earned stay with the Member.
+     */
+    RETAIL_CANCELLED_AFTER_PAYMENT,
+    /**
      * One ticket of a workshop cart is checked out and fully paid after the attendance-correction window (Session
      * 2026-11-12, D-012, 003.3 FR-030). Earns that ticket's share; {@code partRef} is the 003.1 ticket reference.
      */
@@ -47,7 +63,8 @@ public enum OutcomeKind {
     /** True for the outcomes that apply to one settlement part and carry {@code partRef}. */
     public boolean isPartOutcome() {
         return this == RETAIL_BRANCH_PAID || this == RETAIL_BRANCH_CANCELLED_BEFORE_PAYMENT
-                || this == RETAIL_BRANCH_UNPAID_EXPIRY || isWorkshopTicketOutcome();
+                || this == RETAIL_BRANCH_UNPAID_EXPIRY || this == RETAIL_BRANCH_COMPLETED
+                || this == RETAIL_BRANCH_CANCELLED_AFTER_PAYMENT || isWorkshopTicketOutcome();
     }
 
     /** True for the per-ticket outcomes of a workshop cart (Session 2026-11-12, D-012). */

@@ -22,7 +22,10 @@ public interface LoyaltyFacade {
     /** Consumes held components on a verified paid, deposit or zero outcome. */
     BenefitResult settleAcceptedBenefits(AuthoritativeOutcome outcome);
 
-    /** Grants earned points once on a retail paid/zero or a workshop completed-and-fully-paid outcome. */
+    /**
+     * Grants earned points once on a retail paid/zero or a workshop completed-and-fully-paid outcome, or for one paid
+     * branch order once it is handed over ({@link OutcomeKind#RETAIL_BRANCH_COMPLETED}, D-016).
+     */
     BenefitResult grantEarnedPoints(AuthoritativeOutcome outcome);
 
     /** Releases HELD components on a confirmed unpaid expiry or valid cancellation. */
@@ -30,6 +33,15 @@ public interface LoyaltyFacade {
 
     /** Restores CONSUMED components (and releases HELD ones) on a valid workshop cancellation. */
     BenefitResult restoreCancelledWorkshopBenefits(AuthoritativeOutcome outcome);
+
+    /**
+     * Session 2026-12-12 (D-016, 008 FR-08-074): a retail branch order was cancelled after payment, before handover.
+     * {@link OutcomeKind#RETAIL_BRANCH_CANCELLED_AFTER_PAYMENT} restores that part's used points, closes its earn and
+     * gives the voucher use back once every branch order with a share of it ended, while the voucher is still valid.
+     * {@link OutcomeKind#RETAIL_CANCELLED_AFTER_PAYMENT} does the same for a checkout accepted without parts that has
+     * one branch order only (the caller confirms that). Earned points are never taken back. Mandatory transaction.
+     */
+    BenefitResult restoreCancelledRetailBenefits(AuthoritativeOutcome outcome);
 
     /** Marks a pending earn ineligible on a terminal outcome without refunding consumed components. */
     BenefitResult finishIneligibleEarn(AuthoritativeOutcome outcome);
