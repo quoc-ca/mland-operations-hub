@@ -228,3 +228,71 @@ describe('Member switch to store pickup', () => {
     expect(within(card).queryByText(/Shop giao/)).toBeNull();
   });
 });
+
+// T049: page states of "Đơn mua" — empty, empty tab, error with retry, and tabs with counts.
+describe('Member orders page states (T049)', () => {
+  const page = handlers => {
+    mockFetch({
+      'GET /api/v1/accounts/me/profile': json(200, { role: 'MEMBER', fullName: 'Khách' }),
+      'GET /api/v1/product-selling-locations': json(200, [{ id: 1, name: 'Mland Hà Nội – Tây Hồ' }]),
+      ...handlers,
+    });
+    renderRoutes(readyRingSalesRoutes, { path: '/member/orders' });
+  };
+
+  it('invites a Member without orders to shop', async () => {
+    page({ 'GET /api/v1/members/me/ready-ring-orders': json(200, []) });
+
+    expect(await screen.findByText('Bạn chưa có đơn mua nào.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Mua sắm ngay' })).toHaveAttribute('href', '/products');
+  });
+
+  it('counts orders per tab and says when a tab is empty', async () => {
+    page({ 'GET /api/v1/members/me/ready-ring-orders': json(200, [order('D4', 'DELIVERED')]) });
+
+    const done = await screen.findByRole('tab', { name: /Đã giao/ });
+    expect(within(done).getByText('1')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'Đã hủy' }));
+    expect(screen.getByRole('tab', { name: 'Đã hủy' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('Chưa có đơn hàng nào ở mục này.')).toBeInTheDocument();
+  });
+
+  it('shows the error with a retry, and the orders after retrying', async () => {
+    let down = true;
+    page({ 'GET /api/v1/members/me/ready-ring-orders': () => (down ? json(503, { code: 'SERVICE_UNAVAILABLE', message: 'Tạm thời không phục vụ được.' }) : json(200, [order('E5', 'DELIVERED')])) });
+
+    const retry = await screen.findByRole('button', { name: 'Thử lại' });
+    down = false;
+    fireEvent.click(retry);
+
+    expect(await screen.findByRole('link', { name: /Nhẫn bạc cành lá citrine/ })).toBeInTheDocument();
+  });
+});
+
+// QS-20: the browser coming back from VNPay with "00" never marks the order paid; only the server's state does.
+describe('Return from VNPay (QS-20)', () => {
+  const back = (paymentState, calls = { n: 0 }) => {
+    mockFetch({
+      'GET /api/v1/accounts/me/profile': json(200, { role: 'MEMBER', fullName: 'Khách' }),
+      'GET /api/v1/product-selling-locations': json(200, [{ id: 1, name: 'Mland Hà Nội – Tây Hồ' }]),
+      'GET /api/v1/members/me/ready-ring-orders': () => { calls.n += 1; return json(200, [order('F6', null, { checkoutId: 'chk-6', paymentState,
+        paidAt: paymentState === 'PAID' ? '2026-11-20T03:01:00Z' : null, paymentDeadline: '2099-01-01T00:00:00Z' })]); },
+    });
+    renderRoutes(readyRingSalesRoutes, { path: '/member/orders?vnp_TxnRef=chk-6&vnp_ResponseCode=00' });
+    return calls;
+  };
+
+  it('keeps an order the server has not confirmed as unpaid and checks again', async () => {
+    const calls = back('PAYMENT_INITIATED');
+
+    expect(await screen.findByText('Đang xác nhận thanh toán với VNPay…')).toBeInTheDocument();
+    expect(screen.queryByText('Thanh toán thành công. Mland đang chuẩn bị hàng cho bạn.')).toBeNull();
+    await waitFor(() => expect(calls.n).toBeGreaterThan(1), { timeout: 4000 });
+  });
+
+  it('says the payment succeeded once the server has it as paid', async () => {
+    back('PAID');
+
+    expect(await screen.findByText('Thanh toán thành công. Mland đang chuẩn bị hàng cho bạn.')).toBeInTheDocument();
+  });
+});

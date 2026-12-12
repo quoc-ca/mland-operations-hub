@@ -118,6 +118,28 @@ class RetailRefundMySqlIT {
         assertThat(after.refundAmount().subtract(before.refundAmount())).isPositive();
     }
 
+    /**
+     * FE-10 QS-19 on the real schema: a payment still pending is not revenue; once verified it counts in the period of
+     * its verified payment time, not of the order time.
+     */
+    @Test
+    void fe10RevenueCountsAnOrderOnlyFromItsVerifiedPaymentTime() {
+        Instant from = Instant.now().minus(1, ChronoUnit.HOURS);
+        Instant to = Instant.now().plus(1, ChronoUnit.HOURS);
+        jdbc.update("UPDATE retail_orders SET payment_state = 'PAYMENT_INITIATED', paid_at = NULL WHERE id = ?", orderId);
+        var pending = branchRow(from, to);
+
+        jdbc.update("UPDATE retail_orders SET payment_state = 'PAID', paid_at = ? WHERE id = ?", java.sql.Timestamp.from(Instant.now()), orderId);
+        var verified = branchRow(from, to);
+        // Verified two days ago: outside the current window.
+        jdbc.update("UPDATE retail_orders SET paid_at = ? WHERE id = ?", java.sql.Timestamp.from(Instant.now().minus(2, ChronoUnit.DAYS)), orderId);
+        var earlier = branchRow(from, to);
+
+        assertThat(verified.revenue().subtract(pending.revenue())).isEqualTo(BigInteger.valueOf(1_800_000));
+        assertThat(verified.paidOrderCount() - pending.paidOrderCount()).isEqualTo(1);
+        assertThat(earlier.revenue()).isEqualTo(pending.revenue());
+    }
+
     private ReportingSourcePort.RetailBranchRevenue branchRow(Instant from, Instant to) {
         return reporting.retailRevenue(List.of(location), from, to).stream()
             .filter(row -> row.locationId() == location && "VND".equals(row.currency())).findFirst()

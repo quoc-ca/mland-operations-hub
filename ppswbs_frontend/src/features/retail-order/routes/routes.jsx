@@ -18,6 +18,7 @@ import '../ui/checkout-bottom.css';
 import '../ui/cart-shopee.css';
 import '../ui/retail-cash.css';
 import '../ui/retail-orders.css';
+import '../ui/retail-staff-theme.css';
 import { MemberOnly, RoleArea } from '../../../shared/auth/RoleArea';
 
 /** The topbar cart icon: one entry, two carts. `?tab=workshop` opens the workshop cart, anything else the product cart. */

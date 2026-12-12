@@ -146,6 +146,56 @@ describe('FE-10 Manager dashboard', () => {
     expect(screen.queryByRole('region', { name: 'Chỉ số chính' })).not.toBeInTheDocument();
   });
 
+  // T035: loading, empty, validation and error states.
+  it('shows loading until the first report arrives', async () => {
+    const pending = [];
+    mockFetch({ ...routes(), 'GET /api/v1/executive-reports': () => new Promise(resolve => pending.push(resolve)) });
+    renderRoutes(managerDashboardRoutes, { path: '/manager/dashboard' });
+
+    expect((await screen.findAllByText('Đang tải…')).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('region', { name: 'Chỉ số chính' })).not.toBeInTheDocument();
+    await waitFor(() => expect(pending.length).toBeGreaterThan(0));
+    pending.forEach(resolve => resolve(json(200, report())));
+    expect(await screen.findByRole('region', { name: 'Chỉ số chính' })).toBeInTheDocument();
+  });
+
+  it('says a period without verified transactions is empty, apart from unavailable data', async () => {
+    mockFetch(routes(report({ status: 'EMPTY', totals: values('0', '0', 0, 0, 0),
+      branches: [{ locationId: 1, branchName: 'MLAND Hoan Kiem', currency: 'VND', values: values('0', '0', 0, 0, 0) }] })));
+    renderRoutes(managerDashboardRoutes, { path: '/manager/dashboard' });
+
+    expect(await screen.findByText('Chưa có giao dịch đã xác minh trong kỳ này.')).toBeInTheDocument();
+    expect(screen.queryByText(/Số liệu chưa đầy đủ/)).not.toBeInTheDocument();
+  });
+
+  it('keeps the last valid result when a year filter is refused as invalid (400)', async () => {
+    let refuse = false;
+    const calls = mockFetch({ ...routes(), 'GET /api/v1/executive-reports': () => (refuse
+      ? json(400, { code: 'INVALID_REPORTING_FILTER', message: 'Invalid' }) : json(200, report())) });
+    renderRoutes(managerDashboardRoutes, { path: '/manager/dashboard' });
+    await screen.findByRole('rowheader', { name: 'MLAND Hoan Kiem' });
+
+    refuse = true;
+    fireEvent.click(screen.getByRole('radio', { name: 'Năm' }));
+
+    expect(await screen.findByText(/Bộ lọc không hợp lệ/)).toBeInTheDocument();
+    expect(reads(calls).at(-1).query.periodType).toBe('YEAR');
+    expect(screen.getByRole('rowheader', { name: 'MLAND Hoan Kiem' })).toBeInTheDocument();
+  });
+
+  it('offers Retry when every source is down (503) and shows the report after it', async () => {
+    let down = true;
+    mockFetch({ ...routes(), 'GET /api/v1/executive-reports': () => (down
+      ? json(503, { code: 'REPORTING_SOURCES_UNAVAILABLE', message: 'Unavailable', correlationId: 'corr-1' }) : json(200, report())) });
+    renderRoutes(managerDashboardRoutes, { path: '/manager/dashboard' });
+
+    const notice = (await screen.findByText('Dữ liệu dashboard tạm thời không đọc được. Bạn có thể thử lại.')).closest('[role=alert]');
+    down = false;
+    fireEvent.click(within(notice).getByRole('button', { name: 'Thử lại' }));
+
+    expect(await screen.findByRole('region', { name: 'Chỉ số chính' })).toBeInTheDocument();
+  });
+
   it('never reloads on a timer and has no refresh button (F5 refreshes)', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const calls = mockFetch(routes());

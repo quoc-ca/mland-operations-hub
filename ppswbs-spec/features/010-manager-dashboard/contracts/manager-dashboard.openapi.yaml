@@ -214,6 +214,16 @@ components:
           nullable: true
           minimum: 0
           description: Weighted checked-in participants divided by configured capacity, multiplied by 100.
+        retailRefundAmount:
+          $ref: '#/components/schemas/NullableDecimalString'
+          description: >-
+            FE-08 refunds requested in the period for paid branch orders cancelled after payment (FR-026 amendment,
+            Session 2026-12-12). Shown next to retail revenue; never subtracted from it. Null when unknown.
+        retailRefundCount:
+          type: integer
+          format: int64
+          nullable: true
+          minimum: 0
     NullableDecimalString:
       type: string
       nullable: true
@@ -260,6 +270,9 @@ components:
       properties:
         scope:
           $ref: '#/components/schemas/ReportingScope'
+        developmentDemo:
+          type: boolean
+          description: True only when the local demo data source answered; always false on real data.
         status:
           $ref: '#/components/schemas/DashboardStatus'
         currency:

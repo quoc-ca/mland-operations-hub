@@ -35,7 +35,7 @@ notifications, and the final verification records. They are marked
 - [x] T003 Resolve and approve FE-06 benefit preview, canonical `BenefitSelection` (`choice`, `voucherCode`, `requestedPoints`), decimal-string money/points, accepted-terms acknowledgement, quote reference, zero-total acceptance, and typed benefit errors in ppswbs-spec/features/008-retail-order-and-fulfillment/contracts/retail-order-and-fulfillment.openapi.yaml; lifecycle commands remain internal to loyaltypromotion::facade.
 - [x] T004 Record pinned frontend versions and tools in ppswbs-spec/features/008-retail-order-and-fulfillment/implementation-readiness.md: React 19.3.1, react-router 7.18.5, Vite 7.3.7, Vitest 4.1.12, JavaScript/JSX (no TypeScript), shared `useResource`/`useCommand` state, bearer session from `shared/auth`.
 - [x] T005 Record approved backend module relocation, schema, role/delegation mapping, facade graph, and migration allocation for the approved cart-first slice in ppswbs-spec/features/008-retail-order-and-fulfillment/implementation-readiness.md.
-- [ ] T006 **Deferred (live GHTK)**: GHTK callback authentication, credentials channel, quotas and retry budget for live shipment creation. V1 uses the real GHTK fee API for quotes (`GhtkQuoteProperties`, `RestClientGhtkFeeTransport`) and a mock carrier label for shipments; prepaid/no-COD is enforced.
+- [ ] T006 **Partly done in Phase 14 (T114–T123)**: live GHTK creation, webhook with a shared secret (constant-time compare) and the status job are built; the webhook cannot be reached until FE-01's IdentityGateFilter lets `/api/v1/integrations/ghtk/shipment-updates` through (verification.md 2026-12-12, T058). Quotas and retry budget are not set.
 
 **Checkpoint**: T001–T005 reviewed; T006 gates only live GHTK shipment creation.
 
@@ -58,7 +58,7 @@ notifications, and the final verification records. They are marked
 benefit reservation counts remain unchanged.
 
 - [x] T015 [P] [US1] Ownership, branch, stale-version, 50-line and quantity tests in ppswbs_backend/src/test/java/edu/fpt/sep490_g22/ppswbs_backend/features/readyringsales/CartJourneyTest.java, CartServiceTest.java and controller/CartControllerTest.java.
-- [ ] T016 [P] [US1] **Open**: React cart tests (loading, empty, validation, conflict, retry, grouping) for ppswbs_frontend/src/features/retail-order/ui/cart/MemberCartPage.jsx.
+- [X] T016 [P] [US1] React cart tests (loading, empty, validation, conflict, retry, grouping) in ppswbs_frontend/src/features/retail-order/tests/memberCartPage.test.jsx (2026-12-12, 9 tests).
 - [x] T017 [P] [US1] RetailCart and CartLine mappings in ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/features/readyringsales/entity/RetailCart.java and CartLine.java.
 - [x] T018 [US1] Cart commands in ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/features/readyringsales/service/CartService.java and dao/RetailCartRepository.java; branch changes never rewrite old lines.
 - [x] T019 [US1] Cart DTOs/endpoints in ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/features/readyringsales/dto/CartDtos.java and controller/CartController.java.
@@ -76,7 +76,7 @@ or duplicate source/loyalty effects.
 - [x] T021 [P] [US2] MySQL atomic checkout/concurrency tests in ppswbs_backend/src/test/java/edu/fpt/sep490_g22/ppswbs_backend/features/readyringsales/GroupedCheckoutIntegrationTest.java and RetailCatalogueMySqlIntegrationTest.java (`twoMembersCannotBothAcceptTheLastStock`, `changedCartRejectsAcceptanceWithoutCreatingOrderOrHold`).
 - [x] T022 [P] [US2] FE-06 G-03 tests (changed terms rollback, reserve, settle-then-grant, release once on cancel/expiry, cart restoration) in ppswbs_backend/src/test/java/edu/fpt/sep490_g22/ppswbs_backend/features/readyringsales/RetailCatalogueMySqlIntegrationTest.java and RetailCartRestorationTest.java.
 - [x] T023 [P] [US2] Payment/idempotency tests (wrong amount, late callback, concurrent callbacks, cancellation after initiation keeps the hold) in ppswbs_backend/src/test/java/edu/fpt/sep490_g22/ppswbs_backend/features/readyringsales/RetailCatalogueMySqlIntegrationTest.java, service/RetailPaymentEvidenceServiceTest.java and service/VnpayRetailPaymentAdapterTest.java.
-- [ ] T024 [P] [US2] **Partial**: voucher/points tests exist in ppswbs_frontend/src/features/retail-order/tests/RetailBenefitPanel.test.jsx; tests for totals, payment method and errors on MemberCheckoutPage.jsx are open.
+- [X] T024 [P] [US2] Voucher/points tests in RetailBenefitPanel.test.jsx; totals, payment method and errors on MemberCheckoutPage.jsx in tests/checkoutPayment.test.jsx (2026-12-12).
 - [x] T025 [P] [US2] GroupedCheckout, RetailOrder, OrderItem, CheckoutHold, RetailVariantHold mappings with snapshots and deadlines in ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/features/readyringsales/entity/.
 - [x] T026 [US2] Trusted preview and same-transaction reserve through loyaltypromotion::facade in ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/features/readyringsales/service/RetailCheckoutQuotePreviewService.java and RetailCheckoutAcceptanceService.java; shipping is excluded from the discount/earn base.
 - [x] T027 [US2] All-or-nothing grouping, revalidation, snapshots and replay in ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/features/readyringsales/service/RetailCheckoutAcceptanceService.java, RetailCheckoutQuoteValidator.java and RetailCheckoutService.java (local profile).
@@ -94,7 +94,7 @@ or duplicate source/loyalty effects.
 failure, no-access fallback, draft preservation, and own tracking satisfy QS-06–08/22–25.
 
 - [x] T033 [P] [US3] Quote/provider tests in ppswbs_backend/src/test/java/edu/fpt/sep490_g22/ppswbs_backend/features/readyringsales/service/RestClientGhtkFeeTransportTest.java, service/LocalRetailShippingQuoteAdapterTest.java and RetailCheckoutQuoteTest.java.
-- [ ] T034 [P] [US3] **Open**: React tests for the address picker, quote expiry notice and per-branch pickup fallback.
+- [X] T034 [P] [US3] Address picker and per-branch pickup fallback in tests/checkoutDelivery.test.jsx; quote expiry (refreshed then placed, changed total not placed) in tests/checkoutPayment.test.jsx (2026-12-12).
 - [x] T035 [P] [US3] FE-02 eligibility and package data in ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/features/readyringsales/service/CatalogueRetailAdapter.java and LocalCatalogueFacts.java.
 - [x] T036 [P] [US3] Bound shipping quote and frozen selection in ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/features/readyringsales/entity/RetailShippingQuote.java, RetailCheckoutQuote.java and RetailCheckoutQuoteBranch.java.
 - [x] T037 [US3] Provider-neutral quote with fail-closed capability in ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/features/readyringsales/service/GhtkRetailShippingQuoteAdapter.java and DurableShippingQuoteWriter.java.
@@ -109,11 +109,11 @@ failure, no-access fallback, draft preservation, and own tracking satisfy QS-06�
 **Independent Test**: Redelivery, ambiguous create, duplicate partner/webhook,
 wrong branch/state, pickup, and handoff create no duplicate terminal effect.
 
-- [ ] T041 [P] [US4] **Partial**: mock shipment lifecycle is tested in ppswbs_backend/src/test/java/edu/fpt/sep490_g22/ppswbs_backend/features/readyringsales/RetailShipmentLifecycleTest.java, service/RetailShipmentCreationServiceTest.java and service/RetailOrderShipmentFulfilmentSyncTest.java; live GHTK create/retry/webhook tests are deferred with T006.
+- [X] T041 [P] [US4] Mock shipment lifecycle in RetailShipmentLifecycleTest, RetailShipmentCreationServiceTest and RetailOrderShipmentFulfilmentSyncTest; live GHTK create/retry/webhook/status in GhtkShipmentServiceTest, RestClientGhtkShipmentGatewayTest, GhtkWebhookControllerTest and RetailStockReturnMySqlIT (Phase 14).
 - [x] T042 [P] [US4] Branch, delegation, pickup and handoff tests in ppswbs_backend/src/test/java/edu/fpt/sep490_g22/ppswbs_backend/features/readyringsales/service/StaffRetailShipmentServiceTest.java, service/RetailAuthorizationTest.java and RetailCatalogueMySqlIntegrationTest.java (`pickupRequiresPaidOrderAndAssignedStaff...`).
 - [x] T043 [P] [US4] Shipment, status history and evidence mappings in ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/features/readyringsales/entity/RetailShipment.java, RetailShipmentStatusHistory.java and ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/features/fulfilment/entity/PickupEvidence.java.
 - [x] T044 [US4] Paid-order shipment creation, one per branch order, in ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/features/readyringsales/service/RetailShipmentCreationService.java (mock carrier label).
-- [ ] T045 [US4] **Deferred (live GHTK)**: carrier reconciliation job and authenticated GHTK callback. Staff record status changes by hand in ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/features/readyringsales/service/StaffRetailShipmentService.java.
+- [ ] T045 [US4] **Partly done in Phase 14**: the GHTK status job and the authenticated webhook are built; the webhook waits for the FE-01 filter bypass (see T006). The simulated carrier portal stays for demos.
 - [x] T046 [US4] Pickup, cash at counter and shipment transitions in ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/features/fulfilment/service/PickupOperationsService.java, ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/features/readyringsales/service/RetailCashCollectionService.java and StaffRetailShipmentService.java.
 - [x] T047 [US4] Staff order desk (awaiting cash, awaiting pickup, to ship, in transit, history) in ppswbs_frontend/src/features/retail-order/ui/manager/StaffRetailOrdersPage.jsx.
 
@@ -125,19 +125,19 @@ wrong branch/state, pickup, and handoff create no duplicate terminal effect.
 callbacks, secrets, and expired recipient PII are absent.
 
 - [x] T048 [P] [US5] Ownership/snapshot tests in ppswbs_backend/src/test/java/edu/fpt/sep490_g22/ppswbs_backend/features/readyringsales/service/RetailOrderQueryServiceTest.java, controller/RetailOrderQueryControllerTest.java and RetailCatalogueMySqlIntegrationTest.java (`orderHistoryReturnsOnlyOwnersSavedItemsAndAmounts`).
-- [ ] T049 [P] [US5] **Open**: React tests for ppswbs_frontend/src/features/retail-order/ui/orders/MemberOrdersPage.jsx.
+- [X] T049 [P] [US5] React tests for MemberOrdersPage.jsx in tests/memberOrdersCard.test.jsx (cards, tabs, empty, error and retry, return from VNPay) (2026-12-12).
 - [x] T050 [US5] Ownership-scoped projections/endpoints in ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/features/readyringsales/service/RetailOrderQueryService.java, dto/RetailOrderHistoryView.java and controller/RetailOrderQueryController.java.
 - [x] T051 [US5] Order list with status tabs, order code, search and inline detail in ppswbs_frontend/src/features/retail-order/ui/orders/MemberOrdersPage.jsx.
-- [ ] T052 [US5] **Open**: 30-day recipient obscuring job and test.
+- [ ] T052 [US5] **Not built by decision** (owner, 2026-11-25): 30-day recipient obscuring job (FR-08-023 stays a target; QS-18).
 
 ## Phase 8: Polish and cross-cutting verification
 
 - [x] T053 [P] **Withdrawn** (Thinh, 2026-12-10): FE-08 sends no email or SMS; the customer follows the order in "Đơn của tôi" (spec Session 2026-12-09, Out of scope).
-- [ ] T054 [P] **Partial** (2026-11-20: payment link, cancellation in PAYMENT_INITIATED, refusal codes, productId, paymentDeadline/paidAt/completedAt, READY_FOR_CARRIER and the carrier endpoints added): revalidate retail-order-and-fulfillment.openapi.yaml against the current DTOs (order code, discount share, per-branch cancellation endpoint, counter cash).
-- [ ] T055 [P] **Partial**: every MySQL integration test migrates an empty `ppswbs_test` schema through V130 with Flyway, and the dev database upgraded to V124; there is no dedicated RetailMigrationTest.
-- [ ] T056 **Partial**: evidence from 2026-11-13 is recorded in ppswbs-spec/features/008-retail-order-and-fulfillment/verification.md; a full module/backend/frontend run is still to record.
-- [ ] T057 **Open**: execute QS-01–QS-27 with the timed QS-03 walkthrough and record them in verification.md.
-- [ ] T058 **Open**: final security/scope review in verification.md.
+- [X] T054 [P] retail-order-and-fulfillment.openapi.yaml revalidated against the DTOs by script on 2026-12-12 (per-branch cancellation added, missing fields added, two endpoints that do not exist removed); APIs.md FE-08 rows updated.
+- [X] T055 [P] RetailMigrationMySqlIT: every Flyway migration succeeded on `ppswbs_test`, V225/V229–V233 applied, retail tables and order check constraints present (2026-12-12, 3/3).
+- [X] T056 Full backend, frontend and module run on 2026-12-13 (verification.md): no FE-08 failure; the failing classes of other features are listed with their cause.
+- [X] T057 QS-01–QS-27 mapped to tests and runs, QS-03 timed at about 175 s (E2E-008-003); partial and changed scenarios listed in verification.md 2026-12-12.
+- [X] T058 Final security/scope review in verification.md 2026-12-12 (one fix in the GHTK fee transport; webhook filter bypass needed from FE-01).
 
 ## Dependencies and execution order
 

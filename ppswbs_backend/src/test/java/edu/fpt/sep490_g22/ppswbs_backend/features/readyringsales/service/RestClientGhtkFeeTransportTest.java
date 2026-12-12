@@ -95,4 +95,22 @@ class RestClientGhtkFeeTransportTest {
             server.stop(0);
         }
     }
+
+    /** T058: a connection failure is reported without the request URL, whose query carries the recipient address. */
+    @Test
+    void anUnreachableGhtkIsReportedWithoutTheRecipientAddress() throws Exception {
+        int closedPort;
+        try (var socket = new java.net.ServerSocket(0)) { closedPort = socket.getLocalPort(); }
+        var properties = new GhtkQuoteProperties();
+        properties.setBaseUrl("http://127.0.0.1:" + closedPort);
+        properties.setToken("test-only");
+        properties.setTimeoutSeconds(2);
+        var transport = new RestClientGhtkFeeTransport(properties, new ObjectMapper());
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> transport.quote(new GhtkFeeTransport.FeeRequest(
+                "83 Mã Mây", "Hà Nội", null, "Phường Hoàn Kiếm", "12 Lê Lợi", "Hồ Chí Minh", null, "Phường Bến Thành", 50,
+                BigDecimal.valueOf(1250000))))
+            .isInstanceOf(RetailIntegrationUnavailableException.class)
+            .satisfies(error -> assertThat(error.getMessage()).doesNotContain("L%C3%AA", "Lê Lợi", "address="));
+    }
 }

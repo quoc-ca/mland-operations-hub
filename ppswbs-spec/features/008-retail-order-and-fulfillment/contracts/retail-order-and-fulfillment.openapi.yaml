@@ -147,6 +147,29 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '409':
           $ref: '#/components/responses/Conflict'
+  /ready-ring-orders/{orderId}/cancellations:
+    post:
+      summary: Cancel one cash branch order before Staff confirmed its payment, FR-08-046 (requires emailVerified == true; 403 EMAIL_NOT_VERIFIED)
+      description: >-
+        Per-branch cancellation of a cash-at-counter checkout: the Member cancels one
+        branch order that is still unpaid; the other branch orders keep going. Its stock
+        hold and its share of the benefits are released (FE-06 part outcome).
+      security:
+        - firebaseBearer: []
+      parameters:
+        - $ref: '#/components/parameters/OrderId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Branch order cancelled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RetailCancellationView'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /ready-ring-checkouts/{checkoutId}/payment:
     post:
       summary: Initiate one VNPay payment for a grouped checkout (requires emailVerified == true; 403 EMAIL_NOT_VERIFIED)
@@ -169,22 +192,6 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '409':
           $ref: '#/components/responses/Conflict'
-  /ready-ring-fulfilment-options:
-    get:
-      summary: Read available fulfilment methods for a branch
-      security:
-        - firebaseBearer: []
-      parameters:
-        - $ref: '#/components/parameters/LocationIdQuery'
-      responses:
-        '200':
-          description: Branch fulfilment capability without provider secrets
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/FulfilmentAvailabilityView'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
   /ready-ring-shipping-quotes:
     post:
       summary: Quote GHTK delivery from current cart and branch before order creation
@@ -275,24 +282,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PickupOperationResult'
-        '409':
-          $ref: '#/components/responses/Conflict'
-  /ready-ring-orders/{orderId}/carrier-handoffs:
-    post:
-      summary: Record physical GHTK handoff
-      security:
-        - firebaseBearer: []
-      parameters:
-        - $ref: '#/components/parameters/OrderId'
-      responses:
-        '200':
-          description: Carrier custody recorded once
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/RetailOrderView'
-        '403':
-          $ref: '#/components/responses/Forbidden'
         '409':
           $ref: '#/components/responses/Conflict'
   /ready-ring-orders/{orderId}/cash-collections:
@@ -1028,6 +1017,10 @@ components:
       type: object
       required: [selection, branchOrders]
       properties:
+        estimateOnly:
+          type: boolean
+          nullable: true
+          description: True from the cart, which only shows an estimate; checkout sends false for the order-ready preview.
         selection:
           $ref: '#/components/schemas/BenefitSelection'
         branchOrders:
@@ -1060,6 +1053,10 @@ components:
       type: object
       required: [orderId, locationId, appliedAmount, amountReceived, changeReturned, confirmedBy, confirmedAt, businessDate]
       properties:
+        collectionId:
+          type: string
+        paymentState:
+          $ref: '#/components/schemas/PaymentLifecycleState'
         orderId:
           type: string
         locationId:
@@ -1173,6 +1170,36 @@ components:
       type: object
       required: [previewId, currency, merchandiseSubtotal, shippingExcluded, discountAmount, pointsDiscountAmount, payableAmount, expiresAt, eligible, reasons]
       properties:
+        maxPoints:
+          $ref: '#/components/schemas/DecimalString'
+        minRedeemPoints:
+          $ref: '#/components/schemas/DecimalString'
+        eligibleCartLineIds:
+          type: array
+          items:
+            type: string
+        appliedVoucherCode:
+          type: string
+          nullable: true
+        autoDiscountAmount:
+          $ref: '#/components/schemas/DecimalString'
+        voucherDiscountAmount:
+          $ref: '#/components/schemas/DecimalString'
+        pointsAllowed:
+          type: boolean
+          nullable: true
+        cartLineDiscounts:
+          type: array
+          description: FE-06 share of the automatic discount and the voucher per cart line.
+          items:
+            type: object
+            properties:
+              cartLineId:
+                type: string
+              autoDiscountAmount:
+                $ref: '#/components/schemas/DecimalString'
+              voucherDiscountAmount:
+                $ref: '#/components/schemas/DecimalString'
         previewId:
           type: string
           nullable: true
@@ -1199,8 +1226,6 @@ components:
         payableAmount:
           $ref: '#/components/schemas/DecimalString'
         shippingTotal:
-          $ref: '#/components/schemas/DecimalString'
-        projectedEarnedPoints:
           $ref: '#/components/schemas/DecimalString'
         expiresAt:
           type: string
@@ -1241,24 +1266,6 @@ components:
         note:
           type: string
           maxLength: 500
-    FulfilmentAvailabilityView:
-      type: object
-      required: [locationId, availableMethods, contactStaffRequired]
-      properties:
-        locationId:
-          type: integer
-          format: int64
-        availableMethods:
-          type: array
-          uniqueItems: true
-          items:
-            type: string
-            enum: [PICKUP, GHTK]
-        contactStaffRequired:
-          type: boolean
-        guidanceCode:
-          type: string
-          nullable: true
     ShippingQuoteView:
       type: object
       required: [quoteId, locationId, currency, deliveryFee, totalCharge, expiresAt]
@@ -1272,8 +1279,6 @@ components:
         currency:
           type: string
         deliveryFee:
-          $ref: '#/components/schemas/DecimalString'
-        approvedMandatorySurcharge:
           $ref: '#/components/schemas/DecimalString'
         totalCharge:
           $ref: '#/components/schemas/DecimalString'
@@ -1314,6 +1319,23 @@ components:
       type: object
       required: [id, locationId, fulfilmentMethod, paymentState, fulfilmentState, subtotal, shippingCharge, payableAmount, orderedAt, items]
       properties:
+        checkoutId:
+          type: string
+        paymentMethod:
+          type: string
+          enum: [VNPAY, CASH_AT_COUNTER]
+        counterPaymentDeadline:
+          type: string
+          format: date-time
+          nullable: true
+        orderCode:
+          type: string
+          description: Code shown to the Member and Staff (ML…).
+        discountAmount:
+          $ref: '#/components/schemas/DecimalString'
+        checkoutOrderCount:
+          type: integer
+          description: Number of branch orders in the same checkout.
         id:
           type: string
         locationId:
@@ -1416,17 +1438,6 @@ components:
         fulfilmentState:
           type: string
           enum: [NOT_SELECTED, PREPARING, READY_FOR_PICKUP, CREATING_SHIPMENT, SHIPMENT_PENDING, SHIPMENT_CREATED, HANDED_TO_CARRIER, PICKED_UP]
-        shipmentStatus:
-          type: string
-          nullable: true
-        shipmentLastUpdatedAt:
-          type: string
-          format: date-time
-          nullable: true
-        estimatedDeliveryDate:
-          type: string
-          format: date
-          nullable: true
     RetailCancellationView:
       type: object
       required: [checkout, unrestoredQuantity, message]
@@ -1442,6 +1453,13 @@ components:
       type: object
       required: [id, branchOrders, combinedSubtotal, combinedShippingCharge, combinedPayableAmount, paymentState]
       properties:
+        paymentMethod:
+          type: string
+          enum: [VNPAY, CASH_AT_COUNTER]
+        counterPaymentDeadline:
+          type: string
+          format: date-time
+          nullable: true
         id:
           type: string
         branchOrders:
@@ -1469,6 +1487,8 @@ components:
       type: object
       required: [checkoutId, paymentUrl, expiresAt]
       properties:
+        paymentState:
+          $ref: '#/components/schemas/PaymentLifecycleState'
         checkoutId:
           type: string
         paymentUrl:

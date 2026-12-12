@@ -1,7 +1,7 @@
 # Quickstart: Personalized Product Recommendations
 
 **Date created**: 2026-12-01
-**Date updated**: 2026-12-01
+**Date updated**: 2026-12-13
 **Author**: thinh
 **Last updated by**: thinh
 
@@ -20,7 +20,7 @@ and `ppswbs_frontend/RUN-PROJ-DEV.md` (local-only runbooks). API shapes: [contra
 | --- | --- | --- |
 | Scorer and services | `.\mvnw test "-Dtest=InterestScorerTest,RecommendationServiceTest,ProductViewServiceTest,PersonalizationSettingServiceTest"` | All pass |
 | Controller security | `.\mvnw test "-Dtest=PersonalizationControllerSecurityTest"` | 401 without token; 403 for STAFF; own data only |
-| MySQL migration and concurrency | `.\mvnw test "-Dtest=PersonalizationMySqlIT"` with `PM_TEST_JDBC_*` set (test profile `personalization-mysql-test`, added during implementation) | Empty-DB migrate, upgrade from previous head, parallel view inserts keep one row |
+| MySQL migration, settings, views and controller | `.\mvnw test "-Dtest=PersonalizationMySqlMigrationIT,PersonalizationSettingMySqlIT,ProductViewMySqlIT,PersonalizationControllerTest,PersonalizationControllerSecurityTest"` with `PERSONALIZATION_TEST_JDBC_URL`, `PERSONALIZATION_TEST_JDBC_USER` and `PERSONALIZATION_TEST_JDBC_PASSWORD` set to an empty or test MySQL schema (profile `personalization-mysql-test`; see `ppswbs_backend/.env.example`). These five classes, the two controller tests included, start a MySQL context and fail to start without the variables | Empty-DB migrate, upgrade from previous head, parallel view inserts keep one row; 401 without token, 403 for STAFF |
 | Module boundaries | `.\mvnw test "-Dtest=ModulithArchitectureTests"` | No new violation from `personalization` |
 | Frontend | `npx vitest run src/features/personalization src/features/retail-order` | All pass |
 | Build | `npm.cmd run build` | No error |

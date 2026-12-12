@@ -74,7 +74,9 @@ class RestClientGhtkFeeTransport implements GhtkFeeTransport {
             return new FeeResponse(true, true, charge, message);
         } catch (Exception exception) {
             throw new RetailIntegrationUnavailableException(
-                "GHTK shipping quote is temporarily unavailable: " + exception.getMessage());
+                // Only the exception type: a connection error message repeats the request URL, whose query carries the
+                // recipient address (T058 review), and this message is logged.
+                "GHTK shipping quote is temporarily unavailable: " + exception.getClass().getSimpleName());
         }
     }
 }
