@@ -428,18 +428,21 @@ the old runtime baseline until a separately approved deployment/cutover;
 physical cleanup of unreferenced policy and audit rows remains a separate
 retention operation.
 
-## 9. Proposed Manager Suggested-Model CRUD, Edit-Lock & Audit Schema — 2026-12-05
+## 9. Proposed Manager Suggested-Model CRUD, Edit-Lock & Audit Schema — 2026-12-05 (updated 2026-12-12 for 3D Models)
 
-- **Existing `ring_catalogue_models` additions (proposed `V218__ring_model_manager_crud.sql`)**:
-  - `image_media_id` (`CHAR(36)`, nullable): `CatalogueMediaObject.id` managed through `002` `SharedMediaFacade` (`ownerModule = "ringdesignconfiguration"`, committed `ownerRecordRef = "model:" + modelCode`, draft `UPDATING` uploads under `"model-draft:" + modelCode`). Legacy `img_url` is retired after migration: matching UUIDs in `catalogue_media_objects` link `image_media_id` + `MediaReference`; missing rows on empty/dev DBs leave `image_media_id = NULL` and set `is_active = FALSE` (no mock UUIDs). `MOD-WS-TRON-TRON-LAZER` is set to `is_active = FALSE`.
+- **Existing `ring_catalogue_models` additions (proposed `V218__ring_model_manager_crud.sql` / append-only `V220+`)**:
+  - `render_mode` (`VARCHAR(8)`, not null, default `'2D'`): `'2D' | '3D'`, **immutable after insert**. Existing seeded rows default to `'2D'`; no fake 3D models are seeded in Flyway.
+  - `default_3d_config_json` (`JSON`, nullable): Present when `render_mode = '3D'`; stores `sectorCount` (`1..8`), `sectors[]` (`sectorIndex`, `profileShape`, `surfaceTexture`, locked `thicknessMm = 1.8`, `bandWidthMm = 3.5`), and `gemstones3d[]` (`id`, `reference`, `theta`, `vOffset`). Null when `render_mode = '2D'`.
+  - `image_media_id` (`CHAR(36)`, nullable): `CatalogueMediaObject.id` managed through `002` `SharedMediaFacade` (`ownerModule = "ringdesignconfiguration"`, committed `ownerRecordRef = "model:" + modelCode`, draft `UPDATING` uploads under `"model-draft:" + modelCode`). Legacy `img_url` is retired after migration: matching UUIDs in `catalogue_media_objects` link `image_media_id` + `MediaReference`; missing rows on empty/dev DBs leave `image_media_id = NULL` and set `is_active = FALSE` (no mock UUIDs). `MOD-WS-TRON-TRON-LAZER` is set to `is_active = FALSE`. For `3D` models, `image_media_id` is populated from auto-captured WebGL canvas snapshot uploaded on explicit Save (never inline `data:image/...` base64).
   - `edit_status` (`VARCHAR(16)`, not null, default `'IDLE'`): `'IDLE' | 'UPDATING'`.
   - `locked_by` (`VARCHAR(128)`, nullable): Canonical decimal MySQL `accountId` of Manager holding the pessimistic edit lock (no TTL).
   - `locked_by_name` (`VARCHAR(160)`, nullable): Display name shown to other Managers.
   - `locked_at` (`TIMESTAMP(6)`, nullable): UTC timestamp when lock was acquired.
-  - `pending_draft_json` (`JSON`, nullable): Working copy saved while `edit_status = 'UPDATING'` (including across browser close) so customers keep reading the committed columns until explicit Save (`PUT /ring-models/{modelCode}`).
+  - `pending_draft_json` (`JSON`, nullable): Working copy (including `default3dConfig` when `render_mode = '3D'`) saved while `edit_status = 'UPDATING'` (including across browser close) so customers keep reading the committed columns until explicit Save (`PUT /ring-models/{modelCode}`).
 - **New `ring_catalogue_model_audit_events`**: Append-only table (`id`, `model_code`, `action_type` in `{CREATE, LOCK_ACQUIRED, DRAFT_SAVED, LOCK_CANCELLED, UPDATED, ACTIVATED, DEACTIVATED, HARD_DELETED}`, `actor_id`, `outcome`, `summary`, `created_at`).
 - **Invariants**:
-  - `model_code` is unique and immutable after insert.
-  - Activation (`is_active = TRUE`) requires `image_media_id != NULL`, active options obeying `012` limits (`total gemstones <= 10`, `maxQuantity`, valid placements), full Admin policy scoring, and score `<= TOO_RISKY` (`veryHardMax`). Suggested models carry no `package_reference`.
-  - All mutations on an existing model verify `edit_status = 'UPDATING'` AND `locked_by == callerManagerId`.
+  - `model_code` and `render_mode` are unique/fixed and **immutable after insert**.
+  - Activation (`is_active = TRUE`) requires `image_media_id != NULL`, active options obeying `012` limits (`total gemstones <= 10`, `maxQuantity`, valid placements; when `render_mode = '3D'`, `sectorCount` `1..8`, `sectors.size() == sectorCount`, locked `1.8mm`/`3.5mm`, Euclidean `gemstones3d` distance `>= 5.0 mm`), full Admin policy scoring, and score `<= TOO_RISKY` (`veryHardMax`). Suggested models carry no `package_reference`.
+  - All mutations on an existing model verify `edit_status = 'UPDATING'` AND `locked_by == callerManagerId`, and reject any attempt to change `render_mode`.
   - Hard delete is rejected whenever `ring_designs` references `model_code`.
+  - Creating a customer `ring_designs` record from `PUBLISHED_MODEL` MUST verify `ring_designs.render_mode == ring_catalogue_models.render_mode` (rejecting cross-mode `2D`↔`3D` mismatch).

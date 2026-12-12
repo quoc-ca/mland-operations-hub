@@ -28,6 +28,13 @@ paths:
       operationId: getWorkshopDesignOptions
       parameters:
         - $ref: '#/components/parameters/PackageReference'
+        - name: renderMode
+          in: query
+          required: false
+          description: Optional filter to return only 2D or 3D suggested ring models
+          schema:
+            type: string
+            enum: ['2D', '3D']
       responses:
         '200':
           description: Active general or package-filtered options, complete model defaults and rule metadata
@@ -350,9 +357,10 @@ components:
           type: array
           items:
             type: object
-            required: [modelReference, name, materialReference, shapeReference, defaultComponents, defaultAttachments, difficultyScore, difficultyLevel, selectable]
+            required: [modelReference, renderMode, name, materialReference, shapeReference, defaultComponents, defaultAttachments, difficultyScore, difficultyLevel, selectable]
             properties:
               modelReference: { type: string }
+              renderMode: { type: string, enum: ['2D', '3D'], default: '2D' }
               name: { type: string }
               description: { type: string, nullable: true }
               imageUrl: { type: string, nullable: true }
@@ -364,12 +372,26 @@ components:
               defaultAttachments:
                 type: array
                 items: { $ref: '#/components/schemas/AttachmentSelection' }
+              sectorCount: { type: integer, minimum: 1, maximum: 8, nullable: true, description: Present when renderMode is 3D }
+              sectors:
+                type: array
+                nullable: true
+                maxItems: 8
+                items: { $ref: '#/components/schemas/RingSector' }
+              gemstones3d:
+                type: array
+                nullable: true
+                maxItems: 10
+                items: { $ref: '#/components/schemas/Gemstone3dPlacement' }
               difficultyScore: { type: string, description: Server-evaluated complete model-default score under rulesVersion }
               difficultyLevel: { type: string, enum: [EASY, MEDIUM, HARD, VERY_HARD] }
               selectable: { type: boolean, const: true }
     CreateDesignRequest:
       type: object
       additionalProperties: false
+      description: >-
+        When startMode is PUBLISHED_MODEL, renderMode MUST match the referenced
+        suggested model's renderMode (cross-mode 2D/3D hydration is rejected).
       required: [startMode]
       properties:
         packageReference: { type: string, minLength: 1, maxLength: 128, nullable: true, description: Explicit compatible package context; omitted for general design }

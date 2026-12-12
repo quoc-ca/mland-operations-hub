@@ -7,7 +7,7 @@
 
 ## Status
 
-**Current approval status:** `APPROVED — 2026-11-26 FULL-SCOPE REBASELINE APPROVED (Ngô Tiến Đạt); 2026-11-30 T035–T036 APPROVED (Phan Sơn); 2026-12-08 PHASE 11 MANAGER SUGGESTED-MODEL CRUD APPROVED (Phan Sơn); 2026-12-12 T041a MANAGER TIER-RECOMMENDATION MAPPING & MODEL DETACHMENT APPROVED (Phan Sơn)`
+**Current approval status:** `APPROVED — 2026-11-26 FULL-SCOPE REBASELINE APPROVED (Ngô Tiến Đạt); 2026-11-30 T035–T036 APPROVED (Phan Sơn); 2026-12-08 PHASE 11 MANAGER SUGGESTED-MODEL CRUD APPROVED (Phan Sơn); 2026-12-12 T041a MANAGER TIER-RECOMMENDATION MAPPING & MODEL DETACHMENT APPROVED (Phan Sơn); 2026-12-12 T041b 3D SUGGESTED RING MODELS & TABBED ENTRY APPROVED (Phan Sơn)`
 
 > Tech Lead Ngô Tiến Đạt approved the 2026-11-26 full-scope rebaseline via
 > `review-for-approval.md` (covering Member-only flow, retired Guest/booking
@@ -188,3 +188,25 @@ Branch recovery: 457:1795
   - Retire Admin `waxAbove` / `silverClayGemstonesAbove` and hardcoded Copper/Steel `NO_COMPATIBLE_PACKAGE` / S999 overrides.
   - Manager maps all 4 craftable tiers (`EASY`, `MEDIUM`, `HARD`, `VERY_HARD`) 1-to-1 to published `003.2` packages via `GET/PUT /api/v1/manager/workshop-ring-difficulty-recommendations` (all 4 non-null required on `PUT`, last-write-wins with `Idempotency-Key`, alignment confirmation popup on UI, `stalePackageWarning` on unpublish); `TOO_RISKY` remains unmapped.
   - Customer saved designs resolve recommendation dynamically from `difficultyLevel` using `003.2` package `description` (fallback to `/workshops` if unmapped or unpublished).
+
+---
+
+## Revision 2026-12-12 (Delta) — 3D Suggested Ring Models & Tabbed Entry (`T041b`)
+
+- **Decision state:** **APPROVED FOR IMPLEMENTATION of `T041b`** (supersedes the `2D-only` suggested-model restriction in `T041a`).
+- **Approved by (Tech Lead):** **Phan Sơn**
+- **Approval date:** `2026-12-12`
+- **Design revision** (SHA-256 prefixes):
+  - `ppswbs-spec/features/012-workshop-ring-design-configuration/spec.md` (`1bc52638c28033f4`)
+  - `ppswbs-spec/features/012-workshop-ring-design-configuration/data-model.md` (`8be5167f48939ad3`)
+  - `ppswbs-spec/features/012-workshop-ring-design-configuration/plan.md` (`4a5f5bc2685b3a3d`)
+  - `ppswbs-spec/features/012-workshop-ring-design-configuration/tasks.md` (`fb70ced85ead9775`)
+  - `ppswbs-spec/features/012-workshop-ring-design-configuration/contracts/manager-ring-models.openapi.yaml` (`60ee649f1b851d58`)
+  - `ppswbs-spec/features/012-workshop-ring-design-configuration/contracts/workshop-ring-design.openapi.yaml` (`a2eef146847037d6`)
+  - `ppswbs-spec/features/012-workshop-ring-design-configuration/design/architecture.md` (`902800d52ffcd79f`)
+  - `ppswbs-spec/features/012-workshop-ring-design-configuration/design/workflows.md` (`8c09a2760ef1790b`)
+  - `ppswbs-spec/features/012-workshop-ring-design-configuration/design/ui-flow.md` (`cd24025086693abb`)
+- **Approved scope & key decisions**:
+  - Add immutable `renderMode` (`2D` | `3D`) and `default3dConfig` (`sectorCount` `1..8`, `sectors[]` with locked `1.8mm`/`3.5mm`, `gemstones3d[]` `≤ 10` and `≥ 5.0 mm` spacing) to `ring_catalogue_models`, OpenAPI contracts, and Manager CRUD (`T041b`).
+  - Customer `/design/rings` uses 3 tabs (`Chọn mẫu nhẫn gợi ý` with `Mẫu 2D` / `Mẫu 3D` sub-tabs, `2D Design`, `3D Design`) synced with URL/query and deep-links; Guests may preview `Mẫu 3D` locally, while `PUBLISHED_MODEL` hydration into `/design/rings/configure-3d` is enabled for `3D` models with cross-mode `2D`↔`3D` hydration blocked on both FE and BE (`422`).
+  - Manager `/catalogue-management/ring-models` uses 2 tabs (`Mẫu 2D` / `Mẫu 3D`) sharing the 4-tier mapping panel; `Mẫu 3D` embeds a dedicated 3D Configurator copy, evaluates via `RingDifficultyPolicyEvaluator` 3D pipeline, enforces 3D structural/geometric rules on every Create/Update (including Draft `isActive = false`), and auto-captures the WebGL canvas thumbnail on explicit Save (`503`/capture failure rejects `isActive = true` without keeping a stale `imageMediaId`, while allowing Draft save with warning). No fake 3D seed rows in Flyway.

@@ -47,7 +47,15 @@ paths:
       security:
         - bearerAuth: []
       operationId: listManagerRingModels
-      summary: List all suggested ring models (active, inactive, lock state, and server-evaluated difficulty/estimate)
+      summary: List all suggested ring models (active, inactive, lock state, renderMode, and server-evaluated difficulty/estimate)
+      parameters:
+        - name: renderMode
+          in: query
+          required: false
+          description: Optional filter by model renderMode (2D or 3D)
+          schema:
+            type: string
+            enum: ['2D', '3D']
       responses:
         '200':
           description: Model list with evaluation and lock projection
@@ -645,13 +653,71 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/ComponentDefaultDto'
+    RingModelSectorDto:
+      type: object
+      required: [sectorIndex, profileShape, surfaceTexture]
+      properties:
+        sectorIndex:
+          type: integer
+          minimum: 0
+          maximum: 7
+        profileShape:
+          type: string
+          maxLength: 64
+        surfaceTexture:
+          type: string
+          maxLength: 64
+        bandWidthMm:
+          type: number
+          description: Locked to system default 3.5mm for Manager 3D presets
+          default: 3.5
+        thicknessMm:
+          type: number
+          description: Locked to system default 1.8mm for Manager 3D presets
+          default: 1.8
+    RingModelGemstone3dDto:
+      type: object
+      required: [id, reference, theta, vOffset]
+      properties:
+        id:
+          type: string
+        reference:
+          type: string
+          maxLength: 64
+        theta:
+          type: number
+        vOffset:
+          type: number
+    Default3dConfigPayload:
+      type: object
+      required: [sectorCount, sectors]
+      properties:
+        sectorCount:
+          type: integer
+          minimum: 1
+          maximum: 8
+        sectors:
+          type: array
+          minItems: 1
+          maxItems: 8
+          items:
+            $ref: '#/components/schemas/RingModelSectorDto'
+        gemstones3d:
+          type: array
+          maxItems: 10
+          items:
+            $ref: '#/components/schemas/RingModelGemstone3dDto'
     CreateRingModelRequest:
       type: object
-      required: [modelCode, name, materialReference, shapeReference, active]
+      required: [modelCode, renderMode, name, materialReference, shapeReference, active]
       properties:
         modelCode:
           type: string
           maxLength: 64
+        renderMode:
+          type: string
+          enum: ['2D', '3D']
+          description: Immutable after creation
         name:
           type: string
           maxLength: 255
@@ -666,10 +732,15 @@ components:
           maxLength: 64
         defaultComponents:
           $ref: '#/components/schemas/DefaultComponentsPayload'
+        default3dConfig:
+          $ref: '#/components/schemas/Default3dConfigPayload'
+          nullable: true
+          description: Required when renderMode is 3D; ignored/null when 2D
         imageMediaId:
           type: string
           format: uuid
           nullable: true
+          description: For 3D models, populated from auto-captured WebGL canvas snapshot uploaded on explicit Save
         active:
           type: boolean
     UpdateRingModelRequest:
@@ -690,6 +761,9 @@ components:
           maxLength: 64
         defaultComponents:
           $ref: '#/components/schemas/DefaultComponentsPayload'
+        default3dConfig:
+          $ref: '#/components/schemas/Default3dConfigPayload'
+          nullable: true
         imageMediaId:
           type: string
           format: uuid
@@ -698,10 +772,13 @@ components:
           type: boolean
     ManagerRingModelDto:
       type: object
-      required: [modelCode, name, materialReference, shapeReference, active, editStatus, referencedByDesigns, selectable]
+      required: [modelCode, renderMode, name, materialReference, shapeReference, active, editStatus, referencedByDesigns, selectable]
       properties:
         modelCode:
           type: string
+        renderMode:
+          type: string
+          enum: ['2D', '3D']
         name:
           type: string
         description:
@@ -713,6 +790,9 @@ components:
           type: string
         defaultComponents:
           $ref: '#/components/schemas/DefaultComponentsPayload'
+        default3dConfig:
+          $ref: '#/components/schemas/Default3dConfigPayload'
+          nullable: true
         imageMediaId:
           type: string
           format: uuid
