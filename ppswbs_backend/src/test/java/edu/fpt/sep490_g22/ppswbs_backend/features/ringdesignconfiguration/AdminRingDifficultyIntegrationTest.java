@@ -4,7 +4,6 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.dao.*;
 import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.domain.*;
 import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.dto.*;
 import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.rules.DesignOptionRulesPort;
-import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.rules.RingDifficultyPolicyEvaluator;
 import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.service.AdminRingDifficultyService;
 import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.service.RingDesignException;
 import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.service.WorkshopRingDesignApplicationService;
@@ -21,7 +20,6 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;

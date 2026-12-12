@@ -5,7 +5,6 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.reviewmanagement.controller.Re
 import edu.fpt.sep490_g22.ppswbs_backend.features.reviewmanagement.controller.ReviewEligibilityController;
 import edu.fpt.sep490_g22.ppswbs_backend.features.reviewmanagement.controller.ReviewManagementExceptionHandler;
 import edu.fpt.sep490_g22.ppswbs_backend.features.reviewmanagement.domain.ContactType;
-import edu.fpt.sep490_g22.ppswbs_backend.features.reviewmanagement.domain.OwnerType;
 import edu.fpt.sep490_g22.ppswbs_backend.features.reviewmanagement.domain.ReviewStatus;
 import edu.fpt.sep490_g22.ppswbs_backend.features.reviewmanagement.domain.SourceType;
 import edu.fpt.sep490_g22.ppswbs_backend.features.reviewmanagement.domain.TargetType;
@@ -37,7 +36,6 @@ import java.util.Collections;
 import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;

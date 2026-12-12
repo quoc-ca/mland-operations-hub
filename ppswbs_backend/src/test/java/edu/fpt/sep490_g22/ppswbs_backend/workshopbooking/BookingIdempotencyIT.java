@@ -2,7 +2,6 @@ package edu.fpt.sep490_g22.ppswbs_backend.workshopbooking;
 
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.AccountFacade;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.dao.BookingIdempotencyRecordRepository;
-import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.entity.BookingIdempotencyLifecycleStatus;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.entity.BookingIdempotencyRecord;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.service.BookingIdempotencyClaim;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.service.BookingIdempotencyConflictException;
@@ -20,7 +19,6 @@ import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;

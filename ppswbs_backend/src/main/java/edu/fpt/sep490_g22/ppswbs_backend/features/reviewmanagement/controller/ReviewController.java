@@ -1,7 +1,6 @@
 package edu.fpt.sep490_g22.ppswbs_backend.features.reviewmanagement.controller;
 
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.ActorContext;
-import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.CurrentAccountActor;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.ActorRole;
 import edu.fpt.sep490_g22.ppswbs_backend.features.productmanagement.facade.SharedMediaFacade;
 import edu.fpt.sep490_g22.ppswbs_backend.features.reviewmanagement.domain.TargetType;

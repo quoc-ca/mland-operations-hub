@@ -14,7 +14,6 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.rules.
 import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.service.ManagerRingModelService;
 import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.service.RingDesignException;
 import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.service.RingModelSseService;
-import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.facade.WorkshopOperationsFacade;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

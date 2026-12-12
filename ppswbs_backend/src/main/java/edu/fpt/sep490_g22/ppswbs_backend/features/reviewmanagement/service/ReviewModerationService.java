@@ -6,7 +6,6 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.reviewmanagement.dao.ReviewRep
 import edu.fpt.sep490_g22.ppswbs_backend.features.reviewmanagement.domain.*;
 import edu.fpt.sep490_g22.ppswbs_backend.features.reviewmanagement.dto.*;
 import jakarta.persistence.criteria.Predicate;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;

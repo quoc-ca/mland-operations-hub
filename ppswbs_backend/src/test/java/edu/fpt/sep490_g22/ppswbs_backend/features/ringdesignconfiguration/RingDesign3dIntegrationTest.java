@@ -1,9 +1,6 @@
 package edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.ActorRole;
-import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.ActorStatus;
-import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.CurrentAccountActor;
 import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.dto.*;
 import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.facade.WorkshopRingDesignFacade;
 import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.service.DesignMediaService;
