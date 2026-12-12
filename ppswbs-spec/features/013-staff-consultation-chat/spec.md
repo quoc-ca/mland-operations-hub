@@ -189,7 +189,7 @@ optimistic locking and audit evidence.
 
 # Route masking synchronization (2026-11-20)
 
-`/operations/consultations` has browser allowlist `STAFF` and `MANAGER`; direct navigation by `MEMBER`, `ADMIN`, or `CARRIER` is replaced to `/404` before inbox data is requested. The `STAFF` location-scope and `MANAGER` global authority checks remain server-side; this route rule does not authorize access to an individual consultation.
+`/operations/consultations` has browser allowlist `STAFF` and `MANAGER`; direct navigation by `MEMBER` or `ADMIN` is replaced to `/404` before inbox data is requested. The `STAFF` location-scope and `MANAGER` global authority checks remain server-side; this route rule does not authorize access to an individual consultation.
 
 ## 12. Frontend consistency and Smart Auto-Scroll contract — updated 2026-11-30
 

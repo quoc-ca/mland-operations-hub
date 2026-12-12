@@ -85,62 +85,7 @@ describe('Revision R-404 / FR-046 / T074 & T076: RouteAccessGuard & Browser Rout
     }
   });
 
-  describe('2. CARRIER boundary: password-only self-service & portal isolation (V-15.2)', () => {
-    it('allows CARRIER to access /security/password and /carrier', async () => {
-      vi.spyOn(useCurrentAccountModule, 'useCurrentAccount').mockReturnValue(mockAccountSession('CARRIER'));
-      const session = mockControlledAuth('signed-in');
-
-      const allowedPaths = ['/security/password', '/change-password', '/carrier'];
-      for (const path of allowedPaths) {
-        cleanup();
-        const { router } = renderRoutes(routes, { path, session });
-        expect(router.state.location.pathname).toBe(path);
-        expect(screen.queryByText('Trang không tồn tại')).not.toBeInTheDocument();
-      }
-    });
-
-    it('masks and replaces to /404 when CARRIER attempts to open Profile, Address or Email routes (V-15.2)', async () => {
-      vi.spyOn(useCurrentAccountModule, 'useCurrentAccount').mockReturnValue(mockAccountSession('CARRIER'));
-      const session = mockControlledAuth('signed-in');
-
-      const maskedPaths = [
-        '/profile',
-        '/personal-profile',
-        '/member/personal-profile',
-        '/member/profile',
-        '/me/profile',
-        '/profile/addresses',
-        '/member/addresses',
-        '/addresses',
-        '/edit-profile',
-        '/member/edit-profile',
-        '/security/email',
-      ];
-
-      for (const path of maskedPaths) {
-        cleanup();
-        const { router } = renderRoutes(routes, { path, session });
-        expect(router.state.location.pathname).toBe('/404');
-        expect(screen.getByText('Trang không tồn tại')).toBeInTheDocument();
-        expect(screen.getByText('404 Not Found')).toBeInTheDocument();
-        // Verifies no protected profile DOM is leaked
-        expect(screen.queryByText('Thông tin tài khoản')).not.toBeInTheDocument();
-        expect(screen.queryByText('Sổ địa chỉ')).not.toBeInTheDocument();
-      }
-    });
-
-    it('masks and replaces to /404 when CARRIER attempts to open Admin routes', async () => {
-      vi.spyOn(useCurrentAccountModule, 'useCurrentAccount').mockReturnValue(mockAccountSession('CARRIER'));
-      const session = mockControlledAuth('signed-in');
-
-      const { router } = renderRoutes(routes, { path: '/admin/accounts', session });
-      expect(router.state.location.pathname).toBe('/404');
-      expect(screen.getByText('Trang không tồn tại')).toBeInTheDocument();
-      expect(screen.queryByText('Quản lý tài khoản')).not.toBeInTheDocument();
-    });
-  });
-
-  describe('3. Admin route allowlist & masking (V-15.3)', () => {
+  describe('2. Admin route allowlist & masking (V-15.3)', () => {
     it('allows active ADMIN to access /admin/accounts and masks removed /admin/roles (T113)', async () => {
       vi.spyOn(useCurrentAccountModule, 'useCurrentAccount').mockReturnValue(mockAccountSession('ADMIN'));
       const session = mockControlledAuth('signed-in');
@@ -156,7 +101,7 @@ describe('Revision R-404 / FR-046 / T074 & T076: RouteAccessGuard & Browser Rout
       expect(screen.getByText('Trang không tồn tại')).toBeInTheDocument();
     });
 
-    const nonAdminRoles = ['MEMBER', 'STAFF', 'MANAGER', 'CARRIER'];
+    const nonAdminRoles = ['MEMBER', 'STAFF', 'MANAGER'];
     for (const role of nonAdminRoles) {
       it(`masks and replaces to /404 when ${role} attempts to access /admin/accounts or /admin/roles`, async () => {
         vi.spyOn(useCurrentAccountModule, 'useCurrentAccount').mockReturnValue(mockAccountSession(role));
@@ -170,22 +115,7 @@ describe('Revision R-404 / FR-046 / T074 & T076: RouteAccessGuard & Browser Rout
     }
   });
 
-  describe('4. Carrier portal allowlist & masking (V-15)', () => {
-    const nonCarrierRoles = ['MEMBER', 'STAFF', 'MANAGER', 'ADMIN'];
-    for (const role of nonCarrierRoles) {
-      it(`masks and replaces to /404 when ${role} attempts to access /carrier`, async () => {
-        vi.spyOn(useCurrentAccountModule, 'useCurrentAccount').mockReturnValue(mockAccountSession(role));
-        const session = mockControlledAuth('signed-in');
-
-        const { router } = renderRoutes(routes, { path: '/carrier', session });
-        expect(router.state.location.pathname).toBe('/404');
-        expect(screen.getByText('Trang không tồn tại')).toBeInTheDocument();
-        expect(screen.queryByText('Cổng thông tin đối tác giao hàng')).not.toBeInTheDocument();
-      });
-    }
-  });
-
-  describe('5. Inactive Account status masking (SUSPENDED / PENDING_SETUP) (V-15.4)', () => {
+  describe('3. Inactive Account status masking (SUSPENDED / PENDING_SETUP) (V-15.4)', () => {
     const inactiveStatuses = ['SUSPENDED', 'PENDING_SETUP'];
 
     for (const st of inactiveStatuses) {

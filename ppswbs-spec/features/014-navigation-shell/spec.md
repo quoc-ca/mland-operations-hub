@@ -68,7 +68,7 @@ and Manager Home is merged with the Manager Dashboard (010). Approved on the pro
 
 ### Session 2026-11-26 (browser access)
 
-- Q: Which roles may open the Staff home `/staff/home`? → A: STAFF only. A signed-in MEMBER, MANAGER, ADMIN or CARRIER is replaced to `/404` before any request; a Guest is asked to sign in (owner decision Hồ Hoàng Quốc).
+- Q: Which roles may open the Staff home `/staff/home`? → A: STAFF only. A signed-in MEMBER, MANAGER, or ADMIN is replaced to `/404` before any request; a Guest is asked to sign in (owner decision Hồ Hoàng Quốc).
 
 ### Session 2026-11-27 (ticket tabs; owner Hồ Hoàng Quốc)
 
@@ -88,7 +88,7 @@ and Manager Home is merged with the Manager Dashboard (010). Approved on the pro
 ### Session 2026-12-05 (Proposed Manager tabs & per-tab sync — Phan Sơn)
 
 - Q: Where do the new Manager management screens for Banner Studio (016) and Suggested Ring Models (012) sit without exceeding the 5-tab-per-group limit (`FR-002`)? → A: `workshop` already has 5/5 tabs, and `navModel.js` already includes `system/ring-difficulty` (Admin-only, synced into `FR-002` below, bringing `system` to 4 existing tabs). Adding Banner Studio (`banners`, Manager-only) brings `system` to the 5/5 ceiling, and adding Suggested Ring Models (`ring-models`, Manager-only) brings `products` to 3/5 tabs. Both new tabs have no count badges.
-- Q: How do mixed-role groups (`products` and `system`) handle tab visibility and direct URL navigation? → A: Visibility is evaluated **per tab** (mirroring `navModel.js`): Staff sees only `list` and `categories` under `products`; Admin sees only `email-templates`, `delivery-logs`, and `ring-difficulty` under `system`. Direct browser navigation to the two new Manager-only routes (`products/ring-models`, `system/banners`) by any non-Manager role (`STAFF`, `ADMIN`, `MEMBER`, `CARRIER`) is replaced to `/404` before any API request; Guests are prompted to sign in.
+- Q: How do mixed-role groups (`products` and `system`) handle tab visibility and direct URL navigation? → A: Visibility is evaluated **per tab** (mirroring `navModel.js`): Staff sees only `list` and `categories` under `products`; Admin sees only `email-templates`, `delivery-logs`, and `ring-difficulty` under `system`. Direct browser navigation to the two new Manager-only routes (`products/ring-models`, `system/banners`) by any non-Manager role (`STAFF`, `ADMIN`, `MEMBER`) is replaced to `/404` before any API request; Guests are prompted to sign in.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -150,11 +150,11 @@ A user collapses the rail to icons only to gain room, and the choice is remember
 
 ### Route masking synchronization (2026-11-20)
 
-`/manager/home` has the exact browser-route allowlist `MANAGER`. Direct navigation by `MEMBER`, `STAFF`, `ADMIN`, or `CARRIER` is replaced to `/404` before any request. For a Manager, `/manager/home` redirects to `/manager/dashboard` (Session 2026-11-22). This does not infer that an authorized Manager has every linked operational action; every destination and API remains feature-authorized.
+`/manager/home` has the exact browser-route allowlist `MANAGER`. Direct navigation by `MEMBER`, `STAFF`, or `ADMIN` is replaced to `/404` before any request. For a Manager, `/manager/home` redirects to `/manager/dashboard` (Session 2026-11-22). This does not infer that an authorized Manager has every linked operational action; every destination and API remains feature-authorized.
 
-`/staff/home` has the exact browser-route allowlist `STAFF` (Session 2026-11-26). Direct navigation by `MEMBER`, `MANAGER`, `ADMIN`, or `CARRIER` is replaced to `/404` before any request; a Guest is asked to sign in.
+`/staff/home` has the exact browser-route allowlist `STAFF` (Session 2026-11-26). Direct navigation by `MEMBER`, `MANAGER`, or `ADMIN` is replaced to `/404` before any request; a Guest is asked to sign in.
 
-*(Proposed 2026-12-05)* The two new Manager-only management routes linked from `products/ring-models` (012) and `system/banners` (016) carry the exact browser-route allowlist `MANAGER`. Direct navigation by `STAFF`, `ADMIN`, `MEMBER`, or `CARRIER` is replaced to `/404` before any API request; a Guest is asked to sign in.
+*(Proposed 2026-12-05)* The two new Manager-only management routes linked from `products/ring-models` (012) and `system/banners` (016) carry the exact browser-route allowlist `MANAGER`. Direct navigation by `STAFF`, `ADMIN`, or `MEMBER` is replaced to `/404` before any API request; a Guest is asked to sign in.
 
 ### Functional Requirements
 

@@ -18,7 +18,7 @@ export interface AccountResponse {
   id: string;
   email: string;
   emailVerified: boolean;
-  role: 'MEMBER' | 'STAFF' | 'MANAGER' | 'CARRIER' | 'ADMIN';
+  role: 'MEMBER' | 'STAFF' | 'MANAGER' | 'ADMIN';
   status: 'ACTIVE' | 'SUSPENDED' | 'PENDING_SETUP';
   locations: LocationRef[];
   version: number;
@@ -38,7 +38,7 @@ export interface ProfileUpdateRequest {
 
 export interface AccountSummary {
   accountId: number;
-  role: 'MEMBER' | 'STAFF' | 'MANAGER' | 'CARRIER' | 'ADMIN';
+  role: 'MEMBER' | 'STAFF' | 'MANAGER' | 'ADMIN';
   status: 'ACTIVE' | 'SUSPENDED' | 'PENDING_SETUP';
   loginEmail: string;
   revocationStatus: 'NOT_APPLICABLE' | 'PENDING' | 'CONFIRMED';
@@ -64,7 +64,7 @@ export interface LocationAssignment {
 
 export interface AccountDetailResponse {
   accountId: number;
-  role: 'MEMBER' | 'STAFF' | 'MANAGER' | 'CARRIER' | 'ADMIN';
+  role: 'MEMBER' | 'STAFF' | 'MANAGER' | 'ADMIN';
   status: 'ACTIVE' | 'SUSPENDED' | 'PENDING_SETUP';
   loginEmail: string;
   revocationStatus: 'NOT_APPLICABLE' | 'PENDING' | 'CONFIRMED';
@@ -79,7 +79,7 @@ export interface AccountDetailResponse {
 }
 
 export interface InternalAccountCreateRequest {
-  role: 'STAFF' | 'MANAGER' | 'CARRIER';
+  role: 'STAFF' | 'MANAGER';
   email?: string;
   password?: string;
   fullName: string;
@@ -89,7 +89,7 @@ export interface InternalAccountCreateRequest {
 
 export interface InternalAccountSummaryResponse {
   accountId: number;
-  role: 'MEMBER' | 'STAFF' | 'MANAGER' | 'CARRIER' | 'ADMIN';
+  role: 'MEMBER' | 'STAFF' | 'MANAGER' | 'ADMIN';
   status: 'ACTIVE' | 'SUSPENDED' | 'PENDING_SETUP';
   loginEmail: string;
   revocationStatus: 'NOT_APPLICABLE' | 'PENDING' | 'CONFIRMED';

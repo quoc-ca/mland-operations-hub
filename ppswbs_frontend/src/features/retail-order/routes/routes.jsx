@@ -9,7 +9,6 @@ import ManagerRefundPage from '../ui/manager/ManagerRefundPage';
 import StaffShipmentPage from '../ui/manager/StaffShipmentPage';
 import StaffPickupPage from '../ui/manager/StaffPickupPage';
 import StaffRetailOrdersPage from '../ui/manager/StaffRetailOrdersPage';
-import { CarrierOrdersPage, CarrierStatsPage } from '../ui/carrier/CarrierPages';
 import '../ui/manager/payment-reconciliation.css';
 import '../ui/readyringsales.css';
 import '../ui/checkout-layout.css';
@@ -41,8 +40,4 @@ export const readyRingSalesRoutes = [
   // Former addresses open the matching tab of the Staff retail order page (FR-08-051).
   { path: '/staff/retail-shipments', element: <RoleArea roles={['STAFF', 'MANAGER']}><StaffShipmentPage /></RoleArea> },
   { path: '/staff/retail-pickups', element: <RoleArea roles={['STAFF', 'MANAGER']}><StaffPickupPage /></RoleArea> },
-  // Simulated GHTK partner portal, role CARRIER (Session 2026-11-20).
-  // Only CARRIER (spec 008 route allowlist): another role or a suspended account is replaced to /404 before any API call.
-  { path: '/carrier/orders', element: <RoleArea roles={['CARRIER']}><CarrierOrdersPage /></RoleArea> },
-  { path: '/carrier/stats', element: <RoleArea roles={['CARRIER']}><CarrierStatsPage /></RoleArea> },
 ];

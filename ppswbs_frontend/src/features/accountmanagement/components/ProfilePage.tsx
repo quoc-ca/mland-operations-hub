@@ -105,17 +105,6 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
     }
   }, [initialMode, initialSection]);
 
-  const isCarrier = profile?.role === 'CARRIER';
-
-  // CARRIER role navigation guard (T087 / FR-017 / WF-11):
-  // CARRIER has no Profile or Email self-service; only the eligible password-owner flow is retained.
-  // Direct any non-password mode to /carrier.
-  useEffect(() => {
-    if (isCarrier && initialMode !== 'password' && initialSection !== 'password') {
-      navigate('/carrier', { replace: true });
-    }
-  }, [isCarrier, initialMode, initialSection, navigate]);
-
   // Password change state (T066)
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -246,107 +235,6 @@ export const ProfilePage: React.FC<ProfilePageProps> = ({
             {t('profile.signInNow')}
           </Link>
         </div>
-      </div>
-    );
-  }
-
-  if (isCarrier && (initialMode === 'password' || initialSection === 'password')) {
-    return (
-      <div className="account-page-container">
-        <div>
-          <Link to="/carrier" className="account-back-btn">
-            {t('profile.backToCarrier')}
-          </Link>
-        </div>
-
-        <header className="account-page-header">
-          <h1 className="account-page-title">{t('profile.carrierPwTitle')}</h1>
-          <p className="account-page-description">
-            {t('profile.carrierPwDescription')}
-          </p>
-        </header>
-
-        <section
-          ref={passwordSectionRef}
-          className="account-card"
-          aria-labelledby="password-heading"
-        >
-          <h2 id="password-heading" className="account-card-title">
-            {t('profile.changePassword')}
-          </h2>
-
-          {passwordSuccess && (
-            <div className="account-alert account-alert-success" role="status">
-              <span>{passwordSuccess}</span>
-            </div>
-          )}
-
-          {passwordError && (
-            <div className="account-alert account-alert-error" role="alert">
-              <span>{passwordError}</span>
-            </div>
-          )}
-
-          <form className="account-form" onSubmit={handlePasswordChange}>
-            <div className="account-field">
-              <label className="account-label account-label-required" htmlFor="current-password">
-                {t('profile.currentPassword')}
-              </label>
-              <input
-                id="current-password"
-                type="password"
-                className="account-input"
-                value={currentPassword}
-                onChange={e => setCurrentPassword(e.target.value)}
-                disabled={passwordPending}
-                autoComplete="current-password"
-              />
-            </div>
-
-            <div className="account-field">
-              <label className="account-label account-label-required" htmlFor="new-password">
-                {t('profile.newPassword')}
-              </label>
-              <input
-                id="new-password"
-                type="password"
-                className="account-input"
-                value={newPassword}
-                onChange={e => setNewPassword(e.target.value)}
-                minLength={6}
-                disabled={passwordPending}
-                autoComplete="new-password"
-              />
-              <span className="account-field-hint">{t('profile.min6')}</span>
-            </div>
-
-            <div className="account-field">
-              <label className="account-label account-label-required" htmlFor="confirm-password">
-                {t('profile.confirmNewPassword')}
-              </label>
-              <input
-                id="confirm-password"
-                type="password"
-                className="account-input"
-                value={confirmPassword}
-                onChange={e => setConfirmPassword(e.target.value)}
-                minLength={6}
-                disabled={passwordPending}
-                autoComplete="new-password"
-              />
-            </div>
-
-            <div style={{ marginTop: '1rem' }}>
-              <button
-                type="submit"
-                className="account-btn account-btn-primary"
-                disabled={passwordPending}
-              >
-                {passwordPending ? t('profile.updating') : t('profile.updatePassword')}
-              </button>
-            </div>
-          </form>
-        </section>
       </div>
     );
   }

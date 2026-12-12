@@ -64,12 +64,9 @@ ppswbs_backend/src/.../features/custommanufacturing/     [existing — approved 
   dao/CustomOrderShippingQuoteRepository.java            [approved]
   dao/CustomOrderShipmentStatusHistoryRepository.java    [approved]
 
-ppswbs_backend/src/.../features/readyringsales/facade/   [existing — shared Modulith boundary]
-  CustomShipmentCarrierPort.java                         [existing]
-  GhtkFeeQuotePort.java                                  [approved — spec.md §6.1; port stateless tính phí GHTK]
-ppswbs_backend/src/.../features/readyringsales/service/
-  GhtkFeeQuoteAdapter.java                               [approved — bọc GhtkFeeTransport + GhtkQuoteProperties, không đụng RetailCart]
-  CarrierShipmentService.java                            [existing — gọi CustomShipmentCarrierPort]
+ppswbs_backend/src/.../features/readyringsales/facade/   [shared Modulith boundary]
+  RetailDeliveryZoneLookupPort.java                      [approved — inner-city zone lookup]
+  GhtkFeeQuotePort.java                                  [historical — FEE API port; CustomShipmentCarrierPort retired V237]
 
 ppswbs_backend/src/main/resources/db/migration/
   V211__custom_order_checkout_and_shipment_history.sql   [approved — bổ sung cột/bảng mới và backfill đơn pre-V206]
@@ -78,7 +75,7 @@ ppswbs_backend/src/main/resources/db/migration/
 
 **Hướng phụ thuộc (Spring Modulith & Frontend)**:
 - `custommanufacturing → accountmanagement.facade` (`AccountFacade.findDefaultShippingAddress`, `findShippingAddressById`, `resolveAccount`, `findAccountEmail`, `listActiveStaffEmails`, `listActiveManagerEmails`) — một chiều.
-- `custommanufacturing → readyringsales.facade` (`CustomShipmentCarrierPort`, `GhtkFeeQuotePort`) — một chiều (`readyringsales` không import bất kỳ class nào của `custommanufacturing`).
+- `custommanufacturing → readyringsales.facade` (`RetailDeliveryZoneLookupPort`) — một chiều (`readyringsales` không import bất kỳ class nào của `custommanufacturing`; `CustomShipmentCarrierPort` đã xóa ở `V237`).
 - `custommanufacturing → designreview` (đọc snapshot/request), `paymentintegration`, `common/notification`, `common/payment` — giữ đúng luồng hiện hành, không tạo cycle khi chạy `ApplicationModules.verify()`.
 - Frontend `src/features/designreview/` chỉ giao tiếp qua `designReviewApi.js` và dùng lại component/API sổ địa chỉ công khai từ `src/features/accountmanagement/index.ts` (`AddressModal`, `useMemberAddresses`).
 
@@ -101,7 +98,7 @@ ppswbs_backend/src/main/resources/db/migration/
 | `BE/.../custommanufacturing/controller/CustomManufacturingController.java` | REST controller / `existing + approved` | Transport & authorization cho Staff/Manager (`/api/v1/staff/custom-orders/*`) | `CustomManufacturingController` | `listCustomOrdersForOperations`, `getCustomOrderForOperations`, `updateStatus` (`PATCH`), `advanceShipmentToReadyForCarrier` (`POST .../shipment/transitions`) | `CustomOrderService`, `AccountFacade` | OpenAPI contract; `spec.md` §5 |
 | `BE/.../custommanufacturing/service/CustomOrderService.java` | Service / `existing + approved` | Chuyển `DR`→`CO` lúc Manager duyệt giá (`approveQuote`), vòng lặp `rejectQuote` về Staff, tính & lưu shipping quote 15p, khởi tạo VNPay (`quotedAmount + shippingFee`), hủy chủ động & lazy expiry, điều phối giai đoạn sản xuất | `CustomOrderService` | `approveQuoteByDesignRequestId`, `rejectQuoteByDesignRequestId`, `calculateShippingQuote`, `startFullPayment`, `cancelOrder`, `expireOverdueOrders`, `applyVerifiedFullPayment`, `updateProductionOrFulfilmentStatus`, `staffAdvanceShipmentToReadyForCarrier` | Repositories, `AccountFacade`, `GhtkFeeQuotePort`, `CustomOrderShipmentService`, `PaymentGatewayCheckoutPort` | `spec.md` §2.1, §6.1–6.2 |
 | `BE/.../custommanufacturing/service/CustomOrderExpiryScheduler.java` | Scheduler / `approved` | Quét định kỳ các đơn `FULL_PAYMENT_PENDING` quá hạn `expiresAt` và chuyển sang `CANCELLED` | `CustomOrderExpiryScheduler` | `sweepExpiredOrders()` (`@Scheduled`) | `CustomOrderService` | `spec.md` §6.1; `research.md` D-04 |
-| `BE/.../custommanufacturing/service/CustomOrderShipmentService.java` | Service / `existing + approved` | Quản lý `CustomOrderShipment` + `CustomOrderShipmentStatusHistory`; `readyAt = null` lúc tạo `PREPARING`; ghi `readyAt` khi Staff chuyển `READY_FOR_CARRIER`; cập nhật `DELIVERING`/`CLOSED` theo CARRIER; map `shippingCharge` thực tế | `CustomOrderShipmentService` | `createShipmentForOrder`, `staffAdvanceToReadyForCarrier`, `listForCarrier`, `transitionCustomShipment`, `toCarrierDto` | `CustomOrderShipmentRepository`, `CustomOrderShipmentStatusHistoryRepository`, `CustomOrderRepository` | `spec.md` §6.2; `data-model.md` |
+| `BE/.../custommanufacturing/service/CustomOrderShipmentService.java` | Service / `approved` | Quản lý `CustomOrderShipment` (`SHOP_DELIVERY`/`PICKUP`) + `CustomOrderShipmentStatusHistory` (`V236`); `CustomShipmentCarrierPort` đã xóa ở `V237` | `CustomOrderShipmentService` | `createShipmentForOrder`, `staffTransitionShipment`, `switchToPickup` | `CustomOrderShipmentRepository`, `CustomOrderShipmentStatusHistoryRepository`, `CustomOrderRepository` | `spec.md` §6.2; `data-model.md` |
 
 ---
 
@@ -152,14 +149,10 @@ StaffCustomOrdersPage → designReviewApi.updateCustomOrderStatus → CustomManu
   → khi READY_FOR_FULFILMENT: CustomOrderShipmentService.createShipmentForOrder (status=PREPARING, readyAt=null, snapshot + shippingFee từ CustomOrder)
   → ghi CustomOrderShipmentStatusHistory(PREPARING)
 
-Staff bấm Đóng gói & Bàn giao → designReviewApi.advanceCustomOrderShipmentToReadyForCarrier
-  → CustomManufacturingController.advanceShipmentToReadyForCarrier (POST /api/v1/staff/custom-orders/{id}/shipment/transitions)
-  → CustomOrderService.staffAdvanceShipmentToReadyForCarrier → CustomOrderShipmentService.staffAdvanceToReadyForCarrier
-  → đặt shipment.status = READY_FOR_CARRIER, readyAt = now, ghi history; đặt CustomOrder.status = READY_FOR_CARRIER
-
-CarrierPages (/carrier/orders) → CarrierShipmentController.transition → CarrierShipmentService.transition
-  → CustomOrderShipmentService.transitionCustomShipment (PICKED_UP → HANDED_TO_CARRIER / CustomOrder.status=DELIVERING; DELIVERED → DELIVERED / CustomOrder.status=CLOSED)
-  → ghi CustomOrderShipmentStatusHistory → cập nhật đồng bộ trên StaffCustomOrdersPage & lịch sử GHTK
+Staff đóng gói & giao hàng nội thành (`SHOP_DELIVERY`) → designReviewApi.transitionCustomOrderShipment
+  → CustomManufacturingController.transitionShipment (POST /api/v1/staff/custom-orders/{id}/shipment/transitions)
+  → CustomOrderService.staffTransitionShipment → CustomOrderShipmentService.staffTransitionShipment (PACKED → TAKE → SCHEDULE → DEPART → DELIVERED)
+  → ghi CustomOrderShipmentStatusHistory → đồng bộ trên StaffCustomOrdersPage (Cổng /carrier* đã loại bỏ ở V237)
 ```
 
 ---

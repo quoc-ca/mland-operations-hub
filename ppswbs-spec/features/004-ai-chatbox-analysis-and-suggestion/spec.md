@@ -81,12 +81,11 @@ or submitted.
 | Prepare/approve/reject quote | Deny | View `"Đang xử lý"` while pending; view approved price & pay/cancel only after Manager approval | Prepare quote atomically on Accept (`24–72h` validity duration); resubmit if Manager rejects | Approve business quote (`QUOTE_READY`) or Reject + mandatory reason (loops back to Staff) | Deny | Deny |
 | View Feature-012 advisory formula estimate | Deny | Optional at submission | Allow (`estimatedPrice` & `difficultyScore` when 3D attached) | Allow (`estimatedPrice` & `difficultyScore` when 3D attached) | Technical view | Deny |
 | Pay or cancel approved custom order | Deny | Own order: choose `SHOP_DELIVERY` (verified inner-city address + delivery window, 30,000đ) or `PICKUP` (branch selection, 0đ), pay 100% via VNPay (10-min attempt within 24–72h) or cancel (`CANCELLED`); no GHTK | Deny | Deny | Deny | Deny |
-| Pack & advance custom shipment | Deny | `SHOP_DELIVERY`: switch to store `PICKUP` before first attempt (`SWITCHED_TO_PICKUP`) | `SHOP_DELIVERY`: Pack (`AWAITING_SHIPPER`), Take/Assign (`SCHEDULING`), Schedule/Reschedule (`SCHEDULED`), Depart (`OUT_FOR_DELIVERY`), Complete/Fail/Inspection-Failed (`DELIVERED`/`RETURNING`), Confirm `RETURNED` -> `READY_FOR_PICKUP`; `PICKUP`: Mark `READY_FOR_PICKUP` -> `PICKED_UP` | Confirm manual VNPay refund (`REFUNDED`) on `PENDING` refund requests; oversee branch operations; may NOT act as shipper | Deny | Legacy pre-2026-12-12 GHTK orders only; NO new CO orders |
+| Pack & advance custom shipment | Deny | `SHOP_DELIVERY`: switch to store `PICKUP` before first attempt (`SWITCHED_TO_PICKUP`) | `SHOP_DELIVERY`: Pack (`AWAITING_SHIPPER`), Take/Assign (`SCHEDULING`), Schedule/Reschedule (`SCHEDULED`), Depart (`OUT_FOR_DELIVERY`), Complete/Fail/Inspection-Failed (`DELIVERED`/`RETURNING`), Confirm `RETURNED` -> `READY_FOR_PICKUP`; `PICKUP`: Mark `READY_FOR_PICKUP` -> `PICKED_UP` | Confirm manual VNPay refund (`REFUNDED`) on `PENDING` refund requests; oversee branch operations; may NOT act as shipper | Deny | Retired in `V237` (2026-12-13); legacy GHTK read-only |
 
 All Member actions require Firebase identity, an active Mland Member account,
 **verified email (`emailVerified == true` — server returns `403 EMAIL_NOT_VERIFIED` when unverified; FE keeps pages viewable and blocks action initiation with a verification-required notification)**,
-resource ownership and current request/version state. Carrier actions require an
-active account with role `CARRIER`. Client-supplied role, owner, status, quote, or
+resource ownership and current request/version state. Client-supplied role, owner, status, quote, or
 reviewer fields are ignored.
 
 ### 2.1 Access and state rules (2026-11-26)
@@ -214,8 +213,6 @@ PATCH /api/v1/staff/custom-orders/{customOrderId}/status
 POST /api/v1/staff/custom-orders/{customOrderId}/shipment/transitions
 GET  /api/v1/manager/custom-refunds
 POST /api/v1/manager/custom-refunds/{refundId}/refunded
-GET  /api/v1/carrier/shipments            # Legacy pre-2026-12-12 GHTK shipments only
-POST /api/v1/carrier/shipments/{shipmentId}/transitions  # Legacy GHTK only
 ```
 
 `POST`, `PATCH` and other mutations require `Idempotency-Key`; versioned
@@ -240,17 +237,10 @@ acceptance evidence for this feature.
 - **Payment Abort & Re-Attempt**: If the Member abandons the payment gateway or the 10-minute window elapses while `now < quote.expiresAt`, the attempt transitions to `EXPIRED` while the order stays `FULL_PAYMENT_PENDING`. The Member can revisit the CO checkout page, optionally pick another address (recalculating `shippingFee`), and start a new 10-minute VNPay attempt. Once payment is verified (`PAID`), the shipping address and fee are permanently frozen.
 - **Explicit Cancellation & Terminal Auto-Expiry (`CANCELLED`)**: While unpaid in `FULL_PAYMENT_PENDING`, the Member may explicitly cancel (`POST /api/v1/members/me/custom-orders/{id}/cancel` $\rightarrow$ `CANCELLED`). If the 24–72h validity elapses without verified payment, both a periodic scheduled job and lazy checks on read/checkout/payment/cancel automatically transition the quote and order to terminal `CANCELLED`. Payment attempts after cancellation/expiry are rejected with `422`. There is no re-quote or price-update action.
 
-### 6.2 Mock GHTK Fulfillment & Carrier Lifecycle (Method 1B)
-- **Bounded Context & Schema Isolation**: Custom manufacturing fulfillment uses independent entities `custom_order_shipments` and append-only `custom_order_shipment_status_history`, integrating into the courier portal via `CarrierFacade` (`CustomShipmentCarrierPort`) without mutating Feature 008 tables.
-- **Shipment Creation at Completion of Production**:
-  - When Staff moves a paid order from `IN_PRODUCTION` to `READY_FOR_FULFILMENT` ("Sẵn sàng giao hàng / Chuẩn bị hàng gửi"), the system generates a GHTK tracking number (`S` + 10 digits) and stores the shipment in `PREPARING` status with the Member's frozen recipient snapshot (`recipientName`, `recipientPhone`, `shippingAddress`, `province`, `district`, `ward`), actual `shippingCharge` (`shippingFee`), and `readyAt = null`. GHTK sees it under `"Đã tiếp nhận"` (`PREPARING`) with no ready timestamp or pickup button yet.
-- **Role-Gated Transitions & Staff Tab Lifecycle (Separate Screen from Feature 008)**:
-  - **Workshop Staff** (`/staff/custom-orders`): operates post-payment stages `PAID` (`"Chuẩn bị gia công"`) $\rightarrow$ `IN_PRODUCTION` (`"Đang gia công"`) $\rightarrow$ `READY_FOR_FULFILMENT` (`"Sẵn sàng giao hàng"`, `PREPARING`) $\rightarrow$ `READY_FOR_CARRIER` (`"Chờ GHTK lấy hàng"`). Advancing to `READY_FOR_CARRIER` records `readyAt`, appends a history row, and updates `CustomOrder.status = 'READY_FOR_CARRIER'` so it moves into its own Staff tab. Staff cannot advance beyond `READY_FOR_CARRIER`.
-  - **Carrier (`CARRIER`)** (`/carrier/orders`):
-    - Queries `/api/v1/carrier/shipments` (unified GHTK queue of retail and custom shipments).
-    - `PICKED_UP`: transitions `READY_FOR_CARRIER` $\rightarrow$ `HANDED_TO_CARRIER`, sets `pickedUpAt`, appends history, and updates `CustomOrder.status = 'DELIVERING'` (Staff tab `"Đã giao GHTK"`).
-    - `DELIVERED`: transitions `HANDED_TO_CARRIER` $\rightarrow$ `DELIVERED`, sets `deliveredAt`, appends history, and updates `CustomOrder.status = 'CLOSED'` and `fulfilment_status = 'DELIVERED'` (Staff & Member label `"Hoàn thành"` and GHTK tab `"Đã giao hàng"`).
-- **Legacy Backfill**: Pre-V206 `custom_orders` already in `READY_FOR_FULFILMENT` or `CLOSED` without a shipment record are backfilled by migration so GHTK history and Staff views remain complete.
+### 6.2 Fulfillment & Inner-City Shop Delivery Lifecycle *(Updated 2026-12-13 — `V236`/`V237`)*
+- **Bounded Context & Schema Isolation**: Custom manufacturing fulfillment uses independent entities `custom_order_shipments`, `custom_order_refund_requests`, and append-only `custom_order_shipment_status_history` without mutating Feature 008 tables. The legacy simulated `/carrier` portal and `CustomShipmentCarrierPort` are removed in Migration `V237`.
+- **Legacy Read-Only Compatibility**: Pre-2026-12-12 historical `GHTK` custom orders keep their read-only historical status (`READY_FOR_CARRIER`, `HANDED_TO_CARRIER`, `DELIVERED`) for Staff/Member history display. No new custom order is routed to GHTK.
+- **Legacy Backfill**: Pre-V206 `custom_orders` already in `READY_FOR_FULFILMENT` or `CLOSED` without a shipment record remain backfilled by migration `V211`.
 
 ## 7. Privacy, security and retention
 
@@ -295,7 +285,7 @@ acceptance evidence for this feature.
 16. An unpaid order reaching the 24–72h deadline (via scheduled job or lazy check) or explicitly cancelled directly from the Member order list/detail/checkout transitions to terminal `CANCELLED` and rejects further payment attempts with `422`.
 17. Transitioning a `SHOP_DELIVERY` custom order to `READY_FOR_FULFILMENT` creates a `custom_order_shipments` record in `PREPARING` (`carrier_service = 'SHOP_DELIVERY'`, flat `30,000đ`, `delivery_window`, frozen address/branch); transitioning a `PICKUP` custom order creates a shipment in `READY_FOR_PICKUP` (held indefinitely at the branch, no 72h expiry, no refund).
 18. Staff executes `SHOP_DELIVERY` transitions (`PACKED` $\rightarrow$ `AWAITING_SHIPPER`, `TAKE` $\rightarrow$ `SCHEDULING` with Staff name/phone snapshot, `SCHEDULE`/`RESCHEDULE_CUSTOMER` max 2/`RESCHEDULE_SHOP` $\rightarrow$ `SCHEDULED`, `DEPART` $\rightarrow$ `OUT_FOR_DELIVERY` max 3 attempts, `DELIVERED` with đồng kiểm + signature + non-recipient order code check $\rightarrow$ `CLOSED`). Attempt 1 & 2 failures return to `SCHEDULING`. Attempt 3 failure moves shipment to `RETURNING`; Staff `RECEIVED_BACK` (`RETURNED`, no retail stock) converts the order to **indefinite store `PICKUP` (`READY_FOR_PICKUP`) with NO refund**. Member `SWITCHED_TO_PICKUP` before attempt 1 refunds `30,000đ` manually via `PENDING` refund request. `INSPECTION_FAILED` (shop fault) cancels the order (`RETURNING` $\rightarrow$ `RETURNED`) and creates a 100% (`quotedAmount + 30,000đ`) `PENDING` refund request confirmed manually by Manager (`REFUNDED` + VNPay tx code).
-19. Legacy pre-2026-12-12 `GHTK` custom shipments retain `CARRIER` compatibility (`READY_FOR_CARRIER` $\rightarrow$ `HANDED_TO_CARRIER` $\rightarrow$ `DELIVERED`); no new custom order is routed to GHTK.
+19. Legacy pre-2026-12-12 `GHTK` custom shipments retain read-only historical status display (`READY_FOR_CARRIER`, `HANDED_TO_CARRIER`, `DELIVERED`); the `/carrier` role and portal were removed in `V237` and no new custom order is routed to GHTK.
 20. Submitting a checkout quote or payment for `SHOP_DELIVERY` with an out-of-zone address fails closed with `422 CUSTOM_DELIVERY_OUT_OF_ZONE`, and an unconfigured delivery zone facade fails safely without creating payment links.
 21. Pre-V206 `custom_orders` in `READY_FOR_FULFILMENT` or `CLOSED` without a shipment record are backfilled by migration.
 22. Manager approval creates the CO and, when the Member account email and active template are valid, exactly one original `CUSTOM_ORDER_QUOTE_APPROVED` email request in the same transaction, deliverable only after commit; its content includes approved manufacturing price, payment deadline, and authenticated CO link, without an uncalculated GHTK fee. An invalid email or unavailable template produces an FE-007 operational failure instead of a request. A rejected, stale, or rolled-back approval creates none.

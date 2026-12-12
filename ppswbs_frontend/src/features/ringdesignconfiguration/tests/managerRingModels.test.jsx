@@ -31,7 +31,7 @@ describe('012 Phase 11 ManagerRingModelsPage, TierMappingPage & EditorPage', () 
     mockSseListeners.length = 0;
   });
 
-  it.each(['STAFF', 'ADMIN', 'MEMBER', 'CARRIER'])(
+  it.each(['STAFF', 'ADMIN', 'MEMBER'])(
     'masks %s on /catalogue-management/ring-models to /404',
     async (role) => {
       const routes = [

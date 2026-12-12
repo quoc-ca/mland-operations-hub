@@ -1045,7 +1045,7 @@ describe('T085 remaining management journeys', () => {
 describe('T072 hand-off to the FE-08 cart', () => {
   const locations = { items: [{ id: '3', name: 'MLAND Quận 1', address: '12 Lê Lợi' }, { id: '9', name: 'MLAND Thủ Đức', address: '' }] };
 
-  it.each(['STAFF', 'MANAGER', 'ADMIN', 'CARRIER'])('%s sees the sizes and branches but no add or buy button (Session 2026-11-26)', async role => {
+  it.each(['STAFF', 'MANAGER', 'ADMIN'])('%s sees the sizes and branches but no add or buy button (Session 2026-11-26)', async role => {
     const calls = mockFetch({
       'GET /api/v1/accounts/me/profile': json(200, { role }),
       'GET /api/v1/products/42': json(200, publicProduct()),

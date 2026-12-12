@@ -20,6 +20,8 @@ cleanup:
   method: none-ephemeral-test-account
 ---
 
+> **[SUPERSEDED / ARCHIVED — 2026-12-13]** Role `CARRIER` và luồng khởi tạo tài khoản `CARRIER` đã bị loại bỏ hoàn toàn ở Migration `V237__remove_carrier_role.sql` (chỉ giữ làm bằng chứng lịch sử).
+
 # E2E-001-025: Quản trị cấp tài khoản CARRIER — Form guard, mật khẩu chỉ-ghi, loại trừ cơ sở và kích hoạt trực tiếp ACTIVE
 
 **Created**: 2026-11-20  

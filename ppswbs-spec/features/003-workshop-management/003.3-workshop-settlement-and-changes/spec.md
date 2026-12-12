@@ -2554,4 +2554,4 @@ T103 on MySQL):
 
 # Route masking synchronization (2026-11-20)
 
-The internal `/settlement*` browser workspace family allows `STAFF` and `MANAGER`; a signed-in `MEMBER`, `ADMIN`, or `CARRIER` direct navigation is replaced to `/404` before protected data requests. The public/customer routes in this feature remain governed by their existing proof/ownership flow. This browser rule does not bypass action-level Staff assignment, Manager decision, resource non-disclosure, or typed server error rules.
+The internal `/settlement*` browser workspace family allows `STAFF` and `MANAGER`; a signed-in `MEMBER` or `ADMIN` direct navigation is replaced to `/404` before protected data requests. The public/customer routes in this feature remain governed by their existing proof/ownership flow. This browser rule does not bypass action-level Staff assignment, Manager decision, resource non-disclosure, or typed server error rules.

@@ -13,7 +13,7 @@ import { sharedMessages } from '../shared/ui/messages';
 export default function NotFoundPage() {
   const t = useT(sharedMessages);
   const role = useRole();
-  const isWorkRole = ['MANAGER', 'STAFF', 'ADMIN', 'CARRIER'].includes(role);
+  const isWorkRole = ['MANAGER', 'STAFF', 'ADMIN'].includes(role);
   const homeTo = isWorkRole ? '/home' : '/';
   return (
     <main className="public-page not-found-page">

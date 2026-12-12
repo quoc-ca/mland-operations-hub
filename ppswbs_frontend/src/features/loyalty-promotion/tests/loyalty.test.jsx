@@ -31,7 +31,7 @@ beforeEach(() => {
 describe('T117 route masking of /promotion-management/*', () => {
   const withNotFound = [...loyaltyPromotionRoutes, { path: '/404', element: <p>Không tìm thấy trang</p> }];
 
-  it.each(['MEMBER', 'STAFF', 'ADMIN', 'CARRIER'])('%s is replaced to /404 before render and before any API call', async role => {
+  it.each(['MEMBER', 'STAFF', 'ADMIN'])('%s is replaced to /404 before render and before any API call', async role => {
     signInAs(role);
     const calls = mockFetch({ [`GET ${P}`]: json(200, { items: [program()], nextCursor: null }) });
     const { router } = renderRoutes(withNotFound, { path: '/promotion-management/programs' });
@@ -53,8 +53,8 @@ describe('R3b /me/loyalty and /me/saved-vouchers are Member-only (Session 2026-1
   const withNotFound = [...loyaltyPromotionRoutes, { path: '/404', element: <p>Không tìm thấy trang</p> }];
 
   it.each([
-    ['STAFF', '/me/loyalty'], ['MANAGER', '/me/loyalty'], ['ADMIN', '/me/loyalty'], ['CARRIER', '/me/loyalty'],
-    ['STAFF', '/me/saved-vouchers'], ['MANAGER', '/me/saved-vouchers'], ['ADMIN', '/me/saved-vouchers'], ['CARRIER', '/me/saved-vouchers'],
+    ['STAFF', '/me/loyalty'], ['MANAGER', '/me/loyalty'], ['ADMIN', '/me/loyalty'],
+    ['STAFF', '/me/saved-vouchers'], ['MANAGER', '/me/saved-vouchers'], ['ADMIN', '/me/saved-vouchers'],
   ])('%s opening %s is replaced to /404 before any Member API call', async (role, path) => {
     signInAs(role);
     const calls = mockFetch({});

@@ -21,8 +21,8 @@
 | WF-06 | Hủy đơn CO chủ động bởi Member | Member bấm Hủy đơn khi chưa thanh toán | [spec.md](../spec.md) §2.1, §6.1 | Architecture §Flow 2 | `approved (2026-11-29)` |
 | WF-07 | Tự động hủy đơn CO quá hạn 24–72h | Scheduled job định kỳ + Lazy check | [spec.md](../spec.md) §6.1 | Architecture §Flow 2 | `approved (2026-11-29)` |
 | WF-08 | Cập nhật tiến độ chế tác (Staff) | Staff chuyển `PAID` → `IN_PRODUCTION` → `READY_FOR_FULFILMENT` | [spec.md](../spec.md) §6.2 | Architecture §Flow 3 | `existing + approved (2026-11-29 v2)` |
-| WF-09 | Đóng gói & Bàn giao bưu tá GHTK (Staff) | Staff bấm bàn giao trên `READY_FOR_FULFILMENT` | [spec.md](../spec.md) §6.2 | Architecture §Flow 3 | `existing + approved (2026-11-29)` |
-| WF-10 | Bưu tá GHTK lấy hàng & giao thành công (Carrier) | `CARRIER` thao tác trên `/carrier/orders` | [spec.md](../spec.md) §6.2 | Architecture §Flow 3 | `existing + approved (2026-11-29)` |
+| WF-09 | Đóng gói & giao nội thành / nhận tại cửa hàng (Staff) | Staff thao tác trên `READY_FOR_FULFILMENT` (`SHOP_DELIVERY` / `PICKUP`) | [spec.md](../spec.md) §6.2 | Architecture §Flow 3 | `approved (V236/V237)` |
+| WF-10 | *(Retired in `V237`, 2026-12-13)* Bưu tá GHTK cổng `/carrier/orders` | Đã xóa role `CARRIER` & `/carrier*` | [spec.md](../spec.md) §6.2 | — | `retired (V237)` |
 | WF-11 | Email kết quả duyệt DR / báo giá cho Member | Staff `REJECTED` / `CLARIFICATION_REQUIRED`; Manager duyệt giá | [spec.md](../spec.md) §2.1, §9 (22–24) | Architecture §Email extension | `approved (2026-11-30)` |
 
 ---
@@ -117,19 +117,14 @@
 - **Preconditions**: Đơn đã thanh toán (`PAID`). Đường dẫn API chuẩn `/api/v1/staff/custom-orders/*`.
 1. `PATCH /api/v1/staff/custom-orders/{id}/status`: chuyển tuần tự `PAID` (`Chuẩn bị gia công`) → `IN_PRODUCTION` (`Đang gia công`) → `READY_FOR_FULFILMENT` (`Sẵn sàng giao hàng`).
 2. Khi chuyển sang `READY_FOR_FULFILMENT`, `CustomOrderShipmentService.createShipmentForOrder` tạo 1 bản ghi `custom_order_shipments` trạng thái `PREPARING` (mã `S...`, copy snapshot người nhận + `shippingFeeVnd` từ `CustomOrder`, **`readyAt = null`**) và ghi dòng đầu vào `custom_order_shipment_status_history(PREPARING)`.
-3. Staff đóng gói xong, bấm `"Đóng gói xong & Bàn giao bưu tá GHTK"` (`POST /api/v1/staff/custom-orders/{id}/shipment/transitions`) → `CustomOrderShipmentService.staffAdvanceToReadyForCarrier` kiểm tra trạng thái `PREPARING`, cập nhật `shipment.status = READY_FOR_CARRIER`, **`readyAt = now`**, ghi `custom_order_shipment_status_history(READY_FOR_CARRIER)`, và đồng bộ `CustomOrder.status = READY_FOR_CARRIER`, `fulfilmentStatus = READY_FOR_CARRIER`.
-- **Lỗi & Khôi phục**: Mọi yêu cầu từ Staff cố chuyển tiếp sang `DELIVERING` hoặc `CLOSED` bị BE từ chối với `409 CUSTOM_ORDER_STATUS_CONFLICT`.
+3. *(Retired in `V237`, 2026-12-13)*: `SHOP_DELIVERY` dùng `POST /api/v1/staff/custom-orders/{id}/shipment/transitions` (`PACKED`, `TAKE`, `SCHEDULE`, `DEPART`, `DELIVERED`, ...); legacy GHTK chỉ xem lịch sử.
+- **Lỗi & Khôi phục**: Mọi yêu cầu từ Staff cố chuyển tiếp sai trạng thái bị BE từ chối với `409 CUSTOM_ORDER_STATUS_CONFLICT`.
 
 ---
 
-## WF-10: Bưu tá GHTK lấy hàng & giao thành công (`existing + approved`)
+## WF-10: *(Retired in `V237`, 2026-12-13)* Cổng bưu tá `/carrier/orders`
 
-- **Trigger & Actor**: Active `CARRIER` (`ghtk.test@mland.vn`) trên `/carrier/orders` gọi `GET/POST /api/v1/carrier/shipments`.
-- **Preconditions**: Vận đơn `CUST_SHIP_{id}` ở trạng thái `READY_FOR_CARRIER` (khi bấm `PICKED_UP`) hoặc `HANDED_TO_CARRIER` (khi bấm `DELIVERED`), khớp `expectedVersion`.
-1. `CarrierShipmentService` định tuyến `CUST_SHIP_*` sang `CustomOrderShipmentService` qua `CustomShipmentCarrierPort`, khóa pessimistic row bằng `lockById`.
-2. Action `PICKED_UP`: chuyển `shipment.status = HANDED_TO_CARRIER`, `pickedUpAt = now`, ghi `custom_order_shipment_status_history(HANDED_TO_CARRIER)`, cập nhật `CustomOrder.status = DELIVERING`, `fulfilmentStatus = HANDED_TO_CARRIER`.
-3. Action `DELIVERED`: chuyển `shipment.status = DELIVERED`, `deliveredAt = now`, ghi `custom_order_shipment_status_history(DELIVERED)`, cập nhật `CustomOrder.status = CLOSED`, `fulfilmentStatus = DELIVERED`.
-- **Lỗi & Khôi phục**: Stale `expectedVersion` trả `409` buộc tải lại danh sách; nhảy cóc từ `PREPARING` sang `PICKED_UP` bị từ chối `409`.
+- Đã xóa role `CARRIER`, `CustomShipmentCarrierPort`, `/api/v1/carrier/shipments` và cổng `/carrier/orders` (V237). Mọi đơn custom order sử dụng `SHOP_DELIVERY` hoặc `PICKUP`.
 
 ---
 

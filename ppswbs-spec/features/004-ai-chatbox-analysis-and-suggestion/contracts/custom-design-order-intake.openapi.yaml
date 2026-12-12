@@ -381,12 +381,12 @@ paths:
   /staff/custom-orders/{customOrderId}/shipment/transitions:
     post:
       operationId: transitionStaffCustomOrderShipment
-      summary: Staff packs parcel and hands over custom shipment to GHTK (PREPARING -> READY_FOR_CARRIER)
+      summary: Staff/Manager transitions SHOP_DELIVERY custom order shipment (PACKED, TAKE, SCHEDULE, RESCHEDULE_CUSTOMER, RESCHEDULE_SHOP, DEPART, DELIVERED, FAIL, RECEIVED_BACK)
       parameters:
         - { name: customOrderId, in: path, required: true, schema: { type: string } }
       responses:
         '200':
-          description: Custom order and shipment moved to READY_FOR_CARRIER with readyAt populated
+          description: Custom order and shipment updated
           content:
             application/json:
               schema: { $ref: '#/components/schemas/CustomOrderProjection' }

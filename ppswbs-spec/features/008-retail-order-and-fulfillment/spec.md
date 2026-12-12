@@ -798,6 +798,10 @@ carriage part (insurance 0.5% of a declared value from 1,000,000 VND).
   xem hàng). The tag 11 named in Session 2026-12-09 is not in GHTK's list; "cho
   xem hàng" is tag 10 (api.ghtk.vn, read 2026-12-11).
 
+### Session 2026-12-13 (Retirement of simulated `CARRIER` role & `/carrier*` portal — Migration `V237`)
+
+- Following FE-008 migration to live GHTK API & webhook integration (`FR-08-079..086`) and FE-004 migration to `PICKUP` + inner-city `SHOP_DELIVERY`, the `CARRIER` account role, `CustomShipmentCarrierPort`, `/api/v1/carrier/shipments`, and browser routes `/carrier`, `/carrier/orders`, `/carrier/stats` are permanently removed across backend, DB (`V237__remove_carrier_role.sql`), frontend, and OpenAPI contracts. Historical `CARRIER`-era records remain read-only where present.
+
 ### Session 2026-12-12 (retail GHTK orders leave the simulated partner portal)
 
 - Q: Do retail GHTK orders still use the simulated partner portal? → A: No
@@ -2108,4 +2112,4 @@ inferred from a browser redirect.
 
 # Route masking synchronization (2026-11-20)
 
-The browser route allowlists are: `/member/cart`, `/member/checkout`, and `/member/orders` = `MEMBER`; `/staff/retail-orders`, `/staff/retail-shipments`, and `/staff/retail-pickups` = `STAFF`, `MANAGER` (C2, 2026-11-26; counter cash and handover stay Staff only); `/manager/retail-payment-reconciliations`, `/manager/retail-delivery-zones` and `/manager/retail-refunds` (Session 2026-12-09) = `MANAGER`; `/carrier`, `/carrier/orders` and `/carrier/stats` = `CARRIER`. A signed-in role outside a route's allowlist is replaced to `/404` before that screen requests data. `CARRIER` has no Member commerce/history route; `ADMIN` has no implicit Staff/Manager/Carrier route. This does not alter FE-008's server-side order ownership, branch, payment, or fulfilment authorization.
+The browser route allowlists are: `/member/cart`, `/member/checkout`, and `/member/orders` = `MEMBER`; `/staff/retail-orders`, `/staff/retail-shipments`, and `/staff/retail-pickups` = `STAFF`, `MANAGER` (C2, 2026-11-26; counter cash and handover stay Staff only); `/manager/retail-payment-reconciliations`, `/manager/retail-delivery-zones` and `/manager/retail-refunds` (Session 2026-12-09) = `MANAGER`. (`/carrier*` removed in `V237`, 2026-12-13.) A signed-in role outside a route's allowlist is replaced to `/404` before that screen requests data. `ADMIN` has no implicit Staff/Manager route. This does not alter FE-008's server-side order ownership, branch, payment, or fulfilment authorization.

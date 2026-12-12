@@ -20,22 +20,14 @@ afterEach(() => vi.restoreAllMocks());
 
 describe('Retail routes for a signed-in actor', () => {
   it.each([
-    ['STAFF', '/carrier/orders'],
-    ['MANAGER', '/carrier/orders'],
-    ['MEMBER', '/carrier/orders'],
-    ['ADMIN', '/carrier/orders'],
-    ['MEMBER', '/carrier/stats'],
-    ['STAFF', '/carrier/stats'],
-    ['CARRIER', '/staff/retail-orders'],
     ['MEMBER', '/staff/retail-orders'],
-    ['CARRIER', '/manager/retail-payment-reconciliations'],
     ['STAFF', '/manager/retail-payment-reconciliations'],
     // FR-08-054/078: only a Manager opens "Vùng giao nội thành".
-    ...['STAFF', 'MEMBER', 'CARRIER', 'ADMIN'].map(role => [role, '/manager/retail-delivery-zones']),
+    ...['STAFF', 'MEMBER', 'ADMIN'].map(role => [role, '/manager/retail-delivery-zones']),
     // FR-08-072/078: only a Manager opens "Hoàn tiền bán lẻ".
-    ...['STAFF', 'MEMBER', 'CARRIER', 'ADMIN'].map(role => [role, '/manager/retail-refunds']),
+    ...['STAFF', 'MEMBER', 'ADMIN'].map(role => [role, '/manager/retail-refunds']),
     // R3c: Member commerce and history routes are MEMBER only.
-    ...['STAFF', 'MANAGER', 'ADMIN', 'CARRIER'].flatMap(role =>
+    ...['STAFF', 'MANAGER', 'ADMIN'].flatMap(role =>
       ['/member/cart', '/member/checkout', '/member/orders'].map(path => [role, path])),
   ])('replaces %s on %s to /404 without calling the page API', async (role, path) => {
     signInAs(role);
@@ -46,18 +38,7 @@ describe('Retail routes for a signed-in actor', () => {
     expect(calls).toHaveLength(0);
   });
 
-  it('replaces a suspended GHTK account to /404', async () => {
-    signInAs('CARRIER', 'SUSPENDED');
-    const calls = mockFetch({});
-    renderRoutes([...readyRingSalesRoutes, notFound], { language: 'en', path: '/carrier/orders', session: fakeSession() });
-
-    expect(await screen.findByText('not found page')).toBeInTheDocument();
-    expect(calls).toHaveLength(0);
-  });
-
   it.each([
-    ['CARRIER', '/carrier/orders'],
-    ['CARRIER', '/carrier/stats'],
     ['STAFF', '/staff/retail-orders'],
     // C2 (Thinh, 2026-11-26): a Manager opens the branch retail work; the counter buttons stay Staff only.
     ['MANAGER', '/staff/retail-orders'],

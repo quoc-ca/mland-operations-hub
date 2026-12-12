@@ -137,8 +137,8 @@ class TicketChangeServiceTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = ActorRole.class, names = {"ADMIN", "CARRIER"})
-    void adminOrCarrierWithABuyerProofIsRefusedAndNeverTreatedAsGuest(ActorRole role) {
+    @EnumSource(value = ActorRole.class, names = {"ADMIN"})
+    void adminWithABuyerProofIsRefusedAndNeverTreatedAsGuest(ActorRole role) {
         TicketFolioContext ctx = createDefaultContext(0L, Instant.now().plus(48, ChronoUnit.HOURS));
         when(booking.getTicketFolioContext(TICKET_CODE)).thenReturn(Optional.of(ctx));
         when(finalBills.findByBookingReference(TICKET_CODE)).thenReturn(Optional.of(createDefaultFolio(100_000L)));

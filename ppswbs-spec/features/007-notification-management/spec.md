@@ -31,7 +31,7 @@ An Admin or Manager manages the presentation and lifecycle of globally shared, p
 
 ### Route masking synchronization (2026-11-20)
 
-The current browser routes `/admin/notifications/*` have the explicit shared allowlist `ADMIN` and `MANAGER`, matching this feature's approved operational capability. Therefore the `/admin` prefix is not a general authorization rule. `MEMBER`, `STAFF`, and `CARRIER` direct navigation is replaced to `/404` before page requests; an eventual neutral route rename requires a separate compatibility decision. Server-side Admin/Manager distinctions, including Admin-only `UNKNOWN_OUTCOME` resend, remain enforced per action.
+The current browser routes `/admin/notifications/*` have the explicit shared allowlist `ADMIN` and `MANAGER`, matching this feature's approved operational capability. Therefore the `/admin` prefix is not a general authorization rule. `MEMBER` and `STAFF` direct navigation is replaced to `/404` before page requests; an eventual neutral route rename requires a separate compatibility decision. Server-side Admin/Manager distinctions, including Admin-only `UNKNOWN_OUTCOME` resend, remain enforced per action.
 
 **Why this priority**: The dashboard must control the content customers see while business features remain the authority for the event and data.
 

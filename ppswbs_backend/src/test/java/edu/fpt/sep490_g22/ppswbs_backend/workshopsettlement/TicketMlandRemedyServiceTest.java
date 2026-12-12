@@ -428,9 +428,9 @@ class TicketMlandRemedyServiceTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = ActorRole.class, names = {"ADMIN", "CARRIER"})
-    @DisplayName("Admin or Carrier may neither read nor answer a remedy offer, even with a buyer proof")
-    void adminOrCarrierIsRefusedForReadAndAnswer(ActorRole role) {
+    @EnumSource(value = ActorRole.class, names = {"ADMIN"})
+    @DisplayName("Admin may neither read nor answer a remedy offer, even with a buyer proof")
+    void adminIsRefusedForReadAndAnswer(ActorRole role) {
         TicketFolioContext ctx = createContext(TICKET_CODE, OPS_TICKET_REF, 0L, "L1-T1");
         when(booking.getTicketFolioContext(TICKET_CODE)).thenReturn(Optional.of(ctx));
         SettlementTicketMlandRemedy offer = createPendingRemedy(TICKET_CODE, Instant.now().plus(48, ChronoUnit.HOURS));

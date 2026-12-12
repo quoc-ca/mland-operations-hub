@@ -75,13 +75,12 @@ class PersonalizationControllerSecurityTest {
     @BeforeEach
     void actors() {
         long base = ThreadLocalRandom.current().nextLong(9_000_000_000L, 9_900_000_000L);
-        ids = Map.of("member", base, "other", base + 1, "staff", base + 2, "manager", base + 3, "carrier", base + 4,
+        ids = Map.of("member", base, "other", base + 1, "staff", base + 2, "manager", base + 3,
                 "admin", base + 5, "suspended", base + 6, "pending", base + 7);
         actor("member", ActorRole.MEMBER, ActorStatus.ACTIVE);
         actor("other", ActorRole.MEMBER, ActorStatus.ACTIVE);
         actor("staff", ActorRole.STAFF, ActorStatus.ACTIVE);
         actor("manager", ActorRole.MANAGER, ActorStatus.ACTIVE);
-        actor("carrier", ActorRole.CARRIER, ActorStatus.ACTIVE);
         actor("admin", ActorRole.ADMIN, ActorStatus.ACTIVE);
         actor("suspended", ActorRole.MEMBER, ActorStatus.SUSPENDED);
         actor("pending", ActorRole.MEMBER, ActorStatus.PENDING_SETUP);
@@ -139,7 +138,7 @@ class PersonalizationControllerSecurityTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"staff", "manager", "carrier", "admin"})
+    @ValueSource(strings = {"staff", "manager", "admin"})
     void internalAccountsAreRefusedWithTheTypedCodeAndNothingIsWritten(String token) throws Exception {
         for (MockHttpServletRequestBuilder route : implementedRoutes()) {
             mvc.perform(route.header(HttpHeaders.AUTHORIZATION, "Bearer " + token))

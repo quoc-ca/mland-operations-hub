@@ -579,4 +579,4 @@ Là Staff/Manager có quyền, tôi muốn khai báo sản phẩm được bán 
 
 # Route masking synchronization (2026-11-20)
 
-The management browser routes `/catalogue-management/*` are an explicit shared `STAFF`/`MANAGER` capability. A signed-in `MEMBER`, `CARRIER`, or `ADMIN` direct navigation is replaced to `/404` under the shared route matrix before the management page requests data. This browser rule does not grant either allowed role every catalogue command: FE-002 continues to authorize each action server-side. Public `/products*` routes are unaffected.
+The management browser routes `/catalogue-management/*` are an explicit shared `STAFF`/`MANAGER` capability. A signed-in `MEMBER` or `ADMIN` direct navigation is replaced to `/404` under the shared route matrix before the management page requests data. This browser rule does not grant either allowed role every catalogue command: FE-002 continues to authorize each action server-side. Public `/products*` routes are unaffected.

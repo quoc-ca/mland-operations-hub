@@ -1276,32 +1276,6 @@ public class CustomOrderService {
         return mapToOrderDto(refreshed);
     }
 
-    @Transactional
-    public CustomOrderProjectionDto staffAdvanceShipmentToReadyForCarrier(String customOrderIdOrRef) {
-        return staffAdvanceShipmentToReadyForCarrier(customOrderIdOrRef, null);
-    }
-
-    @Transactional
-    public CustomOrderProjectionDto staffAdvanceShipmentToReadyForCarrier(String customOrderIdOrRef, Long staffAccountId) {
-        CustomOrder order = customOrderRepository.findById(customOrderIdOrRef)
-                .or(() -> customOrderRepository.findByCustomOrderReference(customOrderIdOrRef))
-                .orElseThrow(() -> DesignReviewException.notFound("NOT_FOUND", "Không tìm thấy đơn hàng tùy chỉnh."));
-
-        if (!"READY_FOR_FULFILMENT".equalsIgnoreCase(order.getStatus())) {
-            throw DesignReviewException.conflict("CUSTOM_ORDER_STATUS_CONFLICT",
-                    "Chỉ có thể bàn giao GHTK khi đơn hàng đang ở trạng thái Sẵn sàng giao hàng (READY_FOR_FULFILMENT).");
-        }
-
-        if (customOrderShipmentService != null) {
-            customOrderShipmentService.staffAdvanceToReadyForCarrier(order.getCustomOrderReference(), staffAccountId);
-        }
-        order.setStatus("READY_FOR_CARRIER");
-        order.setFulfilmentStatus("READY_FOR_CARRIER");
-        order.setUpdatedAt(Instant.now());
-        CustomOrder saved = customOrderRepository.save(order);
-        return mapToOrderDto(saved);
-    }
-
     private void freezeAddressFromContext(CustomOrder order, CustomOrderPaymentContext context) {
         if (context.getShippingFeeVnd() != null) {
             order.setShippingFeeVnd(context.getShippingFeeVnd());

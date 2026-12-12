@@ -367,9 +367,9 @@ class TicketSettlementCancellationServiceTest {
         }
 
         @ParameterizedTest
-        @EnumSource(value = ActorRole.class, names = {"ADMIN", "CARRIER"})
-        @DisplayName("Admin or Carrier holding a buyer proof is refused and never treated as a Guest")
-        void adminOrCarrierWithProofThrowsForbidden(ActorRole role) {
+        @EnumSource(value = ActorRole.class, names = {"ADMIN"})
+        @DisplayName("Admin holding a buyer proof is refused and never treated as a Guest")
+        void adminWithProofThrowsForbidden(ActorRole role) {
             TicketFolioContext context = createContext(TICKET_1, OPS_REF_1, Instant.now().plus(48, ChronoUnit.HOURS), 0L, "L0-T1");
             when(booking.getTicketFolioContext(TICKET_1)).thenReturn(Optional.of(context));
             when(cancellationRepository.existsByTicketCode(TICKET_1)).thenReturn(false);

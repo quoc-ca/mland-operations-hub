@@ -11,7 +11,7 @@ const routes = [...managerHomeRoutes, ...managerDashboardRoutes, { path: '/404',
 describe('Manager-only routes (010 and 014 allowlists)', () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it.each(['MEMBER', 'STAFF', 'ADMIN', 'CARRIER'].flatMap(role => [[role, '/manager/dashboard'], [role, '/manager/home']]))(
+  it.each(['MEMBER', 'STAFF', 'ADMIN'].flatMap(role => [[role, '/manager/dashboard'], [role, '/manager/home']]))(
     'replaces %s to /404 from %s before any request',
     async (role, path) => {
       signInAs(role);

@@ -23,11 +23,10 @@ export const InternalAccountCreatePage: React.FC = () => {
   // Only active workshop locations can receive a new assignment
   const availableLocations = locations.filter(loc => loc.active);
 
-  const [role, setRole] = useState<'STAFF' | 'MANAGER' | 'CARRIER'>('STAFF');
+  const [role, setRole] = useState<'STAFF' | 'MANAGER'>('STAFF');
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
   const [selectedLocations, setSelectedLocations] = useState<number[]>([]);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [createdSummary, setCreatedSummary] = useState<any | null>(null);
@@ -85,37 +84,22 @@ export const InternalAccountCreatePage: React.FC = () => {
     // Email is required and normalized for all roles (R-INV FR-048)
     const trimmedEmail = email.trim();
     if (!trimmedEmail) {
-      errors.email = t('create.val.carrierEmailRequired') || 'Email là bắt buộc.';
+      errors.email = 'Email là bắt buộc.';
     } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
       errors.email = t('create.val.emailFormat');
     }
 
-    if (role === 'CARRIER') {
-      if (!password) {
-        errors.password = t('create.val.carrierPasswordRequired');
-      } else if (password.length < 6) {
-        errors.password = t('create.val.passwordLength');
-      }
-
+    if (phone && phone.trim()) {
       const trimmedPhone = phone.trim();
-      if (!trimmedPhone) {
-        errors.phone = t('create.val.carrierPhoneRequired');
-      } else if (trimmedPhone.length < 7 || trimmedPhone.length > 30) {
+      if (trimmedPhone.length < 7 || trimmedPhone.length > 30) {
         errors.phone = t('create.val.phoneLength');
       }
-    } else {
-      if (phone && phone.trim()) {
-        const trimmedPhone = phone.trim();
-        if (trimmedPhone.length < 7 || trimmedPhone.length > 30) {
-          errors.phone = t('create.val.phoneLength');
-        }
-      }
+    }
 
-      if (selectedLocations.length === 0) {
-        errors.locations = t('create.val.locationRequired');
-      } else if (role === 'STAFF' && selectedLocations.length !== 1) {
-        errors.locations = t('create.val.staffOneLocation');
-      }
+    if (selectedLocations.length === 0) {
+      errors.locations = t('create.val.locationRequired');
+    } else if (role === 'STAFF' && selectedLocations.length !== 1) {
+      errors.locations = t('create.val.staffOneLocation');
     }
 
     setFieldErrors(errors);
@@ -130,44 +114,43 @@ export const InternalAccountCreatePage: React.FC = () => {
 
     const normalizedEmail = email.trim().toLowerCase();
 
-    // For STAFF/MANAGER, perform email collision check per FR-049
-    if (role !== 'CARRIER') {
-      setCheckingCollision(true);
-      try {
-        const collision = await accountManagementApiClient.resolveEmailCollision(normalizedEmail);
-        setCheckingCollision(false);
+    // Perform email collision check per FR-049
+    setCheckingCollision(true);
+    try {
+      const collision = await accountManagementApiClient.resolveEmailCollision(normalizedEmail);
+      setCheckingCollision(false);
 
-        if (collision.outcome === 'STAFF_MANAGER_MAINTENANCE') {
-          setCollisionNotice({
-            type: 'MAINTENANCE',
-            message: `Email này đã thuộc về một tài khoản STAFF hoặc MANAGER hiện có (ACC-${collision.accountId}). Bạn có thể chuyển đến trang quản trị để xem và cập nhật.`,
-            accountId: collision.accountId,
-          });
-          return;
-        }
+      if (collision.outcome === 'STAFF_MANAGER_MAINTENANCE') {
+        setCollisionNotice({
+          type: 'MAINTENANCE',
+          message: `Email này đã thuộc về một tài khoản STAFF hoặc MANAGER hiện có (ACC-${collision.accountId}). Bạn có thể chuyển đến trang quản trị để xem và cập nhật.`,
+          accountId: collision.accountId,
+        });
+        return;
+      }
 
-        if (collision.outcome === 'BLOCKED_ROLE') {
-          setCollisionNotice({
-            type: 'BLOCKED_ROLE',
-            message: 'Email này đã được liên kết với vai trò ADMIN hoặc CARRIER và không thể thay thế tại đây.',
-          });
-          return;
-        }
+      if (collision.outcome === 'BLOCKED_ROLE') {
+        setCollisionNotice({
+          type: 'BLOCKED_ROLE',
+          message: 'Email này đã được liên kết với vai trò ADMIN và không thể thay thế tại đây.',
+        });
+        return;
+      }
 
-        if (collision.outcome === 'FIREBASE_ONLY') {
-          setFbCollisionEmail(normalizedEmail);
-          setFbOnlyModalOpen(true);
-          return;
-        }
+      if (collision.outcome === 'FIREBASE_ONLY') {
+        setFbCollisionEmail(normalizedEmail);
+        setFbOnlyModalOpen(true);
+        return;
+      }
 
-        if (collision.outcome === 'MEMBER_REVIEW' && collision.accountId) {
-          const rev = await accountManagementApiClient.reviewMemberReplacement(collision.accountId);
-          setMemberReview(rev);
-          setReviewModalOpen(true);
-          return;
-        }
-      } catch (colErr: any) {
-        setCheckingCollision(false);
+      if (collision.outcome === 'MEMBER_REVIEW' && collision.accountId) {
+        const rev = await accountManagementApiClient.reviewMemberReplacement(collision.accountId);
+        setMemberReview(rev);
+        setReviewModalOpen(true);
+        return;
+      }
+    } catch (colErr: any) {
+      setCheckingCollision(false);
         // If endpoint is not found in mock/test, fall through to creation
         if (colErr?.status !== 404) {
           setCollisionNotice({
@@ -189,17 +172,8 @@ export const InternalAccountCreatePage: React.FC = () => {
       email: normalizedEmail,
       fullName: fullName.trim(),
       phone: phone.trim() || undefined,
+      locationIds: selectedLocations,
     };
-
-    if (role === 'CARRIER') {
-      payload.password = password;
-      // locationIds must be omitted for CARRIER (FR-011, FR-012)
-    } else {
-      payload.locationIds = selectedLocations;
-    }
-
-    // Ephemeral write-only password handling: clear input from memory
-    setPassword('');
 
     const result = await createInternalAccount(payload, idempotencyKey);
 
@@ -212,7 +186,6 @@ export const InternalAccountCreatePage: React.FC = () => {
     setFullName('');
     setPhone('');
     setEmail('');
-    setPassword('');
     setSelectedLocations(availableLocations.length > 0 ? [availableLocations[0].id] : []);
     setRole('STAFF');
     setFieldErrors({});
@@ -286,14 +259,10 @@ export const InternalAccountCreatePage: React.FC = () => {
                   : t('create.statusPending')}
               </strong>
               <p style={{ margin: '0.25rem 0' }}>
-                {createdSummary.role === 'CARRIER'
-                  ? t('create.carrierDone')
-                  : 'Tài khoản nhân sự đã được khởi tạo và liên kết định danh. Thư mời kích hoạt đã được đưa vào hàng đợi gửi qua hệ thống thông báo.'}
+                Tài khoản nhân sự đã được khởi tạo và liên kết định danh. Thư mời kích hoạt đã được đưa vào hàng đợi gửi qua hệ thống thông báo.
               </p>
               <p style={{ margin: '0.25rem 0', fontSize: '0.85rem', color: '#4b5563' }}>
-                {createdSummary.role === 'CARRIER'
-                  ? t('create.carrierNote')
-                  : 'Liên kết thư mời có hiệu lực trong vòng 48 giờ từ thời điểm tạo. Người nhận hoàn tất thiết lập mật khẩu hoặc liên kết Google để kích hoạt tài khoản.'}
+                Liên kết thư mời có hiệu lực trong vòng 48 giờ từ thời điểm tạo. Người nhận hoàn tất thiết lập mật khẩu hoặc liên kết Google để kích hoạt tài khoản.
               </p>
             </div>
           </div>
@@ -366,13 +335,13 @@ export const InternalAccountCreatePage: React.FC = () => {
             {/* Email Field is mandatory for ALL roles per R-INV FR-048 */}
             <div className="account-field">
               <label className="account-label account-label-required" htmlFor="create-account-email">
-                {role === 'CARRIER' ? t('create.carrierEmail') : 'Email định danh & nhận thư mời (bắt buộc)'}
+                Email định danh & nhận thư mời (bắt buộc)
               </label>
               <input
                 id="create-account-email"
                 type="email"
                 className="account-input"
-                placeholder={role === 'CARRIER' ? t('create.carrierEmailPlaceholder') : 'Ví dụ: nhansu@mland.vn'}
+                placeholder="Ví dụ: nhansu@mland.vn"
                 value={email}
                 onChange={e => setEmail(e.target.value)}
                 aria-invalid={Boolean(fieldErrors.email)}
@@ -380,49 +349,22 @@ export const InternalAccountCreatePage: React.FC = () => {
                 required
               />
               <span className="account-field-hint">
-                {role === 'CARRIER'
-                  ? 'Email đối tác đăng nhập trực tiếp (bất biến).'
-                  : 'Email dùng để tạo liên kết thư mời kích hoạt có thời hạn 48 giờ.'}
+                Email dùng để tạo liên kết thư mời kích hoạt có thời hạn 48 giờ.
               </span>
               {fieldErrors.email && (
                 <span className="account-field-error" role="alert">{fieldErrors.email}</span>
               )}
             </div>
 
-            {/* Password ONLY for CARRIER per R-CAR / R-INV (FR-048 rejects Staff/Manager password input) */}
-            {role === 'CARRIER' && (
-              <div className="account-field">
-                <label className="account-label account-label-required" htmlFor="carrier-password">
-                  {t('create.initialPassword')}
-                </label>
-                <input
-                  id="carrier-password"
-                  type="password"
-                  className="account-input"
-                  placeholder={t('create.passwordPlaceholder')}
-                  value={password}
-                  onChange={e => setPassword(e.target.value)}
-                  aria-invalid={Boolean(fieldErrors.password)}
-                  disabled={loading}
-                />
-                <span className="account-field-hint">
-                  {t('create.passwordHint')}
-                </span>
-                {fieldErrors.password && (
-                  <span className="account-field-error" role="alert">{fieldErrors.password}</span>
-                )}
-              </div>
-            )}
-
             <div className="account-field">
               <label className="account-label account-label-required" htmlFor="internal-name">
-                {role === 'CARRIER' ? t('create.nameCarrier') : t('create.nameStaff')}
+                {t('create.nameStaff')}
               </label>
               <input
                 id="internal-name"
                 type="text"
                 className="account-input"
-                placeholder={role === 'CARRIER' ? t('create.namePlaceholderCarrier') : t('create.namePlaceholderStaff')}
+                placeholder={t('create.namePlaceholderStaff')}
                 value={fullName}
                 onChange={e => setFullName(e.target.value)}
                 maxLength={100}
@@ -436,10 +378,10 @@ export const InternalAccountCreatePage: React.FC = () => {
 
             <div className="account-field">
               <label
-                className={`account-label ${role === 'CARRIER' ? 'account-label-required' : ''}`}
+                className="account-label"
                 htmlFor="internal-phone"
               >
-                {role === 'CARRIER' ? t('create.phoneCarrier') : t('create.phoneStaff')}
+                {t('create.phoneStaff')}
               </label>
               <input
                 id="internal-phone"
@@ -471,7 +413,7 @@ export const InternalAccountCreatePage: React.FC = () => {
                 className="account-select"
                 value={role}
                 onChange={e => {
-                  const newRole = e.target.value as 'STAFF' | 'MANAGER' | 'CARRIER';
+                  const newRole = e.target.value as 'STAFF' | 'MANAGER';
                   setRole(newRole);
                   if (newRole === 'STAFF' && selectedLocations.length > 1) {
                     setSelectedLocations([selectedLocations[0]]);
@@ -481,20 +423,16 @@ export const InternalAccountCreatePage: React.FC = () => {
               >
                 <option value="STAFF">{t('create.optStaff')}</option>
                 <option value="MANAGER">{t('create.optManager')}</option>
-                <option value="CARRIER">{t('create.optCarrier')}</option>
               </select>
               <span className="account-field-hint" data-testid="role-scope-hint">
-                {role === 'CARRIER'
-                  ? t('create.hintCarrier')
-                  : role === 'MANAGER'
+                {role === 'MANAGER'
                   ? t('create.hintManager')
                   : t('create.hintStaff')}
               </span>
             </div>
 
             {/* Location selector (Staff: exactly 1, Manager: 1+) */}
-            {role !== 'CARRIER' && (
-              <div className="account-field">
+            <div className="account-field">
                 <span className="account-label account-label-required">
                   {role === 'MANAGER' ? t('create.locationsManager') : t('create.locationsStaff')}
                 </span>
@@ -531,7 +469,6 @@ export const InternalAccountCreatePage: React.FC = () => {
                   <span className="account-field-error" role="alert">{fieldErrors.locations}</span>
                 )}
               </div>
-            )}
 
             <div style={{ display: 'flex', gap: '1rem', marginTop: '1.25rem' }}>
               <button

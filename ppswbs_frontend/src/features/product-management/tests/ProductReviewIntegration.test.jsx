@@ -137,7 +137,7 @@ describe('FR-063 customer reviews on the product page', () => {
     await waitFor(() => expect(calls.some(call => call.path === '/api/v1/reviews/eligible-sources')).toBe(true));
   });
 
-  it.each(['STAFF', 'MANAGER', 'ADMIN', 'CARRIER'])('%s sees the reviews without asking for Member review sources', async role => {
+  it.each(['STAFF', 'MANAGER', 'ADMIN'])('%s sees the reviews without asking for Member review sources', async role => {
     const calls = mockFetch({
       'GET /api/v1/accounts/me/profile': json(200, { role }),
       'GET /api/v1/reviews': () => page(mockReviews),

@@ -42,7 +42,6 @@ describe('Staff/Manager pages for a signed-in actor (003.2 and 003.3 browser all
     ['ADMIN', settlementRoutes, '/settlement/ticket-actions'],
     ['ADMIN', settlementRoutes, '/settlement/change-requests'],
     ['MEMBER', settlementRoutes, '/settlement'],
-    ['CARRIER', operationsRoutes, '/operations/packages'],
     ['STAFF', operationsRoutes, '/operations/audit'],
     ['STAFF', operationsRoutes, '/operations/packages'],
     ['STAFF', operationsRoutes, '/workshop-packages'],

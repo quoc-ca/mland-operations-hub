@@ -119,10 +119,6 @@ public class CustomOrderIntegrationTest {
         private final String managerUid = "uid-manager-co-it";
         private final Long managerAccountId = 5003L;
 
-        private final String carrierToken = "token-carrier-co-it";
-        private final String carrierUid = "uid-carrier-co-it";
-        private final Long carrierAccountId = 5004L;
-
         private CustomOrder testOrder;
 
         @BeforeEach
@@ -157,17 +153,7 @@ public class CustomOrderIntegrationTest {
                                 new AccountSummary(managerAccountId, ActorRole.MANAGER, ActorStatus.ACTIVE,
                                                 "manager-co@mland.vn", Instant.now(), Instant.now())));
 
-                // Carrier
-                when(tokenVerificationService.verify(carrierToken)).thenReturn(
-                                new VerifiedIdentity(carrierUid, "carrier-co@mland.vn", true, Instant.now()));
-                when(accountFacade.resolveActor(carrierUid, true)).thenReturn(Optional.of(
-                                new CurrentAccountActor(carrierAccountId, ActorRole.CARRIER, ActorStatus.ACTIVE, true,
-                                                List.of())));
-                when(accountFacade.resolveAccount(carrierUid)).thenReturn(Optional.of(
-                                new AccountSummary(carrierAccountId, ActorRole.CARRIER, ActorStatus.ACTIVE,
-                                                "carrier-co@mland.vn", Instant.now(), Instant.now())));
-
-                // Member shipping address + GHTK shipping quote
+                // Member shipping address + delivery zone quote
                 MemberAddressSnapshot addr = new MemberAddressSnapshot(
                                 SHIPPING_ADDRESS_ID,
                                 "Nguyen Van A",
@@ -584,7 +570,11 @@ public class CustomOrderIntegrationTest {
                                 .customOrderReference("REF-" + coId)
                                 .memberAccountId(memberAccountId)
                                 .designRequestId(drId)
-                                .fulfilmentMethod("GHTK")
+                                .fulfilmentMethod("SHOP_DELIVERY")
+                                .deliveryWindow("ANY_TIME")
+                                .recipientName("Nguyen Van A")
+                                .recipientPhone("0901234567")
+                                .shippingAddress("12 Hang Bac, Hoan Kiem, Ha Noi")
                                 .status("PAID")
                                 .productionStatus("PENDING")
                                 .createdAt(Instant.now())
@@ -695,28 +685,42 @@ public class CustomOrderIntegrationTest {
                                 .andExpect(status().isConflict())
                                 .andExpect(jsonPath("$.code").value("CUSTOM_ORDER_STATUS_CONFLICT"));
 
-                // 6. Step 3: Staff advances shipment to READY_FOR_CARRIER
-                mockMvc.perform(post("/api/v1/staff/custom-orders/" + coId + "/shipment/ready-for-carrier")
-                                .header("Authorization", "Bearer " + staffToken))
+                // 6. Step 3: Staff transitions SHOP_DELIVERY shipment: PACKED -> TAKE -> SCHEDULE -> DEPART -> DELIVERED
+                when(accountFacade.findAccountPhoneNumber(staffAccountId)).thenReturn(Optional.of("0909000111"));
+                when(accountFacade.findAccountFullName(staffAccountId)).thenReturn(Optional.of("Staff Mland"));
+
+                mockMvc.perform(post("/api/v1/staff/custom-orders/" + coId + "/shipment/transitions")
+                                .header("Authorization", "Bearer " + staffToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(objectMapper.writeValueAsString(Map.of("action", "PACKED"))))
                                 .andExpect(status().isOk())
-                                .andExpect(jsonPath("$.fulfilmentStatus").value("READY_FOR_CARRIER"));
+                                .andExpect(jsonPath("$.fulfilmentStatus").value("AWAITING_SHIPPER"));
 
-                var shipment = customOrderShipmentRepository
-                                .findTopByCustomOrderReferenceOrderByCreatedAtDesc(co.getCustomOrderReference())
-                                .orElseThrow();
-                String carrierShipmentId = "CUST_SHIP_" + shipment.getId();
-                int versionAfterStaff = shipment.getVersion();
+                mockMvc.perform(post("/api/v1/staff/custom-orders/" + coId + "/shipment/transitions")
+                                .header("Authorization", "Bearer " + staffToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(objectMapper.writeValueAsString(Map.of("action", "TAKE"))))
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$.fulfilmentStatus").value("SCHEDULING"));
 
-                // 7. Step 4: Courier collects parcel (PICKED_UP) -> HANDED_TO_CARRIER &
-                // DELIVERING
-                mockMvc.perform(post("/api/v1/carrier/shipments/" + carrierShipmentId + "/transitions")
-                                .header("Authorization", "Bearer " + carrierToken)
+                String tomorrow = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh")).plusDays(1).toString();
+                mockMvc.perform(post("/api/v1/staff/custom-orders/" + coId + "/shipment/transitions")
+                                .header("Authorization", "Bearer " + staffToken)
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(objectMapper.writeValueAsString(Map.of(
-                                                "action", "PICKED_UP",
-                                                "expectedVersion", versionAfterStaff))))
+                                                "action", "SCHEDULE",
+                                                "appointmentDate", tomorrow,
+                                                "appointmentSlot", "MORNING"))))
                                 .andExpect(status().isOk())
-                                .andExpect(jsonPath("$.status").value("HANDED_TO_CARRIER"));
+                                .andExpect(jsonPath("$.fulfilmentStatus").value("SCHEDULED"));
+
+                mockMvc.perform(post("/api/v1/staff/custom-orders/" + coId + "/shipment/transitions")
+                                .header("Authorization", "Bearer " + staffToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(objectMapper.writeValueAsString(Map.of("action", "DEPART"))))
+                                .andExpect(status().isOk())
+                                .andExpect(jsonPath("$.status").value("DELIVERING"))
+                                .andExpect(jsonPath("$.fulfilmentStatus").value("OUT_FOR_DELIVERY"));
 
                 mockMvc.perform(get("/api/v1/members/me/custom-orders")
                                 .header("Authorization", "Bearer " + memberToken))
@@ -724,16 +728,17 @@ public class CustomOrderIntegrationTest {
                                 .andExpect(jsonPath("$.items[?(@.customOrderReference == '"
                                                 + co.getCustomOrderReference() + "')].status").value("DELIVERING"));
 
-                // 8. Step 5: Courier completes delivery (DELIVERED) -> automatically
-                // synchronizes CustomOrder to CLOSED
-                mockMvc.perform(post("/api/v1/carrier/shipments/" + carrierShipmentId + "/transitions")
-                                .header("Authorization", "Bearer " + carrierToken)
+                mockMvc.perform(post("/api/v1/staff/custom-orders/" + coId + "/shipment/transitions")
+                                .header("Authorization", "Bearer " + staffToken)
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(objectMapper.writeValueAsString(Map.of(
                                                 "action", "DELIVERED",
-                                                "expectedVersion", versionAfterStaff + 1))))
+                                                "inspectionPassed", true,
+                                                "signed", true,
+                                                "receiverName", "Nguyen Van A"))))
                                 .andExpect(status().isOk())
-                                .andExpect(jsonPath("$.status").value("DELIVERED"));
+                                .andExpect(jsonPath("$.status").value("CLOSED"))
+                                .andExpect(jsonPath("$.fulfilmentStatus").value("DELIVERED"));
 
                 // Both Staff and Member see CLOSED / DELIVERED
                 mockMvc.perform(get("/api/v1/staff/custom-orders/" + coId)

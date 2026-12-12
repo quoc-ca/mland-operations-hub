@@ -131,39 +131,6 @@ describe('AdminRouteGuard (R-404 / FR-046 / T074 Browser Route Masking)', () => 
     expect(screen.getByText('404 Not Found Page')).toBeInTheDocument();
   });
 
-  it('masks and replaces to /404 when CARRIER attempts to access admin routes (R-404)', () => {
-    vi.spyOn(useCurrentAccountModule, 'useCurrentAccount').mockReturnValue({
-      account: {
-        accountId: 5,
-        role: 'CARRIER',
-        status: 'ACTIVE',
-        loginEmail: 'carrier@mland.vn',
-        revocationStatus: 'NOT_APPLICABLE',
-        createdAt: '2026-11-20',
-        updatedAt: '2026-11-20',
-      },
-      status: 'authenticated',
-      error: null,
-      reloadAccount: vi.fn(),
-      signOut: vi.fn(),
-      retry: vi.fn(),
-    });
-
-    render(
-      <MemoryRouter initialEntries={['/admin/accounts']}>
-        <Routes>
-          <Route path="/404" element={<div>404 Not Found Page</div>} />
-          <Route element={<AdminRouteGuard />}>
-            <Route path="/admin/accounts" element={<div>Internal Admin Table & Controls</div>} />
-          </Route>
-        </Routes>
-      </MemoryRouter>
-    );
-
-    expect(screen.queryByText('Internal Admin Table & Controls')).not.toBeInTheDocument();
-    expect(screen.getByText('404 Not Found Page')).toBeInTheDocument();
-  });
-
   it('masks and replaces to /404 when SUSPENDED ADMIN attempts to access admin routes (R-404)', () => {
     vi.spyOn(useCurrentAccountModule, 'useCurrentAccount').mockReturnValue({
       account: {

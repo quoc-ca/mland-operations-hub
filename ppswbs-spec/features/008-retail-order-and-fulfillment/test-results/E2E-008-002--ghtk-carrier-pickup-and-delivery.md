@@ -12,6 +12,8 @@ health_urls:
   - http://localhost:8080
 ---
 
+> **[SUPERSEDED / ARCHIVED — 2026-12-13]** Role `CARRIER` và cổng `/carrier/orders` mô phỏng đã bị thay thế hoàn toàn bởi tích hợp GHTK API & Webhook trực tiếp (`FR-08-079..086`) và Migration `V237__remove_carrier_role.sql` (chỉ giữ làm bằng chứng lịch sử).
+
 # E2E-008-002: Đối tác GHTK (tài khoản CARRIER) cập nhật giao hàng (ST_RP_04)
 
 **Ngày tạo**: 2026-11-26

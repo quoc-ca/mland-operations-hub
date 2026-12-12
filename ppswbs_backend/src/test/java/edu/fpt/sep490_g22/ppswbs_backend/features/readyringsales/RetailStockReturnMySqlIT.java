@@ -21,7 +21,6 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.entity.OrderIte
 import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.entity.RetailOrder;
 import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.entity.RetailShipment;
 import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.entity.RetailShipmentStatus;
-import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.service.CarrierShipmentService;
 import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.service.GhtkQuoteProperties;
 import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.service.GhtkShipmentGateway;
 import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.service.GhtkShipmentProperties;
@@ -74,7 +73,6 @@ class RetailStockReturnMySqlIT {
     @Autowired private StaffShopDeliveryService shopDelivery;
     @Autowired private RetailStockReturnService stockReturns;
     @Autowired private RetailPickupDeadlineService pickupDeadlines;
-    @Autowired private CarrierShipmentService carrierShipments;
     @Autowired private GhtkShipmentService ghtk;
     @Autowired private GhtkShipmentProperties ghtkProperties;
     @Autowired private GhtkQuoteProperties ghtkConnection;
@@ -241,14 +239,6 @@ class RetailStockReturnMySqlIT {
             pickupOrderId = order.getId();
             ghtkShipmentId = shipment.getId();
         });
-        var carrier = new CurrentAccountActor(50L, ActorRole.CARRIER, ActorStatus.ACTIVE, true, List.of());
-        for (String action : List.of("PICKED_UP", "DELIVERED", "CARRIER_RETURNED", "INSPECTION_FAILED")) {
-            assertThatThrownBy(() -> carrierShipments.transition(carrier, ghtkShipmentId, action, ghtkVersion()))
-                .isInstanceOf(RetailNotFoundException.class);
-        }
-        assertThat(carrierShipments.list(carrier, null, 0, 200).items())
-            .noneMatch(item -> ghtkShipmentId.equals(item.id()));
-
         boolean wasEnabled = ghtkProperties.isEnabled();
         try {
             ghtkProperties.setEnabled(false);
@@ -312,9 +302,6 @@ class RetailStockReturnMySqlIT {
             assertThat(row.get("ghtk_partner_order_id")).isEqualTo(pickupOrderId + "-1");
             assertThat(row.get("ghtk_creation_state")).isEqualTo("CREATED");
             assertThat((BigDecimal) row.get("ghtk_fee")).isEqualByComparingTo("10000");
-            var carrier = new CurrentAccountActor(50L, ActorRole.CARRIER, ActorStatus.ACTIVE, true, List.of());
-            assertThatThrownBy(() -> carrierShipments.transition(carrier, ghtkShipmentId, "PICKED_UP", ghtkVersion()))
-                .isInstanceOf(RetailNotFoundException.class);
 
             when(ghtkGateway.findByLabel(label)).thenReturn(Optional.of(new GhtkShipmentGateway.Status(label, pickupOrderId + "-1", 20,
                 java.time.Instant.now())));

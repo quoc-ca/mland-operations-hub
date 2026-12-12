@@ -166,7 +166,6 @@ export default function MainTopbar({ homeUtility = null, homeNotifications = nul
   const isMember = userRole === 'MEMBER';
   // Member journeys that a Guest may also start (route-access-matrix.md).
   const isCustomerView = !isAuthenticated || isMember;
-  const isCarrier = userRole === 'CARRIER';
   const isInternal = ['STAFF', 'MANAGER', 'ADMIN'].includes(userRole);
   const workHomeTo =
     userRole === 'MANAGER'
@@ -175,9 +174,7 @@ export default function MainTopbar({ homeUtility = null, homeNotifications = nul
         ? '/staff/home'
         : userRole === 'ADMIN'
           ? '/admin/accounts'
-          : userRole === 'CARRIER'
-            ? '/carrier'
-            : '/home';
+          : '/home';
 
   useEffect(() => {
     if (location.state?.verificationDispatch) {
@@ -356,10 +353,10 @@ export default function MainTopbar({ homeUtility = null, homeNotifications = nul
             )}
           </div>
 
-          {isInternal || isCarrier ? (
+          {isInternal ? (
             <>
               <Link to={workHomeTo} className="main-topbar-dropdown-item" role="menuitem">
-                <span>{isCarrier ? '🚚' : '🏢'}</span> {isCarrier ? t('menu.carrierPortal') : t('menu.workPortal')}
+                <span>🏢</span> {t('menu.workPortal')}
               </Link>
               <Link to="/profile" className="main-topbar-dropdown-item" role="menuitem">
                 <span>👤</span> {t('menu.profile')}
@@ -428,31 +425,22 @@ export default function MainTopbar({ homeUtility = null, homeNotifications = nul
       className={`main-topbar main-topbar--12col ${isHomeOverlay ? `main-topbar--overlay ${isScrolled ? 'is-scrolled' : ''}` : ''}`}
       role="banner"
     >
-      <Link to={isCarrier ? '/carrier' : '/'} className="main-topbar-brand">
+      <Link to="/" className="main-topbar-brand">
         <img src="/icon-192.png" alt="" className="main-topbar-brand-icon" aria-hidden="true" />
         <span className="main-topbar-brand-text">{t('brand.full')}</span>
       </Link>
 
       <nav className="main-topbar-nav" aria-label={t('nav.explore')}>
-        {isCarrier ? (
+        {customerNavItems.map((item) => (
           <Link
-            to="/carrier"
-            className={`main-topbar-link ${location.pathname.startsWith('/carrier') ? 'active' : ''}`}
+            key={item.to}
+            to={item.to}
+            className={`main-topbar-link ${item.active ? 'active' : ''}`}
+            title={item.title}
           >
-            {t('nav.carrier')}
+            {item.label}
           </Link>
-        ) : (
-          customerNavItems.map((item) => (
-            <Link
-              key={item.to}
-              to={item.to}
-              className={`main-topbar-link ${item.active ? 'active' : ''}`}
-              title={item.title}
-            >
-              {item.label}
-            </Link>
-          ))
-        )}
+        ))}
       </nav>
 
       <div className="main-topbar-tools">
@@ -548,13 +536,13 @@ export default function MainTopbar({ homeUtility = null, homeNotifications = nul
                     {t('menu.myOrders')}
                   </Link>
                 )}
-                {(isInternal || isCarrier) && (
+                {isInternal && (
                   <Link
                     to={workHomeTo}
                     className="main-topbar-drawer-sublink"
                     onClick={() => setIsDrawerOpen(false)}
                   >
-                    {isCarrier ? t('menu.carrierPortal') : t('menu.workPortal')}
+                    {t('menu.workPortal')}
                   </Link>
                 )}
                 <Link
@@ -603,26 +591,16 @@ export default function MainTopbar({ homeUtility = null, homeNotifications = nul
             >
               {t('nav.home')}
             </Link>
-            {isCarrier ? (
+            {customerNavItems.map((item) => (
               <Link
-                to="/carrier"
-                className={`main-topbar-drawer-link ${location.pathname.startsWith('/carrier') ? 'active' : ''}`}
+                key={item.to}
+                to={item.to}
+                className={`main-topbar-drawer-link ${item.active ? 'active' : ''}`}
                 onClick={() => setIsDrawerOpen(false)}
               >
-                {t('nav.carrier')}
+                {item.label}
               </Link>
-            ) : (
-              customerNavItems.map((item) => (
-                <Link
-                  key={item.to}
-                  to={item.to}
-                  className={`main-topbar-drawer-link ${item.active ? 'active' : ''}`}
-                  onClick={() => setIsDrawerOpen(false)}
-                >
-                  {item.label}
-                </Link>
-              ))
-            )}
+            ))}
           </nav>
 
           {/* Row 5: Language Switch EN / VI */}

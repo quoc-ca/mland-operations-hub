@@ -6,7 +6,7 @@
 - **Shared `MainTopbar`**: Đồng bộ 1 component dùng chung cho `/` và mọi trang khách hàng (chỉ `/` dùng chế độ Overlay Fixed đè lên Hero `80vh`; các trang con giữ topbar chiếm chiều cao chuẩn kèm `scroll-padding-top`).
   - Cụm trái: Brand M + `"Mland vùng ký ức"`.
   - Cụm giữa: `Workshop` (`/workshops`), `Thiết kế nhẫn` (`/design/rings` — chuẩn hóa theo Feature 012, giữ redirect từ `/workshops/:packageReference/design`), `Nhẫn có sẵn` (`/products`), `Kho Voucher` (`/promotions`), `Tra cứu` (`/workshop-booking/lookup`). Bỏ link *Đánh giá* và *Tư vấn* khỏi cụm giữa.
-  - Cụm phải: Account (cố định 2 columns; điểm thưởng loyalty ẩn vào trong Member dropdown; giữ `PendingPaymentNotice`, `EmailVerificationGate`, và cổng nội bộ cho `STAFF`/`MANAGER`/`ADMIN`/`CARRIER`), `VI/EN`, và `Cart` (`/cart` kèm badge).
+  - Cụm phải: Account (cố định 2 columns; điểm thưởng loyalty ẩn vào trong Member dropdown; giữ `PendingPaymentNotice`, `EmailVerificationGate`, và cổng nội bộ cho `STAFF`/`MANAGER`/`ADMIN`), `VI/EN`, và `Cart` (`/cart` kèm badge).
 - **Thành phần riêng trên `/`**:
   - Hàng tiện ích dưới Navbar (chỉ ở `/`): bên trái (`col 2 → 5`) nhắc lịch workshop sắp tới của Member; bên phải (`col 11`) nút tròn **Đơn hàng** (badge đếm đơn khác `"Đã giao"`/`"Đã hủy"`, hover mở rộng `R → L`, click sang `/member/orders`). Giữ `FloatingAiChatButton` (AI `/ai-support` hoặc chat Staff). Bỏ khối 6 thẻ Ecosystem Hub khỏi `/`.
   - **Div 1 (`80vh`)**: Slideshow 3 Card 2 layer giới thiệu workshop (cấu hình tĩnh frontend, `L → R`, 10s/ảnh).

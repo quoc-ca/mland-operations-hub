@@ -17,8 +17,8 @@ import { sharedMessages } from '../../../../shared/ui/messages';
 /**
  * FE-08 FR-08-051: one Staff page for the branch's retail work. Tabs follow the order stages of Session 2026-11-18:
  * Đang chuẩn bị hàng → (GHTK) Chờ ĐVVC lấy hàng → Đã bàn giao cho ĐVVC → Hoàn thành, or (pickup) Chờ khách nhận →
- * Hoàn thành. Each card offers only the action of its stage. Staff only packs a GHTK order; the GHTK partner records
- * the courier pickup and the delivery on /carrier/orders (FE-01 role CARRIER, V190).
+ * Hoàn thành. Each card offers only the action of its stage. Staff only packs a GHTK order; GHTK webhook updates
+ * the courier pickup and the delivery automatically (`FR-08-079..086`).
  * Shop delivery (T100, FR-08-077, Session 2026-12-10): the tabs Chờ nhận giao and Đơn tôi giao, the latter with the
  * section "Đồng nghiệp đang giao"; each shop delivery card offers the steps of its state (ShopDeliveryCard).
  */

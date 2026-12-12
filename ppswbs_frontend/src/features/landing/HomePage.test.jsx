@@ -281,7 +281,7 @@ describe('Landing HomePage (Atelier Light Redesign)', () => {
     expect(screen.queryByText(/Gói Workshop nổi bật/)).not.toBeInTheDocument();
   });
 
-  it.each(['STAFF', 'MANAGER', 'ADMIN', 'CARRIER'])('offers %s no Member journey, cart or Member menu entry', (role) => {
+  it.each(['STAFF', 'MANAGER', 'ADMIN'])('offers %s no Member journey, cart or Member menu entry', (role) => {
     signedInRole(role);
     const { container } = renderHomePage({ initialAuthState: { status: 'signed-in' } });
     expect(container.querySelector('.main-topbar-cart')).toBeNull();
@@ -296,12 +296,8 @@ describe('Landing HomePage (Atelier Light Redesign)', () => {
     expect(within(nav).queryByRole('link', { name: 'Thiết kế nhẫn' })).not.toBeInTheDocument();
     expect(within(nav).queryByRole('link', { name: 'Trợ lý AI' })).not.toBeInTheDocument();
     expect(screen.queryByTestId('floating-ai-chat-btn')).not.toBeInTheDocument();
-    if (role !== 'CARRIER') {
-      expect(within(nav).getByRole('link', { name: 'Workshop' })).toBeInTheDocument();
-      expect(within(nav).getByRole('link', { name: 'Nhẫn có sẵn' })).toBeInTheDocument();
-    } else {
-      expect(screen.getByRole('banner').querySelector('.main-topbar-brand')).toHaveAttribute('href', '/carrier');
-    }
+    expect(within(nav).getByRole('link', { name: 'Workshop' })).toBeInTheDocument();
+    expect(within(nav).getByRole('link', { name: 'Nhẫn có sẵn' })).toBeInTheDocument();
   });
 
   it('opens WorkshopOfferModal when clicking workshop offer badges in Div 2 and closes via close button or Escape', async () => {

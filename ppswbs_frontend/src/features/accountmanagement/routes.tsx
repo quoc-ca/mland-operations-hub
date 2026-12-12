@@ -9,12 +9,10 @@ import AdminAccountDetailPage from './components/AdminAccountDetailPage';
 import InternalAccountCreatePage from './components/InternalAccountCreatePage';
 import InternalAccountSetupPage from './components/InternalAccountSetupPage';
 import AddressBookPage from './components/AddressBookPage';
-import CarrierPortalPage from './components/CarrierPortalPage';
 
 // Self-service allowlists per R-404 / FR-046 / route-access-matrix.md
 const PROFILE_ALLOWED_ROLES = ['MEMBER', 'STAFF', 'MANAGER', 'ADMIN'];
-const PASSWORD_ALLOWED_ROLES = ['MEMBER', 'STAFF', 'MANAGER', 'ADMIN', 'CARRIER'];
-const CARRIER_ALLOWED_ROLES = ['CARRIER'];
+const PASSWORD_ALLOWED_ROLES = ['MEMBER', 'STAFF', 'MANAGER', 'ADMIN'];
 const ADMIN_ALLOWED_ROLES = ['ADMIN'];
 
 export const accountManagementRoutes: RouteObject[] = [
@@ -27,21 +25,7 @@ export const accountManagementRoutes: RouteObject[] = [
   { path: '/forgot-password', element: <AuthPage mode="forgot" /> },
   { path: '/invitations/setup', element: <InternalAccountSetupPage /> },
 
-  // CARRIER portal route (T087 / R-CAR / R-404)
-  {
-    element: (
-      <RequireSession>
-        <RouteAccessGuard allowedRoles={CARRIER_ALLOWED_ROLES}>
-          <Outlet />
-        </RouteAccessGuard>
-      </RequireSession>
-    ),
-    children: [
-      { path: '/carrier', element: <CarrierPortalPage /> },
-    ],
-  },
-
-  // Password-only self-service routes (available to all 5 roles including CARRIER per R-404)
+  // Password-only self-service routes (available to all 4 roles per R-404)
   {
     element: (
       <RequireSession>
@@ -57,7 +41,7 @@ export const accountManagementRoutes: RouteObject[] = [
     ],
   },
 
-  // Self-service Profile, Address & Email routes (MEMBER, STAFF, MANAGER, ADMIN; CARRIER masked to /404 per R-404)
+  // Self-service Profile, Address & Email routes (MEMBER, STAFF, MANAGER, ADMIN)
   {
     element: (
       <RequireSession>

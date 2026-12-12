@@ -20,6 +20,8 @@ cleanup:
   method: restore-carrier-to-active
 ---
 
+> **[SUPERSEDED / ARCHIVED — 2026-12-13]** Role `CARRIER` đã bị loại bỏ hoàn toàn ở Migration `V237__remove_carrier_role.sql` (chỉ giữ làm bằng chứng lịch sử).
+
 # E2E-001-028: Vòng đời quản trị CARRIER — Lọc danh sách, bất biến vai trò, Admin bảo trì hồ sơ, tạm khóa và khôi phục
 
 **Created**: 2026-11-20  

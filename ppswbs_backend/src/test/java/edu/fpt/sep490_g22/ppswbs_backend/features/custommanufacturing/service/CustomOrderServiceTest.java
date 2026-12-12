@@ -429,19 +429,6 @@ class CustomOrderServiceTest {
     }
 
     @Test
-    @DisplayName("staffAdvanceShipmentToReadyForCarrier delegates to CustomOrderShipmentService and returns updated order")
-    void staffAdvanceShipmentToReadyForCarrier_Delegates() {
-        testOrder.setStatus("READY_FOR_FULFILMENT");
-        when(customOrderRepository.findById(orderId)).thenReturn(Optional.of(testOrder));
-        when(customOrderRepository.save(testOrder)).thenReturn(testOrder);
-
-        var dto = customOrderService.staffAdvanceShipmentToReadyForCarrier(orderId);
-
-        assertThat(dto).isNotNull();
-        verify(customOrderShipmentService).staffAdvanceToReadyForCarrier(orderRef, null);
-    }
-
-    @Test
     @DisplayName("status update refuses skipped stages, unknown statuses and unpaid orders")
     void updateStatus_Invalid_Rejected() {
         paidOrder("PAID");

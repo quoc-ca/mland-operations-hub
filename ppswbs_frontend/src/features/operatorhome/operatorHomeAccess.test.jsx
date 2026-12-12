@@ -10,7 +10,7 @@ const routes = [...operatorHomeRoutes, { path: '/404', element: <p>not found pag
 describe('/staff/home allowlist (014)', () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it.each(['MEMBER', 'MANAGER', 'ADMIN', 'CARRIER'])('replaces %s to /404 before any request', async role => {
+  it.each(['MEMBER', 'MANAGER', 'ADMIN'])('replaces %s to /404 before any request', async role => {
     signInAs(role);
     const calls = mockFetch({});
     renderRoutes(routes, { path: '/staff/home', session: fakeSession() });

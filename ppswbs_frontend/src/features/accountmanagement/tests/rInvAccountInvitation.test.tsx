@@ -105,7 +105,7 @@ describe('R-INV Frontend Implementation (T112, T113, T115)', () => {
       expect(screen.getByRole('link', { name: /Đi đến trang quản trị tài khoản ACC-42/i })).toBeInTheDocument();
     });
 
-    it('rejects with neutral error when collision outcome is BLOCKED_ROLE (ADMIN or CARRIER)', async () => {
+    it('rejects with neutral error when collision outcome is BLOCKED_ROLE (ADMIN)', async () => {
       vi.spyOn(accountManagementApiClient, 'listWorkshopLocations').mockResolvedValue([
         { id: 1, code: 'Q1', name: 'Chi nhánh Quận 1', active: true },
       ]);
@@ -125,7 +125,7 @@ describe('R-INV Frontend Implementation (T112, T113, T115)', () => {
 
       await userEvent.click(screen.getByRole('button', { name: /Khởi tạo tài khoản/i }));
 
-      expect(await screen.findByText(/liên kết với vai trò ADMIN hoặc CARRIER/i)).toBeInTheDocument();
+      expect(await screen.findByText(/liên kết với vai trò ADMIN/i)).toBeInTheDocument();
     });
 
     it('opens MEMBER review modal with DEMO badge, allows JSON export, and blocks retirement with 409 conflict while DEMO/UNAVAILABLE', async () => {

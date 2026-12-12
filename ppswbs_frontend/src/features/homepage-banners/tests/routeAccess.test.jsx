@@ -27,7 +27,7 @@ function setupFetch(role) {
 describe('homepage-banners route access masking', () => {
   beforeEach(() => clearRoleCache());
 
-  it.each(['MEMBER', 'STAFF', 'ADMIN', 'CARRIER'])(
+  it.each(['MEMBER', 'STAFF', 'ADMIN'])(
     'masks %s on /operations/banners to /404 before calling studio API',
     async (role) => {
       signInAs(role);

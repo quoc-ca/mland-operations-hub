@@ -3,12 +3,10 @@
 // Visibility mirrors the old sidebar and is navigation only; the backend decides every permission. A tab that carries a
 // waiting-work badge links to the list filtered to exactly the counted set (spec 014 FR-005).
 
-// CARRIER (GHTK partner, Session 2026-11-23) sees only its own three pages, never the Mland operations groups.
 const manager = role => role === 'MANAGER';
 const staffOrManager = role => role === 'MANAGER' || role === 'STAFF';
 const managerOrAdmin = role => role === 'MANAGER' || role === 'ADMIN';
-const notAdmin = role => role !== 'ADMIN' && role !== 'CARRIER';
-const carrier = role => role === 'CARRIER';
+const notAdmin = role => role !== 'ADMIN';
 const admin = role => role === 'ADMIN';
 
 /**
@@ -21,13 +19,12 @@ export const GROUPS = [
     tabs: [
       { id: 'dashboard', vi: 'Tổng quan', en: 'Dashboard', to: '/manager/dashboard', match: ['/manager/dashboard', '/manager/home'], visible: manager },
       { id: 'staff-home', vi: 'Trang chủ', en: 'Home', to: '/staff/home', match: ['/staff/home'], visible: role => role === 'STAFF' },
-      { id: 'home', vi: 'Trang chủ', en: 'Home', to: '/home', match: ['/home'], visible: role => !staffOrManager(role) && !carrier(role) && !admin(role) },
+      { id: 'home', vi: 'Trang chủ', en: 'Home', to: '/home', match: ['/home'], visible: role => !staffOrManager(role) && !admin(role) },
       // ADMIN lands on account management (no Mland operations pages for Admin, spec 003.2 FR-012c).
       {
         id: 'admin-home', vi: 'Tài khoản', en: 'Accounts', to: '/admin/accounts', match: ['/admin/accounts*'], visible: admin,
         actions: [{ id: 'new-account', vi: 'Tạo tài khoản nội bộ', en: 'New internal account', to: '/admin/accounts/new', primary: true }],
       },
-      { id: 'carrier-home', vi: 'Trang chủ', en: 'Home', to: '/carrier', match: ['/carrier'], visible: carrier },
     ],
   },
   {
@@ -120,15 +117,6 @@ export const GROUPS = [
       { id: 'audit', vi: 'Lịch sử thao tác', en: 'Activity history', to: '/operations/audit', match: ['/operations/audit*'], visible: manager },
       { id: 'banners', vi: 'Banner trang chủ', en: 'Homepage banners', to: '/operations/banners', match: ['/operations/banners*'], visible: manager },
     ],
-  },
-  // GHTK partner portal (CARRIER only, Session 2026-11-23): home is the "home" group's carrier tab.
-  {
-    id: 'carrier-orders', icon: 'truck', vi: 'Vận đơn', en: 'Shipments',
-    tabs: [{ id: 'orders', vi: 'Vận đơn', en: 'Shipments', to: '/carrier/orders', match: ['/carrier/orders*'], visible: carrier }],
-  },
-  {
-    id: 'carrier-stats', icon: 'dash', vi: 'Thống kê', en: 'Statistics',
-    tabs: [{ id: 'stats', vi: 'Thống kê', en: 'Statistics', to: '/carrier/stats', match: ['/carrier/stats*'], visible: carrier }],
   },
 ];
 

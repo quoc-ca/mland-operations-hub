@@ -76,12 +76,6 @@ public class CustomManufacturingController {
         String fulfStatus = body != null ? body.get("fulfilmentStatus") : null;
         String status = body != null ? body.get("status") : null;
 
-        Long staffAccountId = accountFacade.resolveAccount(callerUid).map(AccountSummary::accountId).orElse(null);
-        if ("READY_FOR_CARRIER".equalsIgnoreCase(fulfStatus)) {
-            CustomOrderProjectionDto advanced = customOrderService.staffAdvanceShipmentToReadyForCarrier(customOrderId, staffAccountId);
-            return ResponseEntity.ok(advanced);
-        }
-
         CustomOrderProjectionDto updated = customOrderService.updateProductionOrFulfilmentStatus(
                 customOrderId,
                 prodStatus,
@@ -92,26 +86,22 @@ public class CustomManufacturingController {
         return ResponseEntity.ok(updated);
     }
 
-    @PostMapping({"/{customOrderId}/shipment/transitions", "/{customOrderId}/shipment/ready-for-carrier"})
+    @PostMapping("/{customOrderId}/shipment/transitions")
     public ResponseEntity<CustomOrderProjectionDto> transitionShipment(
             @PathVariable("customOrderId") String customOrderId,
-            @RequestBody(required = false) CustomOrderShipmentTransitionRequestDto body,
+            @RequestBody CustomOrderShipmentTransitionRequestDto body,
             Authentication authentication
     ) {
-        String callerUid = SecurityIdentityExtractor.requireUid(authentication);
         boolean isStaff = DesignReviewPermissions.isStaff(authentication.getAuthorities());
         boolean isManager = DesignReviewPermissions.isManager(authentication.getAuthorities());
         if (!isStaff && !isManager) {
             throw DesignReviewException.forbidden("REVIEW_NOT_AUTHORIZED", "Bạn không có quyền thao tác vận đơn.");
         }
 
-        if (body != null && body.getAction() != null && !body.getAction().isBlank()) {
-            CurrentAccountActor actor = ActorContext.requireCurrentActor();
-            return ResponseEntity.ok(customOrderService.staffTransitionShipment(customOrderId, actor, body));
+        if (body == null || body.getAction() == null || body.getAction().isBlank()) {
+            throw DesignReviewException.badRequest("SHIPMENT_ACTION_REQUIRED", "Vui lòng truyền action thao tác vận đơn.");
         }
-
-        Long staffAccountId = accountFacade.resolveAccount(callerUid).map(AccountSummary::accountId).orElse(null);
-        CustomOrderProjectionDto updated = customOrderService.staffAdvanceShipmentToReadyForCarrier(customOrderId, staffAccountId);
-        return ResponseEntity.ok(updated);
+        CurrentAccountActor actor = ActorContext.requireCurrentActor();
+        return ResponseEntity.ok(customOrderService.staffTransitionShipment(customOrderId, actor, body));
     }
 }

@@ -670,35 +670,9 @@ export default function StaffCustomOrdersPage() {
 
                         {currentStageKey === 'READY_FOR_FULFILMENT' && (
                           order.fulfilmentMethod === 'GHTK' ? (
-                            order.shipmentStatus === 'READY_FOR_CARRIER' ? (
-                              <span style={{ fontSize: '0.85rem', color: '#15803d', fontWeight: 600, padding: '0.4rem 0.75rem', background: '#dcfce7', borderRadius: 6 }}>
-                                🚚 Đã bàn giao bưu tá GHTK ({order.trackingNumber || 'S...'}) &bull; Chờ bưu tá lấy hàng &amp; giao thành công
-                              </span>
-                            ) : (
-                              <button
-                                type="button"
-                                disabled={isBusy}
-                                onClick={async () => {
-                                  setActionBusyId(order.customOrderReference);
-                                  setNotification(null);
-                                  try {
-                                    await api.advanceCustomOrderShipmentToReadyForCarrier(order.customOrderReference);
-                                    setNotification({
-                                      type: 'success',
-                                      message: `Đơn hàng ${order.customOrderReference} đã đóng gói xong và chuyển sang "Chờ GHTK lấy hàng" (READY_FOR_CARRIER).`,
-                                    });
-                                    await loadOrders();
-                                  } catch (err) {
-                                    setNotification({ type: 'error', message: err.message || 'Cập nhật thất bại.' });
-                                  } finally {
-                                    setActionBusyId(null);
-                                  }
-                                }}
-                                style={{ padding: '0.5rem 1rem', backgroundColor: '#16a34a', color: '#fff', border: 'none', borderRadius: 6, fontWeight: 600, fontSize: '0.85rem', cursor: isBusy ? 'not-allowed' : 'pointer' }}
-                              >
-                                📦 Đóng gói xong &amp; Bàn giao bưu tá GHTK
-                              </button>
-                            )
+                            <span style={{ fontSize: '0.85rem', color: '#475569', fontWeight: 600, padding: '0.4rem 0.75rem', background: '#f1f5f9', borderRadius: 6 }}>
+                              🚚 Đơn GHTK cũ ({order.trackingNumber || '---'}) • Chỉ xem lịch sử
+                            </span>
                           ) : (
                             <button
                               type="button"

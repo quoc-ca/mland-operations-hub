@@ -529,16 +529,6 @@ export function designReviewApi(request) {
     },
 
     /**
-     * Advance custom order shipment (legacy GHTK: READY_FOR_CARRIER; new SHOP_DELIVERY: AWAITING_SHIPPER via PACKED).
-     */
-    async advanceCustomOrderShipmentToReadyForCarrier(customOrderId, auth = true) {
-      return request(`/api/v1/staff/custom-orders/${encodeURIComponent(customOrderId)}/shipment/transitions`, {
-        method: 'POST',
-        auth,
-      });
-    },
-
-    /**
      * Manager: list custom order manual refund requests.
      */
     listManagerCustomRefunds(status) {
