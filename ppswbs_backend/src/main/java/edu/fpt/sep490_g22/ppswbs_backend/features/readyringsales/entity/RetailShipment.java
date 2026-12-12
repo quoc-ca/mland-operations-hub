@@ -447,25 +447,6 @@ public class RetailShipment {
     }
 
     /**
-     * "Hoàn về shop" ({@code CARRIER_RETURNED}) or "Đồng kiểm không đạt" ({@code INSPECTION_FAILED}) by the GHTK partner
-     * (FR-08-070): HANDED_TO_CARRIER to RETURNING. The service cancels the branch order and requests the refund.
-     */
-    public RetailShipmentStatusHistory carrierReturn(String action, Long actorId, String actorLabel) {
-        if (!"CARRIER_RETURNED".equals(action) && !"INSPECTION_FAILED".equals(action)) {
-            throw new IllegalArgumentException("Unknown courier return");
-        }
-        if (status != RetailShipmentStatus.HANDED_TO_CARRIER || !status.canAdvanceTo(fulfilmentMethod, RetailShipmentStatus.RETURNING)) {
-            throw new IllegalStateException("Chỉ hoàn về shop được đơn GHTK đang giao.");
-        }
-        RetailShipmentStatus previous = status;
-        this.status = RetailShipmentStatus.RETURNING;
-        RetailShipmentStatusHistory entry = new RetailShipmentStatusHistory(this, previous, status, action, actorId,
-            actorLabel, null, null, null, null, null);
-        history.add(entry);
-        return entry;
-    }
-
-    /**
      * "Đã nhận lại hàng" (FR-08-073): RETURNING to RETURNED for a shop delivery or a GHTK shipment. The service returns
      * the goods to the branch's stock in the same transaction.
      */

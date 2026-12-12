@@ -55,8 +55,4 @@ public interface RetailShipmentRepository extends JpaRepository<RetailShipment, 
     Optional<RetailShipment> findByIdAndLocationIdIn(String id, Collection<Long> locationIds);
 
     boolean existsByMockTrackingNumber(String mockTrackingNumber);
-
-    /** GHTK partner list (Session 2026-11-20): GHTK shipments of every branch (never a shop delivery), optional status. */
-    @Query("select s from RetailShipment s where s.fulfilmentMethod = 'GHTK' and (:status is null or s.status = :status)")
-    Page<RetailShipment> findCarrierShipments(RetailShipmentStatus status, Pageable pageable);
 }

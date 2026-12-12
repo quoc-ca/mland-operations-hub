@@ -313,9 +313,13 @@ class StaffShopDeliveryServiceTest {
         var ghtk = new RetailShipment(ghtkCheckout, ghtkOrder, "S0000000002", "A", "0900", "x", "Hà Nội", null, "Cửa Nam");
         when(repository.lockById("ship-1")).thenReturn(Optional.of(ghtk));
         assertThatThrownBy(() -> act(staff(21L), step("TAKE"))).isInstanceOf(RetailConflictException.class);
+        // Session 2026-12-12: without GHTK the packing is refused instead of moving to a simulated partner step.
+        assertThatThrownBy(() -> act(staff(21L), step("PACKED"))).isInstanceOf(RetailIntegrationUnavailableException.class);
+        assertThat(ghtk.getStatus()).isEqualTo(RetailShipmentStatus.PREPARING);
+        var gateway = mock(GhtkShipmentService.class);
+        service = new StaffShopDeliveryService(repository, contacts, refunds, stockReturns, gateway, NINE_AM);
         act(staff(21L), step("PACKED"));
-        assertThat(ghtk.getStatus()).isEqualTo(RetailShipmentStatus.READY_FOR_CARRIER);
-        assertThat(ghtkOrder.getFulfilmentState()).isEqualTo("READY_FOR_CARRIER");
+        verify(gateway).createAtPacking(ghtk, 21L, "STAFF#21");
         assertThat(StaffRetailShipmentService.shopDelivery(ghtk, 21L)).isNull();
 
         // The GHTK path and the stored order of the first five states are unchanged.

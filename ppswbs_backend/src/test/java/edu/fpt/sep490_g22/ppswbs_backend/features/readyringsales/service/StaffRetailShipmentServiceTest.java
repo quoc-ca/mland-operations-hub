@@ -166,34 +166,30 @@ class StaffRetailShipmentServiceTest {
             .isInstanceOf(RetailNotFoundException.class);
     }
 
+    /** Session 2026-12-12: packing a GHTK order always creates it at GHTK, with the Staff who packed it. */
     @Test
     void transitionAdvancesAndAuditsActor() {
         var repository = mock(RetailShipmentRepository.class);
+        var ghtk = mock(GhtkShipmentService.class);
         var shipment = newShipment(RetailShipmentStatus.PREPARING);
         when(repository.lockById(SHIPMENT_ID)).thenReturn(Optional.of(shipment));
-        var service = new StaffRetailShipmentService(repository);
+        var service = new StaffRetailShipmentService(repository, ghtk);
 
-        StaffRetailShipmentTransitionResult result = service.transition(activeStaff(7L), SHIPMENT_ID,
-            RetailShipmentStatus.READY_FOR_CARRIER, 0, "packed");
+        service.transition(activeStaff(7L), SHIPMENT_ID, RetailShipmentStatus.READY_FOR_CARRIER, 0, "packed");
 
-        assertThat(result.status()).isEqualTo(RetailShipmentStatus.READY_FOR_CARRIER);
-        assertThat(shipment.getStatus()).isEqualTo(RetailShipmentStatus.READY_FOR_CARRIER);
-        assertThat(shipment.getHistory()).hasSize(1);
-        assertThat(shipment.getHistory().get(0).getActorId()).isEqualTo(7L);
-        assertThat(shipment.getHistory().get(0).getActorLabel()).isEqualTo("STAFF#7");
-        assertThat(shipment.getHistory().get(0).getNote()).isEqualTo("packed");
-        assertThat(shipment.getBranchOrder().getFulfilmentState()).isEqualTo("READY_FOR_CARRIER");
+        verify(ghtk).createAtPacking(shipment, 7L, "STAFF#7");
     }
 
     @Test
     void transitionManagerRecordsManagerLabel() {
         var repository = mock(RetailShipmentRepository.class);
+        var ghtk = mock(GhtkShipmentService.class);
         var shipment = newShipment(RetailShipmentStatus.PREPARING);
         when(repository.lockById(SHIPMENT_ID)).thenReturn(Optional.of(shipment));
-        var service = new StaffRetailShipmentService(repository);
+        var service = new StaffRetailShipmentService(repository, ghtk);
 
         service.transition(activeManager(3L), SHIPMENT_ID, RetailShipmentStatus.READY_FOR_CARRIER, 0, null);
-        assertThat(shipment.getHistory().get(0).getActorLabel()).isEqualTo("MANAGER#3");
+        verify(ghtk).createAtPacking(shipment, 3L, "MANAGER#3");
     }
 
     @Test
@@ -272,6 +268,10 @@ class StaffRetailShipmentServiceTest {
             .isInstanceOf(RetailNotFoundException.class);
     }
 
+    /**
+     * Session 2026-12-12: retail GHTK orders left the simulated partner portal. Without GHTK the packing is refused
+     * (503) instead of moving to a simulated step, and the courier steps belong to GHTK.
+     */
     @Test
     void staffOnlyPacksTheCourierStepsBelongToTheGhtkPartner() {
         var repository = mock(RetailShipmentRepository.class);
@@ -279,21 +279,16 @@ class StaffRetailShipmentServiceTest {
         when(repository.lockById(SHIPMENT_ID)).thenReturn(Optional.of(shipment));
         var service = new StaffRetailShipmentService(repository);
         var actor = activeStaff(7L);
-        org.mockito.Mockito.doAnswer(invocation -> {
-            org.springframework.test.util.ReflectionTestUtils.setField(shipment, "version", shipment.getVersion() + 1);
-            return null;
-        }).when(repository).flush();
 
-        service.transition(actor, SHIPMENT_ID, RetailShipmentStatus.READY_FOR_CARRIER, 0, "packed");
-        assertThat(shipment.getStatus()).isEqualTo(RetailShipmentStatus.READY_FOR_CARRIER);
-
+        assertThatThrownBy(() -> service.transition(actor, SHIPMENT_ID, RetailShipmentStatus.READY_FOR_CARRIER, 0, "packed"))
+            .isInstanceOf(RetailIntegrationUnavailableException.class);
         for (RetailShipmentStatus courierStep : List.of(RetailShipmentStatus.HANDED_TO_CARRIER,
                 RetailShipmentStatus.IN_TRANSIT, RetailShipmentStatus.DELIVERED)) {
-            assertThatThrownBy(() -> service.transition(actor, SHIPMENT_ID, courierStep, 1, "courier"))
+            assertThatThrownBy(() -> service.transition(actor, SHIPMENT_ID, courierStep, 0, "courier"))
                 .isInstanceOf(RetailConflictException.class)
-                .hasMessageContaining("đối tác GHTK");
+                .hasMessageContaining("GHTK cập nhật");
         }
-        assertThat(shipment.getStatus()).isEqualTo(RetailShipmentStatus.READY_FOR_CARRIER);
-        assertThat(shipment.getHistory()).hasSize(1);
+        assertThat(shipment.getStatus()).isEqualTo(RetailShipmentStatus.PREPARING);
+        assertThat(shipment.getHistory()).isEmpty();
     }
 }

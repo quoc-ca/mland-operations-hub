@@ -152,8 +152,14 @@ class GhtkShipmentServiceTest {
 
     @Test
     void theSwitchOnlyDecidesNewCreations() {
+        // Session 2026-12-12: retail GHTK orders have no simulated portal any more, so the packing goes to GHTK
+        // even when the switch is off, and is refused there (503) without sending anything.
         properties.setEnabled(false);
-        assertThat(service.handles(shipment)).isFalse();
+        assertThat(service.handles(shipment)).isTrue();
+        assertThatThrownBy(() -> service.createAtPacking(shipment, 7L, "STAFF#7"))
+            .isInstanceOf(RetailIntegrationUnavailableException.class).hasMessageContaining("đang tắt");
+        assertThat(gateway.requests).isEmpty();
+        assertThat(shipment.getStatus()).isEqualTo(RetailShipmentStatus.PREPARING);
     }
 
     @Test

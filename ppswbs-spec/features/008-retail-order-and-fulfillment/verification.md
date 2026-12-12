@@ -165,3 +165,20 @@ FE-06 delivered `RETAIL_BRANCH_COMPLETED`, `RETAIL_BRANCH_CANCELLED_AFTER_PAYMEN
 Test data note: an earlier full run pointed `WORKSHOP_OPERATIONS_TEST_JDBC_URL` at the shared `ppswbs_test`, and the workshop-operations ITs `TRUNCATE workshop_locations`. The V161 branches (ids 1–3) were restored from `ppswbs_dev`; the local run script no longer sets that variable.
 
 **After pulling `36a28fe8` (FE-01, Phan Sơn).** The GHTK webhook has its own security chain without `IdentityGateFilter` (T126 done): `SecurityFilterChainSyncIT` 5/5, `IdentityGateFilterTest` 12/12, `GhtkWebhookControllerTest` 4/4, `ModulithArchitectureTests` 9/9. Still open: T122 webhook run through a tunnel, T052/FR-08-023 (not built by decision), T081 (deployed server URLs), T112 (report).
+
+## 2026-12-12 — T127: retail GHTK orders leave the simulated partner portal
+
+| Check | Result |
+| --- | --- |
+| `CarrierShipmentServiceTest` (only custom-order shipments listed and moved; a retail id answers 404 for every action; no port = empty portal) | 6/6 |
+| `GhtkShipmentServiceTest` (every GHTK shipment goes to GHTK; switch off = 503 and nothing sent; an `UNKNOWN` creation is still adopted with the switch off) | 15/15 |
+| `StaffRetailShipmentServiceTest`, `StaffShopDeliveryServiceTest` (packing creates at GHTK; without GHTK 503 and the order stays `PREPARING`; courier steps refused) | 14/14, 13/13 |
+| `RetailStockReturnMySqlIT` (`aRetailGhtkOrderHasNoSimulatedPortalAndWaitsForGhtk` on MySQL; the live return through GHTK unchanged) | 4/4 |
+| `CustomOrderIntegrationTest` (FE-07 portal steps unchanged) | 13/13 |
+| readyringsales + fulfilment (unit and MySQL), `ModulithArchitectureTests`, FE-07 custom-order shipment tests | 408 run, 0 failures, 1 skipped |
+| Vitest `carrier.test.jsx`, `liveGhtk.test.jsx` | 8/8, 5/5 |
+| OpenAPI parse (SnakeYAML, refs resolved) | ok, 28 paths |
+
+Vitest over the whole `src/features/retail-order` folder had timeouts in cart and checkout files when run together; each of those files passes on its own (no change in them).
+
+Dev data: `ppswbs_dev` holds two retail GHTK shipments moved by the portal before this change, both terminal (one `DELIVERED`, one `RETURNED`), so none is left without a way forward.

@@ -94,10 +94,10 @@ public class StaffShopDeliveryService {
                 shipment.receiveBack(actor.accountId(), label, body.note());
                 stock.returnStock(shipment.getBranchOrder());
             } else if (!shipment.isShopDelivery()) {
-                // GHTK: Staff only packs; GHTK (live, FR-08-079) or the partner portal records the pickup and the delivery.
-                if (!"PACKED".equals(action)) throw new RetailConflictException("Bước này do đối tác GHTK ghi nhận trên cổng đối tác.");
-                if (ghtk != null && ghtk.handles(shipment)) ghtk.createAtPacking(shipment, actor.accountId(), label);
-                else shipment.advanceTo(RetailShipmentStatus.READY_FOR_CARRIER, actor.accountId(), label, body.note());
+                // GHTK: Staff only packs; GHTK records the pickup and the delivery (FR-08-079, Session 2026-12-12).
+                if (!"PACKED".equals(action)) throw new RetailConflictException("Bước này do GHTK cập nhật.");
+                if (ghtk == null) throw new RetailIntegrationUnavailableException("GHTK chưa được cấu hình đủ để tạo đơn.");
+                ghtk.createAtPacking(shipment, actor.accountId(), label);
             } else {
                 if (!"PACKED".equals(action) && actor.role() != ActorRole.STAFF) {
                     throw new RetailAccessDeniedException("Chỉ Nhân viên của chi nhánh ghi nhận các bước giao hàng.");

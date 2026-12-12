@@ -3,45 +3,36 @@ package edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.service;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.ActorRole;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.ActorStatus;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.CurrentAccountActor;
-import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.dao.RetailShipmentRepository;
-import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.entity.GroupedCheckout;
-import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.entity.RetailOrder;
-import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.entity.RetailRefundCause;
-import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.entity.RetailShipment;
 import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.entity.RetailShipmentStatus;
+import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.facade.CarrierShipmentDtos;
+import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.facade.CustomShipmentCarrierPort;
 import org.junit.jupiter.api.Test;
 
-import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
-import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** Session 2026-11-20: the simulated GHTK partner records only "Đã lấy hàng" and "Giao thành công". */
+/**
+ * The simulated GHTK partner portal serves only FE-07 custom-order shipments since Session 2026-12-12: retail GHTK
+ * orders are created at GHTK when packed and move by GHTK, so the portal neither lists nor moves them.
+ */
 class CarrierShipmentServiceTest {
 
-    private static final String SHIPMENT_ID = "ship-1";
-    private final RetailShipmentRepository repository = mock(RetailShipmentRepository.class);
-    private final RetailRefundService refunds = mock(RetailRefundService.class);
-    private final CarrierShipmentService service = new CarrierShipmentService(repository, refunds);
+    private static final CurrentAccountActor CARRIER = new CurrentAccountActor(50L, ActorRole.CARRIER, ActorStatus.ACTIVE, true, List.of());
+    private final CustomShipmentCarrierPort custom = mock(CustomShipmentCarrierPort.class);
+    private final CarrierShipmentService service = new CarrierShipmentService(custom);
 
-    private static RetailShipment shipment(RetailShipmentStatus status) {
-        var checkout = new GroupedCheckout(1L, "key", 0, BigDecimal.valueOf(200), BigDecimal.valueOf(30000), BigDecimal.ZERO);
-        var order = new RetailOrder(checkout, 5L, "GHTK", BigDecimal.valueOf(200), BigDecimal.valueOf(30000), BigDecimal.ZERO);
-        org.springframework.test.util.ReflectionTestUtils.setField(order, "id", "order-1");
-        var shipment = new RetailShipment(checkout, order, "S1234567890", "Nguyen A", "0900", "12 Addr",
-            "Ha Noi", "Ba Dinh", "Lieu Giai");
-        for (RetailShipmentStatus[] path = RetailShipmentStatus.values(); shipment.getStatus() != status;) {
-            shipment.advanceTo(path[shipment.getStatus().ordinal() + 1], 99L, "STAFF#99", null);
-        }
-        return shipment;
+    private static CarrierShipmentDtos.Shipment customShipment(String id, String status, Instant createdAt) {
+        return new CarrierShipmentDtos.Shipment(id, "CO-" + id, status, 0, "DH-" + id, 1L, "Nguyen A", "0900", "12 Addr",
+            "Phường Hoàn Kiếm", null, "Hà Nội", 1, "30000", createdAt, null, null, null, createdAt);
     }
 
     @Test
@@ -49,122 +40,66 @@ class CarrierShipmentServiceTest {
         for (ActorRole role : List.of(ActorRole.MEMBER, ActorRole.STAFF, ActorRole.MANAGER, ActorRole.ADMIN)) {
             var actor = new CurrentAccountActor(7L, role, ActorStatus.ACTIVE, true, List.of(5L));
             assertThatThrownBy(() -> service.list(actor, null, 0, 20)).isInstanceOf(RetailAccessDeniedException.class);
-            assertThatThrownBy(() -> service.transition(actor, SHIPMENT_ID, "PICKED_UP", 0))
+            assertThatThrownBy(() -> service.transition(actor, "CUST_SHIP_1", "PICKED_UP", 0))
                 .isInstanceOf(RetailAccessDeniedException.class);
         }
+        var suspended = new CurrentAccountActor(50L, ActorRole.CARRIER, ActorStatus.SUSPENDED, true, List.of());
+        assertThatThrownBy(() -> service.list(suspended, null, 0, 20)).isInstanceOf(RetailAccessDeniedException.class);
         assertThatThrownBy(() -> service.list(null, null, 0, 20)).isInstanceOf(RetailUnauthorizedException.class);
-        verify(repository, never()).findCarrierShipments(any(), any());
-        verify(repository, never()).lockById(any());
+        verify(custom, never()).listForCarrier();
+        verify(custom, never()).transitionCustomShipment(anyString(), anyString(), any());
     }
 
     @Test
-    void theCourierCollectsAPackedOrderThenDeliversIt() {
-        var shipment = shipment(RetailShipmentStatus.READY_FOR_CARRIER);
-        when(repository.lockById(SHIPMENT_ID)).thenReturn(Optional.of(shipment));
+    void theListHoldsOnlyCustomOrderShipmentsNewestFirstAndFilteredByStatus() {
+        Instant now = Instant.now();
+        when(custom.listForCarrier()).thenReturn(List.of(
+            customShipment("CUST_SHIP_1", "READY_FOR_CARRIER", now.minusSeconds(60)),
+            customShipment("CUST_SHIP_2", "HANDED_TO_CARRIER", now),
+            customShipment("CUST_SHIP_3", "DELIVERED", now.minusSeconds(120))));
 
-        var picked = service.record(SHIPMENT_ID, "PICKED_UP", shipment.getVersion(), 50L, "GHTK#50");
-        assertThat(picked.status()).isEqualTo("HANDED_TO_CARRIER");
-        assertThat(shipment.getBranchOrder().getFulfilmentState()).isEqualTo("HANDED_TO_CARRIER");
+        var all = service.list(CARRIER, null, 0, 20);
+        assertThat(all.items()).extracting(CarrierShipmentDtos.Shipment::id).containsExactly("CUST_SHIP_2", "CUST_SHIP_1", "CUST_SHIP_3");
+        assertThat(all.totalElements()).isEqualTo(3);
+        assertThat(all.totalPages()).isEqualTo(1);
 
-        var delivered = service.record(SHIPMENT_ID, "DELIVERED", shipment.getVersion(), 50L, "GHTK#50");
-        assertThat(delivered.status()).isEqualTo("DELIVERED");
-        assertThat(shipment.getBranchOrder().getFulfilmentState()).isEqualTo("DELIVERED");
-        assertThat(shipment.getHistory()).extracting(entry -> entry.getActorLabel()).contains("GHTK#50");
+        var ready = service.list(CARRIER, RetailShipmentStatus.READY_FOR_CARRIER, 0, 20);
+        assertThat(ready.items()).extracting(CarrierShipmentDtos.Shipment::id).containsExactly("CUST_SHIP_1");
 
-        var view = CarrierShipmentService.view(shipment);
-        assertThat(view.status()).isEqualTo("DELIVERED");
-        assertThat(view.trackingNumber()).isEqualTo("S1234567890");
-        assertThat(view.recipientPhone()).isEqualTo("0900");
-        assertThat(view.shippingCharge()).isEqualTo("30000");
+        var secondPage = service.list(CARRIER, null, 1, 2);
+        assertThat(secondPage.items()).extracting(CarrierShipmentDtos.Shipment::id).containsExactly("CUST_SHIP_3");
+        assertThat(secondPage.totalPages()).isEqualTo(2);
     }
 
     @Test
-    void theCourierCannotCollectBeforePackingNorDeliverBeforeCollecting() {
-        var preparing = shipment(RetailShipmentStatus.PREPARING);
-        when(repository.lockById(SHIPMENT_ID)).thenReturn(Optional.of(preparing));
-        assertThatThrownBy(() -> service.record(SHIPMENT_ID, "PICKED_UP", preparing.getVersion(), 50L, "GHTK#50"))
-            .isInstanceOf(RetailConflictException.class);
-        assertThatThrownBy(() -> service.record(SHIPMENT_ID, "DELIVERED", preparing.getVersion(), 50L, "GHTK#50"))
-            .isInstanceOf(RetailConflictException.class);
-        assertThatThrownBy(() -> service.record(SHIPMENT_ID, "PICKED_UP", preparing.getVersion() + 1, 50L, "GHTK#50"))
-            .isInstanceOf(RetailConflictException.class);
-        assertThat(preparing.getStatus()).isEqualTo(RetailShipmentStatus.PREPARING);
-    }
+    void aCustomOrderShipmentIsMovedByItsOwnModule() {
+        var result = new CarrierShipmentDtos.TransitionResult("CUST_SHIP_1", "HANDED_TO_CARRIER", 1, Instant.now());
+        when(custom.isCustomShipment("CUST_SHIP_1")).thenReturn(true);
+        when(custom.transitionCustomShipment("CUST_SHIP_1", "PICKED_UP", 0)).thenReturn(result);
 
-    /** FR-08-070, FR-08-071: "Hoàn về shop" cancels the paid order with a goods-only refund. */
-    @Test
-    void theCourierReturnsADeliveringParcelToTheShop() {
-        var shipment = shipment(RetailShipmentStatus.HANDED_TO_CARRIER);
-        shipment.getBranchOrder().markPaid();
-        when(repository.lockById(SHIPMENT_ID)).thenReturn(Optional.of(shipment));
-
-        var result = service.record(SHIPMENT_ID, "CARRIER_RETURNED", shipment.getVersion(), 50L, "GHTK#50");
-
-        assertThat(result.status()).isEqualTo("RETURNING");
-        var order = shipment.getBranchOrder();
-        assertThat(order.getFulfilmentState()).isEqualTo("RETURNING");
-        assertThat(order.getCancellationCause()).isEqualTo("CARRIER_RETURNED");
-        assertThat(order.getCancelledAt()).isNotNull();
-        assertThat(shipment.getHistory().getLast().getAction()).isEqualTo("CARRIER_RETURNED");
-        assertThat(shipment.getHistory().getLast().getActorLabel()).isEqualTo("GHTK#50");
-        verify(refunds).request(eq(order), eq(RetailRefundCause.CARRIER_RETURNED), any());
-        assertThat(RetailRefundCause.CARRIER_RETURNED.amountOf(order)).isEqualByComparingTo("200");
-    }
-
-    /** FR-08-070, FR-08-071: a failed inspection at the door is the shop's fault, so the refund is full. */
-    @Test
-    void aFailedInspectionAtTheDoorCancelsWithAFullRefund() {
-        var shipment = shipment(RetailShipmentStatus.HANDED_TO_CARRIER);
-        shipment.getBranchOrder().markPaid();
-        when(repository.lockById(SHIPMENT_ID)).thenReturn(Optional.of(shipment));
-
-        service.record(SHIPMENT_ID, "INSPECTION_FAILED", shipment.getVersion(), 50L, "GHTK#50");
-
-        assertThat(shipment.getStatus()).isEqualTo(RetailShipmentStatus.RETURNING);
-        assertThat(shipment.getBranchOrder().getCancellationCause()).isEqualTo("INSPECTION_FAILED");
-        verify(refunds).request(eq(shipment.getBranchOrder()), eq(RetailRefundCause.INSPECTION_FAILED), any());
-        assertThat(RetailRefundCause.INSPECTION_FAILED.amountOf(shipment.getBranchOrder())).isEqualByComparingTo("30200");
+        assertThat(service.transition(CARRIER, "CUST_SHIP_1", "PICKED_UP", 0)).isEqualTo(result);
     }
 
     @Test
-    void onlyAParcelOnItsWayCanBeReturned() {
-        for (RetailShipmentStatus status : List.of(RetailShipmentStatus.PREPARING, RetailShipmentStatus.READY_FOR_CARRIER,
-                RetailShipmentStatus.DELIVERED)) {
-            var shipment = shipment(status);
-            shipment.getBranchOrder().markPaid();
-            when(repository.lockById(SHIPMENT_ID)).thenReturn(Optional.of(shipment));
-            for (String action : List.of("CARRIER_RETURNED", "INSPECTION_FAILED")) {
-                assertThatThrownBy(() -> service.record(SHIPMENT_ID, action, shipment.getVersion(), 50L, "GHTK#50"))
-                    .isInstanceOf(RetailConflictException.class);
-            }
-            assertThat(shipment.getStatus()).isEqualTo(status);
-            assertThat(shipment.getBranchOrder().getCancelledAt()).isNull();
+    void aRetailGhtkShipmentIsUnknownToThePortal() {
+        when(custom.isCustomShipment("ship-1")).thenReturn(false);
+        for (String action : List.of("PICKED_UP", "DELIVERED", "CARRIER_RETURNED", "INSPECTION_FAILED")) {
+            assertThatThrownBy(() -> service.transition(CARRIER, "ship-1", action, 0)).isInstanceOf(RetailNotFoundException.class);
         }
-        verify(refunds, never()).request(any(), any(), any());
+        verify(custom, never()).transitionCustomShipment(anyString(), anyString(), any());
     }
 
-    /** FR-08-085: a real GHTK order is moved by GHTK; the portal shows it with its GHTK label and refuses every step. */
     @Test
-    void aLiveGhtkOrderIsReadOnlyInThePortal() {
-        var shipment = shipment(RetailShipmentStatus.READY_FOR_CARRIER);
-        org.springframework.test.util.ReflectionTestUtils.setField(shipment, "carrierMode", "GHTK");
-        org.springframework.test.util.ReflectionTestUtils.setField(shipment, "ghtkCreationState", "CREATED");
-        org.springframework.test.util.ReflectionTestUtils.setField(shipment, "ghtkLabel", "S1.A1.100");
-        when(repository.lockById(SHIPMENT_ID)).thenReturn(Optional.of(shipment));
-
-        assertThatThrownBy(() -> service.record(SHIPMENT_ID, "PICKED_UP", shipment.getVersion(), 50L, "GHTK#50"))
-            .isInstanceOf(RetailConflictException.class).hasMessageContaining("GHTK cập nhật");
-        assertThat(shipment.getStatus()).isEqualTo(RetailShipmentStatus.READY_FOR_CARRIER);
-        var view = CarrierShipmentService.view(shipment);
-        assertThat(view.live()).isTrue();
-        assertThat(view.trackingNumber()).isEqualTo("S1.A1.100");
+    void withoutTheCustomOrderModuleThePortalIsEmpty() {
+        var portal = new CarrierShipmentService(null);
+        assertThat(portal.list(CARRIER, null, 0, 20).items()).isEmpty();
+        assertThatThrownBy(() -> portal.transition(CARRIER, "CUST_SHIP_1", "PICKED_UP", 0)).isInstanceOf(RetailNotFoundException.class);
     }
 
     @Test
     void anActiveCarrierAccountMayUseThePortal() {
-        assertThat(CarrierShipmentService.isActiveCarrier(
-            new CurrentAccountActor(50L, ActorRole.CARRIER, ActorStatus.ACTIVE, true, List.of()))).isTrue();
-        assertThat(CarrierShipmentService.isActiveCarrier(
-            new CurrentAccountActor(null, ActorRole.CARRIER, ActorStatus.ACTIVE, true, List.of()))).isFalse();
+        assertThat(CarrierShipmentService.isActiveCarrier(CARRIER)).isTrue();
+        assertThat(CarrierShipmentService.isActiveCarrier(new CurrentAccountActor(50L, ActorRole.STAFF, ActorStatus.ACTIVE, true, List.of())))
+            .isFalse();
     }
 }

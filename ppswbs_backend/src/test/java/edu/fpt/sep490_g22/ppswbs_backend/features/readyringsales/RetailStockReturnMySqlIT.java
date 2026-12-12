@@ -27,6 +27,8 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.service.GhtkShi
 import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.service.GhtkShipmentProperties;
 import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.service.GhtkShipmentService;
 import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.service.RetailConflictException;
+import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.service.RetailIntegrationUnavailableException;
+import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.service.RetailNotFoundException;
 import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.service.RetailPickupDeadlineService;
 import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.service.RetailStockReturnService;
 import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.service.StaffShopDeliveryService;
@@ -214,9 +216,13 @@ class RetailStockReturnMySqlIT {
             .doesNotContain(pickupOrderId);
     }
 
-    /** T107 (FR-08-070): the GHTK partner returns a parcel; the goods go back on sale only when Staff receive them. */
+    /**
+     * Session 2026-12-12: retail GHTK orders left the simulated partner portal. The portal does not know them (404, not
+     * listed), and without GHTK configured the packing answers 503 and leaves the order as it was. GHTK's own return is
+     * covered by the live test below.
+     */
     @Test
-    void aParcelReturnedByGhtkIsCancelledAndGoesBackOnSaleWhenReceived() {
+    void aRetailGhtkOrderHasNoSimulatedPortalAndWaitsForGhtk() {
         long member = jdbc.queryForObject("SELECT MIN(id) FROM accounts", Long.class);
         transaction.executeWithoutResult(status -> {
             var checkout = new GroupedCheckout(member, "it-t107-" + UUID.randomUUID(), 0, BigDecimal.valueOf(500_000),
@@ -229,37 +235,34 @@ class RetailStockReturnMySqlIT {
             sales.withLockedHistoricalBranchContext(checkout.getId(), List.of(new BranchVariant(size5, branchA)),
                 context -> sales.recordAcceptedSale(UUID.randomUUID(), size5, branchA, BigInteger.ONE));
             var shipment = new RetailShipment(checkout, order, "S9" + String.format("%09d", System.nanoTime() % 1_000_000_000L),
-                "Người nhận IT", "0900000000", "12 Lý Thường Kiệt", "Thành phố Hà Nội", "Quận Hoàn Kiếm", "Phường Cửa Nam");
-            shipment.advanceTo(RetailShipmentStatus.READY_FOR_CARRIER, STAFF_ID, "STAFF#" + STAFF_ID, null);
+                "Người nhận IT", "0900000000", "12 Lý Thường Kiệt", "Thành phố Hà Nội", null, "Phường Cửa Nam");
             shipments.saveAndFlush(shipment);
             pickupCheckoutId = checkout.getId();
             pickupOrderId = order.getId();
             ghtkShipmentId = shipment.getId();
         });
-        BigInteger beforeAtA = at(branchA);
         var carrier = new CurrentAccountActor(50L, ActorRole.CARRIER, ActorStatus.ACTIVE, true, List.of());
+        for (String action : List.of("PICKED_UP", "DELIVERED", "CARRIER_RETURNED", "INSPECTION_FAILED")) {
+            assertThatThrownBy(() -> carrierShipments.transition(carrier, ghtkShipmentId, action, ghtkVersion()))
+                .isInstanceOf(RetailNotFoundException.class);
+        }
+        assertThat(carrierShipments.list(carrier, null, 0, 200).items())
+            .noneMatch(item -> ghtkShipmentId.equals(item.id()));
 
-        carrierShipments.transition(carrier, ghtkShipmentId, "PICKED_UP", ghtkVersion());
-        var returned = carrierShipments.transition(carrier, ghtkShipmentId, "CARRIER_RETURNED", ghtkVersion());
-
-        assertThat(returned.status()).isEqualTo("RETURNING");
-        assertThatThrownBy(() -> carrierShipments.transition(carrier, ghtkShipmentId, "CARRIER_RETURNED", ghtkVersion()))
-            .isInstanceOf(RetailConflictException.class);
-        var row = jdbc.queryForMap("SELECT payment_state, cancellation_cause, fulfilment_state FROM retail_orders WHERE id = ?", pickupOrderId);
-        assertThat(row.get("payment_state")).isEqualTo("PAID");
-        assertThat(row.get("cancellation_cause")).isEqualTo("CARRIER_RETURNED");
-        assertThat(row.get("fulfilment_state")).isEqualTo("RETURNING");
-        var refund = jdbc.queryForMap("SELECT cause, amount, state FROM retail_refund_requests WHERE branch_order_id = ?", pickupOrderId);
-        assertThat(refund.get("cause")).isEqualTo("CARRIER_RETURNED");
-        assertThat((BigDecimal) refund.get("amount")).isEqualByComparingTo("500000");
-        assertThat(refund.get("state")).isEqualTo("PENDING");
-        assertThat(at(branchA)).isEqualTo(beforeAtA);
-
-        shopDelivery.act(new CurrentAccountActor(STAFF_ID, ActorRole.STAFF, ActorStatus.ACTIVE, true, List.of(branchA)), ghtkShipmentId,
-            new TransitionRequest(null, ghtkVersion(), null, "RECEIVED_BACK", null, null, null, null, null, null, null));
-
-        assertThat(at(branchA)).isEqualTo(beforeAtA.add(BigInteger.ONE));
-        assertThat(jdbc.queryForObject("SELECT status FROM retail_shipments WHERE id = ?", String.class, ghtkShipmentId)).isEqualTo("RETURNED");
+        boolean wasEnabled = ghtkProperties.isEnabled();
+        try {
+            ghtkProperties.setEnabled(false);
+            var staff = new CurrentAccountActor(STAFF_ID, ActorRole.STAFF, ActorStatus.ACTIVE, true, List.of(branchA));
+            assertThatThrownBy(() -> shopDelivery.act(staff, ghtkShipmentId,
+                new TransitionRequest(null, ghtkVersion(), null, "PACKED", null, null, null, null, null, null, null)))
+                .isInstanceOf(RetailIntegrationUnavailableException.class);
+        } finally {
+            ghtkProperties.setEnabled(wasEnabled);
+        }
+        assertThat(jdbc.queryForObject("SELECT status FROM retail_shipments WHERE id = ?", String.class, ghtkShipmentId))
+            .isEqualTo("PREPARING");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM retail_refund_requests WHERE branch_order_id = ?", Integer.class,
+            pickupOrderId)).isZero();
     }
 
     /** T114–T117 (FR-08-079, FR-08-082): live GHTK on MySQL, with GHTK stubbed: create, GHTK's return, Staff receive back. */
@@ -311,7 +314,7 @@ class RetailStockReturnMySqlIT {
             assertThat((BigDecimal) row.get("ghtk_fee")).isEqualByComparingTo("10000");
             var carrier = new CurrentAccountActor(50L, ActorRole.CARRIER, ActorStatus.ACTIVE, true, List.of());
             assertThatThrownBy(() -> carrierShipments.transition(carrier, ghtkShipmentId, "PICKED_UP", ghtkVersion()))
-                .isInstanceOf(RetailConflictException.class);
+                .isInstanceOf(RetailNotFoundException.class);
 
             when(ghtkGateway.findByLabel(label)).thenReturn(Optional.of(new GhtkShipmentGateway.Status(label, pickupOrderId + "-1", 20,
                 java.time.Instant.now())));

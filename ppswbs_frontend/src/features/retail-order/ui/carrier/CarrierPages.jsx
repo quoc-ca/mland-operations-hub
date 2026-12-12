@@ -10,24 +10,20 @@ import './carrier.css';
 import { messages as retailMessages } from '../../messages';
 
 /**
- * Simulated GHTK partner portal (Session 2026-11-20): an account with role CARRIER sees the GHTK shipments of every
- * Mland branch and records only the courier's steps. Statuses use GHTK's own words.
+ * Simulated GHTK partner portal (Session 2026-11-20): an account with role CARRIER records only the courier's steps.
+ * Statuses use GHTK's own words. Since Session 2026-12-12 it shows only the custom-order shipments (FE-07): retail
+ * GHTK orders go to the real GHTK, which moves them by webhook and the status job.
  */
 // The wording of each status (carrier.status.*) and tab (carrier.tab.*) is in the dictionary, in GHTK's own words (VI/EN switch, Session 2026-11-23).
 const TABS = [
   { key: 'RECEIVED', statuses: ['PREPARING'] },
   { key: 'COLLECTING', statuses: ['READY_FOR_CARRIER'] },
   { key: 'DELIVERING', statuses: ['HANDED_TO_CARRIER', 'IN_TRANSIT'] },
-  // "Hoàn về shop" or "Đồng kiểm không đạt" (FR-08-070), then back in the shop (FR-08-073).
-  { key: 'RETURNS', statuses: ['RETURNING', 'RETURNED'] },
+  // The returns and the switch to pickup were for retail orders only, which left the portal (Session 2026-12-12).
   { key: 'DELIVERED', statuses: ['DELIVERED'] },
-  // The Member switched to store pickup before the courier collected it (FR-08-068).
-  { key: 'CANCELLED', statuses: ['SWITCHED_TO_PICKUP'] },
 ];
-const HISTORY_TABS = ['DELIVERED', 'CANCELLED'];
+const HISTORY_TABS = ['DELIVERED'];
 export const carrierTab = status => TABS.find(tab => tab.statuses.includes(status))?.key || 'RECEIVED';
-/** The returns of FR-08-070 are for ready-ring orders only; custom-order shipments (FE-07) carry this id prefix. */
-export const canReturnToShop = item => !item.live && item.status === 'HANDED_TO_CARRIER' && !String(item.id || '').startsWith('CUST_SHIP_');
 
 /** The GHTK pages sit in the operations shell like Staff and Manager (Session 2026-11-23): the rail is the shell's. */
 function CarrierLayout({ children }) {
@@ -92,9 +88,8 @@ function CarrierOrders() {
   const visible = items.filter(item => carrierTab(item.status) === tab && (!term
     || [item.trackingNumber, item.orderCode, item.recipientName, item.recipientPhone].some(value => String(value || '').toLowerCase().includes(term))));
 
-  const act = async (item, action, ask) => {
-    // No success message: the shipment simply moves to its next tab. Only the returns of FR-08-070 are asked again.
-    if (ask && !window.confirm(ask)) return;
+  const act = async (item, action) => {
+    // No success message: the shipment simply moves to its next tab.
     setBusyId(item.id); setError(null);
     try {
       await api.transitionCarrierShipment(item.id, { action, expectedVersion: item.version });
@@ -133,14 +128,8 @@ function CarrierOrders() {
             <div><dt>{t('carrier.pickedUp')}</dt><dd>{time(item.pickedUpAt)}</dd></div>
             <div><dt>{t('common.delivered')}</dt><dd>{time(item.deliveredAt)}</dd></div>
           </dl>
-          {/* A real GHTK order (Session 2026-12-11, FR-08-085): GHTK moves it, the portal only shows it. */}
-          {item.live && <p className="order-hint">{t('carrier.liveHint')}</p>}
-          {!item.live && item.status === 'READY_FOR_CARRIER' && <div className="order-actions"><button type="button" className="button primary" disabled={busy} onClick={() => act(item, 'PICKED_UP')}>{busy ? t('common.saving') : t('carrier.pickedUp')}</button></div>}
-          {!item.live && (item.status === 'HANDED_TO_CARRIER' || item.status === 'IN_TRANSIT') && <div className="order-actions">{/* Prepaid: the customer paid goods and shipping online, nothing to collect. */}<span className="carrier-cod"><strong>{t('carrier.cashOnDeliveryCod0')}</strong></span><button type="button" className="button primary" disabled={busy} onClick={() => act(item, 'DELIVERED')}>{busy ? t('common.saving') : t('common.delivered')}</button>
-            {canReturnToShop(item) && <>
-              <button type="button" className="button outline" disabled={busy} onClick={() => act(item, 'CARRIER_RETURNED', t('carrier.askReturn', { orderCode: item.orderCode }))}>{t('carrier.returnToShop')}</button>
-              <button type="button" className="button outline" disabled={busy} onClick={() => act(item, 'INSPECTION_FAILED', t('carrier.askInspection', { orderCode: item.orderCode }))}>{t('carrier.inspectionFailed')}</button>
-            </>}</div>}
+          {item.status === 'READY_FOR_CARRIER' && <div className="order-actions"><button type="button" className="button primary" disabled={busy} onClick={() => act(item, 'PICKED_UP')}>{busy ? t('common.saving') : t('carrier.pickedUp')}</button></div>}
+          {(item.status === 'HANDED_TO_CARRIER' || item.status === 'IN_TRANSIT') && <div className="order-actions">{/* Prepaid: the customer paid goods and shipping online, nothing to collect. */}<span className="carrier-cod"><strong>{t('carrier.cashOnDeliveryCod0')}</strong></span><button type="button" className="button primary" disabled={busy} onClick={() => act(item, 'DELIVERED')}>{busy ? t('common.saving') : t('common.delivered')}</button></div>}
         </article>;
       })}
     </section>}
