@@ -2,8 +2,9 @@
 import { messagesBooking } from './messages.booking';
 import { messagesDetail } from './messages.detail';
 import { messagesGroup } from './messages.group';
+import { messagesLimits } from './messages.limits';
 
-const parts = [messagesBooking, messagesDetail, messagesGroup];
+const parts = [messagesBooking, messagesDetail, messagesGroup, messagesLimits];
 const partsVi = Object.assign({}, ...parts.map(part => part.vi));
 const partsEn = Object.assign({}, ...parts.map(part => part.en));
 
@@ -53,7 +54,18 @@ export const messages = {
     // WorkshopListPage
     'list.loadError': 'Không thể tải danh sách workshop. Vui lòng thử lại sau.',
     'list.eyebrow': 'WORKSHOP TẠI MLAND',
-    'list.title': 'Khám phá các gói Workshop',
+    'list.title': 'Các gói Workshop',
+    'list.sessionsHours': '⏱ Thời lượng: {count} buổi ({hours} tiếng)',
+    'list.choose': 'Đặt chỗ',
+    'list.offerTapHint': 'Bấm để xem chi tiết voucher & ưu đãi',
+    'list.popupTitle': 'Ưu đãi & Voucher: {name}',
+    'list.popupClose': 'Đóng',
+    'list.popupAuto': 'Giảm giá tự động',
+    'list.popupVoucher': 'Voucher thành viên',
+    'list.popupCode': 'Mã: {code}',
+    'list.popupMinSpend': 'Đơn tối thiểu: {amount}',
+    'list.popupNoMin': 'Không yêu cầu đơn tối thiểu',
+    'list.popupViewAll': 'Mở Kho Voucher →',
     'list.lead': 'Tự tay chế tác chiếc nhẫn mang đậm dấu ấn cá nhân cùng sự hướng dẫn tận tâm từ nghệ nhân MLAND.',
     'list.designPrompt': 'Bạn muốn tùy chọn dáng nhẫn, chất liệu hoặc tự tay thiết kế mẫu trước khi đến lớp?',
     'list.designCta': 'Thiết kế mẫu nhẫn ngay →',
@@ -62,11 +74,10 @@ export const messages = {
     'list.empty': 'Hiện chưa có gói workshop nào được mở bán.',
     'list.visualAria': 'Minh họa workshop',
     'list.sessions': '⏱ {count} buổi',
-    'list.tickets': '{count} vé',
-    'list.ticketsRange': '{min}–{max} vé',
+    'list.ticketsMin': 'Từ {min} vé',
     'list.sameBranch': '📍 Cùng một chi nhánh',
     'list.perPerson': '/ người',
-    'list.choose': 'Chọn ca & đặt',
+    'list.pricePending': '— · Đang cập nhật giá',
     'list.pagerLabel': 'Phân trang gói workshop',
     ...partsVi,
   },
@@ -108,7 +119,18 @@ export const messages = {
     'access.home': 'Back to home',
     'list.loadError': 'Could not load the workshop list. Please try again later.',
     'list.eyebrow': 'WORKSHOPS AT MLAND',
-    'list.title': 'Discover the Workshop packages',
+    'list.title': 'Workshop Packages',
+    'list.sessionsHours': '⏱ Duration: {count} session(s) ({hours} hours)',
+    'list.choose': 'Book now',
+    'list.offerTapHint': 'Tap to view offer & voucher details',
+    'list.popupTitle': 'Offers & Vouchers: {name}',
+    'list.popupClose': 'Close',
+    'list.popupAuto': 'Automatic discount',
+    'list.popupVoucher': 'Member voucher',
+    'list.popupCode': 'Code: {code}',
+    'list.popupMinSpend': 'Minimum spend: {amount}',
+    'list.popupNoMin': 'No minimum spend',
+    'list.popupViewAll': 'Open Voucher Vault →',
     'list.lead': 'Craft a ring with your own hands that carries your personal touch, guided by the dedicated MLAND artisans.',
     'list.designPrompt': 'Want to choose the ring shape, material or design your own model before the class?',
     'list.designCta': 'Configure your ring now →',
@@ -117,11 +139,10 @@ export const messages = {
     'list.empty': 'No workshop package is on sale right now.',
     'list.visualAria': 'Workshop illustration',
     'list.sessions': '⏱ {count} session(s)',
-    'list.tickets': '{count} ticket(s)',
-    'list.ticketsRange': '{min}–{max} tickets',
+    'list.ticketsMin': 'From {min} tickets',
     'list.sameBranch': '📍 Same branch',
     'list.perPerson': '/ person',
-    'list.choose': 'Choose a session & book',
+    'list.pricePending': '— · Price updating',
     'list.pagerLabel': 'Workshop package pages',
     ...partsEn,
   },

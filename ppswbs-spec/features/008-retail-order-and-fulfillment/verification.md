@@ -74,8 +74,77 @@ migrations (T080, T082). Run on the uncommitted changes on top of `1ac7a86f`.
 | Courier pickup and delivery in the browser | `ppswbs-testing/master-e2e/E2E-DEPLOY-001--retail-order-voucher-shipping.md`, executed 2026-11-25 19:20 (+07:00) on the Vercel develop build, PASSED: order `ML2611256F91090C`, shipment `S4724552384`; Staff `staff.test@mland.vn` pressed "Đã chuẩn bị xong", then `ghtk.test@mland.vn` on `/carrier/orders` pressed "Đã lấy hàng" and "Giao thành công" (19:15); the Member saw the order under "Đã giao" | Pass |
 | Staff page without the courier simulation | Same run: on `/staff/retail-orders` Staff only prepared the order. `StaffRetailOrdersPage.jsx` shows only a waiting note (`staff.courierWaiting.*`) for `READY_FOR_CARRIER`, `HANDED_TO_CARRIER` and `IN_TRANSIT`; there is no Staff action for courier pickup or delivery | Pass |
 
-## Still to record
+## 2026-12-11 — Live GHTK shipments (T114–T123)
 
-- Full backend suite, frontend suite and module checks on one commit (T056).
-- QS-01–QS-27 walkthrough with the timed QS-03 checkout review (T057).
-- Final security and scope review (T058).
+Run on the uncommitted changes on top of `48ce7776`, local MySQL 8.4
+(`ppswbs_test`), GHTK staging shop S23174273.
+
+| Check | Command or steps | Result |
+| --- | --- | --- |
+| Backend unit and module tests | `mvnw test` (unit suite without MySQL ITs), including `RestClientGhtkShipmentGatewayTest`, `GhtkShipmentServiceTest`, `GhtkWebhookControllerTest`, `CarrierShipmentServiceTest`, `StaffRetailShipmentServiceTest`, `ModulithArchitectureTests` | 287 of 287 before the district retry; after it `RestClientGhtkShipmentGatewayTest` 12 of 12 |
+| MySQL integration tests | `RetailCatalogueMySqlIntegrationTest`, `RetailRefundMySqlIT`, `RetailShopDeliveryMySqlIT`, `RetailStockReturnMySqlIT` (V231 applied; live order created at packing, follows GHTK status; `chk_retail_shipments_ghtk_only` rejects GHTK fields on a simulated row) | 48 of 48 |
+| Frontend tests | `npx vitest run src/features/retail-order src/shared src/features/operatorhome src/features/accountmanagement` (includes `liveGhtk.test.jsx`, `carrier.test.jsx`) | 414 of 414 |
+| GHTK staging smoke | `GHTK_STAGING_SMOKE=true mvnw test -Dtest=GhtkStagingSmokeTest`: create, read by label and by partner id, same partner id again → existing label, cancel, read -1 | Pass (1 of 1). The first run was refused: the configured pickup district "Quận Hoàn Kiếm" with the post-merger ward "Phường Hoàn Kiếm" is invalid for order creation; fixed by the two-level resend |
+| App flow on staging (job, no webhook) | 2026-12-11 22:16–22:27, local app + VNPay sandbox through ngrok, `GHTK_SHIPMENT_ENABLED=true`, `GHTK_SHIPMENT_SYNC_DELAY_MS=60000`. Order ML261211CBE71ABC (Đà Nẵng, Phường An Khê) paid; Staff "Đã chuẩn bị xong" → GHTK answered after the 5-second timeout, creation UNKNOWN; the job found partner id `cbe71abc-…-1` and adopted label `S23174273.BO.1150062163` (GHTK_CREATED, READY_FOR_CARRIER, no duplicate). GHTK Test button status 3 at 22:22:51 → job 22:23:49 HANDED_TO_CARRIER (history GHTK, "GHTK 3"); status 5 at 22:26:23 → job 22:26:52 DELIVERED, branch order DELIVERED ("GHTK 5"). Staff card showed label, GHTK status, read time and history | Pass |
+| Old ward refused at creation | Order ML261211E564EFE9 ("Phường An Hải Bắc", pre-merger) → 422 "Đơn hàng thiếu thông tin địa chỉ (Đường hoặc Phường)", creation FAILED shown on the card | Blocker BE-DESIGN-0005 (address directory has only pre-merger wards, no district) |
+| GHTK return on staging (job) | 2026-12-11 23:40–23:56, fee quotes on the GHTK production account (real price 31.650đ = 30.000 + fuel surcharge 1.650), orders on the staging account (`GHTK_SHIPMENT_*`). Order ML26121199EE2118 (Đà Nẵng, Phường An Khê; goods 480.000, discount 48.000, shipping 31.650) → Staff "Đã chuẩn bị xong" created `S23174273.BO.1000069594` at once (15-second create timeout). Test button 3 → HANDED_TO_CARRIER 23:48; 11 → RETURNING 23:50 ("GHTK 11"), branch order cancelled `CARRIER_RETURNED`, refund request 432.000 PENDING (goods only, shipping kept). Member card: "Lý do hủy: GHTK hoàn hàng về shop", "Hoàn tiền: 432.000 đ · Chờ hoàn tiền". Staff "Đã nhận lại hàng" 23:52 → RETURNED (RECEIVED_BACK), stock of variant 66 at location 10 back on sale (remaining_unsold 2). Manager `/manager/retail-refunds` recorded `TEST-REFUND-01` 23:56 → REFUNDED | Pass |
+| Webhook through a tunnel | GHTK webhook still points to requestcatcher | Not run yet |
+| Fixes after the run | Create/cancel wait `ghtk.shipment.create-timeout-seconds` (default 15) instead of the 5-second read timeout; an adopted order keeps GHTK's `ship_money`, `pick_date`, `deliver_date`; with live GHTK on, the Staff views leave the simulated number out until GHTK has the order (Staff card shows no "Mã vận đơn" row yet). `RestClientGhtkShipmentGatewayTest` 14, `GhtkShipmentServiceTest` 15, `StaffRetailShipmentServiceTest` 13 (+ webhook, carrier, shop delivery, pickup switch tests); Vitest `src/features/retail-order` 145/145 | Pass |
+
+## 2026-12-12 — Inner-city shop delivery in the app, post-merger readiness (T124, T125)
+
+| Check | Evidence | Result |
+| --- | --- | --- |
+| Directory-version zones (FR-08-087) | `RetailDeliveryZoneServiceTest` 12/12, `RetailDeliveryZoneMySqlIT` 3/3, `RetailDeliveryCheckoutTest` 22/22 | Pass |
+| Frontend | Vitest `src/features/retail-order` 149/149 (zone notices, address list after saving, open-card refresh, no substitute receiver, shipper in delivered details) | Pass |
+| Shop delivery in the app (dev, local backend) | Manager saved Phường Cửa Nam for Mland Hà Nội – Tây Hồ; Member checkout showed "Shop giao nội thành" 30.000đ with the window choice; order ML261212A251B15F paid by VNPay sandbox (561.000đ, "Giờ hành chính"). Staff: Đã chuẩn bị xong → Nhận giao (refused until the Staff profile had a phone, then accepted) → Hẹn giao offered only Mon 14/12 and Tue 15/12 with Sáng/Chiều → Khách dời lịch to Chiều 15/12 (Đã dời lịch 1/2) → Bắt đầu giao → Giao thành công at 01:06; the Member card followed each step | Pass |
+| Merge with develop (VN-2026-V2) | FE-08 migrations renumbered V229–V231, V232 moves branch provinces HN/DN to 01/48. FE-08 unit tests (11 classes) and Modulith pass; `RetailDeliveryZoneMySqlIT` 3/3, `RetailShopDeliveryMySqlIT` 5/5, `RetailRefundMySqlIT` 4/4, `RetailStockReturnMySqlIT` 4/4; Vitest retail-order + shared + accountmanagement 395/395 | Pass |
+| Found in the run and fixed | Open Staff card stayed on "Đang tải…" after a step; checkout closed the address list after saving an address; no shipper in the Member details once delivered; "Người nhận thay" removed (FR-08-064 change) | Fixed |
+
+- T122 webhook through the tunnel (quickstart step 5); BE-DESIGN-0005 resolved by VN-2026-V2 (V228) and V232/V233.
+
+## 2026-12-12 — Closing checks (T016, T024, T034, T049, T054–T058)
+
+Code on `develop` after `f8a88ce7`. Windows, Java 21, MySQL 8.4 (`ppswbs_test`, port 33377).
+
+| Check | Command or steps | Result |
+| --- | --- | --- |
+| T016 cart | `npx vitest run src/features/retail-order/tests/memberCartPage.test.jsx`: loading, empty, grouping by branch, quantity over stock and zero refused without a request, valid quantity saved, 409 offers the latest cart, 503 retry, buy button needs a tick | 9/9 |
+| T024, T034 checkout | `checkoutPayment.test.jsx`: totals with the voucher code, cash at the counter only for pickup, VNPay opened after placing, VNPay failure keeps the order with "Thanh toán qua VNPay", 409 notice with "Cập nhật lại", expired total refreshed then placed, changed total not placed | 8/8 |
+| T049 Đơn mua | `memberOrdersCard.test.jsx`: empty, counts per tab and empty tab, 503 retry; QS-20 return from VNPay with "00" stays unpaid until the server says PAID | 17/17 |
+| T054 contract | DTO records compared with the OpenAPI schemas by script; added `/ready-ring-orders/{orderId}/cancellations`, missing fields (`orderCode`, `paymentMethod`, `counterPaymentDeadline`, `checkoutOrderCount`, benefit preview limits and line shares, `estimateOnly`); removed `/ready-ring-fulfilment-options` and `/carrier-handoffs` (no such endpoint). `ppswbs-spec/APIs.md` FE-08 rows updated | yaml ok, 28 paths, 0 missing refs |
+| T055 migrations | `RetailMigrationMySqlIT`: no failed Flyway row, V225/V229–V233 applied, retail tables present, order checks are database constraints | 3/3 |
+| VN-2026-V2 names | V233 (4 NFD names, "xã Bắc Sơn"); NFC check of 3 321 communes and 34 provinces on dev and test; GHTK requests normalised to NFC (`RestClientGhtkShipmentGatewayTest` 16/16) | 0 non-NFC names |
+| T057 QS walkthrough | Each scenario mapped to the tests or runs that prove it (table below); QS-03 timed run E2E-008-003 (2026-11-26) about 175 s, under the 180 s of SC-08-004 | 23 covered, 2 partial, 2 changed by later sessions |
+| T058 security and scope | Review below; one fix (fee transport error text), one blocker for another owner (webhook filter) | See below |
+
+**QS-01–QS-27 (T057).** Covered by automated tests: QS-01, 02, 04–10, 12–15, 19, 20 (`memberOrdersCard` VNPay return), 24–27. QS-03, 06, 11, 14 also run by hand (2026-11-13, 2026-11-26, 2026-12-11). Partial: QS-16 (refusal tested, no audit row asserted), QS-22 (production GHTK off: refusal tested, "contact Staff" text not), QS-23 (pickup-only tested per branch, not inside a two-branch checkout), QS-25 (refusal, no timeout case). QS-21 is a static check: no GHTK host or token in `ppswbs_frontend/src`. Changed by later sessions and updated in quickstart.md: QS-11 (GHTK order created at packing), QS-17 (custody from GHTK's status, Staff only pack), QS-18 (30-day obscuring not built, owner decision 2026-11-25).
+
+**Security and scope (T058).**
+
+- Member endpoints take the Member from the session and check ownership of the cart, checkout and order; no IDOR found. Staff endpoints check the role and the order's branch; Manager endpoints check MANAGER and the branch (delivery zones, refunds, daily cash). Carrier portal needs an active CARRIER.
+- Amounts: prices, fees, discounts, refunds and cash applied amounts come from the server; `amountReceived` only decides the change.
+- Fixed: `RestClientGhtkFeeTransport` put the exception message in its error, and a connection error repeats the request URL with the recipient address, which was then logged. Now only the exception type (`anUnreachableGhtkIsReportedWithoutTheRecipientAddress`).
+- Blocker for FE-01: `IdentityGateFilter` answers `401 MISSING_BEARER_TOKEN` to `POST /api/v1/integrations/ghtk/shipment-updates` (checked with curl on dev), so GHTK cannot reach the webhook. The status job still follows every order. Needs a bypass for that path in FE-01's filter.
+- Known, accepted for V1: the payment reconciliation list shows every branch to a Manager (no branch filter); the cancellation endpoints require an Idempotency-Key but rely on the order state for replays; the carrier portal shows recipient contact for all GHTK shipments and no 30-day obscuring (FR-08-023 not built).
+- Frontend: no token or personal data in storage or URLs, no `dangerouslySetInnerHTML`; `/staff/retail-*`, `/manager/retail-*`, `/carrier/*` and `/member/*` guarded by role (`retailRouteAccess.test.jsx`).
+- Scope: no email/SMS, VNPay refund API, COD or return/exchange flow.
+
+**Staff and Manager look.** `retail-staff-theme.css` puts the Staff order desk and the Manager retail pages in the operations colours (yellow #eedc35 buttons and counts, ink #1a1a1a tabs, grey lines, operations status pills), scoped to `.retail-staff-main` and `.payment-reconciliation` so the Member pages keep their look.
+
+Open after this section: T109 (FE-06, Khương), T122 webhook (needs the FE-01 filter bypass), T052/FR-08-023 (not built by decision), T081 (deployed server URLs).
+
+## 2026-12-13 — Full backend and frontend run (FE-08 T056, FE-10 T049)
+
+| Run | Command | Result |
+| --- | --- | --- |
+| Whole backend | `mvnw verify` from `ppswbs_backend/` with `PM_TEST_JDBC_*` on `ppswbs_test` | 3557 tests, 1 failure, 567 errors, 25 skipped. Every failing class was outside FE-08 and FE-10 and failed to start for lack of its own test variables (`LOYALTY_`, `PERSONALIZATION_`, `WORKSHOP_OPERATIONS_TEST_JDBC_*`) or of an outside service |
+| Rerun of those classes | same, with the four `*_TEST_JDBC_*` sets on `ppswbs_test` | 570 tests, 1 failure, 1 error, both outside FE-08/FE-10 (below) |
+| FE-08 and FE-10 classes | all `readyringsales`, `fulfilment`, `reporting` tests and `ModulithArchitectureTests` in the whole run | 0 failures |
+| Frontend | `npx vitest run` per folder: `src/features/retail-order`, `src/features/manager-dashboard`, `src/shared` | 171, 59 and 91 tests pass |
+
+Not caused by FE-08 or FE-10, left to their owners:
+
+- `CatalogueMySqlIT`, `WorkshopPackageAvailabilityIT.migrationSeedsTheInitialMatrix`: they create a fresh database and the local test user has no CREATE DATABASE right.
+- `CatalogueCloudinaryIT`: needs a real Cloudinary account (`CLOUDINARY_*`).
+- `LoyaltyEarnIT.anUnknownSourceIsAConflictAndCreditsNothing`: assumes account 123 has no wallet; the shared test schema already has one (test data, not code).

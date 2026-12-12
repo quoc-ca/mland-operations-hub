@@ -1,6 +1,8 @@
 # GHTK Integration Contract: FE-08
 
-**Status**: Draft / mock-provider target
+**Status**: Draft / mock-provider target. Session 2026-12-11 (approved by Tech Lead Phan Sơn,
+2026-12-11): live shipments on GHTK staging behind `GHTK_SHIPMENT_ENABLED`; spec
+FR-08-079 to FR-08-086 override the rows below where they differ.
 
 This document is the provider boundary companion to the client OpenAPI
 contract. Automatic GHTK is approved V1 FE-08 scope. The production GHTK
@@ -97,3 +99,32 @@ refund, cancellation, or return workflow in FE-08.
 7. Production without approved GHTK access returns a safe unavailable result,
    keeps pickup available, and never falls back to mock or manual shipment creation.
 
+## Session 2026-12-11 — live shipments (approved)
+
+Verified on GHTK staging (shop S23174273) on 2026-12-11; every test order was
+cancelled:
+
+| Call | Observed |
+| --- | --- |
+| `POST /services/shipment/order/?ver=1.5` | 200 `success:true`, `order.label`, `fee`, `insurance_fee`, `status_id` 1, `estimated_pick_time`, `estimated_deliver_time`. Weight below 0.1 kg is recorded as 100 g. |
+| Same partner id again | 422, `error.code = ORDER_ID_EXIST` with `error.ghtk_label`: adopt that label. |
+| Missing ward | 422, `error_code` 30311 with a readable message: creation `FAILED`. |
+| `GET /services/shipment/v2/{label}` and `/v2/partner_id:{id}` | 200 with `order.status`, `status_text`, `modified`. |
+| `POST /services/shipment/cancel/{label}` | Once answered `success:false` while the order did become -1; later calls answer "Shop đã hủy đơn trước đó." Confirm by reading the status. |
+| Token without order permission | 403 `error_code` 10106. Wrong token: 401 `error_code` 20101. |
+| Old district next to a post-merger ward (pickup `Quận Hoàn Kiếm` + `Phường Hoàn Kiếm`) | 422 "Địa chỉ lấy hàng: quận/ huyện ... không hợp lệ" (the fee API accepts the same address). The two-level address without `pick_district`/`district` is accepted. Mland sends the order once more without both districts when a refusal names the district (Session 2026-11-14 rule). |
+
+- Creation happens at Staff "Đã chuẩn bị xong", not after payment (FR-08-079).
+- Partner order id: `<branch order id>-<round>` (38 characters accepted).
+- Body: one product "Nhẫn Mland", quantity = rings, 0.05 kg each; `value` =
+  goods value; `hamlet` "Khác"; `pick_money` 0; `is_freeship` 1;
+  `transport` road; `pick_option` cod; `tags` [2, 10].
+- Webhook: GHTK posts form fields (`label_id`, `partner_id`, `status_id`,
+  `action_time`, `reason_code`, `reason`, `weight`, `fee`, `pick_money`) and
+  retries once when the answer is not 200. GHTK documents no signature, so the
+  URL carries a server secret in `hash` and the platform re-reads the status
+  from GHTK instead of trusting the body (FR-08-083).
+- Status mapping to the platform's shipment status: FR-08-082. Unlike the line
+  above ("A provider status never automatically creates a refund..."), GHTK
+  statuses 11, 20 and 21 now cancel the paid order with `CARRIER_RETURNED` and
+  request the goods-only refund (Thinh, 2026-12-11).

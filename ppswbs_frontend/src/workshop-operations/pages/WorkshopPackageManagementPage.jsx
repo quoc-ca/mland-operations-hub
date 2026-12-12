@@ -18,7 +18,6 @@ const emptyForm = {
   description: '',
   publicPrice: '',
   minParticipants: '1',
-  maxParticipants: '1',
   requiredSessionCount: '1',
   sameLocationRequired: true,
   minimumSameDaySlotGap: '0',
@@ -33,7 +32,6 @@ function toForm(item) {
     description: item.description || '',
     publicPrice: String(item.publicPrice ?? ''),
     minParticipants: String(item.minParticipants ?? 1),
-    maxParticipants: String(item.maxParticipants ?? 1),
     requiredSessionCount: String(item.requiredSessionCount ?? 1),
     sameLocationRequired: item.sameLocationRequired !== false,
     minimumSameDaySlotGap: String(item.minimumSameDaySlotGap ?? 0),
@@ -48,7 +46,6 @@ function toPayload(form) {
     description: form.description.trim(),
     publicPrice: Number(form.publicPrice),
     minParticipants: Number(form.minParticipants),
-    maxParticipants: Number(form.maxParticipants),
     requiredSessionCount: Number(form.requiredSessionCount),
     sameLocationRequired: Boolean(form.sameLocationRequired),
     minimumSameDaySlotGap: Number(form.minimumSameDaySlotGap),
@@ -63,12 +60,11 @@ function validate(form, t) {
   const errors = {};
   if (!form.name.trim()) errors.name = t('pkg.err.name');
   if (!form.description.trim()) errors.description = t('pkg.err.description');
-  for (const field of ['publicPrice', 'minParticipants', 'maxParticipants', 'requiredSessionCount', 'minimumSameDaySlotGap', 'requiredFoundryWorkingDaysBetweenSessions']) {
+  for (const field of ['publicPrice', 'minParticipants', 'requiredSessionCount', 'minimumSameDaySlotGap', 'requiredFoundryWorkingDaysBetweenSessions']) {
     // Digits only: Number() reads "150.000" as 150.
     if (!isDigits(form[field])) errors[field] = t('pkg.err.wholeNumber');
   }
   if (Number(form.publicPrice) <= 0) errors.publicPrice = t('pkg.err.price');
-  if (Number(form.minParticipants) > Number(form.maxParticipants)) errors.maxParticipants = t('pkg.err.maxTickets');
   if (Number(form.requiredSessionCount) < 1) errors.requiredSessionCount = t('pkg.err.sessions');
   return errors;
 }
@@ -87,7 +83,6 @@ function PackageForm({ form, setForm, errors, pending, onSubmit, onCancel, mode,
       <Field label={t('pkg.form.name')} error={errors.name}><input value={form.name} onChange={set('name')} maxLength={180} /></Field>
       <Field label={t('pkg.form.price')} error={errors.publicPrice}><input inputMode="numeric" value={form.publicPrice} onChange={set('publicPrice')} /></Field>
       <Field label={t('pkg.form.minTickets')} error={errors.minParticipants}><input inputMode="numeric" value={form.minParticipants} onChange={set('minParticipants')} /></Field>
-      <Field label={t('pkg.form.maxTickets')} error={errors.maxParticipants}><input inputMode="numeric" value={form.maxParticipants} onChange={set('maxParticipants')} /></Field>
       <Field label={t('pkg.form.sessions')} error={errors.requiredSessionCount}><input inputMode="numeric" value={form.requiredSessionCount} onChange={set('requiredSessionCount')} /></Field>
       <Field label={t('pkg.form.slotGap')} error={errors.minimumSameDaySlotGap}><input inputMode="numeric" value={form.minimumSameDaySlotGap} onChange={set('minimumSameDaySlotGap')} /></Field>
       <Field label={t('pkg.form.workingDays')} error={errors.requiredFoundryWorkingDaysBetweenSessions}><input inputMode="numeric" value={form.requiredFoundryWorkingDaysBetweenSessions} onChange={set('requiredFoundryWorkingDaysBetweenSessions')} /></Field>
@@ -169,7 +164,7 @@ export default function WorkshopPackageManagementPage() {
   return <div className="wsp-workspace">
     <main className="wsp-main"><div className="wsp-topline">{t('topline.operations')} <span>● {t('authorized')}</span></div><HeaderActions><button className="button primary" type="button" onClick={startCreate}>{t('pkg.create')}</button></HeaderActions><p className="muted">{t('pkg.intro')}</p>
       <SuccessNotice>{notice}</SuccessNotice><ErrorNotice error={resource.error} onRetry={resource.reload} onReload={resource.reload} /><ErrorNotice error={command.error} messages={messages} onRetry={command.retry} />
-      {resource.loading ? <Loading /> : <section className="wsp-panel"><div className="wsp-panel-head"><h2>{t('pkg.all')}</h2><span>{t('records', { count: packages.length })}</span></div>{packages.length === 0 ? <div className="empty-state"><p>{t('pkg.empty')}</p><button className="button outline" type="button" onClick={startCreate}>{t('pkg.createFirst')}</button></div> : <div className="package-admin-grid">{packages.map(item => <article className="package-admin-card" key={item.packageId}><div className="package-admin-card-head"><div><span className="ops-status">{stateLabel(item.state)}</span><h3>{item.name}</h3></div><code>#{item.packageId}</code></div><p>{item.description}</p><dl><div><dt>{t('pkg.price')}</dt><dd>{fmt.money(String(item.publicPrice))}</dd></div><div><dt>{t('pkg.tickets')}</dt><dd>{item.minParticipants}–{item.maxParticipants}</dd></div><div><dt>{t('pkg.sessions')}</dt><dd>{item.requiredSessionCount}</dd></div></dl><div className="ops-actions">{item.state !== 'RETIRED' && <button className="button outline small" type="button" onClick={() => startEdit(item)}>{t('pkg.edit')}</button>}{item.state === 'PUBLISHED' && <button className="button danger small" type="button" onClick={() => setRetireTarget(item)}>{t('pkg.retire')}</button>}</div></article>)}</div>}</section>}
+      {resource.loading ? <Loading /> : <section className="wsp-panel"><div className="wsp-panel-head"><h2>{t('pkg.all')}</h2><span>{t('records', { count: packages.length })}</span></div>{packages.length === 0 ? <div className="empty-state"><p>{t('pkg.empty')}</p><button className="button outline" type="button" onClick={startCreate}>{t('pkg.createFirst')}</button></div> : <div className="package-admin-grid">{packages.map(item => <article className="package-admin-card" key={item.packageId}><div className="package-admin-card-head"><div><span className="ops-status">{stateLabel(item.state)}</span><h3>{item.name}</h3></div><code>#{item.packageId}</code></div><p>{item.description}</p><dl><div><dt>{t('pkg.price')}</dt><dd>{fmt.money(String(item.publicPrice))}</dd></div><div><dt>{t('pkg.tickets')}</dt><dd>{t('pkg.ticketsMin', { min: item.minParticipants })}</dd></div><div><dt>{t('pkg.sessions')}</dt><dd>{item.requiredSessionCount}</dd></div></dl><div className="ops-actions">{item.state !== 'RETIRED' && <button className="button outline small" type="button" onClick={() => startEdit(item)}>{t('pkg.edit')}</button>}{item.state === 'PUBLISHED' && <button className="button danger small" type="button" onClick={() => setRetireTarget(item)}>{t('pkg.retire')}</button>}</div></article>)}</div>}</section>}
       {mode && <PackageForm key={formSession} api={api} savedPackage={selected} form={form} setForm={setForm} errors={errors} pending={command.pending} onSubmit={save} onCancel={() => setMode(null)} mode={mode} />}
       {selected?.state === 'DRAFT' && mode === 'edit' && <section className="wsp-panel draft-publish-panel"><div><h2>{t('pkg.draftReady')}</h2><p>{t('pkg.draftReadyBody')}</p>{unsaved && <p className="muted small" role="status">{t('pkg.saveBeforePublish')}</p>}</div><button className="button primary" type="button" disabled={command.pending || unsaved} onClick={() => transition(selected, 'PUBLISHED')}>{t('pkg.publishDraft')}</button></section>}
       <ConfirmDialog open={Boolean(retireTarget)} title={t('pkg.retireTitle')} confirmLabel={t('pkg.retireConfirm')} danger pending={command.pending} onCancel={() => setRetireTarget(null)} onConfirm={() => transition(retireTarget, 'RETIRED')}><p>{t('pkg.retireBody')}</p></ConfirmDialog>

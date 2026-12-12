@@ -72,3 +72,10 @@ contract remains mismatched; no client-side compatibility workaround is authoriz
 ## Phase 6 — Workshop balance gate (decided 2026-11-28)
 
 - [x] T060 Mark an attended ticket with a balance due `eligible = false` / `BALANCE_DUE`, refuse its create command, and show the reason on the Member review screens.
+
+## Phase 7 — Cloudinary Image Storage Standardization (2026-12-11)
+
+- [x] T061 Update `011-review-management` specs (`spec.md`, `data-model.md`, `plan.md`, `tasks.md`) for Cloudinary storage via `SharedMediaFacade`.
+- [ ] T062 Add `"productmanagement :: facade"` to `reviewmanagement/package-info.java`, add `POST /api/v1/reviews/media` & `GET /api/v1/reviews/{reviewId}/media/{mediaId}` with visibility/role guards (`PUBLIC` vs `HIDDEN`/`REMOVED`), reject new `data:image/...` on create/edit, and fail-closed `503`.
+- [ ] T063 Refactor FE `compressReviewImage.js`, `OrderReviewPage.jsx`, `EditReviewPage.jsx`, and `ReviewCard.jsx` to upload multipart photos to `/api/v1/reviews/media`, handle `503` in `vi`/`en`, and retain dual-read for legacy base64 rows.
+- [ ] T064 Add/update backend & Vitest tests plus `browsermcp` E2E verification (`E2E-011-CLOUDINARY-01`, `E2E-CLOUD-FAIL-503`) and DB persistence check.

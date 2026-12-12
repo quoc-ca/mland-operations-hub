@@ -17,8 +17,8 @@ const PACKAGE = {
   maxParticipants: 4,
 };
 const LOCATIONS = [{ id: 2, name: 'MLAND Quận 1' }];
-const start = new Date(Date.now() + 5 * 24 * 3600 * 1000).toISOString();
-const end = new Date(Date.now() + 5 * 24 * 3600 * 1000 + 7200 * 1000).toISOString();
+const start = new Date(Date.now() + 2 * 24 * 3600 * 1000).toISOString();
+const end = new Date(Date.now() + 2 * 24 * 3600 * 1000 + 7200 * 1000).toISOString();
 const SESSIONS = [{
   sessionReference: SESSION_ONE,
   scheduledStart: start,
@@ -102,7 +102,7 @@ describe('003.1 FR-045 booking a group: pick on the package page, "Đặt ngay" 
     expect(quoteCall.body).toEqual({ lines: [{ packageId: 5, sessionReferences: [SESSION_ONE], participantCount: 2 }] });
 
     // FR-037: each ticket is labelled and the booking-time payment is stated as non-refundable.
-    expect(await screen.findByText('Báo giá đặt ngay')).toBeInTheDocument();
+    expect(await screen.findByText('Xác nhận vé')).toBeInTheDocument();
     expect(screen.getAllByText('Cọc').length).toBe(2);
     expect(screen.getByText(/không được hoàn lại nếu bạn tự hủy hoặc không tham dự/i)).toBeInTheDocument();
 
@@ -156,8 +156,8 @@ describe('003.1 FR-045 booking a group: pick on the package page, "Đặt ngay" 
     const calls = mockFetch({ ...discoveryHandlers(), 'POST /api/v1/workshop-cart-quotes': json(201, QUOTE) });
     renderRoutes(workshopRoutes, { path: `/workshops/5/book?locationId=2&session=${SESSION_ONE}&participants=2`, session: fakeSession('signed-out') });
 
-    expect(await screen.findByText('Báo giá đặt ngay')).toBeInTheDocument();
-    expect(screen.getByText('1. Ca workshop đã chọn')).toBeInTheDocument();
+    expect(await screen.findByText('Xác nhận vé')).toBeInTheDocument();
+    expect(screen.getByText('Xác nhận ca đã chọn')).toBeInTheDocument();
     expect(screen.getByText('MLAND Quận 1')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Thêm vào giỏ' })).toBeNull();
     const quoteCalls = calls.filter(call => call.path === '/api/v1/workshop-cart-quotes');
@@ -208,7 +208,7 @@ describe('003.1 FR-031/FR-045 the cart page', () => {
     await act(async () => { await router.navigate('/workshop-booking/cart'); }); // the header cart icon is outside these routes
     await user.click(await screen.findByRole('checkbox', { name: 'Chọn tất cả các dòng' })); // nothing is ticked when the cart opens
 
-    await user.click(await screen.findByRole('button', { name: 'Xem báo giá và đặt chỗ' }));
+    await user.click(await screen.findByRole('button', { name: 'Chốt thông tin thanh toán' }));
     expect(await screen.findByText('Báo giá giỏ workshop')).toBeInTheDocument();
     const quoteCall = calls.find(call => call.path === '/api/v1/workshop-cart-quotes');
     expect(quoteCall.body).toEqual({ lines: [{ packageId: 5, sessionReferences: [SESSION_ONE], participantCount: 2 }] });
@@ -239,7 +239,7 @@ describe('003.1 FR-031/FR-045 the cart page', () => {
     await user.click(screen.getByRole('button', { name: 'Thêm vào giỏ' }));
     await act(async () => { await router.navigate('/workshop-booking/cart'); }); // the header cart icon is outside these routes
     await user.click(await screen.findByRole('checkbox', { name: 'Chọn tất cả các dòng' })); // nothing is ticked when the cart opens
-    await user.click(await screen.findByRole('button', { name: 'Xem báo giá và đặt chỗ' }));
+    await user.click(await screen.findByRole('button', { name: 'Chốt thông tin thanh toán' }));
     await user.type(await screen.findByLabelText(/Email nhận vé/i), 'guest@mland.vn');
     await user.type(screen.getByLabelText(/Số điện thoại liên hệ/i), '0901234567');
     await user.click(screen.getByRole('button', { name: 'Xác nhận và giữ chỗ' }));
@@ -248,7 +248,7 @@ describe('003.1 FR-031/FR-045 the cart page', () => {
     expect(screen.getByText(/dòng 1/)).toBeInTheDocument();
     // Nothing was held, so the cart survives and can be edited again.
     expect(readCart()).toHaveLength(1);
-    expect(screen.getByRole('button', { name: 'Xem báo giá và đặt chỗ' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Chốt thông tin thanh toán' })).toBeEnabled();
   });
 });
 
@@ -269,8 +269,9 @@ describe('003.1 FR-032 the hold the customer sees', () => {
     try {
       const { GroupHoldPanel } = await import('./GroupHoldPanel');
       const { render } = await import('@testing-library/react');
+      const { I18nProvider } = await import('../shared/i18n/I18nProvider');
       const group = heldGroup();
-      const { rerender, unmount } = render(<GroupHoldPanel group={group} />);
+      const { rerender, unmount } = render(<I18nProvider initialLanguage="vi"><GroupHoldPanel group={group} /></I18nProvider>);
       expect(screen.getByRole('timer').textContent).toMatch(/9 phút|10 phút/);
       expect(screen.getByRole('button', { name: /Thanh toán 400.000\s₫ qua VNPay/ })).toBeInTheDocument();
       expect(screen.queryByText(/12 phút/)).toBeNull();
@@ -279,7 +280,7 @@ describe('003.1 FR-032 the hold the customer sees', () => {
         paymentDeadlineAt: new Date(Date.now() - 1000).toISOString(),
         holdExpiresAt: new Date(Date.now() + 60 * 1000).toISOString(),
       });
-      rerender(<GroupHoldPanel group={ended} />);
+      rerender(<I18nProvider initialLanguage="vi"><GroupHoldPanel group={ended} /></I18nProvider>);
       expect(screen.getByRole('status').textContent).toBe(AWAITING_RESULT_MESSAGE);
       unmount();
     } finally {
@@ -361,7 +362,7 @@ describe('003.1 FR-057 the branch name on every session row (T161)', () => {
     expect(stored).not.toHaveProperty('locationName');
     await act(async () => { await router.navigate('/workshop-booking/cart'); }); // the header cart icon is outside these routes
     await user.click(await screen.findByRole('checkbox', { name: 'Chọn tất cả các dòng' })); // nothing is ticked when the cart opens
-    expect(await screen.findByText(/Dòng 1 · MLAND Quận 1/)).toBeInTheDocument();
+    expect(await screen.findByText('MLAND Quận 1')).toBeInTheDocument();
   });
 });
 
@@ -387,7 +388,7 @@ describe('003.1 FR-055 a branch that stopped selling the Package refuses the who
     await user.click(screen.getByRole('button', { name: 'Thêm vào giỏ' }));
     await act(async () => { await router.navigate('/workshop-booking/cart'); }); // the header cart icon is outside these routes
     await user.click(await screen.findByRole('checkbox', { name: 'Chọn tất cả các dòng' })); // nothing is ticked when the cart opens
-    await user.click(await screen.findByRole('button', { name: 'Xem báo giá và đặt chỗ' }));
+    await user.click(await screen.findByRole('button', { name: 'Chốt thông tin thanh toán' }));
     await user.type(await screen.findByLabelText(/Email nhận vé/i), 'guest@mland.vn');
     await user.type(screen.getByLabelText(/Số điện thoại liên hệ/i), '0901234567');
     await user.click(screen.getByRole('button', { name: 'Xác nhận và giữ chỗ' }));

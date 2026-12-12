@@ -82,16 +82,18 @@ class BookingGroupSchemaIT {
         TicketBooking one = newTicket(group, 0, 1);
         TicketBooking two = newTicket(group, 0, 2);
         TicketBooking three = newTicket(group, 0, 3);
-        // A deposit is exactly 200,000 above 200,000; up to 200,000 is paid in full.
+        // V218, FR-069: the deposit is a Manager setting of 5,000-10,000,000 and always below the price; a full
+        // payment is 1-10,000,000 and equals the price. (Until V218 the deposit was fixed at 200,000.)
         refusedBy("ck_tps_kind", () -> snapshots.saveAndFlush(
-                snapshot(one, 500_000, 0, 0, 150_000, TicketCollectionKind.DEPOSIT, 350_000)));
+                snapshot(one, 500_000, 0, 0, 4_999, TicketCollectionKind.DEPOSIT, 495_001)));
         refusedBy("ck_tps_kind", () -> snapshots.saveAndFlush(
-                snapshot(two, 200_000, 0, 0, 150_000, TicketCollectionKind.DEPOSIT, 50_000)));
+                snapshot(two, 200_000, 0, 0, 200_000, TicketCollectionKind.DEPOSIT, 0)));
         refusedBy("ck_tps_kind", () -> snapshots.saveAndFlush(
-                snapshot(three, 200_001, 0, 0, 200_001, TicketCollectionKind.FULL, 0)));
-        // The boundaries themselves are accepted.
-        save(snapshot(one, 200_000, 0, 0, 200_000, TicketCollectionKind.FULL, 0));
-        save(snapshot(two, 200_001, 0, 0, 200_000, TicketCollectionKind.DEPOSIT, 1));
+                snapshot(three, 10_000_001, 0, 0, 10_000_001, TicketCollectionKind.FULL, 0)));
+        // The boundaries themselves are accepted, and a deposit other than 200,000 is now allowed.
+        save(snapshot(one, 500_000, 0, 0, 5_000, TicketCollectionKind.DEPOSIT, 495_000));
+        save(snapshot(two, 500_000, 0, 0, 150_000, TicketCollectionKind.DEPOSIT, 350_000));
+        save(snapshot(three, 10_000_000, 0, 0, 10_000_000, TicketCollectionKind.FULL, 0));
     }
 
     @Test

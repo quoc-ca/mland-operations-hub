@@ -68,7 +68,8 @@ class WaxCastingScheduleValidationTest {
         bookingPolicySnapshotRepository = mock(WorkshopBookingPackagePolicySnapshotRepository.class);
         availabilityService = mock(edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.service.WorkshopPackageAvailabilityService.class);
         when(availabilityService.isSellable(any(), any())).thenReturn(true);
-        policy = new WorkshopPackageReservationPolicy(packageRepository, sessionRepository, slotRepository, bookingPolicySnapshotRepository, availabilityService);
+        policy = new WorkshopPackageReservationPolicy(packageRepository, sessionRepository, slotRepository, bookingPolicySnapshotRepository, availabilityService,
+                TestBookingWindows.policy());
 
         locationA = WorkshopLocation.builder().id(101L).code("LOC-A").displayName("Saigon Center").active(true).build();
         locationB = WorkshopLocation.builder().id(102L).code("LOC-B").displayName("Thao Dien Hub").active(true).build();
@@ -430,7 +431,8 @@ class WaxCastingScheduleValidationTest {
                 .thenReturn(FacadeCommandIdempotencyManager.ClaimResult.acquired(1L, 1L));
 
         CapacityHoldService holdService = new CapacityHoldService(
-                sessions, holds, policySnapshots, entitlements, audit, idempotency, new ObjectMapper());
+                sessions, holds, policySnapshots, entitlements, audit, idempotency, new ObjectMapper(),
+                TestBookingWindows.policy());
 
         ReserveBookingCapacityCommand command = new ReserveBookingCapacityCommand(
                 "BK-FAIL", "88", List.of(UUID.randomUUID(), UUID.randomUUID()), 2, "op-fail", "corr-fail");

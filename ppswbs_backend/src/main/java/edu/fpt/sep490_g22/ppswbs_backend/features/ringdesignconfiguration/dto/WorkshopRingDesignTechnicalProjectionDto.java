@@ -25,6 +25,8 @@ public class WorkshopRingDesignTechnicalProjectionDto {
     private String packageReference;
     private Integer designVersion;
     private String designType;
+    private String renderMode;
+    private Integer sectorCount;
     private String status;
     private String materialReference;
     private String shapeReference;

@@ -29,7 +29,7 @@ function DeniedPanel() {
       <p className="pam-denied-code">403</p>
       <h2>{t('pam.deniedTitle')}</h2>
       <p>{t('pam.deniedBody')}</p>
-      <Link className="button primary" to="/">{t('pam.home')}</Link>
+      <Link className="button primary" to="/home">{t('pam.home')}</Link>
     </section>
   );
 }

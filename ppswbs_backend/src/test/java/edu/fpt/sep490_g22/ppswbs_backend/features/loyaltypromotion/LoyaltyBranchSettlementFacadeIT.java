@@ -222,6 +222,144 @@ class LoyaltyBranchSettlementFacadeIT {
         assertThat(loyalty.findBenefitResult(SourceKind.RETAIL, accepted.ref()).parts()).hasSize(2);
     }
 
+    // ---- paid at once, then handed over or cancelled per branch order (Session 2026-12-12, D-016) ----
+
+    /** VNPay: the whole checkout is settled at once and nothing is earned yet. */
+    private void payAtOnce(Accepted accepted) {
+        transaction.executeWithoutResult(status ->
+                loyalty.settleAcceptedBenefits(wholeOutcome(accepted, OutcomeKind.RETAIL_FULLY_PAID, "vnpay")));
+        assertThat(wallet(accepted.member()).getBalancePoints()).isEqualTo(n(900));
+    }
+
+    private BenefitResult complete(Accepted accepted, String partRef) {
+        return transaction.execute(status -> loyalty.grantEarnedPoints(
+                outcome(accepted, OutcomeKind.RETAIL_BRANCH_COMPLETED, partRef, "done-" + partRef)));
+    }
+
+    private BenefitResult cancelPaid(Accepted accepted, String partRef) {
+        return transaction.execute(status -> loyalty.restoreCancelledRetailBenefits(
+                outcome(accepted, OutcomeKind.RETAIL_BRANCH_CANCELLED_AFTER_PAYMENT, partRef, "cancel-" + partRef)));
+    }
+
+    @Test
+    void afterOnePaymentEachBranchOrderEarnsOnHandoverOrGivesItsPointsAndVoucherBack() {
+        Accepted accepted = acceptTwoBranches();
+        payAtOnce(accepted);
+        BigInteger earnB = accepted.part("B").earnPoints();
+
+        BenefitResult doneB = complete(accepted, "B");
+        complete(accepted, "B");
+        assertThat(part(doneB, "B").earnState()).isEqualTo(EarnState.GRANTED);
+        assertThat(part(doneB, "B").closure()).isEqualTo("COMPLETED");
+        assertThat(doneB.earnState()).as("A is still open").isEqualTo(EarnState.PENDING);
+        assertThat(wallet(accepted.member()).getBalancePoints()).as("earned once").isEqualTo(n(900).add(earnB));
+
+        BenefitResult cancelledA = cancelPaid(accepted, "A");
+        cancelPaid(accepted, "A");
+        assertThat(part(cancelledA, "A").pointsState()).isEqualTo(ComponentState.RESTORED);
+        assertThat(part(cancelledA, "A").earnState()).isEqualTo(EarnState.INELIGIBLE);
+        assertThat(cancelledA.voucherState()).as("A is the only order with a voucher share")
+                .isEqualTo(ComponentState.RESTORED);
+        assertThat(cancelledA.earnState()).isEqualTo(EarnState.GRANTED);
+        assertThat(wallet(accepted.member()).getBalancePoints()).as("60 points back once")
+                .isEqualTo(n(960).add(earnB));
+        assertThat(wallet(accepted.member()).getHeldPoints()).isZero();
+        assertThat(program(accepted.code()).getConsumedCount()).isZero();
+
+        List<PointLedger> rows = ledger.findByAcceptedBenefitIdOrderByIdAsc(accepted.held().acceptedBenefitId());
+        assertThat(rows).extracting(PointLedger::getEntryKind, PointLedger::getPartSeq).containsExactly(
+                org.assertj.core.groups.Tuple.tuple(LedgerEntryKind.HOLD, 0),
+                org.assertj.core.groups.Tuple.tuple(LedgerEntryKind.CONSUME, 0),
+                org.assertj.core.groups.Tuple.tuple(LedgerEntryKind.EARN, 2),
+                org.assertj.core.groups.Tuple.tuple(LedgerEntryKind.RESTORE, 1));
+        assertThat(rows.get(3).getOriginalDebitId()).isEqualTo(rows.get(1).getId());
+
+        assertCode(() -> cancelPaid(accepted, "B"), LoyaltyErrorCode.BENEFIT_STATE_CONFLICT);
+        assertCode(() -> complete(accepted, "A"), LoyaltyErrorCode.BENEFIT_STATE_CONFLICT);
+        assertCode(() -> transaction.executeWithoutResult(status -> loyalty.grantEarnedPoints(
+                wholeOutcome(accepted, OutcomeKind.RETAIL_FULLY_PAID, "vnpay"))),
+                LoyaltyErrorCode.BENEFIT_STATE_CONFLICT);
+        transaction.executeWithoutResult(status ->
+                loyalty.settleAcceptedBenefits(wholeOutcome(accepted, OutcomeKind.RETAIL_FULLY_PAID, "vnpay")));
+        assertThat(wallet(accepted.member()).getBalancePoints()).as("a payment replay changes nothing")
+                .isEqualTo(n(960).add(earnB));
+    }
+
+    @Test
+    void cancellingABranchOrderWithoutAVoucherShareKeepsTheVoucherUsed() {
+        Accepted accepted = acceptTwoBranches();
+        payAtOnce(accepted);
+        BenefitResult cancelledB = cancelPaid(accepted, "B");
+        assertThat(cancelledB.voucherState()).isEqualTo(ComponentState.CONSUMED);
+        assertThat(wallet(accepted.member()).getBalancePoints()).isEqualTo(n(940));
+        assertThat(program(accepted.code()).getConsumedCount()).isEqualTo(1);
+    }
+
+    @Test
+    void anEndedVoucherIsNotGivenBackButThePointsAre() {
+        Accepted accepted = acceptTwoBranches();
+        payAtOnce(accepted);
+        Instant late = Instant.now().plus(2, ChronoUnit.DAYS);
+        BenefitResult cancelled = transaction.execute(status -> loyalty.restoreCancelledRetailBenefits(
+                new AuthoritativeOutcome(SourceKind.RETAIL, accepted.ref(), "readyringsales", "late-" + accepted.ref(),
+                        1, OutcomeKind.RETAIL_BRANCH_CANCELLED_AFTER_PAYMENT, late, late, "snap", true, "proof", "A")));
+        assertThat(cancelled.voucherState()).isEqualTo(ComponentState.CONSUMED);
+        assertThat(wallet(accepted.member()).getBalancePoints()).isEqualTo(n(960));
+        assertThat(program(accepted.code()).getConsumedCount()).isEqualTo(1);
+    }
+
+    @Test
+    void aBranchOrderPaidOnItsOwnIsAlsoRestoredFromItsOwnDebit() {
+        Accepted accepted = acceptTwoBranches();
+        transaction.executeWithoutResult(status ->
+                loyalty.settleAcceptedBenefits(outcome(accepted, OutcomeKind.RETAIL_BRANCH_PAID, "A", "paid-A")));
+        assertCode(() -> cancelPaid(accepted, "B"), LoyaltyErrorCode.BENEFIT_STATE_CONFLICT);
+        assertCode(() -> complete(accepted, "B"), LoyaltyErrorCode.BENEFIT_STATE_CONFLICT);
+        BenefitResult cancelled = cancelPaid(accepted, "A");
+        assertThat(cancelled.voucherState()).isEqualTo(ComponentState.RESTORED);
+        assertThat(wallet(accepted.member()).getBalancePoints()).isEqualTo(n(1_000));
+        assertThat(wallet(accepted.member()).getHeldPoints()).as("B still holds its 40").isEqualTo(n(40));
+    }
+
+    @Test
+    void anOlderCheckoutWithoutPartsGivesPointsAndVoucherBackAndKeepsWhatItEarned() {
+        String code = voucher();
+        long member = member(1_000);
+        TrustedSourceContext cart = cart(member, line(PRODUCT, SIZE, 1_000_000, 1L));
+        BenefitSelection selection = new BenefitSelection(SelectionChoice.VOUCHER, code, n(100));
+        String ref = "old-it-" + UUID.randomUUID();
+        Instant now = Instant.now();
+        String digest = loyalty.previewBenefits(cart, selection).termsDigest();
+        AcceptedBenefitRef held = transaction.execute(status -> loyalty.reserveAcceptedTransaction(
+                new AcceptedSourceContext(cart, ref, 1L, true, now, now.plus(1, ChronoUnit.HOURS), "quote-" + ref,
+                        digest, List.of()), selection, "cmd-" + ref));
+        Accepted old = new Accepted(member, code, ref, held);
+        AuthoritativeOutcome cancel = wholeOutcome(old, OutcomeKind.RETAIL_CANCELLED_AFTER_PAYMENT, "cancel");
+        assertCode(() -> transaction.executeWithoutResult(status -> loyalty.restoreCancelledRetailBenefits(cancel)),
+                LoyaltyErrorCode.BENEFIT_STATE_CONFLICT);
+
+        AuthoritativeOutcome paid = wholeOutcome(old, OutcomeKind.RETAIL_FULLY_PAID, "vnpay");
+        transaction.executeWithoutResult(status -> {
+            loyalty.settleAcceptedBenefits(paid);
+            loyalty.grantEarnedPoints(paid);
+        });
+        BigInteger earned = wallet(member).getBalancePoints().subtract(n(900));
+        assertThat(earned).isPositive();
+
+        BenefitResult result = transaction.execute(status -> loyalty.restoreCancelledRetailBenefits(cancel));
+        transaction.executeWithoutResult(status -> loyalty.restoreCancelledRetailBenefits(cancel));
+        assertThat(result.pointsState()).isEqualTo(ComponentState.RESTORED);
+        assertThat(result.voucherState()).isEqualTo(ComponentState.RESTORED);
+        assertThat(result.earnState()).isEqualTo(EarnState.GRANTED);
+        assertThat(wallet(member).getBalancePoints()).isEqualTo(n(1_000).add(earned));
+
+        Accepted withParts = acceptTwoBranches();
+        payAtOnce(withParts);
+        assertCode(() -> transaction.executeWithoutResult(status -> loyalty.restoreCancelledRetailBenefits(
+                wholeOutcome(withParts, OutcomeKind.RETAIL_CANCELLED_AFTER_PAYMENT, "cancel"))),
+                LoyaltyErrorCode.BENEFIT_STATE_CONFLICT);
+    }
+
     // ---- helpers ----
 
     private static BigInteger n(long value) {

@@ -27,7 +27,7 @@ describe('003.1 cart seat availability', () => {
     expect(await screen.findByText(/đã hết chỗ hoặc không còn mở đặt/)).toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: 'Chọn dòng 1' })).toBeDisabled();
     expect(screen.getByRole('checkbox', { name: 'Chọn tất cả các dòng' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Xem báo giá và đặt chỗ' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Chốt thông tin thanh toán' })).toBeDisabled();
   });
 
   it('asks to reduce the tickets, and frees the line once they fit', async () => {
@@ -55,7 +55,7 @@ describe('003.1 cart seat availability', () => {
     open();
 
     await user.click(await screen.findByRole('checkbox', { name: 'Chọn dòng 1' }));
-    await user.click(screen.getByRole('button', { name: 'Xem báo giá và đặt chỗ' }));
+    await user.click(screen.getByRole('button', { name: 'Chốt thông tin thanh toán' }));
 
     expect(await screen.findByText(/Có dòng trong giỏ hiện không đặt được/)).toBeInTheDocument();
     expect(screen.getByText(/đã hết chỗ hoặc không còn mở đặt/)).toBeInTheDocument();

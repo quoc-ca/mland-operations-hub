@@ -6,36 +6,45 @@
 
 .main-topbar-wrapper {
   width: 100%;
+  height: 65px;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  background-color: var(--ml-canvas, #f4f5f7);
-  padding: 12px 16px 8px;
+  align-items: stretch;
+  background-color: #ffffff;
+  border-bottom: 1px solid #e5e7eb;
+  padding: 0;
   box-sizing: border-box;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  line-height: 1.5;
   position: sticky;
   top: 0;
   z-index: 100;
+  transition: background-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.main-topbar-wrapper.is-scrolled {
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 6px 20px rgba(26, 26, 26, 0.08);
 }
 
 .main-topbar {
   width: 100%;
-  max-width: 1480px;
-  background-color: #ffffff;
-  border: 1px solid #e5e7eb;
-  border-radius: 8px;
+  background-color: transparent;
+  border: none;
+  border-radius: 0;
   min-height: 64px;
-  padding: 6px 20px;
-  flex-wrap: wrap;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px 16px;
+  padding: 0;
   box-sizing: border-box;
   position: relative;
   z-index: 50;
 }
 
 .main-topbar-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
   font-size: 20px;
   font-weight: 700;
   color: #1a1a1a;
@@ -229,7 +238,7 @@
   color: #b91c1c;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 767px) {
   .main-topbar-wrapper {
     padding: 8px 12px 0;
   }
@@ -379,11 +388,803 @@
   color: #78350f;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 767px) {
   .unverified-email-floater {
     top: 76px;
     right: 12px;
     left: auto;
     max-width: calc(100vw - 24px);
+  }
+}
+
+/* Scroll padding so sticky topbar never covers anchored CTAs */
+html {
+  scroll-padding-top: 80px;
+}
+
+/* ==========================================================================
+   SHARED 12-COLUMN GRID FOR NAVBAR (col 1 -> col 12) & SUBPAGES (AppLayout)
+   ========================================================================== */
+.main-topbar-wrapper--overlay {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  background: #ffffff;
+  padding: 0;
+}
+
+.main-topbar-overlay-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  column-gap: 0;
+  width: 100%;
+  padding-inline: 0;
+}
+
+.main-topbar--12col {
+  grid-column: 1 / 13;
+  pointer-events: auto;
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  align-items: center;
+  column-gap: 0;
+  height: 64px;
+  min-height: 64px;
+  max-width: none;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+
+.main-topbar--overlay {
+  background: transparent;
+  box-shadow: none;
+}
+
+.main-topbar--overlay.is-scrolled {
+  background: transparent;
+  box-shadow: none;
+}
+
+.main-topbar--12col .main-topbar-brand {
+  grid-column: 1 / 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding-left: 24px;
+  min-width: 0;
+}
+
+.main-topbar-brand-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  object-fit: cover;
+  display: block;
+  flex-shrink: 0;
+}
+
+.main-topbar-brand-text {
+  font-family: 'Oswald', 'Inter', sans-serif;
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.main-topbar--12col .main-topbar-nav {
+  grid-column: 4 / 10;
+  justify-content: center;
+  gap: 22px;
+}
+
+.main-topbar--12col .main-topbar-link {
+  color: #1a1a1a;
+  font-size: 13.5px;
+}
+
+.main-topbar--12col .main-topbar-tools {
+  grid-column: 10 / 13;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding-right: 24px;
+  min-width: 0;
+}
+
+/* Subpages in AppLayout: 12-column grid with content & footer aligned col 2 -> col 11 */
+.app-layout-wrapper {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.app-layout-content {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  column-gap: 0;
+  padding-inline: 10px;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.app-layout-content > * {
+  grid-column: 1 / 13;
+  width: 100%;
+  max-width: none;
+  margin-inline: 0;
+  box-sizing: border-box;
+}
+
+/* Override legacy centered container caps inside AppLayout so all member pages span col 1 -> col 12 */
+.app-layout-content > .container,
+.app-layout-content > .design-container,
+.app-layout-content > .review-container,
+.app-layout-content > .ring-design-container,
+.app-layout-content > .account-page-container,
+.app-layout-content > .consultation-layout {
+  width: 100%;
+  max-width: none;
+  margin-inline: 0;
+  padding-inline: 0;
+  box-sizing: border-box;
+}
+
+.app-layout-footer {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  column-gap: 0;
+  padding-inline: 0;
+  width: 100%;
+}
+
+.app-layout-footer > .footer-inner {
+  grid-column: 2 / 12;
+  width: 100%;
+  max-width: none;
+  margin-inline: 0;
+}
+
+.main-topbar-overlay-account-slot {
+  flex: 1 1 auto;
+  display: flex;
+  justify-content: flex-end;
+  min-width: 0;
+  max-width: 190px;
+}
+
+.main-topbar-overlay-account-slot .main-topbar-login-btn,
+.main-topbar-overlay-account-slot .main-topbar-user-menu-container,
+.main-topbar-overlay-account-slot .main-topbar-user-chip {
+  width: 100%;
+  justify-content: center;
+}
+
+.main-topbar-overlay-account-slot .main-topbar-user-chip {
+  justify-content: space-between;
+}
+
+.main-topbar-overlay-utility-tools {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+/* Compact Icon Language Switch (Laptop Navbar) */
+.language-switch-menu {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.language-switch-icon-btn {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 8px;
+  border: 1px solid #e5e7eb;
+  background: #f8f9fa;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.language-switch-icon-btn:hover,
+.language-switch-icon-btn[aria-expanded="true"] {
+  border-color: #1a1a1a;
+  background: #ffffff;
+}
+
+.language-switch-dropdown {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  min-width: 156px;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.12);
+  padding: 6px;
+  z-index: 120;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.language-switch-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: #1a1a1a;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.language-switch-option:hover {
+  background: #f3f4f6;
+}
+
+.language-switch-option.is-active {
+  background: rgba(238, 220, 53, 0.28);
+  font-weight: 700;
+}
+
+.main-topbar-dropdown-points {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background-color: #eedc35;
+  color: #1a1a1a;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.main-topbar-wrapper--overlay .unverified-email-floater,
+.main-topbar-wrapper--overlay .floating-chat-launcher,
+.main-topbar-wrapper--overlay .pending-payment-notice {
+  pointer-events: auto;
+}
+
+/* ==========================================================================
+   TABLET (768px - 1023px) & PHONE (<= 767px): HAMBURGER, DRAWER & NOTIFS
+   ========================================================================== */
+.main-topbar-hamburger,
+.main-topbar-drawer-backdrop,
+.main-topbar-drawer {
+  display: none;
+}
+
+/* Unified Top-Right R -> L Notification Stack (Laptop: below Orders FAB or Navbar) */
+.main-topbar-notifications {
+  position: fixed;
+  top: 74px;
+  right: 24px;
+  z-index: 105;
+  width: min(360px, calc(100vw - 48px));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.main-topbar-notifications.has-orders-fab {
+  top: 128px;
+}
+
+.main-topbar-notifications > * {
+  pointer-events: auto;
+}
+
+.main-topbar-notifications .unverified-email-floater {
+  position: relative;
+  top: auto;
+  right: auto;
+  left: auto;
+  width: 100%;
+  max-width: none;
+}
+
+.main-topbar-pending-wrap {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  background: #fffbeb;
+  border: 1px solid #f59e0b;
+  border-left: 4px solid #d97706;
+  border-radius: 8px;
+  padding: 12px 14px;
+  box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.15), 0 4px 10px -2px rgba(15, 23, 42, 0.08);
+  animation: topbarNotifSlideIn 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.main-topbar-pending-wrap:not(:has(.pending-payment-bar)) {
+  display: none;
+}
+
+.main-topbar-pending-wrap .pending-payment-bar {
+  margin: 0;
+  padding: 0;
+  justify-content: flex-start;
+  flex: 1;
+  min-width: 0;
+}
+
+.main-topbar-pending-wrap .pending-payment-notice {
+  border: none;
+  background: transparent;
+  padding: 0;
+  white-space: normal;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: #78350f;
+}
+
+.main-topbar-notif-dismiss {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: #92400e;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.main-topbar-notif-dismiss:hover {
+  background-color: rgba(217, 119, 6, 0.14);
+  color: #78350f;
+}
+
+@keyframes topbarNotifSlideIn {
+  from {
+    opacity: 0;
+    transform: translateX(calc(100% + 32px));
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@media (max-width: 1023px) {
+  html {
+    scroll-padding-top: 72px;
+  }
+
+  .main-topbar-wrapper,
+  .main-topbar-wrapper--overlay,
+  .main-topbar-wrapper.is-scrolled {
+    display: none;
+  }
+
+  .main-topbar-overlay-grid {
+    display: none;
+  }
+
+  .main-topbar-hamburger {
+    position: fixed;
+    top: 16px;
+    left: 15px;
+    z-index: 110;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border-radius: 50%;
+    border: 1px solid rgba(26, 26, 26, 0.14);
+    background: rgba(255, 255, 255, 0.94);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    color: #1a1a1a;
+    box-shadow: 0 6px 18px rgba(26, 26, 26, 0.12);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    pointer-events: auto;
+    transition: background-color 0.18s ease, transform 0.18s ease;
+  }
+
+  .main-topbar-hamburger:hover {
+    background: #eedc35;
+  }
+
+  .main-topbar-drawer-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 200;
+    background: rgba(17, 24, 39, 0.52);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s ease;
+  }
+
+  .main-topbar-drawer-backdrop.is-open {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  /* Tablet Drawer: 4 columns (33.3333%) */
+  .main-topbar-drawer {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    z-index: 210;
+    width: calc(4 / 12 * 100%);
+    min-width: 256px;
+    background: #ffffff;
+    border-right: 1px solid #e5e7eb;
+    box-shadow: 12px 0 36px rgba(15, 23, 42, 0.18);
+    padding: 24px 20px;
+    overflow-y: auto;
+    pointer-events: auto;
+    transform: translateX(-100%);
+    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .main-topbar-drawer.is-open {
+    transform: translateX(0);
+  }
+
+  /* Row 1: User / Login (2 cols on Tablet) + Collapse button right-aligned */
+  .main-topbar-drawer-head {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    align-items: center;
+    column-gap: 8px;
+  }
+
+  .main-topbar-drawer-user-slot {
+    grid-column: 1 / 3;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+  }
+
+  .main-topbar-drawer-username {
+    font-size: 15px;
+    font-weight: 700;
+    color: #1a1a1a;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .main-topbar-drawer-login {
+    width: 100%;
+    min-width: 0;
+    min-height: 40px;
+    padding: 0 10px;
+  }
+
+  .main-topbar-drawer-close {
+    grid-column: 4 / 5;
+    justify-self: end;
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    border-radius: 50%;
+    border: 1px solid #e5e7eb;
+    background: #f8f9fa;
+    color: #1a1a1a;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+
+  .main-topbar-drawer-account {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid #e5e7eb;
+  }
+
+  .main-topbar-drawer-points {
+    margin-top: 0;
+    align-self: flex-start;
+  }
+
+  .main-topbar-drawer-account-links {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .main-topbar-drawer-sublink {
+    display: flex;
+    align-items: center;
+    padding: 8px 10px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #374151;
+    text-decoration: none;
+    background: transparent;
+    border: none;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .main-topbar-drawer-sublink:hover {
+    background: #f3f4f6;
+    color: #1a1a1a;
+  }
+
+  .main-topbar-drawer-signout {
+    color: #b91c1c;
+  }
+
+  .main-topbar-drawer-cart {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: #f8f9fa;
+    border: 1px solid #e5e7eb;
+    color: #1a1a1a;
+    font-size: 13.5px;
+    font-weight: 600;
+    text-decoration: none;
+    min-height: 44px;
+  }
+
+  .main-topbar-drawer-cart-left {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .main-topbar-drawer-cart-badge {
+    min-width: 22px;
+    height: 22px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: #e11d48;
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .main-topbar-drawer-nav {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 8px 0;
+    border-top: 1px solid #e5e7eb;
+    border-bottom: 1px solid #e5e7eb;
+  }
+
+  .main-topbar-drawer-link {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 12px 10px;
+    border-radius: 8px;
+    font-size: 14.5px;
+    font-weight: 600;
+    color: #1a1a1a;
+    text-decoration: none;
+    transition: background-color 0.15s ease;
+  }
+
+  .main-topbar-drawer-link:hover,
+  .main-topbar-drawer-link.active {
+    background: rgba(238, 220, 53, 0.28);
+  }
+
+  .main-topbar-drawer-lang {
+    margin-top: auto;
+    padding-top: 8px;
+    display: flex;
+    align-items: center;
+  }
+
+  .main-topbar-drawer-lang .language-switch-dropdown {
+    top: auto;
+    bottom: calc(100% + 8px);
+    left: 0;
+    right: auto;
+  }
+
+  /* Unified Top-Right 9-column Notification Stack (Tablet & Phone) */
+  .main-topbar-notifications,
+  .main-topbar-notifications.has-orders-fab {
+    position: fixed;
+    top: 16px;
+    right: 15px;
+    z-index: 105;
+    width: calc(9 / 12 * 100% - 15px);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    pointer-events: none;
+  }
+
+  /* AppLayout subpages on Tablet: full col 1 -> col 12 (uses 10px padding-inline from .app-layout-content) */
+  .app-layout-content {
+    padding-top: 72px;
+  }
+
+  .app-layout-content > * {
+    grid-column: 1 / 13;
+  }
+
+  .app-layout-footer > .footer-inner {
+    grid-column: 1 / 13;
+    padding-inline: 15px;
+  }
+}
+
+@media (max-width: 767px) {
+  .main-topbar-hamburger {
+    top: 12px;
+    left: 10px;
+  }
+
+  /* Phone Drawer: 9 columns (75vw, min 260px, max 320px) */
+  .main-topbar-drawer {
+    width: clamp(260px, 75vw, 320px);
+    padding: 20px 16px;
+  }
+
+  /* Row 1 on Phone: 9-col grid, User/Login occupies 5 columns */
+  .main-topbar-drawer-head {
+    grid-template-columns: repeat(9, minmax(0, 1fr));
+  }
+
+  .main-topbar-drawer-user-slot {
+    grid-column: 1 / 6;
+  }
+
+  .main-topbar-drawer-close {
+    grid-column: 8 / 10;
+  }
+
+  .main-topbar-notifications,
+  .main-topbar-notifications.has-orders-fab {
+    top: 12px;
+    right: 10px;
+    width: calc(9 / 12 * 100% - 10px);
+  }
+
+  .app-layout-content {
+    padding-top: 68px;
+  }
+}
+
+/* ==========================================================================
+   SHARED FOOTER (Used by HomePage "/" and AppLayout subpages)
+   ========================================================================== */
+.hd-section-inner-12 {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  column-gap: 0;
+  width: 100%;
+  padding-inline: 0;
+}
+
+.hd-footer {
+  grid-column: 1 / 13;
+  background-color: #1a1a1a;
+  color: #f8f9fa;
+  padding: 48px 0 36px;
+}
+
+.hd-footer-inner {
+  grid-column: 2 / 12;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+  align-items: start;
+}
+
+.hd-footer-brand {
+  margin: 0 0 8px;
+  font-family: 'Oswald', sans-serif;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #eedc35;
+}
+
+.hd-footer-line {
+  margin: 4px 0;
+  font-size: 13.5px;
+  color: rgba(248, 249, 250, 0.78);
+  word-break: break-word;
+}
+
+.hd-footer-link {
+  color: #eedc35;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.hd-footer-link:hover {
+  opacity: 0.85;
+}
+
+.hd-footer-bottom {
+  grid-column: 2 / 12;
+  margin-top: 28px;
+  padding-top: 18px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: 12.5px;
+  color: rgba(248, 249, 250, 0.6);
+}
+
+@media (max-width: 1023px) {
+  .hd-footer {
+    padding: 40px 15px 32px;
+  }
+
+  .hd-footer-inner {
+    grid-column: 1 / 13;
+    gap: 16px;
+  }
+
+  .hd-footer-bottom {
+    grid-column: 1 / 13;
+    margin-top: 24px;
+    padding-top: 16px;
+  }
+}
+
+@media (max-width: 767px) {
+  .hd-footer {
+    padding: 32px 10px 76px;
+  }
+
+  .hd-footer-inner {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+
+  .hd-footer-bottom {
+    margin-top: 20px;
+    padding-top: 14px;
   }
 }

@@ -206,4 +206,65 @@ public class ModulithArchitectureTests {
         // 003.1 only: QR reissue for a recipient change.
         assertOnlyCalledBy("reissueTicketQr", "..features.workshopbooking..");
     }
+
+    @Test
+    @DisplayName("015 T023: personalization is its own module with no violation and reads other modules only via facades")
+    void personalizationUsesOnlyFacadesAndHasNoInboundDependency() {
+        ApplicationModules modules = ApplicationModules.of("edu.fpt.sep490_g22.ppswbs_backend.features");
+        assertThat(modules.getModuleByName("personalization"))
+                .as("personalization should be detected as a distinct named module under features")
+                .isPresent();
+        assertThat(modules.detectViolations().getMessages())
+                .as("Modulith violations involving personalization")
+                .noneMatch(message -> message.contains("personalization"));
+
+        ArchRuleDefinition.noClasses()
+                .that().resideInAPackage("..features.personalization..")
+                .should().dependOnClassesThat().resideInAnyPackage(
+                        "..features.accountmanagement.controller..", "..features.accountmanagement.dao..",
+                        "..features.accountmanagement.entity..", "..features.accountmanagement.dto..",
+                        "..features.accountmanagement.service..",
+                        "..features.productmanagement.controller..", "..features.productmanagement.dao..",
+                        "..features.productmanagement.entity..", "..features.productmanagement.service..",
+                        "..features.productmanagement.dto..",
+                        "..features.readyringsales.controller..", "..features.readyringsales.dao..",
+                        "..features.readyringsales.entity..", "..features.readyringsales.service..",
+                        "..features.readyringsales.dto..")
+                .as("personalization reads FE-01, FE-02 and FE-08 only through their named facades")
+                .check(importedClasses);
+
+        ArchRuleDefinition.noClasses()
+                .that().resideOutsideOfPackage("..features.personalization..")
+                .should().dependOnClassesThat().resideInAPackage("..features.personalization..")
+                .as("no module depends on personalization (015 plan: leaf module)")
+                .check(importedClasses);
+    }
+
+    @Test
+    @DisplayName("010 T016/T047: reporting reads source facts only through its read-only source queries, never other modules' code")
+    void reportingDependsOnlyOnTheAccountFacade() {
+        ApplicationModules modules = ApplicationModules.of("edu.fpt.sep490_g22.ppswbs_backend.features");
+        assertThat(modules.getModuleByName("reporting")).isPresent();
+        assertThat(modules.detectViolations().getMessages())
+                .as("Modulith violations involving reporting")
+                .noneMatch(message -> message.contains("reporting"));
+
+        ArchRuleDefinition.noClasses()
+                .that().resideInAPackage("..features.reporting..")
+                .should().dependOnClassesThat().resideInAnyPackage(
+                        "..features.readyringsales..", "..features.workshopbooking..", "..features.workshopsettlement..",
+                        "..features.workshopoperations..", "..features.fulfilment..", "..features.custommanufacturing..",
+                        "..features.productmanagement..", "..features.loyaltypromotion..",
+                        "..features.paymentintegration..", "..features.accountmanagement.controller..",
+                        "..features.accountmanagement.dao..", "..features.accountmanagement.entity..",
+                        "..features.accountmanagement.service..", "..features.accountmanagement.dto..")
+                .as("reporting reaches FE-08 and FE-03 data only through reporting.source SQL and FE-01 only through its facade")
+                .check(importedClasses);
+
+        ArchRuleDefinition.noClasses()
+                .that().resideOutsideOfPackage("..features.reporting..")
+                .should().dependOnClassesThat().resideInAPackage("..features.reporting..")
+                .as("no module depends on reporting (leaf module)")
+                .check(importedClasses);
+    }
 }

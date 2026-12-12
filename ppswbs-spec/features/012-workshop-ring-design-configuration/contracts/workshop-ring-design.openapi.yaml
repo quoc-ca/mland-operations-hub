@@ -374,12 +374,24 @@ components:
       properties:
         packageReference: { type: string, minLength: 1, maxLength: 128, nullable: true, description: Explicit compatible package context; omitted for general design }
         sourceModelReference: { type: string, minLength: 1, maxLength: 128, nullable: true }
-        startMode: { type: string, enum: [PUBLISHED_MODEL, BLANK] }
+        startMode: { type: string, enum: [PUBLISHED_MODEL, BLANK, BLANK_3D] }
+        renderMode: { type: string, enum: ['2D', '3D'], default: '2D' }
     SaveDesignVersionRequest:
       type: object
       additionalProperties: false
       required: [materialReference, shapeReference, ringSize, components, attachments, engraving]
       properties:
+        renderMode: { type: string, enum: ['2D', '3D'], default: '2D' }
+        sectorCount: { type: integer, minimum: 1, maximum: 8, nullable: true }
+        sectors:
+          type: array
+          maxItems: 8
+          items: { $ref: '#/components/schemas/RingSector' }
+        gemstones3d:
+          type: array
+          maxItems: 10
+          items: { $ref: '#/components/schemas/Gemstone3dPlacement' }
+        previewImageUrl: { type: string, maxLength: 210000, nullable: true, description: Compressed 320x240 WebP/PNG snapshot data URL or safe asset URL }
         packageReference: { type: string, minLength: 1, maxLength: 128, nullable: true, description: Optional explicit compatible package context; omission retains the design's current context }
         materialReference: { type: string, minLength: 1, maxLength: 128 }
         shapeReference: { type: string, minLength: 1, maxLength: 128 }
@@ -450,6 +462,7 @@ components:
         type: { type: string, enum: [TEXT, SYMBOL], default: TEXT }
         content: { type: string, minLength: 1, maxLength: 100 }
         placement: { type: string, enum: [INNER_BAND, OUTER_BAND], default: INNER_BAND }
+        transform: { $ref: '#/components/schemas/EngravingTransform3d', nullable: true }
     CustomEngravingImage:
       type: object
       required: [imageUrl]
@@ -465,6 +478,34 @@ components:
         sharpness: { type: integer, minimum: 0, maximum: 100, default: 50 }
         processedPreviewReference: { type: string, nullable: true }
         price: { type: number, default: 100000.00 }
+        transform: { $ref: '#/components/schemas/EngravingTransform3d', nullable: true }
+    RingSector:
+      type: object
+      additionalProperties: false
+      required: [sectorIndex, bandWidthMm, thicknessMm, profileShape, surfaceTexture]
+      properties:
+        sectorIndex: { type: integer, minimum: 0, maximum: 7 }
+        bandWidthMm: { type: number, minimum: 1.5, maximum: 6.0 }
+        thicknessMm: { type: number, minimum: 1.0, maximum: 3.0 }
+        profileShape: { type: string, enum: [flat, domed, comfort, beveled, knife-edge, concave] }
+        surfaceTexture: { type: string, enum: [polished, matte, brushed, hammered, ball-peen, knurled, ribbed] }
+    Gemstone3dPlacement:
+      type: object
+      additionalProperties: false
+      required: [id, reference, theta, vOffset]
+      properties:
+        id: { type: string, minLength: 1, maxLength: 64 }
+        reference: { type: string, minLength: 1, maxLength: 128 }
+        theta: { type: number }
+        vOffset: { type: number, minimum: -0.45, maximum: 0.45 }
+    EngravingTransform3d:
+      type: object
+      additionalProperties: false
+      properties:
+        theta: { type: number, default: 0 }
+        vOffset: { type: number, minimum: -0.40, maximum: 0.40, default: 0 }
+        rotationDeg: { type: number, minimum: -180, maximum: 180, default: 0 }
+        scale: { type: number, minimum: 0.4, maximum: 2.0, default: 1.0 }
     DesignResponse:
       type: object
       required: [designId, designVersion, status, validation, evaluation]
@@ -546,7 +587,7 @@ components:
       properties:
         code:
           type: string
-          description: Existing contract error code or one of GEMSTONE_TOTAL_LIMIT_EXCEEDED, TEXT_ENGRAVING_LIMIT_EXCEEDED, SYMBOL_ENGRAVING_LIMIT_EXCEEDED, IMAGE_ENGRAVING_LIMIT_EXCEEDED, IMAGE_PREPROCESSING_INVALID, ENGRAVING_PREVIEW_UNAVAILABLE.
+          description: Existing contract error code or one of GEMSTONE_TOTAL_LIMIT_EXCEEDED, GEMSTONE_SPACING_TOO_CLOSE, ENGRAVING_GEMSTONE_CONFLICT_3D, SECTOR_CONFIGURATION_INVALID, TEXT_ENGRAVING_LIMIT_EXCEEDED, SYMBOL_ENGRAVING_LIMIT_EXCEEDED, IMAGE_ENGRAVING_LIMIT_EXCEEDED, IMAGE_PREPROCESSING_INVALID, ENGRAVING_PREVIEW_UNAVAILABLE.
         message: { type: string }
         correlationId: { type: string }
         details: { type: array, items: { type: string } }

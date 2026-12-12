@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import ProtectedMediaImg from '../../../shared/ui/ProtectedMediaImg';
 import { useNavigate, useSearchParams } from 'react-router';
 import { useWorkshopRingDesignApi, getStoredGuestSession } from '../api/useWorkshopRingDesignApi';
 import { useDesignReviewApi } from '../../designreview/api/useDesignReviewApi';
@@ -9,7 +10,7 @@ import {
   useEmailVerificationGate,
 } from '../../accountmanagement';
 import { useLanguage, useT, useFormat } from '../../../shared/i18n/I18nProvider';
-import { MATERIAL_PALETTES, SHAPE_STROKES } from '../domain/designPreview';
+import { MATERIAL_PALETTES, SHAPE_STROKES, materialLabel, shapeLabel as resolveShapeLabel } from '../domain/designPreview';
 import { wholeMoney } from '../domain/designFormat';
 import { messages } from '../messages';
 import '../ring-design.css';
@@ -190,14 +191,46 @@ export default function MemberDesignHistoryPage() {
   const getReviewStatusBadge = (reviewStatus) => {
     switch (reviewStatus) {
       case 'ACCEPTED':
-        return { label: 'Đã được chấp thuận', className: 'ring-status-badge active' };
+        return {
+          label: 'Đã được chấp thuận',
+          className: 'ring-status-badge active',
+          cardStyle: {
+            borderColor: '#86efac',
+            borderLeft: '4px solid #16a34a',
+            backgroundColor: '#f0fdf4',
+          },
+        };
       case 'REJECTED':
-        return { label: 'Đã từ chối', className: 'ring-status-badge archived' };
+        return {
+          label: 'Đã từ chối',
+          className: 'ring-status-badge archived',
+          cardStyle: {
+            borderColor: '#fca5a5',
+            borderLeft: '4px solid #dc2626',
+            backgroundColor: '#fef2f2',
+          },
+        };
       case 'CLARIFICATION_REQUIRED':
-        return { label: 'Cần làm rõ thêm', className: 'ring-status-badge draft' };
+        return {
+          label: 'Cần làm rõ thêm',
+          className: 'ring-status-badge draft',
+          cardStyle: {
+            borderColor: '#fde68a',
+            borderLeft: '4px solid #d97706',
+            backgroundColor: '#fffbeb',
+          },
+        };
       case 'NEED_REVIEW':
       default:
-        return { label: 'Đang đợi phản hồi của nhân viên', className: 'ring-status-badge validated' };
+        return {
+          label: 'Đang đợi phản hồi của nhân viên',
+          className: 'ring-status-badge validated',
+          cardStyle: {
+            borderColor: '#bfdbfe',
+            borderLeft: '4px solid #2563eb',
+            backgroundColor: '#eff6ff',
+          },
+        };
     }
   };
 
@@ -430,8 +463,11 @@ export default function MemberDesignHistoryPage() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
             {paginatedDesigns.map((d) => {
               const snapshot = d.componentSnapshot || {};
-              const matLabel = MATERIAL_PALETTES[snapshot.materialReference]?.label || snapshot.materialReference || 'Bạc Ý 925';
-              const shapeLabel = SHAPE_STROKES[snapshot.shapeReference]?.label || snapshot.shapeReference || 'Tròn cổ điển';
+              const is3d = snapshot.renderMode === '3D';
+              const matLabel = materialLabel(snapshot.materialReference, t) || snapshot.materialReference || '—';
+              const shapeLabel = is3d
+                ? t('history.shape3d', { count: snapshot.sectorCount || snapshot.sectors?.length || 1 })
+                : (resolveShapeLabel(snapshot.shapeReference, t) || snapshot.shapeReference || '—');
               const sizeVal = snapshot.ringSize || '8';
               const price = d.evaluation?.estimatedPrice || d.estimatedPrice || '0.00';
               const gemCount = (snapshot.components || []).reduce((sum, c) => sum + (Number(c.quantity) || 1), 0);
@@ -444,6 +480,7 @@ export default function MemberDesignHistoryPage() {
                     display: 'flex',
                     justifyContent: 'space-between',
                     alignItems: 'center',
+                    flexWrap: 'wrap',
                     gap: '1.25rem',
                     minHeight: '88px',
                     boxSizing: 'border-box',
@@ -451,10 +488,22 @@ export default function MemberDesignHistoryPage() {
                   }}
                   data-testid={`design-item-${d.designId}`}
                 >
-                  <div style={{ flex: '1 1 auto', minWidth: 0, overflow: 'hidden' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.35rem' }}>
-                      <span style={{ fontWeight: 700, fontSize: '1.1rem', color: '#0f172a' }}>{d.designId}</span>
-                      <span className={`ring-status-badge ${d.status?.toLowerCase()}`}>{t[d.status] || d.status}</span>
+                  {is3d && snapshot.previewImageUrl && (
+                    <ProtectedMediaImg
+                      src={snapshot.previewImageUrl}
+                      alt={`3D ${d.designId}`}
+                      style={{ width: '64px', height: '48px', borderRadius: '8px', objectFit: 'cover', flexShrink: 0, border: '1px solid #cbd5e1', background: '#0f172a' }}
+                    />
+                  )}
+                  <div style={{ flex: '1 1 260px', minWidth: 0, overflow: 'hidden' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.35rem', flexWrap: 'wrap' }}>
+                      <span style={{ fontWeight: 700, fontSize: '1.1rem', color: '#0f172a', wordBreak: 'break-all' }}>{d.designId}</span>
+                      {is3d && (
+                        <span style={{ padding: '0.15rem 0.5rem', borderRadius: '999px', background: '#0f172a', color: '#fbbf24', fontSize: '0.72rem', fontWeight: 700 }}>
+                          {shapeLabel}
+                        </span>
+                      )}
+                      <span className={`ring-status-badge ${d.status?.toLowerCase()}`}>{t[`status.${d.status}`] || t[d.status] || d.status}</span>
                       <span style={{ fontSize: '0.85rem', color: '#64748b' }}>
                         {t.versionLabel} {d.designVersion}
                       </span>
@@ -472,14 +521,14 @@ export default function MemberDesignHistoryPage() {
                         WebkitBoxOrient: 'vertical',
                         wordBreak: 'break-word',
                       }}
-                      title={`Gói: ${d.packageReference} · Chất liệu: ${matLabel} · Dáng: ${shapeLabel} · Size: ${sizeVal}${gemCount > 0 ? ` · Đá: ${gemCount} viên` : ''}`}
+                      title={`${t('history.package')}: ${d.packageReference} · ${t.materialSummary}: ${matLabel} · ${t('history.shape')}: ${shapeLabel} · ${t.sizeSummary}: ${sizeVal}${gemCount > 0 ? ` · ${t('history.gems')}: ${t('stoneCount', { count: gemCount })}` : ''}`}
                     >
-                      Gói: <strong>{d.packageReference}</strong> · Chất liệu: <strong>{matLabel}</strong> · Dáng: <strong>{shapeLabel}</strong> · Size: <strong>{sizeVal}</strong>
-                      {gemCount > 0 && <span> · Đá: <strong>{gemCount} viên</strong></span>}
+                      {t('history.package')}: <strong>{d.packageReference}</strong> · {t.materialSummary}: <strong>{matLabel}</strong> · {t('history.shape')}: <strong>{shapeLabel}</strong> · {t.sizeSummary}: <strong>{sizeVal}</strong>
+                      {gemCount > 0 && <span> · {t('history.gems')}: <strong>{t('stoneCount', { count: gemCount })}</strong></span>}
                     </div>
                   </div>
 
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '1.25rem', flexShrink: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', flexWrap: 'wrap', flex: '0 1 auto', maxWidth: '100%' }}>
                     <div style={{ textAlign: 'right', flexShrink: 0 }}>
                       <div style={{ fontSize: '0.8rem', color: '#64748b' }}>{t.estimatedPriceLabel}</div>
                       <div style={{ fontSize: '1.1rem', fontWeight: 700, color: '#b45309', whiteSpace: 'nowrap' }}>
@@ -487,7 +536,7 @@ export default function MemberDesignHistoryPage() {
                       </div>
                     </div>
 
-                    <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'nowrap', flexShrink: 0 }}>
+                    <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center', flexWrap: 'wrap' }}>
                       <button
                         type="button"
                         className="ring-btn-secondary"
@@ -504,7 +553,7 @@ export default function MemberDesignHistoryPage() {
                         style={{ whiteSpace: 'nowrap', flexShrink: 0 }}
                         onClick={() =>
                           navigate(
-                            `/workshops/${encodeURIComponent(d.packageReference)}/design/configure?mode=EDIT&designId=${encodeURIComponent(
+                            `/workshops/${encodeURIComponent(d.packageReference || 'PKG-COUPLE-SILVER')}/design/${is3d ? 'configure-3d' : 'configure'}?mode=EDIT&designId=${encodeURIComponent(
                               d.designId
                             )}`
                           )
@@ -604,47 +653,56 @@ export default function MemberDesignHistoryPage() {
             </div>
           )}
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
             {paginatedCustomRequests.map((req) => {
               const statusInfo = getReviewStatusBadge(req.reviewStatus);
+              const marker = '--- [Phản hồi làm rõ từ khách hàng] ---';
+              const rawDesc = req.description || '';
+              const shortDesc = (rawDesc.includes(marker) ? rawDesc.split(marker)[0] : rawDesc).trim();
               return (
                 <div
                   key={req.id}
                   className="ring-section-card"
                   style={{
                     display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    gap: '1.25rem',
-                    minHeight: '88px',
+                    flexDirection: 'column',
+                    gap: '0.65rem',
                     boxSizing: 'border-box',
-                    padding: '1.25rem',
+                    padding: '1.1rem 1.25rem',
+                    ...statusInfo.cardStyle,
                   }}
                   data-testid={`custom-req-item-${req.id}`}
                 >
-                  <div style={{ flex: '1 1 auto', minWidth: 0, overflow: 'hidden' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', marginBottom: '0.35rem', flexWrap: 'wrap' }}>
-                      <span style={{ fontWeight: 700, fontSize: '1.1rem', color: '#0f172a' }}>
+                  {/* Div 1: ID design request + status */}
+                  <div
+                    data-testid={`custom-req-header-${req.id}`}
+                    style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.75rem', flexWrap: 'wrap' }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+                      <span style={{ fontWeight: 700, fontSize: '1.08rem', color: '#0f172a' }}>
                         {req.requestReference || req.id}
                       </span>
                       <span className={statusInfo.className}>
                         {statusInfo.label}
                       </span>
-                      {req.decisionExplanation && (
-                        <span style={{ fontSize: '0.85rem', color: '#0369a1', fontWeight: 500 }}>
-                          (Đã có phản hồi)
-                        </span>
-                      )}
                     </div>
-                    {req.description && (
+                    {req.decisionExplanation && (
+                      <span style={{ fontSize: '0.82rem', color: '#0369a1', fontWeight: 500 }}>
+                        (Đã có phản hồi)
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Div 2: Nội dung mô tả bản rút gọn */}
+                  <div data-testid={`custom-req-desc-${req.id}`} style={{ minWidth: 0 }}>
+                    {shortDesc ? (
                       <p
                         style={{
-                          margin: '0.25rem 0 0 0',
+                          margin: 0,
                           fontSize: '0.9rem',
-                          color: '#475569',
-                          fontStyle: 'italic',
-                          lineHeight: '1.4',
-                          maxHeight: '2.8em',
+                          color: '#334155',
+                          lineHeight: '1.45',
+                          maxHeight: '2.9em',
                           overflow: 'hidden',
                           textOverflow: 'ellipsis',
                           display: '-webkit-box',
@@ -653,34 +711,24 @@ export default function MemberDesignHistoryPage() {
                           wordBreak: 'break-word',
                         }}
                       >
-                        &ldquo;{req.description}&rdquo;
+                        {shortDesc}
+                      </p>
+                    ) : (
+                      <p style={{ margin: 0, fontSize: '0.85rem', color: '#64748b', fontStyle: 'italic' }}>
+                        Không có mô tả văn bản.
                       </p>
                     )}
                   </div>
 
-                  <div style={{ display: 'flex', gap: '0.75rem', alignItems: 'center', flexShrink: 0, flexWrap: 'wrap' }}>
-                    {req.reviewStatus === 'CLARIFICATION_REQUIRED' && (
-                      <button
-                        type="button"
-                        className="ring-btn-primary"
-                        style={{
-                          whiteSpace: 'nowrap',
-                          flexShrink: 0,
-                          backgroundColor: '#d97706',
-                          borderColor: '#d97706',
-                          fontSize: '0.85rem',
-                          padding: '0.45rem 0.85rem',
-                        }}
-                        onClick={() => navigate(`/design-requests/${encodeURIComponent(req.id)}`)}
-                        data-testid={`clarify-req-btn-${req.id}`}
-                      >
-                        ✏️ Phản hồi làm rõ
-                      </button>
-                    )}
+                  {/* Div 3: Nút chi tiết */}
+                  <div
+                    data-testid={`custom-req-actions-${req.id}`}
+                    style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center' }}
+                  >
                     <button
                       type="button"
                       className="ring-btn-secondary"
-                      style={{ whiteSpace: 'nowrap', flexShrink: 0 }}
+                      style={{ whiteSpace: 'nowrap' }}
                       onClick={() => navigate(`/design-requests/${encodeURIComponent(req.id)}`)}
                     >
                       Xem chi tiết →

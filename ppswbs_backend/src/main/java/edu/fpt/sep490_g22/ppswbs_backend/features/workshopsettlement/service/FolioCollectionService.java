@@ -3,7 +3,6 @@ package edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.service;
 import edu.fpt.sep490_g22.ppswbs_backend.common.payment.PaymentGatewayCheckoutPort;
 import edu.fpt.sep490_g22.ppswbs_backend.common.payment.PaymentOwnerRegistrationPort;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementBusinessAuditRepository;
-import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementCashDayCloseRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementFinalBillRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementFolioCollectionRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.entity.*;
@@ -29,10 +28,9 @@ import java.util.UUID;
  *       balance is read and assigned, so the same balance is never assigned twice;</li>
  *   <li>only a CONFIRMED collection reduces the balance; a PENDING_VERIFICATION one reserves its part;</li>
  *   <li>cash is confirmed by the Staff who took it, recording what was handed over and returned, and only
- *       the applied amount reaches the folio; a direct transfer is confirmed only by a Manager who has seen
- *       the money in the shop account; VNPay is confirmed only from signed gateway evidence, never by a
+ *       the applied amount reaches the folio; VNPay is confirmed only from signed gateway evidence, never by a
  *       person, and never under 5,000 VND;</li>
- *   <li>the same bank transaction or cash receipt cannot be recorded twice;</li>
+ *   <li>the same VNPay transaction or cash receipt cannot be recorded twice (direct transfer was removed 2026-12-09);</li>
  *   <li>a pending VNPay part must be reconciled before another method is used for it; closing the QR is not
  *       proof of failure;</li>
  *   <li>money that arrives above the balance is kept in full and flagged as excess owed back, never waived,
@@ -47,8 +45,16 @@ import java.util.UUID;
 @Slf4j
 public class FolioCollectionService {
 
-    /** The VNPay floor of a single collection (FR-033). Cash and transfer have no floor of their own. */
+    /** The VNPay floor of a single collection (FR-033). Cash has no floor of its own. */
     public static final long VNPAY_MINIMUM_VND = 5_000;
+    /** Cash is collected in whole thousands of VND only (2026-12-01). */
+    public static final long CASH_STEP_VND = 1_000;
+    /** Cash handed over for an applied amount: the amount itself, or the next whole thousand for an odd one (T243). */
+    public static long cashToHandOver(long amountVnd) {
+        return amountVnd <= 0 || amountVnd % CASH_STEP_VND == 0 ? amountVnd
+                : (amountVnd / CASH_STEP_VND + 1) * CASH_STEP_VND;
+    }
+
     /** A folio VNPay checkout stops accepting payment 10 minutes after creation, as every final-payment attempt. */
     public static final Duration VNPAY_CHECKOUT_LIFETIME = Duration.ofMinutes(10);
     private static final ZoneId VIETNAM = ZoneId.of("Asia/Ho_Chi_Minh");
@@ -56,7 +62,6 @@ public class FolioCollectionService {
 
     private final SettlementFinalBillRepository bills;
     private final SettlementFolioCollectionRepository collections;
-    private final SettlementCashDayCloseRepository cashCloses;
     private final SettlementBusinessAuditRepository audits;
     private final FolioBalanceService balances;
     private final FolioFinalizationService finalization;
@@ -79,9 +84,6 @@ public class FolioCollectionService {
     public CollectionOutcome collectCash(String bookingReference, long amountVnd, long cashReceivedVnd,
                                          String receiptReference, String payerLabel, Long branchId,
                                          Long actorAccountId, String correlationReference) {
-        if (cashReceivedVnd < amountVnd) {
-            throw new WorkshopSettlementValidationException("CASH_RECEIVED_BELOW_APPLIED_AMOUNT");
-        }
         if (branchId == null) {
             throw new WorkshopSettlementValidationException("CASH_NEEDS_A_BRANCH");
         }
@@ -91,6 +93,20 @@ public class FolioCollectionService {
             throw new WorkshopSettlementConflictException("TICKET_MLAND_CANCELLED");
         }
         requireNoPendingGatewayPart(folio);
+        // Decided 2026-12-01 (Hồ Hoàng Quốc): cash is taken in whole thousands of VND only; an odd part goes through VNPay.
+        // T243 (2026-12-09): the one exception is the whole remaining balance when it is under 5,000, which VNPay cannot
+        // take either; it is collected as the next whole thousand and the difference is kept as rounding.
+        long rounding = 0L;
+        if (amountVnd > 0 && amountVnd % CASH_STEP_VND != 0) {
+            long unassigned = balances.balanceOf(folio).unassignedVnd();
+            if (amountVnd >= VNPAY_MINIMUM_VND || amountVnd != unassigned) {
+                throw new WorkshopSettlementValidationException("CASH_AMOUNT_NOT_ROUND");
+            }
+            rounding = cashToHandOver(amountVnd) - amountVnd;
+        }
+        if (cashReceivedVnd < amountVnd + rounding) {
+            throw new WorkshopSettlementValidationException("CASH_RECEIVED_BELOW_APPLIED_AMOUNT");
+        }
         requireFreeAmount(folio, amountVnd, FolioCollectionMethod.CASH);
         requireNotRecordedTwice(FolioCollectionMethod.CASH, receiptReference);
 
@@ -102,13 +118,14 @@ public class FolioCollectionService {
                 .method(FolioCollectionMethod.CASH)
                 .amountVnd(amountVnd)
                 .cashReceivedVnd(cashReceivedVnd)
-                .cashChangeVnd(cashReceivedVnd - amountVnd)
+                .cashChangeVnd(cashReceivedVnd - amountVnd - rounding)
+                .roundingVnd(rounding)
                 .excessVnd(excess)
                 .status(FolioCollectionStatus.CONFIRMED)
                 .externalReference(blankToNull(receiptReference))
                 .payerLabel(blankToNull(payerLabel))
                 .branchId(branchId)
-                .cashBusinessDay(cashBusinessDay(branchId))
+                .cashBusinessDay(LocalDate.now(VIETNAM))
                 .recordedByAccountId(actorAccountId)
                 .confirmedByAccountId(actorAccountId)
                 .confirmedAt(Instant.now())
@@ -117,39 +134,6 @@ public class FolioCollectionService {
         audit(folio, "FOLIO_CASH_COLLECTED", actorAccountId, collection, correlationReference);
         flagExcess(folio, collection, actorAccountId, correlationReference);
         return settle(folio, collection, correlationReference);
-    }
-
-    /**
-     * FR-031: the customer transfers to the shop account and leaves the reference. Nothing is proven yet, so
-     * the balance does not move and the product is not handed over.
-     */
-    @Transactional
-    public CollectionOutcome recordBankTransfer(String bookingReference, long amountVnd,
-                                                String customerTransactionReference, String payerLabel,
-                                                Long actorAccountId, String correlationReference) {
-        if (customerTransactionReference == null || customerTransactionReference.isBlank()) {
-            throw new WorkshopSettlementValidationException("TRANSFER_REFERENCE_REQUIRED");
-        }
-        SettlementFinalBill folio = lockOpenFolio(bookingReference);
-        requireNoPendingGatewayPart(folio);
-        requireFreeAmount(folio, amountVnd, FolioCollectionMethod.BANK_TRANSFER);
-        requireNotRecordedTwice(FolioCollectionMethod.BANK_TRANSFER, customerTransactionReference);
-
-        SettlementFolioCollection collection = collections.saveAndFlush(SettlementFolioCollection.builder()
-                .collectionReference(reference())
-                .billReference(folio.getBillReference())
-                .bookingReference(folio.getBookingReference())
-                .method(FolioCollectionMethod.BANK_TRANSFER)
-                .branchId(branchOf(folio))
-                .amountVnd(amountVnd)
-                .status(FolioCollectionStatus.PENDING_VERIFICATION)
-                .externalReference(customerTransactionReference.trim())
-                .payerLabel(blankToNull(payerLabel))
-                .recordedByAccountId(actorAccountId)
-                .currencyCode("VND")
-                .build());
-        audit(folio, "FOLIO_TRANSFER_RECORDED", actorAccountId, collection, correlationReference);
-        return outcome(folio, collection);
     }
 
     /**
@@ -199,18 +183,6 @@ public class FolioCollectionService {
 
     // ---- verifying ----
 
-    /**
-     * FR-032: a direct transfer becomes real money only when an actor who can see the shop account says so.
-     * The caller has already checked that authority; remote confirmation is allowed.
-     */
-    @Transactional
-    public CollectionOutcome confirmBankTransfer(String collectionReference, Long confirmingAccountId,
-                                                 String correlationReference) {
-        SettlementFolioCollection collection = requirePending(collectionReference,
-                FolioCollectionMethod.BANK_TRANSFER);
-        return confirmCollection(collection, confirmingAccountId, "FOLIO_TRANSFER_CONFIRMED", correlationReference);
-    }
-
     /** FR-032: VNPay is confirmed from signed gateway evidence only, so no account id is recorded. */
     @Transactional
     public CollectionOutcome confirmGatewayCollection(String merchantReference, long verifiedAmountVnd,
@@ -231,7 +203,7 @@ public class FolioCollectionService {
     }
 
     /**
-     * T109, FR-031/FR-034: a Manager reconciles a pending VNPay or transfer part as not paid, with a reason,
+     * T109, FR-031/FR-034: a Manager reconciles a pending VNPay part as not paid, with a reason,
      * which is what frees the balance for another method. Closing the QR or the screen is not proof of failure,
      * so only this reconciled decision or the provider's own failure reaches {@code FAILED}. Money that still
      * arrives for the part afterwards is owed back in full (T110).
@@ -415,6 +387,14 @@ public class FolioCollectionService {
             // Cash is already in the drawer, so it is recorded in full and the excess is owed back instead.
             throw new WorkshopSettlementConflictException("COLLECTION_EXCEEDS_UNASSIGNED_BALANCE");
         }
+        // Decided 2026-12-01 (Hồ Hoàng Quốc): never leave a remainder nobody can collect. Cash takes whole thousands only and
+        // VNPay takes at least 5,000, so a remainder under 5,000 that is not a whole thousand would be stuck.
+        if (method == FolioCollectionMethod.CASH || method == FolioCollectionMethod.VNPAY) {
+            long remainder = balance.unassignedVnd() - amountVnd;
+            if (remainder > 0 && remainder < VNPAY_MINIMUM_VND && remainder % CASH_STEP_VND != 0) {
+                throw new WorkshopSettlementValidationException("COLLECTION_LEAVES_UNCOLLECTABLE_REMAINDER");
+            }
+        }
     }
 
     /**
@@ -479,24 +459,6 @@ public class FolioCollectionService {
             log.warn("Branch of ticket {} unresolved for a new collection: {}", ticketCode, e.toString());
             return null;
         }
-    }
-
-    /** FR-036: cash taken after a branch's close belongs to the next working day. */
-    private LocalDate cashBusinessDay(Long branchId) {
-        LocalDate today = LocalDate.now(VIETNAM);
-        return cashCloses.findByBranchIdAndBusinessDay(branchId, today).isPresent() ? today.plusDays(1) : today;
-    }
-
-    private SettlementFolioCollection requirePending(String collectionReference, FolioCollectionMethod method) {
-        SettlementFolioCollection collection = collections.findByCollectionReference(collectionReference)
-                .orElseThrow(WorkshopSettlementNotFoundException::new);
-        if (collection.getMethod() != method) {
-            throw new WorkshopSettlementConflictException("COLLECTION_METHOD_MISMATCH");
-        }
-        if (!collection.isPending()) {
-            throw new WorkshopSettlementConflictException("COLLECTION_NOT_PENDING");
-        }
-        return collection;
     }
 
     private CollectionOutcome outcome(SettlementFinalBill folio, SettlementFolioCollection collection) {

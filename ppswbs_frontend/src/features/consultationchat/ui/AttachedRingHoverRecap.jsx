@@ -1,7 +1,11 @@
 import React, { useState } from 'react';
+import ProtectedMediaImg from '../../../shared/ui/ProtectedMediaImg';
+import { useLanguage } from '../../../shared/i18n/I18nProvider';
 import { MATERIAL_PALETTES, SHAPE_STROKES, getRingCircumferenceMm, getRingDiameterMm } from '../../ringdesignconfiguration/domain/designPreview';
 
 export default function AttachedRingHoverRecap({ conversation, children }) {
+  const { language } = useLanguage();
+  const isEn = language === 'en';
   const [isHovered, setIsHovered] = useState(false);
 
   if (!conversation || !conversation.contextType) {
@@ -28,12 +32,15 @@ export default function AttachedRingHoverRecap({ conversation, children }) {
   let attachmentsList = [];
   let estimatedPrice = snapshot.estimatedPrice || null;
 
+  let sectorCountFromSummary = null;
   if (summary) {
-    const matMatch = summary.match(/Chất liệu:\s*([A-Za-z0-9_-]+)/i);
+    const sectorMatch = summary.match(/Thiết kế 3D\s*\((\d+)\s*phần\)/i);
+    if (sectorMatch) sectorCountFromSummary = parseInt(sectorMatch[1], 10);
+    const matMatch = summary.match(/(?:Chất liệu:\s*|·\s*)(MAT-[A-Za-z0-9_-]+)/i);
     if (matMatch) matCode = matMatch[1].trim();
     const shapeMatch = summary.match(/Dáng:\s*([A-Za-z0-9_-]+)/i);
     if (shapeMatch) shapeCode = shapeMatch[1].trim();
-    const sizeMatch = summary.match(/Kích thước:\s*([A-Za-z0-9_-]+)/i);
+    const sizeMatch = summary.match(/(?:Kích thước:|Size)\s*([0-9]+)/i);
     if (sizeMatch) sizeVal = sizeMatch[1].trim();
     const thickMatch = summary.match(/Độ dày:\s*([0-9.]+)\s*mm/i);
     if (thickMatch) thicknessVal = parseFloat(thickMatch[1]) || 1.8;
@@ -50,6 +57,9 @@ export default function AttachedRingHoverRecap({ conversation, children }) {
 
   // Also check if componentSnapshot object is present
   const compSnap = snapshot.componentSnapshot || {};
+  const is3dMode = compSnap.renderMode === '3D' || /^Thiết kế 3D/i.test(summary);
+  const sectorCount3d = compSnap.sectorCount || (Array.isArray(compSnap.sectors) && compSnap.sectors.length > 0 ? compSnap.sectors.length : sectorCountFromSummary) || 1;
+  const thumbnailUrl = snapshot.preview?.imageUrl || compSnap.previewImageUrl || null;
   if (compSnap.materialReference) matCode = compSnap.materialReference;
   if (compSnap.shapeReference) shapeCode = compSnap.shapeReference;
   if (compSnap.ringSize) sizeVal = String(compSnap.ringSize);
@@ -150,8 +160,27 @@ export default function AttachedRingHoverRecap({ conversation, children }) {
 
         {isWorkshopDesign ? (
           <>
-            {/* SVG Ring Graphic - Dual View Preview (Top View & Side Profile) */}
-            <div style={{ background: 'radial-gradient(circle, #f8fafc 0%, #f1f5f9 100%)', borderRadius: '8px', padding: '0.65rem', marginBottom: '0.85rem', border: '1px solid #e2e8f0' }}>
+            {is3dMode ? (
+              <div style={{ background: '#0f172a', borderRadius: '8px', padding: '0.6rem', marginBottom: '0.85rem', border: '1px solid #334155', textAlign: 'center' }} data-testid="recap-3d-snapshot">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.72rem', color: '#fbbf24', marginBottom: '0.4rem', fontWeight: 700 }}>
+                  <span>{isEn ? '🧊 3D Preview' : '🧊 Bản xem trước 3D'}</span>
+                  <span>{isEn ? `${sectorCount3d} sectors` : `${sectorCount3d} phần`}</span>
+                </div>
+                {thumbnailUrl ? (
+                  <ProtectedMediaImg
+                    src={thumbnailUrl}
+                    alt={`3D ${code}`}
+                    style={{ width: '100%', maxHeight: '140px', borderRadius: '6px', objectFit: 'contain' }}
+                  />
+                ) : (
+                  <div style={{ padding: '1.2rem 0.5rem', color: '#cbd5e1', fontSize: '0.8rem' }}>
+                    {isEn ? `3D Design (${sectorCount3d} sectors)` : `Thiết kế 3D (${sectorCount3d} phần)`} · {matLabel}
+                  </div>
+                )}
+              </div>
+            ) : (
+              /* SVG Ring Graphic - Dual View Preview (Top View & Side Profile) */
+              <div style={{ background: 'radial-gradient(circle, #f8fafc 0%, #f1f5f9 100%)', borderRadius: '8px', padding: '0.65rem', marginBottom: '0.85rem', border: '1px solid #e2e8f0' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.72rem', color: '#64748b', marginBottom: '0.25rem', fontWeight: 600 }}>
                 <span>Mặt chính diện (Top View)</span>
                 <span>Bản ngang (Side Profile)</span>
@@ -269,6 +298,7 @@ export default function AttachedRingHoverRecap({ conversation, children }) {
                 </svg>
               </div>
             </div>
+            )}
 
             {/* Specifications Detailed Table */}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '0.35rem', fontSize: '0.8rem', color: '#334155' }}>
@@ -278,7 +308,7 @@ export default function AttachedRingHoverRecap({ conversation, children }) {
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid #f8fafc', paddingBottom: '0.2rem' }}>
                 <span style={{ color: '#64748b' }}>Dáng nhẫn:</span>
-                <strong style={{ color: '#0f172a' }}>{shapeLabel}</strong>
+                <strong style={{ color: '#0f172a' }}>{is3dMode ? `3D (${sectorCount3d} phần)` : shapeLabel}</strong>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid #f8fafc', paddingBottom: '0.2rem' }}>
                 <span style={{ color: '#64748b' }}>Kích thước:</span>

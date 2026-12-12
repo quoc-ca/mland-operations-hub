@@ -15,6 +15,7 @@ import lombok.NoArgsConstructor;
 import org.hibernate.annotations.CreationTimestamp;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.UUID;
 
 @Entity
@@ -48,6 +49,30 @@ public class RetailShipmentStatusHistory {
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
+    /** FR-08-076 (V229): the state before this move; null on the creation entry and on rows written before V229. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "previous_status", length = 32)
+    private RetailShipmentStatus previousStatus;
+
+    /** The Staff action that made the move (TAKE, SCHEDULE, FAIL, ...); null for GHTK moves. */
+    @Column(length = 32)
+    private String action;
+
+    /** Failure reason or shop-change reason of a shop delivery. */
+    @Column(length = 64)
+    private String reason;
+
+    /** Attempt n of a departure or a counted failure (1 to 3). */
+    @Column(name = "attempt_number")
+    private Integer attemptNumber;
+
+    @Column(name = "appointment_date")
+    private LocalDate appointmentDate;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "appointment_slot", length = 16)
+    private RetailDeliverySlot appointmentSlot;
+
     public RetailShipmentStatusHistory(RetailShipment shipment, RetailShipmentStatus status,
                                        Long actorId, String actorLabel, String note) {
         this.shipment = shipment;
@@ -55,6 +80,19 @@ public class RetailShipmentStatusHistory {
         this.actorId = actorId;
         this.actorLabel = actorLabel;
         this.note = note;
+    }
+
+    /** A shop delivery move with its full audit facts (FR-08-076). */
+    RetailShipmentStatusHistory(RetailShipment shipment, RetailShipmentStatus previousStatus, RetailShipmentStatus status,
+                                String action, Long actorId, String actorLabel, String reason, String note,
+                                Integer attemptNumber, LocalDate appointmentDate, RetailDeliverySlot appointmentSlot) {
+        this(shipment, status, actorId, actorLabel, note);
+        this.previousStatus = previousStatus;
+        this.action = action;
+        this.reason = reason;
+        this.attemptNumber = attemptNumber;
+        this.appointmentDate = appointmentDate;
+        this.appointmentSlot = appointmentSlot;
     }
 
     @PrePersist

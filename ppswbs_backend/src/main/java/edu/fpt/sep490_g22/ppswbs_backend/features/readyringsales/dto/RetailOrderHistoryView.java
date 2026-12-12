@@ -10,7 +10,30 @@ public record RetailOrderHistoryView(String id, Long locationId, String fulfilme
     String paymentState, String fulfilmentState, String subtotal, String shippingCharge,
     String payableAmount, Instant orderedAt, List<Item> items, String checkoutId,
     String paymentMethod, Instant counterPaymentDeadline, String orderCode, String discountAmount,
-    int checkoutOrderCount, Instant paymentDeadline, Instant paidAt, Instant completedAt) {
+    int checkoutOrderCount, Instant paymentDeadline, Instant paidAt, Instant completedAt, MemberDeliveryFacts delivery,
+    MemberAfterSaleFacts afterSale) {
+    /** View without the after-sale facts (null when nothing happened after payment). */
+    public RetailOrderHistoryView(String id, Long locationId, String fulfilmentMethod,
+                                  String paymentState, String fulfilmentState, String subtotal, String shippingCharge,
+                                  String payableAmount, Instant orderedAt, List<Item> items, String checkoutId,
+                                  String paymentMethod, Instant counterPaymentDeadline, String orderCode,
+                                  String discountAmount, int checkoutOrderCount, Instant paymentDeadline,
+                                  Instant paidAt, Instant completedAt, MemberDeliveryFacts delivery) {
+        this(id, locationId, fulfilmentMethod, paymentState, fulfilmentState, subtotal, shippingCharge, payableAmount,
+            orderedAt, items, checkoutId, paymentMethod, counterPaymentDeadline, orderCode, discountAmount,
+            checkoutOrderCount, paymentDeadline, paidAt, completedAt, delivery, null);
+    }
+    /** View without the delivery facts of FR-08-075 (null delivery, as for a pickup order). */
+    public RetailOrderHistoryView(String id, Long locationId, String fulfilmentMethod,
+                                  String paymentState, String fulfilmentState, String subtotal, String shippingCharge,
+                                  String payableAmount, Instant orderedAt, List<Item> items, String checkoutId,
+                                  String paymentMethod, Instant counterPaymentDeadline, String orderCode,
+                                  String discountAmount, int checkoutOrderCount, Instant paymentDeadline,
+                                  Instant paidAt, Instant completedAt) {
+        this(id, locationId, fulfilmentMethod, paymentState, fulfilmentState, subtotal, shippingCharge, payableAmount,
+            orderedAt, items, checkoutId, paymentMethod, counterPaymentDeadline, orderCode, discountAmount,
+            checkoutOrderCount, paymentDeadline, paidAt, completedAt, null);
+    }
     /** {@code paidAt} and {@code completedAt} (received by the Member) are shown in the order details (Session 2026-11-20). */
     public RetailOrderHistoryView(String id, Long locationId, String fulfilmentMethod,
                                   String paymentState, String fulfilmentState, String subtotal, String shippingCharge,

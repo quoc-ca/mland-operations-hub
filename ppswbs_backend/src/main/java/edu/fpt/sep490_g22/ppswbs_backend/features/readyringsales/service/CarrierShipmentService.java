@@ -6,6 +6,7 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.Curre
 import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.dao.RetailShipmentRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.facade.CarrierShipmentDtos;
 import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.facade.CustomShipmentCarrierPort;
+import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.entity.RetailRefundCause;
 import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.entity.RetailShipment;
 import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.entity.RetailShipmentStatus;
 import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.entity.RetailShipmentStatusHistory;
@@ -24,7 +25,9 @@ import java.util.List;
 /**
  * The simulated GHTK partner portal (Session 2026-11-20). An active account with role CARRIER (added by FE-01) sees
  * the GHTK shipments of every branch and records only the courier's two steps: collected ("Đã lấy hàng", from
- * READY_FOR_CARRIER) and delivered ("Giao thành công", from HANDED_TO_CARRIER). Packing stays with Staff.
+ * READY_FOR_CARRIER) and delivered ("Giao thành công", from HANDED_TO_CARRIER). Packing stays with Staff. From
+ * HANDED_TO_CARRIER the partner may also return the parcel to the shop (FR-08-070), which cancels the paid order and
+ * requests its refund.
  */
 @Service
 public class CarrierShipmentService {
@@ -32,18 +35,21 @@ public class CarrierShipmentService {
     private static final int MAX_PAGE_SIZE = 200;
 
     private final RetailShipmentRepository shipments;
+    private final RetailRefundService refunds;
     private final CustomShipmentCarrierPort customShipmentCarrier;
 
-    public CarrierShipmentService(RetailShipmentRepository shipments) {
-        this(shipments, null);
+    public CarrierShipmentService(RetailShipmentRepository shipments, RetailRefundService refunds) {
+        this(shipments, refunds, null);
     }
 
     @Autowired
     public CarrierShipmentService(
             RetailShipmentRepository shipments,
+            RetailRefundService refunds,
             @Autowired(required = false) CustomShipmentCarrierPort customShipmentCarrier
     ) {
         this.shipments = shipments;
+        this.refunds = refunds;
         this.customShipmentCarrier = customShipmentCarrier;
     }
 
@@ -90,8 +96,17 @@ public class CarrierShipmentService {
         if (expectedVersion == null) throw new RetailConflictException("The current shipment version is required");
         RetailShipment shipment = shipments.lockById(shipmentId)
             .orElseThrow(() -> new RetailNotFoundException("Retail shipment does not exist"));
+        // A shop delivery (Session 2026-12-09) is carried by the branch Staff, never by the GHTK partner.
+        if (!"GHTK".equalsIgnoreCase(shipment.getFulfilmentMethod())) {
+            throw new RetailNotFoundException("Retail shipment does not exist");
+        }
+        // FR-08-085: a real GHTK order is moved by GHTK itself; the portal only shows it.
+        if (shipment.isLiveGhtk()) throw new RetailConflictException("RETAIL_CARRIER_LIVE", "Đơn này do GHTK cập nhật trạng thái.");
         if (shipment.getVersion() != expectedVersion) {
             throw new RetailConflictException("Đơn vừa được cập nhật, hãy tải lại danh sách.");
+        }
+        if ("CARRIER_RETURNED".equals(action) || "INSPECTION_FAILED".equals(action)) {
+            return returnToShop(shipment, action, accountId, actorLabel);
         }
         RetailShipmentStatus current = shipment.getStatus();
         RetailShipmentStatus next = switch (action == null ? "" : action) {
@@ -120,6 +135,31 @@ public class CarrierShipmentService {
             shipment.getUpdatedAt());
     }
 
+    /**
+     * FR-08-070, FR-08-071: "Hoàn về shop" gives a goods-only refund, "Đồng kiểm không đạt" a full one. The goods go
+     * back on sale only when Staff record "Đã nhận lại hàng" (FR-08-073).
+     */
+    private CarrierShipmentDtos.TransitionResult returnToShop(RetailShipment shipment, String action, Long accountId,
+                                                             String actorLabel) {
+        if (shipment.getStatus() != RetailShipmentStatus.HANDED_TO_CARRIER) {
+            throw new RetailConflictException("Chỉ hoàn về shop được đơn đang giao.");
+        }
+        RetailRefundCause cause = "INSPECTION_FAILED".equals(action) ? RetailRefundCause.INSPECTION_FAILED
+            : RetailRefundCause.CARRIER_RETURNED;
+        Instant now = Instant.now();
+        try {
+            shipment.carrierReturn(action, accountId, actorLabel);
+            shipment.getBranchOrder().cancelAfterPayment(cause, now);
+        } catch (IllegalStateException | IllegalArgumentException ex) {
+            throw new RetailConflictException(ex.getMessage());
+        }
+        refunds.request(shipment.getBranchOrder(), cause, now);
+        shipment.getBranchOrder().syncShipmentFulfilmentState(RetailShipmentStatus.RETURNING);
+        shipments.flush();
+        return new CarrierShipmentDtos.TransitionResult(shipment.getId(), RetailShipmentStatus.RETURNING.name(),
+            shipment.getVersion(), shipment.getUpdatedAt());
+    }
+
     static boolean isActiveCarrier(CurrentAccountActor actor) {
         return actor != null && actor.accountId() != null && actor.status() == ActorStatus.ACTIVE
             && actor.role() == ActorRole.CARRIER;
@@ -136,7 +176,8 @@ public class CarrierShipmentService {
 
     static CarrierShipmentDtos.Shipment view(RetailShipment shipment) {
         var order = shipment.getBranchOrder();
-        return new CarrierShipmentDtos.Shipment(shipment.getId(), shipment.getMockTrackingNumber(),
+        return new CarrierShipmentDtos.Shipment(shipment.getId(),
+            shipment.getGhtkLabel() != null ? shipment.getGhtkLabel() : shipment.getMockTrackingNumber(),
             shipment.getStatus().name(), shipment.getVersion(),
             RetailOrderCodes.of(order.getId(), shipment.getGroupedCheckout().getCreatedAt()), shipment.getLocationId(),
             shipment.getRecipientName(), shipment.getRecipientPhone(), shipment.getRecipientAddress(),
@@ -145,7 +186,7 @@ public class CarrierShipmentService {
             order.getShippingCharge() == null ? "0" : order.getShippingCharge().stripTrailingZeros().toPlainString(),
             shipment.getCreatedAt(), reachedAt(shipment, RetailShipmentStatus.READY_FOR_CARRIER),
             reachedAt(shipment, RetailShipmentStatus.HANDED_TO_CARRIER), reachedAt(shipment, RetailShipmentStatus.DELIVERED),
-            shipment.getUpdatedAt());
+            shipment.getUpdatedAt(), shipment.isLiveGhtk());
     }
 
     private static Instant reachedAt(RetailShipment shipment, RetailShipmentStatus status) {

@@ -1,5 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router';
+import { useRole } from '../shared/auth/useRole';
 import { useT } from '../shared/i18n/I18nProvider';
 import { sharedMessages } from '../shared/ui/messages';
 
@@ -11,6 +12,9 @@ import { sharedMessages } from '../shared/ui/messages';
  */
 export default function NotFoundPage() {
   const t = useT(sharedMessages);
+  const role = useRole();
+  const isWorkRole = ['MANAGER', 'STAFF', 'ADMIN', 'CARRIER'].includes(role);
+  const homeTo = isWorkRole ? '/home' : '/';
   return (
     <main className="public-page not-found-page">
       <div className="container empty-state" style={{ textAlign: 'center', padding: '4rem 1rem' }}>
@@ -24,7 +28,7 @@ export default function NotFoundPage() {
           {t('notFound.body')}
         </p>
         <div>
-          <Link to="/" className="button primary" style={{ display: 'inline-block' }}>
+          <Link to={homeTo} className="button primary" style={{ display: 'inline-block' }}>
             {t('notFound.home')}
           </Link>
         </div>

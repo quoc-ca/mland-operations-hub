@@ -34,6 +34,7 @@ public class RetailCheckoutAcceptanceService {
     private final RetailCheckoutQuoteValidator validator;
     private final RetailCheckoutService views;
     private final RetailShipmentCreationService shipmentCreation;
+    private final RetailDeliveryPolicy delivery;
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public CheckoutDtos.GroupedCheckoutView accept(Long memberId, String idempotencyKey,
@@ -96,6 +97,7 @@ public class RetailCheckoutAcceptanceService {
         RetailCart cart, RetailCheckoutQuote quote, SaleContext context, List<BranchVariant> branchVariants) {
         Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
         validator.validate(quote, cart, request, context, now);
+        delivery.requireSameMethodsAtAcceptance(quote);
         Map<Long, SaleVariantFact> facts = context.variants().stream().collect(Collectors.toMap(SaleVariantFact::variantId, fact -> fact));
         Map<Long, Integer> quantitiesByVariant = new HashMap<>();
         Map<BranchVariant, Integer> quantitiesByBranch = new HashMap<>();
@@ -127,6 +129,7 @@ public class RetailCheckoutAcceptanceService {
             remainingDiscount = remainingDiscount.subtract(branchDiscount);
             var order = new RetailOrder(checkout, branch.getLocationId(), branch.getFulfilmentMethod(), decimal(branch.getSubtotal()),
                 decimal(branch.getShippingCharge()), decimal(branchDiscount));
+            order.useDeliveryWindow(branch.getDeliveryWindow());
             if (branch.getRecipientName() != null) {
                 order.setRecipientSnapshot(branch.getRecipientName(), branch.getRecipientPhone(), branch.getRecipientAddress(),
                     branch.getRecipientProvince(), branch.getRecipientDistrict(), branch.getRecipientWard());
@@ -260,10 +263,7 @@ public class RetailCheckoutAcceptanceService {
             if (choice == null || choice.locationId() == null || choices.putIfAbsent(choice.locationId(), choice) != null) return false;
         }
         for (var branch : quote.getBranches()) {
-            var choice = choices.remove(branch.getLocationId());
-            if (choice == null || !Objects.equals(choice.method(), branch.getFulfilmentMethod())
-                || !Objects.equals(choice.shippingQuoteId(), branch.getShippingQuoteId())
-                || !branch.matchesRecipient(choice.recipient())) return false;
+            if (!RetailCheckoutQuoteValidator.choiceMatchesBranch(choices.remove(branch.getLocationId()), branch)) return false;
         }
         return choices.isEmpty();
     }

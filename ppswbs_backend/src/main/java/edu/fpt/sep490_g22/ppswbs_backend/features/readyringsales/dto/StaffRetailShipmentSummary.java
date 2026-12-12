@@ -27,8 +27,32 @@ public record StaffRetailShipmentSummary(
     Instant updatedAt,
     String orderCode,
     String payableAmount,
-    int itemQuantity
+    int itemQuantity,
+    String fulfilmentMethod,
+    ShopDeliveryFacts shopDelivery,
+    GhtkShipmentFacts ghtk
 ) {
+    /** Summary without live GHTK facts (before Session 2026-12-11). */
+    public StaffRetailShipmentSummary(String id, String branchOrderId, String branchOrderIdentifier, Long locationId,
+                                      String mockTrackingNumber, RetailShipmentStatus status, int version,
+                                      String recipientName, String provinceName, String districtName, String wardName,
+                                      Instant createdAt, Instant updatedAt, String orderCode, String payableAmount,
+                                      int itemQuantity, String fulfilmentMethod, ShopDeliveryFacts shopDelivery) {
+        this(id, branchOrderId, branchOrderIdentifier, locationId, mockTrackingNumber, status, version, recipientName,
+            provinceName, districtName, wardName, createdAt, updatedAt, orderCode, payableAmount, itemQuantity,
+            fulfilmentMethod, shopDelivery, null);
+    }
+
+    /** Summary of a GHTK shipment (before shop delivery, Session 2026-12-09). */
+    public StaffRetailShipmentSummary(String id, String branchOrderId, String branchOrderIdentifier, Long locationId,
+                                      String mockTrackingNumber, RetailShipmentStatus status, int version,
+                                      String recipientName, String provinceName, String districtName, String wardName,
+                                      Instant createdAt, Instant updatedAt, String orderCode, String payableAmount,
+                                      int itemQuantity) {
+        this(id, branchOrderId, branchOrderIdentifier, locationId, mockTrackingNumber, status, version, recipientName,
+            provinceName, districtName, wardName, createdAt, updatedAt, orderCode, payableAmount, itemQuantity, "GHTK", null);
+    }
+
     /** Summary without the order display facts (code, amount, item count). */
     public StaffRetailShipmentSummary(String id, String branchOrderId, String branchOrderIdentifier, Long locationId,
                                       String mockTrackingNumber, RetailShipmentStatus status, int version,
@@ -63,10 +87,33 @@ public record StaffRetailShipmentSummary(
         int totalPages
     ) { }
 
-    /** Optional note for a Staff-recorded transition. */
+    /**
+     * A Staff-recorded step. GHTK: {@code nextStatus} (packing only). Shop delivery (Session 2026-12-09):
+     * {@code action} PACKED, TAKE, SCHEDULE, RESCHEDULE_CUSTOMER, RESCHEDULE_SHOP, DEPART, DELIVERED or FAIL with the
+     * facts that step needs; PACKED also packs a GHTK shipment.
+     */
     public record TransitionRequest(
-        @NotNull RetailShipmentStatus nextStatus,
+        RetailShipmentStatus nextStatus,
         @NotNull Integer expectedVersion,
-        @Size(max = 512) String note
-    ) { }
+        @Size(max = 512) String note,
+        @Size(max = 32) String action,
+        java.time.LocalDate date,
+        @Size(max = 16) String slot,
+        @Size(max = 64) String reason,
+        Boolean inspectionConfirmed,
+        Boolean receivedByRecipient,
+        @Size(max = 255) String receiverName,
+        @Size(max = 64) String orderCode
+    ) {
+        public TransitionRequest(RetailShipmentStatus nextStatus, Integer expectedVersion, String note) {
+            this(nextStatus, expectedVersion, note, null, null, null, null, null, null, null, null);
+        }
+
+        /** A step is either a GHTK {@code nextStatus} or an {@code action}; neither is a 400. */
+        @jakarta.validation.constraints.AssertTrue(message = "nextStatus or action is required")
+        @com.fasterxml.jackson.annotation.JsonIgnore
+        public boolean isStepGiven() {
+            return nextStatus != null || (action != null && !action.isBlank());
+        }
+    }
 }

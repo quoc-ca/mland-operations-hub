@@ -63,3 +63,5 @@
 
 @media(max-width:600px){.settlement-amounts{grid-template-columns:1fr}.settlement-amount strong{font-size:26px}}
 @media(max-width:600px){.settlement-summary .wsp-panel-head h2{white-space:normal}}
+
+/* Reconciliation list: group first with its tickets folded, one status badge colour per state, details stacked in one cell. */

@@ -38,6 +38,7 @@ class BuyerVerificationLimitsConfigTest {
 
     private BookingGroupRepository groups;
     private BookingBuyerVerificationRepository verifications;
+    private edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.dao.TicketBookingRepository tickets;
     private GroupNotificationService notifications;
     private BookingGroup group;
 
@@ -45,6 +46,8 @@ class BuyerVerificationLimitsConfigTest {
     void setUp() {
         groups = mock(BookingGroupRepository.class);
         verifications = mock(BookingBuyerVerificationRepository.class);
+        tickets = mock(edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.dao.TicketBookingRepository.class);
+        when(tickets.existsByGroupIdAndTicketStatus(any(), any())).thenReturn(true);
         notifications = mock(GroupNotificationService.class);
         group = BookingGroup.builder().id(7L).groupCode(CODE).groupStatus(BookingStatus.CONFIRMED)
                 .contactEmail(EMAIL).build();
@@ -55,7 +58,7 @@ class BuyerVerificationLimitsConfigTest {
 
     private BuyerVerificationService service(Duration otpTtl, Duration referenceTtl, Duration cooldown,
                                              int maxPerHour, int maxAttempts) {
-        return new BuyerVerificationService(groups, verifications, notifications, otpTtl, referenceTtl, cooldown,
+        return new BuyerVerificationService(groups, verifications, tickets, notifications, otpTtl, referenceTtl, cooldown,
                 maxPerHour, maxAttempts);
     }
 

@@ -86,6 +86,11 @@ async function request(path, { params = {}, method = 'GET', headers = {}, body =
   return response.json();
 }
 
+/** The booking window and deposit settings in force (003.2 FR-075). */
+export async function getBookingSettings() {
+  return request('/api/v1/workshop-booking-settings');
+}
+
 /** Public discovery owned by Workshop Operations (003.2); capacity is only a snapshot. */
 export async function listWorkshopPackages() {
   return request('/api/v1/workshop-packages');
@@ -517,44 +522,6 @@ export async function previewTicketCancellation(ticketCode, { authorization } = 
     headers,
     params: { ticketCodes: ticketCode },
   });
-}
-
-/** Manager queue of late-payment reviews (FR-040a); it carries no buyer contact data. */
-export async function listLatePaymentReviews({ status, authorization } = {}) {
-  const headers = {};
-  if (authorization) headers.Authorization = authorization;
-  const result = await request('/api/v1/late-payment-reviews', {
-    method: 'GET',
-    headers,
-    params: { status },
-  });
-  return Array.isArray(result) ? result : [];
-}
-
-/**
- * Manager decision on a late group payment (FR-040, FR-040a): CONFIRM only while the review allows it, otherwise
- * REFUND, which opens a 100% bank refund in 003.3.
- */
-export async function decideLatePaymentReview(groupCode, reviewId, {
-  decision,
-  reason,
-  authorization,
-  idempotencyKey,
-  correlationId,
-} = {}) {
-  if (!groupCode?.trim()) throw new Error('GROUP_CODE_REQUIRED');
-  if (!reviewId || typeof reviewId !== 'string' || !reviewId.trim()) throw new Error('REVIEW_ID_REQUIRED');
-  if (!['CONFIRM', 'REFUND'].includes(decision)) throw new Error('LATE_PAYMENT_DECISION_INVALID');
-  if (!reason?.trim()) throw new Error('DECISION_REASON_REQUIRED');
-  return request(
-    `/api/v1/workshop-booking-groups/${encodeURIComponent(groupCode.trim())}`
-      + `/late-payment-reviews/${encodeURIComponent(reviewId.trim())}/decisions`,
-    {
-      method: 'POST',
-      headers: commandHeaders({ idempotencyKey, correlationId, authorization }),
-      body: { decision, reason: reason.trim() },
-    },
-  );
 }
 
 /**

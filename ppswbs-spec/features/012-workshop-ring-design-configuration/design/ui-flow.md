@@ -1,7 +1,7 @@
 # Feature-012 UI Flow — Workshop Ring Design Configuration
 
 **Date created**: 2026-11-08
-**Date updated**: 2026-11-26
+**Date updated**: 2026-12-07
 **Author**: Ngô Tiến Đạt
 **Last updated by**: Phan Sơn
 
@@ -202,3 +202,12 @@ do not silently replace a historical result with a current calculation. The
 Admin editor is specified in [FE-09 UI flow](../../009-administrative-parameter-configuration/design/ui-flow.md),
 not in the Member configurator. New visual treatment needs review; the earlier
 customer Figma approval does not approve an Admin screen.
+
+## 10. Proposed Manager Suggested Ring Models UI Flow — 2026-12-05
+
+- **Route & Tab**: `/catalogue-management/ring-models` registered directly in `ringdesignconfiguration/routes.jsx` → `src/app/router.jsx` (`products/ring-models` in [014-navigation-shell](../../014-navigation-shell/spec.md)), `MANAGER` only (`STAFF`, `ADMIN`, `MEMBER`, `CARRIER` masked to `/404` before data fetch; `GUEST` redirected to sign-in).
+- **Screen States**:
+  - **List & Real-time Lock Status**: Subscribes to `GET /catalogue-management/ring-models/events` via authenticated `fetch` SSE streaming (`Authorization: Bearer` header, zero URL token). Rows show active/inactive status, live computed difficulty score/level & estimated price (at default size `8`), `stalePackageWarning` badge if a linked workshop package is no longer published in `003.2`, and lock badge (`Đang chỉnh sửa bởi <tên>` when `editStatus == UPDATING`).
+  - **Create Model**: Editable `modelCode` (unique, immutable after creation), `name`, `description`, optional `packageReference`, `materialReference`, `shapeReference`, `defaultComponents` (gemstone/attachment pickers adhering to `012` limits), and image upload via `SharedMediaFacade.upload(...)` (`RingModelImage` authenticated blob preview).
+  - **Confirm Edit Lock (`UPDATING`)**: Manager A clicks "Xác nhận sửa" to acquire lock (`POST .../edit-lock`), automatically loading any preserved `pendingDraft` (reconciled with any per-user `localStorage` emergency backup). Unsaved edits auto-save every 30s to `PUT .../draft`; `beforeunload` warns on tab close; closing the browser preserves the lock and `pendingDraft` without interrupting customer reads.
+  - **Activation & Delete Guards**: Saving with `isActive = false` succeeds even without image or when unscored/`TOO_RISKY`; enabling `isActive = true` shows field/threshold errors if image is missing, options invalid, or score exceeds `TOO_RISKY`. Hard-delete action is disabled/rejected (`409`) whenever `referencedByDesigns == true`, offering Deactivate instead.

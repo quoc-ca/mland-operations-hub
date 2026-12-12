@@ -82,7 +82,9 @@ class UnresolvedCancellationAlertTemplateMigrationIT {
             RenditionService.RenderedOutput out = new RenditionService(null, null).renderSample(
                     ver.getString(1), ver.getString(2), ver.getString(3), sample);
             assertThat(out.subject()).contains("Sáng ngày 2026-11-10").doesNotContain("{{");
-            assertThat(out.html()).contains("Chi nhánh Q1").contains("24").doesNotContain("{{");
+            // Feature 007 HTML-escapes placeholder values in the HTML part (2026-11-30), so the name reads right once decoded.
+            assertThat(org.springframework.web.util.HtmlUtils.htmlUnescape(out.html())).contains("Chi nhánh Q1");
+            assertThat(out.html()).contains("24").doesNotContain("{{").doesNotContain("Chi nhánh Q1");
             assertThat(out.plainText()).contains("S-1").doesNotContain("{{");
         }
     }

@@ -68,13 +68,14 @@ public class TicketReplacementRules {
     }
 
     /**
-     * A customer change (advance or late arrival) must land by the end of the 7th day after the day the replaced
-     * session ends, by calendar date in Vietnam (user decision 2026-11-16, widening FR-034); Mland replacements are
-     * exempt. Dates, not 168 hours, so every session of one day is in or out together.
+     * FR-034: only the missed session's own replacement must land by the end of the 7th day after the day the
+     * replaced session ends, by calendar date in Vietnam (user decision 2026-11-16, widening FR-034). A companion
+     * session moved in the same late-arrival line, and a plain customer-advance reschedule (no missed session), are
+     * not bound by this window. Dates, not 168 hours, so every session of one day is in or out together.
      */
     public RejectionReason checkLateArrivalWindow(TicketReplacementType type, WorkshopSession source,
                                                   WorkshopSession target, Instant now) {
-        if (type != TicketReplacementType.MLAND
+        if (isLateArrival(type, source, now)
                 && target.getScheduledStartAt().atZone(WORKSHOP_ZONE).toLocalDate().isAfter(
                         source.getScheduledEndAt().atZone(WORKSHOP_ZONE).toLocalDate().plusDays(CHANGE_WINDOW_DAYS))) {
             return RejectionReason.LATE_ARRIVAL_WINDOW_EXPIRED;

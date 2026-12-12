@@ -575,4 +575,17 @@ The checked T110–T115 markers remain historical. This correction implements th
 - [ ] T133 [P] [US2] Provide a reusable frontend verification gate & notification helper in `accountmanagement` (or shared UI boundary) for `EMAIL_NOT_VERIFIED` action gating: when local `emailVerified === false` on action initiation, auto-recheck once (`reloadCurrentUser` + `getFreshIdToken` + `PUT /api/v1/accounts/me/email`) and proceed immediately if verified; if still unverified, keep pages viewable, block initiation, and show a verification-required notification with an inline "Gửi lại email xác thực" button (sharing the 90s `localStorage` cooldown) and a "Mở Hồ sơ" (`/profile`) link.
 - [ ] T134 [US1] [US2] Verify Firebase Console Authorized Domains (matching `firebaseConfig.js` `resolveAuthDomain` proxy hosts) and record automated + manual verification evidence for registration mail dispatch, Global Unverified Reminder, and Address Book `403 EMAIL_NOT_VERIFIED` in `verification.md`.
 
+---
+
+## Phase 20: Revision 2026-12-11 (R-NAD-V2) — Post-Merger Administrative Directory `VN-2026-V2` (`APPROVED FOR IMPLEMENTATION`)
+
+**Implementation Gate**: **APPROVED FOR IMPLEMENTATION (`R-NAD-V2`, `T135`–`T138`)** — Tech Lead approval by **Phan Sơn** recorded on `2026-12-11` in `ppswbs-spec/features/001-account-management/approval.md` (finalized JSON dataset confirmed; FE-008 aligned on separate branch).
+
+**Goal**: Activate `VN-2026-V2` (34 post-merger provinces using 2-digit GSO numeric codes `01`–`96` and nationwide communes/wards/special zones) via append-only Flyway migration, archive `VN-2026-V1`, reset `member_addresses`, and remove remaining 4-level legacy aliases/fallbacks (`FR-041`, `FR-042` deferred).
+
+- [ ] T135 [US6] Generate and add append-only Flyway migration `V<next>__vietnam_administrative_divisions_vn_2026_v2.sql` from the finalized JSON dataset: set `VN-2026-V1` to `ARCHIVED`, insert and activate `VN-2026-V2` (34 provinces `01`–`96` and all communes/wards/special zones), and truncate/reset `member_addresses`.
+- [ ] T136 [US6] Update `AdministrativeDivisionService.java` (`DEFAULT_DIRECTORY_VERSION = "VN-2026-V2"`, remove legacy `normalizeProvinceCode` `HN`/`HCM`/`DN`/`BDG` mapping, and update in-memory fallback dataset to minimal `VN-2026-V2` entries `01`/`79`/`48`) and remove `/api/v1/addresses/districts` and `/api/v1/addresses/wards` from `AdministrativeDivisionController.java`.
+- [ ] T137 [P] [US6] Remove legacy `provinceId`/`wardId` fallback reads from `ppswbs_frontend/src/features/accountmanagement/components/AddressModal.tsx` and update affected frontend tests.
+- [ ] T138 [US6] Run backend/frontend test suites (`mvn test`, `npm test`), verify Flyway fresh + staging-upgrade migration with `ddl-auto=validate`, and record `V-15` evidence in `verification.md` (coordinate FE-008 `RetailDeliveryZoneService` province/commune code sync in FE-008).
+
 

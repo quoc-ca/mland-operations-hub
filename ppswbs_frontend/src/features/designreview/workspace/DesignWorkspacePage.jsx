@@ -5,6 +5,7 @@ import { useRole } from '../../../shared/auth/useRole';
 import { RequireSession } from '../../../shared/auth/RequireSession';
 import { useT, useLanguage } from '../../../shared/i18n/I18nProvider';
 import { ErrorNotice, Field, Loading, SuccessNotice, useCommand } from '../../../shared/ui/components';
+import ProtectedMediaImg from '../../../shared/ui/ProtectedMediaImg';
 import { useDesignReviewApi } from '../api/useDesignReviewApi';
 import { useWorkshopRingDesignApi } from '../../ringdesignconfiguration/api/useWorkshopRingDesignApi';
 import { derivePreviewModel } from '../../ringdesignconfiguration/domain/designPreview';
@@ -27,17 +28,24 @@ import {
 function formatDesignOptionLabel(d) {
   if (!d) return '';
   const snap = d.componentSnapshot || {};
+  const is3d = snap.renderMode === '3D';
   const preview = derivePreviewModel(snap);
 
   const mat = preview.material?.label || 'Bạc Ý 925';
-  const shape = preview.shape?.label || 'Tròn cổ điển';
+  const shape = is3d
+    ? `[3D · ${snap.sectorCount || snap.sectors?.length || 1} phần]`
+    : (preview.shape?.label || 'Tròn cổ điển');
   const size = `Size ${preview.ringSize || '8'} (${preview.circumferenceMm || 48}mm)`;
 
   const totalGems = (snap.components || []).reduce((sum, c) => sum + (Number(c.quantity) || 1), 0);
   const gemsText = totalGems > 0 ? `${totalGems} đá quý` : 'Không đính đá';
 
-  const hasTextEngraving = Boolean(snap.engravingText || (snap.engravings && snap.engravings.length > 0));
-  const hasImgEngraving = Boolean(snap.customImages && snap.customImages.length > 0);
+  const hasTextEngraving = Boolean(
+    snap.engravingText || (snap.engravings && snap.engravings.length > 0) || (snap.engraving?.enabled && snap.engraving?.items?.length > 0)
+  );
+  const hasImgEngraving = Boolean(
+    (snap.customImages && snap.customImages.length > 0) || (snap.engraving?.customImages?.length > 0)
+  );
   let engravingText = 'Không khắc';
   if (hasTextEngraving && hasImgEngraving) {
     engravingText = 'Khắc chữ + ảnh';
@@ -411,10 +419,20 @@ export default function DesignWorkspacePage() {
 
                   {selectedDesignObj && (() => {
                     const snap = selectedDesignObj.componentSnapshot || {};
+                    const is3d = snap.renderMode === '3D';
                     const preview = derivePreviewModel(snap);
                     const totalGems = (snap.components || []).reduce((sum, c) => sum + (Number(c.quantity) || 1), 0);
-                    const cost = selectedDesignObj.evaluation?.estimatedCost;
+                    const cost = selectedDesignObj.evaluation?.estimatedCost ?? selectedDesignObj.evaluation?.estimatedPrice ?? selectedDesignObj.estimatedPrice;
                     const diffScore = selectedDesignObj.evaluation?.difficultyScore;
+                    const engItems = snap.engraving?.enabled ? (snap.engraving?.items || []) : [];
+                    const customImages = snap.engraving?.customImages || snap.customImages || [];
+                    const engravingDisplay = snap.engravingText
+                      ? `Chữ: "${snap.engravingText}"`
+                      : engItems.length > 0
+                        ? engItems.map((it) => `"${it.content}"`).join(', ') + (customImages.length > 0 ? ` + ${customImages.length} ảnh laser` : '')
+                        : snap.engraving?.text
+                          ? `Chữ: "${snap.engraving.text}"`
+                          : (customImages.length > 0 ? `${customImages.length} ảnh laser` : 'Không có');
                     return (
                       <div
                         style={{
@@ -428,26 +446,35 @@ export default function DesignWorkspacePage() {
                         data-testid="selected-design-preview-card"
                       >
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem', flexWrap: 'wrap', gap: '0.5rem' }}>
-                          <span style={{ fontWeight: 700, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                          <span style={{ fontWeight: 700, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
                             <span>💎</span> Chi tiết mẫu đã chọn: <code style={{ color: '#0284c7', background: '#e0f2fe', padding: '0.2rem 0.5rem', borderRadius: '4px', fontWeight: 600 }}>{selectedDesignObj.designId}</code>
                           </span>
                           <span style={{ fontSize: '0.75rem', padding: '0.25rem 0.6rem', background: '#dbeafe', color: '#1d4ed8', borderRadius: '6px', fontWeight: 700 }}>
                             Phiên bản {selectedDesignObj.designVersion} · {selectedDesignObj.status || 'SAVED'}
                           </span>
                         </div>
-                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '0.75rem', color: '#334155', lineHeight: 1.5 }}>
-                          <div><strong>Chất liệu:</strong> {preview.material?.label || 'Bạc Ý 925'}</div>
-                          <div><strong>Dáng đai:</strong> {preview.shape?.label || 'Tròn cổ điển'}</div>
-                          <div><strong>Kích cỡ:</strong> Size {preview.ringSize || '8'} (Chu vi ~{preview.circumferenceMm} mm)</div>
-                          <div><strong>Kích thước đai:</strong> Dày {preview.thicknessMm} mm · Rộng {preview.bandWidthMm} mm</div>
-                          <div><strong>Đá quý:</strong> {totalGems > 0 ? `${totalGems} viên` : 'Không có'}</div>
-                          <div><strong>Khắc cá nhân:</strong> {snap.engravingText ? `Chữ: "${snap.engravingText}"` : (snap.customImages?.length > 0 ? `${snap.customImages.length} ảnh laser` : 'Không có')}</div>
-                          {cost != null && (
-                            <div><strong>Giá thẩm định ước tính:</strong> {Number(cost).toLocaleString('vi-VN')} đ</div>
+                        <div style={{ display: 'flex', gap: '1rem', alignItems: 'flex-start', flexWrap: 'wrap' }}>
+                          {is3d && snap.previewImageUrl && (
+                            <ProtectedMediaImg
+                              src={snap.previewImageUrl}
+                              alt={`3D ${selectedDesignObj.designId}`}
+                              style={{ width: '96px', height: '72px', borderRadius: '8px', objectFit: 'cover', background: '#0f172a', border: '1px solid #cbd5e1', flexShrink: 0 }}
+                            />
                           )}
-                          {diffScore != null && (
-                            <div><strong>Độ khó tham khảo:</strong> {diffScore}/10</div>
-                          )}
+                          <div style={{ flex: '1 1 260px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '0.75rem', color: '#334155', lineHeight: 1.5 }}>
+                            <div><strong>Chất liệu:</strong> {preview.material?.label || 'Bạc Ý 925'}</div>
+                            <div><strong>Dáng đai:</strong> {is3d ? `Thiết kế 3D (${snap.sectorCount || snap.sectors?.length || 1} phần)` : (preview.shape?.label || 'Tròn cổ điển')}</div>
+                            <div><strong>Kích cỡ:</strong> Size {preview.ringSize || '8'} (Chu vi ~{preview.circumferenceMm} mm)</div>
+                            <div><strong>Kích thước đai:</strong> Dày {preview.thicknessMm} mm · Rộng {preview.bandWidthMm} mm</div>
+                            <div><strong>Đá quý:</strong> {totalGems > 0 ? `${totalGems} viên` : 'Không có'}</div>
+                            <div><strong>Khắc cá nhân:</strong> {engravingDisplay}</div>
+                            {cost != null && (
+                              <div><strong>Giá thẩm định ước tính:</strong> {Number(cost).toLocaleString('vi-VN')} đ</div>
+                            )}
+                            {diffScore != null && (
+                              <div><strong>Độ khó tham khảo:</strong> {diffScore}/10</div>
+                            )}
+                          </div>
                         </div>
                       </div>
                     );
@@ -735,7 +762,7 @@ export default function DesignWorkspacePage() {
                 <>
                   <h4>1. Purpose of Using Crafting Images</h4>
                   <p>
-                    Mland Workshop will use reference images, sketches, and materials provided by you exclusively for technical feasibility analysis, 3D modeling, and custom handmade ring crafting according to your individual order. By submitting images with this request, you consent to our store, technicians, and jewelers storing and using the images throughout the design, crafting, and warranty processes.
+                    Mland Workshop will use reference images, sketches, and materials provided by you exclusively for human design feasibility review, 3D modeling, custom handmade ring crafting, and maintaining manufacturing history for 5 years according to your individual order. By submitting images with this request, you consent to our store, staff, and jewelers storing the images for 5 years and using them throughout the design review, crafting, and manufacturing-history processes.
                   </p>
                   <h4>2. Disclaimer of Copyright & Intellectual Property Liability</h4>
                   <p>
@@ -761,7 +788,7 @@ export default function DesignWorkspacePage() {
                 <>
                   <h4>1. Mục đích sử dụng hình ảnh chế tác</h4>
                   <p>
-                    Workshop Mland sẽ sử dụng hình ảnh, bản phác thảo và tài liệu tham khảo do Quý khách cung cấp độc quyền phục vụ việc nghiên cứu tính khả thi kỹ thuật, lập bản vẽ mô phỏng 3D và trực tiếp gia công chế tác sản phẩm nhẫn thủ công theo đơn đặt hàng cá nhân của Quý khách. Khi gửi hình ảnh này kèm theo yêu cầu, Quý khách chấp thuận việc cửa hàng, chuyên viên kỹ thuật và nghệ nhân kim hoàn lưu trữ và sử dụng hình ảnh cho toàn bộ quy trình thiết kế, chế tác và bảo hành sản phẩm.
+                    Workshop Mland sẽ sử dụng hình ảnh, bản phác thảo và tài liệu tham khảo do Quý khách cung cấp độc quyền phục vụ việc thẩm duyệt tính khả thi thiết kế thủ công, lập bản vẽ mô phỏng 3D, trực tiếp gia công chế tác sản phẩm nhẫn thủ công và lưu trữ lịch sử chế tác trong 5 năm theo đơn đặt hàng cá nhân của Quý khách. Khi gửi hình ảnh này kèm theo yêu cầu, Quý khách chấp thuận việc cửa hàng, chuyên viên thẩm duyệt và nghệ nhân kim hoàn lưu trữ hình ảnh trong 5 năm và sử dụng hình ảnh cho quy trình thẩm duyệt thiết kế, chế tác và lưu lịch sử chế tác sản phẩm.
                   </p>
                   <h4>2. Miễn trừ trách nhiệm về bản quyền và sở hữu trí tuệ</h4>
                   <p>

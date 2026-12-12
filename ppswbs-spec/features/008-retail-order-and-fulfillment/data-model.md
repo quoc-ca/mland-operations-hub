@@ -242,3 +242,122 @@ Paid / fulfilment selected
     (`HANDED_TO_CARRIER` → `DELIVERED`); `DELIVERED` completes the branch order
     and sets `completed_at`.
 
+
+## Delivery redesign (Session 2026-12-09) — proposed schema and API
+
+Status: **proposed** for spec FR-08-053 to FR-08-078. Column names, endpoint
+paths and DTO fields below are drafts for the backend/frontend owners to confirm
+when they implement; they are not yet a baseline. Migrations are append-only
+(next free version after V216 on `develop`, checked at implementation time).
+
+### Method and window on the branch order
+
+- `retail_orders.fulfilment_method` keeps `PICKUP` and `GHTK` and adds
+  `SHOP_DELIVERY` (string column, no enum change in the DB).
+- New nullable columns on `retail_orders`: `delivery_window` (`ANY_TIME`,
+  `OFFICE_HOURS`, only for `SHOP_DELIVERY`), `pickup_deadline` (FR-08-069),
+  `switched_to_pickup_at` (FR-08-068), `cancellation_cause` (`DELIVERY_FAILED`,
+  `CARRIER_RETURNED`, `INSPECTION_FAILED`, `PICKUP_NOT_COLLECTED`), `cancelled_at`,
+  `benefit_restoration_state` (`NOT_NEEDED`, `PENDING`, `DONE`; FR-08-074).
+- `RetailCheckoutQuoteBranch` stores the derived method and the window so that
+  acceptance re-derives and compares (FR-08-053).
+
+### BranchDeliveryZone (owner: `readyringsales`)
+
+- `retail_branch_delivery_zones`: `location_id` (PK, = `workshop_locations.id`,
+  no FK as in V109), `province_code`, `version`, `updated_by_account_id`,
+  `updated_at`. Seeded per branch (FR-08-055).
+- `retail_inner_city_wards`: `location_id`, `commune_code`, `directory_version`,
+  PK (`location_id`, `commune_code`). Saving replaces the set in one transaction
+  guarded by the zone `version`. Every code must be an `administrative_communes`
+  row of the active directory with `type = 'WARD'` and the zone's
+  `province_code` (FR-08-054).
+
+### Shop delivery on `retail_shipments`
+
+- `RetailShipmentStatus` adds `AWAITING_SHIPPER`, `SCHEDULING`, `SCHEDULED`,
+  `OUT_FOR_DELIVERY`, `RETURNING`, `RETURNED`,
+  `SWITCHED_TO_PICKUP`; the allowed moves depend on `fulfilment_method`
+  (FR-08-059, FR-08-070).
+- New nullable columns: `shipper_account_id`, `shipper_name`, `shipper_phone`,
+  `appointment_date`, `appointment_slot` (`MORNING`, `AFTERNOON`, `EVENING`),
+  `receiver_name` (substitute receiver, Session 2026-12-10); counters
+  `failed_attempts` (int, not null, default 0) and `customer_reschedules` (int,
+  not null, default 0). As built in V229: the three shipper fields are all null
+  or all set; a slot needs a date; `failed_attempts` 0–3 and
+  `customer_reschedules` 0–2; a GHTK shipment carries none of these facts.
+- `retail_shipment_status_history` adds nullable `previous_status`, `action`,
+  `reason` (failure/shop-change reason or cause), `attempt_number` (1–3),
+  `appointment_date`, `appointment_slot`.
+
+### Live GHTK on `retail_shipments` (Session 2026-12-11, approved, V231)
+
+- New columns: `carrier_mode` (`SIMULATED`, `GHTK`; not null, default
+  `SIMULATED`, set to `GHTK` at the first live creation), `ghtk_partner_order_id`
+  (varchar 64, unique), `ghtk_creation_round` (int, not null, default 1),
+  `ghtk_creation_state` (`CREATED`, `FAILED`, `UNKNOWN`), `ghtk_creation_error`
+  (varchar 255, GHTK's message only), `ghtk_label` (varchar 64, unique),
+  `ghtk_status_code` (int), `ghtk_reason_code` (varchar 16), `ghtk_status_at`,
+  `ghtk_synced_at` (datetime 6), `ghtk_fee` (decimal 19,2),
+  `ghtk_estimated_pick`, `ghtk_estimated_delivery` (varchar 64, GHTK's text).
+- Checks: `carrier_mode = 'GHTK'` only for `fulfilment_method = 'GHTK'`; a label
+  needs creation state `CREATED`; a shop delivery carries none of these.
+- Index `(carrier_mode, status, ghtk_synced_at)` for the status job.
+- History: actions `GHTK_CREATED`, `GHTK_STATUS`, `GHTK_CANCELLED`, actor label
+  "GHTK"; `reason` holds the GHTK status and reason codes.
+- `mock_tracking_number` stays; the views show `ghtk_label` instead when present.
+- Endpoints: `POST /api/v1/integrations/ghtk/shipment-updates` (GHTK webhook,
+  form-encoded, secret in `hash`); Staff `PACKED` unchanged in shape; carrier
+  portal transitions answer 409 `RETAIL_CARRIER_LIVE` on a live shipment; Staff,
+  carrier and Member shipment views add the GHTK label, GHTK status text, last
+  update, creation error (Staff only) and estimated delivery.
+
+### RetailRefundRequest (FR-08-071, FR-08-072)
+
+- `retail_refund_requests`: `id`, `branch_order_id`, `location_id`, `cause`
+  (`DELIVERY_FAILED`, `CARRIER_RETURNED`, `INSPECTION_FAILED`,
+  `PICKUP_NOT_COLLECTED`, `SWITCHED_TO_PICKUP`), `amount`, `currency`,
+  `original_transaction_reference`, `state` (`PENDING`, `REFUNDED`),
+  `refund_transaction_code`, `refunded_by_account_id`, `refunded_by_name`,
+  `refunded_at`, `version`, `created_at`; UNIQUE (`branch_order_id`, `cause`).
+- As built in V230 (T102): `amount > 0` (a request of 0 is never created); a
+  `PENDING` row has no refund code, Manager or time, a `REFUNDED` row has all
+  three and a code of 1–64 characters; index (`location_id`, `state`,
+  `created_at`) for the Manager list. `refunded_by_name` is the Manager's
+  display name at confirmation time (snapshot, like the shipper name of V229).
+  `original_transaction_reference` is the VNPay transaction number of the
+  checkout (`payment_proof_ref` without its `VNPAY-` prefix), shared by the
+  branch orders paid together.
+- The amount follows the cause (FR-08-071): `INSPECTION_FAILED` the branch
+  payable; `SWITCHED_TO_PICKUP` the delivery fee; the other causes the goods
+  paid, branch payable minus delivery fee, never below 0.
+- On the VNPay sandbox the code is a demo code such as `DEMO-0001` (Session
+  2026-12-11); no VNPay refund API is called.
+- A branch order cancelled after payment keeps `payment_state = PAID` and gets
+  `cancellation_cause`, `cancelled_at` and `benefit_restoration_state =
+  PENDING` (V225 columns).
+
+### Stock return (FR-08-069, FR-08-073)
+
+Corrected 2026-12-11 (T104): a paid sale does not stay in the hold rows. Payment
+settles the `retail_variant_holds` rows (`SETTLED`) and decrements
+`catalogue_variants.remaining_unsold` and
+`catalogue_variant_branch_stock.remaining_unsold` through FE-02
+`CatalogueSalesFacade.recordAcceptedSale`, idempotent by command id. FE-02 has no
+reverse, so a returned branch order needs a new FE-02 facade method that adds the
+quantities back at that branch once per command id (added by Thinh with Khương
+informed, 2026-12-10). The hold rows stay `SETTLED`.
+
+### Proposed endpoints
+
+| Actor | Method and path | Purpose |
+| --- | --- | --- |
+| Member | `POST /api/v1/ready-ring-shipping-quotes` (changed) | Response per branch adds `method` (`SHOP_DELIVERY`, `GHTK`, `PICKUP_ONLY`) and `reason` (`GOODS_VALUE_OVER_GHTK_LIMIT`, `GHTK_UNAVAILABLE`). |
+| Member | `POST /api/v1/ready-ring-orders` (changed) | `BranchOrderCheckoutInput.method` accepts `PICKUP` or `DELIVERY` (legacy `GHTK` read as `DELIVERY`) plus `deliveryWindow`. |
+| Member | `POST /api/v1/ready-ring-orders/{orderId}/pickup-switches` | FR-08-068. |
+| Member | `GET /api/v1/members/me/ready-ring-orders[/{orderId}]` (changed) | Adds `delivery` (FR-08-075, Session 2026-12-10), null for pickup: `method`, `fee`, `deliveryWindow`, `shipperName`, `shipperPhone`, `appointmentDate`, `appointmentSlot`, `attempt` (n of "Đang giao lần n/3"), `failures[]` (`attempt`, `reason`, `at`) and `customerReschedules`. No Staff account id, no notes. Adds `afterSale` (T102), null when nothing happened after payment: `cancellationCause`, `cancelledAt`, `switchedToPickupAt`, `pickupDeadline` and `refunds[]` (`cause`, `amount`, `state`, `refundTransactionCode`, `refundedAt`); never the Manager who refunded. |
+| Staff | `GET /api/v1/staff/retail-shipments[/{id}]` (changed) | Adds `fulfilmentMethod` and `shopDelivery` (null for GHTK): `deliveryWindow`, `shipperName`, `shipperPhone`, `takenByMe`, `appointmentDate`, `appointmentSlot`, `failedAttempts`, `customerReschedules`, `receiverName`. Detail history entries add `previousStatus`, `action`, `reason`, `attemptNumber`, `appointmentDate`, `appointmentSlot` (Session 2026-12-10). |
+| Staff | `POST /api/v1/staff/retail-shipments/{id}/transitions` (changed) | Actions `PACKED`, `TAKE`, `SCHEDULE`, `RESCHEDULE_CUSTOMER`, `RESCHEDULE_SHOP`, `DEPART`, `DELIVERED`, `FAIL` (Slice B) and `INSPECTION_FAILED`, `RECEIVED_BACK` (Slice C), with `expectedVersion`, `date`, `slot`, `reason`, `note`, `inspectionConfirmed`, `receivedByRecipient`, `receiverName`, `orderCode`. A GHTK packing may still send `nextStatus`. |
+| Carrier | `POST /api/v1/carrier/shipments/{id}/transitions` (changed) | Adds `CARRIER_RETURNED`, `INSPECTION_FAILED`. |
+| Manager | `GET`/`PUT /api/v1/manager/retail-delivery-zones/{locationId}` | FR-08-054: province, suggested wards, selected wards, version. |
+| Manager | `GET /api/v1/manager/retail-refunds`, `POST /api/v1/manager/retail-refunds/{id}/refunded` | FR-08-072. List by `state` (default `PENDING`, oldest first; `REFUNDED` newest first), optional `locationId`, `page`, `size` ≤ 50, with `pendingCount` and `refundedCount`. Body `{ refundTransactionCode }`; 409 `RETAIL_REFUND_CODE_INVALID` for a code that is not 1–64 visible characters. |

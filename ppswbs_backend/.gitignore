@@ -37,3 +37,7 @@ build/
 
 ### VS Code ###
 .vscode/
+
+# Local run logs
+backend-startup.log
+backend-startup.err

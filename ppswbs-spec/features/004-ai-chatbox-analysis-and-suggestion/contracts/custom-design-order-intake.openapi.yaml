@@ -78,6 +78,25 @@ paths:
       requestBody:
         required: true
         content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                description: { type: string }
+                designReference: { type: string }
+                designVersion: { type: integer }
+                clarificationResponse: { type: string }
+                consentVersion: { type: string, description: "Canonical version '2026-12-10-v2' when new images are attached" }
+                removedImageReferences:
+                  type: array
+                  items: { type: string }
+                  description: "Optional list of existing imageReference IDs to hard-delete on commit (omit/empty to keep all prior images)"
+                image:
+                  type: string
+                  format: binary
+                images:
+                  type: array
+                  items: { type: string, format: binary }
           application/json:
             schema:
               $ref: '#/components/schemas/CustomDesignRevision'
@@ -91,6 +110,9 @@ paths:
         '400': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        '429': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
   /custom-design-requests/{requestId}/decisions:
     post:
       operationId: decideCustomDesignRequest
@@ -406,6 +428,27 @@ paths:
         '403': { $ref: '#/components/responses/Error' }
         '409': { $ref: '#/components/responses/Error' }
         '422': { $ref: '#/components/responses/Error' }
+  /design-requests/images/{imageReference}:
+    get:
+      operationId: getDesignRequestImage
+      summary: Stream private reference image bytes (owner, Staff, or Manager only)
+      description: "[PROPOSED 2026-12-10] Reads persisted bytes via storage router (Cloudinary authenticated signed URL or local disk according to row storage_provider). Returns 404 for unknown reference, unauthorized caller (non-owner/Admin/Guest), legacy missing bytes, or hard-deleted images; 503 IMAGE_STORAGE_UNAVAILABLE when configured Cloudinary fails at runtime. Orphan /api/v1/clarification-images/{requestId} is removed."
+      parameters:
+        - name: imageReference
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Raw image bytes with Cache-Control no-store, X-Content-Type-Options nosniff, and Content-Security-Policy sandbox
+          content:
+            image/*:
+              schema:
+                type: string
+                format: binary
+        '401': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
   /design-requests/{requestId}:
     get:
       operationId: getDesignRequestCompatibilityAlias
@@ -477,6 +520,12 @@ components:
     CustomDesignRevision:
       allOf:
         - $ref: '#/components/schemas/CreateCustomDesignRequest'
+        - type: object
+          properties:
+            removedImageReferences:
+              type: array
+              items: { type: string }
+              description: "Optional list of existing imageReference IDs to hard-delete on commit"
     CustomDesignDecision:
       type: object
       additionalProperties: false

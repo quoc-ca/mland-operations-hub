@@ -84,6 +84,7 @@ class GroupBookingFlowMySqlIT {
             jdbc.execute("TRUNCATE TABLE " + table);
         }
         jdbc.execute("SET FOREIGN_KEY_CHECKS = 1");
+        settings(20, 90, 200_000);
         location = locations.save(WorkshopLocation.builder().code("LOC-FLOW").displayName("Flow Hub")
                 .addressSnapshot("1 Flow St").active(true).build());
         hourOffset = 0;
@@ -235,7 +236,87 @@ class GroupBookingFlowMySqlIT {
         assertThat(count("workshop_cart_quotes")).isZero();
     }
 
+    @org.junit.jupiter.api.AfterEach
+    void restoreSeededSettings() {
+        settings(20, 90, 200_000);
+    }
+
+    @Test
+    @DisplayName("FR-066: a session that started inside the late limit is quoted, held and confirmed with tickets")
+    void runningSessionInsideTheLateLimit() throws Exception {
+        WorkshopSession running = session(10);
+        startedAgo(running, Duration.ofMinutes(10));
+        JsonNode quote = quote(List.of(line(packageOf(150_000), running, 1)));
+
+        String code = createGroup(quote.get("quoteRef").asText(), 201).get("groupCode").asText();
+        // OD-2: the hold was taken inside the window, so payment may be applied after start + L.
+        startedAgo(running, Duration.ofMinutes(25));
+        var confirmed = confirmation.confirmPaidGroup(code, 150_000, "ipn-" + code, "op-" + code, "corr");
+
+        assertThat(confirmed.groupStatus()).isEqualTo("CONFIRMED");
+        assertThat(count("attendance_tickets")).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("FR-066/FR-067: past the late limit, too far ahead, or one session outside refuses the line")
+    void outsideTheBookingWindow() throws Exception {
+        settings(20, 30, 200_000);
+        Long pkg = packageOf(150_000);
+        WorkshopSession late = session(10);
+        startedAgo(late, Duration.ofMinutes(21));
+        WorkshopSession far = session(31);
+        Long twoSessions = packages.save(WorkshopPackage.builder().name("Flow two " + UUID.randomUUID())
+                .description("fixture").publicPrice(90_000L).minParticipants(1).maxParticipants(10)
+                .requiredSessionCount(2).sameLocationRequired(true).minimumSameDaySlotGap(0)
+                .state(WorkshopPackageState.PUBLISHED).build()).getId();
+        String mixed = "{\"packageId\":" + twoSessions + ",\"sessionReferences\":[\"" + session(10).getReference()
+                + "\",\"" + far.getReference() + "\"],\"participantCount\":1}";
+
+        for (String line : List.of(line(pkg, late, 1), line(pkg, far, 1), mixed)) {
+            mockMvc.perform(post("/api/v1/workshop-cart-quotes").contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"lines\":[" + line + "]}")).andExpect(status().isConflict());
+        }
+        assertThat(count("capacity_holds")).isZero();
+    }
+
+    @Test
+    @DisplayName("FR-069: tickets keep the deposit they were booked with and V218 accepts the whole range")
+    void depositRangeAndStoredSnapshots() throws Exception {
+        Long pkg = packageOf(12_000_000);
+        for (long deposit : new long[] { 5_000, 10_000_000 }) {
+            settings(20, 90, deposit);
+            JsonNode quote = quote(List.of(line(pkg, session(10), 1)));
+            assertThat(quote.get("groupCollectionVnd").asLong()).isEqualTo(deposit);
+            String code = createGroup(quote.get("quoteRef").asText(), 201).get("groupCode").asText();
+            settings(20, 90, 200_000);
+            assertThat(collectedByTickets(code)).isEqualTo(deposit);
+        }
+        // The V218 statements run over a table that already holds snapshots.
+        String migration = new org.springframework.core.io.ClassPathResource(
+                "db/migration/V218__ticket_price_snapshot_deposit_range.sql")
+                .getContentAsString(java.nio.charset.StandardCharsets.UTF_8).replaceAll("(?m)^--.*$", "");
+        for (String statement : migration.split(";")) {
+            if (!statement.isBlank()) jdbc.execute(statement);
+        }
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> jdbc.update(
+                        "UPDATE ticket_price_snapshots SET collected_at_booking_vnd = 4999, "
+                                + "remaining_vnd = final_price_vnd - 4999 WHERE collection_kind = 'DEPOSIT'"))
+                .hasMessageContaining("ck_tps_kind");
+    }
+
     // ---- helpers ----
+
+    private void settings(int lateMinutes, int furthestDays, long depositVnd) {
+        jdbc.update("UPDATE workshop_booking_settings SET late_booking_limit_minutes = ?, furthest_booking_days = ?, "
+                + "deposit_per_ticket_vnd = ? WHERE id = 1", lateMinutes, furthestDays, depositVnd);
+    }
+
+    private void startedAgo(WorkshopSession session, Duration ago) {
+        WorkshopSession current = sessions.findById(session.getId()).orElseThrow();
+        current.setScheduledStartAt(Instant.now().minus(ago));
+        current.setState(SessionState.IN_PROGRESS);
+        sessions.save(current);
+    }
 
     private JsonNode quote(List<String> lines) throws Exception {
         MvcResult result = mockMvc.perform(post("/api/v1/workshop-cart-quotes")

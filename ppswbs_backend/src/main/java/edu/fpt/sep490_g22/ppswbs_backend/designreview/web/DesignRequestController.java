@@ -164,6 +164,8 @@ public class DesignRequestController {
                         @RequestParam(value = "designReference", required = false) String designReference,
                         @RequestParam(value = "designVersion", required = false) Integer designVersion,
                         @RequestParam(value = "clarificationResponse", required = false) String clarificationResponse,
+                        @RequestParam(value = "consentVersion", required = false) String consentVersion,
+                        @RequestParam(value = "removedImageReferences", required = false) List<String> removedImageReferences,
                         @RequestPart(value = "image", required = false) MultipartFile singleImage,
                         @RequestPart(value = "images", required = false) List<MultipartFile> multipleImages,
                         Authentication authentication) {
@@ -186,6 +188,8 @@ public class DesignRequestController {
                                 designReference,
                                 designVersion,
                                 clarificationResponse,
+                                consentVersion,
+                                removedImageReferences,
                                 callerUid,
                                 null,
                                 ifMatchVersionHeader,
@@ -207,6 +211,8 @@ public class DesignRequestController {
                 String designRef = body != null ? body.getDesignReference() : null;
                 Integer designVer = body != null ? body.getDesignVersion() : null;
                 String clarifResp = body != null ? body.getClarificationResponse() : null;
+                String consentVer = body != null ? body.getConsentVersion() : null;
+                List<String> removedRefs = body != null ? body.getRemovedImageReferences() : null;
 
                 DesignAnalysisService.DesignRequestViewDto revised = designAnalysisService.reviseDesignRequest(
                                 designRequestId,
@@ -214,6 +220,8 @@ public class DesignRequestController {
                                 designRef,
                                 designVer,
                                 clarifResp,
+                                consentVer,
+                                removedRefs,
                                 callerUid,
                                 null,
                                 ifMatchVersionHeader,
@@ -377,7 +385,7 @@ public class DesignRequestController {
                 String callerUid = SecurityIdentityExtractor.requireUid(authentication);
                 DesignRequestImage imageEntity = designAnalysisService.getImageForViewer(imageReference, callerUid,
                                 authentication.getAuthorities());
-                byte[] bytes = designAnalysisService.getImageBytes(imageReference);
+                byte[] bytes = designAnalysisService.getImageBytes(imageEntity);
 
                 if (bytes == null || bytes.length == 0) {
                         return ResponseEntity.notFound().build();
@@ -387,6 +395,8 @@ public class DesignRequestController {
                                 .contentType(MediaType.parseMediaType(imageEntity.getContentType()))
                                 .contentLength(bytes.length)
                                 .cacheControl(org.springframework.http.CacheControl.noStore())
+                                .header("X-Content-Type-Options", "nosniff")
+                                .header("Content-Security-Policy", "default-src 'none'; sandbox")
                                 .body(bytes);
         }
 

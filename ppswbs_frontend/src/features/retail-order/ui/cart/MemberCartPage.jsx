@@ -13,6 +13,7 @@ import {
 import { VoucherPicker } from '../checkout/VoucherPicker';
 import { ProductThumb } from '../ProductThumb';
 import { FlashToast } from '../FlashToast';
+import { RecommendationStrip } from '../../../personalization';
 import { bestVoucherCode as bestOf, savedProductVouchers, usePublicProductVouchers, useVoucherOptions, voucherCheckBase, withPublicVouchers } from '../checkout/voucherOptions';
 
 const MAX_QUANTITY = 99;
@@ -45,7 +46,7 @@ export default function MemberCartPage() {
     <CartTabs active="products" />
     <main className="container public-page retail-page retail-shopping retail-cart-page">
       <div className="retail-page-heading"><div><p className="retail-kicker">{t('cart.mlandShopping')}</p><h1>{t('cart.cart')}</h1></div><Link to="/products" className="retail-back-link">{t('common.continueShopping')}</Link></div>
-      <RequireSession requiredText={t('cart.signInToSeeYour')}><CartContent /></RequireSession>
+      <RequireSession requiredText={t('cart.signInToSeeYour')}><CartContent /><RecommendationStrip /></RequireSession>
     </main>
     </>
   );

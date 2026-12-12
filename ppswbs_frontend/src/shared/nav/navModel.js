@@ -42,6 +42,7 @@ export const GROUPS = [
         ],
       },
       { id: 'categories', vi: 'Danh mục', en: 'Categories', to: '/catalogue-management/categories', match: ['/catalogue-management/categories*'], visible: staffOrManager },
+      { id: 'ring-models', vi: 'Mẫu nhẫn gợi ý', en: 'Suggested ring models', to: '/catalogue-management/ring-models', match: ['/catalogue-management/ring-models*'], visible: manager },
     ],
   },
   {
@@ -69,6 +70,8 @@ export const GROUPS = [
     tabs: [
       { id: 'orders', vi: 'Đơn bán lẻ', en: 'Retail orders', to: '/staff/retail-orders', match: ['/staff/retail-*'], visible: staffOrManager },
       { id: 'reconciliation', vi: 'Đối soát thanh toán', en: 'Payment reconciliation', to: '/manager/retail-payment-reconciliations', match: ['/manager/retail-payment-reconciliations*'], visible: manager },
+      { id: 'delivery-zones', vi: 'Vùng giao nội thành', en: 'Inner-city delivery area', to: '/manager/retail-delivery-zones', match: ['/manager/retail-delivery-zones*'], visible: manager },
+      { id: 'retail-refunds', vi: 'Hoàn tiền bán lẻ', en: 'Retail refunds', to: '/manager/retail-refunds', match: ['/manager/retail-refunds*'], visible: manager },
     ],
   },
   {
@@ -87,16 +90,13 @@ export const GROUPS = [
       },
       { id: 'availability', vi: 'Chi nhánh áp dụng gói', en: 'Package locations', to: '/operations/package-availability', match: ['/operations/package-availability*'], visible: manager },
       { id: 'add-ons', vi: 'Dịch vụ thêm của gói', en: 'Package add-ons', to: '/operations/package-add-ons', match: ['/operations/package-add-ons*'], visible: manager },
+      { id: 'booking-settings', vi: 'Cấu hình đặt vé', en: 'Booking settings', to: '/operations/booking-settings', match: ['/operations/booking-settings*'], visible: manager },
     ],
   },
   {
     id: 'collect', icon: 'cash', vi: 'Thu tiền', en: 'Collections',
     tabs: [
       { id: 'folio', vi: 'Hóa đơn vé', en: 'Ticket bill', to: '/settlement', match: ['/settlement'], visible: staffOrManager },
-      { id: 'cash-close', vi: 'Chốt sổ tiền mặt', en: 'Cash close', to: '/settlement/cash-close?view=confirmation', match: ['/settlement/cash-close*'], visible: staffOrManager },
-      { id: 'late-payments', vi: 'Thanh toán trễ', en: 'Late payments', to: '/operations/late-payments', match: ['/operations/late-payments*'], visible: manager },
-      { id: 'reconciliation', vi: 'Đối soát thu tiền', en: 'Collection reconciliation', to: '/settlement/reconciliation', match: ['/settlement/reconciliation*'], visible: manager },
-      { id: 'absorbed', vi: 'Khoản thiếu Mland chịu', en: 'Absorbed undercharges', to: '/settlement/absorbed-undercharges', match: ['/settlement/absorbed-undercharges*'], visible: manager },
     ],
   },
   {
@@ -116,6 +116,7 @@ export const GROUPS = [
       { id: 'delivery-logs', vi: 'Nhật ký gửi email', en: 'Email delivery logs', to: '/admin/notifications/requests', match: ['/admin/notifications/requests*'], visible: managerOrAdmin },
       { id: 'ring-difficulty', vi: 'Độ khó thiết kế nhẫn', en: 'Ring difficulty policy', to: '/admin/ring-difficulty', match: ['/admin/ring-difficulty*'], visible: admin },
       { id: 'audit', vi: 'Lịch sử thao tác', en: 'Activity history', to: '/operations/audit', match: ['/operations/audit*'], visible: manager },
+      { id: 'banners', vi: 'Banner trang chủ', en: 'Homepage banners', to: '/operations/banners', match: ['/operations/banners*'], visible: manager },
     ],
   },
   // GHTK partner portal (CARRIER only, Session 2026-11-23): home is the "home" group's carrier tab.

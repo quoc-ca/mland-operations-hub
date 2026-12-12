@@ -296,3 +296,49 @@ Feature-012 design pack is approved. Historical scores and policy versions are
 not recalculated merely because the Admin publishes new values. Artisan ratings
 may later be compared
 with predicted scores; configuration capability alone is not accuracy evidence.
+
+## 10. Interactive 3D Formulas (`renderMode == '3D'`) — Approved 2026-12-08
+
+When `renderMode == '3D'`, Feature-012 evaluates `sectors[0..N-1]` (`1 <= N <= 8`), `gemstones3d`, `attachments`, and transformed `engraving` items using policy version `'2026.12-v2.0'` or later.
+
+### 10.1 Multi-sector integral volumetric mass
+
+```text
+perimeterMm = parseInt(ringSize) + 40.0
+innerRadiusMm = perimeterMm / (2 * π)
+sectorVolumeMm3(i) = (perimeterMm + π * T_i) * T_i * W_i
+volumeCm3 = (1 / N) * Σ_{i=0}^{N-1} sectorVolumeMm3(i) / 1000.0
+estimatedWeightGrams = round(volumeCm3 * materialDensity, 2 decimal places, HALF_UP)
+```
+
+Base 3.00g allowance, `120,000 VND/g` excess rate, and `V143` add-on pricing (`0 VND` for shapes/profiles/textures/sector splits, `50,000 VND`/gemstone, `100,000 VND`/attachment, `80,000 VND` standard engraving, `100,000 VND`/custom image) are identical to 2D.
+
+### 10.2 3D Difficulty Score & Multi-Sector Bonus
+
+Let `distinctSectorCount` be the number of unique tuples `(bandWidthMm, thicknessMm, profileShape, surfaceTexture)` across `sectors[0..N-1]`.
+
+```text
+S_shapeMax = max_{i=0..N-1} (score(PROFILE_3D, profile_i) + score(TEXTURE_3D, texture_i))
+S_sectorDiff = multiSectorBonus * max(0, distinctSectorCount - 1)   // default multiSectorBonus = 0.2500
+D_3D = M
+     + S_shapeMax
+     + S_sectorDiff
+     + Σ(G_i × Q_i)
+     + Σ(A_j × N_j)
+     + (engravingBonus × E)
+     + (customImageBonusPerImage × I)
+```
+
+Seeded `'2026.12-v2.0'` defaults:
+- `PROFILE_3D`: `domed` `1.0000`, `flat` `1.0000`, `comfort` `1.2000`, `beveled` `1.3000`, `concave` `1.4000`, `knife-edge` `1.5000`.
+- `TEXTURE_3D`: `polished` `0.0000`, `matte` `0.3000`, `brushed` `0.4000`, `ribbed` `0.7000`, `hammered` `0.8000`, `ball-peen` `0.8000`, `knurled` `0.9000`.
+
+### 10.3 Auto-Resize & 5.0 mm Outer Surface Clearance
+
+At angle $\theta$:
+- Let $H(\theta)$ be the $C^1$-smoothstep interpolated band width across sectors (`BLEND_HALF = 0.18`).
+- Safe usable vertical band span is $H_{\text{safe}}(\theta) = 0.78 \cdot H(\theta)$ (`|v| <= 0.39`).
+- Given base size $(w_0, h_0)$, user scale $s$, and rotation $\alpha$:
+  $H_{\text{proj}} = w_0 s |\sin\alpha| + h_0 s |\cos\alpha|$.
+  If $H_{\text{proj}} > H_{\text{safe}}(\theta)$, the effective scale shrinks automatically by $k_{\text{fit}} = H_{\text{safe}}(\theta) / H_{\text{proj}}$, and `vOffset` clamps strictly inside $[-0.40 + \frac{H_{\text{eff}}}{2H(\theta)},\ +0.40 - \frac{H_{\text{eff}}}{2H(\theta)}]$.
+- Gemstone–gemstone distance and gemstone–outer-engraving `3×3` patch grid distance on `evaluateOuterSurfacePoint(ringSize, sectors, theta, vOffset)` must both remain $\ge 5.0\text{ mm}$.

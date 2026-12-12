@@ -1,7 +1,7 @@
 # Feature-011 Data Model
 
 Date created: 2026-11-03  
-Date updated: 2026-11-05
+Date updated: 2026-12-11
 Author: Ngô Tiến Đạt  
 Last updated by: Ngô Tiến Đạt
 
@@ -49,6 +49,10 @@ V1 uses a realtime query over `review` filtered by immutable target and `status 
 Do not create direct foreign keys into Workshop or Retail tables until their physical ownership contracts are approved. Opaque references must be validated through the corresponding facade. A migration is only a proposal at this stage: first scan all Flyway versions and target `flyway_schema_history`, choose an unused append-only version, test clean and upgrade paths, and define recovery before implementation.
 
 No cascade delete may remove review, revision, reply or moderation history. Guest lookup inputs are not accepted or stored.
+
+### Review photo media ownership (`SharedMediaFacade`)
+
+Review photos are persisted in Cloudinary (`type=authenticated`) via Feature-002 `SharedMediaFacade` (`catalogue_media_objects` and `shared_media_references`, `owner_module = "reviewmanagement"`, `owner_record_ref = reviewId` or staging ref before attach). `reviews.image_urls` stores canonical proxy URLs (`/api/v1/reviews/{reviewId}/media/{mediaId}`); new `data:image/...` base64 strings are rejected on write, while legacy base64 rows remain readable via dual-read.
 
 ## Backend implementation additions
 

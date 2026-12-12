@@ -15,8 +15,9 @@ info:
     Every per-ticket route stays in this file once implemented (plan "Public
     REST Design"); workshop-settlement.openapi.yaml keeps only the routes
     still served booking-wide.
-    Money values are whole VND strings (Vnd schema); the CashClose and
-    expected-cash responses still use the code's whole VND integers.
+    Money values are whole VND strings (Vnd schema).
+    Removed 2026-12-09 (T230): the cash close (/workshop-cash-closes*) and the
+    cash reversal (/folio/collections/{collectionId}/cash-reversals) are no longer served.
     Decided 2026-11-14 (spec FR-052–FR-055), added by T106: Manager-only public
     routes with a required reason and audit for the cash-close difference
     confirmation (canonical family /workshop-cash-closes/{cashCloseId}/difference-confirmations),
@@ -100,16 +101,24 @@ paths:
       summary: Record a counter collection (FR-031–FR-034)
       description: >-
         VNPAY starts a VNPay attempt (≥ 5,000) and is confirmed only by signed
-        evidence; CASH is confirmed by the collecting Staff; BANK_TRANSFER is
-        created PENDING_VERIFICATION and confirmed by the holder of
-        workshop.payment.transfer.confirm, which in V1 is a Manager (decision
-        2026-11-12; per-person grants wait for FE-001). The folio is locked; a
+        evidence; CASH is confirmed by the collecting Staff. BANK_TRANSFER was
+        removed 2026-12-09 (owner Hồ Hoàng Quốc): a folio is collected by VNPay or
+        cash only, and its Manager confirmation route is gone. The folio is locked; a
         pending VNPay part must be reconciled before switching method.
         T108 (2026-11-14): for VNPAY the server creates the merchant reference
         and the checkout URL (valid 10 minutes) and returns them as paymentUrl
         and paymentExpiresAt; any customerTransactionReference sent with VNPAY
         is ignored. CASH for a ticket that Mland cancelled with a refund (FR-043) is
         refused with 409 TICKET_MLAND_CANCELLED (2026-11-29).
+        FR-033 (decided 2026-12-01 by Hồ Hoàng Quốc): CASH takes whole thousands
+        of VND only, otherwise 422 CASH_AMOUNT_NOT_ROUND; a VNPAY or CASH amount
+        that would leave a remainder above 0, under 5,000 and not a whole
+        thousand is 422 COLLECTION_LEAVES_UNCOLLECTABLE_REMAINDER.
+        T243 (decided 2026-12-09): CASH for the whole balance still owed when
+        it is under 5,000 and not a whole thousand is accepted; the cash handed
+        over must reach the next whole thousand (default when cashReceived is
+        omitted), otherwise 422 CASH_RECEIVED_BELOW_APPLIED_AMOUNT. Only the
+        balance is applied; the difference is returned as roundingKept.
       security: [{bearerAuth: []}]
       parameters: [{$ref: '#/components/parameters/TicketCode'}, {$ref: '#/components/parameters/IdempotencyKey'}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/CollectionRequest'}}}}
@@ -119,31 +128,9 @@ paths:
         '403': {$ref: '#/components/responses/Problem'}
         '409': {$ref: '#/components/responses/Problem'}
         '422': {$ref: '#/components/responses/Problem'}
-  /api/v1/workshop-tickets/{ticketCode}/folio/collections/{collectionId}/confirmations:
-    post:
-      summary: Confirm a pending bank transfer after seeing it in the shop account
-      security: [{bearerAuth: []}]
-      parameters:
-        - {$ref: '#/components/parameters/TicketCode'}
-        - {name: collectionId, in: path, required: true, schema: {type: string}}
-        - {$ref: '#/components/parameters/IdempotencyKey'}
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [bankTransactionReference]
-              properties:
-                bankTransactionReference: {type: string, maxLength: 128}
-      responses:
-        '200': {description: Confirmed, content: {application/json: {schema: {$ref: '#/components/schemas/Collection'}}}}
-        '401': {$ref: '#/components/responses/Problem'}
-        '403': {$ref: '#/components/responses/Problem'}
-        '409': {$ref: '#/components/responses/Problem'}
   /api/v1/workshop-tickets/{ticketCode}/folio/collections/{collectionId}/failures:
     post:
-      summary: Manager reconciles a stuck pending VNPay or transfer part as not paid (T109, FR-031, FR-034)
+      summary: Manager reconciles a stuck pending VNPay part as not paid (T109, FR-031, FR-034)
       description: >-
         Manager only, reason required, audited. Sets a PENDING_VERIFICATION part
         of this ticket's folio to FAILED so another method can take the balance;
@@ -208,49 +195,6 @@ paths:
         '403': {$ref: '#/components/responses/Problem'}
         '404': {$ref: '#/components/responses/Problem'}
         '409': {$ref: '#/components/responses/Problem'}
-  /api/v1/workshop-tickets/{ticketCode}/folio/collections/{collectionId}/cash-reversals:
-    post:
-      summary: Manager reverses a wrongly recorded cash collection of a closed day (FR-036, FR-053, proposed)
-      description: >-
-        SERVED 2026-11-16 (T144; decided in spec FR-036, checklist CHK014; the UI is T145).
-        Refusals answer 409 with the codes FINAL_BILL_NOT_OPEN, COLLECTION_UNDER_REFUND,
-        COLLECTION_NOT_CASH, COLLECTION_ALREADY_VOIDED, COLLECTION_NOT_CONFIRMED,
-        COLLECTION_ALREADY_REVERSED and CASH_DAY_NOT_CLOSED. Manager only
-        (Staff 403); reason and Idempotency-Key required; audited with actor and
-        time. Records a negative cash amount equal to the collection's applied
-        amount on the CURRENT Vietnam working day (the day after the close once
-        the counted amount was submitted); the closed day is never edited and
-        the original collection keeps its row. The folio's collected amount
-        falls and balanceDue is recomputed. Refused with 409 when the folio is
-        FINALIZED or CLOSED (FINAL_BILL_NOT_OPEN, use the folio correction and
-        bank refund of FR-050/FR-038), when a refund request exists for that
-        money (COLLECTION_UNDER_REFUND), when the collection is not CASH or is
-        already voided/reversed, or when its cash day is not yet closed
-        (CASH_DAY_NOT_CLOSED, use the void of FR-053). A same-key replay returns
-        the stored reversal; a changed reuse is 409 IDEMPOTENCY_CONFLICT.
-      security: [{bearerAuth: []}]
-      parameters:
-        - {$ref: '#/components/parameters/TicketCode'}
-        - {name: collectionId, in: path, required: true, schema: {type: string}}
-        - {$ref: '#/components/parameters/IdempotencyKey'}
-      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/ReasonRequest'}}}}
-      responses:
-        '201': {description: Reversal recorded, content: {application/json: {schema: {$ref: '#/components/schemas/CashReversal'}}}}
-        '400': {$ref: '#/components/responses/Problem'}
-        '401': {$ref: '#/components/responses/Problem'}
-        '403': {$ref: '#/components/responses/Problem'}
-        '404': {$ref: '#/components/responses/Problem'}
-        '409': {$ref: '#/components/responses/Problem'}
-  /api/v1/workshop-tickets/{ticketCode}/folio/handover-exceptions:
-    post:
-      summary: Manager allows product handover before a payment is verified (FR-035)
-      security: [{bearerAuth: []}]
-      parameters: [{$ref: '#/components/parameters/TicketCode'}, {$ref: '#/components/parameters/IdempotencyKey'}]
-      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/ReasonRequest'}}}}
-      responses:
-        '201': {description: Exception recorded}
-        '401': {$ref: '#/components/responses/Problem'}
-        '403': {$ref: '#/components/responses/Problem'}
   /api/v1/workshop-tickets/{ticketCode}/folio/add-ons:
     get:
       summary: List the catalogue add-ons sellable for this ticket's package and branch (decision 2026-11-14, T106)
@@ -355,30 +299,6 @@ paths:
         '401': {$ref: '#/components/responses/Problem'}
         '403': {$ref: '#/components/responses/Problem'}
         '409': {$ref: '#/components/responses/Problem'}
-  /api/v1/workshop-tickets/{ticketCode}/folio/debts:
-    post:
-      summary: Manager records a real debt on the ticket folio (FR-035)
-      description: Moves the code route POST /workshop-folios/{bookingReference}/debt to this path (T106).
-      security: [{bearerAuth: []}]
-      parameters: [{$ref: '#/components/parameters/TicketCode'}, {$ref: '#/components/parameters/IdempotencyKey'}]
-      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/ReasonRequest'}}}}
-      responses:
-        '201': {description: Debt recorded}
-        '401': {$ref: '#/components/responses/Problem'}
-        '403': {$ref: '#/components/responses/Problem'}
-        '409': {$ref: '#/components/responses/Problem'}
-  /api/v1/workshop-tickets/{ticketCode}/folio/debts/closures:
-    post:
-      summary: Manager closes the ticket folio's debt (FR-035)
-      description: Moves the code route POST /workshop-folios/{bookingReference}/debt/close to this path (T106).
-      security: [{bearerAuth: []}]
-      parameters: [{$ref: '#/components/parameters/TicketCode'}, {$ref: '#/components/parameters/IdempotencyKey'}]
-      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/ReasonRequest'}}}}
-      responses:
-        '201': {description: Debt closed}
-        '401': {$ref: '#/components/responses/Problem'}
-        '403': {$ref: '#/components/responses/Problem'}
-        '409': {$ref: '#/components/responses/Problem'}
   /api/v1/workshop-tickets/{ticketCode}/folio/corrections:
     post:
       summary: Manager opens a post-FINALIZED overcharge correction on a ticket folio (FR-004c, D7–D10, T106)
@@ -423,64 +343,6 @@ paths:
         '401': {$ref: '#/components/responses/Problem'}
         '403': {$ref: '#/components/responses/Problem'}
         '404': {$ref: '#/components/responses/Problem'}
-  /api/v1/workshop-tickets/{ticketCode}/folio/absorbed-undercharges:
-    post:
-      summary: Manager records an undercharge Mland absorbs on a FINALIZED ticket folio (FR-057, planned)
-      description: >-
-        FR-056/FR-057, added 2026-11-15, SERVED 2026-11-16 (task T135). Manager
-        only; reason and Idempotency-Key required; audited. Allowed only on a
-        FINALIZED ticket folio (409 FOLIO_NOT_FINALIZED otherwise). Documentation only: it collects nothing, does not reopen or
-        change the folio, its lines, balance or Loyalty earn, does not touch
-        confirmed or closed cash, and names no employee. The record is
-        immutable; a mistake is voided once and a correct amount is recorded
-        as a new record. A replay with the same Idempotency-Key returns the
-        stored record; a changed reuse is 409 IDEMPOTENCY_CONFLICT.
-        Cap (decided 2026-11-15, CHK009): amountVnd may not exceed the ticket's
-        folio total (price plus add-ons and variable charges, voided lines
-        excluded), and the non-voided records of one ticket together may not
-        exceed it either; a larger amount is 422 (code UNDERCHARGE_EXCEEDS_FOLIO_TOTAL, T156).
-      security: [{bearerAuth: []}]
-      parameters: [{$ref: '#/components/parameters/TicketCode'}, {$ref: '#/components/parameters/IdempotencyKey'}]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [amountVnd, reason]
-              properties:
-                amountVnd: {allOf: [{$ref: '#/components/schemas/Vnd'}], pattern: '^[1-9][0-9]*$', description: 'Whole VND string above 0 (Vnd without the value 0).'}
-                reason: {type: string, minLength: 1, maxLength: 1000}
-      responses:
-        '201': {description: Recorded, content: {application/json: {schema: {$ref: '#/components/schemas/AbsorbedUndercharge'}}}}
-        '400': {$ref: '#/components/responses/Problem'}
-        '401': {$ref: '#/components/responses/Problem'}
-        '403': {$ref: '#/components/responses/Problem'}
-        '404': {$ref: '#/components/responses/Problem'}
-        '409': {$ref: '#/components/responses/Problem'}
-        '422': {$ref: '#/components/responses/Problem'}
-  /api/v1/workshop-tickets/{ticketCode}/folio/absorbed-undercharges/{underchargeReference}/voids:
-    post:
-      summary: Manager voids a mistaken absorbed-undercharge record once (FR-057, planned)
-      description: >-
-        FR-056/FR-057, added 2026-11-15, SERVED 2026-11-16 (task T135). Manager
-        only; reason and Idempotency-Key required; audited. The record keeps
-        its original content, becomes VOIDED and no longer counts in totals. A
-        record already voided is 409; a replay with the same Idempotency-Key
-        returns the stored record.
-      security: [{bearerAuth: []}]
-      parameters:
-        - {$ref: '#/components/parameters/TicketCode'}
-        - {name: underchargeReference, in: path, required: true, schema: {type: string}}
-        - {$ref: '#/components/parameters/IdempotencyKey'}
-      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/ReasonRequest'}}}}
-      responses:
-        '200': {description: Voided, content: {application/json: {schema: {$ref: '#/components/schemas/AbsorbedUndercharge'}}}}
-        '400': {$ref: '#/components/responses/Problem'}
-        '401': {$ref: '#/components/responses/Problem'}
-        '403': {$ref: '#/components/responses/Problem'}
-        '404': {$ref: '#/components/responses/Problem'}
-        '409': {$ref: '#/components/responses/Problem'}
   /api/v1/workshop-refund-account-key-replacements:
     post:
       summary: Manager replaces the refund-account encryption key operationally (FR-040)
@@ -526,175 +388,6 @@ paths:
         '403': {$ref: '#/components/responses/Problem'}
         '422': {$ref: '#/components/responses/Problem'}
         '409': {$ref: '#/components/responses/Problem'}
-  /api/v1/workshop-absorbed-undercharges:
-    get:
-      summary: Manager lists absorbed-undercharge records of a branch for a period, with the total (FR-057, planned)
-      description: >-
-        FR-056/FR-057, added 2026-11-15, SERVED 2026-11-16 (task T135). Manager
-        only; Staff is 403. Lists ACTIVE and VOIDED records whose recorded day
-        (Vietnam time) is within from..to inclusive; totalVnd sums only ACTIVE
-        records. Read-only. Returns the whole list like the other list routes
-        of this contract (no paging).
-      security: [{bearerAuth: []}]
-      parameters:
-        - {name: locationId, in: query, required: true, description: Canonical workshop_location.id of the branch., schema: {type: integer, format: int64}}
-        - {name: from, in: query, required: true, description: First Vietnam working day of the period., schema: {type: string, format: date}}
-        - {name: to, in: query, required: true, description: Last Vietnam working day of the period (inclusive)., schema: {type: string, format: date}}
-      responses:
-        '200':
-          description: Records and the total of non-voided records
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [locationId, from, to, totalVnd, records]
-                properties:
-                  locationId: {type: integer, format: int64}
-                  from: {type: string, format: date}
-                  to: {type: string, format: date}
-                  totalVnd: {allOf: [{$ref: '#/components/schemas/Vnd'}], description: 'Whole VND string; sum of ACTIVE records only ("0" when none).'}
-                  records: {type: array, items: {$ref: '#/components/schemas/AbsorbedUndercharge'}}
-        '400': {$ref: '#/components/responses/Problem'}
-        '401': {$ref: '#/components/responses/Problem'}
-        '403': {$ref: '#/components/responses/Problem'}
-  /api/v1/workshop-cash-closes/expected-cash:
-    get:
-      summary: Expected cash in a branch's drawer for one working day (FR-036, T120)
-      description: >-
-        Replaces the retired GET /workshop-cash-days/expected. Manager, or Staff
-        of that branch. Confirmed cash of the Vietnam working day net of change;
-        transfers and VNPay are excluded.
-        C2 (decided 2026-11-15 by Hồ Hoàng Quốc, owner Feature 003): every
-        cash-close route, parameter and schema names the branch locationId (the
-        canonical workshop_location.id) and the Vietnam working day
-        workingDate; the former names branchId and businessDay are retired. The backend uses these names since T131 (2026-11-16); the frontend aligns in T132.
-      security: [{bearerAuth: []}]
-      parameters:
-        - {name: locationId, in: query, required: true, description: Canonical workshop_location.id of the branch (formerly branchId)., schema: {type: integer, format: int64}}
-        - {name: workingDate, in: query, required: false, description: Vietnam working day (formerly businessDay); today (Vietnam time) when absent., schema: {type: string, format: date}}
-      responses:
-        '200':
-          description: Expected cash
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [locationId, workingDate, expectedCashVnd, entries]
-                properties:
-                  locationId: {type: integer, format: int64}
-                  workingDate: {type: string, format: date}
-                  expectedCashVnd: {type: integer, format: int64, description: Always the sum of entries.amountVnd.}
-                  entries:
-                    type: array
-                    description: >-
-                      FR-036b (2026-11-27): the cash entries counted on this branch and day, oldest first, read in
-                      the same transaction as the total. Empty when there is none.
-                    items:
-                      type: object
-                      required: [type, ticketCode, amountVnd, recordedAt]
-                      properties:
-                        type: {type: string, enum: [COLLECTION, REVERSAL]}
-                        ticketCode: {type: string, description: Ticket code (or direct booking code) of the folio.}
-                        amountVnd: {type: integer, format: int64, description: Net of change; negative for a REVERSAL.}
-                        recordedAt: {type: string, format: date-time, description: 'Time the cash was confirmed, or the reversal recorded.'}
-        '401': {$ref: '#/components/responses/Problem'}
-        '403': {$ref: '#/components/responses/Problem'}
-  /api/v1/workshop-cash-closes:
-    get:
-      summary: List the cash-close differences awaiting a Manager (navigation shell and dashboard, 014 R-3)
-      description: >-
-        With awaitingConfirmation=true: the closes in state PENDING_MANAGER_CONFIRMATION, oldest first, i.e. exactly the
-        set counted by /workshop-cash-closes/awaiting-confirmation-count. Manager only; read-only; no audit row. Each
-        item has the CashCloseResponse shape of the close call.
-      security: [{bearerAuth: []}]
-      parameters:
-        - {name: awaitingConfirmation, in: query, required: true, schema: {type: boolean}}
-      responses:
-        '200': {description: Closes awaiting confirmation, content: {application/json: {schema: {type: array, items: {type: object}}}}}
-        '401': {$ref: '#/components/responses/Problem'}
-        '403': {$ref: '#/components/responses/Problem'}
-    post:
-      summary: Close a branch's cash book for one working day (FR-036)
-      description: >-
-        T120 (FR-022d): Idempotency-Key required and stored; a replay with the
-        same key and content returns the stored close, a changed reuse answers
-        409 IDEMPOTENCY_CONFLICT. The retired POST /workshop-cash-days/close is no
-        longer served. C2 (decided 2026-11-15): the body names the branch
-        locationId and the day workingDate; the code's CashCloseRequest reads this body since T131 (2026-11-16). countedAmount is a whole VND string
-        (Vnd); the CashClose response keeps countedCashVnd as a whole VND
-        integer. Errors (FR-022d): 400 malformed input (missing or ill-formed
-        locationId, workingDate or countedAmount); 422 valid input that is
-        business-ineligible, such as a difference without differenceReason;
-        409 day already closed or IDEMPOTENCY_CONFLICT.
-      security: [{bearerAuth: []}]
-      parameters: [{$ref: '#/components/parameters/IdempotencyKey'}]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [locationId, workingDate, countedAmount]
-              properties:
-                locationId: {type: integer, format: int64}
-                workingDate: {type: string, format: date}
-                countedAmount: {$ref: '#/components/schemas/Vnd'}
-                differenceReason: {type: string, maxLength: 1000}
-      responses:
-        '201': {description: Close recorded; a difference waits for Manager confirmation, content: {application/json: {schema: {$ref: '#/components/schemas/CashClose'}}}}
-        '400': {$ref: '#/components/responses/Problem'}
-        '401': {$ref: '#/components/responses/Problem'}
-        '403': {$ref: '#/components/responses/Problem'}
-        '409': {$ref: '#/components/responses/Problem'}
-        '422': {$ref: '#/components/responses/Problem'}
-  /api/v1/workshop-cash-closes/{cashCloseId}/difference-confirmations:
-    post:
-      summary: Manager confirms a cash-close difference (FR-036, FR-052, T120)
-      description: >-
-        Manager only; reason and Idempotency-Key required (FR-022d), audited.
-        cashCloseId is the closeReference returned by POST /workshop-cash-closes.
-        A replay with the same Idempotency-Key returns the stored close
-        unchanged. Replaces the retired POST /workshop-cash-days/confirm-difference,
-        which is no longer served.
-      security: [{bearerAuth: []}]
-      parameters:
-        - {name: cashCloseId, in: path, required: true, schema: {type: string}}
-        - {$ref: '#/components/parameters/IdempotencyKey'}
-      requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/ReasonRequest'}}}}
-      responses:
-        '200': {description: Difference confirmed; the day is CLOSED, content: {application/json: {schema: {$ref: '#/components/schemas/CashClose'}}}}
-        '400': {$ref: '#/components/responses/Problem'}
-        '401': {$ref: '#/components/responses/Problem'}
-        '403': {$ref: '#/components/responses/Problem'}
-        '404': {$ref: '#/components/responses/Problem'}
-        '409': {$ref: '#/components/responses/Problem'}
-  /api/v1/workshop-reconciliation-collections:
-    get:
-      summary: Manager's read-only transfer/VNPay reconciliation list (FR-056, planned)
-      description: >-
-        FR-056/FR-057, added 2026-11-15, SERVED 2026-11-16 (task T133). Manager
-        only; Staff is 403. Lists the folio collections of one branch and one
-        Vietnam working day paid by BANK_TRANSFER, VNPAY or BOOKING_TIME
-        (online booking-time VNPay money from 003.1; the whole group payment),
-        optionally filtered by method and state. A confirmed collection
-        belongs to the Vietnam day of its confirmation time, a pending one to
-        the Vietnam day of its creation time. Read-only:
-        it records no reconciled mark and changes no collection, folio or cash
-        close; the Manager compares it with the bank statement and VNPay
-        Merchant Admin outside the system. Returns the whole list like the
-        other list routes of this contract (no paging).
-      security: [{bearerAuth: []}]
-      parameters:
-        - {name: locationId, in: query, required: true, description: Canonical workshop_location.id of the branch., schema: {type: integer, format: int64}}
-        - {name: workingDate, in: query, required: true, description: Vietnam working day., schema: {type: string, format: date}}
-        - {name: method, in: query, required: false, description: All three methods when absent. BOOKING_TIME = online booking-time VNPay money read from 003.1 stored payment data (added 2026-11-16, A04)., schema: {type: string, enum: [BANK_TRANSFER, VNPAY, BOOKING_TIME]}}
-        - {name: state, in: query, required: false, description: "All four states when absent. VOIDED = a collection a Manager voided; EXCESS = signed VNPay money that settled no part of the folio (FOLIO_VNPAY_EXCESS evidence, owed back by a bank refund). Added 2026-11-15.", schema: {type: string, enum: [CONFIRMED, PENDING_VERIFICATION, VOIDED, EXCESS]}}
-      responses:
-        '200': {description: Collections, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/ReconciliationCollection'}}}}}
-        '400': {$ref: '#/components/responses/Problem'}
-        '401': {$ref: '#/components/responses/Problem'}
-        '403': {$ref: '#/components/responses/Problem'}
-        '503': {description: 'Problem code RECONCILIATION_SOURCE_UNAVAILABLE: the filter includes BOOKING_TIME and the 003.1 facade failed or timed out; no partial list is returned (R02, 2026-11-16).', content: {application/json: {schema: {$ref: '#/components/schemas/Problem'}}}}
   /api/v1/workshop-refund-requests:
     get:
       summary: List refund requests (Manager sees all; Staff see only refunds of tickets on sessions assigned to them)
@@ -732,17 +425,39 @@ paths:
         '200': {description: Waiting count, content: {application/json: {schema: {type: object, required: [waiting], properties: {waiting: {type: integer, minimum: 0}}}}}}
         '401': {$ref: '#/components/responses/Problem'}
         '403': {$ref: '#/components/responses/Problem'}
-  /api/v1/workshop-cash-closes/awaiting-confirmation-count:
+  /api/v1/workshop-ticket-folios/waiting-count:
     get:
-      summary: Count cash-close differences awaiting a Manager (navigation shell and dashboard, 014 R-3)
+      summary: Count ticket folios waiting for an operator (rail badge of the ticket bill tab, FR-066, decided 2026-12-09)
       description: >-
-        Closes in state PENDING_MANAGER_CONFIRMATION. Count only: no list of these closes exists yet, so the Manager home
-        shows no card for it. Manager only; read-only; no audit row.
+        A folio counts when it is OPEN, the service of its ticket has started (an active session of the booking line is
+        IN_PROGRESS or ATTENDANCE_FINALIZED, no date limit) and the operator still has something to do: the balance due is
+        greater than the parts waiting for verification, or the balance due is 0 and no part is waiting. A Manager counts
+        every location; a Staff member counts only folios of an active location of theirs whose booking holds a ticket for
+        a session they are assigned to (the scope of GET /folio). Staff or Manager only; read-only; no audit row.
       security: [{bearerAuth: []}]
       responses:
         '200': {description: Waiting count, content: {application/json: {schema: {type: object, required: [waiting], properties: {waiting: {type: integer, minimum: 0}}}}}}
         '401': {$ref: '#/components/responses/Problem'}
         '403': {$ref: '#/components/responses/Problem'}
+  /api/v1/workshop-ticket-folios/waiting:
+    get:
+      summary: List the ticket folios waiting for an operator (ticket bill page, FR-066a, decided 2026-12-09)
+      description: >-
+        Exactly the folios counted by /workshop-ticket-folios/waiting-count for the same caller, same access rules.
+        Sorted by first session start (oldest first), then ticket code; 20 per page. COLLECT rows carry the amount no
+        collection covers yet; FINALIZE rows (balance 0, nothing pending) carry 0. locationId narrows to one location;
+        a Staff member stays inside their own scope. locations lists the active locations for a Manager (location
+        filter) and is empty for Staff. Read-only; no audit row; Cache-Control no-store.
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: work, in: query, required: false, schema: {type: string, enum: [ALL, COLLECT, FINALIZE], default: ALL}}
+        - {name: locationId, in: query, required: false, schema: {type: integer, format: int64}}
+        - {name: page, in: query, required: false, schema: {type: integer, minimum: 0, default: 0}}
+      responses:
+        '200': {description: One page of waiting folios, content: {application/json: {schema: {$ref: '#/components/schemas/WaitingFolioPage'}}}}
+        '401': {$ref: '#/components/responses/Problem'}
+        '403': {$ref: '#/components/responses/Problem'}
+        '422': {$ref: '#/components/responses/Problem'}
   /api/v1/workshop-refund-requests/{refundId}/transitions:
     post:
       summary: Approve, record the transfer, confirm REFUNDED, close or reopen a refund (FR-039)
@@ -1462,6 +1177,28 @@ components:
       description: 'Typed problem. Since 2026-11-29 a named 422 refusal answers its own code (for example CASH_DIFFERENCE_REASON_REQUIRED); SETTLEMENT_VALIDATION_ERROR remains for unnamed ones.'
       content: {application/json: {schema: {$ref: '#/components/schemas/Problem'}}}
   schemas:
+    WaitingFolioPage:
+      type: object
+      required: [items, page, size, total, locations]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [ticketCode, locationId, work, amountToCollectVnd]
+            properties:
+              ticketCode: {type: string}
+              firstSessionStart: {type: string, format: date-time, nullable: true}
+              locationId: {type: integer, format: int64}
+              locationName: {type: string, nullable: true}
+              work: {type: string, enum: [COLLECT, FINALIZE]}
+              amountToCollectVnd: {type: integer, format: int64, minimum: 0}
+        page: {type: integer, minimum: 0}
+        size: {type: integer, minimum: 1}
+        total: {type: integer, format: int64, minimum: 0}
+        locations:
+          type: array
+          items: {type: object, required: [id, name], properties: {id: {type: integer, format: int64}, name: {type: string}}}
     Vnd: {type: string, pattern: '^(0|[1-9][0-9]*)$'}
     ReasonRequest:
       type: object
@@ -1472,7 +1209,7 @@ components:
       type: object
       required: [method, amount]
       properties:
-        method: {type: string, enum: [VNPAY, CASH, BANK_TRANSFER]}
+        method: {type: string, enum: [VNPAY, CASH], description: 'BANK_TRANSFER removed 2026-12-09.'}
         amount: {$ref: '#/components/schemas/Vnd'}
         cashReceived: {$ref: '#/components/schemas/Vnd'}
         customerTransactionReference: {type: string, maxLength: 128}
@@ -1482,12 +1219,15 @@ components:
       properties:
         collectionId: {type: string}
         createdAt: {type: string, format: date-time}
-        cashDayClosed: {type: boolean, description: 'Read-only (2026-11-15 fix A17): true when the collection is CASH and the counted amount of its working day has been submitted (both PENDING_MANAGER_CONFIRMATION and CLOSED, the FR-036 cut-off; R04, 2026-11-16), so the Manager sees "Reverse cash entry" (FR-036/FR-053, T144) instead of "Void"; false otherwise.'}
-        cashReversed: {type: boolean, description: '2026-11-29 (additive): a cash reversal entry (FR-036) already exists for this collection.'}
-        method: {type: string, enum: [BOOKING_TIME, VNPAY, CASH, BANK_TRANSFER], description: 'BOOKING_TIME on a folio Collection is a per-ticket allocation of the booking-time payment, view only (R14, 2026-11-16); the ReconciliationCollection BOOKING_TIME is the whole group payment, a different meaning.'}
+        cashReversed: {type: boolean, description: '2026-11-29 (additive): a cash reversal entry (FR-036) already exists for this collection. Since 2026-12-09 no new reversal is recorded; true only for old data.'}
+        method: {type: string, enum: [BOOKING_TIME, VNPAY, CASH], description: 'BANK_TRANSFER removed 2026-12-09. BOOKING_TIME on a folio Collection is a per-ticket allocation of the booking-time payment, view only (R14, 2026-11-16).'}
         amount: {$ref: '#/components/schemas/Vnd'}
         status: {type: string, enum: [PENDING_VERIFICATION, CONFIRMED, FAILED, VOIDED]}
         changeReturned: {$ref: '#/components/schemas/Vnd'}
+        roundingKept:
+          allOf: [{$ref: '#/components/schemas/Vnd'}]
+          nullable: true
+          description: 'T243: cash kept above the applied amount because the last odd balance under 5,000 was rounded up to the next thousand (1-999). Null otherwise.'
         paymentUrl:
           type: string
           nullable: true
@@ -1509,16 +1249,7 @@ components:
         balanceDue: {$ref: '#/components/schemas/Vnd'}
         collections: {type: array, items: {$ref: '#/components/schemas/Collection'}}
         voucherRestoration: {allOf: [{$ref: '#/components/schemas/VoucherRestoration'}], nullable: true, description: "T155/T163 (2026-11-16, additive): what the group voucher did when this ticket was Mland-cancelled and its refund request opened or its answer recorded; absent or null when nothing was triggered. The customer folio shows the expired-voucher notice only when reason is EXPIRED."}
-        debt:
-          type: object
-          nullable: true
-          description: "2026-11-29 (additive, FR-035): the recorded debt, operator view only; null or absent for the buyer or when none was recorded."
-          required: [amount, recordedAt]
-          properties:
-            amount: {$ref: '#/components/schemas/Vnd'}
-            recordedAt: {type: string, format: date-time}
-            closedAt: {type: string, format: date-time, nullable: true}
-        handoverApprovedAt: {type: string, format: date-time, nullable: true, description: "2026-11-29 (additive, FR-035): when a Manager approved handover before verification; operator view only."}
+        handoverApprovedAt: {type: string, format: date-time, nullable: true, description: "Legacy since 2026-12-01: never set again (handover exception removed). 2026-11-29 (additive, FR-035): when a Manager approved handover before verification; operator view only."}
         sessionStarted: {type: boolean, description: "2026-11-29 (additive): a session of the booking line is IN_PROGRESS or ATTENDANCE_FINALIZED; false means the folio cannot be finalized yet (FR-035, 409 SESSION_NOT_STARTED)."}
         charges:
           type: array
@@ -1815,75 +1546,6 @@ components:
         deciderName: {type: string, nullable: true, description: "Full name of the deciding account; null while undecided, for an expiry, or for an account without a name (2026-11-29)."}
         packageName: {type: string, nullable: true, description: "Package name of the ticket as booked; null when the ticket cannot be read (2026-11-29)."}
         appliedChangeReference: {type: string, nullable: true}
-    CashClose:
-      type: object
-      description: >-
-        Shape of the code's CashCloseResponse (FolioCollectionDtos, re-checked
-        2026-11-14); money as whole VND integers there. C2 (decided
-        2026-11-15): branchId is renamed locationId and businessDay is renamed
-        workingDate; the backend follows since T131 (2026-11-16), the frontend in T132.
-      required: [closeReference, locationId, workingDate, expectedCashVnd, countedCashVnd, differenceVnd, status]
-      properties:
-        closeReference: {type: string}
-        locationId: {type: integer, format: int64, description: Canonical workshop_location.id of the branch (formerly branchId).}
-        workingDate: {type: string, format: date, description: Vietnam working day (formerly businessDay).}
-        expectedCashVnd: {type: integer, format: int64}
-        countedCashVnd: {type: integer, format: int64}
-        differenceVnd: {type: integer, format: int64}
-        differenceReason: {type: string, nullable: true}
-        status: {type: string, enum: [PENDING_MANAGER_CONFIRMATION, CLOSED]}
-    ReconciliationCollection:
-      type: object
-      description: One row of the FR-056 reconciliation list (served 2026-11-16, task T133; added 2026-11-15).
-      required: [groupCode, amount, method, state, createdAt]
-      properties:
-        collectionId: {type: string, nullable: true, description: Null for an EXCESS row, which comes from an evidence conclusion and has no collection.}
-        createdAt: {type: string, format: date-time}
-        ticketCode: {type: string, nullable: true, description: 'Null when one payment covers several tickets (one row per payment, R03, 2026-11-16); see ticketCodes.'}
-        ticketCodes: {type: array, items: {type: string}, description: 'Every ticket the payment covers (one row per payment, R03).'}
-        groupCode: {type: string}
-        amount: {$ref: '#/components/schemas/Vnd'}
-        excessAmount: {allOf: [{$ref: '#/components/schemas/Vnd'}], nullable: true, description: 'Amount beyond the ticket balance or a duplicate transfer, null when none (FR-034); the row keeps the full bank amount.'}
-        refundRequestReference: {type: string, nullable: true, description: 'Refund request (FR-039) opened for the excess; null for an EXCESS row and when none.'}
-        method: {type: string, enum: [BANK_TRANSFER, VNPAY, BOOKING_TIME], description: 'BOOKING_TIME here is the whole group payment (not the per-ticket allocation of a folio Collection, R14). BOOKING_TIME added 2026-11-16 (A04): online booking-time VNPay money from 003.1 stored payment data. A successful-IPN row carries the amount received and counts in the confirmed total; an unverified row carries the requested amount with state PENDING_VERIFICATION and does not count. A late payment (money received, group not confirmed, awaiting FR-040 review; 003.1 LATE_PENDING_REVIEW) is also PENDING_VERIFICATION with a reason note late payment under review and does not count. The amount is the stored requested amount (no separate received amount). A multi-location payment is one row with locationIds and appears under every location of the filter; per-location totals must not be summed (decided 2026-11-16, option B).'}
-        state: {type: string, enum: [CONFIRMED, PENDING_VERIFICATION, VOIDED, EXCESS], description: 'Same values as the state query filter; renamed from status 2026-11-15 (planned, nothing built).'}
-        transactionReference: {type: string, nullable: true, description: Bank transaction reference or VNPay transaction reference.}
-        confirmedBy: {type: string, nullable: true, description: 'Confirming actor (account); null while pending and always null for BOOKING_TIME rows (confirmed by the system through the IPN). 003.1 CONFIRMED maps to CONFIRMED, UNVERIFIED and LATE_PENDING_REVIEW map to PENDING_VERIFICATION (R19, 2026-11-16).'}
-        locationIds: {type: array, items: {type: string}, description: 'Locations (canonical workshop_location.id) of the sessions of the payment tickets; for BOOKING_TIME rows one payment can have several; the locationId query parameter is a filter, not the single attribute of the row. The whole-system day total counts a payment once; do not sum per-location totals (double counting). Decided 2026-11-16, option B.'}
-        confirmedAt: {type: string, format: date-time, nullable: true}
-        note: {type: string, nullable: true, description: 'Reason note, "late payment under review" for a BOOKING_TIME row in 003.1 LATE_PENDING_REVIEW (T133); null otherwise.'}
-    CashReversal:
-      type: object
-      description: SERVED 2026-11-16 (FR-036, CHK014; T144). Negative cash entry dated the current working day that corrects a cash collection of a closed day.
-      required: [reversalReference, ticketCode, collectionId, amountVnd, workingDate, reason, recordedBy, recordedAt]
-      properties:
-        reversalReference: {type: string}
-        ticketCode: {type: string}
-        collectionId: {type: string, description: The reversed CASH collection.}
-        locationId: {type: integer, format: int64}
-        amountVnd: {type: string, pattern: '^-[1-9][0-9]*$', description: 'Negative whole VND string (minus the applied amount of the collection).'}
-        workingDate: {type: string, format: date, description: Current Vietnam working day on which the reversal counts.}
-        originalWorkingDate: {type: string, format: date, description: The closed day of the reversed collection; never edited.}
-        reason: {type: string}
-        recordedBy: {type: string}
-        recordedAt: {type: string, format: date-time}
-    AbsorbedUndercharge:
-      type: object
-      description: An undercharge Mland absorbs on a FINALIZED ticket folio (FR-057; served 2026-11-16, task T135; added 2026-11-15). Documentation only.
-      required: [underchargeReference, ticketCode, amountVnd, reason, status, recordedBy, recordedAt]
-      properties:
-        underchargeReference: {type: string}
-        ticketCode: {type: string}
-        groupCode: {type: string, nullable: true}
-        locationId: {type: integer, format: int64}
-        amountVnd: {allOf: [{$ref: '#/components/schemas/Vnd'}], pattern: '^[1-9][0-9]*$', description: 'Whole VND string above 0.'}
-        reason: {type: string}
-        status: {type: string, enum: [ACTIVE, VOIDED]}
-        recordedBy: {type: string}
-        recordedAt: {type: string, format: date-time}
-        voidReason: {type: string, nullable: true}
-        voidedBy: {type: string, nullable: true}
-        voidedAt: {type: string, format: date-time, nullable: true}
     GroupCancellationProblem:
       allOf:
         - {$ref: '#/components/schemas/Problem'}

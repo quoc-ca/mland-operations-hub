@@ -28,11 +28,10 @@ const routes = [{
 
 const profile = role => json(200, { role, fullName: 'Test' });
 const counts = (overrides = {}) => ({
-  'GET /api/v1/late-payment-reviews': json(200, [{}, {}, {}]),
   'GET /api/v1/workshop-change-requests': json(200, [{}, {}]),
   'GET /api/v1/design-review-requests': json(200, { items: [{}] }),
   'GET /api/v1/workshop-refund-requests/waiting-count': json(200, { waiting: 4 }),
-  'GET /api/v1/workshop-cash-closes/awaiting-confirmation-count': json(200, { waiting: 1 }),
+  'GET /api/v1/workshop-ticket-folios/waiting-count': json(200, { waiting: 0 }),
   'GET /api/v1/staff/custom-orders': json(200, []),
   'GET /api/v1/consultations': json(200, { items: [], nextCursor: null, hasMore: false }),
   ...overrides,
@@ -86,14 +85,13 @@ describe('operations shell', () => {
   });
 
   it('shows badges from the Manager counts on the rail and on the tabs, and none for a zero or failed count', async () => {
-    open('MANAGER', '/settlement/refunds', { 'GET /api/v1/workshop-cash-closes/awaiting-confirmation-count': json(500, { code: 'X' }) });
+    open('MANAGER', '/settlement/refunds');
     // Refund 4 + change requests 2 = 6 on the group; 4 on the refund tab; 2 on the change-request tab.
     expect(await rail().findByRole('link', { name: 'Vé và hoàn tiền, 6' })).toBeInTheDocument();
-    expect(rail().getByRole('link', { name: 'Thu tiền' })).toBeInTheDocument();
+    expect(rail().getByRole('link', { name: 'Thu tiền' })).toBeInTheDocument(); // no collection tab carries a count
     expect(rail().getByRole('link', { name: 'Khách hàng, 1' })).toBeInTheDocument();
     const tabs = within(screen.getByRole('navigation', { name: 'Trang trong nhóm' }));
     expect(tabs.getByRole('link', { name: /^Hàng đợi hoàn tiền/ })).toHaveTextContent('4');
-    // The cash-close read failed: its group carries no badge, and the rail still works.
   });
 
   it('puts the tab actions and a page action in the header, and Staff see their own labels', async () => {
@@ -116,9 +114,9 @@ describe('operations shell', () => {
     expect(rail().queryByRole('link', { name: /Ưu đãi/ })).not.toBeInTheDocument();
     expect(rail().queryByRole('link', { name: /Hệ thống/ })).not.toBeInTheDocument();
     await new Promise(resolve => setTimeout(resolve, 30));
-    // Staff badges read lists the backend limits to this Staff (sessions, branch orders, change requests, design queue), never a Manager count.
+    // Staff badges read lists the backend limits to this Staff (sessions, branch orders, change requests, design queue, and the ticket bills of FR-066), never a Manager count.
     const paths = calls.filter(call => call.path !== '/api/v1/accounts/me/profile').map(call => call.path);
-    const own = ['/api/v1/workshop-sessions', '/api/v1/staff/retail-pickups', '/api/v1/staff/retail-shipments', '/api/v1/workshop-change-requests', '/api/v1/design-review-requests', '/api/v1/staff/custom-orders', '/api/v1/consultations'];
+    const own = ['/api/v1/workshop-sessions', '/api/v1/staff/retail-pickups', '/api/v1/staff/retail-shipments', '/api/v1/workshop-change-requests', '/api/v1/design-review-requests', '/api/v1/staff/custom-orders', '/api/v1/consultations', '/api/v1/workshop-ticket-folios/waiting-count'];
     expect(paths.filter(path => !own.includes(path))).toEqual([]);
     // The default mocks hold 1 design waiting for review, no open consultation and 2 pending change requests: a Staff sees 1 on Khách hàng and 2 on Vé và hoàn tiền.
     expect(await rail().findByLabelText('1 việc chờ')).toBeInTheDocument();

@@ -66,6 +66,8 @@ public class TicketMlandRemedyService {
     private static final java.time.ZoneId DISPLAY_ZONE = java.time.ZoneId.of("Asia/Ho_Chi_Minh");
     private static final java.time.format.DateTimeFormatter DISPLAY_FORMAT =
             java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
+    private static final java.time.format.DateTimeFormatter TIME_FORMAT =
+            java.time.format.DateTimeFormatter.ofPattern("HH:mm");
 
     /** Offer with one start time shared by the listed sessions (kept for callers that know a single start). */
     @Transactional
@@ -157,7 +159,10 @@ public class TicketMlandRemedyService {
                 .updatedAt(now)
                 .build());
 
-        notifier.notifyMlandRemedyOffer(ticket, cancelledSessionReference, describeOptions(ordered), deadline, correlation);
+        // The email lists only sessions that can still be chosen now (24 h lead, FR-043); the answer page re-filters.
+        notifier.notifyMlandRemedyOffer(ticket, cancelledSessionReference,
+                describeOptions(ordered.stream().filter(option -> startsInTime(option, now)).toList()), deadline,
+                correlation);
 
         audits.save(SettlementBusinessAudit.builder()
                 .auditReference("SETTLE-AUDIT-" + UUID.randomUUID())
@@ -364,18 +369,27 @@ public class TicketMlandRemedyService {
         return name == null ? "" : name.replace(';', ',').replace('|', '/').trim();
     }
 
+    /** The email names the earliest choosable sessions only; the answer page lists them all (decided 2026-12-09). */
+    static final int EMAIL_LISTED_SESSIONS = 10;
+
     private static String describeOptions(List<ReplacementOption> options) {
         StringBuilder text = new StringBuilder();
-        for (int i = 0; i < options.size(); i++) {
+        int listed = Math.min(options.size(), EMAIL_LISTED_SESSIONS);
+        for (int i = 0; i < listed; i++) {
             ReplacementOption option = options.get(i);
-            text.append(i == 0 ? "" : "\n").append("- ").append(option.sessionReference()).append(": ")
+            // Customer-facing: time and place only, never the internal session reference.
+            text.append(i == 0 ? "" : "\n").append("- ")
                     .append(DISPLAY_FORMAT.format(option.startAt().atZone(DISPLAY_ZONE)));
+            if (option.endAt() != null) {
+                text.append(" - ").append(TIME_FORMAT.format(option.endAt().atZone(DISPLAY_ZONE)));
+            }
             if (option.locationName() != null && !option.locationName().isBlank()) {
                 text.append(" (").append(option.locationName()).append(")");
             }
-            if (option.endAt() != null) {
-                text.append(" - ").append(DISPLAY_FORMAT.format(option.endAt().atZone(DISPLAY_ZONE)));
-            }
+        }
+        if (options.size() > listed) {
+            text.append("\n- và ").append(options.size() - listed)
+                    .append(" ca khác, xem đầy đủ và chọn tại liên kết bên dưới.");
         }
         return text.toString();
     }

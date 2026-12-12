@@ -1,7 +1,7 @@
 package edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.dto;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
-import jakarta.validation.constraints.Size;
+import jakarta.validation.Valid;
 import lombok.*;
 
 import java.math.BigDecimal;
@@ -44,4 +44,7 @@ public class CustomEngravingImageDto {
 
     @Builder.Default
     private BigDecimal price = new BigDecimal("100000.00");
+
+    @Valid
+    private EngravingTransform3dDto transform;
 }

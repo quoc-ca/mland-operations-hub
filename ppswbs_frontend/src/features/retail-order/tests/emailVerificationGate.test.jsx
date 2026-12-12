@@ -41,7 +41,7 @@ describe('Feature 008 (T092): Retail Email Verification Gate', () => {
     globalThis.fetch = fetchSpy;
 
     render(
-      <I18nProvider>
+      <I18nProvider initialLanguage="vi">
         <AuthContext.Provider value={{ status: 'signed-in', userId: 'u-unv', getIdToken: async () => 'tok' }}>
           <MemoryRouter>
             <EmailVerificationGateProvider>

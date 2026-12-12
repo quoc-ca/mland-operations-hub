@@ -8,6 +8,8 @@
 
 Tài liệu này là inventory chuẩn cho UI Feature 003. `node-id` là ID đã đọc trực tiếp từ Figma metadata; route/component là source of truth trong `ppswbs_frontend/src/**/routes.jsx`. `screenRegistry.js` chỉ là inventory legacy và không thay thế mapping này.
 
+> **2026-12-03 (Landing `/` Redesign Preview):** Bản thiết kế lại trang chủ `/` cho Laptop (`>= 1024px`) đang chạy song song tại `/homepage-demo` (`HomePageDemo`). Div 2 hiển thị tối đa 3 gói `PUBLISHED` đầu tiên từ API (kèm giá & badge 006); khi API lỗi/rỗng chỉ hiện fallback tĩnh với ký tự `"—"` / `"Đang cập nhật giá"` (không hardcode giá). Trang `/` chính thức giữ nguyên cho đến khi hoàn tất thiết kế Mobile/Tablet (`< 1024px`).
+
 ## Public, Guest và Member
 
 | Figma frame | Route | React component | Actor/state | Acceptance |

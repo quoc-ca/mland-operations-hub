@@ -17,7 +17,11 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.multipart.MultipartFile;
 
 import javax.imageio.ImageIO;
@@ -51,7 +55,9 @@ public class DesignAnalysisService {
     private final CustomDesignReferenceSnapshotRepository snapshotRepository;
     private final CustomDesignRequestRevisionRepository revisionRepository;
     private final Optional<edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.dao.CustomOrderQuoteRepository> customOrderQuoteRepository;
+    private final PlatformTransactionManager transactionManager;
 
+    public static final String CURRENT_CONSENT_VERSION = "2026-12-10-v2";
     private static final long MAX_FILE_SIZE = 5L * 1024 * 1024; // 5 MB
     private static final int MAX_DIMENSION = 4096;
     private static final int MAX_DESCRIPTION_LENGTH = 4000;
@@ -118,7 +124,6 @@ public class DesignAnalysisService {
     /**
      * Backward-compatible overload for single-file member submissions
      */
-    @Transactional
     public DesignRequestViewDto submitDesignRequest(
             String callerUid,
             String description,
@@ -136,7 +141,6 @@ public class DesignAnalysisService {
      * Human-reviewed independent design request submission supporting both Guest and Member,
      * and up to 5 images with authoritative server-side blur validation.
      */
-    @Transactional
     public DesignRequestViewDto submitDesignRequest(
             String callerUid,
             String guestSessionId,
@@ -154,8 +158,8 @@ public class DesignAnalysisService {
     /**
      * Human-reviewed independent design request submission supporting both Guest and Member,
      * Feature-012 ring design snapshot handoff, and up to 5 images with authoritative server-side blur validation.
+     * Storage uploads execute outside the DB transaction lock with compensation delete on DB failure.
      */
-    @Transactional
     public DesignRequestViewDto submitDesignRequest(
             String callerUid,
             String guestSessionId,
@@ -178,15 +182,12 @@ public class DesignAnalysisService {
 
         int version = (designVersion != null && designVersion > 0) ? designVersion : 1;
         boolean isMember = (callerUid != null && !callerUid.isBlank());
-        AccountSummary member = null;
-
-        // 1. Ownership & Quota Validation
         if (!isMember) {
             throw DesignReviewException.unauthorized("DESIGN_REQUEST_AUTH_REQUIRED",
                     "Yêu cầu đăng nhập tài khoản hội viên để tạo yêu cầu thiết kế.");
         }
 
-        member = accountFacade.resolveAccount(callerUid)
+        AccountSummary member = accountFacade.resolveAccount(callerUid)
                 .orElseThrow(() -> DesignReviewException.unauthorized("AUTHENTICATION_REQUIRED",
                         "Không tìm thấy thông tin tài khoản thành viên."));
         if (member.role() != ActorRole.MEMBER || member.status() != ActorStatus.ACTIVE) {
@@ -194,35 +195,40 @@ public class DesignAnalysisService {
                     "Tài khoản không phải là hội viên hoạt động.");
         }
 
-        // 2. Request Content Extraction & Sanitization
-        List<MultipartFile> validFiles = files != null ? files.stream().filter(f -> f != null && !f.isEmpty()).toList() : Collections.emptyList();
+        List<MultipartFile> validFiles = files != null
+                ? files.stream().filter(f -> f != null && !f.isEmpty()).toList()
+                : Collections.emptyList();
         boolean hasDescription = (description != null && !description.trim().isEmpty());
         boolean hasImages = !validFiles.isEmpty();
         boolean hasSnapshot = (designReference != null && !designReference.isBlank());
 
-        String sanitizedDescription = null;
-        if (hasDescription) {
-            sanitizedDescription = description.trim();
-        }
-
+        String sanitizedDescription = hasDescription ? description.trim() : null;
         String sanitizedCatalogueRef = (catalogueReference != null && !catalogueReference.isBlank())
                 ? catalogueReference.trim()
                 : null;
         String sanitizedDesignRef = hasSnapshot ? designReference.trim() : null;
 
-        // Check duplicate idempotency for member
-        Optional<DesignRequest> existing = requestRepository
-                .findByOwnerAccountIdAndRequestVersionAndIdempotencyKey(member.accountId(), version, idempotencyKey);
-        if (existing.isPresent()) {
-            DesignRequest existingReq = existing.get();
-            if (!isPayloadMatching(existingReq, sanitizedDescription, sanitizedCatalogueRef, sanitizedDesignRef, designRingVersion, validFiles)) {
-                log.warn("Idempotency key conflict: key={}, existingId={}, callerUid={}",
-                        idempotencyKey, existingReq.getId(), callerUid);
-                throw DesignReviewException.conflict("IDEMPOTENCY_KEY_CONFLICT",
-                        "Idempotency-Key đã được sử dụng với nội dung yêu cầu khác. Vui lòng sử dụng Idempotency-Key mới.");
+        // Check duplicate idempotency before any external upload
+        TransactionTemplate readTx = new TransactionTemplate(transactionManager);
+        readTx.setReadOnly(true);
+        DesignRequestViewDto idempotentResult = readTx.execute(status -> {
+            Optional<DesignRequest> existing = requestRepository
+                    .findByOwnerAccountIdAndRequestVersionAndIdempotencyKey(member.accountId(), version, idempotencyKey);
+            if (existing.isPresent()) {
+                DesignRequest existingReq = existing.get();
+                if (!isPayloadMatching(existingReq, sanitizedDescription, sanitizedCatalogueRef, sanitizedDesignRef, designRingVersion, validFiles)) {
+                    log.warn("Idempotency key conflict: key={}, existingId={}, callerUid={}",
+                            idempotencyKey, existingReq.getId(), callerUid);
+                    throw DesignReviewException.conflict("IDEMPOTENCY_KEY_CONFLICT",
+                            "Idempotency-Key đã được sử dụng với nội dung yêu cầu khác. Vui lòng sử dụng Idempotency-Key mới.");
+                }
+                log.info("Duplicate member idempotency key: returning existing design request {}", existingReq.getId());
+                return mapToViewDto(existingReq);
             }
-            log.info("Duplicate member idempotency key: returning existing design request {}", existingReq.getId());
-            return mapToViewDto(existingReq);
+            return null;
+        });
+        if (idempotentResult != null) {
+            return idempotentResult;
         }
 
         // A Feature-012 attachment is checked before anything is saved (spec 004 2.1).
@@ -230,7 +236,6 @@ public class DesignAnalysisService {
                 ? requireAttachableDesign(member.accountId(), sanitizedDesignRef)
                 : null;
 
-        // 3. Validation
         if (!hasDescription && !hasImages && !hasSnapshot) {
             throw DesignReviewException.badRequest("AI_INPUT_INVALID",
                     "Yêu cầu phải có mô tả thiết kế, mẫu thiết kế Feature-012 hoặc ít nhất một tệp hình ảnh đính kèm.");
@@ -242,26 +247,16 @@ public class DesignAnalysisService {
         }
 
         if (hasDescription) {
-            if (sanitizedDescription.length() > MAX_DESCRIPTION_LENGTH) {
-                throw DesignReviewException.badRequest("DESIGN_REQUEST_INVALID",
-                        "Mô tả thiết kế không được vượt quá 4.000 ký tự.");
-            }
-            for (Pattern p : PROMPT_INJECTION_PATTERNS) {
-                if (p.matcher(sanitizedDescription).find()) {
-                    log.warn("Prompt injection attempt detected: callerUid={}, guestSession={}", callerUid, guestSessionId);
-                    throw DesignReviewException.unprocessable("AI_PROMPT_INJECTION_DETECTED",
-                            "Nội dung mô tả vi phạm chính sách an toàn của hệ thống.");
-                }
-            }
+            validateDescriptionText(sanitizedDescription, callerUid, guestSessionId);
         }
 
-        // 3. Member Image Consent & Rate Limiting
-        if (isMember && hasImages) {
-            if (consentVersion == null || consentVersion.isBlank()) {
+        // Member Image Consent & Rate Limiting
+        String normalizedConsentVersion = consentVersion != null ? consentVersion.trim() : null;
+        if (hasImages) {
+            if (!CURRENT_CONSENT_VERSION.equals(normalizedConsentVersion)) {
                 throw DesignReviewException.unprocessable("CONSENT_REQUIRED",
-                        "Bạn cần đồng ý với điều khoản phân tích hình ảnh của dịch vụ.");
+                        "Bạn cần đồng ý với điều khoản lưu trữ và thẩm duyệt hình ảnh phiên bản " + CURRENT_CONSENT_VERSION + ".");
             }
-
             ImageRateLimiter.RateLimitResult rateCheck = imageRateLimiter.tryAcquire(member.accountId());
             if (!rateCheck.allowed()) {
                 throw DesignReviewException.rateLimited(
@@ -271,7 +266,133 @@ public class DesignAnalysisService {
             }
         }
 
-        // 4. Validate Each Image & Server-side Blur Check
+        // Validate Each Image & Server-side Blur Check BEFORE upload
+        List<ValidatedImagePayload> validatedPayloads = validateAndCheckImages(validFiles);
+
+        String requestId = UUID.randomUUID().toString();
+        String requestRef = "DR-" + requestId.substring(0, 8).toUpperCase();
+
+        // Upload OUTSIDE DB transaction
+        List<UploadedImageEntry> uploadedEntries = uploadPayloads(requestId, validatedPayloads);
+
+        TransactionTemplate writeTx = new TransactionTemplate(transactionManager);
+        try {
+            return writeTx.execute(status -> {
+                DesignRequest designRequest = DesignRequest.builder()
+                        .id(requestId)
+                        .requestReference(requestRef)
+                        .ownerAccountId(member.accountId())
+                        .guestSessionId(guestSessionId)
+                        .ownershipType("MEMBER")
+                        .description(sanitizedDescription)
+                        .catalogueReference(sanitizedCatalogueRef)
+                        .designReference(sanitizedDesignRef)
+                        .designVersion(hasSnapshot ? (designRingVersion != null ? designRingVersion : 1) : null)
+                        .estimatedValue(designSnapshot != null && designSnapshot.getEstimatedPrice() != null
+                                ? designSnapshot.getEstimatedPrice().setScale(0, java.math.RoundingMode.HALF_UP).longValue()
+                                : null)
+                        .difficultyScore(designSnapshot != null ? designSnapshot.getDifficultyScore() : null)
+                        .requestVersion(version)
+                        .idempotencyKey(idempotencyKey)
+                        .requestStatus("ACTIVE")
+                        .analysisStatus(AnalysisStatus.SUCCEEDED)
+                        .reviewStatus(ReviewStatus.NEED_REVIEW)
+                        .nextAction("AWAITING_HUMAN_REVIEW")
+                        .createdAt(Instant.now())
+                        .updatedAt(Instant.now())
+                        .build();
+                requestRepository.save(designRequest);
+
+                if (designSnapshot != null) {
+                    saveDesignSnapshot(requestId, sanitizedDesignRef, designSnapshot);
+                }
+
+                for (UploadedImageEntry entry : uploadedEntries) {
+                    String imageRef = "IMG-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+                    ReferenceImageStoragePort.StoredImageObject stored = entry.stored();
+                    DesignRequestImage dri = DesignRequestImage.builder()
+                            .designRequestId(requestId)
+                            .imageReference(imageRef)
+                            .storagePath(stored.storageKey())
+                            .storageProvider(stored.storageProvider())
+                            .providerAssetId(stored.assetId())
+                            .providerVersion(stored.version())
+                            .providerFormat(stored.format())
+                            .originalFilename(entry.payload().originalFilename())
+                            .contentType(entry.payload().contentType())
+                            .fileSizeBytes((long) entry.payload().bytes().length)
+                            .qualityStatus(entry.payload().qualityResult().status())
+                            .qualityReason(entry.payload().qualityResult().reason())
+                            .qualityScore(entry.payload().qualityResult().score())
+                            .createdAt(Instant.now())
+                            .build();
+                    designRequestImageRepository.save(dri);
+                }
+
+                Map<String, Object> candFeatures = new LinkedHashMap<>();
+                candFeatures.put("submissionType", hasImages ? "IMAGE_WITH_DESCRIPTION" : "TEXT_DESCRIPTION_ONLY");
+                candFeatures.put("status", "AWAITING_HUMAN_REVIEW");
+                candFeatures.put("humanReviewRequired", true);
+
+                Map<String, Object> imgQuality = null;
+                if (hasImages && !validatedPayloads.isEmpty()) {
+                    imgQuality = new LinkedHashMap<>();
+                    imgQuality.put("qualityStatus", validatedPayloads.get(0).qualityResult().status());
+                    imgQuality.put("score", validatedPayloads.get(0).qualityResult().score());
+                    imgQuality.put("blurCheck", "PASSED");
+                }
+
+                try {
+                    DesignAnalysisResult resultEntity = DesignAnalysisResult.builder()
+                            .designRequestId(requestId)
+                            .schemaVersion("v1.0")
+                            .imageQualityJson(imgQuality != null ? objectMapper.writeValueAsString(imgQuality) : null)
+                            .candidateFeaturesJson(objectMapper.writeValueAsString(candFeatures))
+                            .confidenceJson("{\"overallConfidence\":1.0}")
+                            .safeExplanation("Yêu cầu thiết kế đã được kiểm tra chất lượng và chuyển đến hàng đợi thẩm duyệt của nhân viên.")
+                            .providerCorrelationId("human-review-" + requestId.substring(0, 8))
+                            .processedAt(Instant.now())
+                            .build();
+                    analysisResultRepository.save(resultEntity);
+                } catch (Exception e) {
+                    log.warn("Failed to serialize analysis projection: {}", e.getMessage());
+                }
+
+                if (normalizedConsentVersion != null && !normalizedConsentVersion.isBlank()) {
+                    ImageConsent consent = ImageConsent.builder()
+                            .actorAccountId(member.accountId())
+                            .designRequestId(requestId)
+                            .purpose(consentPurpose != null ? consentPurpose : "HUMAN_DESIGN_REVIEW")
+                            .consentVersion(normalizedConsentVersion)
+                            .affirmativeAction("CHECKBOX_CONFIRMED")
+                            .acceptedAt(Instant.now())
+                            .build();
+                    consentRepository.save(consent);
+                }
+
+                return mapToViewDto(designRequest);
+            });
+        } catch (RuntimeException | Error ex) {
+            deleteStorageObjectsQuietly(uploadedEntries.stream().map(UploadedImageEntry::stored).toList());
+            throw ex;
+        }
+    }
+
+    private void validateDescriptionText(String sanitizedDescription, String callerUid, String guestSessionId) {
+        if (sanitizedDescription.length() > MAX_DESCRIPTION_LENGTH) {
+            throw DesignReviewException.badRequest("DESIGN_REQUEST_INVALID",
+                    "Mô tả thiết kế không được vượt quá 4.000 ký tự.");
+        }
+        for (Pattern p : PROMPT_INJECTION_PATTERNS) {
+            if (p.matcher(sanitizedDescription).find()) {
+                log.warn("Prompt injection attempt detected: callerUid={}, guestSession={}", callerUid, guestSessionId);
+                throw DesignReviewException.unprocessable("AI_PROMPT_INJECTION_DETECTED",
+                        "Nội dung mô tả vi phạm chính sách an toàn của hệ thống.");
+            }
+        }
+    }
+
+    private List<ValidatedImagePayload> validateAndCheckImages(List<MultipartFile> validFiles) {
         List<ValidatedImagePayload> validatedPayloads = new ArrayList<>();
         for (MultipartFile file : validFiles) {
             if (file.getSize() > MAX_FILE_SIZE) {
@@ -289,18 +410,21 @@ public class DesignAnalysisService {
             try {
                 bytes = file.getBytes();
                 BufferedImage bufferedImage = ImageIO.read(new ByteArrayInputStream(bytes));
-                if (bufferedImage != null) {
-                    if (bufferedImage.getWidth() > MAX_DIMENSION || bufferedImage.getHeight() > MAX_DIMENSION) {
-                        throw DesignReviewException.unprocessable("IMAGE_INVALID",
-                                "Độ phân giải ảnh '" + file.getOriginalFilename() + "' vượt quá kích thước cho phép (tối đa 4096×4096).");
-                    }
+                if (bufferedImage == null) {
+                    throw DesignReviewException.unprocessable("IMAGE_INVALID",
+                            "Tệp hình ảnh '" + file.getOriginalFilename() + "' không đúng định dạng ảnh hợp lệ.");
                 }
+                if (bufferedImage.getWidth() > MAX_DIMENSION || bufferedImage.getHeight() > MAX_DIMENSION) {
+                    throw DesignReviewException.unprocessable("IMAGE_INVALID",
+                            "Độ phân giải ảnh '" + file.getOriginalFilename() + "' vượt quá kích thước cho phép (tối đa 4096×4096).");
+                }
+            } catch (DesignReviewException dre) {
+                throw dre;
             } catch (IOException e) {
                 throw DesignReviewException.unprocessable("IMAGE_INVALID",
                         "Tệp hình ảnh '" + file.getOriginalFilename() + "' bị lỗi hoặc không thể đọc được.");
             }
 
-            // Quality & Blur Check
             ImageQualityService.QualityCheckResult qualityResult = imageQualityService.evaluateQuality(bytes);
             if (qualityResult.isTooBlurry()) {
                 throw DesignReviewException.unprocessable("DESIGN_REQUEST_IMAGE_TOO_BLURRY",
@@ -314,132 +438,51 @@ public class DesignAnalysisService {
             String origName = file.getOriginalFilename() != null ? file.getOriginalFilename() : "design.jpg";
             validatedPayloads.add(new ValidatedImagePayload(origName, contentType, bytes, qualityResult));
         }
+        return validatedPayloads;
+    }
 
-        // 5. Generate Identifiers & Tracking Token for Guest
-        String requestId = UUID.randomUUID().toString();
-        String requestRef = "DR-" + requestId.substring(0, 8).toUpperCase();
-        String trackingToken = null;
-        String trackingTokenHash = null;
-        Instant trackingTokenExpiresAt = null;
-
-        if (!isMember) {
-            trackingToken = UUID.randomUUID().toString().replace("-", "") + UUID.randomUUID().toString().replace("-", "");
-            trackingTokenHash = hashToken(trackingToken);
-            trackingTokenExpiresAt = Instant.now().plus(Duration.ofDays(30));
+    private List<UploadedImageEntry> uploadPayloads(String requestId, List<ValidatedImagePayload> payloads) {
+        if (payloads == null || payloads.isEmpty()) {
+            return Collections.emptyList();
         }
-
-        // 6. Create Design Request (starts in NEED_REVIEW for Human Review)
-        DesignRequest designRequest = DesignRequest.builder()
-                .id(requestId)
-                .requestReference(requestRef)
-                .ownerAccountId(isMember ? member.accountId() : null)
-                .guestSessionId(guestSessionId)
-                .trackingToken(trackingToken)
-                .trackingTokenHash(trackingTokenHash)
-                .trackingTokenExpiresAt(trackingTokenExpiresAt)
-                .ownershipType(isMember ? "MEMBER" : "GUEST")
-                .description(sanitizedDescription)
-                .catalogueReference(sanitizedCatalogueRef)
-                .designReference(hasSnapshot ? designReference.trim() : null)
-                .designVersion(hasSnapshot ? (designRingVersion != null ? designRingVersion : 1) : null)
-                .estimatedValue(designSnapshot != null && designSnapshot.getEstimatedPrice() != null
-                        ? designSnapshot.getEstimatedPrice().setScale(0, java.math.RoundingMode.HALF_UP).longValue()
-                        : null)
-                .difficultyScore(designSnapshot != null ? designSnapshot.getDifficultyScore() : null)
-                .requestVersion(version)
-                .idempotencyKey(idempotencyKey)
-                .requestStatus("ACTIVE")
-                .analysisStatus(AnalysisStatus.SUCCEEDED) // Bypasses AI: Human review is authoritative
-                .reviewStatus(ReviewStatus.NEED_REVIEW)
-                .nextAction("AWAITING_HUMAN_REVIEW")
-                .createdAt(Instant.now())
-                .updatedAt(Instant.now())
-                .build();
-        requestRepository.save(designRequest);
-
-        // Feature-012 snapshot capture
-        if (designSnapshot != null) {
-            saveDesignSnapshot(requestId, sanitizedDesignRef, designSnapshot);
-        }
-
-        // 7. Store Images in Storage & Database
-        for (ValidatedImagePayload payload : validatedPayloads) {
-            String imageRef = "IMG-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
-            String storageKey = storagePort.storeTemporary(requestId, payload.originalFilename(), payload.contentType(), payload.bytes());
-
-            DesignRequestImage dri = DesignRequestImage.builder()
-                    .designRequestId(requestId)
-                    .imageReference(imageRef)
-                    .storagePath(storageKey)
-                    .originalFilename(payload.originalFilename())
-                    .contentType(payload.contentType())
-                    .fileSizeBytes((long) payload.bytes().length)
-                    .qualityStatus(payload.qualityResult().status())
-                    .qualityReason(payload.qualityResult().reason())
-                    .qualityScore(payload.qualityResult().score())
-                    .createdAt(Instant.now())
-                    .build();
-            designRequestImageRepository.save(dri);
-
-            // Backward compatibility record in temporary_image_references
-            TemporaryImageReference tir = TemporaryImageReference.builder()
-                    .designRequestId(requestId)
-                    .storageObjectKey(storageKey)
-                    .fileName(payload.originalFilename())
-                    .contentType(payload.contentType())
-                    .fileSizeBytes((long) payload.bytes().length)
-                    .deleted(true)
-                    .deletedAt(Instant.now())
-                    .deletionOutcome("DELETED_AFTER_PROCESSING")
-                    .createdAt(Instant.now())
-                    .build();
-            temporaryImageRepository.save(tir);
-        }
-
-        // Save Analysis Result projection for review and safe client viewing
-        Map<String, Object> candFeatures = new LinkedHashMap<>();
-        candFeatures.put("submissionType", hasImages ? "IMAGE_WITH_DESCRIPTION" : "TEXT_DESCRIPTION_ONLY");
-        candFeatures.put("status", "AWAITING_HUMAN_REVIEW");
-        candFeatures.put("humanReviewRequired", true);
-
-        Map<String, Object> imgQuality = null;
-        if (hasImages && !validatedPayloads.isEmpty()) {
-            imgQuality = new LinkedHashMap<>();
-            imgQuality.put("qualityStatus", validatedPayloads.get(0).qualityResult().status());
-            imgQuality.put("score", validatedPayloads.get(0).qualityResult().score());
-            imgQuality.put("blurCheck", "PASSED");
-        }
-
+        List<UploadedImageEntry> uploaded = new ArrayList<>();
         try {
-            DesignAnalysisResult resultEntity = DesignAnalysisResult.builder()
-                    .designRequestId(requestId)
-                    .schemaVersion("v1.0")
-                    .imageQualityJson(imgQuality != null ? objectMapper.writeValueAsString(imgQuality) : null)
-                    .candidateFeaturesJson(objectMapper.writeValueAsString(candFeatures))
-                    .confidenceJson("{\"overallConfidence\":1.0}")
-                    .safeExplanation("Yêu cầu thiết kế đã được kiểm tra chất lượng và chuyển đến hàng đợi thẩm duyệt của nhân viên.")
-                    .providerCorrelationId("human-review-" + requestId.substring(0, 8))
-                    .processedAt(Instant.now())
-                    .build();
-            analysisResultRepository.save(resultEntity);
-        } catch (Exception e) {
-            log.warn("Failed to serialize analysis projection: {}", e.getMessage());
+            for (ValidatedImagePayload payload : payloads) {
+                ReferenceImageStoragePort.StoredImageObject stored =
+                        storagePort.store(requestId, payload.contentType(), payload.bytes());
+                uploaded.add(new UploadedImageEntry(payload, stored));
+            }
+            return uploaded;
+        } catch (RuntimeException | Error ex) {
+            deleteStorageObjectsQuietly(uploaded.stream().map(UploadedImageEntry::stored).toList());
+            throw ex;
         }
+    }
 
-        // Save consent if provided
-        if (consentVersion != null && !consentVersion.isBlank()) {
-            ImageConsent consent = ImageConsent.builder()
-                    .actorAccountId(isMember ? member.accountId() : null)
-                    .designRequestId(requestId)
-                    .purpose(consentPurpose != null ? consentPurpose : "HUMAN_DESIGN_REVIEW")
-                    .consentVersion(consentVersion.trim())
-                    .affirmativeAction("CHECKBOX_CONFIRMED")
-                    .acceptedAt(Instant.now())
-                    .build();
-            consentRepository.save(consent);
+    private void deleteStorageObjectsQuietly(List<ReferenceImageStoragePort.StoredImageObject> objects) {
+        if (objects == null || objects.isEmpty()) {
+            return;
         }
+        for (ReferenceImageStoragePort.StoredImageObject obj : objects) {
+            try {
+                storagePort.deleteIfExists(obj);
+            } catch (Exception e) {
+                log.warn("Best-effort storage delete failed for key={}: {}", obj.storageKey(), e.getMessage());
+            }
+        }
+    }
 
-        return mapToViewDto(designRequest);
+    private static ReferenceImageStoragePort.StoredImageObject toStoredImageObject(DesignRequestImage image) {
+        String provider = (image.getStorageProvider() != null && !image.getStorageProvider().isBlank())
+                ? image.getStorageProvider()
+                : ReferenceImageStoragePort.PROVIDER_LOCAL_DISK;
+        return new ReferenceImageStoragePort.StoredImageObject(
+                image.getStoragePath(),
+                provider,
+                image.getProviderAssetId(),
+                image.getProviderVersion(),
+                image.getProviderFormat()
+        );
     }
 
     private record ValidatedImagePayload(
@@ -447,6 +490,11 @@ public class DesignAnalysisService {
             String contentType,
             byte[] bytes,
             ImageQualityService.QualityCheckResult qualityResult
+    ) {}
+
+    private record UploadedImageEntry(
+            ValidatedImagePayload payload,
+            ReferenceImageStoragePort.StoredImageObject stored
     ) {}
 
     private String hashToken(String token) {
@@ -583,9 +631,15 @@ public class DesignAnalysisService {
 
     @Transactional(readOnly = true)
     public byte[] getImageBytes(String imageReference) {
-        DesignRequestImage image = designRequestImageRepository.findByImageReference(imageReference)
-                .orElseThrow(() -> DesignReviewException.notFound("IMAGE_NOT_FOUND", "Không tìm thấy hình ảnh."));
-        return storagePort.loadTemporary(image.getStoragePath());
+        DesignRequestImage image = getImageEntity(imageReference);
+        return getImageBytes(image);
+    }
+
+    public byte[] getImageBytes(DesignRequestImage image) {
+        if (image == null) {
+            throw DesignReviewException.notFound("IMAGE_NOT_FOUND", "Không tìm thấy hình ảnh.");
+        }
+        return storagePort.load(toStoredImageObject(image));
     }
 
     @Transactional(readOnly = true)
@@ -775,7 +829,6 @@ public class DesignAnalysisService {
                 .build();
     }
 
-    @Transactional
     public DesignRequestViewDto reviseDesignRequest(
             String requestId,
             String description,
@@ -787,113 +840,305 @@ public class DesignAnalysisService {
             Integer ifMatchVersion,
             List<MultipartFile> files
     ) {
+        return reviseDesignRequest(
+                requestId,
+                description,
+                designReference,
+                designRingVersion,
+                clarificationResponse,
+                null,
+                Collections.emptyList(),
+                callerUid,
+                guestTrackingToken,
+                ifMatchVersion,
+                files);
+    }
+
+    /**
+     * Revises a design request in {@code CLARIFICATION_REQUIRED} state.
+     * Enforces mandatory {@code If-Match-Version}, full image/blur/rate-limit/consent validation,
+     * outside-transaction storage upload, pessimistic row lock on {@code DesignRequest},
+     * active image count {@code <= 5}, compensation delete on DB failure, and {@code afterCommit}
+     * hard-delete for removed images.
+     */
+    public DesignRequestViewDto reviseDesignRequest(
+            String requestId,
+            String description,
+            String designReference,
+            Integer designRingVersion,
+            String clarificationResponse,
+            String consentVersion,
+            List<String> removedImageReferences,
+            String callerUid,
+            String guestTrackingToken,
+            Integer ifMatchVersion,
+            List<MultipartFile> files
+    ) {
         log.info("Submitting revision for design request: id={}, callerUid={}, version={}",
                 requestId, callerUid, ifMatchVersion);
 
-        DesignRequest request = requestRepository.findById(requestId)
-                .or(() -> requestRepository.findByRequestReference(requestId))
-                .orElseThrow(() -> DesignReviewException.notFound("NOT_FOUND", "Không tìm thấy yêu cầu thiết kế."));
+        if (ifMatchVersion == null) {
+            throw DesignReviewException.badRequest("DESIGN_REQUEST_INVALID",
+                    "Header If-Match-Version là bắt buộc khi chỉnh sửa yêu cầu thiết kế.");
+        }
 
-        // Ownership validation
         if (callerUid == null || callerUid.isBlank()) {
             throw DesignReviewException.unauthorized("AUTHENTICATION_REQUIRED", "Yêu cầu đăng nhập tài khoản hội viên.");
         }
+
         AccountSummary member = accountFacade.resolveAccount(callerUid)
                 .orElseThrow(() -> DesignReviewException.unauthorized("AUTHENTICATION_REQUIRED", "Không tìm thấy tài khoản."));
-        if (!member.accountId().equals(request.getOwnerAccountId())) {
-            throw DesignReviewException.forbidden("ACCESS_DENIED", "Bạn không có quyền chỉnh sửa yêu cầu này.");
+
+        List<String> normalizedRemovedRefs = removedImageReferences == null
+                ? Collections.emptyList()
+                : removedImageReferences.stream()
+                        .filter(Objects::nonNull)
+                        .map(String::trim)
+                        .filter(s -> !s.isEmpty())
+                        .distinct()
+                        .toList();
+
+        List<MultipartFile> validFiles = files != null
+                ? files.stream().filter(f -> f != null && !f.isEmpty()).toList()
+                : Collections.emptyList();
+
+        String sanitizedDescription = (description != null && !description.trim().isEmpty()) ? description.trim() : null;
+        if (sanitizedDescription != null) {
+            validateDescriptionText(sanitizedDescription, callerUid, null);
         }
 
-        // State check: Must be in CLARIFICATION_REQUIRED
-        if (request.getReviewStatus() != ReviewStatus.CLARIFICATION_REQUIRED) {
-            throw DesignReviewException.conflict("DESIGN_REQUEST_STATE_CONFLICT",
-                    "Yêu cầu không ở trạng thái yêu cầu làm rõ (CLARIFICATION_REQUIRED).");
-        }
-
-        // Optimistic locking version check
-        if (ifMatchVersion != null && !ifMatchVersion.equals(request.getRequestVersion())) {
-            throw DesignReviewException.conflict("DESIGN_REQUEST_STATE_CONFLICT",
-                    "Phiên bản yêu cầu đã thay đổi, vui lòng tải lại trang.");
-        }
-
-        BookingDesignSnapshotDto designSnapshot = (designReference != null && !designReference.isBlank())
-                ? requireAttachableDesign(member.accountId(), designReference.trim())
+        String sanitizedDesignRef = (designReference != null && !designReference.isBlank()) ? designReference.trim() : null;
+        BookingDesignSnapshotDto designSnapshot = sanitizedDesignRef != null
+                ? requireAttachableDesign(member.accountId(), sanitizedDesignRef)
                 : null;
 
-        // Save revision record
-        int newVersion = request.getRequestVersion() + 1;
-        List<String> newImageRefs = new ArrayList<>();
-        if (files != null && !files.isEmpty()) {
-            for (MultipartFile file : files) {
-                if (file == null || file.isEmpty()) continue;
-                try {
-                    byte[] bytes = file.getBytes();
-                    String contentType = file.getContentType() != null ? file.getContentType() : "image/jpeg";
-                    String origName = file.getOriginalFilename() != null ? file.getOriginalFilename() : "revision_image.jpg";
-                    String imageRef = "IMG-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
-                    String storageKey = storagePort.storeTemporary(request.getId(), origName, contentType, bytes);
+        String normalizedConsentVersion = consentVersion != null ? consentVersion.trim() : null;
 
+        // Pre-validate state, version, removedImageReferences, active image count, consent & rate-limit before external upload
+        TransactionTemplate readTx = new TransactionTemplate(transactionManager);
+        readTx.setReadOnly(true);
+        boolean needsConsentRecord = Boolean.TRUE.equals(readTx.execute(status -> {
+            DesignRequest request = requestRepository.findById(requestId)
+                    .or(() -> requestRepository.findByRequestReference(requestId))
+                    .orElseThrow(() -> DesignReviewException.notFound("NOT_FOUND", "Không tìm thấy yêu cầu thiết kế."));
+
+            if (!member.accountId().equals(request.getOwnerAccountId())) {
+                throw DesignReviewException.forbidden("ACCESS_DENIED", "Bạn không có quyền chỉnh sửa yêu cầu này.");
+            }
+            if (request.getReviewStatus() != ReviewStatus.CLARIFICATION_REQUIRED) {
+                throw DesignReviewException.conflict("DESIGN_REQUEST_STATE_CONFLICT",
+                        "Yêu cầu không ở trạng thái yêu cầu làm rõ (CLARIFICATION_REQUIRED).");
+            }
+            if (!ifMatchVersion.equals(request.getRequestVersion())) {
+                throw DesignReviewException.conflict("DESIGN_REQUEST_STATE_CONFLICT",
+                        "Phiên bản yêu cầu đã thay đổi, vui lòng tải lại trang.");
+            }
+
+            List<DesignRequestImage> existingImages = designRequestImageRepository.findByDesignRequestId(request.getId());
+            Set<String> existingRefSet = existingImages.stream()
+                    .map(DesignRequestImage::getImageReference)
+                    .collect(java.util.stream.Collectors.toSet());
+            for (String refToRemove : normalizedRemovedRefs) {
+                if (!existingRefSet.contains(refToRemove)) {
+                    throw DesignReviewException.unprocessable("IMAGE_INVALID",
+                            "Mã hình ảnh '" + refToRemove + "' không thuộc yêu cầu thiết kế này.");
+                }
+            }
+
+            int remainingAfterRemoval = existingImages.size() - normalizedRemovedRefs.size();
+            if (remainingAfterRemoval + validFiles.size() > MAX_IMAGE_COUNT) {
+                throw DesignReviewException.unprocessable("DESIGN_REQUEST_IMAGE_LIMIT_EXCEEDED",
+                        "Tổng số hình ảnh đang gắn không được vượt quá tối đa 5 hình ảnh.");
+            }
+
+            boolean hasEffectiveDesc = sanitizedDescription != null
+                    || (request.getDescription() != null && !request.getDescription().isBlank());
+            boolean hasEffectiveDesignRef = sanitizedDesignRef != null
+                    || (request.getDesignReference() != null && !request.getDesignReference().isBlank());
+            if (!hasEffectiveDesc && !hasEffectiveDesignRef && (remainingAfterRemoval + validFiles.size()) <= 0) {
+                throw DesignReviewException.badRequest("AI_INPUT_INVALID",
+                        "Yêu cầu phải có ít nhất mô tả, mẫu thiết kế hoặc một hình ảnh đính kèm.");
+            }
+
+            if (!validFiles.isEmpty()) {
+                boolean hasValidConsent = consentRepository.existsByActorAccountIdAndDesignRequestIdAndConsentVersion(
+                        member.accountId(), request.getId(), CURRENT_CONSENT_VERSION);
+                if (!hasValidConsent && !CURRENT_CONSENT_VERSION.equals(normalizedConsentVersion)) {
+                    throw DesignReviewException.unprocessable("CONSENT_REQUIRED",
+                            "Bạn cần đồng ý với điều khoản lưu trữ và thẩm duyệt hình ảnh phiên bản " + CURRENT_CONSENT_VERSION + ".");
+                }
+                return !hasValidConsent;
+            }
+            return false;
+        }));
+
+        if (!validFiles.isEmpty()) {
+            ImageRateLimiter.RateLimitResult rateCheck = imageRateLimiter.tryAcquire(member.accountId());
+            if (!rateCheck.allowed()) {
+                throw DesignReviewException.rateLimited(
+                        "IMAGE_RATE_LIMITED",
+                        "Bạn đã gửi quá 3 lượt gửi ảnh trong vòng 5 phút. Vui lòng chờ để thử lại.",
+                        rateCheck.retryAfterSeconds());
+            }
+        }
+
+        // Full MIME/size/dimension/blur validation BEFORE external upload (never swallow exceptions)
+        List<ValidatedImagePayload> validatedPayloads = validateAndCheckImages(validFiles);
+
+        // Upload new images OUTSIDE DB transaction
+        List<UploadedImageEntry> uploadedEntries = uploadPayloads(requestId, validatedPayloads);
+
+        TransactionTemplate writeTx = new TransactionTemplate(transactionManager);
+        try {
+            return writeTx.execute(status -> {
+                DesignRequest request = requestRepository.findByIdForUpdate(requestId)
+                        .or(() -> requestRepository.findByRequestReferenceForUpdate(requestId))
+                        .orElseThrow(() -> DesignReviewException.notFound("NOT_FOUND", "Không tìm thấy yêu cầu thiết kế."));
+
+                if (!member.accountId().equals(request.getOwnerAccountId())) {
+                    throw DesignReviewException.forbidden("ACCESS_DENIED", "Bạn không có quyền chỉnh sửa yêu cầu này.");
+                }
+                if (request.getReviewStatus() != ReviewStatus.CLARIFICATION_REQUIRED) {
+                    throw DesignReviewException.conflict("DESIGN_REQUEST_STATE_CONFLICT",
+                            "Yêu cầu không ở trạng thái yêu cầu làm rõ (CLARIFICATION_REQUIRED).");
+                }
+                if (!ifMatchVersion.equals(request.getRequestVersion())) {
+                    throw DesignReviewException.conflict("DESIGN_REQUEST_STATE_CONFLICT",
+                            "Phiên bản yêu cầu đã thay đổi, vui lòng tải lại trang.");
+                }
+
+                List<DesignRequestImage> existingImages = designRequestImageRepository.findByDesignRequestId(request.getId());
+                Map<String, DesignRequestImage> byRef = new LinkedHashMap<>();
+                for (DesignRequestImage img : existingImages) {
+                    byRef.put(img.getImageReference(), img);
+                }
+
+                List<DesignRequestImage> toRemove = new ArrayList<>();
+                for (String refToRemove : normalizedRemovedRefs) {
+                    DesignRequestImage found = byRef.get(refToRemove);
+                    if (found == null) {
+                        throw DesignReviewException.unprocessable("IMAGE_INVALID",
+                                "Mã hình ảnh '" + refToRemove + "' không thuộc yêu cầu thiết kế này.");
+                    }
+                    toRemove.add(found);
+                }
+
+                int remainingCount = existingImages.size() - toRemove.size();
+                if (remainingCount + uploadedEntries.size() > MAX_IMAGE_COUNT) {
+                    throw DesignReviewException.unprocessable("DESIGN_REQUEST_IMAGE_LIMIT_EXCEEDED",
+                            "Tổng số hình ảnh đang gắn không được vượt quá tối đa 5 hình ảnh.");
+                }
+
+                boolean hasEffectiveDesc = sanitizedDescription != null
+                        || (request.getDescription() != null && !request.getDescription().isBlank());
+                boolean hasEffectiveDesignRef = sanitizedDesignRef != null
+                        || (request.getDesignReference() != null && !request.getDesignReference().isBlank());
+                if (!hasEffectiveDesc && !hasEffectiveDesignRef && (remainingCount + uploadedEntries.size()) <= 0) {
+                    throw DesignReviewException.badRequest("AI_INPUT_INVALID",
+                            "Yêu cầu phải có ít nhất mô tả, mẫu thiết kế hoặc một hình ảnh đính kèm.");
+                }
+
+                List<ReferenceImageStoragePort.StoredImageObject> removedStorageObjects = toRemove.stream()
+                        .map(DesignAnalysisService::toStoredImageObject)
+                        .toList();
+
+                if (!toRemove.isEmpty()) {
+                    designRequestImageRepository.deleteAll(toRemove);
+                    designRequestImageRepository.flush();
+                }
+
+                int newVersion = request.getRequestVersion() + 1;
+                List<String> newImageRefs = new ArrayList<>();
+                for (UploadedImageEntry entry : uploadedEntries) {
+                    String imageRef = "IMG-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+                    ReferenceImageStoragePort.StoredImageObject stored = entry.stored();
                     DesignRequestImage dri = DesignRequestImage.builder()
                             .designRequestId(request.getId())
                             .imageReference(imageRef)
-                            .storagePath(storageKey)
-                            .originalFilename(origName)
-                            .contentType(contentType)
-                            .fileSizeBytes((long) bytes.length)
-                            .qualityStatus("PASS")
-                            .qualityReason("Đạt yêu cầu")
-                            .qualityScore(1.0)
+                            .storagePath(stored.storageKey())
+                            .storageProvider(stored.storageProvider())
+                            .providerAssetId(stored.assetId())
+                            .providerVersion(stored.version())
+                            .providerFormat(stored.format())
+                            .originalFilename(entry.payload().originalFilename())
+                            .contentType(entry.payload().contentType())
+                            .fileSizeBytes((long) entry.payload().bytes().length)
+                            .qualityStatus(entry.payload().qualityResult().status())
+                            .qualityReason(entry.payload().qualityResult().reason())
+                            .qualityScore(entry.payload().qualityResult().score())
                             .createdAt(Instant.now())
                             .build();
                     designRequestImageRepository.save(dri);
                     newImageRefs.add(imageRef);
-                } catch (Exception e) {
-                    log.warn("Failed to store revision image: {}", e.getMessage());
                 }
-            }
+
+                if (needsConsentRecord && CURRENT_CONSENT_VERSION.equals(normalizedConsentVersion)) {
+                    ImageConsent consent = ImageConsent.builder()
+                            .actorAccountId(member.accountId())
+                            .designRequestId(request.getId())
+                            .purpose("HUMAN_DESIGN_REVIEW")
+                            .consentVersion(CURRENT_CONSENT_VERSION)
+                            .affirmativeAction("CHECKBOX_CONFIRMED")
+                            .acceptedAt(Instant.now())
+                            .build();
+                    consentRepository.save(consent);
+                }
+
+                String imageRefsJson = null;
+                if (!newImageRefs.isEmpty()) {
+                    try {
+                        imageRefsJson = objectMapper.writeValueAsString(newImageRefs);
+                    } catch (Exception ignored) {}
+                }
+
+                CustomDesignRequestRevision revision = CustomDesignRequestRevision.builder()
+                        .requestId(request.getId())
+                        .revisionNumber(newVersion)
+                        .description(sanitizedDescription != null ? sanitizedDescription : request.getDescription())
+                        .designReference(sanitizedDesignRef != null ? sanitizedDesignRef : request.getDesignReference())
+                        .designVersion(designRingVersion != null ? designRingVersion : request.getDesignVersion())
+                        .clarificationResponse(clarificationResponse != null ? clarificationResponse.trim() : description)
+                        .imageReferencesJson(imageRefsJson)
+                        .createdAt(Instant.now())
+                        .build();
+                revisionRepository.save(revision);
+
+                if (sanitizedDescription != null) {
+                    request.setDescription(sanitizedDescription);
+                }
+                if (sanitizedDesignRef != null) {
+                    request.setDesignReference(sanitizedDesignRef);
+                    request.setDesignVersion(designRingVersion != null ? designRingVersion : 1);
+                    if (designSnapshot != null) {
+                        request.setEstimatedValue(designSnapshot.getEstimatedPrice() != null
+                                ? designSnapshot.getEstimatedPrice().setScale(0, java.math.RoundingMode.HALF_UP).longValue()
+                                : null);
+                        request.setDifficultyScore(designSnapshot.getDifficultyScore());
+                    }
+                    saveDesignSnapshot(request.getId(), sanitizedDesignRef, designSnapshot);
+                }
+
+                request.setRequestVersion(newVersion);
+                request.setReviewStatus(ReviewStatus.NEED_REVIEW);
+                request.setNextAction("AWAITING_HUMAN_REVIEW");
+                request.setUpdatedAt(Instant.now());
+                requestRepository.save(request);
+
+                if (!removedStorageObjects.isEmpty() && TransactionSynchronizationManager.isSynchronizationActive()) {
+                    TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                        @Override
+                        public void afterCommit() {
+                            deleteStorageObjectsQuietly(removedStorageObjects);
+                        }
+                    });
+                }
+
+                return mapToViewDto(request);
+            });
+        } catch (RuntimeException | Error ex) {
+            deleteStorageObjectsQuietly(uploadedEntries.stream().map(UploadedImageEntry::stored).toList());
+            throw ex;
         }
-
-        String imageRefsJson = null;
-        if (!newImageRefs.isEmpty()) {
-            try {
-                imageRefsJson = objectMapper.writeValueAsString(newImageRefs);
-            } catch (Exception ignored) {}
-        }
-
-        CustomDesignRequestRevision revision = CustomDesignRequestRevision.builder()
-                .requestId(request.getId())
-                .revisionNumber(newVersion)
-                .description(description != null ? description.trim() : request.getDescription())
-                .designReference(designReference != null ? designReference.trim() : request.getDesignReference())
-                .designVersion(designRingVersion != null ? designRingVersion : request.getDesignVersion())
-                .clarificationResponse(clarificationResponse != null ? clarificationResponse.trim() : description)
-                .imageReferencesJson(imageRefsJson)
-                .createdAt(Instant.now())
-                .build();
-        revisionRepository.save(revision);
-
-        if (description != null && !description.trim().isEmpty()) {
-            request.setDescription(description.trim());
-        }
-        if (designReference != null && !designReference.isBlank()) {
-            request.setDesignReference(designReference.trim());
-            request.setDesignVersion(designRingVersion != null ? designRingVersion : 1);
-            if (designSnapshot != null) {
-                request.setEstimatedValue(designSnapshot.getEstimatedPrice() != null
-                        ? designSnapshot.getEstimatedPrice().setScale(0, java.math.RoundingMode.HALF_UP).longValue()
-                        : null);
-                request.setDifficultyScore(designSnapshot.getDifficultyScore());
-            }
-            saveDesignSnapshot(request.getId(), designReference.trim(), designSnapshot);
-        }
-
-        request.setRequestVersion(newVersion);
-        request.setReviewStatus(ReviewStatus.NEED_REVIEW);
-        request.setNextAction("AWAITING_HUMAN_REVIEW");
-        request.setUpdatedAt(Instant.now());
-        requestRepository.save(request);
-
-        return mapToViewDto(request);
     }
 
     private boolean isPayloadMatching(DesignRequest existing,

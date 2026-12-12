@@ -11,8 +11,8 @@ import { clearCart } from './cartStorage';
 
 const SESSION_ONE = 'f81d4fae-7dec-11d0-a765-00a0c91e6bf6';
 const PACKAGE = { packageId: 5, name: 'Wax Casting cơ bản', publicPrice: '500000', requiredSessionCount: 1, minParticipants: 1, maxParticipants: 4 };
-const start = new Date(Date.now() + 5 * 24 * 3600 * 1000).toISOString();
-const end = new Date(Date.now() + 5 * 24 * 3600 * 1000 + 7200 * 1000).toISOString();
+const start = new Date(Date.now() + 2 * 24 * 3600 * 1000).toISOString();
+const end = new Date(Date.now() + 2 * 24 * 3600 * 1000 + 7200 * 1000).toISOString();
 const SESSIONS = [{ sessionReference: SESSION_ONE, scheduledStart: start, scheduledEnd: end, customerSelectable: true, remainingCapacity: 4 }];
 const QUOTE = {
   quoteRef: 'quote-ref-1', expiresAt: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
@@ -55,7 +55,7 @@ describe('the result screen after "giữ chỗ" when the hold ends', () => {
     await user.click(screen.getByRole('button', { name: 'Thêm vào giỏ' }));
     await act(async () => { await router.navigate('/workshop-booking/cart'); });
     await user.click(await screen.findByRole('checkbox', { name: 'Chọn tất cả các dòng' }));
-    await user.click(await screen.findByRole('button', { name: 'Xem báo giá và đặt chỗ' }));
+    await user.click(await screen.findByRole('button', { name: 'Chốt thông tin thanh toán' }));
     await user.type(await screen.findByLabelText(/Email nhận vé/i), 'guest@mland.vn');
     await user.type(screen.getByLabelText(/Số điện thoại liên hệ/i), '0901234567');
     await user.click(screen.getByRole('button', { name: 'Xác nhận và giữ chỗ' }));
@@ -92,7 +92,7 @@ describe('the result screen after "giữ chỗ" when the hold ends', () => {
     await user.click(screen.getByRole('button', { name: 'Thêm vào giỏ' }));
     await act(async () => { await router.navigate('/workshop-booking/cart'); });
     await user.click(await screen.findByRole('checkbox', { name: 'Chọn tất cả các dòng' }));
-    await user.click(await screen.findByRole('button', { name: 'Xem báo giá và đặt chỗ' }));
+    await user.click(await screen.findByRole('button', { name: 'Chốt thông tin thanh toán' }));
     await user.type(await screen.findByLabelText(/Email nhận vé/i), 'guest@mland.vn');
     await user.type(screen.getByLabelText(/Số điện thoại liên hệ/i), '0901234567');
     await user.click(screen.getByRole('button', { name: 'Xác nhận và giữ chỗ' }));

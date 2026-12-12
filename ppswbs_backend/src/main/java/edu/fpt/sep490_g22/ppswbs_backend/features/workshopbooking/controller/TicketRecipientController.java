@@ -75,7 +75,8 @@ public class TicketRecipientController {
         if (result.errorCode() != null) {
             HttpStatus status = "BUYER_VERIFICATION_FAILED".equals(result.errorCode())
                     ? HttpStatus.BAD_REQUEST : HttpStatus.CONFLICT;
-            throw new WorkshopBookingProblemException(status, result.errorCode(), "Buyer verification was not accepted");
+            throw new WorkshopBookingProblemException(status, result.errorCode(), "Buyer verification was not accepted")
+                    .withRemainingAttempts(result.remainingAttempts());
         }
         return ResponseEntity.ok(new BuyerVerificationResult(result.reference().buyerVerificationReference(),
                 result.reference().expiresAt()));

@@ -22,22 +22,17 @@ export function createSettlementApi(http) {
 
     // Ticket folio (operator view with the bearer; Guest customer view through folio-lookups).
     getFolio: (code, opts) => http(`${ticket(code)}/folio`, opts),
+    // FR-066a: one page (20) of the folios the rail badge counts; work ALL|COLLECT|FINALIZE, locationId, page from 0.
+    listWaitingFolios: (query = {}) => http('/api/v1/workshop-ticket-folios/waiting', { query }),
     lookupFolio: (code, proof) => http(`${ticket(code)}/folio-lookups`, { method: 'POST', body: proof, auth: false }),
     recordCollection: (code, body, key) => write(`${ticket(code)}/folio/collections`, body, key),
-    confirmTransfer: (code, collectionId, body, key) => write(`${ticket(code)}/folio/collections/${enc(collectionId)}/confirmations`, body, key),
     failCollection: (code, collectionId, body, key) => write(`${ticket(code)}/folio/collections/${enc(collectionId)}/failures`, body, key),
     voidLine: (code, lineId, body, key) => write(`${ticket(code)}/folio/lines/${enc(lineId)}/voids`, body, key),
     voidCollection: (code, collectionId, body, key) => write(`${ticket(code)}/folio/collections/${enc(collectionId)}/voids`, body, key),
-    reverseCashCollection: (code, collectionId, body, key) => write(`${ticket(code)}/folio/collections/${enc(collectionId)}/cash-reversals`, body, key),
-    recordAbsorbedUndercharge: (code, body, key) => write(`${ticket(code)}/folio/absorbed-undercharges`, body, key),
-    voidAbsorbedUndercharge: (code, reference, body, key) => write(`${ticket(code)}/folio/absorbed-undercharges/${enc(reference)}/voids`, body, key),
     grantChangeAllowance: (code, body, key) => write(`${ticket(code)}/change-allowances`, body, key),
-    allowHandover:(code, body, key) => write(`${ticket(code)}/folio/handover-exceptions`, body, key),
     listAddOns: code => http(`${ticket(code)}/folio/add-ons`),
     addCharge: (code, body, key) => write(`${ticket(code)}/folio/charges`, body, key, { suppressAccessDenied: true }),
     finalize: (code, key) => write(`${ticket(code)}/folio/finalizations`, undefined, key),
-    recordDebt: (code, body, key) => write(`${ticket(code)}/folio/debts`, body, key),
-    closeDebt: (code, body, key) => write(`${ticket(code)}/folio/debts/closures`, body, key),
     createFolioCorrection: (code, body, key) => write(`${ticket(code)}/folio/corrections`, body, key),
     getFolioCorrection: (code, ref) => http(`${ticket(code)}/folio/corrections/${enc(ref)}`),
 
@@ -45,15 +40,9 @@ export function createSettlementApi(http) {
     replaceRefundAccountKey: (body, key) => write('/api/v1/workshop-refund-account-key-replacements', body, key),
 
     // Cash book.
-    getExpectedCash: query => http('/api/v1/workshop-cash-closes/expected-cash', { query }),
     // navigation shell and dashboard (014 R-3): the differences waiting for a Manager, exactly what the home card counts.
-    listCashClosesAwaitingConfirmation: () => http('/api/v1/workshop-cash-closes', { query: { awaitingConfirmation: true } }),
-    closeCash: (body, key) => write('/api/v1/workshop-cash-closes', body, key),
-    confirmCashDifference: (cashCloseId, body, key) => write(`/api/v1/workshop-cash-closes/${enc(cashCloseId)}/difference-confirmations`, body, key),
 
     // Manager read-only lists (FR-056, FR-057).
-    listReconciliation: query => http('/api/v1/workshop-reconciliation-collections', { query }),
-    listAbsorbedUndercharges: query => http('/api/v1/workshop-absorbed-undercharges', { query }),
 
     // Bank refunds.
     listRefunds: query => http('/api/v1/workshop-refund-requests', { query }),

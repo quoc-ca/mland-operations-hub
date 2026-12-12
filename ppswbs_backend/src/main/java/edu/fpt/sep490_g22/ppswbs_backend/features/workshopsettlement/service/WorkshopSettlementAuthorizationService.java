@@ -79,6 +79,18 @@ public class WorkshopSettlementAuthorizationService {
     }
 
     /**
+     * The Staff part of {@link #requireManagerOrAssignedStaff} as a yes/no answer, with no denial audit: whether this
+     * Staff member may open the folio of a booking at that location (003.3 FR-066 counts many folios in one read, and
+     * a folio out of scope is simply not counted). The caller has already checked that the actor is an active Staff.
+     */
+    public boolean staffMayOpenFolio(CurrentAccountActor staff, Long bookingLocationId, String bookingReference) {
+        return staff != null && bookingLocationId != null
+                && staff.activeLocationIds().contains(bookingLocationId)
+                && bookingReference != null && !bookingReference.isBlank()
+                && operations.staffAssignedToBooking(staff.accountId(), bookingReference);
+    }
+
+    /**
      * 003.3 FR-038a: counter work on a refund request, which has no booking location of its own — the payer is
      * at a branch counter, so any active Staff member or a Manager may record what the payer hands over.
      */

@@ -31,6 +31,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class StaffRetailShipmentController {
 
     private final StaffRetailShipmentService service;
+    private final edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.service.StaffShopDeliveryService shopDelivery;
 
     @GetMapping
     public StaffRetailShipmentSummary.Page list(HttpServletRequest request,
@@ -50,6 +51,10 @@ public class StaffRetailShipmentController {
     @PostMapping("/{id}/transitions")
     public StaffRetailShipmentTransitionResult transition(HttpServletRequest request, @PathVariable String id,
                                                          @Valid @RequestBody StaffRetailShipmentSummary.TransitionRequest body) {
+        // Session 2026-12-09: a step by action (packing, shop delivery); the GHTK packing by nextStatus still works.
+        if (body.action() != null && !body.action().isBlank()) {
+            return shopDelivery.act(actor(request), id, body);
+        }
         return service.transition(actor(request), id, body.nextStatus(), body.expectedVersion(), body.note());
     }
 

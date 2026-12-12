@@ -40,7 +40,6 @@ class FolioCollectionServiceTest {
 
     private SettlementFinalBillRepository bills;
     private SettlementFolioCollectionRepository collections;
-    private SettlementCashDayCloseRepository cashCloses;
     private SettlementChargeRepository charges;
     private SettlementEvidenceConclusionRepository evidence;
     private FolioCollectionService service;
@@ -58,7 +57,6 @@ class FolioCollectionServiceTest {
     void setUp() {
         bills = mock(SettlementFinalBillRepository.class);
         collections = mock(SettlementFolioCollectionRepository.class);
-        cashCloses = mock(SettlementCashDayCloseRepository.class);
         charges = mock(SettlementChargeRepository.class);
         evidence = mock(SettlementEvidenceConclusionRepository.class);
         audits = mock(SettlementBusinessAuditRepository.class);
@@ -99,7 +97,7 @@ class FolioCollectionServiceTest {
         checkout = mock(PaymentGatewayCheckoutPort.class);
         when(checkout.createFinalPaymentUrl(anyString(), anyString(), anyLong(), any(), any(), anyString()))
                 .thenAnswer(invocation -> "https://pay.example/" + invocation.getArgument(0));
-        service = new FolioCollectionService(bills, collections, cashCloses, audits, balances, finalization,
+        service = new FolioCollectionService(bills, collections, audits, balances, finalization,
                 bankRefunds, paymentOwners, checkout, booking,
                 new MlandCancelledFolioCloser(mlandRemedies,
                         mock(edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementRefundRequestRepository.class),
@@ -191,6 +189,57 @@ class FolioCollectionServiceTest {
     }
 
     @Test
+    void anOddCashAmountIsRefusedBecauseCashIsTakenInWholeThousandsOnly() {
+        assertThatThrownBy(() -> service.collectCash(TICKET, 300_666, 301_000, "R", null, BRANCH, STAFF, "corr"))
+                .isInstanceOf(WorkshopSettlementValidationException.class)
+                .hasMessageContaining("CASH_AMOUNT_NOT_ROUND");
+    }
+
+    // ---- T243 (2026-12-09): the last odd balance under 5,000 is taken as cash rounded up to the next thousand ----
+
+    private void owe(long remainingVnd) {
+        folio = SettlementFinalBill.builder().billReference(BILL).bookingReference(TICKET)
+                .postPromotionAmountVnd(200_000L + remainingVnd).acceptedDepositAmountVnd(200_000L)
+                .remainingAmountVnd(remainingVnd).currencyCode("VND")
+                .lifecycleStatus(SettlementFinalBillLifecycleStatus.OPEN.name()).build();
+        when(bills.findByBookingReferenceForUpdate(TICKET)).thenReturn(Optional.of(folio));
+    }
+
+    @Test
+    void theWholeOddBalanceUnderFiveThousandIsTakenAsCashRoundedUpAndTheRoundingIsKept() {
+        owe(3_333);
+
+        var outcome = service.collectCash(TICKET, 3_333, 5_000, "R", null, BRANCH, STAFF, "corr");
+
+        assertThat(outcome.amountVnd()).isEqualTo(3_333);
+        assertThat(outcome.excessVnd()).isZero();
+        assertThat(outcome.balanceDue()).isZero();
+        assertThat(rows.get(0).getRoundingVnd()).isEqualTo(667);
+        assertThat(rows.get(0).getCashReceivedVnd()).isEqualTo(5_000);
+        assertThat(rows.get(0).getCashChangeVnd()).isEqualTo(1_000);
+        assertThat(outcome.folioStatus()).isEqualTo(SettlementFinalBillLifecycleStatus.FINALIZED.name());
+        verifyNoInteractions(bankRefunds);
+        assertThat(FolioCollectionService.cashToHandOver(3_333)).isEqualTo(4_000);
+        assertThat(FolioCollectionService.cashToHandOver(4_000)).isEqualTo(4_000);
+    }
+
+    @Test
+    void anOddCashAmountUnderFiveThousandThatIsNotTheWholeBalanceIsStillRefused() {
+        assertThatThrownBy(() -> service.collectCash(TICKET, 3_333, 4_000, "R", null, BRANCH, STAFF, "corr"))
+                .hasMessageContaining("CASH_AMOUNT_NOT_ROUND");
+        assertThat(rows).isEmpty();
+    }
+
+    @Test
+    void roundedCashBelowTheNextThousandIsRefused() {
+        owe(3_333);
+
+        assertThatThrownBy(() -> service.collectCash(TICKET, 3_333, 3_500, "R", null, BRANCH, STAFF, "corr"))
+                .hasMessageContaining("CASH_RECEIVED_BELOW_APPLIED_AMOUNT");
+        assertThat(rows).isEmpty();
+    }
+
+    @Test
     void cashNeedsABranchBecauseItMustLandInThatBranchesCashBook() {
         assertThatThrownBy(() -> service.collectCash(TICKET, 300_000, 300_000, "R", null, null, STAFF, "corr"))
                 .isInstanceOf(WorkshopSettlementValidationException.class);
@@ -207,14 +256,40 @@ class FolioCollectionServiceTest {
     }
 
     @Test
-    void cashTakenAfterTheBranchClosedBelongsToTheNextDay() {
-        LocalDate today = LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh"));
-        when(cashCloses.findByBranchIdAndBusinessDay(BRANCH, today))
-                .thenReturn(Optional.of(SettlementCashDayClose.builder().branchId(BRANCH).businessDay(today).build()));
+    void aCollectionThatWouldLeaveAnUncollectableRemainderIsRefused() {
+        folio.setRemainingAmountVnd(300_666L);
 
-        service.collectCash(TICKET, 300_000, 300_000, "RECEIPT-3", null, BRANCH, STAFF, "corr");
+        // 300,666 - 299,000 = 1,666: under 5,000 (no VNPay) and not a whole thousand (no cash).
+        assertThatThrownBy(() -> service.collectCash(TICKET, 299_000, 299_000, "R-A", null, BRANCH, STAFF, "corr"))
+                .isInstanceOf(WorkshopSettlementValidationException.class)
+                .hasMessageContaining("COLLECTION_LEAVES_UNCOLLECTABLE_REMAINDER");
+        // 300,666 - 300,000 = 666: same.
+        assertThatThrownBy(() -> service.collectCash(TICKET, 300_000, 300_000, "R-B", null, BRANCH, STAFF, "corr"))
+                .isInstanceOf(WorkshopSettlementValidationException.class)
+                .hasMessageContaining("COLLECTION_LEAVES_UNCOLLECTABLE_REMAINDER");
+        // The same rule holds for a VNPay part: 300,666 - 298,000 = 2,666.
+        assertThatThrownBy(() -> service.recordGatewayAttempt(TICKET, 298_000, "127.0.0.1", STAFF, "corr"))
+                .isInstanceOf(WorkshopSettlementValidationException.class)
+                .hasMessageContaining("COLLECTION_LEAVES_UNCOLLECTABLE_REMAINDER");
+        assertThat(rows).isEmpty();
+    }
 
-        assertThat(rows.get(0).getCashBusinessDay()).isEqualTo(today.plusDays(1));
+    @Test
+    void aRemainderTheCounterCanStillCollectIsAllowed() {
+        folio.setRemainingAmountVnd(300_666L);
+
+        // 300,666 - 295,000 = 5,666: VNPay takes it (at least 5,000, odd is fine).
+        service.collectCash(TICKET, 295_000, 295_000, "R-C", null, BRANCH, STAFF, "corr");
+        assertThat(rows).hasSize(1);
+    }
+
+    @Test
+    void aWholeThousandRemainderUnderTheVnpayFloorIsAllowedBecauseCashTakesIt() {
+        folio.setRemainingAmountVnd(300_000L);
+
+        // 300,000 - 297,000 = 3,000: whole thousand, collectable in cash.
+        service.collectCash(TICKET, 297_000, 297_000, "R-D", null, BRANCH, STAFF, "corr");
+        assertThat(rows).hasSize(1);
     }
 
     @Test
@@ -242,15 +317,16 @@ class FolioCollectionServiceTest {
     @Test
     void aBalanceMayBeCollectedInSeveralPartsAndMixedMethods() {
         service.collectCash(TICKET, 100_000, 100_000, "RECEIPT-5", null, BRANCH, STAFF, "corr");
-        var transfer = service.recordBankTransfer(TICKET, 200_000, "BANK-TX-1", "Khach A", STAFF, "corr");
+        var vnpay = service.recordGatewayAttempt(TICKET, 200_000, null, STAFF, "corr");
 
-        assertThat(transfer.status()).isEqualTo(FolioCollectionStatus.PENDING_VERIFICATION);
+        assertThat(vnpay.status()).isEqualTo(FolioCollectionStatus.PENDING_VERIFICATION);
         // FR-032: a pending part never reduces the balance.
-        assertThat(transfer.balanceDue()).isEqualTo(200_000);
-        assertThat(transfer.pendingVnd()).isEqualTo(200_000);
-        assertThat(transfer.folioStatus()).isEqualTo(SettlementFinalBillLifecycleStatus.OPEN.name());
+        assertThat(vnpay.balanceDue()).isEqualTo(200_000);
+        assertThat(vnpay.pendingVnd()).isEqualTo(200_000);
+        assertThat(vnpay.folioStatus()).isEqualTo(SettlementFinalBillLifecycleStatus.OPEN.name());
 
-        var confirmed = service.confirmBankTransfer(transfer.collectionReference(), MANAGER, "corr");
+        var confirmed = service.confirmGatewayCollection(
+                row(vnpay.collectionReference()).getExternalReference(), 200_000, "corr");
 
         assertThat(confirmed.balanceDue()).isZero();
         assertThat(confirmed.pendingVnd()).isZero();
@@ -261,39 +337,25 @@ class FolioCollectionServiceTest {
     void aPartConfirmedAfterTheFolioClosedIsRecordedInFullAndOwedBackAsExcess() {
         // T158 / FR-034: the Mland cancellation did not wait for the pending part; confirming it later never throws
         // and never reduces a balance, the whole amount goes to the excess refund.
-        var transfer = service.recordBankTransfer(TICKET, 200_000, "BANK-TX-LATE", null, STAFF, "corr");
+        var vnpay = service.recordGatewayAttempt(TICKET, 200_000, null, STAFF, "corr");
         folio.setLifecycleStatus(SettlementFinalBillLifecycleStatus.CLOSED.name());
 
-        var confirmed = service.confirmBankTransfer(transfer.collectionReference(), MANAGER, "corr");
+        var confirmed = service.confirmGatewayCollection(
+                row(vnpay.collectionReference()).getExternalReference(), 200_000, "corr");
 
         assertThat(confirmed.status()).isEqualTo(FolioCollectionStatus.CONFIRMED);
         assertThat(confirmed.excessVnd()).isEqualTo(200_000);
         assertThat(folio.getLifecycleStatus()).isEqualTo(SettlementFinalBillLifecycleStatus.CLOSED.name());
         verify(bankRefunds).open(eq(TICKET), any(), eq(RefundReason.EXCESS_OR_DUPLICATE_MONEY),
-                eq(transfer.collectionReference()), eq(200_000L), eq("corr"));
+                eq(vnpay.collectionReference()), eq(200_000L), eq("corr"));
     }
 
     @Test
     void thesSameBalanceIsNeverAssignedTwice() {
-        service.recordBankTransfer(TICKET, 300_000, "BANK-TX-2", null, STAFF, "corr");
+        service.recordGatewayAttempt(TICKET, 300_000, null, STAFF, "corr");
 
-        assertThatThrownBy(() -> service.recordBankTransfer(TICKET, 1_000, "BANK-TX-3", null, STAFF, "corr"))
+        assertThatThrownBy(() -> service.recordGatewayAttempt(TICKET, 5_000, null, STAFF, "corr"))
                 .isInstanceOf(WorkshopSettlementConflictException.class);
-    }
-
-    @Test
-    void theSameBankTransactionCannotBeRecordedTwice() {
-        folio.setRemainingAmountVnd(400_000L);
-        service.recordBankTransfer(TICKET, 100_000, "BANK-TX-4", null, STAFF, "corr");
-
-        assertThatThrownBy(() -> service.recordBankTransfer(TICKET, 100_000, "BANK-TX-4", null, STAFF, "corr"))
-                .isInstanceOf(WorkshopSettlementConflictException.class);
-    }
-
-    @Test
-    void aTransferWithoutItsReferenceIsRefused() {
-        assertThatThrownBy(() -> service.recordBankTransfer(TICKET, 100_000, "  ", null, STAFF, "corr"))
-                .isInstanceOf(WorkshopSettlementValidationException.class);
     }
 
     // ---- gateway parts ----
@@ -367,13 +429,13 @@ class FolioCollectionServiceTest {
     }
 
     @Test
-    void aPendingTransferMayAlsoBeFailedAndAFailedPartCannotBeFailedAgain() {
-        var transfer = service.recordBankTransfer(TICKET, 300_000, "BANK-TX-9", null, STAFF, "corr");
+    void aFailedPartCannotBeFailedAgain() {
+        var vnpay = service.recordGatewayAttempt(TICKET, 300_000, null, STAFF, "corr");
 
-        service.markPendingFailed(transfer.collectionReference(), MANAGER, "Khong thay tien ve", "corr");
+        service.markPendingFailed(vnpay.collectionReference(), MANAGER, "Khong thay tien ve", "corr");
 
-        assertThat(row(transfer.collectionReference()).getStatus()).isEqualTo(FolioCollectionStatus.FAILED);
-        assertThatThrownBy(() -> service.markPendingFailed(transfer.collectionReference(), MANAGER, "Lan hai", "c"))
+        assertThat(row(vnpay.collectionReference()).getStatus()).isEqualTo(FolioCollectionStatus.FAILED);
+        assertThatThrownBy(() -> service.markPendingFailed(vnpay.collectionReference(), MANAGER, "Lan hai", "c"))
                 .isInstanceOf(WorkshopSettlementConflictException.class)
                 .hasMessageContaining("COLLECTION_NOT_PENDING");
     }
@@ -499,52 +561,15 @@ class FolioCollectionServiceTest {
         assertThat(outcome.balanceDue()).isZero();
     }
 
-    // ---- finalization, handover and debt (T095) ----
+    // ---- finalization and handover (T095) ----
 
     @Test
     void anUnprovenPartKeepsTheFolioOpenUntilItIsConfirmed() {
-        service.recordBankTransfer(TICKET, 300_000, "BANK-TX-5", null, STAFF, "corr");
+        service.recordGatewayAttempt(TICKET, 300_000, null, STAFF, "corr");
 
         SettlementFinalBill afterRecord = finalization.finalizeIfSettled(folio, "corr");
 
         assertThat(afterRecord.getLifecycleStatus()).isEqualTo(SettlementFinalBillLifecycleStatus.OPEN.name());
     }
 
-    @Test
-    void aHandoverBeforeVerificationIsAManagerExceptionThatDoesNotFinalizeTheFolio() {
-        service.recordBankTransfer(TICKET, 300_000, "BANK-TX-6", null, STAFF, "corr");
-
-        SettlementFinalBill saved = finalization.approveHandoverException(TICKET, MANAGER, "Khach phai di gap",
-                "corr");
-
-        assertThat(saved.getHandoverApprovedByAccountId()).isEqualTo(MANAGER);
-        assertThat(saved.getHandoverReason()).isEqualTo("Khach phai di gap");
-        assertThat(saved.getLifecycleStatus()).isEqualTo(SettlementFinalBillLifecycleStatus.OPEN.name());
-        assertThat(finalization.mayHandOver(saved)).isTrue();
-    }
-
-    @Test
-    void aHandoverExceptionNeedsAReason() {
-        assertThatThrownBy(() -> finalization.approveHandoverException(TICKET, MANAGER, "   ", "corr"))
-                .isInstanceOf(WorkshopSettlementValidationException.class);
-    }
-
-    @Test
-    void aDebtIsTheBalanceDueAndIsRecordedAndClosedWithAReason() {
-        SettlementFinalBill withDebt = finalization.recordDebt(TICKET, MANAGER, "Khach xin no", "corr");
-        assertThat(withDebt.getDebtAmountVnd()).isEqualTo(300_000);
-        assertThat(withDebt.getDebtRecordedByAccountId()).isEqualTo(MANAGER);
-
-        assertThatThrownBy(() -> finalization.recordDebt(TICKET, MANAGER, "  ", "corr"))
-                .isInstanceOf(WorkshopSettlementValidationException.class);
-
-        SettlementFinalBill closed = finalization.closeDebt(TICKET, MANAGER, "Khach da tra", "corr");
-        assertThat(closed.getDebtClosedAt()).isNotNull();
-    }
-
-    @Test
-    void closingADebtThatWasNeverRecordedIsRefused() {
-        assertThatThrownBy(() -> finalization.closeDebt(TICKET, MANAGER, "Khong co no", "corr"))
-                .isInstanceOf(WorkshopSettlementConflictException.class);
-    }
 }

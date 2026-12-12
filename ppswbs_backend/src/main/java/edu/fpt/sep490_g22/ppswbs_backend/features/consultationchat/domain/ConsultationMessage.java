@@ -38,10 +38,36 @@ public class ConsultationMessage {
     @Column(name = "message_text", nullable = false, columnDefinition = "TEXT")
     private String messageText;
 
+    @Column(name = "image_urls", columnDefinition = "TEXT")
+    private String imageUrls;
+
     @Column(name = "correlation_id", length = 64)
     private String correlationId;
 
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
+
+    public java.util.List<String> getImageList() {
+        if (imageUrls == null || imageUrls.isBlank()) return java.util.List.of();
+        try {
+            return new com.fasterxml.jackson.databind.ObjectMapper().readValue(
+                    imageUrls,
+                    new com.fasterxml.jackson.core.type.TypeReference<java.util.List<String>>() {});
+        } catch (Exception e) {
+            return java.util.List.of();
+        }
+    }
+
+    public void setImageList(java.util.List<String> list) {
+        if (list == null || list.isEmpty()) {
+            this.imageUrls = null;
+            return;
+        }
+        try {
+            this.imageUrls = new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(list);
+        } catch (Exception e) {
+            this.imageUrls = null;
+        }
+    }
 }

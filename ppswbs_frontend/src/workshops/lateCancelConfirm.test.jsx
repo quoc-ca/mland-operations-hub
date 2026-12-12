@@ -3,6 +3,7 @@ import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { json, mockFetch } from '../test/render';
+import { I18nProvider } from '../shared/i18n/I18nProvider';
 import { GroupDetailCard } from './GroupDetailCard';
 import { addCartLine, cartLineMax, clearCart, updateCartLineParticipants } from './cartStorage';
 
@@ -22,7 +23,7 @@ const CANCEL = 'POST /api/v1/workshop-tickets/WT-7/cancellations';
 const PREVIEW = 'GET /api/v1/workshop-ticket-cancellation-previews';
 
 async function startCancel(user, hours) {
-  render(<GroupDetailCard group={group(ticketStartingIn(hours))} authorization="Bearer member-token" onTicketUpdated={() => {}} />);
+  render(<I18nProvider initialLanguage="vi"><GroupDetailCard group={group(ticketStartingIn(hours))} authorization="Bearer member-token" onTicketUpdated={() => {}} /></I18nProvider>);
   await user.click(screen.getByRole('button', { name: 'Hủy vé' }));
   await user.type(screen.getByLabelText('Lý do hủy'), 'Bận việc');
   await user.click(screen.getByRole('button', { name: 'Xác nhận hủy vé' }));
@@ -64,16 +65,27 @@ describe('003.3 FR-042b late cancellation asks once more', () => {
   });
 });
 
-describe('003.1 2026-11-30 cart quantity is held at the package bound', () => {
+describe('003.1 2026-12-01 cart quantity is held at the seats left, not a package maximum', () => {
   beforeEach(() => { clearCart(); });
 
-  it('typing above the package maximum keeps the maximum', () => {
+  it('typing above the seats left keeps the seats left; a stale package maximum is ignored', () => {
     const [line] = addCartLine({
       packageId: 5, packageName: 'Wax', pricePerParticipantVnd: 1, locationId: 1, sessionReferences: [SESSION],
-      participantCount: 2, minParticipants: 1, maxParticipants: 3, packageMaxParticipants: 8,
+      participantCount: 2, minParticipants: 1, maxParticipants: 12, packageMaxParticipants: 8,
     });
-    expect(cartLineMax(line)).toBe(8);
+    expect(cartLineMax(line)).toBe(12);
     const [updated] = updateCartLineParticipants(line.lineId, 50);
-    expect(updated.participantCount).toBe(8);
+    expect(updated.participantCount).toBe(12);
+  });
+
+  it('adding the same package and sessions again adds to the existing line instead of a new one', () => {
+    const base = { packageId: 5, packageName: 'Wax', pricePerParticipantVnd: 1, locationId: 1, sessionReferences: [SESSION], minParticipants: 1 };
+    addCartLine({ ...base, participantCount: 2, maxParticipants: 10 });
+    const cart = addCartLine({ ...base, participantCount: 3, maxParticipants: 10 });
+    expect(cart).toHaveLength(1);
+    expect(cart[0].participantCount).toBe(5);
+    const capped = addCartLine({ ...base, participantCount: 9, maxParticipants: 8 });
+    expect(capped).toHaveLength(1);
+    expect(capped[0].participantCount).toBe(8);
   });
 });

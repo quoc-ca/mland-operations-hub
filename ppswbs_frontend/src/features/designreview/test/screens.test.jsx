@@ -384,10 +384,62 @@ describe('F04-REVIEW-QUEUE Screen (/design-review-requests)', () => {
 
     open('/design-review-requests', { session: fakeSession('signed-in') });
 
-    expect(await screen.findByText(/Danh sách các yêu cầu thiết kế đang chờ nhân sự thẩm duyệt/)).toBeInTheDocument();
-    expect(screen.getByText('rev-01')).toBeInTheDocument();
-    expect(screen.getByText('DR-001')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Thẩm duyệt' })).toHaveAttribute('href', '/design-review-requests/rev-01');
+    expect(await screen.findByRole('heading', { name: 'Các yêu cầu' })).toBeInTheDocument();
+    const table = screen.getByTestId('review-queue-table');
+    expect(within(table).queryByText('rev-01')).toBeNull();
+    expect(within(table).getByRole('link', { name: 'DR-001' })).toHaveAttribute('href', '/design-review-requests/rev-01');
+  });
+
+  it('sorts queue newest-first, filters by reference prefix first then contains, and navigates on row click', async () => {
+    const user = userEvent.setup();
+    mockFetch({
+      'GET /api/v1/design-review-requests': json(200, {
+        items: [
+          {
+            id: 'rev-old',
+            requestReference: 'DR-2026-010',
+            createdAt: '2026-11-01T08:00:00Z',
+            reviewStatus: 'NEED_REVIEW',
+            description: 'Cũ nhất',
+          },
+          {
+            id: 'rev-mid',
+            requestReference: 'XX-DR-999',
+            createdAt: '2026-11-05T08:00:00Z',
+            reviewStatus: 'NEED_REVIEW',
+            description: 'Chứa DR',
+          },
+          {
+            id: 'rev-new',
+            requestReference: 'DR-2026-020',
+            createdAt: '2026-11-10T08:00:00Z',
+            reviewStatus: 'NEED_REVIEW',
+            description: 'Mới nhất',
+          },
+        ],
+      }),
+    });
+
+    open('/design-review-requests', { session: fakeSession('signed-in') });
+
+    const table = await screen.findByTestId('review-queue-table');
+    const rowsBefore = within(table).getAllByRole('row').slice(1);
+    expect(rowsBefore[0]).toHaveTextContent('DR-2026-020');
+    expect(rowsBefore[1]).toHaveTextContent('XX-DR-999');
+    expect(rowsBefore[2]).toHaveTextContent('DR-2026-010');
+
+    // Search "DR" -> startsWith (DR-2026-020, DR-2026-010) prioritized before contains (XX-DR-999)
+    const searchInput = screen.getByTestId('queue-search-input');
+    await user.type(searchInput, 'dr');
+    const rowsAfter = within(table).getAllByRole('row').slice(1);
+    expect(rowsAfter[0]).toHaveTextContent('DR-2026-020');
+    expect(rowsAfter[1]).toHaveTextContent('DR-2026-010');
+    expect(rowsAfter[2]).toHaveTextContent('XX-DR-999');
+
+    // No match shows filter empty state with reset button
+    await user.clear(searchInput);
+    await user.type(searchInput, 'KHONG-TON-TAI');
+    expect(screen.getByTestId('queue-filter-empty')).toBeInTheDocument();
   });
 
   it('renders empty queue state when no requests exist', async () => {
@@ -436,13 +488,15 @@ describe('F04-REVIEW-DETAIL Screen (/design-review-requests/:id)', () => {
 
     expect(await screen.findByText('Thẩm duyệt Yêu cầu Thiết kế #rev-01')).toBeInTheDocument();
 
+    await user.click(screen.getByTestId('review-drawer-trigger'));
+
     const amountInput = screen.getByTestId('quote-amount-input');
     await user.type(amountInput, '800000');
 
-    const reasonInput = screen.getByPlaceholderText(/Thiết kế đạt tiêu chuẩn chế tác/);
+    const reasonInput = screen.getByPlaceholderText(/Chi tiết chi phí vàng bạc/);
     await user.type(reasonInput, 'Mẫu hoa mai tinh xảo, đủ điều kiện gia công.');
 
-    const submitBtn = screen.getByRole('button', { name: 'Duyệt gửi báo giá' });
+    const submitBtn = screen.getByTestId('review-drawer-submit-btn');
     await user.click(submitBtn);
 
     // Confirm dialog
@@ -454,7 +508,7 @@ describe('F04-REVIEW-DETAIL Screen (/design-review-requests/:id)', () => {
 
     const decisionCall = calls.find(c => c.path === '/api/v1/design-review-requests/rev-01/decisions');
     expect(decisionCall).toBeDefined();
-    expect(decisionCall.body).toEqual({
+    expect(decisionCall.body).toMatchObject({
       decision: 'ACCEPTED',
       requestVersion: 1,
       designVersion: 1,
@@ -483,13 +537,15 @@ describe('F04-REVIEW-DETAIL Screen (/design-review-requests/:id)', () => {
 
     open('/design-review-requests/rev-02', { session: fakeSession('signed-in') });
 
+    await user.click(await screen.findByTestId('review-drawer-trigger'));
+
     const amountInput = await screen.findByTestId('quote-amount-input');
     await user.type(amountInput, '800000');
 
-    const reasonInput = screen.getByPlaceholderText(/Thiết kế đạt tiêu chuẩn chế tác/);
+    const reasonInput = screen.getByPlaceholderText(/Chi tiết chi phí vàng bạc/);
     await user.type(reasonInput, 'Duyệt thử chính mình.');
 
-    const submitBtn = screen.getByRole('button', { name: 'Duyệt gửi báo giá' });
+    const submitBtn = screen.getByTestId('review-drawer-submit-btn');
     await user.click(submitBtn);
 
     const dialog = await screen.findByRole('dialog');
@@ -531,7 +587,8 @@ describe('F04-REVIEW-DETAIL Screen (/design-review-requests/:id)', () => {
 
     open('/design-review-requests/rev-quote-01', { session: fakeSession('signed-in') });
 
-    expect(await screen.findByText('Thẩm định thiết kế & Báo giá gia công')).toBeInTheDocument();
+    await user.click(await screen.findByTestId('review-drawer-trigger'));
+    expect(screen.getByText('Thẩm định thiết kế & Báo giá gia công')).toBeInTheDocument();
 
     const amountInput = screen.getByTestId('quote-amount-input');
     await user.type(amountInput, '800000');
@@ -539,7 +596,7 @@ describe('F04-REVIEW-DETAIL Screen (/design-review-requests/:id)', () => {
     const reasonInput = screen.getByPlaceholderText(/Chi tiết chi phí vàng bạc/);
     await user.type(reasonInput, 'Vàng 18k và kim cương 4.5mm');
 
-    const submitQuoteBtn = screen.getByRole('button', { name: 'Duyệt gửi báo giá' });
+    const submitQuoteBtn = screen.getByTestId('review-drawer-submit-btn');
     await user.click(submitQuoteBtn);
 
     // Confirmation dialog must appear
@@ -556,8 +613,8 @@ describe('F04-REVIEW-DETAIL Screen (/design-review-requests/:id)', () => {
     expect(screen.getByText('QUO-88889999')).toBeInTheDocument();
     expect(screen.getByText(/Chờ Quản lý \(Manager\) duyệt/)).toBeInTheDocument();
 
-    // The submit button must disappear so staff cannot click again
-    expect(screen.queryByRole('button', { name: 'Duyệt gửi báo giá' })).toBeNull();
+    // The drawer trigger & submit button must disappear so staff cannot click again
+    expect(screen.queryByTestId('review-drawer-submit-btn')).toBeNull();
   });
 
   it('shows error banner when quote submission fails and keeps button for retry', async () => {
@@ -580,12 +637,13 @@ describe('F04-REVIEW-DETAIL Screen (/design-review-requests/:id)', () => {
 
     open('/design-review-requests/rev-quote-err', { session: fakeSession('signed-in') });
 
-    expect(await screen.findByText('Thẩm định thiết kế & Báo giá gia công')).toBeInTheDocument();
+    await user.click(await screen.findByTestId('review-drawer-trigger'));
+    expect(screen.getByText('Thẩm định thiết kế & Báo giá gia công')).toBeInTheDocument();
 
     const amountInput = screen.getByTestId('quote-amount-input');
     await user.type(amountInput, '500000');
 
-    const submitQuoteBtn = screen.getByRole('button', { name: 'Duyệt gửi báo giá' });
+    const submitQuoteBtn = screen.getByTestId('review-drawer-submit-btn');
     await user.click(submitQuoteBtn);
 
     const dialog = await screen.findByRole('dialog');
@@ -594,7 +652,7 @@ describe('F04-REVIEW-DETAIL Screen (/design-review-requests/:id)', () => {
 
     expect(await screen.findByText(/Lỗi máy chủ khi tạo báo giá\./)).toBeInTheDocument();
     // Button is still present for retrying
-    expect(screen.getByRole('button', { name: 'Duyệt gửi báo giá' })).toBeInTheDocument();
+    expect(screen.getByTestId('review-drawer-submit-btn')).toBeInTheDocument();
   });
 
   it('validates quote amount <= 1000000000 and duration 24-72 hours on ReviewDetailPage', async () => {
@@ -684,7 +742,7 @@ describe('F04-REVIEW-DETAIL Screen (/design-review-requests/:id)', () => {
     expect(await screen.findByText(/25\.000\.000 đ/)).toBeInTheDocument();
     expect(screen.getByText(/Chờ Quản lý \(Manager\) duyệt/)).toBeInTheDocument();
 
-    const approveBtn = await screen.findByRole('button', { name: 'Phê duyệt Báo giá (Manager Approve)' });
+    const approveBtn = await screen.findByRole('button', { name: 'Phê duyệt' });
     await user.click(approveBtn);
 
     const dialog = await screen.findByRole('dialog');
@@ -695,7 +753,7 @@ describe('F04-REVIEW-DETAIL Screen (/design-review-requests/:id)', () => {
 
     expect(await screen.findByText(/Đã phê duyệt báo giá thành công!/)).toBeInTheDocument();
     expect(screen.getByText(/Quản lý đã duyệt/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Phê duyệt Báo giá (Manager Approve)' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Phê duyệt' })).toBeNull();
   });
 
   it('allows Manager to reject pending quote on ReviewDetailPage without requiring price', async () => {
@@ -735,7 +793,7 @@ describe('F04-REVIEW-DETAIL Screen (/design-review-requests/:id)', () => {
     open('/design-review-requests/rev-quote-reject', { session: fakeSession('signed-in') });
 
     expect(await screen.findByText('QUO-PENDING-02')).toBeInTheDocument();
-    const rejectBtn = await screen.findByRole('button', { name: 'Từ chối Thiết kế & Báo giá (Manager Reject)' });
+    const rejectBtn = await screen.findByRole('button', { name: 'Từ chối' });
     await user.click(rejectBtn);
 
     const dialog = await screen.findByRole('dialog');

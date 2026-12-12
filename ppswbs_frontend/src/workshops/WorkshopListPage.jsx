@@ -1,12 +1,18 @@
 import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router';
 import './workshopList.css';
 import { listWorkshopPackages } from '../api/workshops';
 import { useFormat, useT } from '../shared/i18n/I18nProvider';
 import { messages } from './messages';
 import { PackageImage } from './PackageImage';
-import { Paginator, usePaged } from '../shared/ui/Paginator';
 import PackageReviewSummary from '../features/reviewmanagement/ui/PackageReviewSummary';
-import { offersForPackage, usePublicWorkshopPrograms, WorkshopOfferBadges, WorkshopOfferPrice } from '../features/loyalty-promotion/publicOffers';
+import {
+  offersForPackage,
+  usePublicWorkshopPrograms,
+  WorkshopOfferBadges,
+  WorkshopOfferPrice,
+} from '../features/loyalty-promotion/publicOffers';
+import { hasWorkshopOffers, WorkshopOfferModal } from './WorkshopOfferModal';
 
 export function WorkshopListPage() {
   const t = useT(messages);
@@ -15,7 +21,7 @@ export function WorkshopListPage() {
   const [packages, setPackages] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
-  const paged = usePaged(packages, 9, packages);
+  const [activeOfferModal, setActiveOfferModal] = useState(null);
 
   const fetchPackages = async () => {
     setLoading(true);
@@ -35,103 +41,106 @@ export function WorkshopListPage() {
   }, []);
 
   return (
-    <main className="container public-page">
-      <p className="eyebrow">{t('list.eyebrow')}</p>
-      <h1>{t('list.title')}</h1>
-      <p className="lead">
-        {t('list.lead')}
-      </p>
-
-      <div
-        style={{
-          margin: '20px 0 28px',
-          padding: '14px 20px',
-          backgroundColor: '#fefce8',
-          border: '1px solid #fde047',
-          borderRadius: '8px',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          flexWrap: 'wrap',
-          gap: '12px',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-          <span style={{ fontSize: '1.4rem' }}>💍</span>
-          <span style={{ fontSize: '14px', color: '#1e293b' }}>
-            {t('list.designPrompt')}
-          </span>
-        </div>
-        <a
-          href="/workshops/PKG-COUPLE-SILVER/design"
-          className="button outline"
-          style={{ height: '36px', fontSize: '13px', whiteSpace: 'nowrap' }}
-        >
-          {t('list.designCta')}
-        </a>
-      </div>
+    <main className="wk-page">
+      <h1 className="wk-title">{t('list.title')}</h1>
 
       {loading && (
-        <div className="empty-state">
+        <div className="wk-state-box" role="status" aria-live="polite">
+          <div className="wk-spinner" aria-hidden="true" />
           <p>{t('list.loading')}</p>
         </div>
       )}
 
       {error && !loading && (
-        <div className="empty-state">
-          <p className="status" style={{ color: '#b00', borderColor: '#b00' }}>
-            {error}
-          </p>
-          <div style={{ marginTop: '16px' }}>
-            <button type="button" className="button outline" onClick={fetchPackages}>
-              {t('list.retry')}
-            </button>
-          </div>
+        <div className="wk-state-box" role="alert">
+          <p className="wk-error-text">{error}</p>
+          <button type="button" className="wk-retry-btn" onClick={fetchPackages}>
+            {t('list.retry')}
+          </button>
         </div>
       )}
 
       {!loading && !error && packages.length === 0 && (
-        <div className="empty-state">
+        <div className="wk-state-box">
           <p>{t('list.empty')}</p>
         </div>
       )}
 
       {!loading && !error && packages.length > 0 && (
         <div className="wk-grid">
-          {paged.pageItems.map((pkg, idx) => {
+          {packages.map((pkg, idx) => {
             const sessionCount = pkg.requiredSessionCount || 1;
+            const durationHours = sessionCount * 2;
             const offers = offersForPackage(pkg, programs);
+            const hasOffers = hasWorkshopOffers(offers);
+
             return (
               <article className="wk-card" key={pkg.packageId}>
-                <PackageImage
-                  packageId={pkg.packageId}
-                  imageMediaId={pkg.imageMediaId}
-                  alt={pkg.name}
-                  fallback={(
-                    <div className={`ring-visual ${idx % 2 === 0 ? 'gold' : 'pair'}`} aria-label={t('list.visualAria')}>
-                      <span />
-                    </div>
-                  )}
-                />
+                <div className="wk-media">
+                  <PackageImage
+                    packageId={pkg.packageId}
+                    imageMediaId={pkg.imageMediaId}
+                    alt={pkg.name}
+                    fallback={
+                      <div
+                        className={`ring-visual ${idx % 2 === 0 ? 'gold' : 'pair'}`}
+                        aria-label={t('list.visualAria')}
+                      >
+                        <span />
+                      </div>
+                    }
+                  />
+                </div>
+
                 <div className="wk-body">
                   <h2 className="wk-name">{pkg.name}</h2>
                   <p className="wk-desc">{pkg.description}</p>
+
                   <div className="wk-chips">
-                    <span className="wk-chip">{t('list.sessions', { count: sessionCount })}</span>
-                    <span className="wk-chip">👥 {pkg.minParticipants === pkg.maxParticipants ? t('list.tickets', { count: pkg.maxParticipants }) : t('list.ticketsRange', { min: pkg.minParticipants, max: pkg.maxParticipants })}</span>
-                    {/* Only worth saying on the card when the package spans several sessions; the package page has the full rules. */}
-                    {sessionCount > 1 && pkg.sameLocationRequired && <span className="wk-chip">{t('list.sameBranch')}</span>}
+                    <span className="wk-chip">
+                      {t('list.sessionsHours', { count: sessionCount, hours: durationHours })}
+                    </span>
+                    {Number(pkg.minParticipants) > 1 && (
+                      <span className="wk-chip">👥 {t('list.ticketsMin', { min: pkg.minParticipants })}</span>
+                    )}
+                    {sessionCount > 1 && pkg.sameLocationRequired && (
+                      <span className="wk-chip">{t('list.sameBranch')}</span>
+                    )}
                   </div>
-                  {/* FR-052: price after the best automatic discount, from 006's public gate; plain price when none. */}
+
                   <p className="wk-price">
-                    <WorkshopOfferPrice
-                      offers={offers}
-                      fallback={format.money(String(Math.round(Number(pkg.publicPrice || 0))))}
-                    /> <small>{t('list.perPerson')}</small>
+                    {pkg.publicPrice != null ? (
+                      <>
+                        <WorkshopOfferPrice
+                          offers={offers}
+                          fallback={format.money(String(Math.round(Number(pkg.publicPrice))))}
+                        />{' '}
+                        <small>{t('list.perPerson')}</small>
+                      </>
+                    ) : (
+                      <span>{t('list.pricePending')}</span>
+                    )}
                   </p>
-                  <WorkshopOfferBadges offers={offers} />
+
+                  {hasOffers && (
+                    <button
+                      type="button"
+                      className="wk-offer-trigger"
+                      onClick={() => setActiveOfferModal({ pkg, offers })}
+                      aria-label={t('list.offerTapHint')}
+                      title={t('list.offerTapHint')}
+                    >
+                      <WorkshopOfferBadges offers={offers} />
+                    </button>
+                  )}
+
                   <div className="wk-actions">
-                    <a className="button primary" href={`/workshops/${pkg.packageId}?focus=schedule`}>{t('list.choose')}</a>
+                    <Link
+                      className="wk-book-btn"
+                      to={`/workshops/${encodeURIComponent(pkg.packageId)}?focus=schedule`}
+                    >
+                      {t('list.choose')}
+                    </Link>
                   </div>
                 </div>
               </article>
@@ -139,9 +148,16 @@ export function WorkshopListPage() {
           })}
         </div>
       )}
-      {!loading && !error && <Paginator page={paged.page} pageCount={paged.pageCount} onChange={paged.setPage} label={t('list.pagerLabel')} />}
+
+      {activeOfferModal && (
+        <WorkshopOfferModal
+          pkg={activeOfferModal.pkg}
+          offers={activeOfferModal.offers}
+          onClose={() => setActiveOfferModal(null)}
+        />
+      )}
+
       <PackageReviewSummary allPackages />
     </main>
   );
 }
-

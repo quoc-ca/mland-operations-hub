@@ -71,3 +71,12 @@
 .retail-payment-details .retail-minus small{color:#9ca3af;font-weight:400}
 .retail-payment-details .retail-saved{margin-top:-8px;font-size:12px}
 .retail-payment-details .retail-saved strong{color:#ee4d2d;font-weight:600}
+/* Session 2026-12-09: delivery that is not possible (pickup only) and the shop-delivery window (FR-08-057/058). */
+.retail-fulfilment-options label.disabled{cursor:not-allowed;opacity:.75}
+.retail-fulfilment-options label.disabled .fulfil-name small{color:#b42318}
+.retail-delivery-window{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 0;padding:10px 12px;border:1px dashed #e5e7eb;border-radius:7px}
+.retail-delivery-window legend{padding:0 4px;font-size:12px;font-weight:700;color:#31415d}
+.retail-delivery-window label{display:flex;align-items:center;gap:6px;padding:6px 10px;border:1px solid #e5e7eb;border-radius:7px;font-size:13px;cursor:pointer}
+.retail-delivery-window label.selected{border-color:#b4a500;background:#fffef0}
+.retail-delivery-window input{accent-color:#b4a500}
+.retail-delivery-window small{color:#606771}

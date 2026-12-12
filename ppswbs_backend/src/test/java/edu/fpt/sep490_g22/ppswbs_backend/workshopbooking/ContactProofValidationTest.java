@@ -25,7 +25,9 @@ class ContactProofValidationTest {
     @Test
     void theBuyerVerificationRequestRefusesBothOrNeitherContactValue() {
         BuyerVerificationService service = new BuyerVerificationService(mock(BookingGroupRepository.class),
-                mock(BookingBuyerVerificationRepository.class), mock(GroupNotificationService.class),
+                mock(BookingBuyerVerificationRepository.class),
+                mock(edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.dao.TicketBookingRepository.class),
+                mock(GroupNotificationService.class),
                 Duration.ofMinutes(10), Duration.ofMinutes(15), Duration.ofSeconds(60), 5, 5);
 
         assertThatThrownBy(() -> service.requestChallenge("GRP-X", "a@b.test", "0900000001", "corr"))
@@ -40,7 +42,8 @@ class ContactProofValidationTest {
     void aValidationRefusalAnswers400WithTheSameCodeOnTheRouteBoundary() throws Exception {
         GroupPaymentService payments = mock(GroupPaymentService.class);
         BookingGroupRecoveryService recovery = mock(BookingGroupRecoveryService.class);
-        when(recovery.resolveActor(any())).thenReturn(new BookingGroupRecoveryService.Actor(null));
+        // The payment route resolves its actor with the verified-member check (since 23faabff).
+        when(recovery.resolveVerifiedPaymentActor(any())).thenReturn(new BookingGroupRecoveryService.Actor(null));
         when(payments.initiate(anyString(), anyString(), any(), any(), any(), any()))
                 .thenThrow(new BookingValidationException("Exactly one of contactEmail or contactPhone is required"));
         MockMvc mvc = MockMvcBuilders.standaloneSetup(new GroupPaymentController(payments, recovery,

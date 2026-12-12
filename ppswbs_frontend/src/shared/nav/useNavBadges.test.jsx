@@ -14,11 +14,10 @@ const read = () => JSON.parse(screen.getByTestId('badges').textContent);
 const mount = (role, session = fakeSession()) => render(<AuthProvider source={session}><Probe role={role} /></AuthProvider>);
 
 const counts = (overrides = {}) => ({
-  'GET /api/v1/late-payment-reviews': json(200, [{}, {}, {}]),
   'GET /api/v1/workshop-change-requests': json(200, [{}, {}]),
   'GET /api/v1/design-review-requests': json(200, { items: [{}] }),
   'GET /api/v1/workshop-refund-requests/waiting-count': json(200, { waiting: 4 }),
-  'GET /api/v1/workshop-cash-closes/awaiting-confirmation-count': json(200, { waiting: 1 }),
+  'GET /api/v1/workshop-ticket-folios/waiting-count': json(200, { waiting: 5 }),
   // One of the two orders is paid and waiting for production.
   'GET /api/v1/staff/custom-orders': json(200, [{ status: 'PAID', productionStatus: 'PENDING' }, { status: 'QUOTE_PENDING' }]),
   'GET /api/v1/consultations': json(200, { items: [{ claimantRole: null }, { claimantRole: 'STAFF' }], nextCursor: null, hasMore: false }),
@@ -37,14 +36,22 @@ describe('useNavBadges', () => {
     expect(read().counts).toEqual({
       'customers/design-review': 1, 'customers/custom-orders-ops': 1, 'customers/consultations': 1, customers: 3,
       'tickets/change-requests': 2, 'tickets/refunds': 4, tickets: 6,
-      'collect/cash-close': 1, 'collect/late-payments': 3, collect: 4,
+      'collect/folio': 5, collect: 5,
     });
+  });
+
+  it('shows no ticket bill badge when the waiting folio count cannot be read or is not a count (FR-066)', async () => {
+    mockFetch(counts({ 'GET /api/v1/workshop-ticket-folios/waiting-count': json(200, { waiting: -1 }) }));
+    mount('MANAGER');
+    await waitFor(() => expect(read().status).toBe('ready'));
+    expect(read().counts).not.toHaveProperty('collect/folio');
+    expect(read().counts).not.toHaveProperty('collect');
+    expect(read().counts['tickets/refunds']).toBe(4);
   });
 
   it('leaves out a count that cannot be read, and the group it would have completed, and stays ready', async () => {
     mockFetch(counts({
       'GET /api/v1/workshop-refund-requests/waiting-count': json(500, { code: 'X' }),
-      'GET /api/v1/workshop-cash-closes/awaiting-confirmation-count': json(200, {}),
     }));
     mount('MANAGER');
     await waitFor(() => expect(read().status).toBe('ready'));
@@ -52,9 +59,6 @@ describe('useNavBadges', () => {
     expect(shown['tickets/change-requests']).toBe(2);
     expect(shown).not.toHaveProperty('tickets/refunds');
     expect(shown).not.toHaveProperty('tickets');
-    expect(shown).not.toHaveProperty('collect/cash-close');
-    expect(shown).not.toHaveProperty('collect');
-    expect(shown['collect/late-payments']).toBe(3);
   });
 
   const hour = 60 * 60 * 1000;
@@ -75,6 +79,8 @@ describe('useNavBadges', () => {
     // Two of the three open conversations are unclaimed.
     'GET /api/v1/consultations': json(200, { items: [{ claimantRole: null }, { claimantRole: 'STAFF' }, { claimantRole: null }], nextCursor: null, hasMore: false }),
     'GET /api/v1/staff/custom-orders': json(200, [{ status: 'PAID', productionStatus: 'PENDING' }, { status: 'IN_PRODUCTION', productionStatus: 'IN_PRODUCTION' }]),
+    // The backend counts only the folios this Staff may open (FR-066).
+    'GET /api/v1/workshop-ticket-folios/waiting-count': json(200, { waiting: 2 }),
     ...overrides,
   });
 
@@ -87,8 +93,9 @@ describe('useNavBadges', () => {
       'retail/orders': 2, retail: 2,
       'tickets/change-requests': 3, tickets: 3,
       'customers/design-review': 1, 'customers/custom-orders-ops': 1, 'customers/consultations': 2, customers: 4,
+      'collect/folio': 2, collect: 2,
     });
-    expect(calls).toHaveLength(7);
+    expect(calls).toHaveLength(8);
     expect(calls.find(call => call.path === '/api/v1/consultations').query).toEqual({ status: 'OPEN', unclaimed: 'true', limit: '50' });
     expect(calls.find(call => call.path === '/api/v1/workshop-change-requests').query).toEqual({ status: 'PENDING' });
     expect(calls.every(call => call.method === 'GET')).toBe(true);
@@ -98,10 +105,12 @@ describe('useNavBadges', () => {
     mockFetch(staffWork({
       'GET /api/v1/workshop-sessions': json(500, { code: 'X' }),
       'GET /api/v1/design-review-requests': json(403, { code: 'REVIEW_NOT_AUTHORIZED' }),
+      'GET /api/v1/workshop-ticket-folios/waiting-count': json(500, { code: 'X' }),
     }));
     mount('STAFF');
     await waitFor(() => expect(read().status).toBe('ready'));
     // The design queue failed, so the customers group (design review plus consultations) has no count, but its readable tab keeps its own.
+    // The folio count failed, so the ticket bill tab and its group show no badge.
     expect(read().counts).toEqual({ 'retail/orders': 2, retail: 2, 'tickets/change-requests': 3, tickets: 3, 'customers/custom-orders-ops': 1, 'customers/consultations': 2 });
   });
 
@@ -126,9 +135,9 @@ describe('useNavBadges', () => {
     const calls = mockFetch(counts());
     mount('MANAGER');
     await waitFor(() => expect(read().status).toBe('ready'));
-    expect(calls).toHaveLength(7);
+    expect(calls).toHaveLength(6);
     await act(async () => { vi.advanceTimersByTime(BADGE_REFRESH_MS + 100); });
-    await waitFor(() => expect(calls).toHaveLength(14));
+    await waitFor(() => expect(calls).toHaveLength(12));
     expect(calls.every(call => call.method === 'GET')).toBe(true);
   });
 
@@ -140,6 +149,6 @@ describe('useNavBadges', () => {
     mount('MANAGER');
     expect(read().status).toBe('ready');
     await new Promise(resolve => setTimeout(resolve, 30));
-    expect(calls).toHaveLength(7);
+    expect(calls).toHaveLength(6);
   });
 });

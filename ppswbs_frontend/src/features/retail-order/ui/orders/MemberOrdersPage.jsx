@@ -12,22 +12,51 @@ import {
 import { useReviewManagementApi } from '../../../reviewmanagement/api/useReviewManagementApi';
 import { orderCode, OrderMoneyRows, useDisplayTime } from '../orderCode';
 import { ProductThumb } from '../ProductThumb';
+import { MemberAfterSaleLines, MemberDeliveryLines } from '../shopDelivery';
 import { messages as retailMessages } from '../../messages';
 
 /**
  * FE-08 FR-08-050: "Đơn mua" in marketplace-style tabs, one card per branch order, newest first (Session 2026-11-18).
- * GHTK orders go Chờ lấy hàng → Chờ giao hàng → Đã giao; pickup orders wait in Chờ nhận tại cửa hàng.
+ * GHTK orders go Chờ lấy hàng → Chờ giao hàng → Đã giao; pickup orders wait in Chờ nhận tại cửa hàng. Shop delivery
+ * orders (T101) take the same delivery tabs and show their delivery lines on the card.
  */
 const TABS = ['ALL', 'AWAITING_PAYMENT', 'AWAITING_COLLECTION', 'AWAITING_DELIVERY', 'AWAITING_PICKUP', 'COMPLETED', 'CANCELLED'];
 const DELIVERING = ['HANDED_TO_CARRIER', 'IN_TRANSIT'];
+/** A shop delivery is in To ship until a shipper takes it and in Shipping afterwards (FR-08-050, Session 2026-12-09). */
+const SHOP_DELIVERING = ['SCHEDULING', 'SCHEDULED', 'OUT_FOR_DELIVERY', 'RETURNING'];
+const SHOP_DELIVERY_STATUS = {
+  SCHEDULING: 'orders.status.awaitingAppointment',
+  SCHEDULED: 'orders.status.appointmentSet',
+  OUT_FOR_DELIVERY: 'orders.status.beingDelivered',
+  RETURNING: 'orders.status.deliveryFailed',
+};
+// A delivery order switched to store pickup (FR-08-068) is a pickup order from then on; its method stays recorded.
+const isDelivery = order => !order.afterSale?.switchedToPickupAt && (order.fulfilmentMethod === 'GHTK' || order.fulfilmentMethod === 'SHOP_DELIVERY');
+/** States in which the Member may still switch to store pickup (FR-08-068): the shop has not left, the courier not collected. */
+const SWITCHABLE = { SHOP_DELIVERY: ['SHIPMENT_PENDING', 'PREPARING', 'AWAITING_SHIPPER', 'SCHEDULING', 'SCHEDULED'], GHTK: ['SHIPMENT_PENDING', 'READY_FOR_CARRIER'] };
+export const canSwitchToPickup = order => order.paymentState === 'PAID' && isDelivery(order) && !order.afterSale?.cancelledAt
+  && (SWITCHABLE[order.fulfilmentMethod] || []).includes(order.fulfilmentState);
+const positive = value => { try { return BigInt(value || '0') > 0n; } catch { return false; } };
 
 export function orderTab(order) {
-  if (order.paymentState === 'CANCELLED' || order.paymentState === 'EXPIRED') return 'CANCELLED';
+  // A paid order cancelled after payment keeps PAID and carries its cause (FR-08-071).
+  if (order.paymentState === 'CANCELLED' || order.paymentState === 'EXPIRED' || order.afterSale?.cancelledAt) return 'CANCELLED';
   if (order.fulfilmentState === 'PICKED_UP' || order.fulfilmentState === 'DELIVERED') return 'COMPLETED';
   const cash = order.paymentMethod === 'CASH_AT_COUNTER';
   if (!cash && order.paymentState !== 'PAID') return 'AWAITING_PAYMENT';
+  if (!isDelivery(order)) return 'AWAITING_PICKUP';
   if (order.fulfilmentMethod === 'GHTK') return DELIVERING.includes(order.fulfilmentState) ? 'AWAITING_DELIVERY' : 'AWAITING_COLLECTION';
+  if (order.fulfilmentMethod === 'SHOP_DELIVERY') return SHOP_DELIVERING.includes(order.fulfilmentState) ? 'AWAITING_DELIVERY' : 'AWAITING_COLLECTION';
   return 'AWAITING_PICKUP';
+}
+
+/** " · Shop giao · 30.000 ₫", " · Giao qua GHTK" or " · Nhận tại cửa hàng"; the fee once the order carries it (FR-08-075). */
+function methodLabel(order, t, format) {
+  if (!isDelivery(order)) return t('orders.storePickup');
+  const method = t(order.fulfilmentMethod === 'GHTK' ? 'orders.ghtkDelivery' : 'orders.shopDelivery');
+  const fee = order.delivery?.fee;
+  if (fee === undefined || fee === null) return method;
+  return `${method} · ${positive(fee) ? format.money(fee) : t('checkout.free')}`;
 }
 
 /** The status wording of a branch order in the language of `t`. */
@@ -36,6 +65,7 @@ export function statusLabel(order, t, tab = orderTab(order)) {
   if (tab === 'COMPLETED') return order.fulfilmentState === 'DELIVERED' ? t('common.delivered') : t('orders.pickedUpInStore');
   if (tab === 'AWAITING_PAYMENT') return t('orders.status.toPay');
   if (tab === 'AWAITING_COLLECTION') return order.fulfilmentState === 'READY_FOR_CARRIER' ? t('orders.status.waitingGhtkPickup') : t('orders.status.preparing');
+  if (tab === 'AWAITING_DELIVERY' && order.fulfilmentMethod === 'SHOP_DELIVERY') return t(SHOP_DELIVERY_STATUS[order.fulfilmentState] || 'orders.status.beingDelivered');
   if (tab === 'AWAITING_DELIVERY') return t('orders.status.beingDelivered');
   const ready = order.fulfilmentState === 'READY_FOR_PICKUP';
   if (order.paymentState !== 'PAID') return ready ? t('orders.status.readyPayOnPickup') : t('orders.status.payOnPickup');
@@ -45,7 +75,7 @@ export function statusLabel(order, t, tab = orderTab(order)) {
 /** The tab to open after an order was placed or paid: its delivery kind when all its branch orders agree, else "Tất cả". */
 export function tabAfterPlacing(placed) {
   if (!placed.length) return 'ALL';
-  const kinds = new Set(placed.map(order => (order.fulfilmentMethod === 'GHTK' ? 'AWAITING_COLLECTION' : 'AWAITING_PICKUP')));
+  const kinds = new Set(placed.map(order => (isDelivery(order) ? 'AWAITING_COLLECTION' : 'AWAITING_PICKUP')));
   return kinds.size === 1 ? [...kinds][0] : 'ALL';
 }
 
@@ -185,6 +215,15 @@ function OrdersContent() {
     if (!window.confirm(t('orders.cancelOrderTheItemsGo', { order: orderCode(order) }))) return;
     perform(order, key => api.cancelOrder(order.id, key), () => orders.reload());
   };
+  // FR-08-068 (Session 2026-12-10): asked again with the branch, the fee refund rule and the 72-hour hold.
+  const switchToPickup = order => {
+    const fee = order.delivery?.fee ?? order.shippingCharge;
+    const started = order.fulfilmentMethod === 'SHOP_DELIVERY' && (order.delivery?.failures || []).length > 0;
+    const params = { code: orderCode(order), branch: branchName(order.locationId), fee: format.money(fee) };
+    const text = started ? t('orders.switchAskNoRefund', params) : positive(fee) ? t('orders.switchAsk', params) : t('orders.switchAskFree', params);
+    if (!window.confirm(text)) return;
+    perform(order, () => api.switchToPickup(order.id), () => { setTab('AWAITING_PICKUP'); orders.reload(); });
+  };
   const cancel = order => {
     const together = ordersPerCheckout.get(order.checkoutId) || 1;
     const text = together > 1
@@ -219,7 +258,7 @@ function OrdersContent() {
     <div className="order-tabs" role="tablist" aria-label={t('orders.orderStatus')}>{TABS.map(key => <button key={key} type="button" role="tab" aria-selected={tab === key} className={tab === key ? 'active' : ''} onClick={() => setTab(key)}>{t(`orders.tab.${key}`)}{key !== 'ALL' && counts[key] ? <span className="order-tab-count">{counts[key]}</span> : null}</button>)}</div>
     <input className="order-search" value={search} onChange={event => setSearch(event.target.value)} placeholder={t('orders.searchByOrderCodeMl')} aria-label={t('orders.searchOrders')} />
     <FlashToast message={notice} onDone={() => setNotice(null)} />
-    {action.error && <ErrorNotice error={action.error} onRetry={action.retry} onReload={orders.reload} />}
+    {action.error && <ErrorNotice error={action.error} messages={retailMessages} onRetry={action.retry} onReload={orders.reload} />}
     {visible.length === 0 && <div className="order-empty"><p>{values.length ? t('orders.noOrdersInThisTab') : t('orders.youHaveNoOrdersYet')}</p>{!values.length && <Link className="button primary" to="/products">{t('orders.shopNow')}</Link>}</div>}
     {visible.map(order => {
       const current = orderTab(order);
@@ -229,6 +268,7 @@ function OrdersContent() {
       const together = ordersPerCheckout.get(order.checkoutId) || 1;
       const left = current === 'AWAITING_PAYMENT' && order.paymentDeadline ? countdown(order.paymentDeadline, now) : null;
       const unpaidVnpay = current === 'AWAITING_PAYMENT' && order.checkoutId && ['ACCEPTED_UNPAID', 'PAYMENT_INITIATED'].includes(order.paymentState);
+      const switchable = canSwitchToPickup(order);
       const held = unpaidVnpay && (left !== null || !order.paymentDeadline);
       const ready = order.fulfilmentState === 'READY_FOR_PICKUP';
       // Thinh, 2026-11-23: only "Bấm để xem chi tiết" opens the order details; in every tab the product opens
@@ -238,7 +278,7 @@ function OrdersContent() {
       return <article className={`order-card${open ? ' open' : ''}${order.checkoutId && order.checkoutId === placedCheckout ? ' just-placed' : ''}`} key={order.id}>
         <div className="order-card-top">
           <span className="order-code">{orderCode(order)}</span>
-          <span className="order-branch">{branchName(order.locationId)}{order.fulfilmentMethod === 'GHTK' ? t('orders.ghtkDelivery') : t('orders.storePickup')}</span>
+          <span className="order-branch">{branchName(order.locationId)}{methodLabel(order, t, format)}</span>
           <span className={`order-pill pill-${current.toLowerCase()}`}>{statusLabel(order, t, current)}</span>
         </div>
         <ul className="order-items">{(order.items || []).map(item => {
@@ -259,16 +299,22 @@ function OrdersContent() {
           : <p className="order-hint warn">{t('orders.theHoldHasEndedThe')}</p>)}
         {current === 'AWAITING_PICKUP' && !cash && <p className="order-hint">{ready ? <>{t('orders.yourOrderIsReadyGive')} <strong>{orderCode(order)}</strong> {t('orders.atTheCounterToCollect', { branch: branchName(order.locationId) })}</> : t('orders.paidMlandIsPreparingYour')}</p>}
         {current === 'AWAITING_PICKUP' && cash && <p className="order-hint warn">{t('orders.goToAndPay', { branch: branchName(order.locationId) })} <strong>{format.money(order.payableAmount)}</strong> {t('orders.inCashBefore')} <strong>{time(order.counterPaymentDeadline)}</strong>. {t('orders.afterThatTheOrderCancels')}</p>}
-        {current === 'COMPLETED' && order.completedAt && <p className="order-hint">{order.fulfilmentMethod === 'GHTK' ? t('common.delivered') : t('orders.pickedUpInStore')} {t('orders.at')} <strong>{time(order.completedAt)}</strong>.</p>}
-        {current === 'AWAITING_COLLECTION' && <p className="order-hint">{order.fulfilmentState === 'READY_FOR_CARRIER' ? t('orders.packedAndWaitingForGhtk') : t('orders.mlandIsPreparingYourOrder')}</p>}
+        {current === 'COMPLETED' && order.completedAt && <p className="order-hint">{isDelivery(order) ? t('common.delivered') : t('orders.pickedUpInStore')} {t('orders.at')} <strong>{time(order.completedAt)}</strong>.</p>}
+        {current === 'AWAITING_COLLECTION' && order.fulfilmentMethod !== 'SHOP_DELIVERY' && <p className="order-hint">{order.fulfilmentState === 'READY_FOR_CARRIER' ? t('orders.packedAndWaitingForGhtk') : t('orders.mlandIsPreparingYourOrder')}</p>}
+        {/* FR-08-075 (Session 2026-12-10): window, Staff in charge, appointment, attempt and each failure while it is on its way. */}
+        {(current === 'AWAITING_COLLECTION' || current === 'AWAITING_DELIVERY') && <MemberDeliveryLines delivery={order.delivery} />}
+        <MemberAfterSaleLines afterSale={order.afterSale} tab={current} />
         {open && <dl className="order-detail">
           <div><dt>{t('common.orderCode')}</dt><dd>{orderCode(order)}</dd></div>
           <div><dt>{t('common.orderedAt')}</dt><dd>{time(order.orderedAt)}</dd></div>
           <div><dt>{t('common.branch')}</dt><dd>{branchName(order.locationId)}</dd></div>
-          <div><dt>{t('orders.delivery')}</dt><dd>{order.fulfilmentMethod === 'GHTK' ? t('common.homeDeliveryByGhtk') : t('common.storePickup')}</dd></div>
+          <div><dt>{t('orders.delivery')}</dt><dd>{!isDelivery(order) ? t('common.storePickup') : order.fulfilmentMethod === 'GHTK' ? t('common.homeDeliveryByGhtk') : t('checkout.shopDelivery')}</dd></div>
           <div><dt>{t('common.payment')}</dt><dd>{cash ? t('common.cashAtCounter') : 'VNPay'}</dd></div>
           {order.paidAt && <div><dt>{t('orders.paidAt')}</dt><dd>{time(order.paidAt)}</dd></div>}
-          {order.completedAt && <div><dt>{order.fulfilmentMethod === 'GHTK' ? t('orders.deliveredAt') : t('orders.pickedUpAt')}</dt><dd>{time(order.completedAt)}</dd></div>}
+          {order.completedAt && <div><dt>{isDelivery(order) ? t('orders.deliveredAt') : t('orders.pickedUpAt')}</dt><dd>{time(order.completedAt)}</dd></div>}
+          {/* Session 2026-12-12 (FR-08-075 addition): once the trip is over the card drops the delivery lines, the details keep who delivered. */}
+          {(current === 'COMPLETED' || current === 'CANCELLED') && order.fulfilmentMethod === 'SHOP_DELIVERY' && order.delivery?.shipperName
+            && <div><dt>{t('orders.shipper')}</dt><dd>{order.delivery.shipperName} · {order.delivery.shipperPhone || '—'}</dd></div>}
           {cash && order.counterPaymentDeadline && current !== 'COMPLETED' && current !== 'CANCELLED' && <div><dt>{t('orders.heldUntil')}</dt><dd>{time(order.counterPaymentDeadline)}</dd></div>}
           {unpaidVnpay && order.paymentDeadline && <div><dt>{t('orders.payBy')}</dt><dd>{time(order.paymentDeadline)}</dd></div>}
           <OrderMoneyRows order={order} format={format} together={together} />
@@ -277,7 +323,8 @@ function OrdersContent() {
           <button type="button" className="order-more" aria-expanded={open} onClick={toggle}>{open ? t('common.showLess') : t('common.clickForDetails')}</button>
           <span className="order-sum">{t('common.total')} <strong>{format.money(order.payableAmount)}</strong></span>
         </div>
-        {(unpaidVnpay || current === 'COMPLETED' || current === 'CANCELLED' || (current === 'AWAITING_PICKUP' && cash && order.paymentState === 'ACCEPTED_UNPAID')) && <div className="order-actions">
+        {(unpaidVnpay || switchable || current === 'COMPLETED' || current === 'CANCELLED' || (current === 'AWAITING_PICKUP' && cash && order.paymentState === 'ACCEPTED_UNPAID')) && <div className="order-actions">
+          {switchable && <button type="button" className="button outline" disabled={busy} onClick={() => switchToPickup(order)}>{t('orders.switchToPickup')}</button>}
           {unpaidVnpay && <>
             <button type="button" className="button outline" disabled={busy} onClick={() => cancel(order)}>{t('orders.cancelOrder')}</button>
             {held && <button type="button" className="button primary" disabled={busy} onClick={() => pay(order)}>{busy ? t('orders.openingVnpay') : t('orders.pay')}</button>}

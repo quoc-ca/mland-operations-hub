@@ -148,6 +148,47 @@ class LoyaltyBranchSettlementTest {
         assertThat(LoyaltyPartLifecycleService.isVoucherPart(without, List.of(without, other))).isTrue();
     }
 
+    // ---- paid branch order handed over or cancelled (Session 2026-12-12, D-016) ----
+
+    @Test
+    void aPaidBranchOrderEarnsWhenHandedOverAndThenCannotBeCancelled() {
+        AcceptedBenefitPart unpaid = part(10, 0);
+        assertCode(() -> unpaid.completeBranchOrder("d1"), LoyaltyErrorCode.BENEFIT_STATE_CONFLICT);
+        assertCode(() -> unpaid.cancelPaidBranchOrder("c1", NOW), LoyaltyErrorCode.BENEFIT_STATE_CONFLICT);
+
+        AcceptedBenefitPart done = part(10, 0);
+        done.mirrorSettle(NOW);
+        assertThat(done.completeBranchOrder("d1")).isTrue();
+        assertThat(done.completeBranchOrder("d1")).as("replay").isFalse();
+        assertThat(done.getEarnedPoints()).isEqualTo(n(5));
+        assertThat(done.getClosure()).isEqualTo(AcceptedBenefitPart.COMPLETED);
+        assertCode(() -> done.cancelPaidBranchOrder("c1", NOW), LoyaltyErrorCode.BENEFIT_STATE_CONFLICT);
+        assertThat(done.getEarnState()).isEqualTo(EarnState.GRANTED);
+    }
+
+    @Test
+    void aBranchOrderThatEarnedWhenPaidIsNotEarnedAgainNorCancelled() {
+        AcceptedBenefitPart cash = part(10, 0);
+        cash.settle("k1", NOW);
+        cash.grantEarn("k1");
+        assertThat(cash.completeBranchOrder("d1")).isFalse();
+        assertCode(() -> cash.cancelPaidBranchOrder("c1", NOW), LoyaltyErrorCode.BENEFIT_STATE_CONFLICT);
+        assertThat(cash.getEarnState()).isEqualTo(EarnState.GRANTED);
+    }
+
+    @Test
+    void aCancelledPaidBranchOrderGivesItsPointsBackOnceAndNeverEarns() {
+        AcceptedBenefitPart cancelled = part(10, 0);
+        cancelled.mirrorSettle(NOW);
+        assertThat(cancelled.cancelPaidBranchOrder("c1", NOW)).isEqualTo(AcceptedBenefitPart.TicketPoints.RESTORED);
+        assertThat(cancelled.cancelPaidBranchOrder("c1", NOW)).isEqualTo(AcceptedBenefitPart.TicketPoints.NONE);
+        assertThat(cancelled.getPointsState()).isEqualTo(ComponentState.RESTORED);
+        assertThat(cancelled.getEarnState()).isEqualTo(EarnState.INELIGIBLE);
+        assertThat(cancelled.isReleased()).isTrue();
+        assertCode(() -> cancelled.completeBranchOrder("d1"), LoyaltyErrorCode.BENEFIT_STATE_CONFLICT);
+        assertCode(() -> cancelled.cancelPaidBranchOrder("c2", NOW), LoyaltyErrorCode.BENEFIT_STATE_CONFLICT);
+    }
+
     // ---- facade inputs ----
 
     private static TrustedSourceContext retail(int lines) {

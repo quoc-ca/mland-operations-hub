@@ -5,6 +5,9 @@ public interface WorkshopOperationsFacade {
     /** Returns null when the UUID session reference is unknown; numeric Operations IDs never cross this boundary. */
     SaleEligibilitySnapshot getSaleEligibility(SaleEligibilityQuery query);
 
+    /** 003.2 FR-075: the current stored booking settings. */
+    BookingSettingsSnapshot getBookingSettings();
+
     PublishedPackageSelectionSnapshot getPublishedPackageSelection(PublishedPackageSelectionQuery query);
 
     /** Returns null unless this UUID add-on is active for the published package and active location. */
@@ -67,5 +70,12 @@ public interface WorkshopOperationsFacade {
     java.util.Optional<WorkshopLocationSnapshot> findLocationById(Long id);
 
     java.util.List<WorkshopLocationSnapshot> listActiveLocations();
+
+    /** Minimal published workshop package reference for CTA/model allowlisting (016, 012). */
+    record PublishedPackageRef(String packageId, String name) {
+    }
+
+    /** Read-only list of currently published workshop packages (016, 012). */
+    java.util.List<PublishedPackageRef> listPublishedPackages();
 
 }

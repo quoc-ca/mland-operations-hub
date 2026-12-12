@@ -124,10 +124,10 @@ export const AddressModal: React.FC<AddressModalProps> = ({
     if (initialAddress) {
       setRecipientName(initialAddress.recipientName || '');
       setPhoneNumber(initialAddress.phoneNumber || '');
-      setProvinceCode(initialAddress.provinceCode || initialAddress.provinceId || '');
+      setProvinceCode(initialAddress.provinceCode || '');
       setProvinceName(initialAddress.provinceName || '');
-      setCommuneCode(initialAddress.communeCode || initialAddress.wardId || '');
-      setCommuneName(initialAddress.communeName || initialAddress.wardName || '');
+      setCommuneCode(initialAddress.communeCode || '');
+      setCommuneName(initialAddress.communeName || '');
       setDetailAddress(initialAddress.detailAddress || '');
       setAddressType(initialAddress.addressType || 'HOME');
       setIsDefault(Boolean(initialAddress.isDefault));
@@ -222,13 +222,6 @@ export const AddressModal: React.FC<AddressModalProps> = ({
         addressType,
         isDefault: isFirstAddress ? true : isDefault,
         ...(isEditing && initialAddress?.version !== undefined ? { version: initialAddress.version } : {}),
-        // Compatibility attributes
-        provinceId: provinceCode,
-        provinceName,
-        districtId: communeCode,
-        districtName: communeName,
-        wardId: communeCode,
-        wardName: communeName,
       });
       onClose();
     } catch (err: any) {

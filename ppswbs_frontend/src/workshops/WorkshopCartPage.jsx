@@ -19,9 +19,11 @@ import {
   subscribeToCart,
   updateCartLineParticipants,
   cartLineMax,
+  cartTicketsBySession,
 } from './cartStorage';
 import { failingLinesOf } from './groupDisplay';
-import { useCartAvailability } from './useCartAvailability';
+import { useCartAvailabilityDetails } from './useCartAvailability';
+import { ConfirmDialog } from '../shared/ui/components';
 import { GroupResultHeading } from './GroupResultHeading';
 import { useBookingIdentity } from './useBookingIdentity';
 import {
@@ -31,9 +33,11 @@ import {
 import { useHttp } from '../shared/api/useHttp';
 import { useFormat, useLanguage, useT } from '../shared/i18n/I18nProvider';
 import { messages } from './messages';
-import { offersForPackage, usePublicWorkshopPrograms, WorkshopOfferBadges, WorkshopOfferPrice } from '../features/loyalty-promotion/publicOffers';
+import { offersForPackage, usePublicWorkshopPrograms } from '../features/loyalty-promotion/publicOffers';
+import { SignInLink } from '../shared/auth/SignInLink';
 import './figmaPublicShell.css';
 import './cartShopee.css';
+import './workshopCart.css';
 
 const CART_ERROR_CODES = new Set(["PACKAGE_NOT_AVAILABLE_AT_LOCATION","CART_HOLD_REJECTED","CART_LINE_UNAVAILABLE","INSUFFICIENT_CAPACITY","QUOTE_EXPIRED","DEPENDENCY_UNAVAILABLE","CART_BENEFITS_NEED_A_MEMBER"]);
 
@@ -70,10 +74,22 @@ export function WorkshopCartPage() {
   // Nothing is ticked when the cart opens: the customer picks the lines to book.
   const [selectedIds, setSelectedIds] = useState([]);
   const [availabilityReload, setAvailabilityReload] = useState(0);
-  const blocked = useCartAvailability(lines, availabilityReload);
+  const { blocked, remaining: seatsLeft } = useCartAvailabilityDetails(lines, availabilityReload);
   const selectableLines = lines.filter(line => !blocked[line.lineId]);
   const selectedLines = selectableLines.filter(line => selectedIds.includes(line.lineId));
   const allSelected = selectableLines.length > 0 && selectedLines.length === selectableLines.length;
+  // Clarifications 2026-12-01: ticked lines of one session share its free seats; warn before the quote when they add
+  // up beyond them. Only a warning: the hold step stays the final check (FR-031).
+  const selectedBySession = cartTicketsBySession(selectedLines);
+  const sharedSeatWarnings = Object.entries(selectedBySession)
+    .filter(([reference, total]) => Number.isFinite(seatsLeft[reference]) && total > seatsLeft[reference]
+      && selectedLines.filter(line => line.sessionReferences.includes(reference)).length > 1)
+    .map(([reference, total]) => {
+      const owner = selectedLines.find(line => line.sessionReferences.includes(reference));
+      const label = owner?.sessionLabels?.[owner.sessionReferences.indexOf(reference)] || reference;
+      return { reference, label, total, left: seatsLeft[reference] };
+    });
+  const [clearOpen, setClearOpen] = useState(false);
   const [preview, setPreview] = useState(null);
   const [autoPicking, setAutoPicking] = useState(false);
   const previewRun = useRef(0);
@@ -88,6 +104,21 @@ export function WorkshopCartPage() {
   const [confirmError, setConfirmError] = useState(null);
   const [failingLines, setFailingLines] = useState([]);
   const [failingCode, setFailingCode] = useState(null);
+  const barSentinelRef = useRef(null);
+  const [barReached, setBarReached] = useState(false);
+
+  useEffect(() => {
+    const el = barSentinelRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return undefined;
+    const observer = new IntersectionObserver(
+      entries => {
+        if (entries[0]?.isIntersecting) setBarReached(true);
+      },
+      { threshold: 0.1 },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [lines.length]);
   // FR-057: the cart stores only the branch id; the display name is re-read from the branch list of each Package.
   const [locationNames, setLocationNames] = useState({});
   const packageIdsKey = [...new Set(lines.map(line => line.packageId))].join(',');
@@ -318,6 +349,17 @@ export function WorkshopCartPage() {
     invalidateQuote();
   };
 
+  // Clarifications 2026-12-01: empties the whole cart after the customer confirms.
+  const removeAll = () => {
+    clearCart();
+    setLines([]);
+    setSelectedIds([]);
+    setClearOpen(false);
+    userPicked.current = false;
+    setPreview(null);
+    invalidateQuote();
+  };
+
   /** Marks the cart rows a refusal named (FR-031) and re-reads their remaining seats. */
   const markFailingLines = error => {
     const failing = failingLinesOf(error)
@@ -432,243 +474,302 @@ export function WorkshopCartPage() {
 
   if (group) {
     return (
-      <main className="public-page figma-public-page">
-        <GroupResultHeading group={group} />
-        <GroupDetailCard group={group} authorization={cardIdentity.authorization} proof={cardIdentity.proof} allowRecipientChange={false} onRefresh={refreshGroup} allowManualRefresh={false} />
-        <GroupAutoRefresh onRefresh={refreshGroup} groupStatus={group.groupStatus} />
+      <main className="wkca-shell">
+        <div className="wkc-col-full">
+          <GroupResultHeading group={group} />
+          <GroupDetailCard group={group} authorization={cardIdentity.authorization} proof={cardIdentity.proof} allowRecipientChange={false} onRefresh={refreshGroup} allowManualRefresh={false} />
+          <GroupAutoRefresh onRefresh={refreshGroup} groupStatus={group.groupStatus} />
+        </div>
       </main>
     );
   }
 
-  return (
-    <>
-    <CartTabs active="workshop" />
-    <main className="public-page figma-public-page">
-      <p className="eyebrow">{t('cart.eyebrow')}</p>
-      <h1>{t('cart.title')}</h1>
-      <p className="lead">
-        {t('cart.lead')}
-      </p>
+  const liveMaxForLine = line => {
+    const known = (line.sessionReferences || [])
+      .map(ref => seatsLeft[ref])
+      .filter(val => Number.isFinite(val));
+    if (known.length > 0) return Math.min(...known);
+    return cartLineMax(line);
+  };
 
-      <div role="status" style={{ margin: '20px 0', padding: '12px 16px', border: '1px solid #dcdfe6', background: '#f8fafc', color: '#002967' }}>
-        {authStatus === 'loading' || profileLoading
-          ? t('booking.who.loading')
-          : bookingMode === 'MEMBER'
-            ? t('booking.who.member')
-            : bookingMode === 'GUEST'
-              ? t('booking.who.guest')
-              : t('booking.who.unknown')}
-        {profileError && authStatus === 'signed-in' && (
-          <small style={{ display: 'block', color: '#8a4b00', marginTop: '4px' }}>
-            {t('booking.profileError')}
-          </small>
-        )}
+  return (
+    <main className="wkca-shell">
+      <div className="wkca-tabs-wrap">
+        <CartTabs active="workshop" />
       </div>
 
+      {/* DIV 1: H1 Giỏ Workshops */}
+      <header className="wkca-div1">
+        <h1 className="wkca-title">{t('cart.title')}</h1>
+      </header>
+
       {lines.length === 0 ? (
-        <div className="empty-state">
+        <div className="wkca-state-box">
           <p>{t('cart.empty')}</p>
-          <Link className="button primary" to="/workshops">{t('cart.viewPackages')}</Link>
+          <Link className="wkca-btn-dark" to="/workshops">{t('cart.viewPackages')}</Link>
         </div>
       ) : (
-        <section className="workspace-card" aria-label={t('cart.linesAria')}>
-          <div className="cart-head">
-            <input type="checkbox" aria-label={t('cart.selectAllAria')} checked={allSelected} onChange={toggleAll} disabled={selectableLines.length === 0 || quoting || confirming} />
-            <span>{t('cart.th.package')}</span><span>{t('cart.th.unit')}</span><span>{t('cart.th.qty')}</span><span>{t('cart.th.total')}</span><span>{t('cart.th.actions')}</span>
-          </div>
-          <ul className="cart-rows">
-            {lines.map((line, index) => {
-              const problem = blocked[line.lineId];
-              const failed = failingLines.includes(index);
-              const offers = lineOffers(line);
-              const unit = Number(offers?.finalPrice ?? line.pricePerParticipantVnd ?? 0);
-              // The server's own per-ticket result (006): what this line costs after the voucher and points picked.
-              const shownQuote = quote || preview;
-              const quotedLine = shownQuote?.lines?.find(item => item.lineIndex === selectedLines.findIndex(picked => picked.lineId === line.lineId));
-              const sumOf = key => (quotedLine?.tickets || []).reduce((sum, ticket) => sum + Number(ticket[key] || 0), 0);
-              const lineQuoted = quotedLine && quotedLine.tickets?.length && !problem && selectedIds.includes(line.lineId)
-                ? { gross: sumOf('packagePriceVnd'), final: sumOf('finalPriceVnd'), auto: sumOf('autoDiscountVnd'), voucher: sumOf('voucherDiscountVnd'), points: sumOf('pointDiscountVnd') }
-                : null;
-              return (
-                <li key={line.lineId} className={`cart-row${failed || problem ? ' failed' : ''}`}>
-                  <div className="cart-cell cart-check">
-                    <input
-                      type="checkbox"
-                      aria-label={t('cart.selectLineAria', { n: index + 1 })}
-                      checked={!problem && selectedIds.includes(line.lineId)}
-                      onChange={() => toggleLine(line.lineId)}
-                      disabled={Boolean(problem) || quoting || confirming}
-                    />
-                  </div>
-                  <div className="cart-cell cart-product">
-                    <strong>{line.packageName || t('quote.package', { id: line.packageId })}</strong>
-                    <p className="muted">
-                      {t('cart.lineN', { n: index + 1 })}{locationNames[`${line.packageId}:${line.locationId}`] ? ` · ${locationNames[`${line.packageId}:${line.locationId}`]}` : ''}
-                    </p>
-                    {line.sessionLabels?.length > 0 && (
-                      <ul className="muted cart-sessions">
-                        {line.sessionLabels.map((label, position) => (
-                          <li key={`${line.lineId}-${position}`}>{t('cart.session', { n: position + 1, label })}</li>
-                        ))}
-                      </ul>
-                    )}
-                    {line.pricePerParticipantVnd ? <WorkshopOfferBadges offers={offers} /> : null}
-                  </div>
-                  <div className="cart-cell cart-unit" data-label={t('cart.th.unit')}>
-                    {line.pricePerParticipantVnd ? (
-                      <WorkshopOfferPrice offers={offers} voucher={false} fallback={<span className="price">{vnd(line.pricePerParticipantVnd)}</span>} />
-                    ) : '—'}
-                  </div>
-                  <div className="cart-cell" data-label={t('cart.th.qty')}>
-                    <div className="participant-stepper" role="group" aria-label={t('cart.participantsAria', { n: index + 1 })}>
-                      <button
-                        type="button"
-                        aria-label={t('cart.decreaseAria', { n: index + 1 })}
-                        disabled={line.participantCount <= (line.minParticipants || 1) || quoting || confirming}
-                        onClick={() => changeParticipants(line.lineId, line.participantCount - 1)}
-                      >
-                        −
-                      </button>
+        <>
+          {/* DIV 2: Ưu đãi & Điểm thưởng (above Div 3, shown for Guest & Member) */}
+          <section className="wkca-card" aria-label={t('cart.benefitsAria')}>
+            <h2 className="wkca-h2">{t('cart.benefitsTitle')}</h2>
+            {bookingMode === 'MEMBER' ? (
+              <div className="wkc-benefits-wrap">
+                <CartBenefitPicker
+                  selection={benefitSelection}
+                  onChange={changeBenefitSelection}
+                  savedVouchers={savedVouchers}
+                  offers={workshopOffers}
+                  packageIds={selectedLines.map(line => line.packageId)}
+                  account={loyaltyAccount}
+                  quote={quote || preview}
+                  pending={quoting || confirming || autoPicking}
+                />
+              </div>
+            ) : (
+              <div className="wkc-guest-box">
+                <span>{t('booking.guestBenefitsPrompt')}</span>
+                <SignInLink className="wkc-btn-dark">{t('booking.signInBenefits')}</SignInLink>
+              </div>
+            )}
+          </section>
+
+          {/* DIV 3: 5-column Table + Sticky Summary Bar */}
+          <section className="wkca-card" aria-label={t('cart.linesAria')}>
+            <div className="wkca-table-wrap">
+              <table className="wkca-table">
+                <thead>
+                  <tr>
+                    <th className="wkca-check-col">
                       <input
-                        type="number"
-                        min={line.minParticipants || 1}
-                        max={cartLineMax(line) || undefined}
-                        value={line.participantCount}
-                        aria-label={t('cart.qtyAria', { n: index + 1 })}
-                        onChange={event => changeParticipants(line.lineId, Number(event.target.value))}
-                        disabled={quoting || confirming}
+                        type="checkbox"
+                        aria-label={t('cart.selectAllAria')}
+                        checked={allSelected}
+                        onChange={toggleAll}
+                        disabled={selectableLines.length === 0 || quoting || confirming}
                       />
-                      <button
-                        type="button"
-                        aria-label={t('cart.increaseAria', { n: index + 1 })}
-                        disabled={Boolean(cartLineMax(line)) && line.participantCount >= cartLineMax(line)}
-                        onClick={() => changeParticipants(line.lineId, line.participantCount + 1)}
-                      >
-                        +
-                      </button>
-                    </div>
-                    {cartLineMax(line) && (
-                      <small className="participant-hint">{t('cart.qtyMax', { max: cartLineMax(line) })}</small>
-                    )}
-                  </div>
-                  <div className="cart-cell cart-subtotal" data-label={t('cart.th.total')}>
-                    {lineQuoted ? (
-                      <>
-                        {lineQuoted.final < lineQuoted.gross && <s className="cart-was">{vnd(lineQuoted.gross)}</s>}
-                        <span>{vnd(lineQuoted.final)}</span>
-                        {(lineQuoted.auto > 0 || lineQuoted.voucher > 0 || lineQuoted.points > 0) && (
-                          <small className="cart-saved">
-                            {lineQuoted.auto > 0 ? t('cart.saved.auto', { amount: vnd(lineQuoted.auto) }) : ''}
-                            {lineQuoted.voucher > 0 ? `${lineQuoted.auto > 0 ? ' · ' : ''}${t('cart.saved.voucher', { amount: vnd(lineQuoted.voucher) })}` : ''}
-                            {lineQuoted.points > 0 ? `${lineQuoted.auto > 0 || lineQuoted.voucher > 0 ? ' · ' : ''}${t('cart.saved.points', { amount: vnd(lineQuoted.points) })}` : ''}
-                          </small>
-                        )}
-                      </>
-                    ) : (line.pricePerParticipantVnd ? vnd(unit * line.participantCount) : '—')}
-                  </div>
-                  <div className="cart-cell">
-                    <button type="button" className="cart-remove" onClick={() => remove(line.lineId)} disabled={quoting || confirming}>
-                      {t('cart.remove')}
-                    </button>
-                  </div>
-                  {(failed || problem) && (
-                    <p role="alert" className="cart-row-alert">
-                      {(problem?.code || failingCode) === 'PACKAGE_NOT_AVAILABLE_AT_LOCATION'
-                        ? <>{t('cart.rowNotAvailable')} <a className="text-link" href={`/workshops/${line.packageId}`}>{t('booking.otherBranch')}</a></>
-                        : problem?.code === 'NOT_ENOUGH'
-                          ? t('cart.rowNotEnough', { left: problem.left })
-                          : problem?.code === 'CLOSED' || failingCode === 'CART_LINE_UNAVAILABLE'
-                            ? <>{t('cart.rowClosed')} <a className="text-link" href={`/workshops/${line.packageId}`}>{t('cart.rowOtherSession')}</a></>
-                            : t('cart.rowNoCapacity')}
-                    </p>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+                    </th>
+                    <th>{t('cart.th.package')}</th>
+                    <th>{t('cart.th.qty')}</th>
+                    <th>{t('cart.th.total')}</th>
+                    <th className="wkca-action-col" aria-label={t('cart.th.actions')} />
+                  </tr>
+                </thead>
+                <tbody>
+                  {lines.map((line, index) => {
+                    const problem = blocked[line.lineId];
+                    const failed = failingLines.includes(index);
+                    const offers = lineOffers(line);
+                    const unit = Number(offers?.finalPrice ?? line.pricePerParticipantVnd ?? 0);
+                    const shownQuote = quote || preview;
+                    const quotedLine = shownQuote?.lines?.find(item => item.lineIndex === selectedLines.findIndex(picked => picked.lineId === line.lineId));
+                    const sumOf = key => (quotedLine?.tickets || []).reduce((sum, ticket) => sum + Number(ticket[key] || 0), 0);
+                    const lineQuoted = quotedLine && quotedLine.tickets?.length && !problem && selectedIds.includes(line.lineId)
+                      ? { gross: sumOf('packagePriceVnd'), final: sumOf('finalPriceVnd'), auto: sumOf('autoDiscountVnd'), voucher: sumOf('voucherDiscountVnd'), points: sumOf('pointDiscountVnd') }
+                      : null;
+                    const liveMax = liveMaxForLine(line);
+                    const branchName = locationNames[`${line.packageId}:${line.locationId}`];
 
-          {quoteError && (
-            <div role="alert" style={{ marginTop: '12px', color: '#b00' }}>
-              <strong>{quoteError.code}</strong>
-              <p style={{ margin: '4px 0 0' }}>{quoteError.messageKey ? t(quoteError.messageKey) : quoteError.message}</p>
-            </div>
-          )}
+                    return (
+                      <tr key={line.lineId} className={failed || problem ? 'is-failed' : ''}>
+                        <td className="wkca-check-col">
+                          <input
+                            type="checkbox"
+                            aria-label={t('cart.selectLineAria', { n: index + 1 })}
+                            checked={!problem && selectedIds.includes(line.lineId)}
+                            onChange={() => toggleLine(line.lineId)}
+                            disabled={Boolean(problem) || quoting || confirming}
+                          />
+                        </td>
 
-          <div className="cart-bar">
-            <label className="cart-bar-all">
-              <input type="checkbox" checked={allSelected} onChange={toggleAll} disabled={selectableLines.length === 0 || quoting || confirming} /> {t('cart.selectAll', { count: selectableLines.length })}
-            </label>
-            <div className="cart-bar-total" aria-live="polite">
-              {(quote || preview) ? (
-                <>
-                  <span className="muted">{t('cart.totalAfter', { count: totalTickets })}</span>
-                  <strong>{vnd((quote || preview).finalTotalVnd)}</strong>
-                  <small className="muted">
-                    {Number((quote || preview).autoDiscountVnd || 0) > 0 ? `${t('cart.saved.auto', { amount: vnd((quote || preview).autoDiscountVnd) })} · ` : ''}
-                    {Number((quote || preview).voucherDiscountVnd || 0) > 0 ? t('cart.saved.voucher', { amount: vnd((quote || preview).voucherDiscountVnd) }) : t('cart.noVoucher')}
-                    {Number((quote || preview).pointDiscountVnd || 0) > 0 ? ` · ${t('cart.saved.pointsFull', { amount: vnd((quote || preview).pointDiscountVnd), points: format.number(String((quote || preview).pointsUsed || 0)) })}` : ''}
-                  </small>
-                </>
-              ) : (
-                <>
-                  <span className="muted">{autoPicking ? t('cart.picking') : t('cart.estimate', { count: totalTickets })}</span>
-                  <strong>{vnd(estimatedTotal)}</strong>
-                  <small className="muted">{t('cart.estimateNote')}</small>
-                </>
-              )}
-            </div>
-            <button
-              type="button"
-              className="button primary"
-              onClick={proceed}
-              disabled={quoting || confirming || autoPicking || selectedLines.length === 0 || bookingMode === null || profileLoading}
-            >
-              {quoting ? t('booking.quoting') : t('cart.proceed')}
-            </button>
-          </div>
-        </section>
-      )}
+                        <td className="wkca-pkg-col">
+                          <p className="wkca-pkg-name">{line.packageName || t('quote.package', { id: line.packageId })}</p>
+                          <p className="wkca-pkg-branch">
+                            {branchName || t('cart.lineN', { n: index + 1 })}
+                          </p>
+                          {line.sessionLabels?.length > 0 && (
+                            <ul className="wkca-pkg-sessions">
+                              {line.sessionLabels.map((label, position) => (
+                                <li key={`${line.lineId}-${position}`}>{label}</li>
+                              ))}
+                            </ul>
+                          )}
+                          {(failed || problem) && (
+                            <p role="alert" className="wkca-row-alert">
+                              {(problem?.code || failingCode) === 'PACKAGE_NOT_AVAILABLE_AT_LOCATION'
+                                ? <>{t('cart.rowNotAvailable')} <a className="text-link" href={`/workshops/${line.packageId}`}>{t('booking.otherBranch')}</a></>
+                                : problem?.code === 'NOT_ENOUGH'
+                                  ? t('cart.rowNotEnough', { left: problem.left })
+                                  : problem?.code === 'CLOSED' || failingCode === 'CART_LINE_UNAVAILABLE'
+                                    ? <>{t('cart.rowClosed')} <a className="text-link" href={`/workshops/${line.packageId}`}>{t('cart.rowOtherSession')}</a></>
+                                    : t('cart.rowNoCapacity')}
+                            </p>
+                          )}
+                        </td>
 
-      {bookingMode === 'MEMBER' && lines.length > 0 && (
-        <section className="workspace-card" style={{ marginTop: '24px' }} aria-label={t('cart.benefitsAria')}>
-          <div className="card-head" style={{ marginBottom: '16px' }}>
-            <div>
-              <h2 style={{ margin: 0 }}>{t('cart.benefitsTitle')}</h2>
-              <p className="muted" style={{ margin: '4px 0 0', fontSize: '13px' }}>
-                {t('booking.benefitsHint')}
-              </p>
+                        <td className="wkca-qty-col">
+                          <div className="participant-stepper" role="group" aria-label={t('cart.participantsAria', { n: index + 1 })}>
+                            <button
+                              type="button"
+                              aria-label={t('cart.decreaseAria', { n: index + 1 })}
+                              disabled={line.participantCount <= (line.minParticipants || 1) || quoting || confirming}
+                              onClick={() => changeParticipants(line.lineId, line.participantCount - 1)}
+                            >
+                              −
+                            </button>
+                            <input
+                              type="number"
+                              min={line.minParticipants || 1}
+                              max={liveMax || undefined}
+                              value={line.participantCount}
+                              aria-label={t('cart.qtyAria', { n: index + 1 })}
+                              onChange={event => changeParticipants(line.lineId, Number(event.target.value))}
+                              disabled={quoting || confirming}
+                            />
+                            <button
+                              type="button"
+                              aria-label={t('cart.increaseAria', { n: index + 1 })}
+                              disabled={Boolean(liveMax) && line.participantCount >= liveMax}
+                              onClick={() => changeParticipants(line.lineId, line.participantCount + 1)}
+                            >
+                              +
+                            </button>
+                          </div>
+                          {liveMax && (
+                            <small className="wkca-qty-hint">{t('cart.qtyMaxLive', { max: liveMax })}</small>
+                          )}
+                        </td>
+
+                        <td className="wkca-total-col">
+                          {lineQuoted ? (
+                            <>
+                              {lineQuoted.final < lineQuoted.gross && <s className="wkca-price-was">{vnd(lineQuoted.gross)}</s>}
+                              <span className="wkca-price-now">{vnd(lineQuoted.final)}</span>
+                              {(lineQuoted.auto > 0 || lineQuoted.voucher > 0 || lineQuoted.points > 0) && (
+                                <div className="wkca-discount-lines">
+                                  {lineQuoted.auto > 0 && (
+                                    <span className="wkca-dl-auto">{t('cart.saved.auto', { amount: vnd(lineQuoted.auto) })}</span>
+                                  )}
+                                  {lineQuoted.voucher > 0 && (
+                                    <span className="wkca-dl-voucher">{t('cart.saved.voucher', { amount: vnd(lineQuoted.voucher) })}</span>
+                                  )}
+                                  {lineQuoted.points > 0 && (
+                                    <span className="wkca-dl-points">{t('cart.saved.points', { amount: vnd(lineQuoted.points) })}</span>
+                                  )}
+                                </div>
+                              )}
+                            </>
+                          ) : (
+                            <>
+                              {offers?.discounted && line.pricePerParticipantVnd && (
+                                <s className="wkca-price-was">{vnd(Number(line.pricePerParticipantVnd) * line.participantCount)}</s>
+                              )}
+                              <span className="wkca-price-now">{line.pricePerParticipantVnd ? vnd(unit * line.participantCount) : '—'}</span>
+                            </>
+                          )}
+                        </td>
+
+                        <td className="wkca-action-col">
+                          <button type="button" className="wkca-remove-btn" onClick={() => remove(line.lineId)} disabled={quoting || confirming}>
+                            {t('cart.remove')}
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
-          </div>
-          <CartBenefitPicker
-            selection={benefitSelection}
-            onChange={changeBenefitSelection}
-            savedVouchers={savedVouchers}
-            offers={workshopOffers}
-            packageIds={selectedLines.map(line => line.packageId)}
-            account={loyaltyAccount}
-            quote={quote || preview}
-            pending={quoting || confirming || autoPicking}
-          />
-        </section>
+
+            <div className="wkca-clear-row">
+              <button type="button" className="wkca-btn-outline" onClick={() => setClearOpen(true)} disabled={quoting || confirming}>
+                {t('cart.clearAll')}
+              </button>
+            </div>
+
+            {sharedSeatWarnings.length > 0 && (
+              <div role="alert" className="wkca-row-alert">
+                {sharedSeatWarnings.map(item => (
+                  <p key={item.reference} style={{ margin: '4px 0' }}>
+                    {t('cart.sharedSeats', { label: item.label, total: item.total, left: item.left })}
+                  </p>
+                ))}
+              </div>
+            )}
+
+            {quoteError && (
+              <div role="alert" className="wkc-error-text">
+                <strong>{quoteError.code}</strong>
+                <p style={{ margin: '4px 0 0' }}>{quoteError.messageKey ? t(quoteError.messageKey) : quoteError.message}</p>
+              </div>
+            )}
+
+            <div ref={barSentinelRef} aria-hidden="true" style={{ height: '1px' }} />
+            <div className={`wkca-bar${barReached ? ' is-sticky' : ''}`}>
+              <label className="wkca-bar-all">
+                <input type="checkbox" checked={allSelected} onChange={toggleAll} disabled={selectableLines.length === 0 || quoting || confirming} />
+                <span>{t('cart.selectAll', { count: selectableLines.length })}</span>
+              </label>
+
+              <div className="wkca-bar-total" aria-live="polite">
+                {(quote || preview) ? (
+                  <>
+                    <span className="muted" style={{ fontSize: '13px' }}>{t('cart.totalAfter', { count: totalTickets })}</span>
+                    <strong>{vnd((quote || preview).finalTotalVnd)}</strong>
+                    <small className="wkca-bar-breakdown">
+                      {Number((quote || preview).autoDiscountVnd || 0) > 0 ? `${t('cart.saved.auto', { amount: vnd((quote || preview).autoDiscountVnd) })} · ` : ''}
+                      {Number((quote || preview).voucherDiscountVnd || 0) > 0 ? t('cart.saved.voucher', { amount: vnd((quote || preview).voucherDiscountVnd) }) : t('cart.noVoucher')}
+                      {Number((quote || preview).pointDiscountVnd || 0) > 0 ? ` · ${t('cart.saved.pointsFull', { amount: vnd((quote || preview).pointDiscountVnd), points: format.number(String((quote || preview).pointsUsed || 0)) })}` : ''}
+                    </small>
+                  </>
+                ) : (
+                  <>
+                    <span className="muted" style={{ fontSize: '13px' }}>{autoPicking ? t('cart.picking') : t('cart.estimate', { count: totalTickets })}</span>
+                    <strong>{vnd(estimatedTotal)}</strong>
+                    <small className="wkca-bar-breakdown">{t('cart.estimateNote')}</small>
+                  </>
+                )}
+              </div>
+
+              <button
+                type="button"
+                className="wkca-btn-dark wkca-proceed-btn"
+                onClick={proceed}
+                disabled={quoting || confirming || autoPicking || selectedLines.length === 0 || bookingMode === null || profileLoading}
+              >
+                {quoting ? t('booking.quoting') : t('cart.proceed')}
+              </button>
+            </div>
+          </section>
+        </>
       )}
 
       <CartQuoteDialog open={Boolean(quote)} title={t('cart.dialogTitle')} busy={confirming} onClose={invalidateQuote}>
-      <CartQuotePanel
-        quote={quote}
-        contact={contact}
-        onContactChange={setContact}
-        onConfirm={confirm}
-        confirming={confirming}
-        confirmError={confirmError}
-        validationErrors={validationErrors}
-        failingLines={failingLines}
-        failingCode={failingCode}
-        onCancel={invalidateQuote}
-        packageHrefOf={index => `/workshops/${lines[index]?.packageId}`}
-        title={t('cart.dialogTitle')}
-      />
+        <CartQuotePanel
+          quote={quote}
+          contact={contact}
+          onContactChange={setContact}
+          onConfirm={confirm}
+          confirming={confirming}
+          confirmError={confirmError}
+          validationErrors={validationErrors}
+          failingLines={failingLines}
+          failingCode={failingCode}
+          onCancel={invalidateQuote}
+          packageHrefOf={index => `/workshops/${lines[index]?.packageId}`}
+          title={t('cart.dialogTitle')}
+        />
       </CartQuoteDialog>
+      <ConfirmDialog
+        open={clearOpen}
+        title={t('cart.clearAllTitle')}
+        confirmLabel={t('cart.clearAllConfirm')}
+        onConfirm={removeAll}
+        onCancel={() => setClearOpen(false)}
+        danger
+      >
+        <p>{t('cart.clearAllBody', { count: lines.length })}</p>
+      </ConfirmDialog>
     </main>
-    </>
   );
 }

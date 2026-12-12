@@ -9,6 +9,7 @@ import { useRole } from '../../../shared/auth/useRole';
 import { AuthContext } from '../../../shared/auth/AuthProvider';
 import { ConfirmDialog } from '../../../shared/ui/components';
 import AttachedRingHoverRecap from './AttachedRingHoverRecap';
+import { ChatMediaPickerButton, ChatMessageBubbleContent, ChatPendingImageBar } from './ChatMediaBar';
 import { useSmartChatScroll } from '../domain/useSmartChatScroll';
 import '../consultation-chat.css';
 
@@ -64,6 +65,7 @@ export function StaffConsultationInboxPage({ currentUser = {} }) {
   const [loadingList, setLoadingList] = useState(true);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [messageInput, setMessageInput] = useState('');
+  const [pendingImages, setPendingImages] = useState([]);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
   const [actionSuccess, setActionSuccess] = useState(null);
@@ -343,17 +345,21 @@ export function StaffConsultationInboxPage({ currentUser = {} }) {
   // Send message
   const handleSendMessage = async (e) => {
     e?.preventDefault?.();
-    if (!activeConversation || !messageInput.trim() || sending) return;
+    const hasText = Boolean(messageInput.trim());
+    const hasImages = pendingImages.length > 0;
+    if (!activeConversation || (!hasText && !hasImages) || sending) return;
 
     if (activeConversation.status === 'CLOSED') {
       setError(t.chatClosedWarning);
       return;
     }
 
-    const valErr = validateMessageText(messageInput);
-    if (valErr) {
-      setError(valErr);
-      return;
+    if (hasText) {
+      const valErr = validateMessageText(messageInput);
+      if (valErr) {
+        setError(valErr);
+        return;
+      }
     }
 
     setSending(true);
@@ -363,8 +369,12 @@ export function StaffConsultationInboxPage({ currentUser = {} }) {
 
     try {
       const key = newCommandId();
-      await api.sendMessage(key, activeConversation.conversationReference, { message: messageInput.trim() });
+      await api.sendMessage(key, activeConversation.conversationReference, {
+        message: messageInput.trim(),
+        ...(hasImages ? { imageUrls: pendingImages.map((img) => img.previewUrl) } : {}),
+      });
       setMessageInput('');
+      setPendingImages([]);
       markUserSent();
       loadDetail(activeConversation.conversationReference, true);
       loadConversations(true);
@@ -778,7 +788,7 @@ export function StaffConsultationInboxPage({ currentUser = {} }) {
                             <span>{timeStr}</span>
                           </div>
                           <div className={`consultation-bubble ${roleClass}`}>
-                            {msg.text}
+                            <ChatMessageBubbleContent msg={msg} />
                           </div>
                         </div>
                       );
@@ -829,6 +839,10 @@ export function StaffConsultationInboxPage({ currentUser = {} }) {
                     </div>
                   ) : (
                     <>
+                      <ChatPendingImageBar
+                        images={pendingImages}
+                        onRemove={(idx) => setPendingImages((prev) => prev.filter((_, i) => i !== idx))}
+                      />
                       <textarea
                         ref={composerRef}
                         className="consultation-textarea"
@@ -845,16 +859,32 @@ export function StaffConsultationInboxPage({ currentUser = {} }) {
                         maxLength={MAX_MESSAGE_LENGTH}
                       />
                       <div className="consultation-composer-footer">
-                        <span
-                          className={`consultation-char-counter ${currentCount > 1900 ? (currentCount > 2000 ? 'limit-exceeded' : 'limit-near') : ''
-                            }`}
-                        >
-                          {t.charCount.replace('{count}', String(currentCount))}
-                        </span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
+                          <ChatMediaPickerButton
+                            api={api}
+                            conversationReference={activeConversation.conversationReference}
+                            images={pendingImages}
+                            onChange={setPendingImages}
+                            onError={setError}
+                            disabled={sending}
+                            label={t.attachImage}
+                            uploadingLabel={t.uploadingImages}
+                            errMaxMsg={t.errMaxChatImages}
+                            errTypeMsg={t.errChatImageType}
+                            errSizeMsg={t.errMaxChatImageSize}
+                            errUnavailableMsg={t.CHAT_IMAGE_STORAGE_UNAVAILABLE}
+                          />
+                          <span
+                            className={`consultation-char-counter ${currentCount > 1900 ? (currentCount > 2000 ? 'limit-exceeded' : 'limit-near') : ''
+                              }`}
+                          >
+                            {t.charCount.replace('{count}', String(currentCount))}
+                          </span>
+                        </div>
                         <button
                           type="submit"
                           className="btn-primary-consultation"
-                          disabled={sending || !messageInput.trim() || currentCount > 2000}
+                          disabled={sending || (!messageInput.trim() && pendingImages.length === 0) || currentCount > 2000}
                         >
                           {sending ? 'Đang gửi...' : t.send}
                         </button>

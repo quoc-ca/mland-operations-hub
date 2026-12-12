@@ -4,7 +4,6 @@ export const messagesCommon = {
     'topline.operations': 'MLAND / VẬN HÀNH WORKSHOP',
     'topline.operationsShort': 'MLAND / VẬN HÀNH',
     'topline.session': 'MLAND / CHI TIẾT CA',
-    'topline.latePayments': 'MLAND / THANH TOÁN TRỄ',
     'authorized': 'Backend phân quyền',
     'records': '{count} bản ghi',
     // Session states of a workshop session
@@ -51,7 +50,6 @@ export const messagesCommon = {
     'topline.operations': 'MLAND / WORKSHOP OPERATIONS',
     'topline.operationsShort': 'MLAND / OPERATIONS',
     'topline.session': 'MLAND / SESSION DETAIL',
-    'topline.latePayments': 'MLAND / LATE PAYMENTS',
     'authorized': 'Backend-authorized',
     'records': '{count} records',
     'sessionState.DRAFT': 'Draft',

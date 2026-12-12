@@ -27,6 +27,19 @@ public class DesignRequestImage {
     @Column(name = "storage_path", nullable = false, length = 512)
     private String storagePath;
 
+    @Column(name = "storage_provider", nullable = false, length = 32)
+    @Builder.Default
+    private String storageProvider = "LOCAL_DISK";
+
+    @Column(name = "provider_asset_id", length = 128)
+    private String providerAssetId;
+
+    @Column(name = "provider_version", length = 64)
+    private String providerVersion;
+
+    @Column(name = "provider_format", length = 32)
+    private String providerFormat;
+
     @Column(name = "original_filename", nullable = false)
     private String originalFilename;
 
@@ -56,6 +69,9 @@ public class DesignRequestImage {
         }
         if (this.qualityStatus == null) {
             this.qualityStatus = "PASS";
+        }
+        if (this.storageProvider == null) {
+            this.storageProvider = "LOCAL_DISK";
         }
     }
 }

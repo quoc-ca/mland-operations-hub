@@ -17,7 +17,7 @@ import './topbar.css';
  * Follows Figma Page 01 · Public (Node 402:2821 / 402:2980)
  * Reusable across Landing Page and all application feature pages.
  */
-export default function MainTopbar() {
+export default function MainTopbar({ homeUtility = null, homeNotifications = null }) {
   const t = useT(topbarMessages);
   const { status, signOut, getIdToken } = useAuth();
   const http = useHttp();
@@ -25,6 +25,8 @@ export default function MainTopbar() {
   const { account } = useCurrentAccount();
 
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+  const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [pendingDismissed, setPendingDismissed] = useState(false);
   const [profileData, setProfileData] = useState(null);
   const [loyaltyPoints, setLoyaltyPoints] = useState(null);
   const [fbUser, setFbUser] = useState(() => firebaseAuthClient.getCurrentUser());
@@ -36,6 +38,7 @@ export default function MainTopbar() {
   );
   const [floaterPhase, setFloaterPhase] = useState('hidden');
   const [floaterDismissed, setFloaterDismissed] = useState(false);
+  const [isScrolled, setIsScrolled] = useState(false);
   const floaterTimersRef = useRef([]);
   const floaterRafRef = useRef([]);
   const dropdownRef = useRef(null);
@@ -68,10 +71,27 @@ export default function MainTopbar() {
 
   const currentUser = fbUser || firebaseAuthClient.getCurrentUser();
 
-  // Đóng dropdown khi click ra ngoài hoặc khi chuyển route
+  // Đóng dropdown & drawer khi click ra ngoài hoặc khi chuyển route
   useEffect(() => {
     setIsDropdownOpen(false);
+    setIsDrawerOpen(false);
   }, [location.pathname]);
+
+  useEffect(() => {
+    if (!isDrawerOpen) return undefined;
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        setIsDrawerOpen(false);
+      }
+    };
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isDrawerOpen]);
 
   useEffect(() => {
     function handleClickOutside(event) {
@@ -148,6 +168,16 @@ export default function MainTopbar() {
   const isCustomerView = !isAuthenticated || isMember;
   const isCarrier = userRole === 'CARRIER';
   const isInternal = ['STAFF', 'MANAGER', 'ADMIN'].includes(userRole);
+  const workHomeTo =
+    userRole === 'MANAGER'
+      ? '/manager/dashboard'
+      : userRole === 'STAFF'
+        ? '/staff/home'
+        : userRole === 'ADMIN'
+          ? '/admin/accounts'
+          : userRole === 'CARRIER'
+            ? '/carrier'
+            : '/home';
 
   useEffect(() => {
     if (location.state?.verificationDispatch) {
@@ -258,6 +288,15 @@ export default function MainTopbar() {
     floaterTimersRef.current = [hideTimer];
   };
 
+  const isHomeOverlay = location.pathname === '/';
+
+  useEffect(() => {
+    const onScroll = () => setIsScrolled(window.scrollY > 24);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
   const isRingDesignActive =
     (location.pathname.includes('/design') &&
       !location.pathname.startsWith('/design-requests') &&
@@ -269,79 +308,160 @@ export default function MainTopbar() {
     (location.pathname === '/workshops' || location.pathname.startsWith('/workshops/')) &&
     !location.pathname.includes('/design');
 
-  return (
-    <div className="main-topbar-wrapper">
-      <header className="main-topbar" role="banner">
-        <Link to={isCarrier ? '/carrier' : '/'} className="main-topbar-brand">
-          MLAND
-        </Link>
+  const customerNavItems = [
+    { to: '/workshops', label: 'Workshop', active: isWorkshopActive },
+    ...(isCustomerView
+      ? [{ to: '/design/rings', label: t('nav.ringConfig'), active: isRingDesignActive, title: t('nav.ringConfigHint') }]
+      : []),
+    { to: '/products', label: t('nav.readyRings'), active: location.pathname.startsWith('/products') },
+    { to: '/promotions', label: t('nav.vouchers'), active: location.pathname.startsWith('/promotions') },
+    {
+      to: '/workshop-booking/lookup',
+      label: t('nav.lookup'),
+      active: location.pathname.startsWith('/workshop-booking') && location.pathname !== '/workshop-booking/cart',
+    },
+  ];
 
-        <nav className="main-topbar-nav" aria-label={t('nav.explore')}>
-          {isCarrier ? (
-            <Link
-              to="/carrier"
-              className={`main-topbar-link ${location.pathname.startsWith('/carrier') ? 'active' : ''}`}
-            >
-              {t('nav.carrier')}
-            </Link>
+  const accountControl = isAuthenticated ? (
+    <div className="main-topbar-user-menu-container" ref={dropdownRef}>
+      <button
+        type="button"
+        className="main-topbar-user-chip"
+        onClick={() => setIsDropdownOpen((prev) => !prev)}
+        aria-expanded={isDropdownOpen}
+        aria-haspopup="true"
+        aria-label={t('account.optionsFor', { name: resolvedName })}
+        title={t('account.options')}
+      >
+        <span className="main-topbar-chip-name">{resolvedName}</span>
+        {(isInternal || isCarrier) && (
+          <span className="main-topbar-role-badge">{userRole}</span>
+        )}
+        <span className="main-topbar-caret" aria-hidden="true">▼</span>
+      </button>
+
+      {isDropdownOpen && (
+        <div className="main-topbar-dropdown" role="menu">
+          <div className="main-topbar-dropdown-header">
+            <span className="main-topbar-dropdown-name">
+              {resolvedFullName || resolvedName}
+            </span>
+            {userEmail && (
+              <span className="main-topbar-dropdown-email">{userEmail}</span>
+            )}
+            {isMember && loyaltyPoints !== null && (
+              <span className="main-topbar-dropdown-points">
+                💎 {loyaltyPoints} pts
+              </span>
+            )}
+          </div>
+
+          {isInternal || isCarrier ? (
+            <>
+              <Link to={workHomeTo} className="main-topbar-dropdown-item" role="menuitem">
+                <span>{isCarrier ? '🚚' : '🏢'}</span> {isCarrier ? t('menu.carrierPortal') : t('menu.workPortal')}
+              </Link>
+              <Link to="/profile" className="main-topbar-dropdown-item" role="menuitem">
+                <span>👤</span> {t('menu.profile')}
+              </Link>
+            </>
           ) : (
             <>
-              <Link
-                to="/workshops"
-                className={`main-topbar-link ${isWorkshopActive ? 'active' : ''}`}
-              >
-                Workshop
-              </Link>
-              {isCustomerView && (
-                <Link
-                  to="/workshops/PKG-COUPLE-SILVER/design"
-                  className={`main-topbar-link ${isRingDesignActive ? 'active' : ''}`}
-                  title={t('nav.ringConfigHint')}
-                >
-                  {t('nav.ringConfig')}
-                </Link>
-              )}
-              <Link
-                to="/products"
-                className={`main-topbar-link ${location.pathname.startsWith('/products') ? 'active' : ''}`}
-              >
-                {t('nav.readyRings')}
-              </Link>
-              <Link
-                to="/promotions"
-                className={`main-topbar-link ${location.pathname.startsWith('/promotions') ? 'active' : ''}`}
-              >
-                {t('nav.vouchers')}
-              </Link>
-              <Link
-                to="/workshop-booking/lookup"
-                className={`main-topbar-link ${location.pathname.startsWith('/workshop-booking') && location.pathname !== '/workshop-booking/cart' ? 'active' : ''}`}
-              >
-                {t('nav.lookup')}
-              </Link>
-
-              <Link
-                to="/reviews"
-                className={`main-topbar-link ${location.pathname.startsWith('/reviews') ? 'active' : ''}`}
-              >
-                {t('nav.reviews')}
+              <Link to="/profile" className="main-topbar-dropdown-item" role="menuitem">
+                <span>👤</span> {t('menu.profile')}
               </Link>
               {isMember && (
-                <Link
-                  to="/member/consultations"
-                  className={`main-topbar-link ${location.pathname.startsWith('/member/consultations') ? 'active' : ''}`}
-                >
-                  {t('nav.consult')}
+                <Link to="/my/designs" className="main-topbar-dropdown-item" role="menuitem">
+                  <span>💍</span> {t('menu.savedDesigns')}
+                </Link>
+              )}
+              {isMember && (
+                <Link to="/account/my-custom-orders" className="main-topbar-dropdown-item" role="menuitem">
+                  <span>🔨</span> {t('menu.customOrders')}
+                </Link>
+              )}
+              {isMember && (
+                <Link to="/member/orders" className="main-topbar-dropdown-item" role="menuitem">
+                  <span>📦</span> {t('menu.myOrders')}
+                </Link>
+              )}
+              {isMember && (
+                <Link to="/me/loyalty" className="main-topbar-dropdown-item" role="menuitem">
+                  <span>💎</span> {t('menu.loyalty')}
+                </Link>
+              )}
+              {isMember && (
+                <Link to="/me/saved-vouchers" className="main-topbar-dropdown-item" role="menuitem">
+                  <span>🎟️</span> {t('menu.myVouchers')}
                 </Link>
               )}
             </>
           )}
-        </nav>
 
-        <div className="main-topbar-tools">
+          <div className="main-topbar-dropdown-divider" />
+          <button
+            type="button"
+            className="main-topbar-dropdown-item main-topbar-dropdown-signout"
+            onClick={handleSignOut}
+            disabled={isSigningOut}
+            aria-busy={isSigningOut}
+            role="menuitem"
+          >
+            <span>🚪</span> {isSigningOut ? t('menu.signingOut') : t('menu.signOut')}
+          </button>
+          {signOutError && (
+            <div style={{ color: '#dc2626', fontSize: '0.75rem', padding: '0.25rem 1rem' }} role="alert">
+              {signOutError}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  ) : (
+    <Link to="/login" className="main-topbar-login-btn">
+      {t('menu.signIn')}
+    </Link>
+  );
+
+  const headerElement = (
+    <header
+      className={`main-topbar main-topbar--12col ${isHomeOverlay ? `main-topbar--overlay ${isScrolled ? 'is-scrolled' : ''}` : ''}`}
+      role="banner"
+    >
+      <Link to={isCarrier ? '/carrier' : '/'} className="main-topbar-brand">
+        <img src="/icon-192.png" alt="" className="main-topbar-brand-icon" aria-hidden="true" />
+        <span className="main-topbar-brand-text">{t('brand.full')}</span>
+      </Link>
+
+      <nav className="main-topbar-nav" aria-label={t('nav.explore')}>
+        {isCarrier ? (
+          <Link
+            to="/carrier"
+            className={`main-topbar-link ${location.pathname.startsWith('/carrier') ? 'active' : ''}`}
+          >
+            {t('nav.carrier')}
+          </Link>
+        ) : (
+          customerNavItems.map((item) => (
+            <Link
+              key={item.to}
+              to={item.to}
+              className={`main-topbar-link ${item.active ? 'active' : ''}`}
+              title={item.title}
+            >
+              {item.label}
+            </Link>
+          ))
+        )}
+      </nav>
+
+      <div className="main-topbar-tools">
+        <div className="main-topbar-overlay-account-slot">{accountControl}</div>
+        <div className="main-topbar-overlay-utility-tools">
+          <LanguageSwitch compact />
           {isCustomerView && (
             <Link
-              to="/cart"
+              to="/workshop-booking/cart"
               className="main-topbar-cart"
               aria-label={t('cart.label', cartCounts)}
               title={t('cart.title', cartCounts)}
@@ -350,236 +470,226 @@ export default function MainTopbar() {
               {cartCounts.total > 0 && <span className="main-topbar-cart-badge">{cartCounts.total}</span>}
             </Link>
           )}
-          <LanguageSwitch />
+        </div>
+      </div>
+    </header>
+  );
 
-          {isAuthenticated ? (
-            <div className="main-topbar-user-menu-container" ref={dropdownRef}>
-              <button
-                type="button"
-                className="main-topbar-user-chip"
-                onClick={() => setIsDropdownOpen((prev) => !prev)}
-                aria-expanded={isDropdownOpen}
-                aria-haspopup="true"
-                aria-label={t('account.optionsFor', { name: resolvedName })}
-                title={t('account.options')}
-              >
-                <span>👤</span>
-                <span className="main-topbar-chip-name">{resolvedName}</span>
-                {loyaltyPoints !== null && (
-                  <span className="main-topbar-chip-points">({loyaltyPoints} pts)</span>
-                )}
-                {(isInternal || isCarrier) && (
-                  <span className="main-topbar-role-badge">{userRole}</span>
-                )}
-                <span className="main-topbar-caret" aria-hidden="true">▼</span>
-              </button>
+  return (
+    <>
+      <div className={`main-topbar-wrapper ${isHomeOverlay ? 'main-topbar-wrapper--overlay' : ''} ${isScrolled ? 'is-scrolled' : ''}`}>
+        <div className="main-topbar-overlay-grid">{headerElement}</div>
+      </div>
 
-              {isDropdownOpen && (
-                <div className="main-topbar-dropdown" role="menu">
-                  <div className="main-topbar-dropdown-header">
-                    <span className="main-topbar-dropdown-name">
-                      {resolvedFullName || resolvedName}
-                    </span>
-                    {userEmail && (
-                      <span className="main-topbar-dropdown-email">{userEmail}</span>
-                    )}
-                  </div>
+      {/* Tablet & Phone (<= 1023px): Circular Hamburger button at top-left */}
+      <button
+        type="button"
+        className="main-topbar-hamburger"
+        onClick={() => setIsDrawerOpen(true)}
+        aria-label={t('nav.openMenu')}
+        aria-expanded={isDrawerOpen}
+        aria-controls="main-topbar-mobile-drawer"
+      >
+        <span className="material-symbols-outlined" aria-hidden="true">menu</span>
+      </button>
 
-                  {isCarrier ? (
-                    <>
-                      <Link to="/carrier" className="main-topbar-dropdown-item" role="menuitem">
-                        <span>🚚</span> {t('menu.carrierPortal')}
-                      </Link>
-                      <Link to="/security/password" className="main-topbar-dropdown-item" role="menuitem">
-                        <span>🔑</span> {t('menu.changePassword')}
-                      </Link>
-                    </>
-                  ) : (
-                    <>
-                      <Link to="/profile" className="main-topbar-dropdown-item" role="menuitem">
-                        <span>👤</span> {t('menu.profile')}
-                      </Link>
-                      {isMember && (
-                        <Link to="/my/designs" className="main-topbar-dropdown-item" role="menuitem">
-                          <span>💍</span> {t('menu.savedDesigns')}
-                        </Link>
-                      )}
-                      {isMember && (
-                        <Link to="/account/my-custom-orders" className="main-topbar-dropdown-item" role="menuitem">
-                          <span>🔨</span> {t('menu.customOrders')}
-                        </Link>
-                      )}
-                      {isMember && (
-                        <Link to="/member/orders" className="main-topbar-dropdown-item" role="menuitem">
-                          <span>📦</span> {t('menu.myOrders')}
-                        </Link>
-                      )}
-                      {isMember && (
-                        <Link to="/me/loyalty" className="main-topbar-dropdown-item" role="menuitem">
-                          <span>💎</span> {t('menu.loyalty')}
-                        </Link>
-                      )}
-                      {isMember && (
-                        <Link to="/me/saved-vouchers" className="main-topbar-dropdown-item" role="menuitem">
-                          <span>🎟️</span> {t('menu.myVouchers')}
-                        </Link>
-                      )}
-
-                      {/* Lối tắt quản trị cho nhân sự nội bộ */}
-                      {isInternal && (
-                        <>
-                          <div className="main-topbar-dropdown-divider" />
-                          <span className="main-topbar-dropdown-section-title">
-                            {t('menu.workPortal')}
-                          </span>
-                          {userRole === 'STAFF' && (
-                            <>
-                              <Link
-                                to="/operations/sessions"
-                                className="main-topbar-dropdown-item"
-                                role="menuitem"
-                              >
-                                <span>🏢</span> {t('menu.staffOps')}
-                              </Link>
-                              <Link
-                                to="/staff/retail-orders"
-                                className="main-topbar-dropdown-item"
-                                role="menuitem"
-                              >
-                                <span>🏪</span> {t('menu.branchRetail')}
-                              </Link>
-                            </>
-                          )}
-                          {userRole === 'MANAGER' && (
-                            <>
-                              <Link
-                                to="/catalogue-management/products"
-                                className="main-topbar-dropdown-item"
-                                role="menuitem"
-                              >
-                                <span>🛍️</span> {t('menu.productAdmin')}
-                              </Link>
-                              {userRole === 'MANAGER' && (
-                                <Link
-                                  to="/promotion-management/programs"
-                                  className="main-topbar-dropdown-item"
-                                  role="menuitem"
-                                >
-                                  <span>🏷️</span> {t('menu.promotionAdmin')}
-                                </Link>
-                              )}
-                              {userRole === 'MANAGER' && (
-                                <Link
-                                  to="/manager/retail-payment-reconciliations"
-                                  className="main-topbar-dropdown-item"
-                                  role="menuitem"
-                                >
-                                  <span>💳</span> {t('menu.reconciliation')}
-                                </Link>
-                              )}
-                            </>
-                          )}
-                          {(userRole === 'STAFF' || userRole === 'MANAGER') && (
-                            <>
-                              <Link
-                                to="/design-review-requests"
-                                className="main-topbar-dropdown-item"
-                                role="menuitem"
-                              >
-                                <span>🔨</span> {t('menu.designReviewQuote')}
-                              </Link>
-                              <Link
-                                to="/staff/custom-orders"
-                                className="main-topbar-dropdown-item"
-                                role="menuitem"
-                              >
-                                <span>⚙️</span> {t('menu.customOrdersOps')}
-                              </Link>
-                            </>
-                          )}
-                          {(userRole === 'STAFF' || userRole === 'MANAGER') && (
-                            <Link
-                              to="/review-moderation"
-                              className="main-topbar-dropdown-item"
-                              role="menuitem"
-                            >
-                              <span>⭐</span> {t('menu.reviewModeration')}
-                            </Link>
-                          )}
-                          {userRole === 'ADMIN' && (
-                            <Link
-                              to="/admin/accounts"
-                              className="main-topbar-dropdown-item"
-                              role="menuitem"
-                            >
-                              <span>👥</span> {t('menu.adminAccounts')}
-                            </Link>
-                          )}
-                        </>
-                      )}
-                    </>
-                  )}
-
-                  <div className="main-topbar-dropdown-divider" />
-                  <button
-                    type="button"
-                    className="main-topbar-dropdown-item main-topbar-dropdown-signout"
-                    onClick={handleSignOut}
-                    disabled={isSigningOut}
-                    aria-busy={isSigningOut}
-                    role="menuitem"
-                  >
-                    <span>🚪</span> {isSigningOut ? t('menu.signingOut') : t('menu.signOut')}
-                  </button>
-                  {signOutError && (
-                    <div style={{ color: '#dc2626', fontSize: '0.75rem', padding: '0.25rem 1rem' }} role="alert">
-                      {signOutError}
-                    </div>
-                  )}
-                </div>
+      {/* Tablet & Phone (<= 1023px): Slide-in Left Drawer */}
+      <div
+        className={`main-topbar-drawer-backdrop ${isDrawerOpen ? 'is-open' : ''}`}
+        onClick={() => setIsDrawerOpen(false)}
+        aria-hidden={!isDrawerOpen}
+      />
+      <aside
+        id="main-topbar-mobile-drawer"
+        className={`main-topbar-drawer ${isDrawerOpen ? 'is-open' : ''}`}
+        aria-label={t('nav.menuLabel')}
+        aria-hidden={!isDrawerOpen}
+      >
+          {/* Row 1: User name / Login button (2 cols Tablet, 5 cols Phone) + Collapse button */}
+          <div className="main-topbar-drawer-head">
+            <div className="main-topbar-drawer-user-slot">
+              {isAuthenticated ? (
+                <span className="main-topbar-drawer-username">{resolvedFullName || resolvedName}</span>
+              ) : (
+                <Link
+                  to="/login"
+                  className="main-topbar-login-btn main-topbar-drawer-login"
+                  onClick={() => setIsDrawerOpen(false)}
+                >
+                  {t('menu.signIn')}
+                </Link>
               )}
             </div>
-          ) : (
-            <Link to="/login" className="main-topbar-login-btn">
-              {t('menu.signIn')}
-            </Link>
-          )}
-        </div>
-      </header>
-      <PendingPaymentNotice enabled={isAuthenticated && account?.role === 'MEMBER'} userKey={currentUser?.uid || null} getIdToken={getIdToken} />
-      {shouldShowFloater && floaterPhase !== 'hidden' && (
-        <aside
-          className={`unverified-email-floater unverified-email-floater--${floaterPhase}`}
-          role="status"
-          aria-live="polite"
-          data-testid="global-unverified-email-floater"
-        >
-          <div className="unverified-email-floater-header">
-            <p className="unverified-email-floater-title">{t('verifyFloater.title')}</p>
             <button
               type="button"
-              className="unverified-email-floater-close"
-              onClick={handleDismissFloater}
-              aria-label={t('verifyFloater.close')}
-              data-testid="global-unverified-email-floater-close"
+              className="main-topbar-drawer-close"
+              onClick={() => setIsDrawerOpen(false)}
+              aria-label={t('nav.closeMenu')}
             >
               <span className="material-symbols-outlined" aria-hidden="true">close</span>
             </button>
           </div>
-          {dispatchOutcome === 'sent' && (
-            <p className="unverified-email-floater-note">{t('verifyFloater.sentNote')}</p>
+
+          {/* Row 2: Loyalty points & Account actions (when signed in) */}
+          {isAuthenticated && (
+            <div className="main-topbar-drawer-account">
+              {isMember && loyaltyPoints !== null && (
+                <div className="main-topbar-dropdown-points main-topbar-drawer-points">
+                  💎 {loyaltyPoints} pts
+                </div>
+              )}
+              <div className="main-topbar-drawer-account-links">
+                {isMember && (
+                  <Link
+                    to="/member/orders"
+                    className="main-topbar-drawer-sublink"
+                    onClick={() => setIsDrawerOpen(false)}
+                  >
+                    {t('menu.myOrders')}
+                  </Link>
+                )}
+                {(isInternal || isCarrier) && (
+                  <Link
+                    to={workHomeTo}
+                    className="main-topbar-drawer-sublink"
+                    onClick={() => setIsDrawerOpen(false)}
+                  >
+                    {isCarrier ? t('menu.carrierPortal') : t('menu.workPortal')}
+                  </Link>
+                )}
+                <Link
+                  to="/profile"
+                  className="main-topbar-drawer-sublink"
+                  onClick={() => setIsDrawerOpen(false)}
+                >
+                  {t('menu.profile')}
+                </Link>
+                <button
+                  type="button"
+                  className="main-topbar-drawer-sublink main-topbar-drawer-signout"
+                  onClick={handleSignOut}
+                  disabled={isSigningOut}
+                >
+                  {isSigningOut ? t('menu.signingOut') : t('menu.signOut')}
+                </button>
+              </div>
+            </div>
           )}
-          {dispatchOutcome === 'failed' && (
-            <p className="unverified-email-floater-note unverified-email-floater-note--error">
-              {t('verifyFloater.failedNote')}
-            </p>
+
+          {/* Row 3: Cart + item count */}
+          {isCustomerView && (
+            <Link
+              to="/workshop-booking/cart"
+              className="main-topbar-drawer-cart"
+              onClick={() => setIsDrawerOpen(false)}
+              aria-label={t('cart.label', cartCounts)}
+            >
+              <span className="main-topbar-drawer-cart-left">
+                <span aria-hidden="true">🛒</span>
+                <span>{t('cart.label', cartCounts)}</span>
+              </span>
+              {cartCounts.total > 0 && (
+                <span className="main-topbar-drawer-cart-badge">{cartCounts.total}</span>
+              )}
+            </Link>
           )}
-          <Link to="/profile" className="unverified-email-floater-link">
-            {t('verifyFloater.openProfile')}
-          </Link>
+
+          {/* Row 4: 6 Navigation Links */}
+          <nav className="main-topbar-drawer-nav" aria-label={t('nav.explore')}>
+            <Link
+              to="/"
+              className={`main-topbar-drawer-link ${location.pathname === '/' ? 'active' : ''}`}
+              onClick={() => setIsDrawerOpen(false)}
+            >
+              {t('nav.home')}
+            </Link>
+            {isCarrier ? (
+              <Link
+                to="/carrier"
+                className={`main-topbar-drawer-link ${location.pathname.startsWith('/carrier') ? 'active' : ''}`}
+                onClick={() => setIsDrawerOpen(false)}
+              >
+                {t('nav.carrier')}
+              </Link>
+            ) : (
+              customerNavItems.map((item) => (
+                <Link
+                  key={item.to}
+                  to={item.to}
+                  className={`main-topbar-drawer-link ${item.active ? 'active' : ''}`}
+                  onClick={() => setIsDrawerOpen(false)}
+                >
+                  {item.label}
+                </Link>
+              ))
+            )}
+          </nav>
+
+          {/* Row 5: Language Switch EN / VI */}
+          <div className="main-topbar-drawer-lang">
+            <LanguageSwitch compact />
+          </div>
         </aside>
-      )}
+
+      {isHomeOverlay && homeUtility}
+
+      {/* Unified Top-Right Notification Stack (Laptop / Tablet / Phone) */}
+      <div className={`main-topbar-notifications ${isHomeOverlay && isMember ? 'has-orders-fab' : ''}`}>
+        {homeNotifications}
+        {!pendingDismissed && (
+          <div className="main-topbar-pending-wrap">
+            <PendingPaymentNotice
+              enabled={isAuthenticated && account?.role === 'MEMBER'}
+              userKey={currentUser?.uid || null}
+              getIdToken={getIdToken}
+            />
+            {isAuthenticated && account?.role === 'MEMBER' && (
+              <button
+                type="button"
+                className="main-topbar-notif-dismiss"
+                onClick={() => setPendingDismissed(true)}
+                aria-label={t('nav.dismissNotif')}
+              >
+                ×
+              </button>
+            )}
+          </div>
+        )}
+        {shouldShowFloater && floaterPhase !== 'hidden' && (
+          <aside
+            className={`unverified-email-floater unverified-email-floater--${floaterPhase}`}
+            role="status"
+            aria-live="polite"
+            data-testid="global-unverified-email-floater"
+          >
+            <div className="unverified-email-floater-header">
+              <p className="unverified-email-floater-title">{t('verifyFloater.title')}</p>
+              <button
+                type="button"
+                className="unverified-email-floater-close"
+                onClick={handleDismissFloater}
+                aria-label={t('verifyFloater.close')}
+                data-testid="global-unverified-email-floater-close"
+              >
+                <span className="material-symbols-outlined" aria-hidden="true">close</span>
+              </button>
+            </div>
+            {dispatchOutcome === 'sent' && (
+              <p className="unverified-email-floater-note">{t('verifyFloater.sentNote')}</p>
+            )}
+            {dispatchOutcome === 'failed' && (
+              <p className="unverified-email-floater-note unverified-email-floater-note--error">
+                {t('verifyFloater.failedNote')}
+              </p>
+            )}
+            <Link to="/profile" className="unverified-email-floater-link">
+              {t('verifyFloater.openProfile')}
+            </Link>
+          </aside>
+        )}
+      </div>
+
       <FloatingAiChatButton />
-    </div>
+    </>
   );
 }

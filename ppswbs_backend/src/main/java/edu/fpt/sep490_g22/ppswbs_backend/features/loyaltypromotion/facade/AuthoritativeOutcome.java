@@ -25,6 +25,7 @@ public record AuthoritativeOutcome(SourceKind sourceKind, String sourceRef, Stri
         }
         boolean retailOutcome = outcome == OutcomeKind.RETAIL_FULLY_PAID || outcome == OutcomeKind.RETAIL_ZERO_ACCEPTED
                 || outcome == OutcomeKind.RETAIL_CANCELLED_BEFORE_PAYMENT
+                || outcome == OutcomeKind.RETAIL_CANCELLED_AFTER_PAYMENT
                 || (outcome.isPartOutcome() && !outcome.isWorkshopTicketOutcome());
         boolean workshopOutcome = outcome == OutcomeKind.WORKSHOP_DEPOSIT_ACCEPTED
                 || outcome == OutcomeKind.WORKSHOP_COMPLETED_AND_FULLY_PAID

@@ -178,6 +178,21 @@ are owned here. The decisions below were taken for Manager Home on 2026-11-18 an
 - Q: Is there a "needs attention now" block of overdue items? → A: No. Dropped from V1 (owner decision Hồ Hoàng Quốc, 2026-11-22): "overdue" has no definition and no owner read.
 - Q: Where do the pending-work counts live? → A: In the navigation shell badges (`014-navigation-shell`), not on this page.
 
+### Session 2026-12-12 (retail orders cancelled after payment; FE-08 FR-08-078, T110)
+
+- Q: How does the dashboard treat a retail branch order that was paid and then
+  cancelled by the retail domain (failed delivery, carrier return, failed
+  inspection, pickup not collected)? → A: FE-08 keeps its payment state
+  `PAID` and sets `cancelled_at`. Such an order MUST NOT count in retail
+  revenue, the paid-order count, the revenue trend or the best sellers; in the
+  order-outcome trend it counts as cancelled. The period is not re-attributed:
+  the order simply leaves the period it was paid in.
+- Q: Where does the Manager see the refunds? → A: The retail revenue card keeps
+  its place among the five KPI cards; when the period has FE-08 refund
+  requests (pending or refunded, by creation time) its hint adds "Hoàn tiền
+  <amount> (<n> yêu cầu)". The report exposes `retailRefundAmount` and
+  `retailRefundCount` per branch and in total. No sixth card is added.
+
 ## User Scenarios & Testing
 
 ### User Story 1 - View Executive Manager Dashboard (Priority: P1)
@@ -333,7 +348,8 @@ The Manager Dashboard browser route `/manager/dashboard` has the exact allowlist
   either verified VNPay evidence or a counter cash collection confirmed by
   authorized branch Staff (FE-08 FR-08-045); for cash, the confirmation time
   in Vietnam time determines the reporting period. Unconfirmed, cancelled, or
-  expired cash orders MUST NOT contribute to any KPI. A Manager refresh MUST
+  expired cash orders MUST NOT contribute to any KPI, nor MAY a paid order the
+  retail domain cancelled after payment (Session 2026-12-12). A Manager refresh MUST
   read the latest committed verified facts; pending or failed payment attempts
   MUST NOT contribute to any KPI.
 - **FR-027**: For the selected period and branches the system MUST show

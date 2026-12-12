@@ -5,7 +5,11 @@
  */
 @ApplicationModule(
     displayName = "Workshop Ring Design Configuration (FE-12)",
-    allowedDependencies = {"accountmanagement :: facade"}
+    allowedDependencies = {
+        "accountmanagement :: facade",
+        "productmanagement :: facade",
+        "workshopoperations :: facade"
+    }
 )
 package edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration;
 

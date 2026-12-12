@@ -4,7 +4,6 @@ import { useAuth } from '../../shared/auth/AuthProvider';
 import { useHttp } from '../../shared/api/useHttp';
 import { Loading, useCommand, useResource } from '../../shared/ui/components';
 import { createSettlementApi } from '../api/settlementApi';
-import FolioCorrectionLookup from '../FolioCorrectionLookup';
 import { CustomerPage } from '../OpsPage';
 import { useEnumLabel, useFormat, useT } from '../../shared/i18n/I18nProvider';
 import { messages } from '../messages';
@@ -83,11 +82,7 @@ export default function CustomerFolioPage() {
       <CustomerPage title={t('cf.title')}>
         <p><Link to="/workshop-booking/lookup">{t('cf.back')}</Link></p>
         {own.loading ? <Loading /> : own.data ? (
-          <>
             <FolioView folio={own.data} />
-            {/* T127 (FR-050): the owning Member reads a posted correction with the bearer; a Guest never gets this view. */}
-            <section className="wsp-panel"><FolioCorrectionLookup api={api} ticketCode={ticketCode} /></section>
-          </>
         )
           : own.error && (own.error.status === 404 || own.error.status === 403)
             ? <div className="notice error" role="alert"><p>{t('cf.notFoundMember')}</p></div>

@@ -5,8 +5,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import edu.fpt.sep490_g22.ppswbs_backend.features.consultationchat.application.dto.*;
 import edu.fpt.sep490_g22.ppswbs_backend.features.consultationchat.domain.*;
 import edu.fpt.sep490_g22.ppswbs_backend.features.consultationchat.infrastructure.*;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.data.domain.Page;
@@ -19,7 +19,6 @@ import java.util.*;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 @Service
-@RequiredArgsConstructor
 @Slf4j
 public class ConsultationApplicationService {
 
@@ -35,6 +34,60 @@ public class ConsultationApplicationService {
     private final AccountActorPort accountActorPort;
     private final ObjectMapper objectMapper;
     private final ConsultationSseService sseService;
+    private final ConsultationMediaService consultationMediaService;
+
+    public ConsultationApplicationService(
+            ConsultationConversationRepository conversationRepository,
+            ConsultationMessageRepository messageRepository,
+            ConsultationReadStateRepository readStateRepository,
+            ConsultationClaimEventRepository claimEventRepository,
+            ConsultationRateLimiter rateLimiter,
+            ConsultationIdempotencyService idempotencyService,
+            ConsultationAuditService auditService,
+            ConsultationContextService contextService,
+            WorkshopLocationPort locationPort,
+            AccountActorPort accountActorPort,
+            ObjectMapper objectMapper,
+            ConsultationSseService sseService) {
+        this(conversationRepository, messageRepository, readStateRepository, claimEventRepository,
+                rateLimiter, idempotencyService, auditService, contextService,
+                locationPort, accountActorPort, objectMapper, sseService, null);
+    }
+
+    @Autowired
+    public ConsultationApplicationService(
+            ConsultationConversationRepository conversationRepository,
+            ConsultationMessageRepository messageRepository,
+            ConsultationReadStateRepository readStateRepository,
+            ConsultationClaimEventRepository claimEventRepository,
+            ConsultationRateLimiter rateLimiter,
+            ConsultationIdempotencyService idempotencyService,
+            ConsultationAuditService auditService,
+            ConsultationContextService contextService,
+            WorkshopLocationPort locationPort,
+            AccountActorPort accountActorPort,
+            ObjectMapper objectMapper,
+            ConsultationSseService sseService,
+            ConsultationMediaService consultationMediaService) {
+        this.conversationRepository = conversationRepository;
+        this.messageRepository = messageRepository;
+        this.readStateRepository = readStateRepository;
+        this.claimEventRepository = claimEventRepository;
+        this.rateLimiter = rateLimiter;
+        this.idempotencyService = idempotencyService;
+        this.auditService = auditService;
+        this.contextService = contextService;
+        this.locationPort = locationPort;
+        this.accountActorPort = accountActorPort;
+        this.objectMapper = objectMapper;
+        this.sseService = sseService;
+        this.consultationMediaService = consultationMediaService;
+    }
+
+    public void authorizeConversationAccess(String conversationReference, AccountActorPort.CallerActor caller) {
+        validateCallerNotAdmin(caller);
+        findAndAuthorizeConversation(conversationReference, caller);
+    }
 
     public SseEmitter createSseEmitter(String conversationReference, AccountActorPort.CallerActor caller) {
         validateCallerNotAdmin(caller);
@@ -262,7 +315,26 @@ public class ConsultationApplicationService {
             return idempotencyService.deserialize(replay.get().getResponseBody(), MessageDto.class);
         }
 
-        String normalizedText = normalizeAndValidateText(req.getMessage());
+        boolean hasImages = req.getImageUrls() != null && !req.getImageUrls().isEmpty();
+        String normalizedText = hasImages && (req.getMessage() == null || req.getMessage().isBlank())
+                ? ""
+                : normalizeAndValidateText(req.getMessage());
+
+        List<String> attachedImages = List.of();
+        if (hasImages) {
+            if (consultationMediaService != null) {
+                attachedImages = consultationMediaService.attachMessageImages(
+                        conv.getConversationReference(), String.valueOf(caller.accountId()), req.getImageUrls());
+            } else {
+                for (String u : req.getImageUrls()) {
+                    if (u != null && u.trim().startsWith("data:image/")) {
+                        throw ConsultationException.badRequest("CHAT_IMAGE_BASE64_NOT_ALLOWED",
+                                "Ảnh tin nhắn phải được tải lên Cloudinary trước khi gửi.");
+                    }
+                }
+                attachedImages = req.getImageUrls();
+            }
+        }
 
         ConsultationSenderRole senderRole = ConsultationSenderRole.valueOf(caller.role());
         String clientMsgRef = idempotencyKey != null && !idempotencyKey.isBlank() ? idempotencyKey.trim() : "MSG-" + UUID.randomUUID();
@@ -275,6 +347,7 @@ public class ConsultationApplicationService {
                 .messageText(normalizedText)
                 .correlationId(correlationId)
                 .build();
+        msg.setImageList(attachedImages);
 
         ConsultationMessage saved = messageRepository.save(msg);
 
@@ -733,6 +806,7 @@ public class ConsultationApplicationService {
                 .messageReference(m.getClientMessageReference())
                 .senderRole(m.getSenderRole())
                 .text(m.getMessageText())
+                .imageUrls(m.getImageList())
                 .createdAt(m.getCreatedAt())
                 .build();
     }

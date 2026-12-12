@@ -1,17 +1,28 @@
 /* Account Management Stylesheet (FE-001) - Mland Design System */
 
 .account-page-container {
-  max-width: 1000px;
-  margin: 1.5rem auto 3rem auto;
-  padding: 0 1rem;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 36px 0 56px;
   font-family: inherit;
   color: #1a1a1a;
+  box-sizing: border-box;
 }
 
 .account-page-header {
   margin-bottom: 1.5rem;
-  border-bottom: 1px solid #eceef1;
+  border-bottom: 1px solid #e5e7eb;
   padding-bottom: 1rem;
+}
+
+.account-page-header h1 {
+  font-family: 'Oswald', sans-serif;
+  font-size: 36px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: #1a1a1a;
 }
 
 .account-auth-brand-logo {
@@ -22,6 +33,90 @@
   border-radius: 16px;
   object-fit: cover;
   box-shadow: 0 4px 12px rgba(7, 54, 83, 0.16);
+}
+
+/* Split-screen AuthPage (Laptop 7-5, Tablet 5-7, Phone centered) */
+.account-auth-split {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  height: 100vh;
+  height: 100dvh;
+  min-height: 520px;
+  overflow: hidden;
+  background-color: #ffffff;
+}
+
+.account-auth-banner {
+  grid-column: 1 / 8;
+  height: 100%;
+  overflow: hidden;
+  background-color: #1a1a1a;
+}
+
+.account-auth-banner-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.account-auth-panel {
+  grid-column: 8 / 13;
+  height: 100%;
+  overflow-y: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px 32px;
+  box-sizing: border-box;
+}
+
+.account-auth-box {
+  width: 100%;
+  max-width: 400px;
+}
+
+.account-auth-header {
+  margin-bottom: 1rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid #eceef1;
+}
+
+@media (max-width: 1023px) {
+  .account-auth-split {
+    height: 100vh;
+    height: 100dvh;
+  }
+
+  .account-auth-banner {
+    grid-column: 1 / 6;
+  }
+
+  .account-auth-panel {
+    grid-column: 6 / 13;
+    padding: 16px 24px;
+  }
+}
+
+@media (max-width: 767px) {
+  .account-auth-split {
+    height: 100vh;
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .account-auth-banner {
+    display: none;
+  }
+
+  .account-auth-panel {
+    grid-column: 2 / 12;
+    height: 100%;
+    overflow-y: auto;
+    padding: 16px 0;
+  }
 }
 
 .account-page-title {

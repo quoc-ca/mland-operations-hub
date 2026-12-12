@@ -36,6 +36,9 @@ public class RefundReceiptImageService {
 
     /** An upload never attached after this long is removed (same rule as 002). */
     public static final java.time.Duration UNATTACHED_RETENTION = java.time.Duration.ofHours(24);
+    /** FR-039, plan O-1 (decided 2026-11-15): an attached image file is kept 5 years after the request ends (T166). */
+    public static final int ATTACHED_RETENTION_YEARS = 5;
+    private static final java.time.ZoneId VIETNAM = java.time.ZoneId.of("Asia/Ho_Chi_Minh");
 
     private final SettlementRefundReceiptImageRepository images;
     private final SettlementRefundRequestRepository requests;
@@ -198,6 +201,40 @@ public class RefundReceiptImageService {
                     images.saveAndFlush(image);
                     return image.getStorageKey();
                 });
+    }
+
+    /** T166: the latest end time whose attached image is due at {@code now}: 5 calendar years back, Vietnam time. */
+    public static Instant attachedRetentionCutoff(Instant now) {
+        return now.atZone(VIETNAM).minusYears(ATTACHED_RETENTION_YEARS).toInstant();
+    }
+
+    /**
+     * T166: ATTACHED to DELETE_PENDING once 5 years have passed since its request reached REFUNDED or
+     * CLOSED_UNREACHABLE. Checked again under the image lock, so a request reopened meanwhile keeps its image.
+     * The row, bank reference snapshot, checksum and metadata are kept; only the object is destroyed afterwards.
+     */
+    @Transactional
+    public boolean markAttachedDeletePending(String imageId, Instant now) {
+        return images.findForUpdate(imageId)
+                .filter(image -> SettlementRefundReceiptImage.ATTACHED.equals(image.getState()))
+                .filter(image -> requests.findById(image.getRefundRequestId())
+                        .map(request -> retentionEnded(request, now)).orElse(false))
+                .map(image -> {
+                    image.setState(SettlementRefundReceiptImage.DELETE_PENDING);
+                    image.setDeleteRequestedAt(now);
+                    images.saveAndFlush(image);
+                    return true;
+                })
+                .orElse(false);
+    }
+
+    static boolean retentionEnded(SettlementRefundRequest request, Instant now) {
+        Instant ended = switch (request.getStatus()) {
+            case REFUNDED -> request.getConfirmedAt();
+            case CLOSED_UNREACHABLE -> request.getClosedAt();
+            default -> null;
+        };
+        return ended != null && !ended.isAfter(attachedRetentionCutoff(now));
     }
 
     @Transactional

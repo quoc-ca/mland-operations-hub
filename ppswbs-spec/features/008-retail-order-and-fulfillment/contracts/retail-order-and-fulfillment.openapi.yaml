@@ -147,6 +147,29 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '409':
           $ref: '#/components/responses/Conflict'
+  /ready-ring-orders/{orderId}/cancellations:
+    post:
+      summary: Cancel one cash branch order before Staff confirmed its payment, FR-08-046 (requires emailVerified == true; 403 EMAIL_NOT_VERIFIED)
+      description: >-
+        Per-branch cancellation of a cash-at-counter checkout: the Member cancels one
+        branch order that is still unpaid; the other branch orders keep going. Its stock
+        hold and its share of the benefits are released (FE-06 part outcome).
+      security:
+        - firebaseBearer: []
+      parameters:
+        - $ref: '#/components/parameters/OrderId'
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Branch order cancelled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RetailCancellationView'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
   /ready-ring-checkouts/{checkoutId}/payment:
     post:
       summary: Initiate one VNPay payment for a grouped checkout (requires emailVerified == true; 403 EMAIL_NOT_VERIFIED)
@@ -169,22 +192,6 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '409':
           $ref: '#/components/responses/Conflict'
-  /ready-ring-fulfilment-options:
-    get:
-      summary: Read available fulfilment methods for a branch
-      security:
-        - firebaseBearer: []
-      parameters:
-        - $ref: '#/components/parameters/LocationIdQuery'
-      responses:
-        '200':
-          description: Branch fulfilment capability without provider secrets
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/FulfilmentAvailabilityView'
-        '401':
-          $ref: '#/components/responses/Unauthorized'
   /ready-ring-shipping-quotes:
     post:
       summary: Quote GHTK delivery from current cart and branch before order creation
@@ -275,24 +282,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/PickupOperationResult'
-        '409':
-          $ref: '#/components/responses/Conflict'
-  /ready-ring-orders/{orderId}/carrier-handoffs:
-    post:
-      summary: Record physical GHTK handoff
-      security:
-        - firebaseBearer: []
-      parameters:
-        - $ref: '#/components/parameters/OrderId'
-      responses:
-        '200':
-          description: Carrier custody recorded once
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/RetailOrderView'
-        '403':
-          $ref: '#/components/responses/Forbidden'
         '409':
           $ref: '#/components/responses/Conflict'
   /ready-ring-orders/{orderId}/cash-collections:
@@ -469,7 +458,9 @@ paths:
         PICKED_UP moves READY_FOR_CARRIER to HANDED_TO_CARRIER; DELIVERED moves
         HANDED_TO_CARRIER (or an older IN_TRANSIT shipment) to DELIVERED and
         completes the branch order. Packing stays with Staff. A stale
-        expectedVersion is refused.
+        expectedVersion is refused. Session 2026-12-11 (FR-08-085): a live GHTK
+        shipment is read-only here and any step answers 409
+        RETAIL_CARRIER_LIVE ("Đơn này do GHTK cập nhật trạng thái.").
       security:
         - firebaseBearer: []
       parameters:
@@ -497,26 +488,333 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
-  /integrations/ghtk/webhooks:
+  /staff/retail-shipments:
+    get:
+      summary: List the branch order shipments of the actor's branches
+      description: >-
+        Active Staff or Manager only, limited to the actor's assigned branches
+        (locationId narrows to one of them). Session 2026-12-10: each item
+        carries fulfilmentMethod and, for SHOP_DELIVERY, shopDelivery; the
+        Staff page builds the tabs Chờ nhận giao (AWAITING_SHIPPER), Đơn tôi
+        giao (takenByMe) and the section Đồng nghiệp đang giao from it.
+      security:
+        - firebaseBearer: []
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/RetailShipmentStatus'
+        - name: locationId
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - name: size
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        '200':
+          description: One page of shipments
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffRetailShipmentPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /staff/retail-shipments/{shipmentId}:
+    get:
+      summary: Shipment detail with recipient contact and history
+      security:
+        - firebaseBearer: []
+      parameters:
+        - name: shipmentId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Shipment detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffRetailShipmentView'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /staff/retail-shipments/{shipmentId}/transitions:
+    post:
+      summary: Record a Staff step of a branch order shipment
+      description: >-
+        GHTK: Staff or Manager packs (action PACKED, or the older nextStatus
+        READY_FOR_CARRIER); later steps are the partner's. SHOP_DELIVERY
+        (FR-08-059 to FR-08-064, Session 2026-12-10): PACKED by Staff or
+        Manager; TAKE, SCHEDULE, RESCHEDULE_CUSTOMER, RESCHEDULE_SHOP, DEPART,
+        DELIVERED and FAIL by any active Staff of the branch, never a Manager
+        (403). Each step locks the shipment and checks expectedVersion; a stale
+        or repeated command is refused without a second effect (FR-08-076).
+        409 codes: RETAIL_SHIPMENT_STALE, RETAIL_SHIPMENT_STEP_REFUSED,
+        RETAIL_SHIPPER_PHONE_REQUIRED, RETAIL_APPOINTMENT_REQUIRED,
+        RETAIL_APPOINTMENT_DATE, RETAIL_APPOINTMENT_OUTSIDE_WINDOW,
+        RETAIL_APPOINTMENT_PASSED, RETAIL_RESCHEDULE_LIMIT,
+        RETAIL_REASON_REQUIRED, RETAIL_INSPECTION_REQUIRED,
+        RETAIL_RECEIVER_REQUIRED, RETAIL_ORDER_CODE_MISMATCH.
+        Session 2026-12-11 (FR-08-079, FR-08-080): with GHTK_SHIPMENT_ENABLED,
+        PACKED on a GHTK shipment creates the GHTK order first. Created or
+        adopted (ORDER_ID_EXIST) moves to READY_FOR_CARRIER; a refusal or an
+        unknown answer keeps PREPARING with 200 and records the creation state
+        on the shipment (ghtk.creationState FAILED or UNKNOWN). Live
+        configuration incomplete or GHTK rejecting the token answers 503
+        RETAIL_INTEGRATION_UNAVAILABLE without a state change.
+      security:
+        - firebaseBearer: []
+      parameters:
+        - name: shipmentId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StaffShipmentTransitionRequest'
+      responses:
+        '200':
+          description: Step recorded
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StaffShipmentTransitionResult'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/ProviderUnavailable'
+  /ready-ring-orders/{orderId}/pickup-switches:
+    post:
+      summary: Member switches a paid delivery branch order to store pickup (FR-08-068)
+      description: >-
+        Allowed while the shop has not left (shop delivery) or GHTK has not
+        collected the parcel. A live GHTK order is cancelled at GHTK first and
+        the switch goes on only when GHTK reads status -1 (FR-08-081). The
+        delivery fee is refunded when no delivery attempt was made.
+      security:
+        - firebaseBearer: []
+      parameters:
+        - $ref: '#/components/parameters/OrderId'
+      responses:
+        '200':
+          description: The branch order, now a store pickup with its deadline and any fee refund
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RetailOrderHistoryView'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: RETAIL_SWITCH_NOT_ALLOWED (the shop left or GHTK has the parcel)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          $ref: '#/components/responses/ProviderUnavailable'
+  /manager/retail-delivery-zones/{locationId}:
+    parameters:
+      - name: locationId
+        in: path
+        required: true
+        schema:
+          type: integer
+          format: int64
+    get:
+      summary: Branch province, its wards as suggestions and the inner-city wards (FR-08-054, FR-08-087)
+      security:
+        - firebaseBearer: []
+      responses:
+        '200':
+          description: Delivery zone of the branch; provinceCode and version are null when the branch has no province
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeliveryZoneView'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    put:
+      summary: Replace the branch's inner-city wards (Manager of the branch)
+      security:
+        - firebaseBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveDeliveryZoneRequest'
+      responses:
+        '200':
+          description: The saved zone with the next version
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeliveryZoneView'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: >-
+            RETAIL_ZONE_NO_PROVINCE, RETAIL_ZONE_STALE (another Manager saved
+            first) or RETAIL_ZONE_WARD_REFUSED (a commune, special zone, ward of
+            another province or unknown code)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /manager/retail-refunds:
+    get:
+      summary: Refund requests of the Manager's branches (FR-08-072, FR-08-078)
+      description: PENDING oldest first, REFUNDED newest first; both tab counts are returned.
+      security:
+        - firebaseBearer: []
+      parameters:
+        - in: query
+          name: state
+          schema:
+            type: string
+            enum: [PENDING, REFUNDED]
+            default: PENDING
+        - in: query
+          name: locationId
+          schema:
+            type: integer
+            format: int64
+        - in: query
+          name: page
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+        - in: query
+          name: size
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+      responses:
+        '200':
+          description: One page of refund requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RetailRefundPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /manager/retail-refunds/{refundId}/refunded:
+    post:
+      summary: Record that the refund was paid back through VNPay (FR-08-072)
+      security:
+        - firebaseBearer: []
+      parameters:
+        - name: refundId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MarkRefundedRequest'
+      responses:
+        '200':
+          description: The refund, now REFUNDED with the Manager's name and time
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RetailRefundView'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: RETAIL_REFUND_CODE_INVALID (not 1–64 visible characters) or RETAIL_REFUND_STATE_INVALID (already refunded)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /integrations/ghtk/shipment-updates:
     post:
       summary: Receive a GHTK shipment status update
       description: >-
-        Provider-authenticated inbound callback. It is not a Firebase client
-        endpoint. The exact provider callback authentication/hash contract is a
-        go-live gate and must be configured before production exposure.
+        Session 2026-12-11 (FR-08-083). Inbound GHTK callback, not a Firebase
+        client endpoint and open in the security configuration. GHTK signs
+        nothing, so the URL registered at GHTK carries the shared secret
+        GHTK_WEBHOOK_SECRET in the hash query parameter (constant-time
+        comparison). The body is only a hint: the server re-reads the order
+        from GHTK by label before any change, applies forward-only moves
+        (FR-08-082) and ignores unknown labels, duplicates and stale events.
+        Any accepted call answers 200, also when the re-read fails (the status
+        job catches up), so GHTK does not retry endlessly.
+      parameters:
+        - name: hash
+          in: query
+          required: true
+          schema:
+            type: string
       requestBody:
         required: true
         content:
           application/x-www-form-urlencoded:
             schema:
               $ref: '#/components/schemas/GhtkWebhookRequest'
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GhtkWebhookRequest'
       responses:
         '200':
-          description: Valid update accepted or safe duplicate acknowledged
-        '400':
-          description: Invalid callback fields
+          description: Accepted, ignored or safe duplicate; no body
         '401':
-          description: Provider authentication failed
+          description: Missing or wrong hash; nothing is read or changed
 components:
   securitySchemes:
     firebaseBearer:
@@ -662,13 +960,31 @@ components:
           $ref: '#/components/schemas/RetailPaymentMethod'
     BranchOrderCheckoutInput:
       type: object
-      required: [locationId, fulfilment]
+      description: >-
+        Session 2026-12-09: the Member chooses PICKUP or DELIVERY; the server
+        re-derives SHOP_DELIVERY or GHTK at acceptance (FR-08-053). The legacy
+        value GHTK is read as DELIVERY.
+      required: [locationId, method]
       properties:
         locationId:
           type: integer
           format: int64
-        fulfilment:
-          $ref: '#/components/schemas/FulfilmentChoiceRequest'
+        method:
+          type: string
+          enum: [PICKUP, DELIVERY, GHTK]
+        shippingQuoteId:
+          type: string
+          nullable: true
+          description: Required for a GHTK delivery; null for a shop delivery.
+        recipient:
+          allOf:
+            - $ref: '#/components/schemas/Recipient'
+          nullable: true
+        deliveryWindow:
+          type: string
+          nullable: true
+          enum: [ANY_TIME, OFFICE_HOURS, null]
+          description: Shop delivery only (FR-08-057); defaults to ANY_TIME.
     FulfilmentChoiceRequest:
       oneOf:
         - $ref: '#/components/schemas/PickupFulfilmentChoice'
@@ -701,6 +1017,10 @@ components:
       type: object
       required: [selection, branchOrders]
       properties:
+        estimateOnly:
+          type: boolean
+          nullable: true
+          description: True from the cart, which only shows an estimate; checkout sends false for the order-ready preview.
         selection:
           $ref: '#/components/schemas/BenefitSelection'
         branchOrders:
@@ -733,6 +1053,10 @@ components:
       type: object
       required: [orderId, locationId, appliedAmount, amountReceived, changeReturned, confirmedBy, confirmedAt, businessDate]
       properties:
+        collectionId:
+          type: string
+        paymentState:
+          $ref: '#/components/schemas/PaymentLifecycleState'
         orderId:
           type: string
         locationId:
@@ -846,6 +1170,36 @@ components:
       type: object
       required: [previewId, currency, merchandiseSubtotal, shippingExcluded, discountAmount, pointsDiscountAmount, payableAmount, expiresAt, eligible, reasons]
       properties:
+        maxPoints:
+          $ref: '#/components/schemas/DecimalString'
+        minRedeemPoints:
+          $ref: '#/components/schemas/DecimalString'
+        eligibleCartLineIds:
+          type: array
+          items:
+            type: string
+        appliedVoucherCode:
+          type: string
+          nullable: true
+        autoDiscountAmount:
+          $ref: '#/components/schemas/DecimalString'
+        voucherDiscountAmount:
+          $ref: '#/components/schemas/DecimalString'
+        pointsAllowed:
+          type: boolean
+          nullable: true
+        cartLineDiscounts:
+          type: array
+          description: FE-06 share of the automatic discount and the voucher per cart line.
+          items:
+            type: object
+            properties:
+              cartLineId:
+                type: string
+              autoDiscountAmount:
+                $ref: '#/components/schemas/DecimalString'
+              voucherDiscountAmount:
+                $ref: '#/components/schemas/DecimalString'
         previewId:
           type: string
           nullable: true
@@ -872,8 +1226,6 @@ components:
         payableAmount:
           $ref: '#/components/schemas/DecimalString'
         shippingTotal:
-          $ref: '#/components/schemas/DecimalString'
-        projectedEarnedPoints:
           $ref: '#/components/schemas/DecimalString'
         expiresAt:
           type: string
@@ -914,24 +1266,6 @@ components:
         note:
           type: string
           maxLength: 500
-    FulfilmentAvailabilityView:
-      type: object
-      required: [locationId, availableMethods, contactStaffRequired]
-      properties:
-        locationId:
-          type: integer
-          format: int64
-        availableMethods:
-          type: array
-          uniqueItems: true
-          items:
-            type: string
-            enum: [PICKUP, GHTK]
-        contactStaffRequired:
-          type: boolean
-        guidanceCode:
-          type: string
-          nullable: true
     ShippingQuoteView:
       type: object
       required: [quoteId, locationId, currency, deliveryFee, totalCharge, expiresAt]
@@ -946,13 +1280,27 @@ components:
           type: string
         deliveryFee:
           $ref: '#/components/schemas/DecimalString'
-        approvedMandatorySurcharge:
-          $ref: '#/components/schemas/DecimalString'
         totalCharge:
           $ref: '#/components/schemas/DecimalString'
         expiresAt:
           type: string
           format: date-time
+        deliveryAvailable:
+          type: boolean
+        message:
+          type: string
+          nullable: true
+        method:
+          type: string
+          enum: [SHOP_DELIVERY, GHTK, PICKUP_ONLY]
+          description: >-
+            Decided by the server from the branch's inner-city wards (FR-08-053):
+            SHOP_DELIVERY has a flat fee and no quoteId; PICKUP_ONLY means
+            delivery is not possible for this branch order.
+        reason:
+          type: string
+          nullable: true
+          enum: [GOODS_VALUE_OVER_GHTK_LIMIT, GHTK_UNAVAILABLE, null]
     PickupOperationResult:
       type: object
       required: [orderId, fulfilmentState, milestone, recordedAt]
@@ -971,6 +1319,23 @@ components:
       type: object
       required: [id, locationId, fulfilmentMethod, paymentState, fulfilmentState, subtotal, shippingCharge, payableAmount, orderedAt, items]
       properties:
+        checkoutId:
+          type: string
+        paymentMethod:
+          type: string
+          enum: [VNPAY, CASH_AT_COUNTER]
+        counterPaymentDeadline:
+          type: string
+          format: date-time
+          nullable: true
+        orderCode:
+          type: string
+          description: Code shown to the Member and Staff (ML…).
+        discountAmount:
+          $ref: '#/components/schemas/DecimalString'
+        checkoutOrderCount:
+          type: integer
+          description: Number of branch orders in the same checkout.
         id:
           type: string
         locationId:
@@ -983,7 +1348,11 @@ components:
         fulfilmentState:
           type: string
           nullable: true
-          description: Null when readiness cannot be verified from a Staff operation.
+          description: >-
+            Null when readiness cannot be verified from a Staff operation. A
+            SHOP_DELIVERY order mirrors its shipment once packed (Session
+            2026-12-10): AWAITING_SHIPPER, SCHEDULING, SCHEDULED,
+            OUT_FOR_DELIVERY, RETURNING, RETURNED, DELIVERED.
         subtotal:
           $ref: '#/components/schemas/DecimalString'
         shippingCharge:
@@ -1011,6 +1380,16 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/RetailOrderHistoryItem'
+        afterSale:
+          allOf:
+            - $ref: '#/components/schemas/MemberAfterSaleFacts'
+          nullable: true
+          description: Null when nothing happened after payment (T102).
+        delivery:
+          allOf:
+            - $ref: '#/components/schemas/MemberDeliveryFacts'
+          nullable: true
+          description: Delivery facts of FR-08-075; null for a pickup order.
     RetailOrderHistoryItem:
       type: object
       required: [variantId, quantity, unitPrice, lineTotal]
@@ -1059,17 +1438,6 @@ components:
         fulfilmentState:
           type: string
           enum: [NOT_SELECTED, PREPARING, READY_FOR_PICKUP, CREATING_SHIPMENT, SHIPMENT_PENDING, SHIPMENT_CREATED, HANDED_TO_CARRIER, PICKED_UP]
-        shipmentStatus:
-          type: string
-          nullable: true
-        shipmentLastUpdatedAt:
-          type: string
-          format: date-time
-          nullable: true
-        estimatedDeliveryDate:
-          type: string
-          format: date
-          nullable: true
     RetailCancellationView:
       type: object
       required: [checkout, unrestoredQuantity, message]
@@ -1085,6 +1453,13 @@ components:
       type: object
       required: [id, branchOrders, combinedSubtotal, combinedShippingCharge, combinedPayableAmount, paymentState]
       properties:
+        paymentMethod:
+          type: string
+          enum: [VNPAY, CASH_AT_COUNTER]
+        counterPaymentDeadline:
+          type: string
+          format: date-time
+          nullable: true
         id:
           type: string
         branchOrders:
@@ -1112,6 +1487,8 @@ components:
       type: object
       required: [checkoutId, paymentUrl, expiresAt]
       properties:
+        paymentState:
+          $ref: '#/components/schemas/PaymentLifecycleState'
         checkoutId:
           type: string
         paymentUrl:
@@ -1148,8 +1525,11 @@ components:
       description: >-
         PREPARING (GHTK "Da tiep nhan"), READY_FOR_CARRIER (packed, "Dang lay
         hang"), HANDED_TO_CARRIER ("Dang giao hang"), DELIVERED. IN_TRANSIT is
-        kept only for shipments moved before Session 2026-11-18.
-      enum: [PREPARING, READY_FOR_CARRIER, HANDED_TO_CARRIER, IN_TRANSIT, DELIVERED]
+        kept only for shipments moved before Session 2026-11-18. SHOP_DELIVERY
+        (FR-08-059): PREPARING, AWAITING_SHIPPER (Cho nhan giao), SCHEDULING (Cho
+        hen giao), SCHEDULED (Da hen giao), OUT_FOR_DELIVERY (Dang giao),
+        DELIVERED, RETURNING (Cho nhan lai hang), RETURNED, SWITCHED_TO_PICKUP.
+      enum: [PREPARING, READY_FOR_CARRIER, HANDED_TO_CARRIER, IN_TRANSIT, DELIVERED, AWAITING_SHIPPER, SCHEDULING, SCHEDULED, OUT_FOR_DELIVERY, RETURNING, RETURNED, SWITCHED_TO_PICKUP]
     CarrierShipment:
       type: object
       required: [id, status, version, itemQuantity, shippingCharge, createdAt]
@@ -1159,6 +1539,12 @@ components:
         trackingNumber:
           type: string
           nullable: true
+          description: The GHTK label for a live shipment (Session 2026-12-11).
+        live:
+          type: boolean
+          description: >-
+            True for a live GHTK shipment (FR-08-085): shown read-only, the
+            courier steps answer 409 RETAIL_CARRIER_LIVE.
         status:
           $ref: '#/components/schemas/RetailShipmentStatus'
         version:
@@ -1228,7 +1614,11 @@ components:
       properties:
         action:
           type: string
-          enum: [PICKED_UP, DELIVERED]
+          enum: [PICKED_UP, DELIVERED, CARRIER_RETURNED, INSPECTION_FAILED]
+          description: >-
+            CARRIER_RETURNED and INSPECTION_FAILED move the shipment to RETURNING,
+            cancel the paid branch order and request its refund (FR-08-071).
+            Refused with 409 RETAIL_CARRIER_LIVE on a live GHTK shipment.
         expectedVersion:
           type: integer
     CarrierTransitionResult:
@@ -1244,6 +1634,412 @@ components:
         updatedAt:
           type: string
           format: date-time
+    DeliverySlot:
+      type: string
+      description: >-
+        MORNING "Sáng (8:00–12:00)", AFTERNOON "Chiều (12:00–17:00)", EVENING
+        "Tối (17:00–20:00)" (FR-08-061, Session 2026-12-10).
+      enum: [MORNING, AFTERNOON, EVENING]
+    ShopDeliveryFacts:
+      type: object
+      description: Staff view of a SHOP_DELIVERY shipment (Session 2026-12-10).
+      required: [takenByMe, failedAttempts, customerReschedules]
+      properties:
+        deliveryWindow:
+          type: string
+          enum: [ANY_TIME, OFFICE_HOURS]
+          nullable: true
+        shipperName:
+          type: string
+          nullable: true
+        shipperPhone:
+          type: string
+          nullable: true
+        takenByMe:
+          type: boolean
+          description: The calling Staff member is the Staff in charge.
+        appointmentDate:
+          type: string
+          format: date
+          nullable: true
+        appointmentSlot:
+          allOf:
+            - $ref: '#/components/schemas/DeliverySlot'
+          nullable: true
+        failedAttempts:
+          type: integer
+          minimum: 0
+          maximum: 3
+        customerReschedules:
+          type: integer
+          minimum: 0
+          maximum: 2
+        receiverName:
+          type: string
+          nullable: true
+          description: Substitute receiver, set only when someone other than the recipient received it.
+    StaffRetailShipmentSummary:
+      type: object
+      required: [id, branchOrderId, locationId, status, version, createdAt, updatedAt, orderCode, itemQuantity, fulfilmentMethod]
+      properties:
+        id:
+          type: string
+        branchOrderId:
+          type: string
+        branchOrderIdentifier:
+          type: string
+        locationId:
+          type: integer
+          format: int64
+        mockTrackingNumber:
+          type: string
+          nullable: true
+          description: Simulated number; null while live GHTK is on and GHTK does not have the order yet (Session 2026-12-11).
+        status:
+          $ref: '#/components/schemas/RetailShipmentStatus'
+        version:
+          type: integer
+        recipientName:
+          type: string
+          nullable: true
+        provinceName:
+          type: string
+          nullable: true
+        districtName:
+          type: string
+          nullable: true
+        wardName:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        orderCode:
+          type: string
+        payableAmount:
+          allOf:
+            - $ref: '#/components/schemas/DecimalString'
+          nullable: true
+        itemQuantity:
+          type: integer
+        fulfilmentMethod:
+          type: string
+          enum: [GHTK, SHOP_DELIVERY]
+        shopDelivery:
+          allOf:
+            - $ref: '#/components/schemas/ShopDeliveryFacts'
+          nullable: true
+          description: Null for a GHTK shipment.
+        ghtk:
+          allOf:
+            - $ref: '#/components/schemas/GhtkShipmentFacts'
+          nullable: true
+          description: Null for a shop delivery (Session 2026-12-11).
+    StaffRetailShipmentPage:
+      type: object
+      required: [items, page, size, totalElements, totalPages]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/StaffRetailShipmentSummary'
+        page:
+          type: integer
+        size:
+          type: integer
+        totalElements:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+    StaffShipmentHistoryEntry:
+      type: object
+      required: [status, createdAt]
+      properties:
+        status:
+          $ref: '#/components/schemas/RetailShipmentStatus'
+        previousStatus:
+          allOf:
+            - $ref: '#/components/schemas/RetailShipmentStatus'
+          nullable: true
+        action:
+          type: string
+          nullable: true
+        actorId:
+          type: integer
+          format: int64
+          nullable: true
+        actorLabel:
+          type: string
+          nullable: true
+        reason:
+          type: string
+          nullable: true
+        note:
+          type: string
+          nullable: true
+        attemptNumber:
+          type: integer
+          minimum: 1
+          maximum: 3
+          nullable: true
+        appointmentDate:
+          type: string
+          format: date
+          nullable: true
+        appointmentSlot:
+          allOf:
+            - $ref: '#/components/schemas/DeliverySlot'
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+    StaffRetailShipmentView:
+      type: object
+      required: [id, branchOrderId, locationId, fulfilmentMethod, status, version, createdAt, updatedAt, history, orderCode]
+      properties:
+        id:
+          type: string
+        branchOrderId:
+          type: string
+        branchOrderIdentifier:
+          type: string
+        locationId:
+          type: integer
+          format: int64
+        fulfilmentMethod:
+          type: string
+          enum: [GHTK, SHOP_DELIVERY]
+        mockTrackingNumber:
+          type: string
+          nullable: true
+          description: Simulated number; null while live GHTK is on and GHTK does not have the order yet (Session 2026-12-11).
+        status:
+          $ref: '#/components/schemas/RetailShipmentStatus'
+        version:
+          type: integer
+        recipientName:
+          type: string
+          nullable: true
+        recipientPhone:
+          type: string
+          nullable: true
+        recipientAddress:
+          type: string
+          nullable: true
+        provinceName:
+          type: string
+          nullable: true
+        districtName:
+          type: string
+          nullable: true
+        wardName:
+          type: string
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        history:
+          type: array
+          items:
+            $ref: '#/components/schemas/StaffShipmentHistoryEntry'
+        orderCode:
+          type: string
+        shopDelivery:
+          allOf:
+            - $ref: '#/components/schemas/ShopDeliveryFacts'
+          nullable: true
+        ghtk:
+          allOf:
+            - $ref: '#/components/schemas/GhtkShipmentFacts'
+          nullable: true
+          description: Null for a shop delivery (Session 2026-12-11).
+    GhtkShipmentFacts:
+      type: object
+      description: >-
+        FR-08-085 Staff card facts of a GHTK shipment. live is false for a
+        simulated shipment, whose other fields are null. Never carries the
+        token, the raw GHTK payload or the partner order id.
+      required: [live]
+      properties:
+        live:
+          type: boolean
+        label:
+          type: string
+          nullable: true
+        statusCode:
+          type: integer
+          nullable: true
+          description: Last GHTK status_id (-1, 1 to 13, 20, 21, ...).
+        reasonCode:
+          type: string
+          nullable: true
+        statusAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: When GHTK changed the status.
+        readAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: When Mland last read the status.
+        creationState:
+          type: string
+          enum: [CREATED, FAILED, UNKNOWN]
+          nullable: true
+        creationError:
+          type: string
+          nullable: true
+          description: GHTK's refusal message when creationState is FAILED.
+        estimatedPick:
+          type: string
+          nullable: true
+        estimatedDelivery:
+          type: string
+          nullable: true
+    StaffShipmentTransitionRequest:
+      type: object
+      description: >-
+        Either action or the older nextStatus (GHTK packing) is required (400
+        otherwise). SCHEDULE, RESCHEDULE_CUSTOMER and RESCHEDULE_SHOP need date
+        (today to today + 3 days, Vietnam time) and slot inside the delivery
+        window; RESCHEDULE_SHOP needs reason SHIPPER_UNAVAILABLE or
+        SHOP_MISSED_APPOINTMENT; FAIL needs reason NO_ANSWER,
+        CUSTOMER_POSTPONED, CUSTOMER_ABSENT or CUSTOMER_RESCHEDULED_TOO_OFTEN;
+        DELIVERED needs inspectionConfirmed true and receivedByRecipient, and
+        for a substitute receiver receiverName and orderCode (FR-08-052; the
+        Staff screen sends receivedByRecipient true only, Session 2026-12-12).
+        INSPECTION_FAILED needs reason WRONG_ITEM, WRONG_SIZE or DAMAGED and
+        cancels the paid order with a full refund (FR-08-065). RECEIVED_BACK
+        (Staff only) confirms returned goods and puts the stock back (FR-08-073).
+      required: [expectedVersion]
+      properties:
+        action:
+          type: string
+          enum: [PACKED, TAKE, SCHEDULE, RESCHEDULE_CUSTOMER, RESCHEDULE_SHOP, DEPART, DELIVERED, FAIL, INSPECTION_FAILED, RECEIVED_BACK]
+        nextStatus:
+          allOf:
+            - $ref: '#/components/schemas/RetailShipmentStatus'
+          nullable: true
+        expectedVersion:
+          type: integer
+        note:
+          type: string
+          maxLength: 512
+          nullable: true
+        date:
+          type: string
+          format: date
+          nullable: true
+        slot:
+          allOf:
+            - $ref: '#/components/schemas/DeliverySlot'
+          nullable: true
+        reason:
+          type: string
+          maxLength: 64
+          nullable: true
+        inspectionConfirmed:
+          type: boolean
+          nullable: true
+        receivedByRecipient:
+          type: boolean
+          nullable: true
+        receiverName:
+          type: string
+          maxLength: 255
+          nullable: true
+        orderCode:
+          type: string
+          maxLength: 64
+          nullable: true
+    StaffShipmentTransitionResult:
+      type: object
+      required: [id, status, version, updatedAt]
+      properties:
+        id:
+          type: string
+        status:
+          $ref: '#/components/schemas/RetailShipmentStatus'
+        version:
+          type: integer
+        updatedAt:
+          type: string
+          format: date-time
+    MemberDeliveryFailure:
+      type: object
+      required: [attempt, reason, at]
+      properties:
+        attempt:
+          type: integer
+          minimum: 1
+          maximum: 3
+        reason:
+          type: string
+          enum: [NO_ANSWER, CUSTOMER_POSTPONED, CUSTOMER_ABSENT, CUSTOMER_RESCHEDULED_TOO_OFTEN]
+        at:
+          type: string
+          format: date-time
+    MemberDeliveryFacts:
+      type: object
+      description: >-
+        FR-08-075 for the Member's own order (Session 2026-12-10). The shop
+        delivery facts are null for GHTK. Never carries a Staff account id or
+        an internal note.
+      required: [method, fee, failures, customerReschedules]
+      properties:
+        method:
+          type: string
+          enum: [SHOP_DELIVERY, GHTK]
+        fee:
+          $ref: '#/components/schemas/DecimalString'
+        deliveryWindow:
+          type: string
+          enum: [ANY_TIME, OFFICE_HOURS]
+          nullable: true
+        shipperName:
+          type: string
+          nullable: true
+        shipperPhone:
+          type: string
+          nullable: true
+        appointmentDate:
+          type: string
+          format: date
+          nullable: true
+        appointmentSlot:
+          allOf:
+            - $ref: '#/components/schemas/DeliverySlot'
+          nullable: true
+        attempt:
+          type: integer
+          minimum: 1
+          maximum: 3
+          nullable: true
+          description: n of "Lần giao n/3" (counted failures + 1, at most 3); null before the shop delivery shipment exists.
+        failures:
+          type: array
+          items:
+            $ref: '#/components/schemas/MemberDeliveryFailure'
+        customerReschedules:
+          type: integer
+          minimum: 0
+          maximum: 2
+        trackingNumber:
+          type: string
+          nullable: true
+          description: GHTK label of a live shipment (Session 2026-12-11); null otherwise.
+        estimatedDelivery:
+          type: string
+          nullable: true
+          description: GHTK's estimated delivery text of a live shipment; null otherwise.
     ErrorResponse:
       type: object
       required: [code, message, correlationId]
@@ -1255,10 +2051,181 @@ components:
             for example its member limit is used up or held) and
             RETAIL_POINTS_CHANGED (the point balance or rule changed); the
             checkout drops the benefit and asks the Member to review again.
+            RETAIL_CARRIER_LIVE (409): a live GHTK shipment cannot be moved
+            from the partner portal (Session 2026-12-11).
         message:
           type: string
         correlationId:
           type: string
+    MemberAfterSaleFacts:
+      type: object
+      properties:
+        cancellationCause:
+          type: string
+          nullable: true
+          enum: [INSPECTION_FAILED, CARRIER_RETURNED, DELIVERY_FAILED, PICKUP_DEADLINE_PASSED, null]
+        cancelledAt:
+          type: string
+          format: date-time
+          nullable: true
+        switchedToPickupAt:
+          type: string
+          format: date-time
+          nullable: true
+        pickupDeadline:
+          type: string
+          format: date-time
+          nullable: true
+        refunds:
+          type: array
+          items:
+            $ref: '#/components/schemas/MemberRefund'
+    MemberRefund:
+      type: object
+      description: Never names the Manager who refunded.
+      properties:
+        cause:
+          type: string
+        amount:
+          $ref: '#/components/schemas/DecimalString'
+        state:
+          type: string
+          enum: [PENDING, REFUNDED]
+        refundTransactionCode:
+          type: string
+          nullable: true
+        refundedAt:
+          type: string
+          format: date-time
+          nullable: true
+    WardView:
+      type: object
+      required: [code]
+      properties:
+        code:
+          type: string
+        name:
+          type: string
+          nullable: true
+    DeliveryZoneView:
+      type: object
+      required: [locationId, suggestions, selected, outdatedWardCount]
+      properties:
+        locationId:
+          type: integer
+          format: int64
+        provinceCode:
+          type: string
+          nullable: true
+        provinceName:
+          type: string
+          nullable: true
+          description: Null when the branch province code is not in the active directory (FR-08-087).
+        version:
+          type: integer
+          format: int64
+          nullable: true
+        suggestions:
+          type: array
+          description: Every WARD of the branch province in the active directory.
+          items:
+            $ref: '#/components/schemas/WardView'
+        selected:
+          type: array
+          description: Inner-city wards saved under the active directory version only.
+          items:
+            $ref: '#/components/schemas/WardView'
+        updatedAt:
+          type: string
+          nullable: true
+        outdatedWardCount:
+          type: integer
+          minimum: 0
+          description: Wards saved under an earlier directory version; they no longer count (FR-08-087).
+    SaveDeliveryZoneRequest:
+      type: object
+      required: [expectedVersion, communeCodes]
+      properties:
+        expectedVersion:
+          type: integer
+          format: int64
+        communeCodes:
+          type: array
+          maxItems: 1000
+          items:
+            type: string
+            minLength: 1
+            maxLength: 64
+    RetailRefundView:
+      type: object
+      required: [id, branchOrderId, orderCode, locationId, cause, amount, currency, state, createdAt, version]
+      properties:
+        id:
+          type: string
+        branchOrderId:
+          type: string
+        orderCode:
+          type: string
+        locationId:
+          type: integer
+          format: int64
+        cause:
+          type: string
+        amount:
+          $ref: '#/components/schemas/DecimalString'
+        currency:
+          type: string
+        originalTransactionReference:
+          type: string
+          nullable: true
+        state:
+          type: string
+          enum: [PENDING, REFUNDED]
+        refundTransactionCode:
+          type: string
+          nullable: true
+        refundedByName:
+          type: string
+          nullable: true
+        refundedAt:
+          type: string
+          format: date-time
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+        version:
+          type: integer
+    RetailRefundPage:
+      type: object
+      required: [items, page, size, totalElements, totalPages, pendingCount, refundedCount]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/RetailRefundView'
+        page:
+          type: integer
+        size:
+          type: integer
+        totalElements:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+        pendingCount:
+          type: integer
+          format: int64
+        refundedCount:
+          type: integer
+          format: int64
+    MarkRefundedRequest:
+      type: object
+      required: [refundTransactionCode]
+      properties:
+        refundTransactionCode:
+          type: string
+          pattern: '^[!-~]{1,64}$'
   responses:
     BadRequest:
       description: Invalid request

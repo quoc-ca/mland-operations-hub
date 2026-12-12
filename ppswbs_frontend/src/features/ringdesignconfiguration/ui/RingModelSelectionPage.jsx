@@ -120,9 +120,13 @@ export default function RingModelSelectionPage() {
                   📐 {model.ringSize ? `Size ${model.ringSize} · ` : ''}Dày {model.thicknessMm}mm · Rộng {model.bandWidthMm}mm
                 </div>
               )}
-              {model.estimatedPrice && (
+              {!model.isStaticFallback && model.estimatedPrice != null ? (
                 <div style={{ fontSize: '0.88rem', fontWeight: 600, color: '#0369a1', marginBottom: '0.4rem' }}>
                   💰 Ước tính: {Number(model.estimatedPrice).toLocaleString('vi-VN')} đ
+                </div>
+              ) : (
+                <div style={{ fontSize: '0.88rem', fontWeight: 600, color: '#64748b', marginBottom: '0.4rem' }}>
+                  {t('models.pricePending')}
                 </div>
               )}
               {model.difficultyScore !== undefined && (() => {

@@ -41,6 +41,7 @@ public class WorkshopPackageReservationPolicy {
     private final WorkshopSlotRepository slotRepository;
     private final WorkshopBookingPackagePolicySnapshotRepository bookingPolicySnapshotRepository;
     private final WorkshopPackageAvailabilityService availabilityService;
+    private final BookingWindowPolicy bookingWindowPolicy;
 
     @Transactional(readOnly = true)
     public PublishedPackageSelectionSnapshot readPublishedSnapshot(PublishedPackageSelectionQuery query) {
@@ -95,8 +96,8 @@ public class WorkshopPackageReservationPolicy {
                         || !availabilityService.isSellable(packageId, session.getLocation().getId()))) {
             return RejectionReason.PACKAGE_NOT_AVAILABLE_AT_LOCATION;
         }
+        // Owner decision 2026-12-01: no per-booking maximum; only session capacity bounds the count.
         if (command.participantCount() < workshopPackage.getMinParticipants()
-                || command.participantCount() > workshopPackage.getMaxParticipants()
                 || selectedReferences.size() != workshopPackage.getRequiredSessionCount()
                 || selectedReferences.stream().distinct().count() != selectedReferences.size()) {
             return RejectionReason.PACKAGE_SELECTION_INVALID;
@@ -137,9 +138,8 @@ public class WorkshopPackageReservationPolicy {
             }
         }
 
-        Instant now = Instant.now();
-        if (ordered.stream().anyMatch(session -> session.getState() != SessionState.PUBLISHED
-                || session.getScheduledStartAt() == null || !session.getScheduledStartAt().isAfter(now))) {
+        BookingWindowPolicy.Window window = bookingWindowPolicy.current();
+        if (ordered.stream().anyMatch(session -> !window.allows(session))) {
             return RejectionReason.SALE_NOT_ELIGIBLE;
         }
 
@@ -184,8 +184,7 @@ public class WorkshopPackageReservationPolicy {
         WorkshopBookingPackagePolicySnapshot snapshot = bookingPolicySnapshotRepository
                 .findByBookingReference(bookingReference).orElse(null);
         if (snapshot == null || targets.size() != snapshot.getRequiredSessionCount()
-                || participantCount < snapshot.getMinParticipants()
-                || participantCount > snapshot.getMaxParticipants()) return false;
+                || participantCount < snapshot.getMinParticipants()) return false;
         return satisfiesPackageStructure(snapshot, targets);
     }
 

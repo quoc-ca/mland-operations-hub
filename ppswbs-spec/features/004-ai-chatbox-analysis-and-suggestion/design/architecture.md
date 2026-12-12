@@ -1,11 +1,11 @@
 # Architecture Design: Feature-004 Custom Design Request, Custom Manufacturing & GHTK Fulfillment
 
 **Date created**: 2026-11-29
-**Date updated**: 2026-11-30
+**Date updated**: 2026-12-10
 **Author**: Phan Sơn
 **Last updated by**: Phan Sơn
 
-**Trạng thái thiết kế**: `2026-11-29 v2 baseline approved; email extension approved 2026-11-30 (xem approval.md); implementation pending`.
+**Trạng thái thiết kế**: `2026-11-29 v2 baseline approved; email extension approved 2026-11-30 (xem approval.md); 2026-12-10 persistent image storage delta approved (Tech Lead: Phan Sơn, xem approval.md)`.
 
 ---
 
@@ -38,6 +38,12 @@ ppswbs_backend/src/.../designreview/                     [existing — intake & 
   web/DesignRequestController.java                       [existing, approved — atomic decision+quote, Manager approve/reject theo DR, bỏ isManager bypass]
   application/DesignAnalysisService.java                 [existing, approved — snapshot estimatedPrice & difficultyScore, ẩn draft quote với Member ("Đang xử lý")]
   application/HumanReviewService.java                    [existing, approved — STAFF-only 3 options, giữ non-terminal QUOTE_PENDING khi Staff gửi giá]
+  domain/ReferenceImageStoragePort.java                  [existing + proposed — store/load/deleteIfExists trả về StoredImageObject(storageKey, storageProvider, assetId, version, format)]
+  domain/DesignRequestImage.java                         [existing + proposed — thêm storageProvider, providerAssetId, providerVersion, providerFormat]
+  infrastructure/DesignReviewImageStorageConfiguration.java [proposed — đọc app.design-review.image-storage=cloudinary|local (default cloudinary) và bind composite router giữ cả 2 adapter]
+  infrastructure/RoutingReferenceImageStorageAdapter.java [proposed — route store theo mode, route load/deleteIfExists theo storage_provider của từng row]
+  infrastructure/CloudinaryReferenceImageStorageAdapter.java [proposed — pattern 002/003.3: UUID public_id, type=authenticated, folder ppswbs/design-requests, fail-closed 503]
+  infrastructure/LocalStorageAdapter.java                [existing + proposed — đổi từ ConcurrentHashMap sang java.nio.file.Files (app.storage.local-dir), UUID key + canonicalization]
 
 ppswbs_backend/src/.../features/ringdesignconfiguration/
   dto/BookingDesignSnapshotDto.java                      [existing, approved — truyền thêm estimatedPrice & difficultyScore]
@@ -67,6 +73,7 @@ ppswbs_backend/src/.../features/readyringsales/service/
 
 ppswbs_backend/src/main/resources/db/migration/
   V211__custom_order_checkout_and_shipment_history.sql   [approved — bổ sung cột/bảng mới và backfill đơn pre-V206]
+  V225__design_request_images_persistent_storage.sql     [proposed — thêm storage_provider, provider_version, provider_format vào design_request_images]
 ```
 
 **Hướng phụ thuộc (Spring Modulith & Frontend)**:
@@ -170,3 +177,17 @@ CarrierPages (/carrier/orders) → CarrierShipmentController.transition → Carr
 - T037 removes the two legacy CO quote-approval routes after T011's operational-route migration, leaving the canonical DR approval path as the single source of this event. FE-004 builds the DR/CO destination from `app.frontend-base-url` and an encoded route identifier; invalid link configuration omits the required URL placeholder so FE-007 records an operational failure without reversing the decision.
 - FE-007 [notification facade contract](../../007-notification-management/contracts/notification-facade.md) §7 defines the three template snapshots and authenticated destinations. `HumanReviewService` already depends on `AccountFacade`, while `CustomOrderService` currently invokes an optional `NotificationIntentPort` and catches exceptions; T037 must remove silent no-port behavior and keep safe enqueue failures observable without rolling back a valid business decision. Verify the module boundary and transaction behavior before changing that wiring.
 - This extension adds no new business state or schema to DR or CO. Template placeholder allowlists and implementation units have separate 2026-11-30 FE-004/FE-007 approval for T036–T038/T046–T047. Existing 2026-11-29 approval covers only T001–T035.
+
+## Persistent Reference Image Storage boundary (`PROPOSED 2026-12-10`)
+
+| Đường dẫn | Loại / Trạng thái | Trách nhiệm | Class / Export | Method / Props dự kiến | Phụ thuộc được phép | Nguồn |
+|---|---|---|---|---|---|---|
+| `BE/.../designreview/domain/ReferenceImageStoragePort.java` | Domain port / `existing + proposed` | Hợp đồng lưu/đọc/xóa byte ảnh tham chiếu kèm metadata provider (tách khỏi `DataRetentionCleanupJob`) | `ReferenceImageStoragePort`, `StoredImageObject` | `store(...)`, `load(...)`, `deleteIfExists(...)` | Chỉ Java DTO chuẩn | `spec.md` §7 |
+| `BE/.../designreview/infrastructure/DesignReviewImageStorageConfiguration.java` | Config / `proposed` | Đọc `app.design-review.image-storage=cloudinary\|local` (default `cloudinary`), khởi tạo cả 2 adapter và bind router | `DesignReviewImageStorageConfiguration` | `referenceImageStoragePort(...)` | `com.cloudinary.Cloudinary`, `HttpClient` | `spec.md` §7 |
+| `BE/.../designreview/infrastructure/RoutingReferenceImageStorageAdapter.java` | Infra router / `proposed` | `store` dùng writer theo mode cấu hình; `load`/`deleteIfExists` route theo `storage_provider` của từng row | `RoutingReferenceImageStorageAdapter` | `store(...)`, `load(...)`, `deleteIfExists(...)` | `CloudinaryReferenceImageStorageAdapter`, `LocalStorageAdapter` | `spec.md` §7 |
+| `BE/.../designreview/infrastructure/CloudinaryReferenceImageStorageAdapter.java` | Infra adapter / `proposed` | Pattern `002`/`003.3`: UUID `public_id`, `type=authenticated` (`ppswbs/design-requests`), verify MD5 `etag`, đọc qua signed URL, fail-closed `503` | `CloudinaryReferenceImageStorageAdapter` | `store(...)`, `load(...)`, `deleteIfExists(...)` | `Cloudinary`, `HttpClient`, `DesignReviewException` | `spec.md` §7 |
+| `BE/.../designreview/infrastructure/LocalStorageAdapter.java` | Infra adapter / `existing + proposed` | Dev/test adapter (`app.design-review.image-storage=local`): lưu/đọc file UUID trên đĩa (`app.storage.local-dir`) qua `java.nio.file.Files` + canonicalization | `LocalStorageAdapter` | `store(...)`, `load(...)`, `deleteIfExists(...)` | `java.nio.file.Files` | `spec.md` §7 |
+| `FE/.../designreview/api/designReviewApi.js` | API client / `existing + proposed` | Loại bỏ `/api/v1/clarification-images/*` và fallback JSON khi multipart lỗi; giữ `getDesignImage` | `designReviewApi` | `reviseCustomDesignRequest(...)`, `getDesignImage(imageReference)` | `http` client | OpenAPI contract |
+| `FE/.../designreview/workspace/DesignDetailPage.jsx` | Page / `existing + proposed` | Bỏ cache `localStorage` `mland_clarify_images_*`; cho phép gỡ/thay ảnh cũ trong `CLARIFICATION_REQUIRED` ($\le 5$ ảnh đang gắn) | `DesignDetailPage` | `handleClarifySubmit(...)` | `designReviewApi` | `spec.md` §7 |
+
+- **Luồng dữ liệu lưu/đọc ảnh (`PROPOSED`)**: `DesignRequestController` → `DesignAnalysisService` (validate MIME/size/blur, `ImageRateLimiter`, `consentVersion`; với `revise`: bắt buộc `If-Match-Version`, khóa row DR, check số ảnh giữ lại + ảnh mới $\le 5$) → **ngoài DB transaction**: `ReferenceImageStoragePort.store` (`RoutingReferenceImageStorageAdapter`) → **DB transaction ngắn**: lưu/hard-delete `DesignRequestImage` (kèm `storage_provider`, `provider_asset_id`, `provider_version`, `provider_format`). Nếu DB lỗi: compensation `deleteIfExists` ảnh mới; nếu DB commit: `afterCommit` `deleteIfExists` ảnh cũ bị gỡ. Khi xem ảnh: `DesignRequestController.getImage` → `getImageForViewer` (owner/Staff/Manager; khác trả `404`) → `ReferenceImageStoragePort.load(...)` → stream bytes kèm `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`.

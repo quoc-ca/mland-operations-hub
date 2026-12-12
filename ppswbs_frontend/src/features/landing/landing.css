@@ -1,1003 +1,1362 @@
-@import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600;700&family=Oswald:wght@600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Oswald:wght@500;600;700&display=swap');
 
 /* ==========================================================================
-   MLAND LANDING PAGE — ATELIER LIGHT DESIGN SYSTEM TOKENS
-   Figma: Page 01 · Public (Node 402:2821 / 402:2980 / 402:3155 / 402:3322)
+   MLAND LANDING PAGE ("/") — ATELIER LIGHT (12-COLUMN GRID, ZERO OUTER PADDING)
    ========================================================================== */
 
-:root {
-  --ml-primary: #eedc35;
-  --ml-primary-hover: #d6c526;
-  --ml-canvas: #f4f5f7;
-  --ml-surface: #ffffff;
-  --ml-border: #e5e7eb;
-  --ml-text-primary: #1a1a1a;
-  --ml-text-secondary: #6b7280;
-  --ml-accent-gold: #c59a27;
-  --ml-accent-gold-bg: #fff7df;
-  --ml-success: #16a34a;
-  --ml-success-bg: #e6f7ec;
-  --ml-dark: #1a1a1a;
+.hd-root {
+  --hd-bg: #ffffff;
+  --hd-surface: #f8f9fa;
+  --hd-text: #1a1a1a;
+  --hd-text-muted: #5b636e;
+  --hd-accent: #eedc35;
+  --hd-accent-hover: #dfcc20;
+  --hd-border: #e5e7eb;
+  --hd-font-display: 'Oswald', sans-serif;
+  --hd-font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --hd-card-gap: 20px;
 
-  --ml-font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --ml-font-heading: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-}
-
-.landing-page-root {
   min-height: 100vh;
-  background-color: var(--ml-canvas);
-  color: var(--ml-text-primary);
-  font-family: var(--ml-font-sans);
+  background-color: var(--hd-bg);
+  color: var(--hd-text);
+  font-family: var(--hd-font-sans);
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
-  padding: 22px 24px 48px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
 }
 
-.landing-container {
+.hd-root *,
+.hd-root *::before,
+.hd-root *::after {
+  box-sizing: border-box;
+}
+
+/* 12-column grid toàn màn hình: padding-inline = 0 và column-gap = 0 */
+.hd-grid-12 {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  column-gap: 0;
   width: 100%;
-  max-width: 976px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
+  padding-inline: 0;
 }
 
-/* --------------------------------------------------------------------------
-   0. Screen Heading & Meta (FE-001 Frame Annotation)
-   -------------------------------------------------------------------------- */
-.landing-screen-heading {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 4px 0 8px;
+/* Session notice (shown on sign-out / session-lost / 403) inside unified R -> L notification stack */
+.hd-session-notice-wrap {
+  position: static;
+  width: 100%;
+  pointer-events: auto;
 }
 
-.landing-screen-label {
-  font-size: 10px;
+.hd-session-notice {
+  width: 100%;
+  pointer-events: auto;
+  padding: 12px 14px;
+  background-color: #fffbeb;
+  border: 1px solid #f59e0b;
+  border-left: 4px solid #d97706;
+  border-radius: 8px;
+  color: #78350f;
+  font-size: 13px;
+  line-height: 1.45;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
   font-weight: 600;
-  color: var(--ml-text-secondary);
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
+  box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.15), 0 4px 10px -2px rgba(15, 23, 42, 0.08);
+  transition: transform 0.42s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.35s ease;
 }
 
-.landing-screen-title {
-  font-size: 22px;
-  font-weight: 700;
-  color: var(--ml-text-primary);
-  margin: 0;
+.hd-session-notice--entering {
+  transform: translateX(calc(100% + 32px));
+  opacity: 0;
 }
 
-.landing-screen-route {
-  font-size: 11px;
-  color: var(--ml-text-secondary);
+.hd-session-notice--visible {
+  transform: translateX(0);
+  opacity: 1;
 }
 
-/* --------------------------------------------------------------------------
-   Khối 0: Topbar Navigation & Member Quick-Action Bar
-   -------------------------------------------------------------------------- */
-.landing-topbar {
-  background-color: var(--ml-surface);
-  border: 1px solid var(--ml-border);
-  border-radius: 8px;
-  height: 64px;
-  padding: 0 20px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
+.hd-session-notice--leaving {
+  transform: translateX(calc(100% + 32px));
+  opacity: 0;
+  pointer-events: none;
 }
 
-.landing-brand {
-  font-size: 20px;
-  font-weight: 700;
-  color: var(--ml-text-primary);
-  text-decoration: none;
-  letter-spacing: 0.02em;
-}
-
-.landing-nav-links {
-  display: flex;
-  align-items: center;
-  gap: 24px;
-}
-
-.landing-nav-link {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--ml-text-secondary);
-  text-decoration: none;
-  transition: color 0.15s ease;
-}
-
-.landing-nav-link:hover {
-  color: var(--ml-text-primary);
-}
-
-.landing-login-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 120px;
-  height: 36px;
-  background-color: var(--ml-primary);
-  color: var(--ml-text-primary);
-  font-size: 13px;
-  font-weight: 700;
-  border-radius: 6px;
-  text-decoration: none;
+.hd-session-notice-close {
+  background: none;
   border: none;
+  font-size: 18px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 999px;
   cursor: pointer;
-  padding: 0 16px;
-  transition: background-color 0.15s ease;
-}
-
-.landing-login-btn:hover {
-  background-color: var(--ml-primary-hover);
-}
-
-.landing-member-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  background-color: var(--ml-canvas);
-  border: 1px solid var(--ml-border);
-  border-radius: 6px;
-  height: 36px;
-  padding: 0 14px;
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--ml-text-primary);
-  text-decoration: none;
-  transition: border-color 0.15s ease;
-}
-
-.landing-member-chip:hover {
-  border-color: #cbd5e1;
-}
-
-/* Member Quick-Action Bar */
-.landing-member-quick-bar {
-  background-color: var(--ml-surface);
-  border: 1px solid var(--ml-border);
-  border-radius: 8px;
-  padding: 12px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.landing-member-info {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.landing-member-badge {
-  display: inline-flex;
-  align-items: center;
-  background-color: var(--ml-success-bg);
-  color: var(--ml-success);
-  font-size: 10px;
-  font-weight: 700;
-  padding: 2px 8px;
-  border-radius: 4px;
-  width: fit-content;
-  letter-spacing: 0.05em;
-}
-
-.landing-member-greeting {
-  font-size: 14px;
-  color: var(--ml-text-primary);
-  margin: 0;
-}
-
-.landing-member-actions {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.landing-quick-btn {
+  color: #92400e;
+  line-height: 1;
+  flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  background-color: var(--ml-surface);
-  border: 1px solid var(--ml-border);
-  border-radius: 6px;
-  height: 36px;
-  padding: 0 14px;
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--ml-text-primary);
-  text-decoration: none;
-  transition: background-color 0.15s ease, border-color 0.15s ease;
-  white-space: nowrap;
 }
 
-.landing-quick-btn:hover {
-  background-color: var(--ml-canvas);
-  border-color: #cbd5e1;
+.hd-session-notice-close:hover {
+  background-color: rgba(217, 119, 6, 0.14);
+  color: #78350f;
 }
 
-/* --------------------------------------------------------------------------
-   Khối 1: Hero Banner (Trọng tâm chuyển đổi kép)
-   -------------------------------------------------------------------------- */
-.landing-hero {
-  background-color: var(--ml-surface);
-  border: 1px solid var(--ml-border);
-  border-radius: 8px;
-  padding: 32px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
+/* ==========================================================================
+   HÀNG TIỆN ÍCH FIXED NGAY DƯỚI NAVBAR (CHỈ HIỂN THỊ TRÊN "/")
+   ========================================================================== */
+.hd-utility-row {
+  position: fixed;
+  top: 74px;
+  left: 0;
+  right: 0;
+  z-index: 95;
+  margin-top: 0;
+  align-items: center;
+  pointer-events: none;
 }
 
-.landing-eyebrow {
+/* Bên trái (col 1 -> col 5, lề trái 24px): Thanh nhắc lịch workshop sắp tới */
+.hd-upcoming-bar {
+  grid-column: 1 / 6;
+  justify-self: start;
+  margin-left: 24px;
+  max-width: calc(100% - 24px);
+  pointer-events: auto;
   display: inline-flex;
   align-items: center;
-  background-color: var(--ml-accent-gold-bg);
-  border-radius: 4px;
-  padding: 6px 10px;
-  color: var(--ml-accent-gold);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  width: fit-content;
-}
-
-.landing-hero-title {
-  font-family: var(--ml-font-heading);
-  font-size: 36px;
-  font-weight: 700;
-  color: var(--ml-text-primary);
-  line-height: 1.18;
-  margin: 0;
-  text-transform: uppercase;
-  letter-spacing: 0.02em;
-}
-
-.landing-hero-desc {
-  font-size: 15px;
-  line-height: 1.6;
-  color: var(--ml-text-secondary);
-  max-width: 600px;
-  margin: 0;
-}
-
-.landing-hero-actions {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-top: 4px;
-}
-
-.landing-btn-primary {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 44px;
-  padding: 0 20px;
-  background-color: var(--ml-primary);
-  color: var(--ml-text-primary);
-  font-size: 13px;
-  font-weight: 700;
-  border-radius: 6px;
-  text-decoration: none;
-  border: none;
-  cursor: pointer;
-  transition: background-color 0.15s ease;
-}
-
-.landing-btn-primary:hover {
-  background-color: var(--ml-primary-hover);
-}
-
-.landing-btn-secondary {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 44px;
-  padding: 0 20px;
-  background-color: var(--ml-surface);
-  color: var(--ml-text-primary);
-  border: 1px solid var(--ml-text-primary);
-  font-size: 13px;
-  font-weight: 700;
-  border-radius: 6px;
-  text-decoration: none;
-  cursor: pointer;
-  transition: background-color 0.15s ease;
-}
-
-.landing-btn-secondary:hover {
-  background-color: var(--ml-canvas);
-}
-
-/* --------------------------------------------------------------------------
-   Khối 2: Brand Story & Commitments (Về Xưởng Kim Hoàn)
-   -------------------------------------------------------------------------- */
-.landing-brand-story {
-  background-color: var(--ml-surface);
-  border: 1px solid var(--ml-border);
-  border-radius: 8px;
-  padding: 24px;
-  display: flex;
-  flex-direction: column;
   gap: 10px;
+  padding: 8px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(26, 26, 26, 0.1);
+  box-shadow: 0 6px 18px rgba(26, 26, 26, 0.08);
+  color: var(--hd-text);
+  font-size: 12.5px;
+  font-weight: 500;
+  text-decoration: none;
+  transition: border-color 0.2s ease, transform 0.2s ease;
 }
 
-.landing-story-eyebrow {
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--ml-accent-gold);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+.hd-upcoming-bar:hover {
+  border-color: var(--hd-text);
+  transform: translateY(-1px);
 }
 
-.landing-story-title {
-  font-family: var(--ml-font-heading);
-  font-size: 22px;
-  font-weight: 700;
-  color: var(--ml-text-primary);
-  margin: 0;
-  line-height: 1.3;
-}
-
-.landing-story-desc {
-  font-size: 14px;
-  color: var(--ml-text-secondary);
-  line-height: 1.6;
-  margin: 0;
-}
-
-.landing-commitments {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-top: 4px;
-}
-
-.landing-commitment-item {
-  display: flex;
-  align-items: baseline;
-  gap: 8px;
-  font-size: 14px;
-  color: var(--ml-text-primary);
-  line-height: 1.5;
-}
-
-.landing-check-icon {
-  color: var(--ml-accent-gold);
-  font-weight: 700;
-  font-size: 14px;
+.hd-upcoming-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background-color: var(--hd-accent);
+  border: 1px solid var(--hd-text);
   flex-shrink: 0;
 }
 
-/* --------------------------------------------------------------------------
-   Khối 3: Các Gói Workshop Chế Tác Cốt Lõi
-   -------------------------------------------------------------------------- */
-.landing-section {
+.hd-upcoming-text {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Bên phải (col 12, lề phải 24px, right-aligned): Nút tròn Đơn hàng (nền trắng) */
+.hd-orders-col {
+  grid-column: 12 / 13;
   display: flex;
-  flex-direction: column;
-  gap: 12px;
+  justify-content: flex-end;
+  padding-right: 24px;
+  pointer-events: auto;
 }
 
-.landing-section-heading-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.landing-section-title {
-  font-family: var(--ml-font-heading);
-  font-size: 20px;
-  font-weight: 700;
-  color: var(--ml-text-primary);
-  margin: 0;
-  text-transform: uppercase;
-  letter-spacing: 0.02em;
-}
-
-.landing-section-rating {
-  font-size: 14px;
-  font-weight: 700;
-  color: var(--ml-accent-gold);
-}
-
-.landing-workshop-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 20px;
-}
-
-.landing-workshop-card {
-  background-color: var(--ml-surface);
-  border: 1px solid var(--ml-border);
-  border-radius: 8px;
-  padding: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+.hd-orders-fab {
   position: relative;
-}
-
-.landing-workshop-card.featured {
-  border: 2px solid var(--ml-primary);
-}
-
-.landing-workshop-tag {
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--ml-text-secondary);
-  height: 18px;
-  display: inline-flex;
-  align-items: center;
-}
-
-.landing-workshop-tag.featured-tag {
-  background-color: var(--ml-primary);
-  color: var(--ml-text-primary);
-  font-weight: 700;
-  padding: 3px 8px;
-  border-radius: 4px;
-  width: fit-content;
-}
-
-.landing-workshop-card .package-image {
-  display: block;
-  width: 100%;
-  height: 150px;
-  object-fit: cover;
-  border-radius: 8px;
-  margin-bottom: 12px;
-}
-
-.landing-workshop-name {
-  font-size: 18px;
-  font-weight: 700;
-  color: var(--ml-text-primary);
-  margin: 0;
-}
-
-.landing-workshop-desc {
-  font-size: 14px;
-  color: var(--ml-text-secondary);
-  line-height: 1.5;
-  margin: 0;
-  flex-grow: 1;
-}
-
-.landing-workshop-meta {
-  font-size: 12px;
-  color: var(--ml-text-secondary);
-  margin: 0;
-}
-
-.landing-workshop-price {
-  font-size: 18px;
-  font-weight: 700;
-  color: var(--ml-text-primary);
-  margin: 4px 0 0;
-}
-
-.landing-workshop-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 100%;
-  height: 36px;
-  background-color: var(--ml-canvas);
-  border: 1px solid var(--ml-border);
-  border-radius: 6px;
+  height: 44px;
+  width: 44px;
+  padding: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(10px);
+  color: var(--hd-text);
+  border: 1px solid rgba(26, 26, 26, 0.1);
+  text-decoration: none;
+  box-shadow: 0 6px 18px rgba(26, 26, 26, 0.1);
+  overflow: visible;
+  transition: width 0.28s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.hd-orders-fab:hover,
+.hd-orders-fab:focus-visible {
+  width: 148px;
+  justify-content: flex-end;
+  padding: 0 14px 0 18px;
+  background-color: #ffffff;
+  border-color: var(--hd-text);
+}
+
+.hd-orders-fab-label {
   font-size: 13px;
   font-weight: 700;
-  color: var(--ml-text-primary);
-  text-decoration: none;
-  cursor: pointer;
-  transition: background-color 0.15s ease;
-  margin-top: 4px;
+  white-space: nowrap;
+  opacity: 0;
+  max-width: 0;
+  overflow: hidden;
+  margin-right: 0;
+  transition: opacity 0.2s ease, max-width 0.28s ease, margin-right 0.28s ease;
 }
 
-.landing-workshop-btn:hover {
-  background-color: #e2e8f0;
+.hd-orders-fab:hover .hd-orders-fab-label,
+.hd-orders-fab:focus-visible .hd-orders-fab-label {
+  opacity: 1;
+  max-width: 100px;
+  margin-right: 8px;
 }
 
-.landing-workshop-btn.primary-action {
-  background-color: var(--ml-primary);
-  border: none;
+.hd-orders-fab-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
 
-.landing-workshop-btn.primary-action:hover {
-  background-color: var(--ml-primary-hover);
+.hd-orders-fab-badge {
+  position: absolute;
+  top: -5px;
+  right: -4px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background-color: var(--hd-accent);
+  color: var(--hd-text);
+  border: 2px solid #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
-/* --------------------------------------------------------------------------
-   Khối 4: Bộ Sưu Tập Ready Rings Bán Chạy
-   -------------------------------------------------------------------------- */
-.landing-rings-grid {
+/* ==========================================================================
+   DIV 1: HERO SLIDESHOW (col 1 -> col 12, height 80vh, L -> R loop 10s)
+   ========================================================================== */
+.hd-hero-section {
+  grid-column: 1 / 13;
+  position: relative;
+  height: 80vh;
+  min-height: 540px;
+  max-height: 860px;
+  overflow: hidden;
+  background-color: #141414;
+}
+
+.hd-hero-track {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  transition: transform 0.75s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.hd-hero-slide {
+  position: relative;
+  flex: 0 0 100%;
+  width: 100%;
+  height: 100%;
+}
+
+.hd-hero-layer1 {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+
+.hd-hero-layer1--0 {
+  background:
+    radial-gradient(circle at 75% 35%, rgba(238, 220, 53, 0.22) 0%, transparent 45%),
+    linear-gradient(125deg, #1b1b1d 0%, #2b2926 52%, #151517 100%);
+}
+
+.hd-hero-layer1--1 {
+  background:
+    radial-gradient(circle at 25% 65%, rgba(238, 220, 53, 0.2) 0%, transparent 48%),
+    linear-gradient(135deg, #24221f 0%, #38332c 50%, #171719 100%);
+}
+
+.hd-hero-layer1--2 {
+  background:
+    radial-gradient(circle at 50% 40%, rgba(238, 220, 53, 0.24) 0%, transparent 50%),
+    linear-gradient(140deg, #16181c 0%, #262a31 55%, #121316 100%);
+}
+
+.hd-hero-bg-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.42;
+  mix-blend-mode: luminosity;
+}
+
+.hd-hero-scrim {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(16, 16, 18, 0.78) 0%, rgba(16, 16, 18, 0.45) 55%, rgba(16, 16, 18, 0.32) 100%);
+}
+
+.hd-hero-layer2 {
+  position: relative;
+  z-index: 2;
+  height: 100%;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 24px;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  column-gap: 0;
+  padding: 64px 0 56px;
+  align-items: center;
 }
 
-.landing-ring-card {
-  background-color: var(--ml-surface);
-  border: 1px solid var(--ml-border);
-  border-radius: 8px;
+.hd-hero-content {
+  color: #ffffff;
+}
+
+.hd-hero-content--left {
+  grid-column: 2 / 8;
+  text-align: left;
+}
+
+.hd-hero-content--split {
+  grid-column: 6 / 12;
+  align-self: end;
+  padding-bottom: 64px;
+  text-align: right;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.hd-hero-content--center {
+  grid-column: 3 / 11;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.hd-hero-eyebrow {
+  display: inline-block;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background-color: rgba(238, 220, 53, 0.16);
+  border: 1px solid rgba(238, 220, 53, 0.55);
+  color: var(--hd-accent);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  margin-bottom: 16px;
+}
+
+.hd-hero-title {
+  margin: 0 0 14px;
+  font-family: var(--hd-font-display);
+  font-size: clamp(38px, 4.2vw, 60px);
+  font-weight: 700;
+  line-height: 1.08;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+  color: #ffffff;
+}
+
+.hd-hero-desc {
+  margin: 0 0 26px;
+  max-width: 580px;
+  font-size: 15.5px;
+  line-height: 1.6;
+  color: rgba(255, 255, 255, 0.84);
+}
+
+.hd-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.hd-btn-accent {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 24px;
+  border-radius: 999px;
+  background-color: var(--hd-accent);
+  color: var(--hd-text);
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+  border: none;
+  cursor: pointer;
+  transition: background-color 0.18s ease, transform 0.18s ease;
+}
+
+.hd-btn-accent:hover {
+  background-color: var(--hd-accent-hover);
+  transform: translateY(-1px);
+}
+
+.hd-btn-ghost-light {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px 22px;
+  border-radius: 999px;
+  background-color: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color 0.18s ease;
+}
+
+.hd-btn-ghost-light:hover {
+  background-color: rgba(255, 255, 255, 0.2);
+}
+
+.hd-hero-controls {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 22px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+
+.hd-hero-arrow {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  background: rgba(26, 26, 26, 0.45);
+  color: #ffffff;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+}
+
+.hd-hero-arrow:hover {
+  background: var(--hd-accent);
+  color: var(--hd-text);
+  border-color: var(--hd-accent);
+}
+
+.hd-hero-dots {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.hd-hero-dot {
+  width: 28px;
+  height: 4px;
+  border-radius: 999px;
+  border: none;
+  background: rgba(255, 255, 255, 0.35);
+  cursor: pointer;
+  padding: 0;
+  transition: background-color 0.2s ease, width 0.2s ease;
+}
+
+.hd-hero-dot.is-active {
+  width: 44px;
+  background: var(--hd-accent);
+}
+
+/* ==========================================================================
+   DIV 2: GÓI WORKSHOP NỔI BẬT (col 1 -> col 12, padding-inline: 0)
+   ========================================================================== */
+.hd-workshops-section {
+  grid-column: 1 / 13;
+  overflow-x: clip;
+  padding: 64px 0;
+  background-color: var(--hd-bg);
+}
+
+.hd-section-inner-12 {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  column-gap: 0;
+  width: 100%;
+  padding-inline: 0;
+}
+
+.hd-section-h1 {
+  grid-column: 2 / 12;
+  margin: 0 0 32px;
+  font-family: var(--hd-font-display);
+  font-size: 36px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  color: var(--hd-text);
+}
+
+.hd-workshop-stack {
+  grid-column: 2 / 12;
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+
+.hd-workshop-box {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  column-gap: 20px;
+  align-items: center;
+  padding: 24px;
+  background-color: var(--hd-surface);
+  border: 1px solid var(--hd-border);
+  border-radius: 16px;
+  opacity: 0;
+  transition: opacity 0.65s ease, transform 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.hd-workshop-box.dir-ltr {
+  transform: translateX(-56px);
+}
+
+.hd-workshop-box.dir-rtl {
+  transform: translateX(56px);
+}
+
+.hd-workshop-box.is-visible {
+  opacity: 1;
+  transform: translateX(0);
+}
+
+.hd-workshop-media {
+  grid-column: 1 / 4;
+  aspect-ratio: 4 / 3;
+  border-radius: 12px;
+  overflow: hidden;
+  background: linear-gradient(135deg, #eaecef 0%, #dfe3e8 100%);
+  border: 1px solid var(--hd-border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.hd-workshop-box.dir-rtl .hd-workshop-media {
+  grid-column: 8 / 11;
+  order: 2;
+}
+
+.hd-workshop-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.hd-workshop-media-fallback {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background: linear-gradient(135deg, #232325 0%, #3a3731 100%);
+  color: var(--hd-accent);
+  font-family: var(--hd-font-display);
+  font-size: 16px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
   padding: 16px;
+  text-align: center;
+}
+
+.hd-workshop-body {
+  grid-column: 4 / 11;
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
 
-.landing-ring-code-tag {
-  display: inline-flex;
-  align-items: center;
-  border: 1px solid var(--ml-border);
-  border-radius: 4px;
-  padding: 4px 8px;
-  font-size: 11px;
+.hd-workshop-box.dir-rtl .hd-workshop-body {
+  grid-column: 1 / 8;
+  order: 1;
+  align-items: flex-end;
+  text-align: right;
+}
+
+.hd-workshop-title {
+  margin: 0;
+  font-family: var(--hd-font-display);
+  font-size: 24px;
   font-weight: 600;
-  color: var(--ml-text-secondary);
-  width: fit-content;
-}
-
-.landing-ring-name {
-  font-size: 18px;
-  font-weight: 700;
-  color: var(--ml-text-primary);
-  margin: 0;
-  line-height: 1.3;
-  min-height: 46px;
-}
-
-.landing-ring-material {
-  font-size: 14px;
-  color: var(--ml-text-secondary);
-  margin: 0;
-}
-
-.landing-ring-price {
-  font-size: 18px;
-  font-weight: 700;
-  color: var(--ml-text-primary);
-  margin: 0;
-}
-
-.landing-ring-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  height: 36px;
-  background-color: var(--ml-surface);
-  border: 1px solid var(--ml-border);
-  border-radius: 6px;
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--ml-text-primary);
-  text-decoration: none;
-  cursor: pointer;
-  transition: background-color 0.15s ease, border-color 0.15s ease;
-  margin-top: auto;
-}
-
-.landing-ring-btn:hover {
-  background-color: var(--ml-canvas);
-  border-color: #cbd5e1;
-}
-
-/* --------------------------------------------------------------------------
-   Khối 5: Ecosystem Hub — Lưới 6 Dịch Vụ & Cổng Nội Bộ
-   -------------------------------------------------------------------------- */
-.landing-ecosystem-card {
-  background-color: var(--ml-surface);
-  border: 1px solid var(--ml-border);
-  border-radius: 8px;
-  padding: 32px;
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-
-.landing-services-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 16px;
-}
-
-.landing-service-tile {
-  background-color: var(--ml-canvas);
-  border: 1px solid var(--ml-border);
-  border-radius: 8px;
-  padding: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  text-decoration: none;
-  transition: transform 0.15s ease, border-color 0.15s ease;
-}
-
-.landing-service-tile:hover {
-  transform: translateY(-2px);
-  border-color: #cbd5e1;
-}
-
-.landing-service-title {
-  font-size: 16px;
-  font-weight: 700;
-  color: var(--ml-text-primary);
-  margin: 0;
-}
-
-.landing-service-desc {
-  font-size: 14px;
-  color: var(--ml-text-secondary);
-  line-height: 1.5;
-  margin: 0;
-}
-
-.landing-portals-bar {
-  background-color: var(--ml-canvas);
-  border: 1px solid var(--ml-border);
-  border-radius: 6px;
-  padding: 16px;
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  font-size: 13px;
-  color: var(--ml-text-secondary);
-}
-
-.landing-portals-bar strong {
-  color: var(--ml-text-primary);
-  font-weight: 600;
-}
-
-.landing-portal-link {
-  color: var(--ml-text-secondary);
-  text-decoration: none;
-  font-weight: 500;
-  transition: color 0.15s ease;
-}
-
-.landing-portal-link:hover {
-  color: var(--ml-text-primary);
-  text-decoration: underline;
-}
-
-.landing-portal-link.active-role {
-  color: var(--ml-text-primary);
-  font-weight: 700;
-  background-color: var(--ml-accent-gold-bg);
-  padding: 2px 6px;
-  border-radius: 4px;
-}
-
-.landing-portal-separator {
-  color: var(--ml-border);
-}
-
-.landing-ring-thumb {
-  width: 100%;
-  height: 120px;
-  object-fit: cover;
-  border-radius: 4px;
-  background-color: var(--ml-canvas);
-}
-
-.landing-role-tag {
-  font-size: 10px;
-  font-weight: 700;
-  color: var(--ml-text-primary);
-  background-color: var(--ml-primary);
-  padding: 1px 6px;
-  border-radius: 4px;
-  margin-left: 4px;
-}
-
-.landing-badge-count {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background-color: var(--ml-primary);
-  color: var(--ml-text-primary);
-  font-size: 11px;
-  font-weight: 700;
-  padding: 0 6px;
-  height: 18px;
-  border-radius: 9px;
-  margin-left: 4px;
-}
-
-/* --------------------------------------------------------------------------
-   Khối 6: Đánh Giá Thực Tế Từ Khách Hàng (Social Proof)
-   -------------------------------------------------------------------------- */
-.landing-reviews-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 20px;
-}
-
-.landing-review-card {
-  background-color: var(--ml-surface);
-  border: 1px solid var(--ml-border);
-  border-radius: 8px;
-  padding: 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.landing-review-text {
-  font-size: 14px;
-  color: var(--ml-text-secondary);
-  line-height: 1.5;
-  margin: 0;
-  flex-grow: 1;
-}
-
-.landing-reviewer-name {
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--ml-text-primary);
-  margin: 4px 0 0;
-}
-
-.landing-review-workshop {
-  font-size: 11px;
-  color: var(--ml-text-secondary);
-  margin: 0;
-}
-
-/* --------------------------------------------------------------------------
-   Khối 7: Showroom & Chân Trang Footer
-   -------------------------------------------------------------------------- */
-.landing-footer {
-  background-color: var(--ml-dark);
-  border-radius: 8px;
-  padding: 28px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  color: #ffffff;
-}
-
-.landing-footer-brand {
-  font-family: var(--ml-font-heading);
-  font-size: 18px;
-  font-weight: 700;
-  color: var(--ml-primary);
-  margin: 0;
+  color: var(--hd-text);
   text-transform: uppercase;
-  letter-spacing: 0.05em;
 }
 
-.landing-showrooms {
+.hd-workshop-desc {
+  margin: 0;
+  font-size: 14.5px;
+  color: var(--hd-text-muted);
+  max-width: 620px;
+}
+
+.hd-workshop-duration {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--hd-text);
+}
+
+.hd-workshop-price-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 2px;
+}
+
+.hd-workshop-box.dir-rtl .hd-workshop-price-row {
+  justify-content: flex-end;
+}
+
+.hd-workshop-offer-trigger {
+  width: auto;
+}
+
+.hd-workshop-price {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--hd-text);
+}
+
+.hd-workshop-cta-row {
+  margin-top: 6px;
+}
+
+.hd-btn-dark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 22px;
+  border-radius: 999px;
+  background-color: var(--hd-text);
+  color: #ffffff;
+  font-size: 13.5px;
+  font-weight: 600;
+  text-decoration: none;
+  border: none;
+  cursor: pointer;
+  transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+.hd-btn-dark:hover {
+  background-color: var(--hd-accent);
+  color: var(--hd-text);
+}
+
+/* ==========================================================================
+   DIV 3: NHẪN CÓ SẴN (col 1 -> col 12, padding-inline: 0, 3 card/trang)
+   ========================================================================== */
+.hd-rings-section {
+  grid-column: 1 / 13;
+  padding: 64px 0;
+  background-color: var(--hd-surface);
+  border-top: 1px solid var(--hd-border);
+  border-bottom: 1px solid var(--hd-border);
+}
+
+.hd-section-header {
+  grid-column: 2 / 12;
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 28px;
+}
+
+.hd-section-h2 {
+  margin: 0;
+  font-family: var(--hd-font-display);
+  font-size: 32px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  color: var(--hd-text);
+}
+
+.hd-view-all-link {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--hd-text);
+  text-decoration: none;
+  border-bottom: 2px solid var(--hd-accent);
+  padding-bottom: 2px;
+}
+
+.hd-view-all-link:hover {
+  opacity: 0.78;
+}
+
+.hd-carousel-shell {
+  grid-column: 2 / 12;
+  position: relative;
+}
+
+.hd-carousel-viewport {
+  overflow: hidden;
+  width: 100%;
+}
+
+.hd-carousel-pages {
+  display: flex;
+  width: 100%;
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.hd-carousel-page {
+  flex: 0 0 100%;
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--hd-card-gap);
+  padding: 4px 0 8px;
+}
+
+.hd-carousel-arrow {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 6;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 1px solid var(--hd-border);
+  background: #ffffff;
+  color: var(--hd-text);
+  font-size: 20px;
+  cursor: pointer;
+  box-shadow: 0 8px 20px rgba(26, 26, 26, 0.12);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.18s ease;
+}
+
+.hd-carousel-arrow:hover:not(:disabled) {
+  background-color: var(--hd-accent);
+  border-color: var(--hd-text);
+}
+
+.hd-carousel-arrow:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.hd-carousel-arrow--prev {
+  left: -56px;
+}
+
+.hd-carousel-arrow--next {
+  right: -56px;
+}
+
+.hd-ring-card {
+  background-color: #ffffff;
+  border: 1px solid var(--hd-border);
+  border-radius: 14px;
+  padding: 16px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  justify-content: space-between;
+  gap: 12px;
+  transition: box-shadow 0.2s ease, transform 0.2s ease;
 }
 
-.landing-showroom-line {
-  font-size: 14px;
-  color: #ffffff;
+.hd-ring-card:hover {
+  box-shadow: 0 12px 26px rgba(26, 26, 26, 0.08);
+  transform: translateY(-2px);
+}
+
+.hd-ring-card-link {
+  text-decoration: none;
+  color: inherit;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.hd-ring-img-wrap {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--hd-surface);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.hd-ring-img-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.hd-ring-name {
   margin: 0;
-  line-height: 1.5;
+  font-family: var(--hd-font-display);
+  font-size: 19px;
+  font-weight: 600;
+  color: var(--hd-text);
+  line-height: 1.25;
 }
 
-.landing-policy-links {
-  font-size: 12px;
-  color: #cbd5e1;
-  margin: 0;
-  line-height: 1.5;
-}
-
-.landing-copyright {
-  font-size: 11px;
-  color: #94a3b8;
-  margin: 0;
-  line-height: 1.5;
-}
-
-/* --------------------------------------------------------------------------
-   Khối 8: Khung Chú Thích Kỹ Thuật (Handoff Annotation Banner)
-   -------------------------------------------------------------------------- */
-.landing-handoff-banner {
-  background-color: var(--ml-canvas);
-  border: 1px solid var(--ml-border);
-  border-radius: 7px;
-  padding: 12px;
+.hd-ring-price-block {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  font-size: 11px;
-  color: var(--ml-text-secondary);
-  line-height: 1.6;
 }
 
-.landing-handoff-header {
+.hd-ring-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--hd-border);
+}
+
+.hd-ring-status {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--hd-text-muted);
+}
+
+.hd-ring-status.is-in-stock {
+  color: #15803d;
+}
+
+.hd-ring-cart-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  border: 1px solid var(--hd-text);
+  background-color: var(--hd-text);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+.hd-ring-cart-btn:hover:not(:disabled) {
+  background-color: var(--hd-accent);
+  color: var(--hd-text);
+}
+
+.hd-ring-cart-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+/* ==========================================================================
+   DIV 4: ĐÁNH GIÁ KHÁCH HÀNG (col 1 -> col 12, padding-inline: 0)
+   ========================================================================== */
+.hd-reviews-section {
+  grid-column: 1 / 13;
+  padding: 64px 0;
+  background-color: var(--hd-bg);
+}
+
+.hd-reviews-content {
+  grid-column: 2 / 12;
+}
+
+.hd-reviews-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--hd-card-gap);
+}
+
+.hd-review-card {
+  background-color: var(--hd-surface);
+  border: 1px solid var(--hd-border);
+  border-radius: 14px;
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+  text-decoration: none;
+  color: inherit;
+  transition: border-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.hd-review-card:hover {
+  border-color: var(--hd-text);
+  transform: translateY(-2px);
+  box-shadow: 0 10px 22px rgba(26, 26, 26, 0.06);
+}
+
+.hd-review-stars {
+  color: #ca8a04;
+  font-size: 15px;
+  letter-spacing: 0.08em;
+}
+
+.hd-review-body {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.6;
+  color: var(--hd-text);
+}
+
+.hd-review-author {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--hd-text-muted);
+}
+
+.hd-reviews-footer {
+  margin-top: 28px;
+  display: flex;
+  justify-content: center;
+}
+
+/* Shared loader & error box */
+.hd-loader-box {
+  grid-column: 2 / 12;
+  min-height: 160px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background-color: var(--hd-surface);
+  border: 1px dashed var(--hd-border);
+  border-radius: 14px;
+  padding: 24px;
+  color: var(--hd-text-muted);
+  font-size: 14px;
+}
+
+.hd-spinner {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 3px solid var(--hd-border);
+  border-top-color: var(--hd-text);
+  animation: hd-spin 0.8s linear infinite;
+}
+
+@keyframes hd-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.hd-notice-added {
+  grid-column: 2 / 12;
+  margin-bottom: 14px;
+  padding: 10px 16px;
+  border-radius: 10px;
+  background-color: #ecfdf5;
+  border: 1px solid #86efac;
+  color: #166534;
+  font-size: 13.5px;
+  font-weight: 500;
   display: flex;
   align-items: center;
   justify-content: space-between;
 }
 
-.landing-handoff-boundary {
-  font-size: 10px;
+/* ==========================================================================
+   FOOTER (col 1 -> col 12, padding-inline: 0, nội dung col 2 -> col 11)
+   ========================================================================== */
+.hd-footer {
+  grid-column: 1 / 13;
+  background-color: #1a1a1a;
+  color: #f8f9fa;
+  padding: 48px 0 36px;
+}
+
+.hd-footer-inner {
+  grid-column: 2 / 12;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+  align-items: start;
+}
+
+.hd-footer-brand {
+  margin: 0 0 8px;
+  font-family: var(--hd-font-display);
+  font-size: 22px;
   font-weight: 700;
-  color: var(--ml-text-secondary);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  letter-spacing: 0.04em;
+  color: var(--hd-accent);
 }
 
-.landing-handoff-toggle {
-  background: var(--ml-surface);
-  border: 1px solid var(--ml-border);
-  border-radius: 4px;
-  font-size: 10px;
-  font-weight: 600;
-  color: var(--ml-text-primary);
-  cursor: pointer;
-  padding: 2px 8px;
+.hd-footer-line {
+  margin: 4px 0;
+  font-size: 13.5px;
+  color: rgba(248, 249, 250, 0.78);
 }
 
-.landing-handoff-toggle:hover {
-  background-color: #e2e8f0;
+.hd-footer-bottom {
+  grid-column: 2 / 12;
+  margin-top: 28px;
+  padding-top: 18px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: 12.5px;
+  color: rgba(248, 249, 250, 0.6);
 }
 
-.landing-handoff-content {
-  white-space: pre-line;
-  font-family: var(--ml-font-sans);
-}
 
-/* --------------------------------------------------------------------------
-   Mobile Sticky Bottom Navigation (Mobile Viewport: 320px - 768px)
-   -------------------------------------------------------------------------- */
-.landing-mobile-bottom-nav {
-  display: none;
-}
-
-@media (max-width: 768px) {
-  .landing-page-root {
-    padding: 16px 12px 76px;
+/* ==========================================================================
+   TABLET (768px - 1023px) — Full col 1 -> col 12, padding-inline: 15px
+   ========================================================================== */
+@media (max-width: 1023px) {
+  .hd-utility-row {
+    position: static;
+    margin-top: 0;
   }
 
-  .landing-container {
-    gap: 20px;
+  .hd-upcoming-bar {
+    position: fixed;
+    top: 68px;
+    left: 15px;
+    margin-left: 0;
+    z-index: 100;
+    max-width: min(360px, calc(100vw - 30px));
+    padding: 8px 12px;
   }
 
-  .landing-nav-links {
+  .hd-orders-col {
     display: none;
   }
 
-  .landing-topbar {
-    padding: 0 12px;
+  /* Div 1: Hero */
+  .hd-hero-section {
+    height: 65vh;
+    min-height: 500px;
+    max-height: 680px;
   }
 
-  .landing-login-btn {
-    min-width: 104px;
+  .hd-hero-layer2 {
+    padding: 120px 15px 68px;
+  }
+
+  .hd-hero-content--left,
+  .hd-hero-content--split,
+  .hd-hero-content--center {
+    grid-column: 1 / 13;
+    align-self: center;
+    padding-bottom: 0;
+    text-align: left;
+    align-items: flex-start;
+  }
+
+  .hd-hero-title {
+    font-size: 36px;
+  }
+
+  .hd-hero-actions {
+    gap: 10px;
+  }
+
+  .hd-btn-accent,
+  .hd-btn-ghost-light,
+  .hd-btn-dark {
+    min-height: 44px;
+    padding: 10px 18px;
+  }
+
+  /* Div 2: Workshops (Tablet keeps Laptop 10-col LTR/RTL + box padding 24px) */
+  .hd-workshops-section {
+    padding: 48px 15px;
+  }
+
+  .hd-section-h1 {
+    grid-column: 1 / 13;
+    font-size: 30px;
+    margin-bottom: 24px;
+  }
+
+  .hd-workshop-stack {
+    grid-column: 1 / 13;
+    gap: 20px;
+  }
+
+  /* Div 3: Ready Rings Carousel (Tablet: 2 cards, 5 cols each in col 2 -> col 11) */
+  .hd-rings-section {
+    padding: 48px 0;
+  }
+
+  .hd-section-header {
+    grid-column: 1 / 13;
+    padding-inline: 15px;
+    margin-bottom: 24px;
+  }
+
+  .hd-section-h2 {
+    font-size: 26px;
+  }
+
+  .hd-loader-box,
+  .hd-notice-added {
+    grid-column: 1 / 13;
+    margin-inline: 15px;
+  }
+
+  .hd-carousel-shell {
+    grid-column: 1 / 13;
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    column-gap: 0;
+    align-items: center;
+  }
+
+  .hd-carousel-viewport {
+    grid-column: 2 / 12;
+  }
+
+  .hd-carousel-page {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+
+  .hd-carousel-arrow {
+    position: static;
+    transform: none;
+    justify-self: center;
+  }
+
+  .hd-carousel-arrow--prev {
+    grid-column: 1 / 2;
+    grid-row: 1;
+  }
+
+  .hd-carousel-arrow--next {
+    grid-column: 12 / 13;
+    grid-row: 1;
+  }
+
+  .hd-ring-cart-btn {
+    width: 44px;
     height: 44px;
   }
 
-  .landing-member-quick-bar {
-    flex-direction: column;
-    align-items: stretch;
+  /* Div 4: Reviews (Tablet: 3 cols) */
+  .hd-reviews-section {
+    padding: 48px 15px;
   }
 
-  .landing-member-actions {
-    flex-direction: column;
-    align-items: stretch;
+  .hd-reviews-section .hd-section-header {
+    padding-inline: 0;
   }
 
-  .landing-quick-btn {
-    min-height: 44px;
-    width: 100%;
+  .hd-reviews-content {
+    grid-column: 1 / 13;
   }
 
-  .landing-hero {
-    padding: 20px;
+  .hd-reviews-grid {
+    gap: 14px;
   }
 
-  .landing-hero-actions {
-    flex-direction: column;
-    align-items: stretch;
+  .hd-review-card {
+    padding: 16px;
   }
 
-  .landing-btn-primary,
-  .landing-btn-secondary {
-    width: 100%;
-    min-height: 44px;
+  /* Footer (Tablet: 3 cols) */
+  .hd-footer {
+    padding: 40px 15px 32px;
   }
 
-  .landing-brand-story {
-    padding: 20px;
+  .hd-footer-inner {
+    grid-column: 1 / 13;
+    gap: 16px;
   }
 
-  .landing-workshop-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .landing-workshop-btn {
-    min-height: 44px;
-  }
-
-  .landing-rings-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .landing-ring-btn {
-    min-height: 44px;
-  }
-
-  .landing-ecosystem-card {
-    padding: 20px;
-  }
-
-  .landing-services-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .landing-reviews-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .landing-footer {
-    padding: 20px;
-  }
-
-  .landing-mobile-bottom-nav {
-    display: flex;
-    position: fixed;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    height: 56px;
-    background-color: var(--ml-surface);
-    border-top: 1px solid var(--ml-border);
-    box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.05);
-    z-index: 100;
-    justify-content: space-around;
-    align-items: center;
-    padding: 0 8px;
-  }
-
-  .landing-mobile-nav-item {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 2px;
-    text-decoration: none;
-    color: var(--ml-text-primary);
-    flex: 1;
-    height: 100%;
-    padding: 4px 0;
-    border-radius: 4px;
-  }
-
-  .landing-mobile-nav-item.active {
-    background-color: var(--ml-accent-gold-bg);
-  }
-
-  .landing-mobile-nav-icon {
-    font-size: 18px;
-    line-height: 1;
-  }
-
-  .landing-mobile-nav-label {
-    font-size: 10px;
-    font-weight: 500;
-  }
-
-  .landing-mobile-nav-item.active .landing-mobile-nav-label {
-    font-weight: 700;
+  .hd-footer-bottom {
+    grid-column: 1 / 13;
+    margin-top: 24px;
+    padding-top: 16px;
   }
 }
 
+/* ==========================================================================
+   PHONE (<= 767px) — Full col 1 -> col 12, padding-inline: 10px
+   ========================================================================== */
+@media (max-width: 767px) {
+  .hd-upcoming-bar {
+    top: 64px;
+    left: 10px;
+    max-width: calc(100vw - 20px);
+  }
+
+  /* Div 1: Hero */
+  .hd-hero-section {
+    height: 70vh;
+    min-height: 480px;
+    max-height: 620px;
+  }
+
+  .hd-hero-layer2 {
+    padding: 112px 10px 64px;
+  }
+
+  .hd-hero-title {
+    font-size: 28px;
+  }
+
+  .hd-hero-desc {
+    font-size: 14px;
+    margin-bottom: 20px;
+  }
+
+  .hd-btn-accent,
+  .hd-btn-ghost-light {
+    padding: 10px 16px;
+  }
+
+  /* Div 2: Workshops (Phone: vertical stack, unified left-align, L -> R transition, no badges) */
+  .hd-workshops-section {
+    padding: 36px 10px;
+  }
+
+  .hd-section-h1 {
+    grid-column: 1 / 13;
+    font-size: 24px;
+    margin-bottom: 20px;
+  }
+
+  .hd-workshop-stack {
+    grid-column: 1 / 13;
+    gap: 16px;
+  }
+
+  .hd-workshop-box,
+  .hd-workshop-box.dir-ltr,
+  .hd-workshop-box.dir-rtl {
+    grid-template-columns: 1fr;
+    padding: 14px;
+    gap: 14px;
+    transform: translateX(-56px);
+  }
+
+  .hd-workshop-box.is-visible {
+    opacity: 1;
+    transform: translateX(0);
+  }
+
+  .hd-workshop-media,
+  .hd-workshop-box.dir-rtl .hd-workshop-media {
+    grid-column: 1 / -1;
+    order: 0;
+  }
+
+  .hd-workshop-body,
+  .hd-workshop-box.dir-rtl .hd-workshop-body {
+    grid-column: 1 / -1;
+    order: 1;
+    align-items: flex-start;
+    text-align: left;
+  }
+
+  .hd-workshop-box.dir-rtl .hd-workshop-price-row {
+    justify-content: flex-start;
+  }
+
+  .hd-workshop-price-row > :not(.hd-workshop-price) {
+    display: none;
+  }
+
+  .hd-workshop-cta-row .hd-btn-dark {
+    width: 100%;
+    justify-content: center;
+  }
+
+  /* Div 3: Ready Rings Carousel (Phone: 1 card in col 3 -> col 10, arrows col 1-2 & col 11-12) */
+  .hd-rings-section {
+    padding: 36px 0;
+  }
+
+  .hd-section-header {
+    padding-inline: 10px;
+    margin-bottom: 20px;
+  }
+
+  .hd-section-h2 {
+    font-size: 22px;
+  }
+
+  .hd-loader-box,
+  .hd-notice-added {
+    margin-inline: 10px;
+  }
+
+  .hd-carousel-viewport {
+    grid-column: 3 / 11;
+  }
+
+  .hd-carousel-page {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+
+  .hd-carousel-arrow--prev {
+    grid-column: 1 / 3;
+  }
+
+  .hd-carousel-arrow--next {
+    grid-column: 11 / 13;
+  }
+
+  .hd-ring-card {
+    padding: 14px;
+  }
+
+  /* Div 4: Reviews (Phone: 1 col vertical) */
+  .hd-reviews-section {
+    padding: 36px 10px;
+  }
+
+  .hd-reviews-section .hd-section-header {
+    padding-inline: 0;
+  }
+
+  .hd-reviews-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  /* Footer (Phone: 1 col vertical, bottom padding 76px for FloatingAiChatButton) */
+  .hd-footer {
+    padding: 32px 10px 76px;
+  }
+
+  .hd-footer-inner {
+    grid-template-columns: 1fr;
+    gap: 20px;
+  }
+
+  .hd-footer-bottom {
+    margin-top: 20px;
+    padding-top: 14px;
+  }
+}

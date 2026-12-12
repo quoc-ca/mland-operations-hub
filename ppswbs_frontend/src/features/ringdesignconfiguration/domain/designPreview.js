@@ -137,6 +137,79 @@ export function estimateTotalMaterialCost(weightGrams, materialReference = 'MAT-
   return basePrice + excessCost;
 }
 
+export function estimate3dRingWeightGrams(size, sectors = [], materialReference = 'MAT-SILVER-925') {
+  if (!sectors || sectors.length === 0) {
+    return estimateRingWeightGrams(size, 1.8, 3.5, materialReference);
+  }
+  const P = getRingCircumferenceMm(size);
+  const totalVolMm3 = sectors.reduce((sum, s) => {
+    const T = Number(s.thicknessMm) || 1.8;
+    const W = Number(s.bandWidthMm) || 3.5;
+    return sum + (P + Math.PI * T) * T * W;
+  }, 0);
+  const volCm3 = (totalVolMm3 / sectors.length) / 1000.0;
+  const density = MATERIAL_DENSITIES[materialReference] || 10.36;
+  return Math.round(volCm3 * density * 100) / 100;
+}
+
+export function derive3dPreviewModel(draft, t = viT) {
+  const matRef = draft?.materialReference || 'MAT-SILVER-925';
+  const ringSize = String(draft?.ringSize || '10');
+  const sectors = draft?.sectors?.length > 0
+    ? draft.sectors
+    : [{ sectorIndex: 0, bandWidthMm: 3.5, thicknessMm: 1.8, profileShape: 'domed', surfaceTexture: 'polished' }];
+  const estimatedWeightGrams = estimate3dRingWeightGrams(ringSize, sectors, matRef);
+  const excessWeightGrams = Math.max(0, Math.round((estimatedWeightGrams - BASE_WEIGHT_LIMIT_GRAMS) * 100) / 100);
+  const baseMaterialPrice = getBaseMaterialPrice(matRef);
+  const excessMaterialCost = estimateExcessMaterialCost(estimatedWeightGrams, matRef);
+  const engravingItems = draft?.engraving?.enabled ? (draft.engraving.items || []) : [];
+  const customImages = draft?.engraving?.customImages || [];
+  const hasRoughTexture = sectors.some((s) =>
+    ['hammered', 'ball-peen', 'knurled', 'ribbed'].includes(s.surfaceTexture),
+  );
+  const hasOuterEngraving = engravingItems.some((it) => it.placement === 'OUTER_BAND')
+    || customImages.some((img) => img.placement === 'OUTER_BAND');
+
+  const gemCounts = new Map();
+  for (const c of (draft?.components || [])) {
+    gemCounts.set(c.reference, Number(c.quantity) || 1);
+  }
+  const gemstoneGroups = Array.from(gemCounts.entries()).map(([reference, quantity]) => {
+    const pal = GEMSTONE_PALETTES[reference] || GEMSTONE_PALETTES['GEM-CZ-WHITE-2MM'];
+    return { reference, quantity, label: t(pal.labelKey) };
+  });
+
+  const avgThickness = Math.round((sectors.reduce((a, s) => a + (Number(s.thicknessMm) || 1.8), 0) / sectors.length) * 10) / 10;
+  const avgBandWidth = Math.round((sectors.reduce((a, s) => a + (Number(s.bandWidthMm) || 3.5), 0) / sectors.length) * 10) / 10;
+
+  return {
+    renderMode: '3D',
+    material: { ...(MATERIAL_PALETTES[matRef] || MATERIAL_PALETTES['MAT-SILVER-925']), label: materialLabel(matRef, t) },
+    materialReference: matRef,
+    ringSize,
+    circumferenceMm: getRingCircumferenceMm(ringSize),
+    diameterMm: getRingDiameterMm(ringSize),
+    thicknessMm: avgThickness,
+    bandWidthMm: avgBandWidth,
+    sectorCount: sectors.length,
+    sectors,
+    gemstones3d: draft?.gemstones3d || [],
+    gemstoneGroups,
+    attachments: draft?.attachments || [],
+    engravingItems,
+    customImages,
+    showSurfaceTextureWarning: hasRoughTexture && hasOuterEngraving,
+    estimatedWeightGrams,
+    excessWeightGrams,
+    baseMaterialPrice,
+    excessMaterialCost,
+    totalMaterialCost: baseMaterialPrice + excessMaterialCost,
+    standardEngravingCost: draft?.engraving?.enabled && engravingItems.length > 0 ? 80000 : 0,
+    customImagesCost: customImages.length * 100000,
+    previewImageUrl: draft?.previewImageUrl || null,
+  };
+}
+
 export function calculateDefaultAngles(count) {
   if (count <= 0) return [];
   if (count === 1) return [270];
@@ -264,11 +337,6 @@ export function derivePreviewModel(draft, t = viT) {
     placement: att.placement || 'OUTER_SURFACE',
   }));
 
-  const standardEngravingCost = draft.engraving?.enabled ? 80000 : 0;
-  const customImages = draft.engraving?.customImages || [];
-  const customImagesCost = customImages.length * 100000;
-  const totalEngravingCost = standardEngravingCost + customImagesCost;
-
   const engravingItems = draft.engraving?.enabled ? (draft.engraving.items || []) : [];
   let engravingText = '';
   if (draft.engraving?.enabled) {
@@ -278,6 +346,11 @@ export function derivePreviewModel(draft, t = viT) {
       engravingText = engravingItems.map((it) => it.content).filter(Boolean).join(' | ');
     }
   }
+
+  const standardEngravingCost = draft.engraving?.enabled && Boolean(engravingText) ? 80000 : 0;
+  const customImages = draft.engraving?.customImages || [];
+  const customImagesCost = customImages.length * 100000;
+  const totalEngravingCost = standardEngravingCost + customImagesCost;
 
   const TEXTURED_SHAPES = ['SHP-HAMMERED', 'SHP-BALL-PEEN', 'SHP-SINGLE-TWIST', 'SHP-TWISTED', 'SHP-WAVE'];
   const isTexturedSurface = TEXTURED_SHAPES.includes(draft.shapeReference) ||

@@ -30,6 +30,10 @@ describe('Retail routes for a signed-in actor', () => {
     ['MEMBER', '/staff/retail-orders'],
     ['CARRIER', '/manager/retail-payment-reconciliations'],
     ['STAFF', '/manager/retail-payment-reconciliations'],
+    // FR-08-054/078: only a Manager opens "Vùng giao nội thành".
+    ...['STAFF', 'MEMBER', 'CARRIER', 'ADMIN'].map(role => [role, '/manager/retail-delivery-zones']),
+    // FR-08-072/078: only a Manager opens "Hoàn tiền bán lẻ".
+    ...['STAFF', 'MEMBER', 'CARRIER', 'ADMIN'].map(role => [role, '/manager/retail-refunds']),
     // R3c: Member commerce and history routes are MEMBER only.
     ...['STAFF', 'MANAGER', 'ADMIN', 'CARRIER'].flatMap(role =>
       ['/member/cart', '/member/checkout', '/member/orders'].map(path => [role, path])),
@@ -58,6 +62,8 @@ describe('Retail routes for a signed-in actor', () => {
     // C2 (Thinh, 2026-11-26): a Manager opens the branch retail work; the counter buttons stay Staff only.
     ['MANAGER', '/staff/retail-orders'],
     ['MANAGER', '/staff/retail-pickups'],
+    ['MANAGER', '/manager/retail-delivery-zones'],
+    ['MANAGER', '/manager/retail-refunds'],
     ['MEMBER', '/member/cart'],
     ['MEMBER', '/member/checkout'],
     ['MEMBER', '/member/orders'],

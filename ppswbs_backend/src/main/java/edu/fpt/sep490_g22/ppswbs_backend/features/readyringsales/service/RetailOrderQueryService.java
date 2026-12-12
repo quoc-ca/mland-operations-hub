@@ -1,10 +1,16 @@
 package edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.service;
 
 import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.dao.RetailOrderRepository;
+import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.dao.RetailRefundRequestRepository;
+import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.dao.RetailShipmentRepository;
+import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.dto.MemberAfterSaleFacts;
+import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.dto.MemberDeliveryFacts;
 import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.dto.RetailOrderHistoryView;
 import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.entity.RetailOrder;
+import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.entity.RetailShipmentStatusHistory;
 import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.facade.RetailCataloguePort;
 import java.math.BigDecimal;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -14,8 +20,12 @@ import org.springframework.stereotype.Service;
 @Service
 @RequiredArgsConstructor
 public class RetailOrderQueryService {
+    private static final int MAX_ATTEMPTS = 3;
+
     private final RetailOrderRepository orders;
     private final RetailCataloguePort catalogue;
+    private final RetailShipmentRepository shipments;
+    private final RetailRefundRequestRepository refunds;
 
     public List<RetailOrderHistoryView> list(Long memberId) {
         Map<VariantLocationKey, RetailCataloguePort.CartProductFact> facts = new HashMap<>();
@@ -48,7 +58,53 @@ public class RetailOrderQueryService {
             money(order.getShippingCharge()), money(order.getPayableAmount()), checkout.getCreatedAt(), items,
             checkout.getId(), checkout.getPaymentMethod(), checkout.getCounterPaymentDeadline(),
             RetailOrderCodes.of(order.getId(), checkout.getCreatedAt()), money(discount), together, paymentDeadline(checkout),
-            order.getPaidAt(), order.getCompletedAt());
+            order.getPaidAt(), order.getCompletedAt(), delivery(order), afterSale(order));
+    }
+
+    /**
+     * FR-08-075 (Session 2026-12-10): the method and fee of a delivery order; a shop delivery adds its window and, once
+     * its shipment exists, the Staff in charge, the current appointment, the attempt n of "Lần giao n/3" (counted
+     * failures + 1, at most 3), each counted failure and the customer reschedules. Null for a pickup order.
+     */
+    private MemberDeliveryFacts delivery(RetailOrder order) {
+        String method = order.getFulfilmentMethod();
+        if (!"SHOP_DELIVERY".equals(method) && !"GHTK".equals(method)) return null;
+        String fee = money(order.getShippingCharge());
+        if ("GHTK".equals(method)) {
+            // FR-08-085: a live GHTK order shows its GHTK label and GHTK's estimated delivery.
+            var live = shipments.findWithHistoryByBranchOrderId(order.getId()).filter(found -> found.getGhtkLabel() != null);
+            return new MemberDeliveryFacts(method, fee, null, null, null, null, null, null, List.of(), 0,
+                live.map(found -> found.getGhtkLabel()).orElse(null), live.map(found -> found.getGhtkEstimatedDelivery()).orElse(null));
+        }
+        var shipment = shipments.findWithHistoryByBranchOrderId(order.getId()).orElse(null);
+        if (shipment == null) {
+            return new MemberDeliveryFacts(method, fee, order.getDeliveryWindow(), null, null, null, null, null, List.of(), 0);
+        }
+        var failures = shipment.getHistory().stream()
+            .filter(entry -> "FAIL".equals(entry.getAction()) && entry.getAttemptNumber() != null)
+            .sorted(Comparator.comparing(RetailShipmentStatusHistory::getAttemptNumber))
+            .map(entry -> new MemberDeliveryFacts.Failure(entry.getAttemptNumber(), entry.getReason(), entry.getCreatedAt()))
+            .toList();
+        return new MemberDeliveryFacts(method, fee, order.getDeliveryWindow(), shipment.getShipperName(),
+            shipment.getShipperPhone(), shipment.getAppointmentDate(),
+            shipment.getAppointmentSlot() == null ? null : shipment.getAppointmentSlot().name(),
+            Math.min(shipment.getFailedAttempts() + 1, MAX_ATTEMPTS), failures, shipment.getCustomerReschedules());
+    }
+
+    /**
+     * FR-08-068/069/075: the cancellation after payment, the switch to pickup, the pickup deadline and the refunds; null
+     * when none of them happened. Refund rows exist only for a cancelled or switched order, so others skip the query.
+     */
+    private MemberAfterSaleFacts afterSale(RetailOrder order) {
+        boolean refundable = order.getCancelledAt() != null || order.getSwitchedToPickupAt() != null;
+        if (!refundable && order.getPickupDeadline() == null) return null;
+        List<MemberAfterSaleFacts.Refund> lines = !refundable ? List.of()
+            : refunds.findAllByBranchOrder_IdOrderByCreatedAtAsc(order.getId()).stream()
+                .map(refund -> new MemberAfterSaleFacts.Refund(refund.getCause().name(), money(refund.getAmount()),
+                    refund.getState().name(), refund.getRefundTransactionCode(), refund.getRefundedAt()))
+                .toList();
+        return new MemberAfterSaleFacts(order.getCancellationCause(), order.getCancelledAt(), order.getSwitchedToPickupAt(),
+            order.getPickupDeadline(), lines);
     }
 
     private RetailCataloguePort.CartProductFact currentProduct(VariantLocationKey key) {

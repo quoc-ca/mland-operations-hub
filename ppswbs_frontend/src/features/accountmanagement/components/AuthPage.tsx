@@ -9,6 +9,7 @@ import { ApiError } from '../../../shared/api/http';
 import { useT } from '../../../shared/i18n/I18nProvider';
 import { accountMessages } from '../messages';
 import '../accountmanagement.css';
+import { markInteractiveSignIn } from '../../personalization';
 
 export interface AuthPageProps {
   mode?: 'signin' | 'register' | 'forgot';
@@ -188,6 +189,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ mode = 'signin' }) => {
             new URLSearchParams(window.location.search).get('returnTo') ||
             new URLSearchParams(window.location.search).get('redirect');
           const target = afterSignInPath(account?.role, returnParam);
+          markInteractiveSignIn(); // 015 WF-07: lets the personalization prompt appear once after this sign-in
           navigate(target, { replace: true });
         } else if (isGoogleRedirect) {
           // Timed out waiting for auth state after redirect, clean up flag
@@ -229,6 +231,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ mode = 'signin' }) => {
         }
       } finally {
         if (isMounted) {
+          firebaseAuthClient.clearRedirectResult?.();
           setPending(false);
         }
       }
@@ -392,6 +395,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ mode = 'signin' }) => {
         new URLSearchParams(window.location.search).get('returnTo') ||
         new URLSearchParams(window.location.search).get('redirect');
       const target = afterSignInPath(account?.role, returnParam);
+      markInteractiveSignIn(); // 015 WF-07
       if (isRegister && verificationDispatch) {
         if (typeof window !== 'undefined') {
           window.dispatchEvent(
@@ -426,6 +430,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ mode = 'signin' }) => {
     setRetryableError(false);
     try {
       const account = await accountManagementApiClient.bootstrapOwnAccount();
+      markInteractiveSignIn(); // 015 WF-07
       navigate(afterSignInPath(account?.role, searchParams.get('returnTo')), { replace: true });
     } catch (err: any) {
       if (err instanceof ApiError && err.retryable) {
@@ -440,29 +445,22 @@ export const AuthPage: React.FC<AuthPageProps> = ({ mode = 'signin' }) => {
   };
 
   return (
-    <div className="account-page-container" style={{ maxWidth: '460px' }}>
-      {/* Back button matching Figma 342:13 / 342:32 / 383:21361 */}
-      <div>
-        <Link to={isForgot ? '/sign-in' : '/'} className="account-back-btn">
-          {t('auth.back')}
-        </Link>
+    <div className="account-auth-split">
+      <div className="account-auth-banner" aria-hidden="true">
+        <img src="/og-image.png" alt="" className="account-auth-banner-img" />
       </div>
 
-      <div className="account-card" style={{ marginTop: '0.5rem' }}>
-        <header className="account-page-header" style={{ marginBottom: '1.25rem' }}>
-          <img
-            className="account-auth-brand-logo"
-            src="/brand-logo.png"
-            alt="Mland"
-            width={72}
-            height={72}
-          />
-          <h1 className="account-page-title" style={{ fontSize: '1.35rem' }}>{getHeading()}</h1>
-          <h2 style={{ fontSize: '1.15rem', fontWeight: 600, margin: '0.25rem 0', color: '#1a1a1a' }}>
-            {getFigmaTitle()}
-          </h2>
-          <p className="account-page-description">{getFigmaDescription()}</p>
-        </header>
+      <div className="account-auth-panel">
+        <div className="account-auth-box">
+          <div style={{ marginBottom: '0.5rem' }}>
+            <Link to={isForgot ? '/sign-in' : '/'} className="account-back-btn">
+              {t('auth.back')}
+            </Link>
+          </div>
+
+          <header className="account-auth-header">
+            <h1 className="account-page-title">{getHeading()}</h1>
+          </header>
 
         {generalError && (
           <div className="account-alert account-alert-error" role="alert">
@@ -619,6 +617,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ mode = 'signin' }) => {
         </div>
       </div>
     </div>
+  </div>
   );
 };
 

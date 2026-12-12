@@ -29,23 +29,23 @@ class RestClientGhtkFeeTransport implements GhtkFeeTransport {
             factory.setReadTimeout(java.time.Duration.ofSeconds(properties.getTimeoutSeconds()));
             var endpointBuilder = UriComponentsBuilder.fromUriString(properties.getBaseUrl())
                 .path("/services/shipment/fee")
-                .queryParam("pick_address", request.pickupAddress())
-                .queryParam("pick_province", request.pickupProvince())
-                .queryParam("pick_ward", request.pickupWard())
-                .queryParam("address", request.address())
-                .queryParam("province", request.province())
+                .queryParam("pick_address", RestClientGhtkShipmentGateway.nfc(request.pickupAddress()))
+                .queryParam("pick_province", RestClientGhtkShipmentGateway.nfc(request.pickupProvince()))
+                .queryParam("pick_ward", RestClientGhtkShipmentGateway.nfc(request.pickupWard()))
+                .queryParam("address", RestClientGhtkShipmentGateway.nfc(request.address()))
+                .queryParam("province", RestClientGhtkShipmentGateway.nfc(request.province()))
                 .queryParam("weight", request.weightGrams())
                 .queryParam("value", request.declaredValue().toPlainString())
                 .queryParam("transport", "road");
             // GHTK fee API (two-level addresses): province and ward are required, districts are optional hints.
             if (request.ward() != null && !request.ward().isBlank()) {
-                endpointBuilder.queryParam("ward", request.ward());
+                endpointBuilder.queryParam("ward", RestClientGhtkShipmentGateway.nfc(request.ward()));
             }
             if (request.pickupDistrict() != null && !request.pickupDistrict().isBlank()) {
-                endpointBuilder.queryParam("pick_district", request.pickupDistrict());
+                endpointBuilder.queryParam("pick_district", RestClientGhtkShipmentGateway.nfc(request.pickupDistrict()));
             }
             if (request.district() != null && !request.district().isBlank()) {
-                endpointBuilder.queryParam("district", request.district());
+                endpointBuilder.queryParam("district", RestClientGhtkShipmentGateway.nfc(request.district()));
             }
             String endpoint = endpointBuilder.build()
                 .encode()
@@ -69,10 +69,14 @@ class RestClientGhtkFeeTransport implements GhtkFeeTransport {
             if (charge.signum() < 0 || charge.stripTrailingZeros().scale() > 0 || charge.precision() - charge.scale() > 19) {
                 return new FeeResponse(false, false, null, "GHTK returned an invalid delivery fee");
             }
-            return new FeeResponse(true, fee.path("delivery").asBoolean(false), charge, message);
+            // GHTK support (2026-12-10): fee.delivery is no longer used and must be ignored (staging answers false
+            // for every road route). A successful answer with a valid fee means GHTK takes the parcel.
+            return new FeeResponse(true, true, charge, message);
         } catch (Exception exception) {
             throw new RetailIntegrationUnavailableException(
-                "GHTK shipping quote is temporarily unavailable: " + exception.getMessage());
+                // Only the exception type: a connection error message repeats the request URL, whose query carries the
+                // recipient address (T058 review), and this message is logged.
+                "GHTK shipping quote is temporarily unavailable: " + exception.getClass().getSimpleName());
         }
     }
 }

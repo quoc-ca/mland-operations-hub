@@ -1,8 +1,11 @@
 import React from 'react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen, waitFor, act } from '@testing-library/react';
+import { render as rtlRender, screen, waitFor, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { fakeSession, json, mockFetch, renderRoutes } from '../test/render';
+import { I18nProvider } from '../shared/i18n/I18nProvider';
+
+const render = ui => rtlRender(<I18nProvider initialLanguage="vi">{ui}</I18nProvider>);
 import { workshopRoutes } from './routes';
 import { clearCart, readCart } from './cartStorage';
 import { GroupHoldPanel } from './GroupHoldPanel';
@@ -237,8 +240,8 @@ it('resumes a pending payment from the header notice without showing a gateway r
 
 describe('003.1 FR-031/FR-045 503 DEPENDENCY_UNAVAILABLE on quote and group creation (T152)', () => {
   const PACKAGE = { packageId: 5, name: 'Wax Casting cơ bản', publicPrice: '500000', requiredSessionCount: 1, minParticipants: 1, maxParticipants: 4 };
-  const start = new Date(Date.now() + 5 * 24 * 3600 * 1000).toISOString();
-  const end = new Date(Date.now() + 5 * 24 * 3600 * 1000 + 7200 * 1000).toISOString();
+  const start = new Date(Date.now() + 2 * 24 * 3600 * 1000).toISOString();
+  const end = new Date(Date.now() + 2 * 24 * 3600 * 1000 + 7200 * 1000).toISOString();
   const discovery = () => ({
     'GET /api/v1/workshop-packages/5': json(200, PACKAGE),
     'GET /api/v1/workshop-packages/5/locations': json(200, [{ id: 2, name: 'MLAND Quận 1' }]),
@@ -274,14 +277,14 @@ describe('003.1 FR-031/FR-045 503 DEPENDENCY_UNAVAILABLE on quote and group crea
     await user.click(screen.getByRole('button', { name: 'Thêm vào giỏ' }));
     await act(async () => { await router.navigate('/workshop-booking/cart'); }); // the header cart icon is outside these routes
     await user.click(await screen.findByRole('checkbox', { name: 'Chọn tất cả các dòng' })); // nothing is ticked when the cart opens
-    await user.click(await screen.findByRole('button', { name: 'Xem báo giá và đặt chỗ' }));
+    await user.click(await screen.findByRole('button', { name: 'Chốt thông tin thanh toán' }));
 
     expect(await screen.findByText(TRY_LATER)).toBeInTheDocument();
     await new Promise(resolve => setTimeout(resolve, 150));
     expect(calls.filter(call => call.path === '/api/v1/workshop-cart-quotes')).toHaveLength(1);
     expect(calls.some(call => call.path === '/api/v1/workshop-booking-groups')).toBe(false);
     expect(readCart()).toHaveLength(1);
-    expect(screen.getByRole('button', { name: 'Xem báo giá và đặt chỗ' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Chốt thông tin thanh toán' })).toBeEnabled();
     expect(screen.queryByText(GROUP_CODE)).toBeNull();
   });
 
@@ -297,7 +300,7 @@ describe('003.1 FR-031/FR-045 503 DEPENDENCY_UNAVAILABLE on quote and group crea
     await user.click(screen.getByRole('button', { name: 'Thêm vào giỏ' }));
     await act(async () => { await router.navigate('/workshop-booking/cart'); }); // the header cart icon is outside these routes
     await user.click(await screen.findByRole('checkbox', { name: 'Chọn tất cả các dòng' })); // nothing is ticked when the cart opens
-    await user.click(await screen.findByRole('button', { name: 'Xem báo giá và đặt chỗ' }));
+    await user.click(await screen.findByRole('button', { name: 'Chốt thông tin thanh toán' }));
     await user.type(await screen.findByLabelText(/Email nhận vé/i), 'guest@mland.vn');
     await user.type(screen.getByLabelText(/Số điện thoại liên hệ/i), '0901234567');
     await user.click(screen.getByRole('button', { name: 'Xác nhận và giữ chỗ' }));
@@ -349,7 +352,7 @@ describe('003.1 FR-031/FR-045 503 DEPENDENCY_UNAVAILABLE on quote and group crea
     expect(calls.filter(call => call.path === '/api/v1/workshop-booking-groups')).toHaveLength(1);
     expect(screen.getByLabelText(/Email nhận vé/i)).toHaveValue('guest@mland.vn');
     expect(screen.getByLabelText(/Số điện thoại liên hệ/i)).toHaveValue('0901234567');
-    expect(screen.getByText('Báo giá đặt ngay')).toBeInTheDocument();
+    expect(screen.getByText('Xác nhận vé')).toBeInTheDocument();
     expect(screen.queryByText(GROUP_CODE)).toBeNull();
   });
 });

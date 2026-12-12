@@ -130,6 +130,17 @@ export function workshopRingDesignApi(request) {
         auth: Boolean(isAuthenticated),
       });
     },
+
+    uploadDesignMedia(key, file) {
+      const form = new FormData();
+      form.append('file', file, file.name || 'design-media.png');
+      return request('/api/v1/workshop-designs/media', {
+        method: 'POST',
+        form,
+        idempotencyKey: key,
+        auth: true,
+      });
+    },
   };
 }
 

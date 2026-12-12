@@ -38,7 +38,7 @@ describe('Feature 004 (T040, T041, T042): DesignWorkspace & AI Chat UX Fixes', (
     });
 
     render(
-      <I18nProvider>
+      <I18nProvider initialLanguage="vi">
         <AuthContext.Provider value={{ status: 'signed-in', userId: 'u-1', getIdToken: async () => 'tok' }}>
           <MemoryRouter>
             <EmailVerificationGateProvider>
@@ -71,7 +71,7 @@ describe('Feature 004 (T040, T041, T042): DesignWorkspace & AI Chat UX Fixes', (
     globalThis.fetch = fetchSpy;
 
     render(
-      <I18nProvider>
+      <I18nProvider initialLanguage="vi">
         <AuthContext.Provider value={{ status: 'signed-in', userId: 'u-unv', getIdToken: async () => 'tok' }}>
           <MemoryRouter>
             <EmailVerificationGateProvider>
@@ -123,7 +123,7 @@ describe('Feature 004 (T040, T041, T042): DesignWorkspace & AI Chat UX Fixes', (
     });
 
     const { container } = render(
-      <I18nProvider>
+      <I18nProvider initialLanguage="vi">
         <AuthContext.Provider value={{ status: 'signed-out', userId: null, getIdToken: async () => null }}>
           <MemoryRouter>
             <AiSupportPage />

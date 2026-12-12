@@ -47,6 +47,17 @@ public class RetailOrder {
     @Column(name = "recipient_province", length = 128) private String recipientProvince;
     @Column(name = "recipient_district", length = 128) private String recipientDistrict;
     @Column(name = "recipient_ward", length = 128) private String recipientWard;
+    /** Session 2026-12-09 (V225). SHOP_DELIVERY only: ANY_TIME or OFFICE_HOURS, frozen at acceptance (FR-08-058). */
+    @Column(name = "delivery_window", length = 16) private String deliveryWindow;
+    /** Set when a paid pickup order is ready (FR-08-069); later slice. */
+    @Column(name = "pickup_deadline") private Instant pickupDeadline;
+    /** Member switch from delivery to pickup (FR-08-068); later slice. */
+    @Column(name = "switched_to_pickup_at") private Instant switchedToPickupAt;
+    /** DELIVERY_FAILED, CARRIER_RETURNED, INSPECTION_FAILED or PICKUP_NOT_COLLECTED; later slice. */
+    @Column(name = "cancellation_cause", length = 32) private String cancellationCause;
+    @Column(name = "cancelled_at") private Instant cancelledAt;
+    /** NOT_NEEDED, PENDING or DONE (FR-08-074); later slice. */
+    @Column(name = "benefit_restoration_state", length = 16) private String benefitRestorationState;
     @OneToMany(mappedBy = "retailOrder", cascade = CascadeType.ALL, orphanRemoval = true) private final List<OrderItem> items = new ArrayList<>();
 
     public RetailOrder(GroupedCheckout groupedCheckout, Long locationId, String fulfilmentMethod,
@@ -62,6 +73,13 @@ public class RetailOrder {
         this.recipientName = name; this.recipientPhone = phone; this.recipientAddress = address;
         this.recipientProvince = province; this.recipientDistrict = district; this.recipientWard = ward;
     }
+    /** The window chosen for a shop delivery; other methods have none (V225 check). */
+    public void useDeliveryWindow(String window) {
+        if ("SHOP_DELIVERY".equals(fulfilmentMethod) != (window != null)) {
+            throw new IllegalArgumentException("A delivery window belongs to a shop delivery only");
+        }
+        this.deliveryWindow = window;
+    }
     public void markPaid() {
         paymentState = PaymentState.PAID;
         if (paidAt == null) paidAt = Instant.now();
@@ -74,6 +92,38 @@ public class RetailOrder {
     }
     public BigDecimal getDiscountAmount() { return subtotal.add(shippingCharge).subtract(payableAmount); }
     public void markPickupReady() { fulfilmentState = "READY_FOR_PICKUP"; pickupReadyConfirmed = true; }
+    /** FR-08-069: how long a paid pickup order waits at the counter once it is ready. */
+    public static final java.time.Duration PICKUP_WINDOW = java.time.Duration.ofHours(72);
+
+    /**
+     * FR-08-069: a paid, non-cash pickup order gets its deadline when it becomes ready, once. Cash pickup orders keep
+     * the counter rules (FR-08-043, FR-08-046). Returns whether a deadline was set.
+     */
+    public boolean startPickupDeadline(Instant readyAt) {
+        if (pickupDeadline != null || paymentState != PaymentState.PAID || groupedCheckout.isCounterCash()) return false;
+        this.pickupDeadline = readyAt.plus(PICKUP_WINDOW);
+        return true;
+    }
+    /** A store pickup order: placed as one, or switched to one by the Member (FR-08-068). */
+    public boolean isPickup() { return "PICKUP".equals(fulfilmentMethod) || switchedToPickupAt != null; }
+
+    /**
+     * FR-08-068: the paid delivery order becomes a pickup order; the method stays recorded with the switch time. A packed
+     * parcel is ready at once and its 72-hour deadline starts (FR-08-069); otherwise Staff prepare it first.
+     */
+    public void switchToPickup(Instant at, boolean packed) {
+        if (paymentState != PaymentState.PAID || cancelledAt != null || isPickup()) {
+            throw new IllegalStateException("Đơn không còn chuyển sang nhận tại cửa hàng được.");
+        }
+        this.switchedToPickupAt = at;
+        this.fulfilmentState = "READY_FOR_PICKUP";
+        if (packed) {
+            markPickupReady();
+            startPickupDeadline(at);
+        } else {
+            this.pickupReadyConfirmed = false;
+        }
+    }
     public void markPickedUp() { fulfilmentState = "PICKED_UP"; if (completedAt == null) completedAt = Instant.now(); }
     /**
      * Mirrors the fictional GHTK shipment status onto this branch order's fulfilment state.
@@ -81,7 +131,8 @@ public class RetailOrder {
      * Keeps the shipment-lifecycle vocabulary off arbitrary strings by binding to the enum directly.
      */
     public void syncShipmentFulfilmentState(RetailShipmentStatus shipmentStatus) {
-        if (!"GHTK".equalsIgnoreCase(fulfilmentMethod) || shipmentStatus == null) {
+        boolean shop = "SHOP_DELIVERY".equalsIgnoreCase(fulfilmentMethod);
+        if ((!"GHTK".equalsIgnoreCase(fulfilmentMethod) && !shop) || shipmentStatus == null) {
             return;
         }
         switch (shipmentStatus) {
@@ -90,8 +141,28 @@ public class RetailOrder {
             case HANDED_TO_CARRIER -> fulfilmentState = "HANDED_TO_CARRIER";
             case IN_TRANSIT -> fulfilmentState = "IN_TRANSIT";
             case DELIVERED -> { fulfilmentState = "DELIVERED"; if (completedAt == null) completedAt = Instant.now(); }
+            // Shop delivery (Session 2026-12-09): the order shows the same step as its shipment.
+            case AWAITING_SHIPPER, SCHEDULING, SCHEDULED, OUT_FOR_DELIVERY, RETURNING, RETURNED ->
+                fulfilmentState = shipmentStatus.name();
+            case SWITCHED_TO_PICKUP -> { }
         }
     }
+    /**
+     * A paid branch order cancelled after payment (FR-08-065, FR-08-067, FR-08-069, FR-08-070): it stays PAID, so the
+     * payment is still known, and records its cause and time. The FE-06 benefit restoration waits for the new FE-06
+     * outcome (FR-08-074, T109) and never blocks the cancellation.
+     */
+    public void cancelAfterPayment(RetailRefundCause cause, Instant at) {
+        if (cause == RetailRefundCause.SWITCHED_TO_PICKUP) throw new IllegalArgumentException("A switch to pickup is not a cancellation");
+        if (paymentState != PaymentState.PAID) throw new IllegalStateException("Only a paid branch order is cancelled after payment");
+        if (cancelledAt != null) throw new IllegalStateException("Đơn đã bị huỷ.");
+        this.cancellationCause = cause.name();
+        this.cancelledAt = at;
+        this.benefitRestorationState = "PENDING";
+    }
+
+    public boolean isCancelledAfterPayment() { return cancelledAt != null; }
+
     public void cancel() { paymentState = PaymentState.CANCELLED; }
     public void expireLocalDemo() { paymentState = PaymentState.EXPIRED; }
     public void expireUnpaid() { paymentState = PaymentState.EXPIRED; }
