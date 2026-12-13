@@ -2,6 +2,8 @@
 export const consultationMessages = {
   vi: {
     generalConsultation: 'Tư vấn chung',
+    designConsultation: 'Tư vấn thiết kế',
+    newConsultationShort: 'tư vấn mới',
     loadMore: 'Tải thêm',
     deleteChat: 'Xóa khỏi danh sách của tôi',
     deleteChatConfirm: 'Cuộc trò chuyện sẽ chỉ bị ẩn khỏi danh sách của bạn. Cửa hàng vẫn giữ lại lịch sử. Bạn có chắc muốn tiếp tục?',
@@ -79,6 +81,8 @@ export const consultationMessages = {
   },
   en: {
     generalConsultation: 'General consultation',
+    designConsultation: 'Design consultation',
+    newConsultationShort: 'New chat',
     loadMore: 'Load more',
     deleteChat: 'Remove from my list',
     deleteChatConfirm: 'This conversation will only be hidden from your list. The store will retain the history. Continue?',

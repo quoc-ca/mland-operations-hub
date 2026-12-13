@@ -18,6 +18,7 @@ export function ChatMediaPickerButton({
   errTypeMsg,
   errSizeMsg,
   errUnavailableMsg,
+  compactIconOnly = false,
 }) {
   const [uploading, setUploading] = useState(false);
 
@@ -62,6 +63,30 @@ export function ChatMediaPickerButton({
       setUploading(false);
       e.target.value = '';
     }
+  }
+
+  if (compactIconOnly) {
+    return (
+      <label
+        className={`consultation-media-icon-btn ${disabled || uploading || images.length >= MAX_IMAGES ? 'is-disabled' : ''}`}
+        data-testid="chat-attach-image-btn"
+        title={uploading ? uploadingLabel : `${label} (${images.length}/${MAX_IMAGES})`}
+        aria-label={uploading ? uploadingLabel : `${label} (${images.length}/${MAX_IMAGES})`}
+      >
+        <span className="material-symbols-outlined" aria-hidden="true">
+          {uploading ? 'hourglass_top' : 'image'}
+        </span>
+        <input
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          multiple
+          style={{ display: 'none' }}
+          onChange={handleFiles}
+          disabled={disabled || uploading || images.length >= MAX_IMAGES}
+          data-testid="chat-image-file-input"
+        />
+      </label>
+    );
   }
 
   return (

@@ -17,6 +17,24 @@ import {
 import { useSmartChatScroll } from '../domain/useSmartChatScroll';
 import '../consultation-chat.css';
 
+function formatConversationHeading(conv, t, lang) {
+  const isDesign =
+    conv?.contextType === 'WORKSHOP_RING_DESIGN' ||
+    conv?.contextType === 'INDEPENDENT_DESIGN_REQUEST';
+  const baseTitle = isDesign ? t('designConsultation') : t('generalConsultation');
+  if (!conv?.createdAt) return baseTitle;
+  const dt = new Date(conv.createdAt);
+  if (Number.isNaN(dt.getTime())) return baseTitle;
+  const formatted = dt.toLocaleString(lang === 'en' ? 'en-US' : 'vi-VN', {
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+  return `${baseTitle} - ${formatted}`;
+}
+
 export function MemberConsultationPage() {
   const t = useT(consultationMessages);
   const { language } = useLanguage();
@@ -461,36 +479,36 @@ export function MemberConsultationPage() {
     }
 
     return (
-      <div className="consultation-layout">
-        {/* Sidebar */}
+      <div className="consultation-layout consultation-layout--redesign">
+        {/* Div 1: Sidebar (col 1 - col 3) */}
         <div className="consultation-sidebar">
+          {/* Sub div 1 */}
           <div className="consultation-sidebar-header">
-            <h2 className="consultation-sidebar-title">{t('title')}</h2>
+            <h3 className="consultation-sidebar-title">{t('title')}</h3>
             <button
               type="button"
-              className="btn-primary-consultation"
+              className="btn-primary-consultation consultation-new-btn"
               onClick={handleOpenNewModal}
-              style={{ fontSize: '0.85rem', padding: '0.4rem 0.8rem' }}
             >
-              + {t('newConsultation')}
+              + {t('newConsultationShort')}
             </button>
           </div>
 
+          {/* Sub div 2 */}
           <ul className="consultation-items-list">
             {loadingList && conversations.length === 0 ? (
-              <li style={{ padding: '2rem', textAlign: 'center', color: '#888' }}>
+              <li className="consultation-loading-state" style={{ color: '#5b636e' }}>
                 {t('loadingList')}
               </li>
             ) : conversations.length === 0 ? (
-              <li style={{ padding: '2rem', textAlign: 'center', color: '#888' }}>
+              <li className="consultation-empty-list-state" style={{ color: '#5b636e' }}>
                 {t('noConversations')}
               </li>
             ) : (
               conversations.map((conv) => {
                 const isActive = selectedRef === conv.conversationReference;
-                const snapshot = conv.contextSnapshot;
-                const code = snapshot?.displayCode || conv.conversationReference;
-                const name = snapshot?.displayName || t('defaultDesignName');
+                const heading = formatConversationHeading(conv, t, lang);
+                const isOpen = conv.status === 'OPEN';
 
                 return (
                   <li
@@ -498,15 +516,16 @@ export function MemberConsultationPage() {
                     className={`consultation-item ${isActive ? 'active' : ''}`}
                     onClick={() => setSelectedRef(conv.conversationReference)}
                   >
-                    <div className="consultation-item-header">
-                      <span className="consultation-item-code">{code}</span>
-                      <span className={`consultation-status-badge ${conv.status?.toLowerCase()}`}>
-                        {conv.status === 'OPEN' ? t('statusOpen') : t('statusClosed')}
-                      </span>
+                    <div className="consultation-item-top">
+                      <h4 className="consultation-item-title">{heading}</h4>
+                      <span
+                        className={`consultation-status-dot ${isOpen ? 'is-open' : 'is-closed'}`}
+                        title={isOpen ? t('statusOpen') : t('statusClosed')}
+                        aria-label={isOpen ? t('statusOpen') : t('statusClosed')}
+                      />
                     </div>
-                    <div className="consultation-item-name">{name}</div>
                     <div className="consultation-item-meta">
-                      <span>
+                      <span className="consultation-item-branch">
                         {conv.assignedLocationReference
                           ? `${t('assignedBranch')}: ${conv.assignedLocationReference}`
                           : t('unassignedBranch')}
@@ -529,36 +548,43 @@ export function MemberConsultationPage() {
           )}
         </div>
 
-        {/* Main View */}
+        {/* Div 2: Main Chat (col 4 - col 12) */}
         <div className="consultation-chat-main">
           {!activeConversation ? (
             <div className="consultation-empty-state">
-              <div style={{ fontSize: '3rem' }}>💬</div>
               <p>{t('noConversations')}</p>
             </div>
           ) : (
             <>
-              {/* Context Header */}
+              {/* Sub div 1: Context Header */}
               <div className="consultation-context-header">
                 <div className="consultation-context-info">
-                  <AttachedRingHoverRecap conversation={activeConversation}>
-                    <div className="consultation-context-thumbnail">
-                      {activeConversation.contextSnapshot?.preview?.imageUrl ? (
-                        <img
-                          src={activeConversation.contextSnapshot.preview.imageUrl}
-                          alt={t('previewAlt')}
-                          style={{ width: '100%', height: '100%', borderRadius: '6px', objectFit: 'cover' }}
-                        />
-                      ) : (
-                        activeConversation.contextType === 'WORKSHOP_RING_DESIGN'
-                          ? '💍'
-                          : (activeConversation.contextType === 'INDEPENDENT_DESIGN_REQUEST' ? '📝' : '💬')
-                      )}
-                    </div>
-                  </AttachedRingHoverRecap>
+                  {(activeConversation.contextType === 'WORKSHOP_RING_DESIGN' ||
+                    activeConversation.contextType === 'INDEPENDENT_DESIGN_REQUEST') && (
+                    <AttachedRingHoverRecap conversation={activeConversation}>
+                      <div className="consultation-context-thumbnail">
+                        {activeConversation.contextSnapshot?.preview?.imageUrl ? (
+                          <img
+                            src={activeConversation.contextSnapshot.preview.imageUrl}
+                            alt={t('previewAlt')}
+                            style={{ width: '100%', height: '100%', borderRadius: '6px', objectFit: 'cover' }}
+                          />
+                        ) : (
+                          <span className="material-symbols-outlined" aria-hidden="true">diamond</span>
+                        )}
+                      </div>
+                    </AttachedRingHoverRecap>
+                  )}
                   <div className="consultation-context-details">
-                    <h3>{activeConversation.contextSnapshot?.displayName || t('generalConsultation')}</h3>
+                    <h4 className="consultation-header-title">
+                      {formatConversationHeading(activeConversation, t, lang)}
+                    </h4>
                     <div className="consultation-context-tags">
+                      {activeConversation.contextSnapshot?.displayName && (
+                        <span className="consultation-context-tag">
+                          {activeConversation.contextSnapshot.displayName}
+                        </span>
+                      )}
                       {activeConversation.contextSnapshot?.displayCode && (
                         <span className="consultation-context-tag">
                           {activeConversation.contextSnapshot.displayCode}
@@ -688,7 +714,7 @@ export function MemberConsultationPage() {
                   )}
                 </div>
 
-                {/* Composer */}
+                {/* Sub div 3: Composer */}
                 <form className="consultation-composer" onSubmit={handleSendMessage}>
                   {isClosed ? (
                     <div className="consultation-alert warning" style={{ margin: 0 }}>
@@ -700,23 +726,8 @@ export function MemberConsultationPage() {
                         images={pendingImages}
                         onRemove={(idx) => setPendingImages((prev) => prev.filter((_, i) => i !== idx))}
                       />
-                      <textarea
-                        ref={composerRef}
-                        className="consultation-textarea"
-                        placeholder={t('typeMessagePlaceholder')}
-                        value={messageInput}
-                        onChange={(e) => setMessageInput(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent?.isComposing) {
-                            e.preventDefault();
-                            handleSendMessage(e);
-                          }
-                        }}
-                        disabled={sending || rateLimitSeconds !== null}
-                        maxLength={MAX_MESSAGE_LENGTH}
-                      />
-                      <div className="consultation-composer-footer">
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
+                      <div className="consultation-composer-row">
+                        <div className="consultation-composer-attach">
                           <ChatMediaPickerButton
                             api={api}
                             conversationReference={activeConversation.conversationReference}
@@ -730,22 +741,48 @@ export function MemberConsultationPage() {
                             errTypeMsg={t('errChatImageType')}
                             errSizeMsg={t('errMaxChatImageSize')}
                             errUnavailableMsg={t('CHAT_IMAGE_STORAGE_UNAVAILABLE')}
+                            compactIconOnly
                           />
+                        </div>
+                        <div className="consultation-pill-bar">
+                          <textarea
+                            ref={composerRef}
+                            className="consultation-pill-input"
+                            rows={1}
+                            placeholder={t('typeMessagePlaceholder')}
+                            value={messageInput}
+                            onChange={(e) => setMessageInput(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent?.isComposing) {
+                                e.preventDefault();
+                                handleSendMessage(e);
+                              }
+                            }}
+                            disabled={sending || rateLimitSeconds !== null}
+                            maxLength={MAX_MESSAGE_LENGTH}
+                          />
+                          <button
+                            type="submit"
+                            className="consultation-pill-send-btn"
+                            aria-label={sending ? t('sending') : t('send')}
+                            title={sending ? t('sending') : t('send')}
+                            disabled={sending || (!messageInput.trim() && pendingImages.length === 0) || currentCount > 2000 || rateLimitSeconds !== null}
+                          >
+                            <span className="material-symbols-outlined" aria-hidden="true">
+                              {sending ? 'hourglass_top' : 'arrow_forward'}
+                            </span>
+                          </button>
+                        </div>
+                      </div>
+                      {currentCount > 1800 && (
+                        <div className="consultation-composer-counter-row">
                           <span
-                            className={`consultation-char-counter ${currentCount > 1900 ? (currentCount > 2000 ? 'limit-exceeded' : 'limit-near') : ''
-                              }`}
+                            className={`consultation-char-counter ${currentCount > 2000 ? 'limit-exceeded' : 'limit-near'}`}
                           >
                             {t('charCount', { count: currentCount })}
                           </span>
                         </div>
-                        <button
-                          type="submit"
-                          className="btn-primary-consultation"
-                          disabled={sending || (!messageInput.trim() && pendingImages.length === 0) || currentCount > 2000 || rateLimitSeconds !== null}
-                        >
-                          {sending ? t('sending') : t('send')}
-                        </button>
-                      </div>
+                      )}
                     </>
                   )}
                 </form>

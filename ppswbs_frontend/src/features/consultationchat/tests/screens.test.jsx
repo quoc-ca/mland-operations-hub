@@ -31,7 +31,7 @@ describe('Feature-013 Consultation UI Screens', () => {
       </I18nProvider>
     );
     expect(screen.getByText('Hỗ trợ với nhân viên')).toBeInTheDocument();
-    expect(screen.getByText('+ Tạo cuộc tư vấn mới')).toBeInTheDocument();
+    expect(screen.getByText('+ tư vấn mới')).toBeInTheDocument();
   });
 
   it('renders StaffConsultationInboxPage header and filter bar', () => {
@@ -62,7 +62,7 @@ describe('Feature-013 Consultation UI Screens', () => {
       </I18nProvider>
     );
     expect(screen.getByText('Staff Support')).toBeInTheDocument();
-    expect(screen.getByText('+ New Consultation')).toBeInTheDocument();
+    expect(screen.getByText('+ New chat')).toBeInTheDocument();
   });
 
   it('renders waiting message when last message is from user in both vi and en', async () => {
