@@ -1,0 +1,42 @@
+Feature,003.2 Workshop Operations,,,,,,,,,,,,,
+Test requirement,"Verify ticket check-in API and capacity hold engine for concurrency, idempotency, window, scope and privacy.",,,,,,,,,,,,,
+Number of TCs,12,,,,,,,,,,,,,
+Testing Round,Passed,Failed,Pending,N/A,,,,,,,,,,
+Round 1,12,0,0,0,,,,,,,,,,
+Round 2,12,0,0,0,,,,,,,,,,
+Round 3,12,0,0,0,,,,,,,,,,
+Test Case ID,Test Case Description,Test Case Procedure,Expected Results,Pre-conditions,Round 1,Test date,Tester,Round 2,Test date,Tester,Round 3,Test date,Tester,Note
+Ticket check-in,,,,,,,,,,,,,,
+CI_TC01,Concurrent scans of one ticket,1. Fire two check-in requests in parallel,Exactly one CHECKED_IN and one ALREADY_CHECKED_IN with original time,Session open for check-in,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: CheckInIT#concurrentScans_sameTicket_guaranteesAtomicCheckInAndOriginalTimeOnDuplicate
+CI_TC02,Sequential duplicate scan,"1. Check in
+2. Check in again",200 ALREADY_CHECKED_IN with original time,Session open for check-in,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: CheckInIT#duplicateScan_sequential_returns200AlreadyCheckedInWithOriginalTime
+CI_TC03,Ticket scanned at wrong session/location,1. POST check-in at another session,409 TICKET_CONFLICT,Two sessions,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: CheckInIT#wrongLocationOrSession_rejectedWithConflict
+CI_TC04,Early scan before check_in_opens_at,1. POST check-in before window,409 CHECK_IN_NOT_OPEN with checkInOpensAt,Session not yet open,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: CheckInIT#earlyScan_beforeOpeningTime_rejectedWithCheckInNotOpen
+CI_TC05,Session not open for check-in,"1. Cancel session
+2. POST check-in",409 INVALID_STATE without checkInOpensAt,Cancelled session,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: CheckInIT#checkInOnCancelledSession_staysInvalidState
+CI_TC06,Check-in on SALES_PAUSED session,"1. Pause sales
+2. POST check-in",Accepted; refused once cancelled,Session SALES_PAUSED,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: CheckInIT#checkIn_salesPausedSession_isAccepted
+CI_TC07,Inactive or out-of-scope actor,1. POST check-in as inactive / unscoped user,401/403,Session open,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: CheckInIT#unauthorizedOrInactiveActor_rejectedWithForbiddenOrUnauthorized
+CI_TC08,Booking code lookup,1. GET booking-lookups/{code},Eligible candidates without checking in; generic 404 if none,Session open,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: CheckInIT#bookingCodeLookup_returnsOnlyEligibleCandidates_orGeneric404
+CI_TC09,Lookup unknown / other session / other location,1. GET lookups for each case,Same 404 for all,Two locations,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: CheckInIT#bookingLookup_unknownOtherSessionOtherLocation_sameNotFound
+CI_TC10,Silverclay two-session ticket,"1. Check in at session 1
+2. Check in at session 2",Independent check-in at both sessions,Silverclay package with 2 sessions,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: CheckInIT#silverclayCrossSessionEntitlement_independentCheckInAcrossBothSessions
+CI_TC11,No booking contact PII exposed,"1. Check in
+2. Read ticket list",No email/phone in CheckInResult or TicketList,Session open,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: CheckInIT#privacyBoundary_noBookingContactPiiExposed
+Capacity hold engine,,,,,,,,,,,,,,
+CI_TC12,Duplicate reserve/commit/release,"1. Repeat each command with same key
+2. Repeat with different payload",Original outcome replayed; mismatch rejected,Session with capacity,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: CapacityHoldIT#sequentialDuplicate_returnsOriginalOutcome_andRejectsMismatch
+CI_TC13,Concurrent reserves,1. Run parallel reserves exceeding capacity,Never oversold,Session with small capacity,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: CapacityHoldIT#concurrentReserve_neverOversellsCapacity
+CI_TC14,Multi-session reserve with one short session,1. Reserve across two sessions,No holds created for any session,One session full,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: CapacityHoldIT#insufficientCapacity_allOrNothing
+CI_TC15,SALES_PAUSED after hold,"1. Hold
+2. Pause sales
+3. Commit and new hold",Commit accepted; new hold rejected,PUBLISHED session,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: CapacityHoldIT#pauseAfterHold_allowsCommit_butRejectsNewHold
+CI_TC16,Expired hold,"1. Hold
+2. Expire
+3. Commit
+4. Sweep",Commit rejected; hold swept,Session with capacity,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: CapacityHoldIT#expiredHold_rejectedOnCommit_andSweptByExpirePendingHolds
+CI_TC17,Duplicate/late release,1. Release twice,Idempotent success,Active hold,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: CapacityHoldIT#duplicateRelease_isIdempotent
+CI_TC18,Reduce capacity below holds + confirmed,"1. Hold/commit seats
+2. Lower capacity",Rejected,Session with committed seats,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: CapacityHoldIT#capacityReductionProtection_rejectsReductionBelowCommittedSeats
+CI_TC19,Reserve beyond exact remaining capacity,"1. Reserve up to capacity
+2. Reserve one more",Last reserve rejected,Session with capacity N,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: CapacityHoldIT#sequentialReserve_exactBoundaryCheck

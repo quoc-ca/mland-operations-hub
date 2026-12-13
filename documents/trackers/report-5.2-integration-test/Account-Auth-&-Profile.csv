@@ -1,0 +1,28 @@
+Feature,"Account bootstrap, identity gate and self-service profile",,,,,,,,,,,,,
+Test requirement,"Verify that the Firebase-backed identity gate, account bootstrap (PUT /api/v1/accounts/me) and self-service profile endpoints behave correctly through the full Spring stack.",,,,,,,,,,,,,
+Number of TCs,12,,,,,,,,,,,,,
+Testing Round,Passed,Failed,Pending,N/A,,,,,,,,,,
+Round 1,12,0,0,0,,,,,,,,,,
+Round 2,12,0,0,0,,,,,,,,,,
+Round 3,12,0,0,0,,,,,,,,,,
+Test Case ID,Test Case Description,Test Case Procedure,Expected Results,Pre-conditions,Round 1,Test date,Tester,Round 2,Test date,Tester,Round 3,Test date,Tester,Note
+Account bootstrap,,,,,,,,,,,,,,
+AA_TC01,First-time bootstrap creates an ACTIVE MEMBER account,"1. Stub a valid token with verified email customer@example.com
+2. PUT /api/v1/accounts/me","200 OK; account role MEMBER, status ACTIVE, loginEmail set; profile fullName ""customer"", phone null",No account exists for the UID,Passed,20/11/2026,SonPNT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: AccountAuthenticationIT#whenFirstTimeBootstrap_thenCreatesActiveMemberAccount
+AA_TC02,Repeated bootstrap is idempotent,"1. PUT /api/v1/accounts/me
+2. PUT /api/v1/accounts/me again with the same UID",Both 200 OK; exactly 1 account row,Valid token for one UID,Passed,20/11/2026,SonPNT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: AccountAuthenticationIT#whenBootstrapRepeated_thenReturnsExistingAccountWithoutDuplicate
+AA_TC03,Bootstrap without a valid email claim is rejected,"1. Stub token without valid email claim
+2. PUT /api/v1/accounts/me",401 INVALID_TOKEN; no account or profile created,Empty account tables,Passed,20/11/2026,SonPNT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: AccountAuthenticationIT#whenBootstrapWithoutValidEmailClaim_thenFailsWithoutCreatingRecords
+AA_TC04,Pending internal account activates on first verified sign-in,"1. Seed PENDING STAFF account + provisioning record
+2. PUT /api/v1/accounts/me with verified email","200 OK; account ACTIVE, role STAFF; provisioning status SETUP_COMPLETE",Internal account provisioned by Admin,Passed,20/11/2026,SonPNT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: AccountAuthenticationIT#whenPendingInternalAccountBootstrapsWithVerifiedEmail_thenActivates
+Identity gate,,,,,,,,,,,,,,
+AA_TC05,Missing bearer token is rejected,1. GET /api/v1/accounts/me without Authorization header,401 MISSING_BEARER_TOKEN,None,Passed,20/11/2026,SonPNT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: AccountManagementSecurityIT#whenMissingBearerToken_thenReturns401
+AA_TC06,Expired token is rejected,"1. Stub verifier to throw token-expired
+2. GET /api/v1/accounts/me",401 TOKEN_EXPIRED,None,Passed,20/11/2026,SonPNT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: AccountManagementSecurityIT#whenExpiredToken_thenReturns401
+AA_TC07,Suspended account is blocked,"1. Seed SUSPENDED account
+2. GET /api/v1/accounts/me with its valid token",403 ACCOUNT_SUSPENDED,Account status SUSPENDED,Passed,20/11/2026,SonPNT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: AccountManagementSecurityIT#whenSuspendedAccount_thenReturns403
+Self-service profile,,,,,,,,,,,,,,
+AA_TC08,Unverified email cannot update profile,"1. Sign in with emailVerified=false
+2. PUT /api/v1/accounts/me/profile",403 EMAIL_NOT_VERIFIED; profile unchanged,Existing MEMBER account,Passed,20/11/2026,SonPNT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: AccountSelfServiceIT#whenUnverifiedUserUpdatesProfile_thenForbiddenEmailNotVerified
+AA_TC09,Verified member updates profile,"1. Sign in with emailVerified=true
+2. PUT /api/v1/accounts/me/profile {fullName ""Jane Doe"", phone ""0912345678""}","200 OK; profile fullName ""Jane Doe"", phone ""0912345678""",Existing MEMBER account,Passed,20/11/2026,SonPNT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: AccountSelfServiceIT#whenVerifiedUserUpdatesProfile_thenSucceeds

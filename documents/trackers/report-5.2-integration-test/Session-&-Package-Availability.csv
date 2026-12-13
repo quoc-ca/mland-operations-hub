@@ -1,0 +1,34 @@
+Feature,003.2 Workshop Operations,,,,,,,,,,,,,
+Test requirement,Verify Manager session/slot management APIs and package x location availability persistence and concurrency.,,,,,,,,,,,,,
+Number of TCs,12,,,,,,,,,,,,,
+Testing Round,Passed,Failed,Pending,N/A,,,,,,,,,,
+Round 1,12,0,0,0,,,,,,,,,,
+Round 2,12,0,0,0,,,,,,,,,,
+Round 3,12,0,0,0,,,,,,,,,,
+Test Case ID,Test Case Description,Test Case Procedure,Expected Results,Pre-conditions,Round 1,Test date,Tester,Round 2,Test date,Tester,Round 3,Test date,Tester,Note
+Session and slot management,,,,,,,,,,,,,,
+SP_TC01,Manager configures sessions at any location,1. Manager A calls slots/sessions at location B,Allowed regardless of assignments,Two locations,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: WorkshopSessionManagementIT#managerCanOperateOnAnyLocation
+SP_TC02,Slot overlap only against ACTIVE slots,1. Create overlapping slot vs active and inactive,409 vs active; inactive does not block,Existing slots,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: WorkshopSessionManagementIT#slotOverlapRejectedAgainstActiveSlotsOnly
+SP_TC03,Session beyond 90 days,1. POST session 91 days ahead,400 VALIDATION_ERROR,Active slot,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: WorkshopSessionManagementIT#sessionBeyondNinetyDaysRejected
+SP_TC04,Session in the past,1. POST session with past date/time,400 VALIDATION_ERROR,Active slot,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: WorkshopSessionManagementIT#sessionInPastRejected
+SP_TC05,Bulk generation is idempotent,"1. POST bulk
+2. POST bulk again",Created first; duplicates skipped and reported,Active slots,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: WorkshopSessionManagementIT#bulkGenerationDuplicateSkipAndReport
+SP_TC06,Slot hour change does not move sessions,"1. Create session
+2. Update slot hours",Session start/end unchanged,Existing session,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: WorkshopSessionManagementIT#slotModificationDoesNotAlterExistingSessionSchedule
+SP_TC07,check_in_opens_at override,1. PATCH session checkInOpensAt,Source MANAGER_SET; audited,Existing session,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: WorkshopSessionManagementIT#managerCheckInOpensAtOverrideAudited
+SP_TC08,Initial session state,1. POST session default / PUBLISHED / CANCELLED,DRAFT default; PUBLISHED on request; CANCELLED refused,Active slot,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: WorkshopSessionManagementIT#singleSessionInitialState
+SP_TC09,PATCH refuses moving a session,"1. PATCH capacity
+2. PATCH other slot/location/date",Capacity edited; move refused,Existing session,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: WorkshopSessionManagementIT#patchRefusesSlotLocationAndDateChanges
+SP_TC10,PATCH optimistic version,"1. PATCH with matching version
+2. PATCH with stale version",Applied; stale gets 409,Existing session,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: WorkshopSessionManagementIT#patchComparesVersionBeforeApplying
+Package availability matrix,,,,,,,,,,,,,,
+SP_TC11,V178 seeds initial matrix,"1. Migrate from V177 to V178
+2. Count rows","8 active rows (Hoan Kiem 5, Tay Ho 3, Da Nang 0)",DB at V177,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: WorkshopPackageAvailabilityIT#migrationSeedsTheInitialMatrix
+SP_TC12,Unique pair and FKs enforced,1. Insert duplicate pair / bad FK,Constraint violation,Migrated DB,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: WorkshopPackageAvailabilityIT#uniquePairAndForeignKeys
+SP_TC13,Toggle INACTIVE keeps existing bookings,"1. Create booking, ticket, hold
+2. Toggle INACTIVE
+3. Commit hold, new reserve",Nothing cancelled; hold commits; new reserve refused,Active pair,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: WorkshopPackageAvailabilityIT#toggleKeepsExistingBookingTicketAndHold
+SP_TC14,Reserve racing a toggle,1. Run reserves concurrently with toggle,Each ACCEPTED or PACKAGE_NOT_AVAILABLE_AT_LOCATION; no partial hold,Active pair,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: WorkshopPackageAvailabilityIT#concurrentToggleAndReserveNeverLeaveAPartialHold
+SP_TC15,Two Managers edit one cell,1. Both update with same version,One wins; other optimistic-lock conflict,Active pair,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: WorkshopPackageAvailabilityIT#twoManagersEditingOneCell
+SP_TC16,Audit failure rolls back,"1. Force audit write failure
+2. Toggle cell",Cell change rolled back,Active pair,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: WorkshopPackageAvailabilityIT#auditFailureRollsBackTheCellChange

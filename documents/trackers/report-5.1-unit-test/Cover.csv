@@ -1,9 +1,6 @@
-﻿Field,Value
-Test level,Unit test
-Project Name,Personalized Product Sales and Workshop Booking System
-Group,SEP490_G22
-Project Code,PPSWBS
-Environment,Local backend (Spring Boot / Maven Surefire) & Frontend (Vite / Vitest)
-Status,Executed — All baseline unit test suites passed (38/38 cases)
-Execution Date,2026-11-25
-Tester,QA Agent / Automated Test Runner
+,,,,,
+,UNIT TEST DOCUMENT,,,,
+,,,,,
+Project Name,Personalized Product Sales and Workshop Booking System,,,Creator,"SonPNT, QuocHH, KhuongDT, ThinhBT, DatNT"
+Project Code,PPSWBS,,,Issue Date,25/11/2026
+Document Code,PPSWBS_TestReport_v1.0,,,Version,V1.0

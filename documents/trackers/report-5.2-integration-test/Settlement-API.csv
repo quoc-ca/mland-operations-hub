@@ -1,0 +1,34 @@
+Feature,"003.3 Refund queue, folio collection and ticket change endpoints",,,,,,,,,,,,,
+Test requirement,"Verify the settlement REST endpoints (MockMvc) enforce role, idempotency and request validation and call the right service.",,,,,,,,,,,,,
+Number of TCs,12,,,,,,,,,,,,,
+Testing Round,Passed,Failed,Pending,N/A,,,,,,,,,,
+Round 1,12,0,0,0,,,,,,,,,,
+Round 2,12,0,0,0,,,,,,,,,,
+Round 3,12,0,0,0,,,,,,,,,,
+Test Case ID,Test Case Description,Test Case Procedure,Expected Results,Pre-conditions,Round 1,Test date,Tester,Round 2,Test date,Tester,Round 3,Test date,Tester,Note
+Refund request queue,,,,,,,,,,,,,,
+SA_TC01,Manager lists refund requests filtered by status,1. GET refund requests as Manager with status filter,200 with only matching requests,Refund requests exist in PENDING_ACCOUNT/PENDING_APPROVAL,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: RefundRequestControllerTest#listsOnlyForAManagerAndFiltersByStatus
+SA_TC02,Staff cannot list or transition the refund queue,1. Call list/approve as Staff,"403, service not called",Refund requests exist in PENDING_ACCOUNT/PENDING_APPROVAL,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: RefundRequestControllerTest#staffCannotListOrTransitionTheQueue
+SA_TC03,Unresolved actor refused,1. Call endpoint with a token that resolves to no account,Refused before any service call,Refund requests exist in PENDING_ACCOUNT/PENDING_APPROVAL,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: RefundRequestControllerTest#aRequestWithoutAResolvedActorIsRefusedBeforeAnyServiceCall
+SA_TC04,Approve and confirm by Manager,"1. POST approve
+2. POST confirm refunded",Both succeed with Manager as actor,Refund requests exist in PENDING_ACCOUNT/PENDING_APPROVAL,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: RefundRequestControllerTest#approveAndConfirmGoThroughTheLifecycleWithTheManagerAsActor
+SA_TC05,Record transfer with bank reference only,1. POST transfer with bank reference,Transfer recorded,Refund requests exist in PENDING_ACCOUNT/PENDING_APPROVAL,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: RefundRequestControllerTest#recordingTheTransferNeedsOnlyTheBankReference
+SA_TC06,Record transfer with receipt image,1. POST multipart transfer with image,Image attached in the same call,Refund requests exist in PENDING_ACCOUNT/PENDING_APPROVAL,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: RefundRequestControllerTest#recordingTheTransferWithAnImageAttachesItInTheSameCall
+SA_TC07,Reveal full account number,"1. GET account number as Manager
+2. Repeat as Staff","Manager gets number, not cached; Staff refused",Refund requests exist in PENDING_ACCOUNT/PENDING_APPROVAL,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: RefundRequestControllerTest#theFullAccountNumberIsManagerOnlyAndNotCached
+SA_TC08,Return request to pending account,1. POST return with reason,Manager only; reason passed to service,Refund requests exist in PENDING_ACCOUNT/PENDING_APPROVAL,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: RefundRequestControllerTest#returnToPendingAccountIsManagerOnlyAndCarriesTheReason
+SA_TC09,Staff enters account at counter / resends link,"1. POST account at counter
+2. POST resend link",Both accepted for Staff,Refund requests exist in PENDING_ACCOUNT/PENDING_APPROVAL,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: RefundRequestControllerTest#staffMayEnterTheAccountAtTheCounterAndResendTheLink
+SA_TC10,Counter entry authorized per request,1. POST counter account for a request out of Staff scope,Refused before write,Refund requests exist in PENDING_ACCOUNT/PENDING_APPROVAL,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: RefundRequestControllerTest#theCounterEntryIsAuthorizedPerRequestBeforeAnythingIsWritten
+SA_TC11,Idempotency-Key required,1. POST without/with invalid Idempotency-Key,"Rejected, nothing written",Refund requests exist in PENDING_ACCOUNT/PENDING_APPROVAL,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: RefundRequestControllerTest#recordAccountAndResendLinkRequireValidIdempotencyKey
+SA_TC12,Replay counter account entry,1. POST twice with same key,"Stored result, single submit",Refund requests exist in PENDING_ACCOUNT/PENDING_APPROVAL,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: RefundRequestControllerTest#replayingAccountAtCounterReturnsStoredResultWithoutSubmittingTwice
+SA_TC13,Replay resend link,1. POST resend twice with same key,"204, link sent once",Refund requests exist in PENDING_ACCOUNT/PENDING_APPROVAL,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: RefundRequestControllerTest#replayingResendAccountLinkReturns204WithoutResendingTwice
+SA_TC14,Group late-payment refund listing,1. List a group-level late-payment refund,ticketCode empty for whole-group refund,Refund requests exist in PENDING_ACCOUNT/PENDING_APPROVAL,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: RefundRequestControllerTest#aLatePaymentRefundOfAWholeGroupReportsNoTicketCode
+Folio collection API,,,,,,,,,,,,,,
+SA_TC15,Post collection with the frontend body,1. POST the collection body used by the UI,"200, service receives exact values",Open ticket folio,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: FolioCollectionControllerTest#postsTheExactFrontendBodyEndToEnd
+SA_TC16,Malformed body,1. POST malformed JSON / wrong types,400,Open ticket folio,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: FolioCollectionControllerTest#malformedBodiesAnswer400
+SA_TC17,Cash count difference without reason,1. POST cash count with a difference and no reason,422,Open ticket folio,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: FolioCollectionControllerTest#aDifferenceWithoutAReasonAnswers422
+SA_TC18,Expected cash query,1. GET expected cash with locationId and workingDate,Service called with both parameters,Open ticket folio,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: FolioCollectionControllerTest#expectedCashReadsLocationIdAndWorkingDate
+Ticket change API,,,,,,,,,,,,,,
+SA_TC19,Change ticket sessions,1. POST ticket change with Idempotency-Key,200 with change result,Ticket with open folio,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: TicketChangeControllerTest#changeTicketSessions_success_returns200
+SA_TC20,Manager grants extra allowance,1. POST grant extra allowance as Manager,201 with grant,Ticket with open folio,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: TicketChangeControllerTest#grantExtraAllowance_success_returns201

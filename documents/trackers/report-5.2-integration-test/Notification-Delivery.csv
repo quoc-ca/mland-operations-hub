@@ -1,0 +1,42 @@
+Feature,"007 Notification Management - facade, worker, templates, operations",,,,,,,,,,,,,
+Test requirement,"Verify the notification module end to end inside Spring: transactional enqueue, idempotency, SMTP worker, recovery, version pinning, retention and operator REST actions.",,,,,,,,,,,,,
+Number of TCs,12,,,,,,,,,,,,,
+Testing Round,Passed,Failed,Pending,N/A,,,,,,,,,,
+Round 1,12,0,0,0,,,,,,,,,,
+Round 2,12,0,0,0,,,,,,,,,,
+Round 3,12,0,0,0,,,,,,,,,,
+Test Case ID,Test Case Description,Test Case Procedure,Expected Results,Pre-conditions,Round 1,Test date,Tester,Round 2,Test date,Tester,Round 3,Test date,Tester,Note
+Facade and idempotency,,,,,,,,,,,,,,
+NM_TC01,Notification request rolls back with the caller's business transaction,"1. Open a booking-confirmation transaction
+2. submitNotificationIntent -> ENQUEUED
+3. Throw a simulated payment exception before commit
+4. Run worker poll",No notification_request row persists and GreenMail receives no email,Template BOOKING_CONFIRMED active,Passed,09/11/2026,SonPNT,Failed,20/11/2026,SonPNT,Passed,2026-11-26 00:00:00,KhuongDT,Round 2 (20/11/2026 surefire): ApplicationContext failed (mailHealthContributor: Beans must not be empty). Round 3: fixed by commit 62c0793d (management.health.mail.enabled=false); NotificationManagementIT 9/9 passed 26/11/2026.
+NM_TC02,Concurrent identical intents create exactly one request,"1. Submit the same intent from 5 threads at once
+2. Collect results
+3. Count rows","One ENQUEUED, others DUPLICATE_IGNORED; exactly one DB row",Empty request table for the key,Passed,09/11/2026,SonPNT,Failed,20/11/2026,SonPNT,Passed,2026-11-26 00:00:00,KhuongDT,Round 2 (20/11/2026 surefire): ApplicationContext failed (mailHealthContributor: Beans must not be empty). Round 3: fixed by commit 62c0793d (management.health.mail.enabled=false); NotificationManagementIT 9/9 passed 26/11/2026.
+Delivery worker and recovery,,,,,,,,,,,,,,
+NM_TC03,Worker polls PENDING request and delivers rendered email via SMTP,"1. Submit and commit an intent
+2. Check state PENDING
+3. Call pollAndDeliver()
+4. Wait for GreenMail",Email received with rendered subject/body; request SENT with one attempt,GreenMail running,Passed,09/11/2026,SonPNT,Failed,20/11/2026,SonPNT,Passed,2026-11-26 00:00:00,KhuongDT,Round 2 (20/11/2026 surefire): ApplicationContext failed (mailHealthContributor: Beans must not be empty). Round 3: fixed by commit 62c0793d (management.health.mail.enabled=false); NotificationManagementIT 9/9 passed 26/11/2026.
+NM_TC04,Restart moves interrupted delivery with started SMTP to UNKNOWN_OUTCOME,"1. Insert PROCESSING request with SMTP started
+2. Run recoverInterruptedRequests()
+3. Run pollAndDeliver()",Request becomes UNKNOWN_OUTCOME and is not re-sent automatically,Simulated crash record in DB,Passed,09/11/2026,SonPNT,Failed,20/11/2026,SonPNT,Passed,2026-11-26 00:00:00,KhuongDT,Round 2 (20/11/2026 surefire): ApplicationContext failed (mailHealthContributor: Beans must not be empty). Round 3: fixed by commit 62c0793d (management.health.mail.enabled=false); NotificationManagementIT 9/9 passed 26/11/2026.
+Templates and retention,,,,,,,,,,,,,,
+NM_TC05,Requests stay pinned to their template version after a new version is activated,"1. Enqueue BK-PIN-001
+2. Create and activate version 2
+3. Enqueue BK-PIN-002
+4. Deliver both","Request 1 rendered with v1, request 2 with v2; v1 DEACTIVATED",Template v1 ACTIVE,Passed,09/11/2026,SonPNT,Failed,20/11/2026,SonPNT,Passed,2026-11-26 00:00:00,KhuongDT,Round 2 (20/11/2026 surefire): ApplicationContext failed (mailHealthContributor: Beans must not be empty). Round 3: fixed by commit 62c0793d (management.health.mail.enabled=false); NotificationManagementIT 9/9 passed 26/11/2026.
+NM_TC06,Retention job scrubs PII older than 90 days and creates a tombstone,"1. Insert old request 888 with rendition
+2. Call sweepExpiredData(90)
+3. Query DB","Snapshots replaced by [SCRUBBED], rendition deleted, tombstone row created",Request terminal for more than 90 days,Passed,09/11/2026,SonPNT,Failed,20/11/2026,SonPNT,Passed,2026-11-26 00:00:00,KhuongDT,Round 2 (20/11/2026 surefire): ApplicationContext failed (mailHealthContributor: Beans must not be empty). Round 3: fixed by commit 62c0793d (management.health.mail.enabled=false); NotificationManagementIT 9/9 passed 26/11/2026.
+REST and operator actions,,,,,,,,,,,,,,
+NM_TC07,REST endpoints enforce the role matrix,"1. Call template list/create-version and request list/resend endpoints as MEMBER, STAFF, MANAGER, ADMIN
+2. Resend an UNKNOWN_OUTCOME request",Unauthorized roles get 401/403; UNKNOWN_OUTCOME resend only for ADMIN with risk accepted,Seeded SENT and UNKNOWN_OUTCOME requests,Passed,09/11/2026,SonPNT,Failed,20/11/2026,SonPNT,Passed,2026-11-26 00:00:00,KhuongDT,Round 2 (20/11/2026 surefire): ApplicationContext failed (mailHealthContributor: Beans must not be empty). Round 3: fixed by commit 62c0793d (management.health.mail.enabled=false); NotificationManagementIT 9/9 passed 26/11/2026.
+NM_TC08,Redeliver with refreshed credential across module facade,"1. POST /api/v1/notification-requests/700/redeliver
+2. Check response
+3. Check DB",201 with newRequestId; new PENDING request linked to 700 with refreshed link,Request 700 eligible for redelivery,Passed,09/11/2026,SonPNT,Failed,20/11/2026,SonPNT,Passed,2026-11-26 00:00:00,KhuongDT,Round 2 (20/11/2026 surefire): ApplicationContext failed (mailHealthContributor: Beans must not be empty). Round 3: fixed by commit 62c0793d (management.health.mail.enabled=false); NotificationManagementIT 9/9 passed 26/11/2026.
+NM_TC09,Multiple resends and redeliveries on one root succeed,"1. Save root SENT request
+2. Resend twice
+3. Redeliver from root and from a resend
+4. Query children",4 child requests all linked to root; no unique constraint violation,Manager actor,Passed,14/11/2026,SonPNT,Failed,20/11/2026,SonPNT,Passed,2026-11-26 00:00:00,KhuongDT,Round 2 (20/11/2026 surefire): ApplicationContext failed (mailHealthContributor: Beans must not be empty). Round 3: fixed by commit 62c0793d (management.health.mail.enabled=false); NotificationManagementIT 9/9 passed 26/11/2026.

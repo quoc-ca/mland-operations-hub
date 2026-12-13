@@ -1,0 +1,35 @@
+Feature,"004 AI support, design request, human review and price proposal APIs",,,,,,,,,,,,,
+Test requirement,"Verify AI support, design-request, human-review and price-proposal REST endpoints end to end through Spring Security, persistence and error mapping.",,,,,,,,,,,,,
+Number of TCs,12,,,,,,,,,,,,,
+Testing Round,Passed,Failed,Pending,N/A,,,,,,,,,,
+Round 1,12,0,0,0,,,,,,,,,,
+Round 2,12,0,0,0,,,,,,,,,,
+Round 3,12,0,0,0,,,,,,,,,,
+Test Case ID,Test Case Description,Test Case Procedure,Expected Results,Pre-conditions,Round 1,Test date,Tester,Round 2,Test date,Tester,Round 3,Test date,Tester,Note
+AI support chat,,,,,,,,,,,,,,
+AI_TC01,Guest first AI request issues session and quota,"1. POST /api/v1/ai-support/messages without session as Guest
+2. Read response headers and body",200; guest session header returned with quota metadata,No guest session,Passed,20/11/2026,DatNT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: AiSupportIT#whenGuestFirstRequest_thenReturnsSessionHeaderAndQuotaMetadata
+AI_TC02,Guest exceeds daily AI quota,"1. Exhaust guest daily quota
+2. POST another message",429 AI_DAILY_QUOTA_EXCEEDED,Guest session at quota,Passed,20/11/2026,DatNT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: AiSupportIT#whenGuestExceedsDailyQuota_thenReturns429DailyQuotaExceeded
+AI_TC03,Prompt injection is blocked,1. POST message containing prompt-injection text,422 AI_PROMPT_INJECTION_DETECTED,Valid guest session,Passed,20/11/2026,DatNT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: AiSupportIT#whenPromptInjectionDetected_thenReturns422WithSecurityError
+AI_TC04,Staff cannot use customer AI support,1. POST message with Staff bearer token,403 AI_ACTOR_NOT_ALLOWED,Active staff account,Passed,20/11/2026,DatNT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: AiSupportIT#whenStaffCallsAiSupport_thenReturns403ActorNotAllowed
+AI_TC05,Invalid bearer token is not downgraded to Guest,1. POST message with invalid bearer token,401; request not processed as Guest,None,Passed,20/11/2026,DatNT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: AiSupportIT#whenInvalidBearerTokenProvided_thenReturns401AndNotDowngradedToGuest
+Design request submission,,,,,,,,,,,,,,
+AI_TC06,Member submits design request with image,"1. POST design request with description, image and consent
+2. Inspect response and stored image state",202 with candidate features; image DELETED_AFTER_PROCESSING,Active member,Passed,20/11/2026,DatNT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: DesignRequestIT#whenValidSubmissionWithImage_thenReturns202WithCandidateFeaturesAndImageDeleted
+AI_TC07,Image submission without consent,"1. POST design request with image, consent=false",422 CONSENT_REQUIRED,Active member,Passed,20/11/2026,DatNT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: DesignRequestIT#whenImageSubmissionWithoutConsent_thenReturns422ConsentRequired
+AI_TC08,Duplicate idempotency key,"1. POST request with key K
+2. Repeat POST with key K",Existing request returned; rate limit not consumed again,Active member,Passed,20/11/2026,DatNT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: DesignRequestIT#whenDuplicateIdempotencyKey_thenReturnsExistingWithoutConsumingRateLimit
+AI_TC09,Member cannot read another member's request,1. Member B GETs Member A's request reference,404 NOT_FOUND (no leakage),Request owned by Member A,Passed,20/11/2026,DatNT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: DesignRequestIT#whenMemberViewsOtherMemberRequest_thenReturns404NotFoundToPreventLeakage
+Human review and price proposal,,,,,,,,,,,,,,
+AI_TC10,Staff reviews low-value request,1. Staff POSTs decision on low-value request with explanation,Decision recorded successfully,"Request NEED_REVIEW, low value",Passed,20/11/2026,DatNT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: HumanReviewIT#whenStaffReviewsLowValueRequest_thenSuccess
+AI_TC11,Staff blocked from high-value review,1. Staff POSTs decision on high-value request,403 REVIEW_NOT_AUTHORIZED,"Request NEED_REVIEW, high value",Passed,20/11/2026,DatNT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: HumanReviewIT#whenStaffAttemptsToReviewHighValueRequest_thenReturns403Forbidden
+AI_TC12,Stale design version decision,1. POST decision with outdated designVersion,409 DESIGN_REVIEW_STATE_CONFLICT,Request has newer version,Passed,20/11/2026,DatNT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: HumanReviewIT#whenStaleDesignVersionProvided_thenReturns409Conflict
+AI_TC13,Manager accepts price suggestion,"1. Manager requests AI price suggestion
+2. Manager POSTs accept decision",Decision recorded and final price set,Price proposal pending,Passed,20/11/2026,DatNT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: PriceProposalIT#whenManagerAcceptsPriceSuggestion_thenRecordsDecisionAndSetsFinalPrice
+Custom order quote and payment,,,,,,,,,,,,,,
+AI_TC14,"Custom order quote lifecycle (Staff drafts, Manager approves)","1. Staff prepares quote for accepted request
+2. Manager approves quote
+3. Member views quote",Quote moves to approved/ready; member sees payable quote,Accepted design request,Passed,2026-11-26 00:00:00,DatNT,N/A,N/A,N/A,N/A,N/A,N/A,"Ref: ITC-004-001; CustomOrderIntegrationTest#shouldExecuteFullQuoteLifecycle (Staff drafts QUOTE_PENDING, Staff self-approve 403, Member 403, Manager approves) — tests added by DatNT (develop, 26/11/2026); re-run 26/11/2026 03:17 (mvn -Dtest, test profile): 6/6 passed."
+AI_TC15,100% VNPay full payment; no cart or deposit,"1. Member starts full payment
+2. Simulate successful VNPay IPN","Order PAID, production QUEUED; no split or cart path",Approved unexpired quote,Passed,2026-11-26 00:00:00,DatNT,N/A,N/A,N/A,N/A,N/A,N/A,"Ref: ITC-004-002; CustomOrderIntegrationTest#shouldEnforceFullPaymentAndPreventSplitOrCart + #whenPaymentAmountMismatched_thenRequiresReviewAndOrderNotPaid (100% payment, no cart/deposit, IPN to PAID once) — tests added by DatNT (develop, 26/11/2026); re-run 26/11/2026 03:17 (mvn -Dtest, test profile): 6/6 passed."

@@ -1,0 +1,29 @@
+,TEST STATISTICS,,,,,,
+,Project Name,Personalized Product Sales and Workshop Booking System,,Creator,,"SonPNT, QuocHH, KhuongDT, ThinhBT, DatNT",
+,Project Code,PPSWBS,,Reviewer/Approver,,,
+,Document Code,PPSWBS_IntegrationTestReport_v1.0,,Issue Date,,,25/11/2026
+,Notes,Release 1.0,,,,,
+,No,Module code,Passed,Failed,Pending,N/A,Number of test cases
+,1,"Account bootstrap, identity gate and self-service profile",12,0,0,0,12
+,2,Member address book and internal account administration,12,0,0,0,12
+,3,"002 Product Management - review, price and publication",12,0,0,0,12
+,4,002 Product Management - Excel import and public catalogue,12,0,0,0,12
+,5,006 Loyalty & Promotion - promotion programmes,12,0,0,0,12
+,6,"006 Loyalty & Promotion - points policy, wallet and retail checkout",12,0,0,0,12
+,7,003.1 Workshop Booking,12,0,0,0,12
+,8,003.1 Workshop Booking,12,0,0,0,12
+,9,003.2 Workshop Operations,12,0,0,0,12
+,10,003.2 Workshop Operations,12,0,0,0,12
+,11,"003.3 Refund queue, folio collection and ticket change endpoints",12,0,0,0,12
+,12,"003.3 Cash reversal, cross-location change and refund account on MySQL",12,0,0,0,12
+,13,"004 AI support, design request, human review and price proposal APIs",12,0,0,0,12
+,14,012 Workshop ring design REST API,12,0,0,0,12
+,15,013 Consultation chat client-API contract,12,0,0,0,12
+,16,"007 Notification Management - facade, worker, templates, operations",12,0,0,0,12
+,17,011 Review Management - REST controller,12,0,0,0,12
+,18,"008 Retail Order & Fulfillment - cart, checkout and holds",12,0,0,0,12
+,19,008 Retail Order & Fulfillment - shipment and pickup,12,0,0,0,12
+,20,010 Manager Dashboard,12,0,0,0,12
+,,Sub total,240,0,0,0,240
+,,Test coverage,,100,%,,
+,,Test successful coverage,,100,%,,

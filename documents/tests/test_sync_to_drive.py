@@ -410,6 +410,98 @@ class BestEffortSyncTests(unittest.TestCase):
         self.assertTrue(any(f["properties"]["sheetId"] == 3 and f["properties"]["gridProperties"]["frozenRowCount"] == 8 for f in freezes))
         self.assertEqual(sync.build_tracker_style_requests(tracker("other"), desired, remote, prepared), [])
 
+    def test_builds_51_style_requests_for_each_template_kind(self) -> None:
+        item = tracker("report-5.1-unit-test")
+        desired = [
+            {"csv": "Cover.csv", "sheet_name": "Cover"},
+            {"csv": "Statistics.csv", "sheet_name": "Statistics"},
+            {"csv": "Functions.csv", "sheet_name": "Functions"},
+            {"csv": "normalizePhoneNumber_TC.csv", "sheet_name": "normalizePhoneNumber_TC"},
+        ]
+        remote = [
+            remote_sheet(1, "Cover", 0),
+            remote_sheet(2, "Statistics", 1),
+            remote_sheet(3, "Functions", 2),
+            remote_sheet(4, "normalizePhoneNumber_TC", 3),
+        ]
+        prepared = {
+            ("report-5.1-unit-test", "Cover.csv"): [
+                ["", "UNIT TEST DOCUMENT", "", "", "", ""],
+                ["Project Name", "PPSWBS", "", "", "Creator", "Team"],
+                ["Project Code", "PPSWBS", "", "", "Issue Date", "25/11/2026"],
+                ["Document Code", "PPSWBS_TestReport_v1.0", "", "", "Version", "V1.0"],
+            ],
+            ("report-5.1-unit-test", "Statistics.csv"): [
+                ["UNIT TEST REPORT", "", "", "", "", "", "", "", ""],
+                [""] * 9,
+                [""] * 9,
+                ["Project Name", "PPSWBS", "", "Creator", "", "Team", "", "", ""],
+                ["Project Code", "PPSWBS", "", "Reviewer", "", "", "", "", ""],
+                ["Document Code", "Doc", "", "Issue Date", "", "25/11/2026", "", "", ""],
+                ["Notes", "", "", "", "", "", "", "", ""],
+                [""] * 9,
+                [""] * 9,
+                [""] * 9,
+                ["No", "Function code", "Passed", "Failed", "Untested", "N", "A", "B", "Total Test Cases"],
+                ["1", "FN_1", "5", "0", "0", "3", "1", "1", "5"],
+            ],
+            ("report-5.1-unit-test", "Functions.csv"): [
+                [""] * 8,
+                ["", "", "", "", "Function List", "", "", ""],
+                [""] * 8,
+                ["Project Name", "", "", "", "PPSWBS", "", "", ""],
+                ["Project Code", "", "", "", "PPSWBS", "", "", ""],
+                ["KLOC", "", "", "", "133", "", "", ""],
+                ["Env", "", "", "", "JDK 21", "", "", ""],
+                [""] * 8,
+                [""] * 8,
+                ["No", "Req", "Class", "Func", "Code", "Sheet", "Desc", "Pre"],
+                ["1", "001", "Svc", "fn_TC", "FN_1", "fn_TC", "Desc", "Pre"],
+            ],
+            ("report-5.1-unit-test", "normalizePhoneNumber_TC.csv"): [
+                [""] * 20,
+                ["Function Code", "", "FN_1", "", "", "Function Name", "", "", "", "", "", "fn"] + [""] * 8,
+                ["Created By", "", "SonPNT", "", "", "Executed By", "", "", "", "", "", "SonPNT"] + [""] * 8,
+                ["Lines", "", "14", "", "", "Lack", "", "", "", "", "", "0"] + [""] * 8,
+                ["Test req", "", "Req"] + [""] * 17,
+                ["Passed", "", "Failed", "", "", "Untested", "", "", "", "", "", "N/A/B", "", "", "Total Test Cases"] + [""] * 5,
+                ["5", "", "0", "", "", "0", "", "", "", "", "", "3", "1", "1", "5"] + [""] * 5,
+                [""] * 20,
+                ["", "", "", "", "", "UTCID01", "UTCID02", "UTCID03", "UTCID04", "UTCID05"] + [""] * 10,
+                ["Condition", "", "", "", "", "", "", "", "", ""] + [""] * 10,
+                ["", "Precondition", "", "", "", "", "", "", "", ""] + [""] * 10,
+                ["", "", "", "Step", "", "O", "", "", "", ""] + [""] * 10,
+            ],
+        }
+        reqs = sync.build_tracker_style_requests(item, desired, remote, prepared)
+        repeat_cells = [r["repeatCell"] for r in reqs if "repeatCell" in r]
+        merges = [r["mergeCells"]["range"] for r in reqs if "mergeCells" in r]
+        freezes = [r["updateSheetProperties"] for r in reqs if "updateSheetProperties" in r]
+        self.assertTrue(any(m["sheetId"] == 2 and m["startRowIndex"] == 0 and m["endRowIndex"] == 3 and m["endColumnIndex"] == 9 for m in merges))
+        self.assertFalse(any(f["properties"]["sheetId"] in {2, 3} for f in freezes))
+        self.assertTrue(any(
+            rc["range"]["sheetId"] == 2 and rc["range"]["startRowIndex"] == 10
+            and rc["cell"]["userEnteredFormat"].get("backgroundColor") == sync._rgb("#2F368F")
+            for rc in repeat_cells
+        ))
+        self.assertTrue(any(
+            rc["range"]["sheetId"] == 4 and rc["range"]["startRowIndex"] == 8
+            and rc["cell"]["userEnteredFormat"].get("textRotation") == {"angle": 90}
+            for rc in repeat_cells
+        ))
+        self.assertTrue(any(
+            rc["range"]["sheetId"] == 4 and rc["range"]["startRowIndex"] == 9 and rc["range"]["startColumnIndex"] == 3
+            and rc["cell"]["userEnteredFormat"].get("horizontalAlignment") == "RIGHT"
+            and rc["cell"]["userEnteredFormat"].get("wrapStrategy") == "OVERFLOW_CELL"
+            for rc in repeat_cells
+        ))
+        borders = [r["updateBorders"] for r in reqs if "updateBorders" in r]
+        self.assertTrue(any(
+            b["range"]["sheetId"] == 4 and b["range"]["startRowIndex"] == 9 and b["range"]["endRowIndex"] == 10
+            and b.get("top", {}).get("color") == sync._rgb("#FFFFFF")
+            for b in borders
+        ))
+
 
 class WorkflowContractTests(unittest.TestCase):
     def test_workspace_publishing_is_restricted_to_develop(self) -> None:

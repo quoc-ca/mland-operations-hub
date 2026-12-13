@@ -574,6 +574,7 @@ def _repeat_cell(
     h_align: str = "LEFT",
     v_align: str = "TOP",
     wrap: str = "WRAP",
+    text_rotation: int | None = None,
 ) -> dict[str, Any]:
     cell_format: dict[str, Any] = {
         "textFormat": {
@@ -591,6 +592,9 @@ def _repeat_cell(
     if bg is not None:
         cell_format["backgroundColor"] = _rgb(bg)
         fields.append("userEnteredFormat.backgroundColor")
+    if text_rotation is not None:
+        cell_format["textRotation"] = {"angle": text_rotation}
+        fields.append("userEnteredFormat.textRotation")
     return {
         "repeatCell": {
             "range": _grid_range(sheet_id, r0, r1, c0, c1),
@@ -613,6 +617,36 @@ def _thin_borders(sheet_id: int, r0: int, r1: int, c0: int, c1: int) -> dict[str
             "innerVertical": border,
         }
     }
+
+
+def _borders(
+    sheet_id: int,
+    r0: int,
+    r1: int,
+    c0: int,
+    c1: int,
+    *,
+    top: dict[str, Any] | None = None,
+    bottom: dict[str, Any] | None = None,
+    left: dict[str, Any] | None = None,
+    right: dict[str, Any] | None = None,
+    inner_h: dict[str, Any] | None = None,
+    inner_v: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    body: dict[str, Any] = {"range": _grid_range(sheet_id, r0, r1, c0, c1)}
+    if top is not None:
+        body["top"] = top
+    if bottom is not None:
+        body["bottom"] = bottom
+    if left is not None:
+        body["left"] = left
+    if right is not None:
+        body["right"] = right
+    if inner_h is not None:
+        body["innerHorizontal"] = inner_h
+    if inner_v is not None:
+        body["innerVertical"] = inner_v
+    return {"updateBorders": body}
 
 
 def _col_widths(sheet_id: int, widths: list[int]) -> list[dict[str, Any]]:
@@ -768,13 +802,153 @@ def _style_53_workflow(sheet_id: int, rows: list[list[str]]) -> list[dict[str, A
     return reqs
 
 
+def _style_51_cover(sheet_id: int, rows: list[list[str]]) -> list[dict[str, Any]]:
+    num_rows = len(rows)
+    num_cols = max((len(r) for r in rows), default=6)
+    reqs = [
+        _unmerge(sheet_id, 0, num_rows, 0, num_cols),
+        _repeat_cell(sheet_id, 0, num_rows, 0, num_cols, v_align="MIDDLE"),
+        _repeat_cell(sheet_id, 0, 1, 1, num_cols, bold=True, font_size=16, h_align="CENTER", v_align="MIDDLE"),
+        _merge(sheet_id, 0, 1, 1, num_cols),
+        _thin_borders(sheet_id, 1, min(4, num_rows), 0, num_cols),
+        _repeat_cell(sheet_id, 1, min(4, num_rows), 0, 1, bold=True, v_align="MIDDLE"),
+        _repeat_cell(sheet_id, 1, min(4, num_rows), 4, 5, bold=True, v_align="MIDDLE"),
+        _repeat_cell(sheet_id, 1, min(4, num_rows), 1, 4, italic=True, v_align="MIDDLE"),
+        _repeat_cell(sheet_id, 1, min(4, num_rows), 5, num_cols, italic=True, h_align="CENTER", v_align="MIDDLE"),
+    ]
+    for r in range(1, min(4, num_rows)):
+        reqs.append(_merge(sheet_id, r, r + 1, 1, 4))
+    reqs.extend(_col_widths(sheet_id, [140, 180, 120, 120, 120, 260]))
+    return reqs
+
+
+def _style_51_statistics(sheet_id: int, rows: list[list[str]]) -> list[dict[str, Any]]:
+    num_rows = len(rows)
+    num_cols = max((len(r) for r in rows), default=9)
+    reqs = [
+        _unmerge(sheet_id, 0, num_rows, 0, num_cols),
+        _repeat_cell(sheet_id, 0, num_rows, 0, num_cols, v_align="MIDDLE"),
+        _repeat_cell(sheet_id, 0, min(3, num_rows), 0, min(9, num_cols), bold=True, font_size=16, h_align="CENTER", v_align="MIDDLE"),
+        _merge(sheet_id, 0, min(3, num_rows), 0, min(9, num_cols)),
+    ]
+    if num_rows > 6:
+        reqs.append(_thin_borders(sheet_id, 3, 7, 0, num_cols))
+        reqs.append(_repeat_cell(sheet_id, 3, 7, 0, 1, bold=True, v_align="MIDDLE"))
+        reqs.append(_repeat_cell(sheet_id, 3, 6, 3, 5, bold=True, v_align="MIDDLE"))
+        reqs.append(_repeat_cell(sheet_id, 3, 6, 1, 3, italic=True, v_align="MIDDLE"))
+        reqs.append(_repeat_cell(sheet_id, 3, 6, 5, num_cols, italic=True, h_align="CENTER", v_align="MIDDLE"))
+    if num_rows > 10:
+        reqs.append(_repeat_cell(sheet_id, 10, 11, 0, num_cols, bg="#2F368F", fg="#FFFFFF", bold=True, h_align="CENTER", v_align="MIDDLE"))
+        reqs.append(_thin_borders(sheet_id, 10, num_rows, 0, num_cols))
+    if num_rows > 11:
+        reqs.append(_repeat_cell(sheet_id, 11, num_rows, 0, 1, bold=True, h_align="CENTER", v_align="MIDDLE"))
+        reqs.append(_repeat_cell(sheet_id, 11, num_rows, 2, num_cols, h_align="CENTER", v_align="MIDDLE"))
+    reqs.extend(_col_widths(sheet_id, [50, 260, 70, 70, 80, 50, 50, 50, 120]))
+    return reqs
+
+
+def _style_51_functions(sheet_id: int, rows: list[list[str]]) -> list[dict[str, Any]]:
+    num_rows = len(rows)
+    num_cols = max((len(r) for r in rows), default=8)
+    reqs = [
+        _unmerge(sheet_id, 0, num_rows, 0, num_cols),
+        _repeat_cell(sheet_id, 0, num_rows, 0, num_cols, v_align="MIDDLE"),
+    ]
+    if num_rows > 1:
+        reqs.append(_repeat_cell(sheet_id, 1, 2, 0, num_cols, bold=True, font_size=16, h_align="CENTER", v_align="MIDDLE"))
+        reqs.append(_merge(sheet_id, 1, 2, 0, num_cols))
+    if num_rows > 6:
+        reqs.append(_thin_borders(sheet_id, 3, 7, 0, num_cols))
+        reqs.append(_repeat_cell(sheet_id, 3, 7, 0, 4, bold=True, v_align="MIDDLE"))
+        reqs.append(_repeat_cell(sheet_id, 3, 7, 4, num_cols, italic=True, v_align="MIDDLE"))
+        for r in range(3, 7):
+            reqs.append(_merge(sheet_id, r, r + 1, 0, 4))
+            reqs.append(_merge(sheet_id, r, r + 1, 4, num_cols))
+    if num_rows > 9:
+        reqs.append(_repeat_cell(sheet_id, 9, 10, 0, num_cols, bg="#2F368F", fg="#FFFFFF", bold=True, h_align="CENTER", v_align="MIDDLE"))
+        reqs.append(_thin_borders(sheet_id, 9, num_rows, 0, num_cols))
+    if num_rows > 10:
+        reqs.append(_repeat_cell(sheet_id, 10, num_rows, 0, 1, h_align="CENTER", v_align="MIDDLE"))
+    reqs.extend(_col_widths(sheet_id, [45, 160, 160, 170, 210, 170, 320, 240]))
+    return reqs
+
+
+def _style_51_tc(sheet_id: int, rows: list[list[str]]) -> list[dict[str, Any]]:
+    num_rows = len(rows)
+    num_cols = max((len(r) for r in rows), default=20)
+    summary_cols = max(20, num_cols)
+    reqs = [
+        _unmerge(sheet_id, 0, num_rows, 0, summary_cols),
+        _repeat_cell(sheet_id, 0, num_rows, 0, summary_cols, font_size=8),
+    ]
+    if num_rows >= 7:
+        reqs.append(_thin_borders(sheet_id, 1, 7, 0, 20))
+        for r in (1, 2, 3):
+            reqs.append(_repeat_cell(sheet_id, r, r + 1, 0, 2, bold=True, font_size=8, v_align="MIDDLE"))
+            reqs.append(_repeat_cell(sheet_id, r, r + 1, 2, 5, italic=True, font_size=8, v_align="MIDDLE"))
+            reqs.append(_repeat_cell(sheet_id, r, r + 1, 5, 11, bold=True, font_size=8, v_align="MIDDLE"))
+            reqs.append(_repeat_cell(sheet_id, r, r + 1, 11, 20, italic=True, font_size=8, v_align="MIDDLE"))
+            reqs.extend([
+                _merge(sheet_id, r, r + 1, 0, 2),
+                _merge(sheet_id, r, r + 1, 2, 5),
+                _merge(sheet_id, r, r + 1, 5, 11),
+                _merge(sheet_id, r, r + 1, 11, 20),
+            ])
+        reqs.append(_repeat_cell(sheet_id, 4, 5, 0, 2, bold=True, font_size=8, v_align="MIDDLE"))
+        reqs.append(_repeat_cell(sheet_id, 4, 5, 2, 20, italic=True, font_size=8, v_align="MIDDLE"))
+        reqs.extend([_merge(sheet_id, 4, 5, 0, 2), _merge(sheet_id, 4, 5, 2, 20)])
+        reqs.append(_repeat_cell(sheet_id, 5, 6, 0, 20, bold=True, font_size=8, h_align="CENTER", v_align="MIDDLE"))
+        reqs.append(_repeat_cell(sheet_id, 6, 7, 0, 20, font_size=8, h_align="CENTER", v_align="MIDDLE"))
+        for r in (5, 6):
+            reqs.extend([
+                _merge(sheet_id, r, r + 1, 0, 2),
+                _merge(sheet_id, r, r + 1, 2, 4),
+                _merge(sheet_id, r, r + 1, 5, 11),
+                _merge(sheet_id, r, r + 1, 14, 20),
+            ])
+        reqs.append(_merge(sheet_id, 5, 6, 11, 14))
+    if num_rows > 8:
+        reqs.append(_repeat_cell(sheet_id, 8, 9, 0, num_cols, bg="#2F368F", fg="#FFFFFF", bold=True, font_size=8, h_align="CENTER", v_align="MIDDLE", text_rotation=90))
+        reqs.append(_thin_borders(sheet_id, 8, 9, 0, num_cols))
+        reqs.append(_freeze_rows(sheet_id, 9))
+    if num_rows > 9:
+        solid_black = {"style": "SOLID", "width": 1, "color": _rgb("#000000")}
+        double_black = {"style": "DOUBLE", "width": 1, "color": _rgb("#000000")}
+        solid_white = {"style": "SOLID", "width": 1, "color": _rgb("#FFFFFF")}
+        no_border = {"style": "NONE"}
+        # Body B..end: thin inner borders + outer double border
+        if num_cols > 1:
+            reqs.append(_thin_borders(sheet_id, 9, num_rows, 1, num_cols))
+            reqs.append(_borders(sheet_id, 9, num_rows, 1, num_cols, top=double_black, bottom=double_black, left=double_black, right=double_black))
+        # Col A (Condition..Result): full navy fill, right border only, white top on Condition & Confirm
+        reqs.append(_repeat_cell(sheet_id, 9, num_rows, 0, 1, bg="#2F368F", fg="#FFFFFF", bold=True, font_size=8, h_align="CENTER", v_align="MIDDLE"))
+        reqs.append(_borders(sheet_id, 9, num_rows, 0, 1, top=no_border, bottom=double_black, left=no_border, right=solid_black, inner_h=no_border))
+    for i in range(9, num_rows):
+        row = rows[i]
+        label_a = row[0].strip() if row else ""
+        if label_a in {"Condition", "Confirm"}:
+            reqs.append(_borders(sheet_id, i, i + 1, 0, 1, top={"style": "SOLID", "width": 1, "color": _rgb("#FFFFFF")}))
+        elif label_a == "Result":
+            reqs.append(_borders(sheet_id, i, i + 1, 0, num_cols, top={"style": "DOUBLE", "width": 1, "color": _rgb("#000000")}))
+        if len(row) > 1 and row[1].strip():
+            reqs.append(_repeat_cell(sheet_id, i, i + 1, 1, 3, bold=True, font_size=8, v_align="MIDDLE"))
+        if num_cols > 5:
+            reqs.append(_repeat_cell(sheet_id, i, i + 1, 5, num_cols, font_size=8, h_align="CENTER", v_align="MIDDLE"))
+    if num_rows > 9:
+        reqs.append(_repeat_cell(sheet_id, 9, num_rows, 3, 4, font_size=8, h_align="RIGHT", v_align="MIDDLE", wrap="OVERFLOW_CELL"))
+    widths = [65, 95, 65, 420, 35] + [58] * max(0, summary_cols - 5)
+    reqs.extend(_col_widths(sheet_id, widths))
+    return reqs
+
+
 def build_tracker_style_requests(
     tracker: dict[str, Any],
     desired_sheets: list[dict[str, str]],
     remote_sheets: list[dict[str, Any]],
     prepared_values: dict[tuple[str, str], list[list[str]]],
 ) -> list[dict[str, Any]]:
-    if tracker.get("id") != "report-5.3-system-test-frs":
+    tracker_id = tracker.get("id")
+    if tracker_id not in {"report-5.3-system-test-frs", "report-5.1-unit-test"}:
         return []
     sheet_id_by_key = {sheet["title"].casefold(): sheet["sheetId"] for sheet in remote_sheets if "sheetId" in sheet}
     requests: list[dict[str, Any]] = []
@@ -784,14 +958,29 @@ def build_tracker_style_requests(
         if sheet_id is None or not rows:
             continue
         name = sheet["sheet_name"]
-        if name == "Cover":
-            requests.extend(_style_53_cover(sheet_id, rows))
-        elif name == "Test-Cases":
-            requests.extend(_style_53_test_cases(sheet_id, rows))
-        elif name == "Test-Statistics":
-            requests.extend(_style_53_test_statistics(sheet_id, rows))
+        if tracker_id == "report-5.1-unit-test":
+            if name == "Cover":
+                requests.extend(_style_51_cover(sheet_id, rows))
+            elif name == "Statistics":
+                requests.extend(_style_51_statistics(sheet_id, rows))
+            elif name == "Functions":
+                requests.extend(_style_51_functions(sheet_id, rows))
+            elif name == "Guideline":
+                num_cols = max((len(r) for r in rows), default=4)
+                requests.append(_repeat_cell(sheet_id, 0, len(rows), 0, num_cols))
+                requests.append(_repeat_cell(sheet_id, 0, 1, 0, num_cols, bold=True, font_size=14, v_align="MIDDLE"))
+                requests.extend(_col_widths(sheet_id, [180, 360, 260, 200]))
+            else:
+                requests.extend(_style_51_tc(sheet_id, rows))
         else:
-            requests.extend(_style_53_workflow(sheet_id, rows))
+            if name == "Cover":
+                requests.extend(_style_53_cover(sheet_id, rows))
+            elif name == "Test-Cases":
+                requests.extend(_style_53_test_cases(sheet_id, rows))
+            elif name == "Test-Statistics":
+                requests.extend(_style_53_test_statistics(sheet_id, rows))
+            else:
+                requests.extend(_style_53_workflow(sheet_id, rows))
     return requests
 
 
@@ -801,16 +990,18 @@ def style_tracker(
     desired_sheets: list[dict[str, str]],
     prepared_values: dict[tuple[str, str], list[list[str]]],
 ) -> None:
-    if tracker.get("id") != "report-5.3-system-test-frs":
+    if tracker.get("id") not in {"report-5.3-system-test-frs", "report-5.1-unit-test"}:
         return
     remote_sheets = remote_tracker_sheets(sheets_api, tracker)
     requests = build_tracker_style_requests(tracker, desired_sheets, remote_sheets, prepared_values)
     if not requests:
         return
+    chunk_size = 500
     try:
-        sheets_api.spreadsheets().batchUpdate(
-            spreadsheetId=tracker["drive_file_id"], body={"requests": requests}
-        ).execute()
+        for idx in range(0, len(requests), chunk_size):
+            sheets_api.spreadsheets().batchUpdate(
+                spreadsheetId=tracker["drive_file_id"], body={"requests": requests[idx : idx + chunk_size]}
+            ).execute()
     except Exception as exc:
         raise SyncError(f"Failed to style sheets in {tracker['id']}: {exc}") from exc
 

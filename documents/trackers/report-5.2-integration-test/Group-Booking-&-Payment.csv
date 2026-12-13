@@ -1,0 +1,44 @@
+Feature,003.1 Workshop Booking,,,,,,,,,,,,,
+Test requirement,"Verify booking group creation, pricing, confirmation, expiry and VNPay IPN handling end-to-end through REST + MySQL.",,,,,,,,,,,,,
+Number of TCs,12,,,,,,,,,,,,,
+Testing Round,Passed,Failed,Pending,N/A,,,,,,,,,,
+Round 1,12,0,0,0,,,,,,,,,,
+Round 2,12,0,0,0,,,,,,,,,,
+Round 3,12,0,0,0,,,,,,,,,,
+Test Case ID,Test Case Description,Test Case Procedure,Expected Results,Pre-conditions,Round 1,Test date,Tester,Round 2,Test date,Tester,Round 3,Test date,Tester,Note
+Create and confirm booking group,,,,,,,,,,,,,,
+WB_TC01,"Paid group is created pending, priced per ticket and confirmed once with a QR per ticket","1. POST cart quote
+2. POST booking group
+3. Deliver verified payment
+4. Read group",Group PENDING_PAYMENT then CONFIRMED once; every ticket has a QR,"MySQL test schema seeded with location, PUBLISHED package and session",Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: GroupBookingFlowMySqlIT#paidGroup
+WB_TC02,Mixed free/paid group collects only the paid line,"1. Quote cart with one free and one paid line
+2. Create group
+3. Pay",Only the paid line is collected; free ticket confirmed together,"MySQL test schema seeded with location, PUBLISHED package and session",Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: GroupBookingFlowMySqlIT#mixedFreeAndPaidGroup
+WB_TC03,0 VND group confirms internally without gateway,"1. Quote 0 VND cart
+2. Create group",Group CONFIRMED internally; no payment attempt,"MySQL test schema seeded with location, PUBLISHED package and session",Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: GroupBookingFlowMySqlIT#zeroVndGroup
+WB_TC04,"Group collecting under the 5,000 VND floor is deferred to checkout","1. Quote cart with collection < 5,000 VND
+2. Create group",Payment mode DEFERRED; group confirmed internally,"MySQL test schema seeded with location, PUBLISHED package and session",Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: GroupBookingFlowMySqlIT#deferredGroup
+WB_TC05,One full line refuses the whole cart,"1. Fill one session
+2. POST group with that line and another","409, failing line named; nothing created","MySQL test schema seeded with location, PUBLISHED package and session",Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: GroupBookingFlowMySqlIT#oneLineWithoutCapacity
+WB_TC06,A line below Package minParticipants refuses the whole cart,1. POST group with one line below minimum,409 naming the line; nothing created,"MySQL test schema seeded with location, PUBLISHED package and session",Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: GroupBookingFlowMySqlIT#oneLineBelowPackageMinimum
+WB_TC07,Unpaid group whose hold ran out is released and buyer told once,"1. Create paid group
+2. Advance past holdExpiresAt
+3. Run expiry",Group released whole; one expiry notification,"MySQL test schema seeded with location, PUBLISHED package and session",Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: GroupBookingFlowMySqlIT#expiredGroup
+VNPay IPN handling,,,,,,,,,,,,,,
+WB_TC08,Unsigned VNPay notification is refused,1. POST IPN without valid signature,Refused; nothing stored; group unconfirmed,"MySQL test schema seeded with location, PUBLISHED package and session; pending payment attempt",Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: GroupPaymentIpnMySqlIT#unsignedNotification
+WB_TC09,Reference matching no attempt changes no group,1. POST signed IPN with unknown TxnRef,No group changed,"MySQL test schema seeded with location, PUBLISHED package and session",Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: GroupPaymentIpnMySqlIT#unknownMerchantReference
+WB_TC10,Verified payment of wrong amount is recorded once and never confirms,"1. POST signed IPN with wrong amount
+2. Replay it",Evidence stored once; group not confirmed,"MySQL test schema seeded with location, PUBLISHED package and session; pending payment attempt",Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: GroupPaymentIpnMySqlIT#mismatchedAmountIsRecordedOnce
+WB_TC11,Mismatched evidence reaches late-payment review at hold expiry,"1. POST wrong-amount IPN
+2. Reach holdExpiresAt",Late review opened with AMOUNT condition failed,"MySQL test schema seeded with location, PUBLISHED package and session",Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: GroupPaymentIpnMySqlIT#mismatchedEvidenceHandedOverAtExpiry
+WB_TC12,Mismatched evidence after hold goes to late review at once,"1. Expire hold
+2. POST wrong-amount IPN",Late review opened immediately,"MySQL test schema seeded with location, PUBLISHED package and session",Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: GroupPaymentIpnMySqlIT#mismatchedEvidenceAfterExpiry
+WB_TC13,Duplicate right-amount IPN confirms once; second payment is excess,"1. POST correct IPN twice
+2. POST second payment","Confirmed once; second payment recorded as excess, not late review","MySQL test schema seeded with location, PUBLISHED package and session",Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: GroupPaymentIpnMySqlIT#duplicateAndExcessPayments
+Automatic discount and voucher,,,,,,,,,,,,,,
+WB_TC14,Guest cart with automatic discount through confirmation,"1. Quote guest cart over discount minimum
+2. Create group
+3. Pay",Discount spread per ticket; group confirmed,"MySQL test schema seeded with location, PUBLISHED package and session; Loyalty auto-discount configured",Passed,2026-11-26 00:00:00,KhuongDT,N/A,N/A,N/A,N/A,N/A,N/A,"Ref: GroupBookingDiscountMySqlIT#guestCartWithAutomaticDiscountThroughConfirmation — re-run 26/11/2026 01:18-01:21 (mvn -Dtest=..., dedicated MySQL test DB, not ppswbs_dev): PASS. Round 1 on 23/11/2026 Failed (ApplicationContext failed to load)."
+WB_TC15,Member voucher stacks on the automatic discount,"1. Quote member cart with voucher
+2. Create group",Automatic discount and voucher are both applied per ticket (006 lineDiscounts),"MySQL test schema seeded with location, PUBLISHED package and session; member with voucher",Passed,2026-11-26 00:00:00,KhuongDT,N/A,N/A,N/A,N/A,N/A,N/A,"Ref: GroupBookingDiscountMySqlIT#memberVoucherStacksOnTheAutomaticDiscount — re-run 26/11/2026 01:18-01:21 (mvn -Dtest=..., dedicated MySQL test DB, not ppswbs_dev): PASS. Case text updated: commit a067cbb2 (23/11/2026) changed the rule from ""voucher replaces"" to ""voucher stacks on the automatic discount"". Round 1 on 23/11/2026 Failed (ApplicationContext failed to load)."
+WB_TC16,Cart below the discount minimum keeps the plain price,1. Quote small cart,No discount; plain price,"MySQL test schema seeded with location, PUBLISHED package and session",Passed,2026-11-26 00:00:00,KhuongDT,N/A,N/A,N/A,N/A,N/A,N/A,"Ref: GroupBookingDiscountMySqlIT#cartBelowTheMinimumKeepsThePlainPrice — re-run 26/11/2026 01:18-01:21 (mvn -Dtest=..., dedicated MySQL test DB, not ppswbs_dev): PASS. Round 1 on 23/11/2026 Failed (ApplicationContext failed to load)."
