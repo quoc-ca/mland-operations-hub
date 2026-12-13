@@ -337,6 +337,79 @@ class BestEffortSyncTests(unittest.TestCase):
         self.assertIn("tracker: broken", summary_text)
         self.assertIn("invalid title", summary_text)
 
+    def test_builds_53_style_requests_for_each_template_kind(self) -> None:
+        item = tracker("report-5.3-system-test-frs")
+        desired = [
+            {"csv": "Test-Cases.csv", "sheet_name": "Test-Cases"},
+            {"csv": "Test-Statistics.csv", "sheet_name": "Test-Statistics"},
+            {"csv": "Member-Account.csv", "sheet_name": "Member-Account"},
+        ]
+        remote = [
+            remote_sheet(1, "Test-Cases", 0),
+            remote_sheet(2, "Test-Statistics", 1),
+            remote_sheet(3, "Member-Account", 2),
+        ]
+        prepared = {
+            ("report-5.3-system-test-frs", "Test-Cases.csv"): [
+                ["", "", "", "TEST CASE LIST", "", ""],
+                ["", "Project Name", "", "PPSWBS", "", ""],
+                ["", "Project Code", "", "PPSWBS", "", ""],
+                ["", "Env", "", "Server", "", ""],
+                ["", "No", "Workflow Name", "Sheet Name", "Description", "Pre-Condition"],
+                ["", "1", "Member", "Member Account", "Desc", "Pre"],
+            ],
+            ("report-5.3-system-test-frs", "Test-Statistics.csv"): [
+                ["", "TEST STATISTICS", "", "", "", "", "", ""],
+                ["", "Project Name", "PPSWBS", "", "Creator", "", "", "Team"],
+                ["", "Project Code", "PPSWBS", "", "Reviewer", "", "", ""],
+                ["", "Document Code", "Doc", "", "Issue Date", "", "", "25/11/2026"],
+                ["", "No", "Module code", "Passed", "Failed", "Pending", "N/A", "Number of  test cases"],
+                ["", "1", "Member", "7", "0", "1", "0", "8"],
+                ["", "", "Sub total", "7", "0", "1", "0", "8"],
+                ["", "", "Test coverage", "", "87.5", "%", "", ""],
+            ],
+            ("report-5.3-system-test-frs", "Member-Account.csv"): [
+                ["Workflow", "Member", "", "", "", "", "", ""],
+                ["Test requirement", "Req", "", "", "", "", "", ""],
+                ["Number of TCs", "1", "", "", "", "", "", ""],
+                ["Testing Round", "Passed", "Failed", "Pending", "N/A", "", "", ""],
+                ["Round 1", "1", "0", "0", "0", "", "", ""],
+                ["Round 2", "1", "0", "0", "0", "", "", ""],
+                ["Round 3", "1", "0", "0", "0", "", "", ""],
+                ["Test Case ID", "Desc", "Pre", "Proc", "Exp", "Round 1", "Test date", "Tester"],
+                ["Sign-in section", "", "", "", "", "", "", ""],
+                ["ST_MA_01", "Login", "Guest", "Step 1", "OK", "Passed", "04/11/2026", "SonPNT"],
+            ],
+        }
+        reqs = sync.build_tracker_style_requests(item, desired, remote, prepared)
+        repeat_cells = [r["repeatCell"] for r in reqs if "repeatCell" in r]
+        self.assertTrue(any(
+            rc["range"]["sheetId"] == 1 and rc["range"]["startRowIndex"] == 4
+            and rc["cell"]["userEnteredFormat"].get("backgroundColor") == sync._rgb("#2F368F")
+            for rc in repeat_cells
+        ))
+        self.assertTrue(any(
+            rc["range"]["sheetId"] == 2 and rc["range"]["startRowIndex"] == 6
+            and rc["cell"]["userEnteredFormat"].get("backgroundColor") == sync._rgb("#2F368F")
+            for rc in repeat_cells
+        ))
+        self.assertTrue(any(
+            rc["range"]["sheetId"] == 3 and rc["range"]["startRowIndex"] == 7
+            and rc["cell"]["userEnteredFormat"].get("backgroundColor") == sync._rgb("#76933C")
+            for rc in repeat_cells
+        ))
+        self.assertTrue(any(
+            rc["range"]["sheetId"] == 3 and rc["range"]["startRowIndex"] == 8
+            and rc["cell"]["userEnteredFormat"].get("backgroundColor") == sync._rgb("#CCFFFF")
+            for rc in repeat_cells
+        ))
+        merges = [r["mergeCells"]["range"] for r in reqs if "mergeCells" in r]
+        self.assertTrue(any(m["sheetId"] == 3 and m["startRowIndex"] == 8 and m["startColumnIndex"] == 0 and m["endColumnIndex"] == 8 for m in merges))
+        freezes = [r["updateSheetProperties"] for r in reqs if "updateSheetProperties" in r]
+        self.assertTrue(any(f["properties"]["sheetId"] == 1 and f["properties"]["gridProperties"]["frozenRowCount"] == 5 for f in freezes))
+        self.assertTrue(any(f["properties"]["sheetId"] == 3 and f["properties"]["gridProperties"]["frozenRowCount"] == 8 for f in freezes))
+        self.assertEqual(sync.build_tracker_style_requests(tracker("other"), desired, remote, prepared), [])
+
 
 class WorkflowContractTests(unittest.TestCase):
     def test_workspace_publishing_is_restricted_to_develop(self) -> None:

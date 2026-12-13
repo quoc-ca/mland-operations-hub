@@ -540,6 +540,281 @@ def sync_tracker(
     return int(result.get("totalUpdatedCells", 0))
 
 
+def _rgb(hex_color: str) -> dict[str, float]:
+    value = hex_color.lstrip("#")
+    return {
+        "red": int(value[0:2], 16) / 255.0,
+        "green": int(value[2:4], 16) / 255.0,
+        "blue": int(value[4:6], 16) / 255.0,
+    }
+
+
+def _grid_range(sheet_id: int, r0: int, r1: int, c0: int, c1: int) -> dict[str, int]:
+    return {
+        "sheetId": sheet_id,
+        "startRowIndex": r0,
+        "endRowIndex": r1,
+        "startColumnIndex": c0,
+        "endColumnIndex": c1,
+    }
+
+
+def _repeat_cell(
+    sheet_id: int,
+    r0: int,
+    r1: int,
+    c0: int,
+    c1: int,
+    *,
+    bg: str | None = None,
+    fg: str = "#000000",
+    bold: bool = False,
+    italic: bool = False,
+    font_size: int = 10,
+    h_align: str = "LEFT",
+    v_align: str = "TOP",
+    wrap: str = "WRAP",
+) -> dict[str, Any]:
+    cell_format: dict[str, Any] = {
+        "textFormat": {
+            "fontFamily": "Tahoma",
+            "fontSize": font_size,
+            "bold": bold,
+            "italic": italic,
+            "foregroundColor": _rgb(fg),
+        },
+        "horizontalAlignment": h_align,
+        "verticalAlignment": v_align,
+        "wrapStrategy": wrap,
+    }
+    fields = ["userEnteredFormat.textFormat", "userEnteredFormat.horizontalAlignment", "userEnteredFormat.verticalAlignment", "userEnteredFormat.wrapStrategy"]
+    if bg is not None:
+        cell_format["backgroundColor"] = _rgb(bg)
+        fields.append("userEnteredFormat.backgroundColor")
+    return {
+        "repeatCell": {
+            "range": _grid_range(sheet_id, r0, r1, c0, c1),
+            "cell": {"userEnteredFormat": cell_format},
+            "fields": ",".join(fields),
+        }
+    }
+
+
+def _thin_borders(sheet_id: int, r0: int, r1: int, c0: int, c1: int) -> dict[str, Any]:
+    border = {"style": "SOLID", "width": 1, "color": _rgb("#000000")}
+    return {
+        "updateBorders": {
+            "range": _grid_range(sheet_id, r0, r1, c0, c1),
+            "top": border,
+            "bottom": border,
+            "left": border,
+            "right": border,
+            "innerHorizontal": border,
+            "innerVertical": border,
+        }
+    }
+
+
+def _col_widths(sheet_id: int, widths: list[int]) -> list[dict[str, Any]]:
+    return [
+        {
+            "updateDimensionProperties": {
+                "range": {"sheetId": sheet_id, "dimension": "COLUMNS", "startIndex": idx, "endIndex": idx + 1},
+                "properties": {"pixelSize": width},
+                "fields": "pixelSize",
+            }
+        }
+        for idx, width in enumerate(widths)
+    ]
+
+
+def _unmerge(sheet_id: int, r0: int, r1: int, c0: int, c1: int) -> dict[str, Any]:
+    return {"unmergeCells": {"range": _grid_range(sheet_id, r0, r1, c0, c1)}}
+
+
+def _merge(sheet_id: int, r0: int, r1: int, c0: int, c1: int) -> dict[str, Any]:
+    return {"mergeCells": {"range": _grid_range(sheet_id, r0, r1, c0, c1), "mergeType": "MERGE_ALL"}}
+
+
+def _freeze_rows(sheet_id: int, count: int) -> dict[str, Any]:
+    return {
+        "updateSheetProperties": {
+            "properties": {"sheetId": sheet_id, "gridProperties": {"frozenRowCount": count}},
+            "fields": "gridProperties.frozenRowCount",
+        }
+    }
+
+
+def _style_53_cover(sheet_id: int, rows: list[list[str]]) -> list[dict[str, Any]]:
+    num_rows = len(rows)
+    num_cols = max((len(r) for r in rows), default=6)
+    reqs = [
+        _unmerge(sheet_id, 0, num_rows, 0, num_cols),
+        _repeat_cell(sheet_id, 0, num_rows, 0, num_cols, v_align="MIDDLE"),
+        _repeat_cell(sheet_id, 0, 1, 1, num_cols, bold=True, font_size=14, h_align="CENTER", v_align="MIDDLE"),
+        _merge(sheet_id, 0, 1, 1, num_cols),
+        _thin_borders(sheet_id, 1, min(4, num_rows), 0, num_cols),
+        _repeat_cell(sheet_id, 1, min(4, num_rows), 0, 1, fg="#833C0C", bold=True, v_align="MIDDLE"),
+        _repeat_cell(sheet_id, 1, min(3, num_rows), 4, 5, fg="#833C0C", bold=True, v_align="MIDDLE"),
+    ]
+    for r in (1, 2):
+        if num_rows > r and num_cols >= 4:
+            reqs.append(_merge(sheet_id, r, r + 1, 1, 4))
+    if num_rows > 3 and num_cols >= 2:
+        reqs.append(_merge(sheet_id, 3, 4, 1, num_cols))
+    reqs.extend(_col_widths(sheet_id, [140, 320, 80, 80, 120, 260]))
+    return reqs
+
+
+def _style_53_test_cases(sheet_id: int, rows: list[list[str]]) -> list[dict[str, Any]]:
+    num_rows = len(rows)
+    num_cols = max((len(r) for r in rows), default=6)
+    reqs = [
+        _unmerge(sheet_id, 0, num_rows, 0, num_cols),
+        _repeat_cell(sheet_id, 0, num_rows, 0, num_cols),
+        _repeat_cell(sheet_id, 0, 1, 1, num_cols, bold=True, font_size=14, h_align="CENTER", v_align="MIDDLE"),
+        _merge(sheet_id, 0, 1, 1, num_cols),
+        _thin_borders(sheet_id, 1, min(4, num_rows), 1, num_cols),
+        _repeat_cell(sheet_id, 1, min(4, num_rows), 1, 3, fg="#833C0C", bold=True, v_align="MIDDLE"),
+        _repeat_cell(sheet_id, 1, min(4, num_rows), 3, num_cols, fg="#38761D", italic=True, v_align="TOP"),
+    ]
+    for r in range(1, min(4, num_rows)):
+        reqs.append(_merge(sheet_id, r, r + 1, 1, 3))
+        reqs.append(_merge(sheet_id, r, r + 1, 3, num_cols))
+    if num_rows > 4:
+        reqs.append(_repeat_cell(sheet_id, 4, 5, 1, num_cols, bg="#2F368F", fg="#FFFFFF", bold=True, h_align="CENTER", v_align="MIDDLE"))
+        reqs.append(_thin_borders(sheet_id, 4, num_rows, 1, num_cols))
+        reqs.append(_freeze_rows(sheet_id, 5))
+    if num_rows > 5:
+        reqs.append(_repeat_cell(sheet_id, 5, num_rows, 1, 2, h_align="CENTER", v_align="TOP"))
+    reqs.extend(_col_widths(sheet_id, [40, 55, 260, 180, 340, 340]))
+    return reqs
+
+
+def _style_53_test_statistics(sheet_id: int, rows: list[list[str]]) -> list[dict[str, Any]]:
+    num_rows = len(rows)
+    num_cols = max((len(r) for r in rows), default=8)
+    reqs = [
+        _unmerge(sheet_id, 0, num_rows, 0, num_cols),
+        _repeat_cell(sheet_id, 0, num_rows, 0, num_cols, v_align="MIDDLE"),
+        _repeat_cell(sheet_id, 0, 1, 1, num_cols, bold=True, font_size=14, h_align="CENTER", v_align="MIDDLE"),
+        _merge(sheet_id, 0, 1, 1, num_cols),
+        _thin_borders(sheet_id, 1, min(4, num_rows), 1, num_cols),
+        _repeat_cell(sheet_id, 1, min(4, num_rows), 1, 2, fg="#833C0C", bold=True, v_align="MIDDLE"),
+        _repeat_cell(sheet_id, 1, min(4, num_rows), 4, 5, fg="#833C0C", bold=True, v_align="MIDDLE"),
+        _repeat_cell(sheet_id, 1, min(4, num_rows), 2, 4, fg="#38761D", italic=True, v_align="MIDDLE"),
+        _repeat_cell(sheet_id, 1, min(4, num_rows), 7, 8, fg="#38761D", italic=True, v_align="MIDDLE"),
+    ]
+    for r in range(1, min(4, num_rows)):
+        reqs.append(_merge(sheet_id, r, r + 1, 2, 4))
+        reqs.append(_merge(sheet_id, r, r + 1, 5, 7))
+    if num_rows > 4:
+        reqs.append(_repeat_cell(sheet_id, 4, 5, 1, num_cols, bg="#2F368F", fg="#FFFFFF", bold=True, h_align="CENTER", v_align="MIDDLE"))
+        reqs.append(_freeze_rows(sheet_id, 5))
+    subtotal_row = next((i for i, r in enumerate(rows) if len(r) > 2 and r[2].strip() == "Sub total"), None)
+    table_end = (subtotal_row + 1) if subtotal_row is not None else num_rows
+    if num_rows > 4:
+        reqs.append(_thin_borders(sheet_id, 4, table_end, 1, num_cols))
+    if num_rows > 5:
+        data_end = subtotal_row if subtotal_row is not None else num_rows
+        reqs.append(_repeat_cell(sheet_id, 5, data_end, 1, 2, h_align="CENTER", v_align="MIDDLE"))
+        reqs.append(_repeat_cell(sheet_id, 5, data_end, 3, num_cols, h_align="CENTER", v_align="MIDDLE"))
+    if subtotal_row is not None:
+        reqs.append(_repeat_cell(sheet_id, subtotal_row, subtotal_row + 1, 1, num_cols, bg="#2F368F", fg="#FFFFFF", bold=True, h_align="CENTER", v_align="MIDDLE"))
+        reqs.append(_merge(sheet_id, subtotal_row, subtotal_row + 1, 1, 3))
+    for i, r in enumerate(rows):
+        if len(r) > 2 and r[2].strip() in {"Test coverage", "Test successful coverage"}:
+            reqs.append(_repeat_cell(sheet_id, i, i + 1, 2, 3, fg="#833C0C", bold=True, v_align="MIDDLE"))
+            reqs.append(_repeat_cell(sheet_id, i, i + 1, 4, 6, fg="#2F368F", bold=True, h_align="CENTER", v_align="MIDDLE"))
+    reqs.extend(_col_widths(sheet_id, [40, 55, 320, 85, 85, 85, 85, 150]))
+    return reqs
+
+
+def _style_53_workflow(sheet_id: int, rows: list[list[str]]) -> list[dict[str, Any]]:
+    num_rows = len(rows)
+    num_cols = max((len(r) for r in rows), default=16)
+    reqs = [
+        _unmerge(sheet_id, 0, num_rows, 0, num_cols),
+        _repeat_cell(sheet_id, 0, num_rows, 0, num_cols),
+    ]
+    # Top summary block (rows 0..6, cols 0..4)
+    summary_end = min(7, num_rows)
+    reqs.append(_thin_borders(sheet_id, 0, summary_end, 0, min(5, num_cols)))
+    reqs.append(_repeat_cell(sheet_id, 0, summary_end, 0, 1, bold=True, v_align="MIDDLE"))
+    for r in range(min(3, num_rows)):
+        if num_cols >= 2:
+            reqs.append(_merge(sheet_id, r, r + 1, 1, min(5, num_cols)))
+    if num_rows > 3:
+        reqs.append(_repeat_cell(sheet_id, 3, 4, 0, min(5, num_cols), bold=True, italic=True, h_align="CENTER", v_align="MIDDLE"))
+    if num_rows > 4:
+        reqs.append(_repeat_cell(sheet_id, 4, summary_end, 0, 1, bold=True, italic=True, h_align="CENTER", v_align="MIDDLE"))
+        reqs.append(_repeat_cell(sheet_id, 4, summary_end, 1, min(5, num_cols), h_align="CENTER", v_align="MIDDLE"))
+    # Test case table (header at row 7)
+    if num_rows > 7:
+        reqs.append(_repeat_cell(sheet_id, 7, 8, 0, num_cols, bg="#76933C", fg="#FFFFFF", bold=True, h_align="CENTER", v_align="MIDDLE"))
+        reqs.append(_thin_borders(sheet_id, 7, num_rows, 0, num_cols))
+        reqs.append(_freeze_rows(sheet_id, 8))
+    for i in range(8, num_rows):
+        row = rows[i]
+        is_section = bool(row and row[0].strip() and all(not cell.strip() for cell in row[1:]))
+        if is_section:
+            reqs.append(_repeat_cell(sheet_id, i, i + 1, 0, num_cols, bg="#CCFFFF", bold=True, v_align="MIDDLE"))
+            reqs.append(_merge(sheet_id, i, i + 1, 0, num_cols))
+        else:
+            reqs.append(_repeat_cell(sheet_id, i, i + 1, 0, 1, h_align="CENTER", v_align="TOP"))
+            if num_cols > 5:
+                reqs.append(_repeat_cell(sheet_id, i, i + 1, 5, min(14, num_cols), h_align="CENTER", v_align="TOP"))
+    reqs.extend(_col_widths(sheet_id, [110, 260, 220, 320, 320, 75, 95, 85, 75, 95, 85, 75, 95, 85, 200, 160]))
+    return reqs
+
+
+def build_tracker_style_requests(
+    tracker: dict[str, Any],
+    desired_sheets: list[dict[str, str]],
+    remote_sheets: list[dict[str, Any]],
+    prepared_values: dict[tuple[str, str], list[list[str]]],
+) -> list[dict[str, Any]]:
+    if tracker.get("id") != "report-5.3-system-test-frs":
+        return []
+    sheet_id_by_key = {sheet["title"].casefold(): sheet["sheetId"] for sheet in remote_sheets if "sheetId" in sheet}
+    requests: list[dict[str, Any]] = []
+    for sheet in desired_sheets:
+        sheet_id = sheet_id_by_key.get(sheet["sheet_name"].casefold())
+        rows = prepared_values.get((tracker["id"], sheet["csv"]), [])
+        if sheet_id is None or not rows:
+            continue
+        name = sheet["sheet_name"]
+        if name == "Cover":
+            requests.extend(_style_53_cover(sheet_id, rows))
+        elif name == "Test-Cases":
+            requests.extend(_style_53_test_cases(sheet_id, rows))
+        elif name == "Test-Statistics":
+            requests.extend(_style_53_test_statistics(sheet_id, rows))
+        else:
+            requests.extend(_style_53_workflow(sheet_id, rows))
+    return requests
+
+
+def style_tracker(
+    sheets_api: Any,
+    tracker: dict[str, Any],
+    desired_sheets: list[dict[str, str]],
+    prepared_values: dict[tuple[str, str], list[list[str]]],
+) -> None:
+    if tracker.get("id") != "report-5.3-system-test-frs":
+        return
+    remote_sheets = remote_tracker_sheets(sheets_api, tracker)
+    requests = build_tracker_style_requests(tracker, desired_sheets, remote_sheets, prepared_values)
+    if not requests:
+        return
+    try:
+        sheets_api.spreadsheets().batchUpdate(
+            spreadsheetId=tracker["drive_file_id"], body={"requests": requests}
+        ).execute()
+    except Exception as exc:
+        raise SyncError(f"Failed to style sheets in {tracker['id']}: {exc}") from exc
+
+
 def google_clients(credential_path: Path) -> tuple[Any, Any]:
     if Credentials is None or build is None:
         raise SyncError("Google dependencies are missing; install requirements.txt.")
@@ -735,10 +1010,12 @@ def process_tracker(
         remote_sheets = run_remote("reconcile", lambda: (drive_file(drive, target_id, tracker["drive_file_id"], GOOGLE_SHEET_MIME), remote_tracker_sheets(sheets_api, tracker))[1])
         run_local("reconcile", lambda: reconciliation_requests(tracker, sheets, remote_sheets))
         run_remote("reconcile", lambda: reconcile_tracker(sheets_api, tracker, sheets, remote_sheets))
+        prepared = {(target_id, csv_name): rows for csv_name, rows in values.items()}
         updated_cells = run_remote(
             "write",
-            lambda: sync_tracker(sheets_api, root, tracker, sheets, {(target_id, csv_name): rows for csv_name, rows in values.items()}),
+            lambda: sync_tracker(sheets_api, root, tracker, sheets, prepared),
         )
+        run_remote("write", lambda: style_tracker(sheets_api, tracker, sheets, prepared))
         return success_result("tracker", target_id, source, "write", sheet_count=len(sheets), updated_cells=updated_cells)
     except TargetError as exc:
         return failed_result("tracker", target_id, source, exc)
