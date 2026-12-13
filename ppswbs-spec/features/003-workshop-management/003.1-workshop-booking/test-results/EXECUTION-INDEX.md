@@ -30,4 +30,4 @@
 | Integration | `ITC-003-001` | [ITC-003-001](ITC-003-001--late-payment-auto-reconfirm-and-instant-bank-refund.md) | NEW (NOT_RUN) | Hồ Hoàng Quốc | | |
 | Integration *(Base)* | `ITC-003.1-BASE` | `./mvnw test "-Dtest=GroupBookingFlowMySqlIT,GroupPaymentIpnMySqlIT,GroupBookingDiscountMySqlIT,TicketRecipientIT,WorkshopBookingContractIT,WorkshopBookingMigrationIT"` | ACTIVE | Hồ Hoàng Quốc | | |
 | System & UAT | `E2E-003-001` | `test-results/E2E-003-001` (`PASS_WITH_FINDINGS`, BUG-E2E-0066) | ACTIVE (`UI WIP DEFERRED`) | Hồ Hoàng Quốc | | |
-| System & UAT | `E2E-003-002` | [E2E-003-002](E2E-003-002--booking-window-configurable-deposit-and-late-refund-fr040-069.md) | NEW (NOT_RUN) | Hồ Hoàng Quốc | | Phủ `FR-040/041a/064..069` |
+| System & UAT | `E2E-003-002`, `UAT-BOOK-001` | [E2E-003-002](E2E-003-002--booking-window-configurable-deposit-and-late-refund-fr040-069.md) | `UAT-BOOK-001`: **PASSED (100%)** / `E2E-003-002`: `NOT_RUN` | Hồ Hoàng Quốc | 2026-12-13 | `UAT-BOOK-001` chạy thử người dùng thật pass 100% (`Report-5.5/UAT.csv` đầu danh sách) |
