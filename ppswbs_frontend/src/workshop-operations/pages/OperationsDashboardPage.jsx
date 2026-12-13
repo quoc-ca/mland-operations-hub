@@ -79,6 +79,27 @@ export default function OperationsDashboardPage() {
       <section className="ops-metrics"><div><span>{t('board.metric.all')}</span><strong>{everything.length}</strong></div><div><span>{stateLabel('PUBLISHED')}</span><strong>{counts.PUBLISHED || 0}</strong></div><div><span>{stateLabel('IN_PROGRESS')}</span><strong>{counts.IN_PROGRESS || 0}</strong></div><div><span>{t('board.metric.finalized')}</span><strong>{byTab.done.length}</strong></div></section>
       <div className="roster-tabs" role="tablist" aria-label={t('board.tabs')}>{BOARD_TABS.filter(id => id !== 'draft' || tab === 'draft' || byTab.draft.length > 0).map(id => <button key={id} type="button" role="tab" aria-selected={tab === id} className={`roster-tab${tab === id ? ' active' : ''}`} onClick={() => setFilters({ ...filters, tab: id })}>{t(`board.tab.${id}`)} ({byTab[id].length})</button>)}</div>
       <section className="wsp-panel"><form className="wsp-inline-form ops-filter-form" onSubmit={e => { e.preventDefault(); resource.reload(); }}><label>{t('admin.from')}<input type="date" value={fromShown} onChange={e => setFilters({ ...filters, from: e.target.value })} /></label><label>{t('admin.to')}<input type="date" value={filters.to} onChange={e => setFilters({ ...filters, to: e.target.value })} /></label><label>{t('admin.location')}<select value={filters.locationId} onChange={e => setFilters({ ...filters, locationId: e.target.value })}><option value="">{t('admin.allLocations')}</option>{locations.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label><button className="button outline" type="button" onClick={() => setFilters({ tab: 'all', locationId: '', from: '', to: '' })}>{t('admin.clearFilters')}</button></form></section>
-      <ErrorNotice error={resource.error} onRetry={resource.reload} onReload={resource.reload} />{resource.loading ? <Loading /> : sessions.length === 0 ? <div className="empty-state"><p>{isStaff ? t('board.emptyStaff') : t('board.emptyManager')}</p></div> : <section className="wsp-panel"><div className="wsp-panel-head"><h2>{t('admin.sessionQueue')}</h2><span>{t('records', { count: sessions.length })}</span></div><div className="ops-table-wrap"><table className="ops-table"><thead><tr><th>{t('admin.col.date')}</th><th>{t('admin.col.time')}</th><th>{t('admin.col.session')}</th><th>{t('admin.col.location')}</th><th>{t('admin.col.capacity')}</th><th>{t('admin.state')}</th><th /></tr></thead><tbody>{paged.pageItems.map(item => <tr key={item.id}><td>{item.workshopDate || '—'}</td><td><strong>{sessionTimeRange(item) || '—'}</strong></td><td title={item.id}>{slotName(item.slotId) ? <strong>{slotName(item.slotId)}</strong> : <code>{String(item.id).slice(0, 8)}</code>}</td><td>{item.locationName || locationName(item.locationId)}</td><td>{item.capacity ?? '—'}</td><td><span className={`ops-status session-state session-state-${String(item.state).toLowerCase()}`}>{stateLabel(item.state)}</span></td><td><Link className="button outline small" to={`/operations/sessions/${item.id}`}>{t('board.open')}</Link></td></tr>)}</tbody></table></div><Paginator page={paged.page} pageCount={paged.pageCount} onChange={paged.setPage} label={t('board.pagination')} /></section>}
+      <ErrorNotice error={resource.error} onRetry={resource.reload} onReload={resource.reload} />{resource.loading ? <Loading /> : sessions.length === 0 ? <div className="empty-state"><p>{isStaff ? t('board.emptyStaff') : t('board.emptyManager')}</p></div> : <section className="wsp-panel"><div className="wsp-panel-head"><h2>{t('admin.sessionQueue')}</h2><span>{t('records', { count: sessions.length })}</span></div><div className="ops-table-wrap"><table className="ops-table"><thead><tr><th>{t('admin.col.date')}</th><th>{t('admin.col.time')}</th><th>{t('admin.col.session')}</th><th>{t('admin.col.location')}</th><th>{t('admin.col.capacity')}</th><th>{t('admin.state')}</th><th /></tr></thead><tbody>{paged.pageItems.map((item, index) => {
+        const prev = index > 0 ? paged.pageItems[index - 1] : null;
+        const isNewDate = Boolean(prev && (prev.workshopDate || '') !== (item.workshopDate || ''));
+        return (
+          <React.Fragment key={item.id}>
+            {isNewDate && (
+              <tr className="ops-date-gap-row" aria-hidden="true">
+                <td colSpan={7} />
+              </tr>
+            )}
+            <tr>
+              <td>{item.workshopDate || '—'}</td>
+              <td><strong>{sessionTimeRange(item) || '—'}</strong></td>
+              <td title={item.id}>{slotName(item.slotId) ? <strong>{slotName(item.slotId)}</strong> : <code>{String(item.id).slice(0, 8)}</code>}</td>
+              <td>{item.locationName || locationName(item.locationId)}</td>
+              <td>{item.capacity ?? '—'}</td>
+              <td><span className={`ops-status session-state session-state-${String(item.state).toLowerCase()}`}>{stateLabel(item.state)}</span></td>
+              <td><Link className="button outline small" to={`/operations/sessions/${item.id}`}>{t('board.open')}</Link></td>
+            </tr>
+          </React.Fragment>
+        );
+      })}</tbody></table></div><Paginator page={paged.page} pageCount={paged.pageCount} onChange={paged.setPage} label={t('board.pagination')} /></section>}
     </main></div>;
 }
