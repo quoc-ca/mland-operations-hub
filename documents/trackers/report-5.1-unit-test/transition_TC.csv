@@ -1,9 +1,11 @@
+,,,,,,,,,,,,,,
 Function Code,,RETAIL_TRANSITIONSHIPMENT,,,Function Name,,,,,,transition,,,
 Created By,,ThinhBT,,,Executed By,,,,,,ThinhBT,,,
 Lines  of code,,35,,,Lack of test cases,,,,,,8.3,,,
 Test requirement,,"Verify valid steps advance and audit the actor, and skipped, backward, stale, foreign-branch, missing or courier-only steps are rejected.",,,,,,,,,,,,
 Passed,,Failed,,,Untested,,,,,,N/A/B,,,Total Test Cases
 5,,0,,,0,,,,,,3,1,1,5
+,,,,,,,,,,,,,,
 ,,,,,UTCID01,UTCID02,UTCID03,UTCID04,UTCID05,UTCID06,UTCID07,UTCID08,,
 Condition,,,,,,,,,,,,,,
 ,Precondition,,,,,,,,,,,,,

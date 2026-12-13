@@ -1,9 +1,11 @@
+,,,,,,,,,,,,,,
 Function Code,,NOTIF_CREATEDRAFT,,,Function Name,,,,,,createDraft,,,
 Created By,,SonPNT,,,Executed By,,,,,,SonPNT,,,
 Lines  of code,,25,,,Lack of test cases,,,,,,8.3,,,
 Test requirement,,A valid draft gets the next version number; unauthorized placeholders and external templates are rejected without saving.,,,,,,,,,,,,
 Passed,,Failed,,,Untested,,,,,,N/A/B,,,Total Test Cases
 5,,0,,,0,,,,,,3,1,1,5
+,,,,,,,,,,,,,,
 ,,,,,UTCID01,UTCID02,UTCID03,,,,,,,
 Condition,,,,,,,,,,,,,,
 ,Precondition,,,,,,,,,,,,,

@@ -1,9 +1,11 @@
+,,,,,,,,,,,,,,
 Function Code,,PRODUCT_PARSEIMPORTFILE,,,Function Name,,,,,,parse,,,
 Created By,,KhuongDT,,,Executed By,,,,,,KhuongDT,,,
 Lines  of code,,35,,,Lack of test cases,,,,,,8.3,,,
 Test requirement,,"Verify file-level checks run first and reject bad files, and that a valid file is read row by row.",,,,,,,,,,,,
 Passed,,Failed,,,Untested,,,,,,N/A/B,,,Total Test Cases
 5,,0,,,0,,,,,,3,1,1,5
+,,,,,,,,,,,,,,
 ,,,,,UTCID01,UTCID02,UTCID03,UTCID04,UTCID05,UTCID06,UTCID07,UTCID08,,
 Condition,,,,,,,,,,,,,,
 ,Precondition,,,,,,,,,,,,,

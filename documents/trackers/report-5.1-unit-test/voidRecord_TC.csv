@@ -1,9 +1,11 @@
+,,,,,,,,,,,,,,
 Function Code,,SETTLE_VOIDUNDERCHARGE,,,Function Name,,,,,,voidRecord,,,
 Created By,,QuocHH,,,Executed By,,,,,,QuocHH,,,
 Lines  of code,,35,,,Lack of test cases,,,,,,8.3,,,
 Test requirement,,"Verify void keeps content, second void refused, freed amount reusable, unknown record not found.",,,,,,,,,,,,
 Passed,,Failed,,,Untested,,,,,,N/A/B,,,Total Test Cases
 5,,0,,,0,,,,,,3,1,1,5
+,,,,,,,,,,,,,,
 ,,,,,UTCID01,UTCID02,UTCID03,,,,,,,
 Condition,,,,,,,,,,,,,,
 ,Precondition,,,,,,,,,,,,,

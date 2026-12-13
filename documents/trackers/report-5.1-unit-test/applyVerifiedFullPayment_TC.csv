@@ -1,9 +1,11 @@
+,,,,,,,,,,,,,,
 Function Code,,CUSTOMORDER_APPLYVERIFIEDFULLPAYMENT,,,Function Name,,,,,,applyVerifiedFullPayment,,,
 Created By,,DatNT,,,Executed By,,,,,,DatNT,,,
 Lines  of code,,54,,,Lack of test cases,,,,,,8.3,,,
 Test requirement,,"A verified payment for the current, unexpired quote moves order and quote to PAID; expired, replaced or already-paid cases require manual review.",,,,,,,,,,,,
 Passed,,Failed,,,Untested,,,,,,N/A/B,,,Total Test Cases
 5,,0,,,0,,,,,,3,1,1,5
+,,,,,,,,,,,,,,
 ,,,,,UTCID01,UTCID02,UTCID03,UTCID04,,,,,,
 Condition,,,,,,,,,,,,,,
 ,Precondition,,,,,,,,,,,,,

@@ -1,9 +1,11 @@
+,,,,,,,,,,,,,,
 Function Code,,RINGDESIGN_ATTACHTOBOOKING,,,Function Name,,,,,,attachToBooking,,,
 Created By,,DatNT,,,Executed By,,,,,,DatNT,,,
 Lines  of code,,52,,,Lack of test cases,,,,,,8.3,,,
 Test requirement,,A branch-compatible design returns a snapshot and becomes ATTACHED_TO_BOOKING; an incompatible branch returns 422 with reasons.,,,,,,,,,,,,
 Passed,,Failed,,,Untested,,,,,,N/A/B,,,Total Test Cases
 5,,0,,,0,,,,,,3,1,1,5
+,,,,,,,,,,,,,,
 ,,,,,UTCID01,UTCID02,,,,,,,,
 Condition,,,,,,,,,,,,,,
 ,Precondition,,,,,,,,,,,,,

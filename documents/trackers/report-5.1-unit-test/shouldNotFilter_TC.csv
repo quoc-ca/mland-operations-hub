@@ -1,9 +1,11 @@
+,,,,,,,,,,,,,,
 Function Code,,ACCOUNT_SHOULDNOTFILTER,,,Function Name,,,,,,shouldNotFilter,,,
 Created By,,QuocHH,,,Executed By,,,,,,QuocHH,,,
 Lines  of code,,133,,,Lack of test cases,,,,,,8.3,,,
 Test requirement,,"Public guest discovery/booking routes skip the gate (incl. trailing slash and context path); mutations, removed routes, member-bearer requests and member-only reads stay protected.",,,,,,,,,,,,
 Passed,,Failed,,,Untested,,,,,,N/A/B,,,Total Test Cases
 5,,0,,,0,,,,,,3,1,1,5
+,,,,,,,,,,,,,,
 ,,,,,UTCID01,UTCID02,UTCID03,UTCID04,UTCID05,UTCID06,UTCID07,UTCID08,,
 Condition,,,,,,,,,,,,,,
 ,Precondition,,,,,,,,,,,,,

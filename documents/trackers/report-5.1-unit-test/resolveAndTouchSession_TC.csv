@@ -1,9 +1,11 @@
+,,,,,,,,,,,,,,
 Function Code,,RINGDESIGN_RESOLVEGUESTSESSION,,,Function Name,,,,,,resolveAndTouchSession,,,
 Created By,,DatNT,,,Executed By,,,,,,DatNT,,,
 Lines  of code,,18,,,Lack of test cases,,,,,,8.3,,,
 Test requirement,,"Active sessions are touched (lastActivityAt, expiresAt refreshed); unknown or expired tokens return 401 DESIGN_SESSION_EXPIRED and expired sessions are marked EXPIRED.",,,,,,,,,,,,
 Passed,,Failed,,,Untested,,,,,,N/A/B,,,Total Test Cases
 5,,0,,,0,,,,,,3,1,1,5
+,,,,,,,,,,,,,,
 ,,,,,UTCID01,UTCID02,UTCID03,,,,,,,
 Condition,,,,,,,,,,,,,,
 ,Precondition,,,,,,,,,,,,,

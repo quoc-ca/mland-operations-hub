@@ -1,9 +1,11 @@
+,,,,,,,,,,,,,,
 Function Code,,NOTIF_BOOKINGDELIVER,,,Function Name,,,,,,deliver,,,
 Created By,,SonPNT,,,Executed By,,,,,,SonPNT,,,
 Lines  of code,,22,,,Lack of test cases,,,,,,8.3,,,
 Test requirement,,One email per notification reference; missing recipient or unsupported kind is skipped; send failure is kept for retry without leaking the address; no exception escapes.,,,,,,,,,,,,
 Passed,,Failed,,,Untested,,,,,,N/A/B,,,Total Test Cases
 5,,0,,,0,,,,,,3,1,1,5
+,,,,,,,,,,,,,,
 ,,,,,UTCID01,UTCID02,UTCID03,UTCID04,UTCID05,UTCID06,,,,
 Condition,,,,,,,,,,,,,,
 ,Precondition,,,,,,,,,,,,,

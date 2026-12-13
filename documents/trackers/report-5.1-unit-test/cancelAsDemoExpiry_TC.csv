@@ -1,9 +1,11 @@
+,,,,,,,,,,,,,,
 Function Code,,RETAIL_CANCELCHECKOUT,,,Function Name,,,,,,cancelAsDemoExpiry,,,
 Created By,,ThinhBT,,,Executed By,,,,,,ThinhBT,,,
 Lines  of code,,42,,,Lack of test cases,,,,,,8.3,,,
 Test requirement,,Verify owner cancellation restores the cart idempotently and initiated payments or other members are refused.,,,,,,,,,,,,
 Passed,,Failed,,,Untested,,,,,,N/A/B,,,Total Test Cases
 5,,0,,,0,,,,,,3,1,1,5
+,,,,,,,,,,,,,,
 ,,,,,UTCID01,UTCID02,UTCID03,,,,,,,
 Condition,,,,,,,,,,,,,,
 ,Precondition,,,,,,,,,,,,,

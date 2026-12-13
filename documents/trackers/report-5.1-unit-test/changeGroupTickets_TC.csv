@@ -1,9 +1,11 @@
+,,,,,,,,,,,,,,
 Function Code,,SETTLE_CHANGEGROUPTICKETS,,,Function Name,,,,,,changeGroupTickets,,,
 Created By,,QuocHH,,,Executed By,,,,,,QuocHH,,,
 Lines  of code,,129,,,Lack of test cases,,,,,,8.3,,,
 Test requirement,,"Verify all-or-nothing group change, per-ticket refusal codes, summed price increase confirmation and replay.",,,,,,,,,,,,
 Passed,,Failed,,,Untested,,,,,,N/A/B,,,Total Test Cases
 5,,0,,,0,,,,,,3,1,1,5
+,,,,,,,,,,,,,,
 ,,,,,UTCID01,UTCID02,UTCID03,UTCID04,UTCID05,UTCID06,,,,
 Condition,,,,,,,,,,,,,,
 ,Precondition,,,,,,,,,,,,,

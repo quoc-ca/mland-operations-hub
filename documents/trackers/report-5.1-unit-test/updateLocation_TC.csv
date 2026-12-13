@@ -1,9 +1,11 @@
+,,,,,,,,,,,,,,
 Function Code,,WSOPS_UPDATELOCATION,,,Function Name,,,,,,updateLocation,,,
 Created By,,QuocHH,,,Executed By,,,,,,QuocHH,,,
 Lines  of code,,49,,,Lack of test cases,,,,,,8.3,,,
 Test requirement,,Non-Manager refused before lookup; empty/blank/different-code requests invalid; unknown id 404; deactivation refused while a not-ended session uses the location; one audit per real change.,,,,,,,,,,,,
 Passed,,Failed,,,Untested,,,,,,N/A/B,,,Total Test Cases
 5,,0,,,0,,,,,,3,1,1,5
+,,,,,,,,,,,,,,
 ,,,,,UTCID01,UTCID02,UTCID03,UTCID04,UTCID05,,,,,
 Condition,,,,,,,,,,,,,,
 ,Precondition,,,,,,,,,,,,,

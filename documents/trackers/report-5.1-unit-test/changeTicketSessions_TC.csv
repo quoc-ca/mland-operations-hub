@@ -1,9 +1,11 @@
+,,,,,,,,,,,,,,
 Function Code,,SETTLE_CHANGETICKETSESSIONS,,,Function Name,,,,,,changeTicketSessions,,,
 Created By,,QuocHH,,,Executed By,,,,,,QuocHH,,,
 Lines  of code,,124,,,Lack of test cases,,,,,,8.3,,,
 Test requirement,,"Verify auto-applied change, queued request when window/allowance blocks, authorization and validation refusals, and price-increase confirmation.",,,,,,,,,,,,
 Passed,,Failed,,,Untested,,,,,,N/A/B,,,Total Test Cases
 5,,0,,,0,,,,,,3,1,1,5
+,,,,,,,,,,,,,,
 ,,,,,UTCID01,UTCID02,UTCID03,UTCID04,UTCID05,UTCID06,UTCID07,UTCID08,,
 Condition,,,,,,,,,,,,,,
 ,Precondition,,,,,,,,,,,,,
