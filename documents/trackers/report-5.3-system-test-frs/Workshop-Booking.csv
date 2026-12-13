@@ -1,9 +1,9 @@
 Workflow,"Workshop discovery, booking hold and VNPay deposit",,,,,,,,,,,,,,,,,Passed
 Test requirement,"Validate one complete business journey with happy and unhappy paths: a member finds a workshop package, picks a session, books with a 10-minute hold, applies a voucher, pays the deposit on VNPay sandbox and receives booking code, ticket code and QR.",,,,,,,,,,,,,,,,,Failed
-Number of TCs,8,,,,,,,,,,,,,,,,,Pending
+Number of TCs,7,,,,,,,,,,,,,,,,,Pending
 Testing Round,Passed,Failed,Pending,N/A,,,,,,,,,,,,,,N/A
 Round 1,7,0,1,0,,,,,,,,,,,,,,
-Round 2,8,0,0,0,,,,,,,,,,,,,,
+Round 2,6,0,1,0,,,,,,,,,,,,,,
 Round 3,8,0,0,0,,,,,,,,,,,,,,
 Test Case ID,Test Case Description,Pre-conditions,Test Case Procedure,Expected Results,Round 1,Test date,Tester,Round 2,Test date,Tester,Round 3,Test date,Tester,Note,Evidence,,,
 Booking and deposit,,,,,,,,,,,,,,,,,,
@@ -29,3 +29,6 @@ ST_WB_05,Pay the deposit on VNPay sandbox and return to the site,Deposit summary
 ST_WB_06,"Booking result shows booking code, ticket code and QR",Deposit paid,"1. View result page
 2. Note ticket code","1. Success state
 2. Booking code GRP-..., ticket code GRP-...-L0-T1 and QR shown",Passed,17/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: ppswbs-testing/master-e2e/JOURNEY-PHASE-2--workshop-booking-and-fulfillment.md P2-S05 (execution 2026-11-17),,,,
+2026-12 Audit Updates,,,,,,,,,,,,,,,,,,
+ST_WB_07,[NEW 2026-12-13] OTP 15-limit & LatePaymentReview without FR-040a,Guest buyer; late VNPay callback after hold expiry,"1. Test recipient verification limits (15 OTPs)
+2. Replay late IPN & verify auto-reconfirm vs PENDING_MANAGER queue",15-limit enforced; late review behaves without deprecated FR-040a,N/A,N/A,N/A,Pending,,QuocHH,N/A,N/A,N/A,Ref: E2E-003-002 (003.1),,,,

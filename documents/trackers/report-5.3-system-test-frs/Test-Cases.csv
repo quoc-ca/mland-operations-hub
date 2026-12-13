@@ -6,7 +6,7 @@
 3. VNPay sandbox / payment simulator",,
 ,No,Module code,Sheet name,Description,Pre-Condition
 ,1,"Member sign-in, profile, address book and sign-out",Member Account,Browser E2E runs on http://localhost:5173 against the local backend.,Frontend and backend running locally; Firebase Email/Password enabled; dedicated Member test fixture.
-,2,Admin provisioning and governance of internal and carrier accounts,Internal Accounts,Browser E2E runs on the Admin console and carrier workspace.,Frontend and backend running locally; Admin test account signed in; active workshop locations seeded.
+,2,Admin provisioning and governance of internal accounts (R-INV & V237 no CARRIER),Internal Accounts,API & System tests on Admin internal R-INV and V237/7c306a1e CARRIER removal.,Frontend and backend running locally; Admin test account signed in; active workshop locations seeded.
 ,3,"Product creation, review and public catalogue",Product Lifecycle,End-to-end journey of a ready-made ring from back office to public catalogue.,"Local backend on ppswbs_dev, Vite frontend, real Firebase login (manager, staff Hoàn Kiếm, member), Cloudinary"
 ,4,"Excel import, categories and product deletion",Import & Categories,Bulk catalogue maintenance by the Manager.,"Local backend on ppswbs_dev, Vite frontend, real Firebase login (manager, staff Hoàn Kiếm, member), Cloudinary"
 ,5,Promotion setup and member vouchers,Promotion Setup,Back-office promotion setup and member voucher discovery.,"Local backend on ppswbs_dev, Vite frontend, real Firebase login (manager, staff Hoàn Kiếm, member), Cloudinary"
@@ -20,6 +20,7 @@
 ,13,Customer-staff consultation chat,Consultation Chat,Browser E2E runs of feature-013.,"Frontend and backend running; Member, Staff (branch-scoped) and Manager accounts seeded."
 ,14,Template lifecycle and delivery operations by back-office users,Notification Operations,Browser E2E on the notification admin screens (E2E-007).,"Backend :8080 and frontend :5173 running; Manager/Admin accounts; seeded requests in SENT, FAILED, PENDING, UNKNOWN_OUTCOME."
 ,15,"Customer review creation, moderation and manager reply",Review Lifecycle,Browser E2E on public review pages and back-office moderation (E2E-011).,Backend and frontend running; completed workshop ticket/order for guest and member; Staff and Manager accounts.
-,16,Retail online order with VNPay and GHTK handover,Retail Online Order,Member buys a ready ring online; Staff hands it to GHTK.,Member and Staff accounts; seeded catalogue and stock; VNPay sandbox
-,17,Multi-branch store pickup with cash at counter,Retail Store Pickup,Member orders from two branches for pickup and pays cash at the counter.,Local profile with real FE-02 catalogue and FE-06 preview
+,16,"Retail online order with VNPay, Live GHTK Webhook & D-016 loyalty",Retail Online Order,Member buys ready ring online; Staff packs to create Live GHTK order; webhook updates status.,Member and Staff accounts; seeded catalogue and stock; VNPay sandbox
+,17,"Multi-branch store pickup, cash & inner-city SHOP_DELIVERY",Retail Store Pickup,Member orders PICKUP vs inner-city SHOP_DELIVERY 30k + V230 manual refunds.,Local profile with real FE-02 catalogue and FE-06 preview
 ,18,Manager reviews executive revenue dashboard,Manager Dashboard,"Manager reads KPIs, trends and top sellers for assigned branches.",Active Manager with branch assignments; seeded retail and workshop facts
+,19,"009/014/015/016 Parameter Config, Navigation Guard, Recommendations & Banner Studio",Banner-Studio-&-Recommendations,"API/System verification for 009 3D difficulty policy, 014 /404 & /carrier* removal, 015 FR-017..028, 016 Banner Studio.",Local backend running through V238; Admin/Manager/Member/Staff accounts

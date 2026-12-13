@@ -20,6 +20,8 @@ cleanup:
   method: docker-seed-reset-on-restart
 ---
 
+> **[DEPRECATED / SUPERSEDED — 2026-12-13]** Bộ tham số cũ (`Wax Casting score cutoff`, `Silver Clay gemstone-count cutoff`) đã bị loại bỏ và thay bằng `PROFILE_3D`, `TEXTURE_3D`, `multiSectorBonus` & kiểm tra tác động model 3D / `STD-3D-MULTI-SECTOR` (`012/spec.md` §4.1 `2026-12-12`). Thay thế bởi `E2E-009-006`.
+
 # E2E-009-001: Active Admin previews and publishes a valid ring difficulty policy
 
 **Created**: 2026-11-26

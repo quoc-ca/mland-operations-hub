@@ -20,6 +20,8 @@ cleanup:
   method: docker-seed-reset-on-restart
 ---
 
+> **[DEPRECATED / SUPERSEDED — 2026-12-13]** Quy tắc `Silver Clay S999` đã bị loại bỏ trong `Clarifications 2026-12-05`/`V235`; thay thế bởi 4-tier recommendations + 3D models (`E2E-012-025`).
+
 # E2E-012-024: Member-only rebaseline, S925 3g allowance, Silver Clay S999 disclosure, and TOO_RISKY recommendation
 
 **Created**: 2026-11-26

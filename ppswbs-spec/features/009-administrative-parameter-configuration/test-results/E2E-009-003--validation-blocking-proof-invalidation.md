@@ -20,6 +20,8 @@ cleanup:
   method: docker-seed-reset-on-restart
 ---
 
+> **[DEPRECATED / SUPERSEDED — 2026-12-13]** Kiểm tra ngưỡng cũ `Wax cutoff >= too-risky cutoff`; đã được thay thế bởi bộ ngưỡng 3D & model `STD-3D-MULTI-SECTOR` trong `E2E-009-006`.
+
 # E2E-009-003: Validation boundaries, blocking active model, and preview proof invalidation
 
 **Created**: 2026-11-26

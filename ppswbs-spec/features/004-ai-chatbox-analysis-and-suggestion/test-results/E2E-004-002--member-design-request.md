@@ -27,6 +27,8 @@ test_data:
   isolation_key: e2e-004-member-001
 ---
 
+> **[DEPRECATED / SUPERSEDED — 2026-12-13]** Kịch bản phân tích thiết kế bằng AI cũ đã bị loại bỏ; thay thế bởi quy trình Member-only + Cloudinary (`E2E-004-031`).
+
 # E2E-004-002: Thành viên tạo yêu cầu phân tích thiết kế độc lập kèm kiểm thử các điều kiện biên
 
 **Ngày tạo**: 2026-11-12  

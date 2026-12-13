@@ -1,9 +1,9 @@
 Workflow,"Excel import, categories and product deletion",,,,,,,,,,,,,,,,,Passed
 Test requirement,"Validate one complete business journey with happy and unhappy paths: Manager imports products from Excel, manages categories and deletes products.",,,,,,,,,,,,,,,,,Failed
-Number of TCs,8,,,,,,,,,,,,,,,,,Pending
+Number of TCs,6,,,,,,,,,,,,,,,,,Pending
 Testing Round,Passed,Failed,Pending,N/A,,,,,,,,,,,,,,N/A
 Round 1,7,0,1,0,,,,,,,,,,,,,,
-Round 2,8,0,0,0,,,,,,,,,,,,,,
+Round 2,6,0,0,0,,,,,,,,,,,,,,
 Round 3,8,0,0,0,,,,,,,,,,,,,,
 Test Case ID,Test Case Description,Pre-conditions,Test Case Procedure,Expected Results,Round 1,Test date,Tester,Round 2,Test date,Tester,Round 3,Test date,Tester,Note,Evidence,,,
 Excel import,,,,,,,,,,,,,,,,,,

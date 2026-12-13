@@ -1,10 +1,10 @@
 ,,,,,,,,,,,,,,
 Feature,003.2 Workshop Operations,,,,,,,,,,,,,
 Test requirement,"Verify ticket check-in API and capacity hold engine for concurrency, idempotency, window, scope and privacy.",,,,,,,,,,,,,
-Number of TCs,12,,,,,,,,,,,,,
+Number of TCs,19,,,,,,,,,,,,,
 Testing Round,Passed,Failed,Pending,N/A,,,,,,,,,,
 Round 1,12,0,0,0,,,,,,,,,,
-Round 2,12,0,0,0,,,,,,,,,,
+Round 2,19,0,0,0,,,,,,,,,,
 Round 3,12,0,0,0,,,,,,,,,,
 ,,,,,,,,,,,,,,
 Test Case ID,Test Case Description,Test Case Procedure,Expected Results,Pre-conditions,Round 1,Test date,Tester,Round 2,Test date,Tester,Round 3,Test date,Tester,Note

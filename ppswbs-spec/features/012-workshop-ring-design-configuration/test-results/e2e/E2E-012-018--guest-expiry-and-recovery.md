@@ -18,6 +18,8 @@ cleanup:
   required: false
 ---
 
+> **[DEPRECATED / SUPERSEDED — 2026-12-13]** Phiên Guest 20 phút đã bị gỡ sau Member-only rebaseline (`spec.md` `§1`).
+
 # E2E-012-018: Quản lý hết hạn phiên Guest 20 phút và hướng dẫn đăng nhập lưu mẫu
 
 **Ngày tạo**: 2026-11-21

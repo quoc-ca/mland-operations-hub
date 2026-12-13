@@ -1,9 +1,9 @@
 Workflow,Manager reviews executive revenue dashboard,,,,,,,,,,,,,,,,,Passed
 Test requirement,"Validate the Manager dashboard journey: default scope, filters, access control, data-quality states and refresh.",,,,,,,,,,,,,,,,,Failed
-Number of TCs,8,,,,,,,,,,,,,,,,,Pending
+Number of TCs,6,,,,,,,,,,,,,,,,,Pending
 Testing Round,Passed,Failed,Pending,N/A,,,,,,,,,,,,,,N/A
 Round 1,7,0,1,0,,,,,,,,,,,,,,
-Round 2,8,0,0,0,,,,,,,,,,,,,,
+Round 2,4,0,1,1,,,,,,,,,,,,,,
 Round 3,8,0,0,0,,,,,,,,,,,,,,
 Test Case ID,Test Case Description,Pre-conditions,Test Case Procedure,Expected Results,Round 1,Test date,Tester,Round 2,Test date,Tester,Round 3,Test date,Tester,Note,Evidence,,,
 Manager reviews executive revenue,,,,,,,,,,,,,,,,,,
@@ -11,8 +11,8 @@ ST_MD_01,Manager opens dashboard with default scope,Active Manager with branches
 2. Open Manager Home / revenue report","1. Five KPI cards for current month to now
 2. All assigned branches",Passed,2026-11-26 00:00:00,ThinhBT,N/A,N/A,N/A,N/A,N/A,N/A,"Ref: ppswbs-spec/features/010-manager-dashboard/test-results/E2E-010-001 step 1 (26/11/2026 02:28, local): month 01/11-26/11 to now, 2 branches, 5 KPI cards (retail 12.889.234 đ, 21 paid orders, utilization ""—""). Screenshots listed in the record are not committed to the repository.",,,,
 ST_MD_02,Filter by period and branch subset,Manager with 2+ branches,"1. Choose WEEK, then a branch subset","1. KPIs, trend and top sellers reload for the filter only",Passed,2026-11-26 00:00:00,ThinhBT,N/A,N/A,N/A,N/A,N/A,N/A,"Ref: ppswbs-spec/features/010-manager-dashboard/test-results/E2E-010-001 step 2 (02:39): WEEK; Hoàn Kiếm 1.557.000 đ / 2 orders, Tây Hồ 1.522.000 đ / 2 orders; KPI and trends reload per filter. Screenshots listed in the record are not committed to the repository.",,,,
-ST_MD_03,Non-manager cannot reach the dashboard,Staff and Member accounts,"1. Log in as Staff/Member
-2. Open the dashboard URL",1. Access denied; no figures shown,Passed,2026-11-26 00:00:00,ThinhBT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: ppswbs-spec/features/010-manager-dashboard/test-results/E2E-010-001 step 3: Member opening /manager/dashboard is redirected home with no figures. Staff denial reported by the tester without a screenshot; also covered by ExecutiveReportApiTest qs02_qs03 (26/11/2026).,,,,
+ST_MD_03,[DEPRECATED /404 masking supersedes home redirect] Non-manager cannot reach the dashboard,Staff and Member accounts,"1. Log in as Staff/Member
+2. Open the dashboard URL",1. Access denied; no figures shown,Passed,2026-11-26 00:00:00,ThinhBT,N/A,N/A,N/A,N/A,N/A,N/A,[DEPRECATED /404 masking supersedes home redirect] Ref: ppswbs-spec/features/010-manager-dashboard/test-results/E2E-010-001 step 3: Member opening /manager/dashboard is redirected home with no figures. Staff denial reported by the tester without a screenshot; also covered by ExecutiveReportApiTest qs02_qs03 (26/11/2026).,,,,
 ST_MD_04,Partial and unavailable data are shown honestly,A reporting source made unavailable,"1. Open dashboard
 2. Refresh","1. PARTIAL notice; missing values blank, not zero
 2. All-down keeps last view with retry guidance",Passed,2026-11-26 00:00:00,ThinhBT,N/A,N/A,N/A,N/A,N/A,N/A,"Ref: ppswbs-spec/features/010-manager-dashboard/test-results/E2E-010-002 (26/11/2026, local, DevTools override/block): partial-data notice with blank (not zero) values; all-down shows error with Retry and keeps the last view. No screenshot; supported by vitest manager-dashboard 47/47 and ExecutiveReportApiTest QS-12..QS-14 (26/11/2026).",,,,
@@ -20,3 +20,6 @@ ST_MD_05,New paid order appears after explicit refresh only,Pending retail payme
 2. Complete payment
 3. Wait, then click refresh","1. No auto-refresh
 2. Order counted after refresh",Passed,2026-11-26 00:00:00,ThinhBT,N/A,N/A,N/A,N/A,N/A,N/A,"Ref: ppswbs-spec/features/010-manager-dashboard/test-results/E2E-010-001 step 4: after paying 2 new orders the dashboard did not change by itself; after reload (F5, the page has no Refresh button) retail revenue +1.008.000 đ and paid orders 21 → 23. Screenshots listed in the record are not committed to the repository.",,,,
+2026-12 Audit Updates,,,,,,,,,,,,,,,,,,
+ST_MD_06,"[NEW 2026-12-13] Session 2026-12-12 Retail Refunds KPI, FR-034..038 & /404 guard",Active Manager + Staff/Member + seeded V230 retail refunds,"1. Call KPI/trend/topSellers including 2026-12-12 retail refunds (verify GAP-010-01)
+2. Verify non-Manager route masked to /404",Dashboard figures consistent; non-Manager denied,N/A,N/A,N/A,Pending,,ThinhBT,N/A,N/A,N/A,Ref: E2E-010-003 (UI WIP DEFERRED),,,,

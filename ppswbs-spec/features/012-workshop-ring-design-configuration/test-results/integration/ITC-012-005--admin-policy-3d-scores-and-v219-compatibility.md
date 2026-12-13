@@ -10,6 +10,8 @@ test_class: edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.A
 test_method: seedAndGeneralDiscovery_Works
 ---
 
+> **[DEPRECATED / SUPERSEDED — 2026-12-13]** Tham chiếu tham số `waxAbove` & `Silver Clay S999` đã bị gỡ ở `V235` / `Clarifications 2026-12-12`. Thay thế bởi `ITC-012-006` và `E2E-009-006`.
+
 # ITC-012-005: Tương thích chính sách độ khó Admin V219, điểm PROFILE_3D / TEXTURE_3D và quy trình Xem trước – Phát hành
 
 **Ngày tạo**: 2026-12-08

@@ -1,31 +1,31 @@
 ,,,,,,,,,,,,,,
 Feature,"003.3 Cash reversal, cross-location change and refund account on MySQL",,,,,,,,,,,,,
 Test requirement,"Verify settlement rules hold against a real MySQL schema (transactions, constraints, concurrency).",,,,,,,,,,,,,
-Number of TCs,12,,,,,,,,,,,,,
+Number of TCs,15,,,,,,,,,,,,,
 Testing Round,Passed,Failed,Pending,N/A,,,,,,,,,,
 Round 1,12,0,0,0,,,,,,,,,,
-Round 2,12,0,0,0,,,,,,,,,,
+Round 2,7,0,1,7,,,,,,,,,,
 Round 3,12,0,0,0,,,,,,,,,,
 ,,,,,,,,,,,,,,
 Test Case ID,Test Case Description,Test Case Procedure,Expected Results,Pre-conditions,Round 1,Test date,Tester,Round 2,Test date,Tester,Round 3,Test date,Tester,Note
 Cash reversal,,,,,,,,,,,,,,
-SM_TC01,Reversal after day close,"1. Close cash day
-2. Reverse a cash collection",Negative entry on next working day; folio balance recomputed,Closed cash day with cash collections,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: CashReversalMysqlIT#reversalAfterCloseRecomputesBalanceAndNextDay
-SM_TC02,Reversal refusals,1. Attempt reversal on voided/reversed/unclosed cases,"Each refused with its code, no row written",Closed cash day with cash collections,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: CashReversalMysqlIT#refusals
-SM_TC03,Non-cash collection reversal,1. Reverse a transfer collection,Refused COLLECTION_NOT_CASH,Closed cash day with cash collections,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: CashReversalMysqlIT#nonCashRefused
-SM_TC04,Idempotent replay and conflict,"1. Repeat same key and content
-2. Same key, other content",Replay returns stored result; changed content 409,Closed cash day with cash collections,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: CashReversalMysqlIT#replayAndConflict
-SM_TC05,Cut-off is the count submission,1. Collect cash after the count is submitted,Collection belongs to next working day,Closed cash day with cash collections,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: CashReversalMysqlIT#cutOffIsTheSubmissionOfTheCount
-SM_TC06,Cash day closed flag,"1. Submit count
-2. Read day state",Day reported closed from submission,Closed cash day with cash collections,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: CashReversalMysqlIT#cashDayClosedFlagFromSubmission
+SM_TC01,[DEPRECATED 2026-12-09 CashReversal removed] Reversal after day close,"1. Close cash day
+2. Reverse a cash collection",Negative entry on next working day; folio balance recomputed,Closed cash day with cash collections,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,[DEPRECATED 2026-12-09 CashReversal removed] Ref: CashReversalMysqlIT#reversalAfterCloseRecomputesBalanceAndNextDay
+SM_TC02,[DEPRECATED 2026-12-09 CashReversal removed] Reversal refusals,1. Attempt reversal on voided/reversed/unclosed cases,"Each refused with its code, no row written",Closed cash day with cash collections,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,[DEPRECATED 2026-12-09 CashReversal removed] Ref: CashReversalMysqlIT#refusals
+SM_TC03,[DEPRECATED 2026-12-09 CashReversal removed] Non-cash collection reversal,1. Reverse a transfer collection,Refused COLLECTION_NOT_CASH,Closed cash day with cash collections,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,[DEPRECATED 2026-12-09 CashReversal removed] Ref: CashReversalMysqlIT#nonCashRefused
+SM_TC04,[DEPRECATED 2026-12-09 CashReversal removed] Idempotent replay and conflict,"1. Repeat same key and content
+2. Same key, other content",Replay returns stored result; changed content 409,Closed cash day with cash collections,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,[DEPRECATED 2026-12-09 CashReversal removed] Ref: CashReversalMysqlIT#replayAndConflict
+SM_TC05,[DEPRECATED 2026-12-09 CashReversal removed] Cut-off is the count submission,1. Collect cash after the count is submitted,Collection belongs to next working day,Closed cash day with cash collections,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,[DEPRECATED 2026-12-09 CashReversal removed] Ref: CashReversalMysqlIT#cutOffIsTheSubmissionOfTheCount
+SM_TC06,[DEPRECATED 2026-12-09 CashReversal removed] Cash day closed flag,"1. Submit count
+2. Read day state",Day reported closed from submission,Closed cash day with cash collections,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,[DEPRECATED 2026-12-09 CashReversal removed] Ref: CashReversalMysqlIT#cashDayClosedFlagFromSubmission
 Cross-location ticket change,,,,,,,,,,,,,,
 SM_TC07,Move both sessions across locations,1. Change a 2-session ticket to the other location,Both sessions move; a lone session is passed on unchanged,Package offered at two locations,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: CrossLocationChangeMysqlIT#bothSessionsMoveTogether_loneSessionPassedOnUnchanged
 SM_TC08,Inactive location pair,"1. Commit change to an inactive pair
 2. Approve a queued one",Refused at commit and at approval,Package offered at two locations,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: CrossLocationChangeMysqlIT#inactivePairRefusedAtCommitAndAtApproval
 SM_TC09,Old-location Staff access,"1. Move ticket
 2. Old-location Staff reads folio",Access refused,Package offered at two locations,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: CrossLocationChangeMysqlIT#staffOfTheOldLocationLoseAccessAfterTheMove
-SM_TC10,Collections follow location,"1. Collect before and after the move
-2. Close cash",Each collection in the branch of its moment,Package offered at two locations,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: CrossLocationChangeMysqlIT#collectionsAndCashCloseFollowTheLocationOfTheMoment
+SM_TC10,[DEPRECATED 2026-12-09 AbsorbedUndercharge removed] Collections follow location,"1. Collect before and after the move
+2. Close cash",Each collection in the branch of its moment,Package offered at two locations,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,[DEPRECATED 2026-12-09 AbsorbedUndercharge removed] Ref: CrossLocationChangeMysqlIT#collectionsAndCashCloseFollowTheLocationOfTheMoment
 SM_TC11,Mland remedy offer across locations,1. Offer replacement at another location,Offer handled per cross-location rules,Package offered at two locations,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: CrossLocationChangeMysqlIT#mlandOfferAcrossLocations
 Refund account storage,,,,,,,,,,,,,,
 SM_TC12,Key replacement and expiry sweep,"1. Replace encryption key
@@ -33,3 +33,4 @@ SM_TC12,Key replacement and expiry sweep,"1. Replace encryption key
 SM_TC13,Refund cap under concurrency,1. Open concurrent refunds on the same money,Total never exceeds collected,Refund requests with encrypted accounts,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: RefundAccountMysqlIT#capHoldsUnderConcurrency
 SM_TC14,Return path and token scrub,"1. Return to pending account
 2. Scrub tokens",Number and approval cleared; tokens scrubbed,Refund requests with encrypted accounts,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: RefundAccountMysqlIT#returnPathAndTokenScrub
+SM_TC16,[NEW 2026-12-13] Cash balance <5000 rounding persistence & BankRefund V222,1. Run TicketFolioPersistenceIT & BankRefundPersistenceIT,V223 rounding & encrypted bank refund flow persist cleanly,Isolated MySQL test DB,N/A,N/A,N/A,Pending,,QuocHH,N/A,N/A,N/A,Ref: ITC-003-001 (003.3)

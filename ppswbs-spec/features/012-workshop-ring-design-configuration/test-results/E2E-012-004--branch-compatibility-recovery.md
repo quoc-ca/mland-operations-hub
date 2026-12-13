@@ -27,6 +27,8 @@ test_data:
   isolation_key: e2e-012-member-004
 ---
 
+> **[DEPRECATED / SUPERSEDED — 2026-12-13]** Quy tắc tương thích theo chi nhánh/gói (`packageReference`) đã được thay thế bởi `Difficulty-Tier Workshop Mapping` 4 mức (`V235`).
+
 # E2E-012-004: Xử lý phục hồi khi chi nhánh Workshop không tương thích với thiết kế nhẫn
 
 **Ngày tạo**: 2026-11-12  

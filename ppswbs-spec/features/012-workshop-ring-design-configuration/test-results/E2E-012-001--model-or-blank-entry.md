@@ -27,6 +27,8 @@ test_data:
   isolation_key: e2e-012-guest-001
 ---
 
+> **[DEPRECATED / SUPERSEDED — 2026-12-13]** Kịch bản mở từ `/workshops/{package}/design/configure` đã lỗi thời sau `V235` (chế độ độc lập + tab 2D/3D + Member-only save). Thay thế bởi `E2E-012-025`.
+
 # E2E-012-001: Khởi đầu luồng cấu hình nhẫn Workshop từ mẫu có sẵn hoặc phôi trắng
 
 **Ngày tạo**: 2026-11-12  

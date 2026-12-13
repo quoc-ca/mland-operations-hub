@@ -18,6 +18,8 @@ cleanup:
   required: false
 ---
 
+> **[DEPRECATED / SUPERSEDED — 2026-12-13]** Đã superseded bởi `Difficulty-Tier Workshop Mapping` 4 mức (`V235`, `2026-12-05`/`12`).
+
 # E2E-012-020: Phát hiện không tương thích chi nhánh và giữ nguyên nút khám phá workshop
 
 **Ngày tạo**: 2026-11-21

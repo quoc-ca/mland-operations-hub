@@ -19,6 +19,8 @@ cleanup:
   method: delete-request-via-api
 ---
 
+> **[DEPRECATED / SUPERSEDED — 2026-12-13]** Guest tạo custom request đã bị loại bỏ (chỉ Member xác minh email được phép, `401`/`403 EMAIL_NOT_VERIFIED`). Thay thế bởi `E2E-004-031`.
+
 # E2E-004-018: Guest tạo yêu cầu thiết kế bằng mô tả văn bản (Không upload ảnh)
 
 **Ngày tạo**: 2026-11-21

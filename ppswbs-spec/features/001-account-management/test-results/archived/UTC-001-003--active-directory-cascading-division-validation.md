@@ -10,6 +10,8 @@ test_class: edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.service
 test_method: testDivisionResolution_RejectsMismatchedCommuneAndProvince
 ---
 
+> **[DEPRECATED / ARCHIVED — 2026-12-13]** Test này tham chiếu `MemberAddressService#validateAndResolveDivisions`, `MemberAddressServiceTest#testDivisionResolution_RejectsMismatchedCommuneAndProvince` không tồn tại trong code và dùng danh mục cũ `VN-2026-V1` (`00001`/`26734`). Thay thế bởi `UTC-001-008..010` (`AdministrativeDivisionService` `VN-2026-V2`).
+
 # UTC-001-003: Xác thực Phân cấp Địa giới — validateAndResolveDivisions từ chối mã Xã không trực thuộc Tỉnh hợp lệ
 
 **Date created**: 2026-11-14

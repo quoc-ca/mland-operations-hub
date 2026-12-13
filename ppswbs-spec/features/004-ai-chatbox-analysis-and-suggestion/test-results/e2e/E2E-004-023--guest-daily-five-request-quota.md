@@ -18,6 +18,8 @@ cleanup:
   required: false
 ---
 
+> **[DEPRECATED / SUPERSEDED — 2026-12-13]** Guest daily quota đã bị loại bỏ sau khi Feature `004` chuyển sang Member-only (`spec.md` `§1`).
+
 # E2E-004-023: Giới hạn 5 yêu cầu/ngày cho Guest và xử lý thông báo 429
 
 **Ngày tạo**: 2026-11-21

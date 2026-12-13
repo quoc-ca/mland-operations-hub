@@ -3,7 +3,7 @@ Test requirement,"Validate one complete business journey with happy and unhappy 
 Number of TCs,8,,,,,,,,,,,,,,,,,Pending
 Testing Round,Passed,Failed,Pending,N/A,,,,,,,,,,,,,,N/A
 Round 1,7,0,1,0,,,,,,,,,,,,,,
-Round 2,8,0,0,0,,,,,,,,,,,,,,
+Round 2,7,0,1,0,,,,,,,,,,,,,,
 Round 3,8,0,0,0,,,,,,,,,,,,,,
 Test Case ID,Test Case Description,Pre-conditions,Test Case Procedure,Expected Results,Round 1,Test date,Tester,Round 2,Test date,Tester,Round 3,Test date,Tester,Note,Evidence,,,
 Conversation flow,,,,,,,,,,,,,,,,,,
@@ -26,3 +26,7 @@ ST_CC_05,"Scope, idempotency and concurrency","Two staff, one out of scope","1. 
 Closing conversations,,,,,,,,,,,,,,,,,,
 ST_CC_06,Staff closes in-scope conversation,Claimed in-scope conversation,1. Staff clicks close,"1. Status CLOSED, composer disabled, audit recorded",Passed,2026-11-25 00:00:00,DatNT,N/A,N/A,N/A,N/A,N/A,N/A,"Ref: ppswbs-spec/features/013-staff-consultation-chat/test-results/E2E-013-010 EXECUTION (25/11/2026 23:56): Staff closed in-scope chat, status CLOSED, composer disabled, stale version returns 409.",,,,
 ST_CC_07,Staff cannot close out-of-scope conversation,Conversation in another branch,1. Staff attempts to close,"1. Safe 404; no status change, no transcript disclosure",Passed,2026-11-25 00:00:00,DatNT,N/A,N/A,N/A,N/A,N/A,N/A,"Ref: ppswbs-spec/features/013-staff-consultation-chat/test-results/E2E-013-011 EXECUTION (25/11/2026 23:56): out-of-scope close returns 404 CHAT_NOT_FOUND, no status change.",,,,
+2026-12 Audit Updates,,,,,,,,,,,,,,,,,,
+ST_CC_08,"[NEW 2026-12-13] Cloudinary image upload (max 3), SSE live stream & claim isolation",Verified Member; 2 Staff at same branch,"1. Upload 3 images to /consultations/{id}/media (base64 400, 4th blocked)
+2. Receive message over SSE /stream
+3. Non-claimant Staff reply blocked (CHAT_NOT_CLAIMED_BY_YOU)","Cloudinary upload, SSE push & claimant lock pass; desktop UI 9f11bde9 DEFERRED",N/A,N/A,N/A,Pending,,DatNT,N/A,N/A,N/A,Ref: E2E-013-021 (UI 9f11bde9 DEFERRED UI WIP),,,,

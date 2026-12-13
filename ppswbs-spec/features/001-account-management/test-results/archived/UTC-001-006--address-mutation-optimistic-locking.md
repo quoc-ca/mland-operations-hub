@@ -10,6 +10,8 @@ test_class: edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.service
 test_method: testOptimisticLocking_VersionConflict
 ---
 
+> **[DEPRECATED / ARCHIVED — 2026-12-13]** Test này tham chiếu `MemberAddressServiceTest#testOptimisticLocking_VersionConflict` chưa tồn tại trong `MemberAddressServiceTest.java` (đã có coverage ở `MemberAddressIntegrationTest`). Đã đưa vào danh sách `Planned Unit Tests` tại `EXECUTION-INDEX.md`.
+
 # UTC-001-006: Khóa lạc quan Địa chỉ — updateAddress từ chối lệnh mang version cũ với lỗi xung đột 409
 
 **Date created**: 2026-11-14

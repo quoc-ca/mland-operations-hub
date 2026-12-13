@@ -1,9 +1,9 @@
 Workflow,Customer ticket session change and change-request queue,,,,,,,,,,,,,,,,,Passed
 Test requirement,"Validate one complete business journey with happy and unhappy paths: a customer changes a ticket session, blocked changes are queued and Staff/Manager approve or reject them.",,,,,,,,,,,,,,,,,Failed
-Number of TCs,8,,,,,,,,,,,,,,,,,Pending
+Number of TCs,7,,,,,,,,,,,,,,,,,Pending
 Testing Round,Passed,Failed,Pending,N/A,,,,,,,,,,,,,,N/A
 Round 1,7,0,1,0,,,,,,,,,,,,,,
-Round 2,8,0,0,0,,,,,,,,,,,,,,
+Round 2,7,0,0,0,,,,,,,,,,,,,,
 Round 3,8,0,0,0,,,,,,,,,,,,,,
 Test Case ID,Test Case Description,Pre-conditions,Test Case Procedure,Expected Results,Round 1,Test date,Tester,Round 2,Test date,Tester,Round 3,Test date,Tester,Note,Evidence,,,
 Customer change,,,,,,,,,,,,,,,,,,

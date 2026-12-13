@@ -27,6 +27,8 @@ test_data:
   isolation_key: e2e-011-guest-002
 ---
 
+> **[DEPRECATED / SUPERSEDED — 2026-12-13]** Guest eligibility lookup (`POST /api/v1/review-eligibility/lookup`) & Guest review submission đã bị loại bỏ (`401 REVIEW_NOT_AUTHORIZED`; FE-011 chuyển sang Public-read / Member-write + Cloudinary). Thay thế bởi `E2E-011-003`.
+
 # E2E-011-002: Khách vãng lai tra cứu đơn hợp lệ, nhận handle và gửi đánh giá kèm chặn gửi trùng
 
 **Ngày tạo**: 2026-11-12  

@@ -1,10 +1,10 @@
 ,,,,,,,,,,,,,,
 Feature,008 Retail Order & Fulfillment - shipment and pickup,,,,,,,,,,,,,
 Test requirement,"Verify Staff shipment, counter pickup and Manager reconciliation endpoints, security and error mapping, plus MySQL pickup/payment flows.",,,,,,,,,,,,,
-Number of TCs,12,,,,,,,,,,,,,
+Number of TCs,16,,,,,,,,,,,,,
 Testing Round,Passed,Failed,Pending,N/A,,,,,,,,,,
 Round 1,12,0,0,0,,,,,,,,,,
-Round 2,12,0,0,0,,,,,,,,,,
+Round 2,13,0,1,2,,,,,,,,,,
 Round 3,12,0,0,0,,,,,,,,,,
 ,,,,,,,,,,,,,,
 Test Case ID,Test Case Description,Test Case Procedure,Expected Results,Pre-conditions,Round 1,Test date,Tester,Round 2,Test date,Tester,Round 3,Test date,Tester,Note
@@ -19,12 +19,13 @@ RS_TC07,Transition without next status fails validation,1. POST /{id}/transition
 RS_TC08,Transition on stale version conflicts,1. POST /{id}/transitions with old version,409,Shipment updated concurrently,Passed,20/11/2026,ThinhBT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: StaffRetailShipmentControllerTest#transitionConflictOnStaleVersion
 Pickup counter API (/api/v1/ready-ring-orders/{id}),,,,,,,,,,,,,,
 RS_TC09,Authenticated actor is passed to pickup service,1. POST /counter-cash-handovers as Staff,200 with pickup evidence,Active Staff,Passed,20/11/2026,ThinhBT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: PickupOperationsControllerTest#passesAuthenticatedActorToServiceAndReturnsEvidence
-RS_TC10,Missing identity is denied,1. POST /pickup-confirmations without identity,401/403; service not called,No authentication,Passed,20/11/2026,ThinhBT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: PickupOperationsControllerTest#missingIdentityIsDenied
+RS_TC10,[DEPRECATED CARRIER portal retired V237] Missing identity is denied,1. POST /pickup-confirmations without identity,401/403; service not called,No authentication,Passed,20/11/2026,ThinhBT,N/A,N/A,N/A,N/A,N/A,N/A,[DEPRECATED CARRIER portal retired V237] Ref: PickupOperationsControllerTest#missingIdentityIsDenied
 Reconciliation and error mapping,,,,,,,,,,,,,,
-RS_TC11,Only active Manager reads payment reconciliations,"1. GET /api/v1/manager/retail-payment-reconciliations as Manager, Staff, anonymous",Manager 200; others denied,Seeded reconciliation rows,Passed,20/11/2026,ThinhBT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: RetailPaymentReconciliationControllerTest#onlyActiveManagerCanRead
+RS_TC11,[DEPRECATED CARRIER portal retired V237] Only active Manager reads payment reconciliations,"1. GET /api/v1/manager/retail-payment-reconciliations as Manager, Staff, anonymous",Manager 200; others denied,Seeded reconciliation rows,Passed,20/11/2026,ThinhBT,N/A,N/A,N/A,N/A,N/A,N/A,[DEPRECATED CARRIER portal retired V237] Ref: RetailPaymentReconciliationControllerTest#onlyActiveManagerCanRead
 RS_TC12,Retail conflict not swallowed by global handler,1. Trigger RetailConflictException in a retail endpoint,"409 retail error body, not generic 500",Global exception handler present,Passed,20/11/2026,ThinhBT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: RetailExceptionHandlerPrecedenceTest#retailConflictIsNotSwallowedByTheGlobalCatchAllHandler
 Pickup and payment on MySQL,,,,,,,,,,,,,,
 RS_TC13,"Pickup requires paid order and assigned Staff, milestones once",1. Prepare and confirm pickup on unpaid then paid order,Rejected when unpaid/unassigned; each milestone recorded once,MySQL test DB,Passed,2026-11-26 00:00:00,KhuongDT,N/A,N/A,N/A,N/A,N/A,N/A,"Ref: RetailCatalogueMySqlIntegrationTest#pickupRequiresPaidOrderAndAssignedStaffAndRecordsEachMilestoneOnce (32/32 passed) — re-run 26/11/2026 01:18-01:21 (mvn -Dtest=..., dedicated MySQL test DB, not ppswbs_dev): PASS. Round 1 on 20/11/2026 Failed with fixture error ""Variant is not eligible for the selected location"" on a reused DB; not reproduced on a clean test DB."
 RS_TC14,"Pickup acceptance creates one order and hold, replays same command",1. Accept pickup checkout twice with same key,One order and one hold,MySQL test DB,Passed,2026-11-26 00:00:00,KhuongDT,N/A,N/A,N/A,N/A,N/A,N/A,"Ref: RetailCatalogueMySqlIntegrationTest#pickupAcceptanceCreatesOneOrderAndHoldAndReplaysSameCommand (32/32 passed) — re-run 26/11/2026 01:18-01:21 (mvn -Dtest=..., dedicated MySQL test DB, not ppswbs_dev): PASS. Round 1 on 20/11/2026 Failed with fixture error ""Variant is not eligible for the selected location"" on a reused DB; not reproduced on a clean test DB."
 RS_TC15,Late verified callback records one reconciliation without settling,"1. Expire checkout
 2. Send verified callback",One reconciliation row; no stock settlement,MySQL test DB,Passed,2026-11-26 00:00:00,KhuongDT,N/A,N/A,N/A,N/A,N/A,N/A,"Ref: RetailCatalogueMySqlIntegrationTest#verifiedLateRetailCallbackRecordsOneReconciliationWithoutSettling (32/32 passed) — re-run 26/11/2026 01:18-01:21 (mvn -Dtest=..., dedicated MySQL test DB, not ppswbs_dev): PASS. Round 1 on 20/11/2026 Failed with fixture error ""Variant is not eligible for the selected location"" on a reused DB; not reproduced on a clean test DB."
+RS_TC17,"[NEW 2026-12-13] Live GHTK create order, signed webhook, SHOP_DELIVERY & V230 refunds","1. Run GhtkWebhookControllerIT, StaffShopDeliveryIT & RetailRefundRequestIT",GHTK HMAC webhook verified; SHOP_DELIVERY transitions & V230 refund requests pass,MySQL V230+ test DB + WireMock GHTK,N/A,N/A,N/A,Pending,,ThinhBT,N/A,N/A,N/A,"Ref: ITC-008-001, ITC-008-002"

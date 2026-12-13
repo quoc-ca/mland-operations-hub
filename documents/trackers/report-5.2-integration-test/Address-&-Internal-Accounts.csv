@@ -4,7 +4,7 @@ Test requirement,"Verify address-book invariants (default, quota, delete protect
 Number of TCs,12,,,,,,,,,,,,,
 Testing Round,Passed,Failed,Pending,N/A,,,,,,,,,,
 Round 1,12,0,0,0,,,,,,,,,,
-Round 2,12,0,0,0,,,,,,,,,,
+Round 2,11,0,1,0,,,,,,,,,,
 Round 3,12,0,0,0,,,,,,,,,,
 ,,,,,,,,,,,,,,
 Test Case ID,Test Case Description,Test Case Procedure,Expected Results,Pre-conditions,Round 1,Test date,Tester,Round 2,Test date,Tester,Round 3,Test date,Tester,Note
@@ -31,3 +31,5 @@ AI_TC09,Immediate invitation resend hits cooldown,"1. Create internal account
 2. POST /api/v1/accounts/{id}/setup-invitations right away",409 INVITATION_COOLDOWN_ACTIVE,Admin signed in,Passed,20/11/2026,SonPNT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: InternalAccountAdministrationIT#whenResendingInvitationImmediately_thenFailsCooldown
 AI_TC10,Admin account cannot be suspended,1. POST /api/v1/admin/accounts/{adminId}/suspend,403 FORBIDDEN,Admin signed in; target is an ADMIN,Passed,20/11/2026,SonPNT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: AccountProtectionIT#whenAttemptToSuspendAdmin_thenForbidden
 AI_TC11,Stale version on profile edit is rejected,1. PUT /api/v1/admin/accounts/{staffId}/profile with an old version,409 OPTIMISTIC_LOCK_CONFLICT,STAFF account with newer version,Passed,20/11/2026,SonPNT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: AccountProtectionIT#whenStaleVersionProvided_thenOptimisticLockConflict
+AI_TC12,"[NEW 2026-12-13] R-INV mandatory setup invitation, V237 CARRIER removed & VN-2026-V2","1. Run InternalAccountInvitationIT & AccountAccessRulesIT
+2. Run SecurityFilterChainSyncIT & MemberAddressIntegrationTest (VN-2026-V2 + EMAIL_NOT_VERIFIED)",Setup token 48h/cooldown/collision + PENDING_SETUP 403 + zero CARRIER + VN-2026-V2 address snapshot PASS,MySQL test DB + H2,N/A,N/A,N/A,Pending,,SonPNT,N/A,N/A,N/A,"Ref: ITC-001-004, ITC-001-005 (includes 2dd010a1 FE R-CAR-RET verification)"

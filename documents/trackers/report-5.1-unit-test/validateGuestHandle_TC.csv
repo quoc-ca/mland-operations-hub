@@ -2,7 +2,7 @@
 Function Code,,REVIEW_GUESTHANDLE,,,Function Name,,,,,,validateGuestHandle,,,
 Created By,,DatNT,,,Executed By,,,,,,DatNT,,,
 Lines  of code,,29,,,Lack of test cases,,,,,,8.3,,,
-Test requirement,,Expired handles and references outside the lookup session are rejected.,,,,,,,,,,,,
+Test requirement,,[DEPRECATED — 2026-12-05 Guest lookup -> 401] Expired handles and references outside the lookup session are rejected.,,,,,,,,,,,,
 Passed,,Failed,,,Untested,,,,,,N/A/B,,,Total Test Cases
 5,,0,,,0,,,,,,3,1,1,5
 ,,,,,,,,,,,,,,

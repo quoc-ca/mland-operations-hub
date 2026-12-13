@@ -27,6 +27,8 @@ test_data:
   isolation_key: e2e-004-manager-001
 ---
 
+> **[DEPRECATED / SUPERSEDED — 2026-12-13]** Tính năng gợi ý giá bằng AI (`/api/v1/price-proposals/.../ai-suggestions`) đã bị loại bỏ khỏi spec `004` (`§2` Note).
+
 # E2E-004-004: Manager yêu cầu gợi ý giá AI và Admin xem bằng chứng kỹ thuật tách biệt
 
 **Ngày tạo**: 2026-11-12  

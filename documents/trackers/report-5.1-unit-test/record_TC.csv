@@ -2,7 +2,7 @@
 Function Code,,SETTLE_ABSORBUNDERCHARGE,,,Function Name,,,,,,record,,,
 Created By,,QuocHH,,,Executed By,,,,,,QuocHH,,,
 Lines  of code,,22,,,Lack of test cases,,,,,,8.3,,,
-Test requirement,,"Verify the per-ticket cap, finalized-folio rule, input validation and Manager-only access.",,,,,,,,,,,,
+Test requirement,,"[DEPRECATED — 2026-12-09] Verify the per-ticket cap, finalized-folio rule, input validation and Manager-only access.",,,,,,,,,,,,
 Passed,,Failed,,,Untested,,,,,,N/A/B,,,Total Test Cases
 5,,0,,,0,,,,,,3,1,1,5
 ,,,,,,,,,,,,,,

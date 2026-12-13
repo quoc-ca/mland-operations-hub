@@ -18,6 +18,8 @@ cleanup:
   required: false
 ---
 
+> **[DEPRECATED / SUPERSEDED — 2026-12-13]** Endpoint Guest tracking trả `401 DESIGN_TRACKING_NOT_SUPPORTED` từ rebaseline Member-only.
+
 # E2E-004-024: Guest tra cứu trạng thái yêu cầu thiết kế bằng mã theo dõi bảo mật
 
 **Ngày tạo**: 2026-11-21

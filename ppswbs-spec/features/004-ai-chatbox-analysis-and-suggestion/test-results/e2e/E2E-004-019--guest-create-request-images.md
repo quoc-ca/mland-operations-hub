@@ -19,6 +19,8 @@ cleanup:
   method: delete-request-via-api
 ---
 
+> **[DEPRECATED / SUPERSEDED — 2026-12-13]** Guest tạo custom request và upload ảnh đã bị loại bỏ; luồng mới của Member bắt buộc consent `2026-12-10-v2` + Cloudinary (`E2E-004-031`).
+
 # E2E-004-019: Guest tạo yêu cầu thiết kế đính kèm hình ảnh mẫu
 
 **Ngày tạo**: 2026-11-21

@@ -1,10 +1,10 @@
 ,,,,,,,,,,,,,,
 Feature,"007 Notification Management - facade, worker, templates, operations",,,,,,,,,,,,,
 Test requirement,"Verify the notification module end to end inside Spring: transactional enqueue, idempotency, SMTP worker, recovery, version pinning, retention and operator REST actions.",,,,,,,,,,,,,
-Number of TCs,12,,,,,,,,,,,,,
+Number of TCs,10,,,,,,,,,,,,,
 Testing Round,Passed,Failed,Pending,N/A,,,,,,,,,,
 Round 1,12,0,0,0,,,,,,,,,,
-Round 2,12,0,0,0,,,,,,,,,,
+Round 2,9,0,1,0,,,,,,,,,,
 Round 3,12,0,0,0,,,,,,,,,,
 ,,,,,,,,,,,,,,
 Test Case ID,Test Case Description,Test Case Procedure,Expected Results,Pre-conditions,Round 1,Test date,Tester,Round 2,Test date,Tester,Round 3,Test date,Tester,Note
@@ -42,3 +42,4 @@ NM_TC09,Multiple resends and redeliveries on one root succeed,"1. Save root SENT
 2. Resend twice
 3. Redeliver from root and from a resend
 4. Query children",4 child requests all linked to root; no unique constraint violation,Manager actor,Passed,14/11/2026,SonPNT,Failed,20/11/2026,SonPNT,Passed,2026-11-26 00:00:00,KhuongDT,Round 2 (20/11/2026 surefire): ApplicationContext failed (mailHealthContributor: Beans must not be empty). Round 3: fixed by commit 62c0793d (management.health.mail.enabled=false); NotificationManagementIT 9/9 passed 26/11/2026.
+ND_TC11,[NEW 2026-12-13] InternalAccountInvitationNotificationIT & FE-004 quote/refund events,1. Run InternalAccountInvitationNotificationIT,R-INV setup invitation and FE-004 custom order mail templates delivered via outbox,MySQL test DB + GreenMail,N/A,N/A,N/A,Pending,,ThinhBT,N/A,N/A,N/A,Ref: ITC-007-010

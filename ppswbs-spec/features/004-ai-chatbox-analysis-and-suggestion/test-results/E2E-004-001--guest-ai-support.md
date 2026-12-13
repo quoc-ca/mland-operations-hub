@@ -27,6 +27,8 @@ test_data:
   isolation_key: e2e-004-guest-001
 ---
 
+> **[DEPRECATED / SUPERSEDED — 2026-12-13]** Guest AI Support & mô hình AI cũ đã bị rút khỏi phạm vi nghiệm thu Feature `004` (chỉ còn giữ lịch sử theo `test-results/README.md`).
+
 # E2E-004-001: Trò chuyện AI Support cho Khách vãng lai và Chặn gửi yêu cầu thiết kế có ảnh
 
 **Ngày tạo**: 2026-11-12  
