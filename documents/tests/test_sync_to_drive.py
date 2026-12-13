@@ -238,7 +238,7 @@ class DriveAssetTests(unittest.TestCase):
         result = sync.validate_remote_targets(drive, sheets_api, [], [tracker()], {"tracker-1": [{"csv": "Items.csv", "sheet_name": "Items"}]})
         self.assertEqual(result["tracker-1"], [remote_sheet(1, "Other")])
         sheets_api.spreadsheets().batchUpdate.assert_not_called()
-        sheets_api.spreadsheets().values().clear.assert_not_called()
+        sheets_api.spreadsheets().values().batchClear.assert_not_called()
 
     def test_remote_preflight_rejects_wrong_document_type(self) -> None:
         drive = MagicMock()
@@ -278,7 +278,7 @@ class BestEffortSyncTests(unittest.TestCase):
             sheets_api = MagicMock()
             sheets_api.spreadsheets().get().execute.return_value = {"sheets": []}
             sheets_api.spreadsheets().batchUpdate().execute.return_value = {}
-            sheets_api.spreadsheets().values().clear().execute.return_value = {}
+            sheets_api.spreadsheets().values().batchClear().execute.return_value = {}
             sheets_api.spreadsheets().values().batchUpdate().execute.return_value = {"totalUpdatedCells": 1}
             failed = sync.process_tracker(root, tracker("broken"), drive, sheets_api, "", "", False)
             succeeded = sync.process_tracker(root, tracker("good"), drive, sheets_api, "", "", False)

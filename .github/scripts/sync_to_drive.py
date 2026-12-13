@@ -519,14 +519,18 @@ def sync_tracker(
     prepared_values: dict[tuple[str, str], list[list[str]]],
 ) -> int:
     spreadsheet_id = tracker["drive_file_id"]
+    clear_ranges = [a1_sheet_name(sheet["sheet_name"]) for sheet in desired_sheets]
+    if clear_ranges:
+        try:
+            sheets_api.spreadsheets().values().batchClear(
+                spreadsheetId=spreadsheet_id, body={"ranges": clear_ranges}
+            ).execute()
+        except Exception as exc:
+            raise SyncError(f"Failed to clear {tracker['id']}: {exc}") from exc
     batch_data: list[dict[str, Any]] = []
     for sheet in desired_sheets:
         csv_path = repo_path(root, f"{tracker['source_folder'].rstrip('/')}/{sheet['csv']}")
         sheet_range = a1_sheet_name(sheet["sheet_name"])
-        try:
-            sheets_api.spreadsheets().values().clear(spreadsheetId=spreadsheet_id, range=sheet_range, body={}).execute()
-        except Exception as exc:
-            raise SyncError(f"Failed to clear {tracker['id']} / {sheet['sheet_name']}: {exc}") from exc
         values = prepared_values[(tracker["id"], sheet["csv"])]
         if values:
             batch_data.append({"range": f"{sheet_range}!A1", "majorDimension": "ROWS", "values": values})
@@ -1133,7 +1137,7 @@ def style_tracker(
     requests = build_tracker_style_requests(tracker, desired_sheets, remote_sheets, prepared_values)
     if not requests:
         return
-    chunk_size = 500
+    chunk_size = 2500
     try:
         for idx in range(0, len(requests), chunk_size):
             sheets_api.spreadsheets().batchUpdate(
