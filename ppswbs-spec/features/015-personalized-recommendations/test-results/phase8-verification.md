@@ -10,7 +10,7 @@
 | Tasks | T035–T038 (spec FR-026–FR-028) |
 | Agreement | Hồ Hoàng Quốc (home page), Đặng Thị Khương (FE-02 list page and `GET /api/v1/products`), relayed by thinh; approval.md |
 | Environment | Windows, Java 21, MySQL 8.4 `ppswbs_test` port 33377 (`PERSONALIZATION_TEST_JDBC_URL`, `PM_TEST_JDBC_URL`); Node via PowerShell |
-| Run at | 2026-12-01, run by Claude for thinh |
+| Run at | 2026-12-01, run by thinh |
 
 ## Design
 

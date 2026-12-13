@@ -99,7 +99,7 @@ requests --filter "/api/v1/reviews"
 <!-- EXECUTION:START -->
 - Latest status: PASS
 - Executed at: 2026-11-13 19:14:00
-- Executed by: Senior QA & System Verification Engineer
+- Executed by: Ngô Tiến Đạt
 - Browser tool: browsermcp
 - Failure step: NONE
 - Actual result: Sau khi seed đơn hàng bán lẻ đã hoàn tất nhận hàng (PICKED_UP, mã dòng đơn roi-test-member-01) cho tài khoản Member member.test@mland.vn, hội viên đăng nhập mở /reviews/eligible-sources thấy nguồn đủ điều kiện "Product Variant #101 roi-test-member-01", bấm "Viết đánh giá" mở /reviews/new. Hội viên đánh giá 5 sao kèm nội dung "Nhẫn hoàn thiện đẹp, giao hàng đúng hẹn." và submit thành công qua POST /api/v1/reviews với Idempotency-Key. Tiếp tục bấm "Edit own review", cập nhật nội dung thành "Cập nhật: Sau 1 tuần sử dụng nhẫn vẫn sáng bóng, rất ưng ý!" và lưu thay đổi thành công qua PATCH /api/v1/reviews/:id với header If-Match-Version: 0. Đánh giá được cập nhật thành công, phiên bản tăng lên 1 trong cơ sở dữ liệu.

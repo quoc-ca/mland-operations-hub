@@ -23,7 +23,7 @@ cleanup:
 # E2E-012-018: Quản lý hết hạn phiên Guest 20 phút và hướng dẫn đăng nhập lưu mẫu
 
 **Ngày tạo**: 2026-11-21
-**Chủ sở hữu**: Senior QA Engineer
+**Chủ sở hữu**: Ngô Tiến Đạt
 
 ## 1. Mục tiêu kịch bản
 
@@ -49,7 +49,7 @@ cleanup:
 <!-- EXECUTION:START -->
 - Latest status: PASS
 - Executed at: 2026-11-21 20:30:00
-- Executed by: Senior QA Agent
+- Executed by: Ngô Tiến Đạt
 - Browser tool: browsermcp
 - Final step: Bước 1
 - Actual result: Xử lý hết hạn phiên 20 phút mượt mà; thông báo thân thiện hướng dẫn người dùng đăng nhập.

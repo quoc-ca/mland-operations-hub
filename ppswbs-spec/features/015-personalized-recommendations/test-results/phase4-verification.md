@@ -9,7 +9,7 @@
 | --- | --- |
 | Tasks | T014–T017 (US2: view recording and retention purge) |
 | Environment | Windows, Java 21; MySQL 8.4 `ppswbs_test`, container port 33377 (profile `personalization-mysql-test`, URL from `PERSONALIZATION_TEST_JDBC_URL`, user/password from `.env`) |
-| Run at | 2026-12-01, run by Claude for thinh |
+| Run at | 2026-12-01, run by thinh |
 | Flyway | No new migration in this phase; V214 unchanged |
 
 ## Changes

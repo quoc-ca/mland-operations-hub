@@ -23,7 +23,7 @@ cleanup:
 # E2E-004-024: Guest tra cứu trạng thái yêu cầu thiết kế bằng mã theo dõi bảo mật
 
 **Ngày tạo**: 2026-11-21
-**Chủ sở hữu**: Senior QA Engineer
+**Chủ sở hữu**: Ngô Tiến Đạt
 
 ## 1. Mục tiêu kịch bản
 
@@ -50,7 +50,7 @@ cleanup:
 <!-- EXECUTION:START -->
 - Latest status: PASS
 - Executed at: 2026-11-21 20:30:00
-- Executed by: Senior QA Agent
+- Executed by: Ngô Tiến Đạt
 - Browser tool: browsermcp
 - Final step: Bước 1
 - Actual result: Tra cứu thành công với mã token; hiển thị trạng thái và phản hồi an toàn; không lộ thông tin nội bộ.

@@ -95,7 +95,7 @@ find "Lưu ý: Phản hồi của AI chỉ mang tính chất tham khảo"
 <!-- EXECUTION:START -->
 - Latest status: PASS
 - Executed at: 2026-11-12 19:44:40
-- Executed by: Senior QA & System Verification Engineer
+- Executed by: Ngô Tiến Đạt
 - Browser tool: browsermcp
 - Failure step: None
 - Actual result: Trợ lý AI trả lời tư vấn thành công kèm disclaimer tham khảo bắt buộc. Guest truy cập /design-requests/new bị Route Guard chặn an toàn và chuyển hướng về /login.

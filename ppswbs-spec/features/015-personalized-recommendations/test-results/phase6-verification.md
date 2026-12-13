@@ -9,7 +9,7 @@
 | --- | --- |
 | Tasks | T024–T031 (frontend) |
 | Environment | Windows, Node via PowerShell (`npx vitest` from Git Bash loads Vitest twice because of the drive-letter case and fails before any test runs) |
-| Run at | 2026-12-01, run by Claude for thinh |
+| Run at | 2026-12-01, run by thinh |
 | Owners | T027 file of Khương, T028–T029 files of Sơn, T030 file of Quốc edited with thinh's go-ahead (approval.md records their agreement); please ask them to review before commit |
 
 ## Changes

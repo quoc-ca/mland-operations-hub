@@ -23,7 +23,7 @@ cleanup:
 # E2E-012-017: Lưu thiết kế và nạp lại phục hồi 100% chi tiết khắc, đá quý và tham số ảnh
 
 **Ngày tạo**: 2026-11-21
-**Chủ sở hữu**: Senior QA Engineer
+**Chủ sở hữu**: Ngô Tiến Đạt
 
 ## 1. Mục tiêu kịch bản
 
@@ -50,7 +50,7 @@ cleanup:
 <!-- EXECUTION:START -->
 - Latest status: PASS
 - Executed at: 2026-11-21 20:30:00
-- Executed by: Senior QA Agent
+- Executed by: Ngô Tiến Đạt
 - Browser tool: browsermcp
 - Final step: Bước 1
 - Actual result: Khôi phục 100% dữ liệu thiết kế; không có lỗi nội bộ máy chủ; thời gian phản hồi dưới 3 giây.

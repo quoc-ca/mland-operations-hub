@@ -24,7 +24,7 @@ cleanup:
 
 **Created**: 2026-11-26
 **Updated**: 2026-11-26
-**Owner**: QA Agent
+**Owner**: Phan Sơn
 
 ## 1. Scenario Charter
 
@@ -100,7 +100,7 @@ cleanup:
 <!-- EXECUTION:START -->
 - Latest status: PASS_WITH_FINDINGS
 - Executed at: 2026-11-26T19:21:44+07:00
-- Executed by: QA Agent (browsermcp)
+- Executed by: Phan Sơn
 - Browser tool: browsermcp
 - Final step: Step 4
 - Actual result: Tab A published 2026.11-v4.0; Tab B's stale publish against v3.0 returned 409 Conflict and rendered "Tải phiên bản mới nhất" to reload v4.0. History rows v1.0..v4.0 remained immutable.

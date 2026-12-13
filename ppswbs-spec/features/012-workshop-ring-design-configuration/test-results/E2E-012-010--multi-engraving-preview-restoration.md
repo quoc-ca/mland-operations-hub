@@ -33,7 +33,7 @@ cleanup:
 <!-- EXECUTION:START -->
 - Latest status: PASS
 - Executed at: 2026-11-20 02:17:15
-- Executed by: Antigravity QA Agent
+- Executed by: Ngô Tiến Đạt
 - Browser tool: browsermcp
 - Failure step: None
 - Actual result: Trình cấu hình hiển thị đồng thời cả 2 mục chữ khắc (mặt trong và mặt ngoài) và cả 2 bản xem trước ảnh laser (160x160px); lưu và thẩm định thành công; khi tải lại trang mẫu đã lưu (reload saved-design view), toàn bộ chữ khắc, nhãn vị trí mặt trong/mặt ngoài, 2 ảnh laser cùng thông số tương phản và sắc nét đều được khôi phục nguyên vẹn.

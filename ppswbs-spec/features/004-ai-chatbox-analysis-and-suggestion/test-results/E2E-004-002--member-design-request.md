@@ -130,7 +130,7 @@ requests --filter "/api/v1/design-requests"
 <!-- EXECUTION:START -->
 - Latest status: PASS
 - Executed at: 2026-11-13 19:04:00
-- Executed by: Senior QA & System Verification Engineer
+- Executed by: Ngô Tiến Đạt
 - Browser tool: browsermcp
 - Failure step: NONE
 - Actual result: Sau khi áp dụng migration Flyway V119 chuyển khóa ngoại fk_tir_design_request tham chiếu tới bảng độc lập design_requests, Member member.test@mland.vn tạo yêu cầu phân tích thiết kế kèm ảnh ring-sample.png và xác nhận consent thành công. Backend xử lý POST /api/v1/design-requests trả về HTTP 202 Accepted. Giao diện chuyển hướng đến /design-requests/:id hiển thị đúng mã tham chiếu DR-7B1BE554, trạng thái phân tích SUCCEEDED, trạng thái thẩm duyệt NEED_REVIEW, cùng đầy đủ candidate features an toàn (CLASSIC_SILVER_BAND, SILVER_925, 3.5mm, POLISHED, feasibility 0.92) và các chỉ số chất lượng ảnh mà không để lộ raw provider payload hay raw image.

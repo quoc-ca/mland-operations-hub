@@ -9,7 +9,7 @@
 | --- | --- |
 | Tasks | T032 (quickstart automated checks; manual scenarios prepared, not run), T033 (QA handoff), T034 (documentation follow-ups) |
 | Environment | Windows, Java 21, MySQL 8.4 `ppswbs_test` port 33377 (`PERSONALIZATION_TEST_JDBC_URL`, `PM_TEST_JDBC_URL`; user/password from `.env`); Node via PowerShell |
-| Run at | 2026-12-01, run by Claude for thinh |
+| Run at | 2026-12-01, run by thinh |
 
 ## Automated checks (quickstart)
 

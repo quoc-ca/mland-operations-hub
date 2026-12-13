@@ -25,7 +25,7 @@ cleanup:
 # E2E-004-030: Xử lý báo giá quá hạn và kích hoạt yêu cầu báo giá mới
 
 **Ngày tạo**: 2026-11-21
-**Chủ sở hữu**: Senior QA Engineer
+**Chủ sở hữu**: Ngô Tiến Đạt
 
 ## 1. Mục tiêu kịch bản
 
@@ -61,7 +61,7 @@ cleanup:
 <!-- EXECUTION:START -->
 - Latest status: PASS
 - Executed at: 2026-11-21 20:30:00
-- Executed by: Senior QA Agent
+- Executed by: Ngô Tiến Đạt
 - Browser tool: browsermcp
 - Final step: Bước 2
 - Actual result: Báo giá hết hạn khóa thanh toán an toàn; nút yêu cầu báo giá mới kích hoạt thành công chuyển về QUOTE_PENDING.

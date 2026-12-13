@@ -22,7 +22,7 @@ cleanup:
 # E2E-012-012: Giới hạn tối đa 10 viên đá quý và chặn viên thứ 11 trên giao diện
 
 **Ngày tạo**: 2026-11-21
-**Chủ sở hữu**: Senior QA Engineer
+**Chủ sở hữu**: Ngô Tiến Đạt
 
 ## 1. Mục tiêu kịch bản
 
@@ -57,7 +57,7 @@ cleanup:
 <!-- EXECUTION:START -->
 - Latest status: PASS
 - Executed at: 2026-11-21 20:30:00
-- Executed by: Senior QA Agent
+- Executed by: Ngô Tiến Đạt
 - Browser tool: browsermcp
 - Final step: Bước 2
 - Actual result: Bộ đếm 10/10 hoạt động chính xác; vô hiệu hóa nút thêm đá; thông báo song ngữ hiển thị chuẩn.

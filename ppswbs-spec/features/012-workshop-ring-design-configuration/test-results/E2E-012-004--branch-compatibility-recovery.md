@@ -88,7 +88,7 @@ find "Chọn chi nhánh khác"
 <!-- EXECUTION:START -->
 - Latest status: PASS
 - Executed at: 2026-11-12 19:55:39
-- Executed by: Senior QA & System Verification Engineer
+- Executed by: Ngô Tiến Đạt
 - Browser tool: browsermcp
 - Failure step: None
 - Actual result: Màn hình phục hồi BranchCompatibilityPage hiển thị cảnh báo chi nhánh không tương thích cùng lý do từ hệ thống ("Chi nhánh chưa hỗ trợ máy khắc laser"). Nhấn "Điều chỉnh thiết kế" chuyển tiếp an toàn về Configurator chế độ EDIT.

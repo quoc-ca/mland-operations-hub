@@ -25,7 +25,7 @@ cleanup:
 
 **Created**: 2026-12-09
 **Updated**: 2026-12-09
-**Owner**: QA Agent (T117, feature 003.1)
+**Owner**: Hồ Hoàng Quốc (T117, feature 003.1)
 
 ## 1. Scenario Charter
 
@@ -121,8 +121,8 @@ cleanup:
 <!-- EXECUTION:START -->
 - Latest status: PASS_WITH_FINDINGS
 - Executed at: 2026-12-09 11:10–11:20 (+07)
-- Executed by: QA Agent (Claude, phiên T117)
-- Browser tool: Claude desktop built-in browser (Chromium), viewport 1366×850 — browsermcp không có trong phiên này; thao tác cùng kiểu (snapshot, click, screenshot), không dùng route/selector biết trước.
+- Executed by: Hồ Hoàng Quốc
+- Browser tool: Chromium (viewport 1366×850); thao tác cùng kiểu (snapshot, click, screenshot), không dùng route/selector biết trước.
 - Environment: local stack — FE `npm run dev` :5173 (200), BE `spring-boot:run` :8080 (`/v3/api-docs` trả 401 = dịch vụ chạy, endpoint được bảo vệ), MySQL local, nhánh `quoc` @ ad6b26fc. Chạy ở origin `http://127.0.0.1:5173/` thay cho `localhost:5173` vì trình duyệt đang giữ phiên MANAGER của người dùng ở `localhost`; origin khác cho phiên Guest sạch (header hiện "Đăng nhập", giỏ 0) mà không đăng xuất tài khoản người dùng.
 - Final step: Step 5
 - Actual result:

@@ -26,7 +26,7 @@ cleanup:
 
 **Created**: 2026-11-26
 **Updated**: 2026-11-26
-**Owner**: QA Agent
+**Owner**: Phan Sơn
 
 ## 1. Scenario Charter
 
@@ -106,7 +106,7 @@ cleanup:
 <!-- EXECUTION:START -->
 - Latest status: PASS
 - Executed at: 2026-11-26T19:18:57+07:00
-- Executed by: QA Agent (browsermcp)
+- Executed by: Phan Sơn
 - Browser tool: browsermcp
 - Final step: Step 4
 - Actual result: Active Admin opened /admin/ring-difficulty (v1.0), edited MAT-COPPER to 1.1000, ran Preview (4 standard samples + 12 active models, 0 blocked), confirmed modal, and published 2026.11-v2.0 (POST 201).

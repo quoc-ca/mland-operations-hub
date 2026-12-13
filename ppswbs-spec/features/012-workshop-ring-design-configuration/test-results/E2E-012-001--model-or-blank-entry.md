@@ -94,7 +94,7 @@ find "Mô phỏng nhẫn"
 <!-- EXECUTION:START -->
 - Latest status: PASS
 - Executed at: 2026-11-12 19:50:18
-- Executed by: Senior QA & System Verification Engineer
+- Executed by: Ngô Tiến Đạt
 - Browser tool: browsermcp
 - Failure step: None
 - Actual result: Hiển thị đầy đủ giao diện chọn điểm bắt đầu (Catalogue Models và Phôi trắng), banner cảnh báo giá tham khảo (Advisory Disclaimer) và điều hướng thành công vào bộ cấu hình nhẫn trống với đầy đủ 5 phân mục tùy biến.

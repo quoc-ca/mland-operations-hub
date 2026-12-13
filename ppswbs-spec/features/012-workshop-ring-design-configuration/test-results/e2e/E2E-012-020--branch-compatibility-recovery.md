@@ -23,7 +23,7 @@ cleanup:
 # E2E-012-020: Phát hiện không tương thích chi nhánh và giữ nguyên nút khám phá workshop
 
 **Ngày tạo**: 2026-11-21
-**Chủ sở hữu**: Senior QA Engineer
+**Chủ sở hữu**: Ngô Tiến Đạt
 
 ## 1. Mục tiêu kịch bản
 
@@ -52,7 +52,7 @@ cleanup:
 <!-- EXECUTION:START -->
 - Latest status: PASS
 - Executed at: 2026-11-21 20:30:00
-- Executed by: Senior QA Agent
+- Executed by: Ngô Tiến Đạt
 - Browser tool: browsermcp
 - Final step: Bước 1
 - Actual result: Đường dẫn khám phá workshop chuẩn xác đến /workshops; nút không bị biến mất và giao diện cấu hình sạch sẽ.

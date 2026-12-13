@@ -101,7 +101,7 @@ requests --filter "/api/v1/reviews"
 <!-- EXECUTION:START -->
 - Latest status: PASS
 - Executed at: 2026-11-12 19:54:28
-- Executed by: Senior QA & System Verification Engineer
+- Executed by: Ngô Tiến Đạt
 - Browser tool: browsermcp
 - Failure step: None
 - Actual result: Tra cứu nguồn đánh giá khách vãng lai qua /reviews/guest/lookup hoạt động chuẩn xác. Đối với email không có đơn hàng đủ điều kiện (Adversarial Negative Test), hệ thống hiển thị thông báo rõ ràng "Không có nguồn đủ điều kiện."

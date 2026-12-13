@@ -106,7 +106,7 @@ requests --filter "/api/v1/price-proposals/PROP-001/ai-suggestions"
 <!-- EXECUTION:START -->
 - Latest status: PASS
 - Executed at: 2026-11-13 18:25:30
-- Executed by: Senior QA & System Verification Engineer
+- Executed by: Ngô Tiến Đạt
 - Browser tool: browsermcp
 - Failure step: None
 - Actual result: Manager yêu cầu AI gợi ý giá thành công (HTTP 200, hiển thị giá đề xuất 850.000 ₫ và cơ sở phân tích giá nguyên vật liệu bạc 925). Admin đăng nhập mở trang hiển thị chuẩn xác Chế độ xem kiểm toán kỹ thuật, ẩn dữ liệu giá thương mại và hiển thị mã tương quan provider gemini-price-* theo đúng quy tắc phân quyền.

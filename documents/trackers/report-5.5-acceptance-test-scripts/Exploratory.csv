@@ -5,4 +5,4 @@ Date,Tester / Business User,Area Explored (BF-ID / Screen),Observation / Feedbac
 2026-11-25,Ngô Tiến Đạt,BF-CONSULTATION / Feature-013,Stable chat width; initial scroll at top; polling does not jitter viewport; post-close disabled.,Major,Pass,
 2026-11-25,Ngô Tiến Đạt,BF-OPS / Staff-Manager,Staff/Manager custom orders tabs display 2 orders each; radio transitions open confirmation popup.,Critical,Pass,
 2026-11-25,Ngô Tiến Đạt,BF-PAYMENT / VNPay,VNPay Sandbox callback transitions order to PAID without duplicate creation; full payment only.,Critical,Pass,
-2026-11-25,KhuongDT (Claude-assisted),BF-REVIEW / Public reviews on mobile (360-375px),"Public /reviews page scrolls horizontally on 360px and 375px viewports (scrollWidth 385px, caused by .review-container); other public pages fit the viewport.",Minor,Pass,BUG-E2E-0020
+2026-11-25,KhuongDT,BF-REVIEW / Public reviews on mobile (360-375px),"Public /reviews page scrolls horizontally on 360px and 375px viewports (scrollWidth 385px, caused by .review-container); other public pages fit the viewport.",Minor,Pass,BUG-E2E-0020

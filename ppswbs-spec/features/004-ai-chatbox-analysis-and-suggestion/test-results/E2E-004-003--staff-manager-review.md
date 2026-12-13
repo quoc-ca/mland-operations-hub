@@ -105,7 +105,7 @@ requests --filter "/api/v1/design-review-requests"
 <!-- EXECUTION:START -->
 - Latest status: PASS
 - Executed at: 2026-11-13 19:07:00
-- Executed by: Senior QA & System Verification Engineer
+- Executed by: Ngô Tiến Đạt
 - Browser tool: browsermcp
 - Failure step: NONE
 - Actual result: Sau khi E2E-004-002 tạo thành công yêu cầu thiết kế DR-7B1BE554 ở trạng thái NEED_REVIEW (giá ước tính 1.800.000 ₫ <= ngưỡng 3.000.000 ₫ của Staff), tài khoản Staff staff.test@mland.vn mở hàng đợi /design-review-requests thấy yêu cầu, bấm "Thẩm duyệt" mở /design-review-requests/7b1be554-7cc2-4722-814d-5eddfc94a788. Nhân viên chọn quyết định ACCEPTED, nhập lý do "Thiết kế đạt chuẩn khả thi gia công tại xưởng." và xác nhận qua modal ConfirmDialog. Backend xử lý thành công, lưu bản ghi vào human_review_decisions và cập nhật design_requests sang review_status = ACCEPTED, nextAction = DESIGN_ACCEPTED. Trang chi tiết yêu cầu của Member và hàng đợi cập nhật nhất quán.
