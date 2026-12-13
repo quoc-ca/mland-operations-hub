@@ -35,7 +35,7 @@ export default function RingModelSelectionPage() {
           className="ring-btn-secondary"
           onClick={() => navigate('/design/rings')}
         >
-          ← {t('backToModels')}
+          ← {t('models.backToEntry')}
         </button>
         <div role="tablist" aria-label="2D / 3D" style={{ display: 'flex', gap: '0.5rem', marginTop: '1rem' }}>
           <button
@@ -47,7 +47,7 @@ export default function RingModelSelectionPage() {
             style={{ width: 'auto' }}
             onClick={() => setSearchParams({ renderMode: '2D' }, { replace: true })}
           >
-            Mẫu 2D
+            {t('models.tab2d')}
           </button>
           <button
             type="button"
@@ -58,7 +58,7 @@ export default function RingModelSelectionPage() {
             style={{ width: 'auto' }}
             onClick={() => setSearchParams({ renderMode: '3D' }, { replace: true })}
           >
-            Mẫu 3D
+            {t('models.tab3d')}
           </button>
         </div>
       </div>
@@ -78,7 +78,7 @@ export default function RingModelSelectionPage() {
       {!loading && !error && models.length === 0 && (
         <div data-testid="models-empty-state" style={{ textAlign: 'center', padding: '3rem', color: '#64748b' }}>
           {activeRenderMode === '3D'
-            ? 'Chưa có mẫu nhẫn 3D gợi ý nào đang hoạt động.'
+            ? t('models.empty3d')
             : t('models.empty')}
           <div style={{ marginTop: '1rem' }}>
             <button
@@ -167,15 +167,6 @@ export default function RingModelSelectionPage() {
               {model.thicknessMm && model.bandWidthMm && (
                 <div style={{ fontSize: '0.8rem', color: '#475569', marginBottom: '0.35rem' }}>
                   📐 {model.ringSize ? `Size ${model.ringSize} · ` : ''}Dày {model.thicknessMm}mm · Rộng {model.bandWidthMm}mm
-                </div>
-              )}
-              {!model.isStaticFallback && model.estimatedPrice != null ? (
-                <div style={{ fontSize: '0.88rem', fontWeight: 600, color: '#0369a1', marginBottom: '0.4rem' }}>
-                  💰 Ước tính: {Number(model.estimatedPrice).toLocaleString('vi-VN')} đ
-                </div>
-              ) : (
-                <div style={{ fontSize: '0.88rem', fontWeight: 600, color: '#64748b', marginBottom: '0.4rem' }}>
-                  {t('models.pricePending')}
                 </div>
               )}
               {model.difficultyScore !== undefined && (() => {

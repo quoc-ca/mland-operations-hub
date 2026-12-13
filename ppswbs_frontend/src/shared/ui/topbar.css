@@ -503,6 +503,7 @@ html {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
+  background: #ffffff;
 }
 
 .app-layout-content {
@@ -513,6 +514,7 @@ html {
   padding-inline: 10px;
   width: 100%;
   box-sizing: border-box;
+  background: #ffffff;
 }
 
 .app-layout-content > * {

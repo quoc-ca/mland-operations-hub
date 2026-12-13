@@ -1,15 +1,33 @@
-/* Feature-012 Workshop Ring Design Configuration Stylesheet */
+/* Feature-012 Workshop Ring Design Configuration Stylesheet — Atelier Light */
 
 .ring-design-container {
+  --ring-bg: #ffffff;
+  --ring-surface: #f8f9fa;
+  --ring-text: #1a1a1a;
+  --ring-text-muted: #5b636e;
+  --ring-accent: #eedc35;
+  --ring-accent-hover: #dfcc20;
+  --ring-border: #e5e7eb;
+  --ring-font-display: 'Oswald', sans-serif;
+  --ring-font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+
   width: 100%;
   max-width: none;
   margin: 0;
-  padding: 36px 0 56px;
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-  color: #1a1a1a;
+  padding: 36px 24px 56px;
+  font-family: var(--ring-font-sans);
+  color: var(--ring-text);
+  background: var(--ring-bg);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   min-height: calc(100vh - 220px);
+  box-sizing: border-box;
+}
+
+.ring-design-container *,
+.ring-design-container *::before,
+.ring-design-container *::after {
+  box-sizing: border-box;
 }
 
 .ring-design-container button,
@@ -21,39 +39,159 @@
 
 .ring-design-header {
   margin-bottom: 2rem;
-  border-bottom: 1px solid #e2e8f0;
+  border-bottom: 1px solid var(--ring-border);
   padding-bottom: 1.5rem;
 }
 
 .ring-design-title {
-  font-family: 'Oswald', sans-serif;
+  font-family: var(--ring-font-display);
   font-size: 36px;
   font-weight: 700;
   letter-spacing: 0.02em;
   text-transform: uppercase;
-  color: #1a1a1a;
-  color: #0f172a;
+  color: var(--ring-text);
   margin: 0 0 0.5rem;
 }
 
 .ring-design-subtitle {
   font-size: 1.05rem;
-  color: #64748b;
+  color: var(--ring-text-muted);
   margin: 0 0 1rem;
   line-height: 1.5;
 }
 
 .ring-notice-banner {
-  background: #f8fafc;
-  border-left: 4px solid #b45309;
+  background: var(--ring-surface);
+  border: 1px solid var(--ring-border);
+  border-left: 4px solid var(--ring-accent);
   padding: 0.85rem 1.25rem;
-  border-radius: 4px;
+  border-radius: 6px;
   font-size: 0.9rem;
-  color: #78350f;
+  color: var(--ring-text);
   display: flex;
   align-items: center;
   gap: 0.75rem;
   margin-top: 0.75rem;
+}
+
+/* ==========================================================================
+   Ring Design Entry Page (/design/rings) — 12-Column Atelier Light Grid
+   ========================================================================== */
+.ring-entry-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 1.5rem 20px;
+  width: 100%;
+}
+
+.ring-entry-col-12 {
+  grid-column: 1 / -1;
+}
+
+.ring-entry-starting-section {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.ring-entry-section-title {
+  font-family: var(--ring-font-display);
+  font-size: 1.5rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  color: var(--ring-text);
+  margin: 0;
+}
+
+.ring-entry-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.ring-entry-card {
+  grid-column: span 4;
+  position: relative;
+  overflow: hidden;
+  min-height: 280px;
+  background: var(--ring-surface);
+  border: 1px solid var(--ring-border);
+  border-radius: 12px;
+  padding: 1.75rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 1.5rem;
+  cursor: pointer;
+  transition: border-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.ring-entry-card:hover {
+  border-color: var(--ring-text);
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px rgba(26, 26, 26, 0.08);
+}
+
+.ring-entry-card--plain {
+  background: linear-gradient(135deg, var(--ring-bg) 0%, var(--ring-surface) 100%);
+}
+
+.ring-entry-card--bg::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: var(--ring-entry-bg-image);
+  background-size: cover;
+  background-position: center right;
+  z-index: 0;
+}
+
+.ring-entry-card--bg::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.97) 0%,
+    rgba(248, 249, 250, 0.9) 44%,
+    rgba(255, 255, 255, 0.18) 100%
+  );
+  z-index: 1;
+}
+
+.ring-entry-card-body,
+.ring-entry-card-actions {
+  position: relative;
+  z-index: 2;
+}
+
+.ring-entry-card-title {
+  font-family: var(--ring-font-display);
+  font-size: 1.35rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.015em;
+  color: var(--ring-text);
+  margin: 0 0 0.6rem;
+}
+
+.ring-entry-card-desc {
+  font-size: 0.92rem;
+  color: var(--ring-text-muted);
+  line-height: 1.55;
+  margin: 0;
+  max-width: 90%;
+}
+
+@media (max-width: 767px) {
+  .ring-design-container {
+    padding: 24px 16px 40px;
+  }
+  .ring-entry-card {
+    grid-column: span 12;
+    min-height: 220px;
+  }
 }
 
 /* Two-column layout for Configurator */
@@ -443,12 +581,12 @@
 
 /* Action Buttons */
 .ring-btn-primary {
-  background: #0f172a;
-  color: #ffffff;
-  border: none;
+  background: var(--ring-text, #1a1a1a);
+  color: var(--ring-bg, #ffffff);
+  border: 1px solid var(--ring-text, #1a1a1a);
   border-radius: 8px;
   padding: 0.85rem 1.5rem;
-  font-size: 1rem;
+  font-size: 0.95rem;
   font-weight: 600;
   cursor: pointer;
   transition: all 0.2s ease;
@@ -460,7 +598,9 @@
 }
 
 .ring-btn-primary:hover:not(:disabled) {
-  background: #1e293b;
+  background: var(--ring-accent, #eedc35);
+  color: var(--ring-text, #1a1a1a);
+  border-color: var(--ring-accent, #eedc35);
   transform: translateY(-1px);
 }
 
@@ -470,9 +610,9 @@
 }
 
 .ring-btn-secondary {
-  background: #ffffff;
-  color: #334155;
-  border: 1px solid #cbd5e1;
+  background: var(--ring-bg, #ffffff);
+  color: var(--ring-text, #1a1a1a);
+  border: 1px solid var(--ring-border, #e5e7eb);
   border-radius: 8px;
   padding: 0.75rem 1.25rem;
   font-size: 0.95rem;
@@ -482,7 +622,8 @@
 }
 
 .ring-btn-secondary:hover {
-  background: #f8fafc;
+  background: var(--ring-surface, #f8f9fa);
+  border-color: var(--ring-text, #1a1a1a);
 }
 
 /* Error Notice & Recovery Card */

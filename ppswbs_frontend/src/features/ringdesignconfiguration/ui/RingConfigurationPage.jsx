@@ -241,7 +241,7 @@ export default function RingConfigurationPage() {
   if (optionsLoading || initialLoading) {
     return (
       <div className="ring-design-container" style={{ textAlign: 'center', padding: '4rem' }}>
-        <p>Đang tải cấu hình thiết kế...</p>
+        <p>{t('cfg.loading')}</p>
       </div>
     );
   }
@@ -438,7 +438,7 @@ export default function RingConfigurationPage() {
       )}
       {optionsError && (
         <div className="ring-error-card" role="alert">
-          {optionsError.message || 'Không thể tải tùy chọn gói workshop.'}
+          {optionsError.message || t('cfg.optionsError')}
         </div>
       )}
       {commandError && (
@@ -781,7 +781,6 @@ export default function RingConfigurationPage() {
                           )}
                           <h4 className="ring-option-name" style={{ margin: 0 }}>{mat.name}</h4>
                         </div>
-                        <div className="ring-option-desc">{mat.description}</div>
                         {isDisabled && mat.unavailableReason === 'DIFFICULTY_SCORE_PENDING' && (
                           <div style={{ fontSize: '0.75rem', color: '#b45309', marginTop: '0.25rem' }} data-testid={`option-pending-${mat.reference}`}>
                             {lang === 'en' ? 'Difficulty score pending Admin publication' : 'Đang chờ Admin cập nhật điểm độ khó'}

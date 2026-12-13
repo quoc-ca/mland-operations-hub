@@ -428,9 +428,6 @@ export default function RingConfiguration3DPage() {
                     )}
                     <h4 className="ring-3d-option-title">{localizeBilingualName(m.name, lang)}</h4>
                   </div>
-                  {lang === 'vi' && m.description && (
-                    <div className="ring-3d-option-desc">{m.description}</div>
-                  )}
                   <div className="ring-3d-option-price">
                     {wholeMoney(fmt, m.unitPrice)} {t('threed.perQuota')}
                   </div>
