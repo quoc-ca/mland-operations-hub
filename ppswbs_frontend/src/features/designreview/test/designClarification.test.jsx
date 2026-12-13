@@ -15,6 +15,7 @@ const mockApi = {
   reviseCustomDesignRequest: vi.fn(),
   getCustomDesignQuote: vi.fn(),
   recordReviewDecision: vi.fn(),
+  listMyCustomOrders: vi.fn().mockResolvedValue({ items: [] }),
 };
 
 const mockWorkshopRingApi = {
@@ -583,5 +584,91 @@ describe('Clarification Required Flow & Status Correction on DesignDetailPage', 
     fireEvent.click(modal);
     expect(screen.queryByTestId('clarify-revision-modal')).not.toBeInTheDocument();
     expect(document.body.style.overflow).not.toBe('hidden');
+  });
+
+  it('hides clarification response box when ACCEPTED after clarification and shows "Tới thanh toán" for valid payable order', async () => {
+    mockApi.getDesignRequest.mockResolvedValue({
+      id: 'REQ-ACC-001',
+      requestReference: 'DR-ACC-001',
+      reviewStatus: 'ACCEPTED',
+      requestVersion: 15,
+      decisionExplanation: 'Thiết kế đạt chuẩn gia công.',
+      description: 'Nhẫn bạc\n\n--- [Phản hồi làm rõ từ khách hàng] ---\nclarification 1',
+    });
+    mockApi.listMyCustomOrders.mockResolvedValue({
+      items: [
+        {
+          id: 'ORD-001',
+          customOrderReference: 'CO-001',
+          designRequestId: 'REQ-ACC-001',
+          status: 'FULL_PAYMENT_PENDING',
+          quote: {
+            status: 'QUOTE_ACTIVE',
+            expiresAt: new Date(Date.now() + 86400000).toISOString(),
+          },
+        },
+      ],
+    });
+
+    render(
+      <AuthContext.Provider value={authValue}>
+        <MemoryRouter initialEntries={['/design-requests/REQ-ACC-001']}>
+          <Routes>
+            <Route path="/design-requests/:designRequestId" element={<DesignDetailPage />} />
+          </Routes>
+        </MemoryRouter>
+      </AuthContext.Provider>
+    );
+
+    expect(await screen.findByTestId('decision-notice-box')).toBeInTheDocument();
+    expect(screen.getByText(/Thiết kế đạt chuẩn gia công\./)).toBeInTheDocument();
+    expect(screen.queryByTestId('member-clarification-response-box')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Phản hồi làm rõ đã gửi/)).not.toBeInTheDocument();
+
+    const checkoutBtn = await screen.findByTestId('go-to-checkout-btn');
+    expect(checkoutBtn).toHaveTextContent('Tới thanh toán');
+    expect(checkoutBtn).toHaveAttribute('href', '/account/my-custom-orders/CO-001/checkout');
+  });
+
+  it('does not show "Tới thanh toán" when ACCEPTED order is expired or already paid', async () => {
+    mockApi.getDesignRequest.mockResolvedValue({
+      id: 'REQ-ACC-EXP',
+      requestReference: 'DR-ACC-EXP',
+      reviewStatus: 'ACCEPTED',
+      requestVersion: 3,
+      decisionExplanation: '',
+      description: 'Nhẫn vàng',
+    });
+    mockApi.listMyCustomOrders.mockResolvedValue({
+      items: [
+        {
+          id: 'ORD-EXP',
+          customOrderReference: 'CO-EXP',
+          designRequestId: 'REQ-ACC-EXP',
+          status: 'FULL_PAYMENT_PENDING',
+          quote: {
+            status: 'QUOTE_ACTIVE',
+            expiresAt: new Date(Date.now() - 86400000).toISOString(),
+          },
+        },
+      ],
+    });
+
+    render(
+      <AuthContext.Provider value={authValue}>
+        <MemoryRouter initialEntries={['/design-requests/REQ-ACC-EXP']}>
+          <Routes>
+            <Route path="/design-requests/:designRequestId" element={<DesignDetailPage />} />
+          </Routes>
+        </MemoryRouter>
+      </AuthContext.Provider>
+    );
+
+    expect(await screen.findByTestId('decision-notice-box')).toBeInTheDocument();
+    expect(screen.getByText(/Không có ghi chú thêm/)).toBeInTheDocument();
+    await waitFor(() => {
+      expect(mockApi.listMyCustomOrders).toHaveBeenCalled();
+    });
+    expect(screen.queryByTestId('go-to-checkout-btn')).not.toBeInTheDocument();
   });
 });

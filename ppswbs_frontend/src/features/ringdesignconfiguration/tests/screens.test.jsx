@@ -510,6 +510,7 @@ describe('Feature-012 Workshop Ring Design Configuration Screens', () => {
 
     it('displays saved designs list when signed in as member', async () => {
       signInAs('MEMBER');
+      const user = userEvent.setup();
       mockFetch({
         'GET /api/v1/accounts/me/profile': json(200, { role: 'MEMBER' }),
         'GET /api/v1/workshop-designs': json(200, [
@@ -534,11 +535,19 @@ describe('Feature-012 Workshop Ring Design Configuration Screens', () => {
       open('/my/designs', { session: fakeSession('signed-in') });
 
       expect(await screen.findByTestId('member-design-history-page')).toBeInTheDocument();
-      expect(await screen.findByText('DSG-DEMO-MEMBER-01')).toBeInTheDocument();
-      expect(screen.getByText('250.000 ₫')).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Xem chi tiết →' })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Chỉnh sửa' })).toBeInTheDocument();
+      const card = await screen.findByTestId('design-item-DSG-DEMO-MEMBER-01');
+      expect(card).toBeInTheDocument();
+      expect(screen.getByText('Mẫu nhẫn 2D - Na/Na')).toBeInTheDocument();
+      expect(screen.getByTestId('design-difficulty-DSG-DEMO-MEMBER-01')).toHaveTextContent('Dễ (2.0)');
+      expect(screen.queryByText('250.000 ₫')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Xem chi tiết/ })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Chỉnh sửa/ })).toBeInTheDocument();
       expect(screen.getByTestId('delete-design-btn-DSG-DEMO-MEMBER-01')).toBeInTheDocument();
+
+      await user.click(card);
+      await waitFor(() => {
+        expect(screen.queryByTestId('member-design-history-page')).not.toBeInTheDocument();
+      });
     });
 
     it('shows confirmation popup with warning when delete button is clicked and soft deletes on confirm', async () => {
@@ -626,9 +635,9 @@ describe('Feature-012 Workshop Ring Design Configuration Screens', () => {
       open('/my/designs', { session: fakeSession('signed-in') });
 
       // Page 1 should show first 5 items (DSG-PAGE-1 to DSG-PAGE-5)
-      expect(await screen.findByText('DSG-PAGE-1')).toBeInTheDocument();
-      expect(screen.getByText('DSG-PAGE-5')).toBeInTheDocument();
-      expect(screen.queryByText('DSG-PAGE-6')).not.toBeInTheDocument();
+      expect(await screen.findByTestId('design-item-DSG-PAGE-1')).toBeInTheDocument();
+      expect(screen.getByTestId('design-item-DSG-PAGE-5')).toBeInTheDocument();
+      expect(screen.queryByTestId('design-item-DSG-PAGE-6')).not.toBeInTheDocument();
 
       // Check pagination info
       expect(screen.getByTestId('workshop-pagination-info')).toHaveTextContent('Hiển thị 1–5 trên tổng số 12 mục');
@@ -638,10 +647,82 @@ describe('Feature-012 Workshop Ring Design Configuration Screens', () => {
       await user.click(nextBtn);
 
       // Page 2 should show DSG-PAGE-6 to DSG-PAGE-10
-      expect(await screen.findByText('DSG-PAGE-6')).toBeInTheDocument();
-      expect(screen.getByText('DSG-PAGE-10')).toBeInTheDocument();
-      expect(screen.queryByText('DSG-PAGE-1')).not.toBeInTheDocument();
+      expect(await screen.findByTestId('design-item-DSG-PAGE-6')).toBeInTheDocument();
+      expect(screen.getByTestId('design-item-DSG-PAGE-10')).toBeInTheDocument();
+      expect(screen.queryByTestId('design-item-DSG-PAGE-1')).not.toBeInTheDocument();
       expect(screen.getByTestId('workshop-pagination-info')).toHaveTextContent('Hiển thị 6–10 trên tổng số 12 mục');
+    });
+
+    it('displays 2D/3D label with DD/MM from createdAt (fallback Na/Na) and filters saved designs by day/month', async () => {
+      signInAs('MEMBER');
+      const user = userEvent.setup();
+      mockFetch({
+        'GET /api/v1/accounts/me/profile': json(200, { role: 'MEMBER' }),
+        'GET /api/v1/workshop-designs': json(200, [
+          {
+            designId: 'DSG-2D-NOV',
+            packageReference: 'PKG-COUPLE-01',
+            status: 'SAVED',
+            designVersion: 1,
+            estimatedPrice: '300000.00',
+            createdAt: '2026-11-14T10:00:00Z',
+            componentSnapshot: {
+              renderMode: '2D',
+              materialReference: 'MAT-SILVER-925',
+              shapeReference: 'SHP-CLASSIC-ROUND',
+              ringSize: '8',
+              components: [],
+            },
+          },
+          {
+            designId: 'DSG-3D-DEC',
+            packageReference: 'PKG-COUPLE-01',
+            status: 'SAVED',
+            designVersion: 1,
+            estimatedPrice: '500000.00',
+            createdAt: '2026-12-05T10:00:00Z',
+            componentSnapshot: {
+              renderMode: '3D',
+              sectorCount: 1,
+              materialReference: 'MAT-SILVER-925',
+              ringSize: '9',
+              components: [],
+            },
+          },
+          {
+            designId: 'DSG-NO-DATE',
+            packageReference: 'PKG-COUPLE-01',
+            status: 'SAVED',
+            designVersion: 1,
+            estimatedPrice: '400000.00',
+            componentSnapshot: {
+              renderMode: '2D',
+              materialReference: 'MAT-SILVER-925',
+              shapeReference: 'SHP-CLASSIC-ROUND',
+              ringSize: '10',
+              components: [],
+            },
+          },
+        ]),
+      });
+
+      open('/my/designs', { session: fakeSession('signed-in') });
+
+      expect(await screen.findByText('Mẫu nhẫn 2D - 14/11')).toBeInTheDocument();
+      expect(screen.getByText('Mẫu nhẫn 3D - 05/12')).toBeInTheDocument();
+      expect(screen.getByText('Mẫu nhẫn 2D - Na/Na')).toBeInTheDocument();
+
+      const filterInput = screen.getByTestId('design-date-filter-input');
+      await user.type(filterInput, '05/12');
+
+      expect(screen.getByTestId('design-item-DSG-3D-DEC')).toBeInTheDocument();
+      expect(screen.queryByTestId('design-item-DSG-2D-NOV')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('design-item-DSG-NO-DATE')).not.toBeInTheDocument();
+
+      await user.click(screen.getByTestId('clear-design-date-filter-btn'));
+      expect(screen.getByTestId('design-item-DSG-2D-NOV')).toBeInTheDocument();
+      expect(screen.getByTestId('design-item-DSG-3D-DEC')).toBeInTheDocument();
+      expect(screen.getByTestId('design-item-DSG-NO-DATE')).toBeInTheDocument();
     });
 
     it('renders laser preview gallery on a single non-wrapping row with text-overflow ellipsis when contrast and sharpness are 100', () => {
