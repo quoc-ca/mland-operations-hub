@@ -13,7 +13,7 @@
 | ID | Nội dung lệch giữa `spec.md` và Code hiện tại | Hành động khi test |
 | --- | --- | --- |
 | `GAP-001-01` | `FR-041` ghi tra cứu danh mục tỉnh/xã cần xác thực, nhưng `PublicEndpointPolicy.ALWAYS_PUBLIC` đang mở public `GET /api/v1/addresses/**` và `GET /api/v1/administrative-divisions/**` | Ghi nhận kết quả thực tế ở `E2E-001-029`, hỏi chủ feature xác nhận giữ public hay khóa |
-| `GAP-001-02` | `FR-027` ghi Identity Gate không resolve Workshop Location làm điều kiện nhập cổng, nhưng `AccountFacadeImpl#resolveActor` đang truy vấn `locationAssignmentRepository`; đồng thời `AdminAccountService` chưa kiểm tra `locationId` còn `ACTIVE` qua module Workshop | Kiểm tra trong `ITC-001-002`/`ITC-001-004` |
+| `GAP-001-02` | `FR-027` bản gốc ghi Identity Gate không resolve Workshop Location, nhưng bản mở rộng `R-ACL` (`spec.md` dòng 388, `2026-11-26`, đang chờ xác nhận chủ feature Phan Sơn) đã cho phép `AccountFacadeImpl#resolveActor` (dòng 90–140) trả `activeLocationIds`; đồng thời `AdminAccountService` (dòng 192–196, 361–364) chưa kiểm tra `locationId` còn `ACTIVE` qua module Workshop | Kiểm tra trong `ITC-001-002`/`ITC-001-004` & xác nhận chủ feature |
 | `GAP-001-03` | `AdminAccountService#createInternalAccount` (dòng 159–168) có fallback UID giả lập (`inv-test-...`/`inv-sim-...`) thay vì fail-closed khi Firebase lỗi; `assignRoleAndLocation` cho phép `newRole == MEMBER` khi rỗng `locationIds` | Kiểm chứng ở `E2E-001-030` |
 | `GAP-001-04` | `AccountController#toAccountResponse` hardcode `"Location " + id` làm tên hiển thị chi nhánh; chưa thấy validation định dạng `AccountId` mờ hóa theo `FR-033` trên path `@PathVariable Long` | Báo cáo kết quả log |
 

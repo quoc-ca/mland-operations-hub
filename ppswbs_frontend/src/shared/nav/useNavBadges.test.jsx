@@ -114,7 +114,7 @@ describe('useNavBadges', () => {
     expect(read().counts).toEqual({ 'retail/orders': 2, retail: 2, 'tickets/change-requests': 3, tickets: 3, 'customers/custom-orders-ops': 1, 'customers/consultations': 2 });
   });
 
-  it('gives an Admin or a Carrier empty counts, ready, and reads nothing', async () => {
+  it('gives an Admin empty counts, ready, and reads nothing', async () => {
     const calls = mockFetch(counts());
     mount('ADMIN');
     await waitFor(() => expect(read()).toEqual({ status: 'ready', counts: {} }));

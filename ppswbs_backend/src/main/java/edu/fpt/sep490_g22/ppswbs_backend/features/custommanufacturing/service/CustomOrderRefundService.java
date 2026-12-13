@@ -69,7 +69,7 @@ public class CustomOrderRefundService {
                 ? refundRepository.findByStatusOrderByCreatedAtDesc(statusFilter.trim().toUpperCase())
                 : refundRepository.findAllByOrderByCreatedAtDesc();
         return list.stream()
-                .filter(r -> r.getLocationId() == null || allowedLocs == null || allowedLocs.isEmpty() || allowedLocs.contains(r.getLocationId()))
+                .filter(r -> r.getLocationId() == null || (allowedLocs != null && allowedLocs.contains(r.getLocationId())))
                 .map(this::toDto)
                 .toList();
     }
@@ -92,8 +92,8 @@ public class CustomOrderRefundService {
         }
         CustomOrderRefundRequest req = refundRepository.lockByIdOrReference(numericId, refundIdOrRef)
                 .orElseThrow(() -> DesignReviewException.notFound("NOT_FOUND", "Không tìm thấy yêu cầu hoàn tiền."));
-        if (req.getLocationId() != null && actor.activeLocationIds() != null && !actor.activeLocationIds().isEmpty()
-                && !actor.activeLocationIds().contains(req.getLocationId())) {
+        if (req.getLocationId() != null
+                && (actor.activeLocationIds() == null || !actor.activeLocationIds().contains(req.getLocationId()))) {
             throw DesignReviewException.forbidden("ACCESS_DENIED", "Yêu cầu hoàn tiền thuộc chi nhánh khác.");
         }
         if ("REFUNDED".equalsIgnoreCase(req.getStatus())) {

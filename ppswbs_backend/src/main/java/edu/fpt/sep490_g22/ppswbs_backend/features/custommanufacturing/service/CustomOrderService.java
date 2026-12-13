@@ -27,7 +27,6 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.domain.Cus
 import edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.domain.CustomOrderShippingQuote;
 import edu.fpt.sep490_g22.ppswbs_backend.features.paymentintegration.facade.PaymentOwnerKind;
 import edu.fpt.sep490_g22.ppswbs_backend.features.paymentintegration.facade.PaymentOwnerRegistry;
-import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.facade.GhtkFeeQuotePort;
 import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.facade.RetailDeliveryZoneLookupPort;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.facade.WorkshopLocationSnapshot;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.facade.WorkshopOperationsFacade;
@@ -71,7 +70,8 @@ public class CustomOrderService {
      * more (spec 004 2.1).
      */
     private static final Set<String> QUOTE_LOCKED_STATUSES = Set.of(
-            "PAID", "IN_PRODUCTION", "READY_FOR_FULFILMENT", "DELIVERING", "CLOSED");
+            "PAID", "IN_PRODUCTION", "READY_FOR_FULFILMENT", "READY_FOR_PICKUP",
+            "DELIVERING", "RETURNING", "RECEIVED_BACK", "CLOSED");
 
     private static void requireQuoteUnlocked(CustomOrder order) {
         if (QUOTE_LOCKED_STATUSES.contains(order.getStatus())
@@ -112,15 +112,9 @@ public class CustomOrderService {
         this.frontendBaseUrl = frontendBaseUrl;
     }
 
-    private GhtkFeeQuotePort ghtkFeeQuotePort;
     private RetailDeliveryZoneLookupPort retailDeliveryZoneLookupPort;
     private WorkshopOperationsFacade workshopOperationsFacade;
     private CustomOrderRefundService customOrderRefundService;
-
-    @Autowired(required = false)
-    public void setGhtkFeeQuotePort(GhtkFeeQuotePort ghtkFeeQuotePort) {
-        this.ghtkFeeQuotePort = ghtkFeeQuotePort;
-    }
 
     @Autowired(required = false)
     public void setRetailDeliveryZoneLookupPort(RetailDeliveryZoneLookupPort retailDeliveryZoneLookupPort) {
@@ -426,6 +420,11 @@ public class CustomOrderService {
 
     @Transactional(readOnly = true)
     public List<CustomOrderProjectionDto> listAllCustomOrdersForOperations(String status) {
+        return listAllCustomOrdersForOperations(status, null);
+    }
+
+    @Transactional(readOnly = true)
+    public List<CustomOrderProjectionDto> listAllCustomOrdersForOperations(String status, CurrentAccountActor actor) {
         List<CustomOrder> orders;
         if (status != null && !status.isBlank() && !"ALL".equalsIgnoreCase(status.trim())) {
             String targetStatus = status.trim().toUpperCase();
@@ -434,17 +433,34 @@ public class CustomOrderService {
             orders = customOrderRepository.findAllByOrderByCreatedAtDesc();
         }
         return orders.stream()
+                .filter(order -> isActorInOrderBranchScope(order, actor))
                 .map(this::mapToOrderDto)
                 .collect(Collectors.toList());
     }
 
     @Transactional(readOnly = true)
     public CustomOrderProjectionDto getCustomOrderForOperations(String customOrderIdOrRef) {
+        return getCustomOrderForOperations(customOrderIdOrRef, null);
+    }
+
+    @Transactional(readOnly = true)
+    public CustomOrderProjectionDto getCustomOrderForOperations(String customOrderIdOrRef, CurrentAccountActor actor) {
         CustomOrder order = customOrderRepository.findById(customOrderIdOrRef)
                 .or(() -> customOrderRepository.findByCustomOrderReference(customOrderIdOrRef))
                 .orElseThrow(() -> DesignReviewException.notFound("NOT_FOUND",
                         "Không tìm thấy đơn hàng gia công tùy chỉnh."));
+        if (!isActorInOrderBranchScope(order, actor)) {
+            throw DesignReviewException.forbidden("ACCESS_DENIED",
+                    "Bạn không có quyền truy cập đơn hàng của chi nhánh khác.");
+        }
         return mapToOrderDto(order);
+    }
+
+    private static boolean isActorInOrderBranchScope(CustomOrder order, CurrentAccountActor actor) {
+        if (actor == null || order.getPickupLocationId() == null) {
+            return true;
+        }
+        return actor.activeLocationIds() != null && actor.activeLocationIds().contains(order.getPickupLocationId());
     }
 
     @Transactional
@@ -985,9 +1001,23 @@ public class CustomOrderService {
             String productionStatus,
             String fulfilmentStatus,
             String overallStatus) {
+        return updateProductionOrFulfilmentStatus(customOrderIdOrRef, productionStatus, fulfilmentStatus, overallStatus, null);
+    }
+
+    @Transactional
+    public CustomOrderProjectionDto updateProductionOrFulfilmentStatus(
+            String customOrderIdOrRef,
+            String productionStatus,
+            String fulfilmentStatus,
+            String overallStatus,
+            CurrentAccountActor actor) {
         CustomOrder order = customOrderRepository.findById(customOrderIdOrRef)
                 .or(() -> customOrderRepository.findByCustomOrderReference(customOrderIdOrRef))
                 .orElseThrow(() -> DesignReviewException.notFound("NOT_FOUND", "Không tìm thấy đơn hàng tùy chỉnh."));
+        if (!isActorInOrderBranchScope(order, actor)) {
+            throw DesignReviewException.forbidden("ACCESS_DENIED",
+                    "Bạn không có quyền cập nhật đơn hàng của chi nhánh khác.");
+        }
 
         String target = overallStatus == null ? "" : overallStatus.trim();
         if ("DELIVERING".equalsIgnoreCase(target) || "CLOSED".equalsIgnoreCase(target)) {

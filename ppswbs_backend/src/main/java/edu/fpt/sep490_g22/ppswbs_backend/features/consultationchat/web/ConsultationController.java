@@ -145,6 +145,11 @@ public class ConsultationController {
             @RequestPart("file") MultipartFile file
     ) throws IOException {
         AccountActorPort.CallerActor caller = requireCaller();
+        if ("MEMBER".equals(caller.role()) && !caller.emailVerified()) {
+            throw ConsultationException.forbidden(
+                    "EMAIL_NOT_VERIFIED",
+                    "Vui lòng xác thực email trước khi tải ảnh lên cuộc trò chuyện tư vấn.");
+        }
         applicationService.authorizeConversationAccess(conversationReference, caller);
         UUID commandId;
         try {
@@ -163,6 +168,11 @@ public class ConsultationController {
             @PathVariable("mediaId") UUID mediaId
     ) {
         AccountActorPort.CallerActor caller = requireCaller();
+        if ("MEMBER".equals(caller.role()) && !caller.emailVerified()) {
+            throw ConsultationException.forbidden(
+                    "EMAIL_NOT_VERIFIED",
+                    "Vui lòng xác thực email trước khi tải ảnh lên cuộc trò chuyện tư vấn.");
+        }
         applicationService.authorizeConversationAccess(conversationReference, caller);
         SharedMediaFacade.Content content = consultationMediaService.openChatMedia(
                 conversationReference, mediaId, caller);

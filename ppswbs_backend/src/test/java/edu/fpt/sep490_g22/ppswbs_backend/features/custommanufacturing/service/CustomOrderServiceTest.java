@@ -641,4 +641,36 @@ class CustomOrderServiceTest {
 
         assertThat(snapshotCaptor.getValue()).doesNotContainKey("orderUrl");
     }
+
+    @Test
+    @DisplayName("V236/V238: calculateShippingQuote rejects GHTK and cancelOrder locks READY_FOR_PICKUP + respects branch scope")
+    void calculateShippingQuote_rejectsGhtkAndCancelOrderLocksReadyForPickup() {
+        when(customOrderRepository.findById(orderId)).thenReturn(Optional.of(testOrder));
+        when(quoteRepository.findTopByCustomOrderIdOrderByQuoteGenerationDesc(orderId)).thenReturn(Optional.of(testQuote));
+
+        var ghtkReq = edu.fpt.sep490_g22.ppswbs_backend.designreview.web.DesignReviewDtos.CustomOrderShippingQuoteRequestDto.builder()
+                .fulfilmentMethod("GHTK")
+                .build();
+        assertThatThrownBy(() -> customOrderService.calculateShippingQuote(memberAccountId, orderId, ghtkReq))
+                .isInstanceOf(DesignReviewException.class)
+                .satisfies(ex -> assertThat(((DesignReviewException) ex).getCode()).isEqualTo("FULFILMENT_METHOD_INVALID"));
+
+        testOrder.setStatus("READY_FOR_PICKUP");
+        assertThatThrownBy(() -> customOrderService.cancelOrder(memberAccountId, orderId))
+                .isInstanceOf(DesignReviewException.class)
+                .satisfies(ex -> assertThat(((DesignReviewException) ex).getCode()).isEqualTo("ORDER_ALREADY_PAID"));
+
+        testOrder.setPickupLocationId(2L);
+        var staffBranch1 = new edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.CurrentAccountActor(
+                701L,
+                edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.ActorRole.STAFF,
+                edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.ActorStatus.ACTIVE,
+                true,
+                List.of(1L));
+        when(customOrderRepository.findAllByOrderByCreatedAtDesc()).thenReturn(List.of(testOrder));
+        assertThat(customOrderService.listAllCustomOrdersForOperations("ALL", staffBranch1)).isEmpty();
+        assertThatThrownBy(() -> customOrderService.getCustomOrderForOperations(orderId, staffBranch1))
+                .isInstanceOf(DesignReviewException.class)
+                .satisfies(ex -> assertThat(((DesignReviewException) ex).getCode()).isEqualTo("ACCESS_DENIED"));
+    }
 }

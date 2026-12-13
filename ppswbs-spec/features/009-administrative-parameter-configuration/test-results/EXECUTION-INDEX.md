@@ -2,7 +2,7 @@
 
 **Date created**: 2026-12-13  
 **Date updated**: 2026-12-13  
-**Feature Owner**: Đào Trọng Khương  
+**Feature Owner**: Phan Sơn  
 **Last updated by**: Ngô Tiến Đạt  
 **UI WIP Policy**: Tạm bỏ qua kiểm thử giao diện `/admin/ring-difficulty`; tập trung Unit, Integration, API/System & Business UAT.
 
@@ -28,8 +28,8 @@
 
 | Tầng | Case ID | Lệnh chạy / Kịch bản | Trạng thái | Tester | Ngày chạy | Kết quả |
 | --- | --- | --- | --- | --- | --- | --- |
-| Unit *(Planned)* | `UTC-009-P01` | `AdminRingDifficultyServiceTest` (`previewPolicy`, `publishPolicy`, validation ngưỡng tăng dần, `MODEL_TOO_RISKY`, `STD-3D-MULTI-SECTOR`) *(Chưa có Java `*Test` thuần)* | PLANNED UNIT | Đào Trọng Khương | | |
-| Unit *(Planned)* | `UTC-009-P02` | `RingDifficultyPolicyEvaluatorTest` (`classify`, `recommend`, `roundScore` với `PROFILE_3D`, `TEXTURE_3D`, `multiSectorBonus`) | PLANNED UNIT | Đào Trọng Khương | | |
-| Integration | `ITC-009-001` | `./mvnw test "-Dtest=AdminRingDifficultyControllerMockMvcTest,AdminRingDifficultyIntegrationTest"` | NEW (NOT_RUN) | Đào Trọng Khương | | |
-| System & UAT | `E2E-009-002`, `004`, `005` | Các file trong `test-results/` (`/404` masking, `409` stale version/history, chaos) | ACTIVE (`UI WIP DEFERRED`) | Đào Trọng Khương | | |
-| System & UAT | `E2E-009-006` | [E2E-009-006](E2E-009-006--admin-difficulty-policy-3d-factors-and-multi-sector-preview.md) | NEW (NOT_RUN) | Đào Trọng Khương | | Thay `E2E-009-001`/`003` |
+| Unit *(Planned)* | `UTC-009-P01` | `AdminRingDifficultyServiceTest` (`previewPolicy`, `publishPolicy`, validation ngưỡng tăng dần, `MODEL_TOO_RISKY`, `STD-3D-MULTI-SECTOR`) *(Chưa có Java `*Test` thuần)* | PLANNED UNIT | Phan Sơn | | |
+| Unit *(Planned)* | `UTC-009-P02` | `RingDifficultyPolicyEvaluatorTest` (`classify`, `recommend`, `roundScore` với `PROFILE_3D`, `TEXTURE_3D`, `multiSectorBonus`) | PLANNED UNIT | Phan Sơn | | |
+| Integration | `ITC-009-001` | `./mvnw test "-Dtest=AdminRingDifficultyControllerMockMvcTest,AdminRingDifficultyIntegrationTest"` | NEW (NOT_RUN) | Phan Sơn | | |
+| System & UAT | `E2E-009-002`, `004`, `005` | Các file trong `test-results/` (`/404` masking, `409` stale version/history, chaos) | ACTIVE (`UI WIP DEFERRED`) | Phan Sơn | | |
+| System & UAT | `E2E-009-006` | [E2E-009-006](E2E-009-006--admin-difficulty-policy-3d-factors-and-multi-sector-preview.md) | NEW (NOT_RUN) | Phan Sơn | | Thay `E2E-009-001`/`003` |

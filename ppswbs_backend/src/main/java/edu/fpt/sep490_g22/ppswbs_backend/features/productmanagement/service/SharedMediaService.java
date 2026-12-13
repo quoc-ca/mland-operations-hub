@@ -1,6 +1,8 @@
 package edu.fpt.sep490_g22.ppswbs_backend.features.productmanagement.service;
 
+import edu.fpt.sep490_g22.ppswbs_backend.features.productmanagement.dao.CatalogueMediaRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.productmanagement.dao.MediaReferenceRepository;
+import edu.fpt.sep490_g22.ppswbs_backend.features.productmanagement.entity.CatalogueMediaObject;
 import edu.fpt.sep490_g22.ppswbs_backend.features.productmanagement.entity.MediaReference;
 import edu.fpt.sep490_g22.ppswbs_backend.features.productmanagement.facade.SharedMediaException;
 import edu.fpt.sep490_g22.ppswbs_backend.features.productmanagement.facade.SharedMediaFacade;
@@ -11,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
 
@@ -23,6 +26,7 @@ public class SharedMediaService implements SharedMediaFacade {
     private final MediaReferenceRepository referenceRows;
     private final PublicMediaService media;
     private final CatalogueMediaService catalogueMediaService;
+    private final CatalogueMediaRepository catalogueMediaRepository;
 
     @Override
     public UploadResult upload(String actorId, UUID commandId, String contentType, byte[] bytes) {
@@ -60,6 +64,14 @@ public class SharedMediaService implements SharedMediaFacade {
                     .orElse(false));
             return new Content(image.contentType(), image.content());
         });
+    }
+
+    @Override
+    public Optional<Long> findByteCount(UUID mediaId) {
+        if (mediaId == null) {
+            return Optional.empty();
+        }
+        return catalogueMediaRepository.findById(mediaId).map(CatalogueMediaObject::getByteCount);
     }
 
     private static <T> T translate(Supplier<T> work) {

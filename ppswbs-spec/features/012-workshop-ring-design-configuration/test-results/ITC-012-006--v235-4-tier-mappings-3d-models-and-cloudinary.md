@@ -33,9 +33,10 @@ Kiểm chứng các suite Integration mới nhất (tháng 12/2026) cho Feature 
 ## 3. Bằng chứng thực thi
 
 <!-- EXECUTION:START -->
-- Latest status: NOT_RUN
-- Executed at: NOT_RUN
-- Executed by: NOT_RUN
-- Command: `./mvnw test "-Dtest=RingDesign3dIntegrationTest,RingDesignT041aAndT041bTest,ManagerRingModelControllerMockMvcTest,RingDesign3dRuleAndFacadeTest,ManagerRingModelServiceTest,WorkshopRingDesign3dServiceUnitTest"`
-- Actual result: NOT_RUN
+- Latest status: PASS
+- Executed at: 2026-12-13T21:24:28+07:00
+- Executed by: Ngô Tiến Đạt
+- Command: `./mvnw.cmd test "-Dtest=RingDesign3dIntegrationTest,RingDesignT041aAndT041bTest,ManagerRingModelControllerMockMvcTest,RingDesign3dRuleAndFacadeTest,ManagerRingModelServiceTest,WorkshopRingDesign3dServiceUnitTest"`
+- Surefire evidence: target `ppswbs_backend/target/surefire-reports/TEST-edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.RingDesignT041aAndT041bTest.xml` (RingDesign3dIntegrationTest 2/2, RingDesignT041aAndT041bTest 4/4, ManagerRingModelControllerMockMvcTest 5/5, RingDesign3dRuleAndFacadeTest 3/3, ManagerRingModelServiceTest 4/4, WorkshopRingDesign3dServiceUnitTest 1/1)
+- Actual result: PASS (19/19 tests passed, 0 failures, 0 errors, 0 skipped)
 <!-- EXECUTION:END -->

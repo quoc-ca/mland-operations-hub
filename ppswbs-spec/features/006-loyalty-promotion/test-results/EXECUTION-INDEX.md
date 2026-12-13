@@ -2,7 +2,7 @@
 
 **Date created**: 2026-12-13  
 **Date updated**: 2026-12-13  
-**Feature Owner**: Đào Trọng Khương  
+**Feature Owner**: Đặng Thị Khương  
 **Last updated by**: Ngô Tiến Đạt  
 **UI WIP Policy**: Tạm bỏ qua kiểm thử Vitest & hiển thị badge/giá gạch ngang/form validation live trên UI (`FR-042`, `FR-045`, `FR-048`, `FR-049` gắn `DEFERRED (UI WIP)`); tập trung toàn bộ quy tắc Backend Unit, Integration (`*IT`), System & UAT.
 
@@ -24,8 +24,8 @@
 
 | Tầng | Case ID | Lệnh chạy / Tài liệu | Trạng thái | Tester | Ngày chạy | Kết quả |
 | --- | --- | --- | --- | --- | --- | --- |
-| Unit | `UTC-006-001..002` | `./mvnw test "-Dtest=LoyaltyBranchSettlementTest,VoucherDistributionRulesTest,WorkshopAutoDiscountTest,LoyaltyLifecycleTest,LoyaltyCalculationTest"` | NEW (NOT_RUN) | Đào Trọng Khương | | Phủ `D-016` + stacking |
-| Unit *(Base)* | `UTC-006-BASE` | `./mvnw test "-Dtest=LoyaltyRetailQuoteTest,LoyaltyWorkshopCartQuoteTest,LoyaltyWorkshopQuoteTest,PromotionBranchTargetParsingTest,TicketVoucherScopeServiceTest,LoyaltyAuthorizationTests,LoyaltyEntityRulesTests"` | ACTIVE | Đào Trọng Khương | | |
-| Integration | `ITC-006-001` | [ITC-006-001](ITC-006-001--retail-branch-settlement-and-voucher-claim-stacking.md) | NEW (NOT_RUN) | Đào Trọng Khương | | `D-016` + `FR-046`/`047` |
-| Integration *(Base)* | `ITC-006-BASE` | `./mvnw test "-Dtest=LoyaltyAccountContractIT,LoyaltyApiContractIT,LoyaltyCancellationIT,LoyaltyEarnIT,LoyaltyMySqlConcurrencyIT,LoyaltyRetailCheckoutIT,LoyaltyWorkshopSourceIntegrationIT,PromotionManagementContractIT,SavedVoucherContractIT"` | ACTIVE | Đào Trọng Khương | | |
-| System & UAT | `E2E-006-001` | [E2E-006-001](E2E-006-001--claim-required-voucher-stacking-and-d016-retail-earn-restore.md) (`UAT-LOY-001/002`) | NEW (NOT_RUN) | Đào Trọng Khương | | UI badge/form `DEFERRED (UI WIP)` |
+| Unit | `UTC-006-001..002` | `./mvnw test "-Dtest=LoyaltyBranchSettlementTest,VoucherDistributionRulesTest,WorkshopAutoDiscountTest,LoyaltyLifecycleTest,LoyaltyCalculationTest"` | NEW (NOT_RUN) | Đặng Thị Khương | | Phủ `D-016` + stacking |
+| Unit *(Base)* | `UTC-006-BASE` | `./mvnw test "-Dtest=LoyaltyRetailQuoteTest,LoyaltyWorkshopCartQuoteTest,LoyaltyWorkshopQuoteTest,PromotionBranchTargetParsingTest,TicketVoucherScopeServiceTest,LoyaltyAuthorizationTests,LoyaltyEntityRulesTests"` | ACTIVE | Đặng Thị Khương | | |
+| Integration | `ITC-006-001` | [ITC-006-001](ITC-006-001--retail-branch-settlement-and-voucher-claim-stacking.md) | NEW (NOT_RUN) | Đặng Thị Khương | | `D-016` + `FR-046`/`047` |
+| Integration *(Base)* | `ITC-006-BASE` | `./mvnw test "-Dtest=LoyaltyAccountContractIT,LoyaltyApiContractIT,LoyaltyCancellationIT,LoyaltyEarnIT,LoyaltyMySqlConcurrencyIT,LoyaltyRetailCheckoutIT,LoyaltyWorkshopSourceIntegrationIT,PromotionManagementContractIT,SavedVoucherContractIT"` | ACTIVE | Đặng Thị Khương | | |
+| System & UAT | `E2E-006-001` | [E2E-006-001](E2E-006-001--claim-required-voucher-stacking-and-d016-retail-earn-restore.md) (`UAT-LOY-001/002`) | NEW (NOT_RUN) | Đặng Thị Khương | | UI badge/form `DEFERRED (UI WIP)` |

@@ -14,7 +14,7 @@ test_method: aCancelledPaidBranchOrderGivesItsPointsBackOnceAndNeverEarns
 
 **Date created**: 2026-12-13
 **Date updated**: 2026-12-13
-**Author**: Đào Trọng Khương
+**Author**: Đặng Thị Khương
 **Last updated by**: Ngô Tiến Đạt
 
 ## Test design

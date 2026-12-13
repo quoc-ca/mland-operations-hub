@@ -43,14 +43,14 @@ test_method: rescheduleRules_MatchFeature008
 ## Execution
 
 <!-- EXECUTION:START -->
-- Latest status: NOT_RUN
-- Executed at: NOT_RUN
-- Executed by: NOT_RUN
-- Command: ./mvnw test "-Dtest=CustomOrderShipmentServiceTest#rescheduleRules_MatchFeature008"
-- Surefire evidence: NOT_RUN
-- Actual result: NOT_RUN
-- Runs: 0
-- PASS: 0
+- Latest status: PASS
+- Executed at: 2026-12-13T21:24:28+07:00
+- Executed by: Ngô Tiến Đạt
+- Command: ./mvnw.cmd test "-Dtest=CustomOrderShipmentServiceTest" (executed with DatNT 31-class unit batch, JDK 21)
+- Surefire evidence: ppswbs_backend/target/surefire-reports/TEST-edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.service.CustomOrderShipmentServiceTest.xml (testcase rescheduleRules_MatchFeature008 verified PASS within 6/6)
+- Actual result: PASS (CustomOrderShipmentServiceTest: 6/6 tests passed, 0 failures, 0 errors, 0 skipped)
+- Runs: 6
+- PASS: 6
 - FAIL: 0
 - ERROR: 0
 - SKIPPED: 0

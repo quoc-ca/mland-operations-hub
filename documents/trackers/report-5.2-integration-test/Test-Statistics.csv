@@ -19,18 +19,18 @@
 ,10,003.2 Workshop Operations - session & package availability,16,0,1,0,17
 ,11,"003.3 Refund queue, folio collection and ticket change endpoints",16,0,1,4,21
 ,12,"003.3 Cash reversal, cross-location change and refund account on MySQL",7,0,1,7,15
-,13,"004 Design request, clarification, review and custom order APIs",7,0,2,8,17
-,14,012 Workshop ring design REST API & 3D V235,9,0,1,3,13
-,15,013 Consultation chat contract & planned IT,6,0,1,0,7
+,13,"004 Design request, clarification, review and custom order APIs",9,0,0,8,17
+,14,012 Workshop ring design REST API & 3D V235,10,0,0,3,13
+,15,013 Consultation chat contract & IT,7,0,0,0,7
 ,16,"007 Notification Management - facade, worker, templates, operations",9,0,1,0,10
-,17,011 Review Management - REST controller & T060,7,0,1,1,9
+,17,011 Review Management - REST controller & T060,8,0,0,1,9
 ,18,"008 Retail Order & Fulfillment - cart, checkout and holds",20,0,1,0,21
 ,19,"008 Retail Order & Fulfillment - Live GHTK, pickup & refunds",13,0,1,2,16
 ,20,010 Manager Dashboard,12,0,1,0,13
 ,21,009 Admin Ring Difficulty Policy (3D factors),0,0,2,0,2
 ,22,015 Personalized Recommendations & Privacy,0,0,2,0,2
 ,23,016 Homepage Banner Studio API & Security,0,0,2,0,2
-,,Sub total,228,0,22,26,276
+,,Sub total,233,0,17,26,276
 ,,,,,,,
-,,Test coverage (Active),,91.2,%,,
-,,Test successful coverage,,91.2,%,,
+,,Test coverage (Active),,93.2,%,,
+,,Test successful coverage,,93.2,%,,

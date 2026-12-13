@@ -10,14 +10,14 @@
 
 ## 1. `[SPEC-CODE GAP]` Phát Hiện Khi Rà Soát Code vs Spec
 
-| ID | Nội dung lệch | Vị trí | Hành động khi test |
+| ID | Nội dung lệch | Vị trí | Trạng thái xử lý (2026-12-13) |
 | --- | --- | --- | --- |
-| `GAP-004-01` | `CustomOrderService.QUOTE_LOCKED_STATUSES` hiện thiếu `"READY_FOR_PICKUP"`, nên `cancelOrder()` có nguy cơ cho phép hủy một đơn đã thanh toán đang ở trạng thái `READY_FOR_PICKUP` | `CustomOrderService.java:73-74,789` | Kiểm chứng ở `E2E-004-032` & báo sửa code |
-| `GAP-004-02` | `CustomManufacturingController` (`listCustomOrdersForOperations`, `getCustomOrderForOperations`, `updateStatus`) chưa lọc/chặn theo `actor.activeLocationIds()` như `CustomOrderShipmentService` | `CustomManufacturingController.java`, `CustomOrderService.java` | Kiểm chứng ở `E2E-004-032` |
-| `GAP-004-03` | `CustomOrderRefundService` (dòng 72, 95–96) coi `activeLocationIds.isEmpty()` là không giới hạn chi nhánh thay vì từ chối khi Manager/Staff chưa gán chi nhánh | `CustomOrderRefundService.java:72,95-96` | Kiểm chứng ở `E2E-004-032` |
-| `GAP-004-04` | `PriceProposalController` (`/api/v1/price-proposals/.../ai-suggestions`) & `DesignRequestController#prepareQuote` (`POST /{id}/quote`) vẫn tồn tại trong code dù `spec.md §2`/`§5` ghi đã gỡ; `CustomOrderService` vẫn còn trường inject `GhtkFeeQuotePort` không dùng | `PriceProposalController.java`, `DesignRequestController.java`, `CustomOrderService.java:115-123` | Kiểm chứng & dọn sau |
-| `GAP-004-05` | `spec.md` phần Clarifications `2026-11-29/30` và `§6.1` vẫn còn câu chữ cũ nhắc phí ship GHTK (trái với `§2` & `§6.2` v2.3 + `V238`); `tasks.md` `T043` ghi nhầm `V225` thay vì `V226` | `004/spec.md`, `004/tasks.md` | Cập nhật spec text |
-| `GAP-004-06` | `DesignRequestIT` & `CustomOrderIntegrationTest` vẫn còn import/mock cũ (`TemporaryImageReferenceRepository`, `GhtkFeeQuotePort`, header `X-Guest-Design-Session` ở `HumanReviewFeatureIT`) dù logic đã là Member-only + Cloudinary + `SHOP_DELIVERY` | `DesignRequestIT.java`, `CustomOrderIntegrationTest.java`, `HumanReviewFeatureIT.java` | Dọn mock cũ khi chạy IT |
+| `GAP-004-01` | `CustomOrderService.QUOTE_LOCKED_STATUSES` trước đây thiếu `"READY_FOR_PICKUP"`, `"RETURNING"`, `"RECEIVED_BACK"` | `CustomOrderService.java` | **FIXED** (`UTC-004-011` / `CustomOrderServiceTest` `22/22 PASS`) |
+| `GAP-004-02` | `CustomManufacturingController` (`list`, `get`, `updateStatus`) trước đây chưa kiểm tra `actor.activeLocationIds()` | `CustomManufacturingController.java`, `CustomOrderService.java` | **FIXED** (biên dịch & chạy Unit/IT pass) |
+| `GAP-004-03` | `CustomOrderRefundService` trước đây coi `activeLocationIds.isEmpty()` là không giới hạn chi nhánh | `CustomOrderRefundService.java` | **FIXED** (`UTC-004-010` / `CustomOrderRefundServiceTest` `1/1 PASS`) |
+| `GAP-004-04` | `PriceProposalController` & `DesignRequestController#prepareQuote` vẫn giữ legacy; `CustomOrderService` có field `GhtkFeeQuotePort` dư | `PriceProposalController.java`, `CustomOrderService.java` | **PARTIAL FIX / KEPT LEGACY**: đã gỡ `GhtkFeeQuotePort`; giữ controller legacy theo quyết định chủ feature |
+| `GAP-004-05` | `004/spec.md §6.1` còn nhắc phí ship GHTK; `004/tasks.md` `T043` ghi nhầm `V225` | `004/spec.md`, `004/tasks.md` | **FIXED** (`V226`, tick `T043–T046`) |
+| `GAP-004-06` | `CustomOrderIntegrationTest` còn mock `@MockitoBean GhtkFeeQuotePort` không dùng | `CustomOrderIntegrationTest.java` | **FIXED** (`CustomOrderIntegrationTest` `13/13 PASS`) |
 
 ---
 
@@ -36,8 +36,7 @@
 
 | Tầng | Case ID | Lệnh chạy / Tài liệu | Trạng thái | Tester | Ngày chạy | Kết quả |
 | --- | --- | --- | --- | --- | --- | --- |
-| Unit | `UTC-004-005..008` | `./mvnw test "-Dtest=PersistentReferenceImageStorageTest,CustomOrderShipmentServiceTest,CustomOrderServiceTest,HumanReviewServiceTest"` | NEW (NOT_RUN) | Ngô Tiến Đạt | | Pass validator |
-| Unit *(Planned)* | `UTC-004-P01..P03` | Unit test thuần cho `DesignAnalysisService` (Cloudinary compensation + `afterCommit` delete), `CustomOrderRefundService`, `MemberCustomOrderControllerTest` (`V236..V238`) | PLANNED UNIT | Ngô Tiến Đạt | | Xem `Report-5.1` |
-| Integration | `ITC-004-005`, `006` | `./mvnw test "-Dtest=DesignRequestClarificationIT,DesignImageAccessIT,DesignQuoteAccessIT,DesignReferenceOwnershipIT,CustomOrderInnerCityDeliveryRedesignTest,MemberCustomOrderControllerTest,CustomOrderIntegrationTest"` | NEW (NOT_RUN) | Ngô Tiến Đạt | | Phủ v2.2 & v2.3 + `V238` |
-| Integration *(Base)* | `ITC-004-001..004` *(trừ `003` deprecated)* | `./mvnw test "-Dtest=DesignRequestIT,HumanReviewIT,HumanReviewFeatureIT"` | ACTIVE | Ngô Tiến Đạt | | |
-| System & UAT | `E2E-004-031`, `032` | [E2E-004-031](E2E-004-031--member-only-cloudinary-upload-clarification-and-review-loop.md), [E2E-004-032](E2E-004-032--custom-order-pickup-inner-city-shop-delivery-and-refunds.md) (`UAT-DES-002/003` mới) | NEW (NOT_RUN) | Ngô Tiến Đạt | | UI layout `DEFERRED (UI WIP)` |
+| Unit | `UTC-004-005..011` | `./mvnw.cmd test "-Dtest=PersistentReferenceImageStorageTest,CustomOrderShipmentServiceTest,CustomOrderServiceTest,DesignAnalysisServiceTest,CustomOrderRefundServiceTest,HumanReviewServiceTest"` | PASS | Ngô Tiến Đạt | 2026-12-13 | `36/36 PASS` (`PersistentReferenceImageStorageTest` `3/3`, `CustomOrderShipmentServiceTest` `6/6`, `CustomOrderServiceTest` `22/22`, `DesignAnalysisServiceTest` `1/1`, `CustomOrderRefundServiceTest` `1/1`, `HumanReviewServiceTest` `3/3`) |
+| Integration | `ITC-004-005`, `006` | `./mvnw.cmd test "-Dtest=DesignRequestClarificationIT,DesignImageAccessIT,DesignQuoteAccessIT,DesignReferenceOwnershipIT,CustomOrderInnerCityDeliveryRedesignTest,MemberCustomOrderControllerTest,CustomOrderIntegrationTest"` | PASS | Ngô Tiến Đạt | 2026-12-13 | `34/34 PASS` (`2+3+5+4+5+2+13`; `0` fail, `0` err, `0` skip) |
+| Integration *(Base)* | `DesignRequestIT`, `HumanReview*`, `AiSupport*`, `DataRetentionIT`, `PriceProposalIT` | `./mvnw.cmd test "-Dtest=DesignRequestIT,HumanReviewIT,HumanReviewFeatureIT,AiSupportIT,AiGuestQuotaPoolIT,DataRetentionIT,PriceProposalIT"` | PASS | Ngô Tiến Đạt | 2026-12-13 | `61/61 PASS` (`15+9+3+14+3+2+15`) |
+| System & UAT | `E2E-004-031`, `032` | [E2E-004-031](E2E-004-031--member-only-cloudinary-upload-clarification-and-review-loop.md), [E2E-004-032](E2E-004-032--custom-order-pickup-inner-city-shop-delivery-and-refunds.md) (`UAT-DES-002/003` mới) | `NOT_RUN` *(v2 template)* | Ngô Tiến Đạt | | UI layout `DEFERRED (UI WIP)` |

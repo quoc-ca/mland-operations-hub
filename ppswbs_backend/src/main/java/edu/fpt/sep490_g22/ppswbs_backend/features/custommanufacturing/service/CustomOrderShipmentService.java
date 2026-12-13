@@ -501,18 +501,18 @@ public class CustomOrderShipmentService {
             throw DesignReviewException.badRequest("APPOINTMENT_SLOT_INVALID",
                     "Ca giao hàng phải là MORNING, AFTERNOON hoặc EVENING.");
         }
-        LocalDate today = LocalDate.now(clock);
-        LocalTime slotEnd = SLOT_END_TIMES.get(slot);
-        if (date.equals(today) && slotEnd != null && !LocalTime.now(clock).isBefore(slotEnd)) {
-            throw DesignReviewException.badRequest("APPOINTMENT_SLOT_PASSED",
-                    "Khung giờ hẹn trong ngày đã qua giờ kết thúc ca.");
-        }
         if ("OFFICE_HOURS".equalsIgnoreCase(deliveryWindow)) {
             DayOfWeek dow = date.getDayOfWeek();
             if (dow == DayOfWeek.SATURDAY || dow == DayOfWeek.SUNDAY || "EVENING".equals(slot)) {
                 throw DesignReviewException.badRequest("APPOINTMENT_WINDOW_MISMATCH",
                         "Khung giờ hành chính chỉ nhận giao sáng/chiều từ Thứ 2 đến Thứ 6.");
             }
+        }
+        LocalDate today = LocalDate.now(clock);
+        LocalTime slotEnd = SLOT_END_TIMES.get(slot);
+        if (date.equals(today) && slotEnd != null && !LocalTime.now(clock).isBefore(slotEnd)) {
+            throw DesignReviewException.badRequest("APPOINTMENT_SLOT_PASSED",
+                    "Khung giờ hẹn trong ngày đã qua giờ kết thúc ca.");
         }
         return slot;
     }

@@ -10,11 +10,11 @@
 
 ## 1. `[SPEC-CODE GAP]` Phát Hiện Khi Rà Soát Code vs Spec
 
-| ID | Nội dung lệch | Vị trí | Hành động |
+| ID | Nội dung lệch | Vị trí | Trạng thái xử lý (2026-12-13) |
 | --- | --- | --- | --- |
-| `GAP-012-01` | Endpoint `POST /api/v1/workshop-designs/{designId}/attach-to-booking` và `WorkshopRingDesignApplicationService#attachToBooking` vẫn tồn tại trong code dù `spec.md §5`/`§7`/`§10` ghi đã gỡ sau tách luồng độc lập | `WorkshopRingDesignController.java:143`, `WorkshopRingDesignApplicationService.java:655` | Kiểm tra & đánh dấu dọn dẹp |
-| `GAP-012-02` | `ManagerDesignRuleAdapter.java:372-376` đang giới hạn tổng `engraving.items.size() <= 2` (nên `2 TEXT + 1 SYMBOL` bị chặn) dù `spec.md §4`/`§4.2` cho phép `<= 2 TEXT` và `<= 2 SYMBOL` và `<= 2 CUSTOM_IMAGE` | `ManagerDesignRuleAdapter.java:372-376` | Kiểm chứng ở `E2E-012-025` |
-| `GAP-012-03` | `GuestDesignSessionServiceImpl` và nhánh `GUEST_SESSION` trong `createDraft` vẫn còn trong code dù `WorkshopRingDesignController` đã chặn anonymous (`401 DESIGN_MEMBER_AUTH_REQUIRED`) | `GuestDesignSessionServiceImpl.java` | Lưu ý `GuestDesignSessionServiceTest` là test legacy |
+| `GAP-012-01` | Endpoint `POST /api/v1/workshop-designs/{designId}/attach-to-booking` & `attachToBooking` | `WorkshopRingDesignController.java:143` | **KEPT LEGACY** (chỉ giữ code theo quyết định chủ feature; test cũ gắn nhãn `DEPRECATED`) |
+| `GAP-012-02` | `ManagerDesignRuleAdapter.java:372-376` trước đây chặn tổng `engraving.items.size() <= 2` | `ManagerDesignRuleAdapter.java` | **FIXED** (`<= 2 TEXT` và `<= 2 SYMBOL` độc lập; xác minh tại `UTC-012-012` / `RingDesign3dRuleAndFacadeTest` `3/3 PASS`) |
+| `GAP-012-03` | `GuestDesignSessionServiceImpl` còn giữ trong code | `GuestDesignSessionServiceImpl.java` | **KEPT LEGACY** (controller trả `401 DESIGN_MEMBER_AUTH_REQUIRED`; unit test legacy vẫn `5/5 PASS`) |
 
 ---
 
@@ -32,8 +32,7 @@
 
 | Tầng | Case ID | Lệnh chạy / Tài liệu | Trạng thái | Tester | Ngày chạy | Kết quả |
 | --- | --- | --- | --- | --- | --- | --- |
-| Unit | `UTC-012-009..011` | `./mvnw test "-Dtest=RingSurfaceMath3dTest,DesignMediaServiceTest,RingDesign3dRuleAndFacadeTest,ManagerRingModelServiceTest,WorkshopRingDesign3dServiceUnitTest,ManagerDesignRuleAdapterTest"` | NEW (NOT_RUN) | Ngô Tiến Đạt | | Pass validator |
-| Unit *(Base)* | `unit/UTC-012-001..008` | Xem `test-results/unit/` | ACTIVE (trừ các assert `attachToBooking` cũ) | Ngô Tiến Đạt | | |
-| Integration | `ITC-012-006` | [ITC-012-006](ITC-012-006--v235-4-tier-mappings-3d-models-and-cloudinary.md) | NEW (NOT_RUN) | Ngô Tiến Đạt | | `RingDesign3dIntegrationTest` + `T041a/b` |
-| System & UAT | `E2E-012-025` | [E2E-012-025](E2E-012-025--3d-ring-configurator-5mm-clearance-engraving-and-v235-models.md) (`UAT-DES-001` mới) | NEW (NOT_RUN) | Ngô Tiến Đạt | | Canvas/Fullscreen 3D `DEFERRED (UI WIP)` |
-| System *(Base)* | `E2E-012-012..017,023`, `E2E-UAT-004` | Các kịch bản tham số & i18n còn hiệu lực trong `test-results/` | ACTIVE (`UI WIP DEFERRED`) | Ngô Tiến Đạt | | |
+| Unit | `UTC-012-004..012` & `unit/*` | `./mvnw.cmd test "-Dtest=RingSurfaceMath3dTest,DesignMediaServiceTest,RingDesign3dRuleAndFacadeTest,ManagerRingModelServiceTest,WorkshopRingDesign3dServiceUnitTest,ManagerDesignRuleAdapterTest,WorkshopRingDesignApplicationServiceTest,GuestDesignSessionServiceTest"` | PASS | Ngô Tiến Đạt | 2026-12-13 | `40/40 PASS` (`4+3+3+4+1+10+10+5`) |
+| Integration | `ITC-012-006` + `012` ITs | `./mvnw.cmd test "-Dtest=RingDesign3dIntegrationTest,RingDesignT041aAndT041bTest,ManagerRingModelControllerMockMvcTest,WorkshopRingDesignControllerMockMvcTest,WorkshopRingDesignIntegrationTest,AdminRingDifficultyIntegrationTest,AdminRingDifficultyControllerMockMvcTest"` | PASS | Ngô Tiến Đạt | 2026-12-13 | `40/40 PASS` (`2+4+5+10+7+6+6`) |
+| System & UAT | `E2E-012-025` | [E2E-012-025](E2E-012-025--3d-ring-configurator-5mm-clearance-engraving-and-v235-models.md) (`UAT-DES-001` mới) | `NOT_RUN` *(v2 template)* | Ngô Tiến Đạt | | Canvas/Fullscreen 3D `DEFERRED (UI WIP)` |
+| System *(Base)* | `E2E-012-012..017,023`, `E2E-UAT-004` | Các kịch bản tham số & i18n còn hiệu lực trong `test-results/` | `NOT_RUN` *(UI WIP DEFERRED)* | Ngô Tiến Đạt | | |

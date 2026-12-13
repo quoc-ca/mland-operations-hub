@@ -369,11 +369,6 @@ public class ManagerDesignRuleAdapter implements DesignOptionRulesPort {
                                 "SYMBOL_ENGRAVING_LIMIT_EXCEEDED: Số lượng biểu tượng khắc vượt quá giới hạn tối đa 2 mục (hiện tại: "
                                         + symbolCount + ").");
                     }
-                    if (request.getEngraving().getItems().size() > 2 && textCount <= 2 && symbolCount <= 2) {
-                        reasons.add(
-                                "TEXT_ENGRAVING_LIMIT_EXCEEDED: Số lượng mục khắc chữ & biểu tượng không được vượt quá 2 mục (hiện tại: "
-                                        + request.getEngraving().getItems().size() + ").");
-                    }
                 } else {
                     String text = request.getEngraving().getText();
                     if (text == null || text.trim().isEmpty()) {

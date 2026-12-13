@@ -33,9 +33,10 @@ Kiểm chứng toàn bộ các suite Integration Test mới của `designreview`
 ## 3. Bằng chứng thực thi
 
 <!-- EXECUTION:START -->
-- Latest status: NOT_RUN
-- Executed at: NOT_RUN
-- Executed by: NOT_RUN
-- Command: `./mvnw test "-Dtest=DesignRequestClarificationIT,DesignImageAccessIT,DesignQuoteAccessIT,DesignReferenceOwnershipIT,PersistentReferenceImageStorageTest"`
-- Actual result: NOT_RUN
+- Latest status: PASS
+- Executed at: 2026-12-13T21:24:28+07:00
+- Executed by: Ngô Tiến Đạt
+- Command: `./mvnw.cmd test "-Dtest=DesignRequestClarificationIT,DesignImageAccessIT,DesignQuoteAccessIT,DesignReferenceOwnershipIT,PersistentReferenceImageStorageTest"`
+- Surefire evidence: target `ppswbs_backend/target/surefire-reports/TEST-edu.fpt.sep490_g22.ppswbs_backend.designreview.DesignRequestClarificationIT.xml` (DesignRequestClarificationIT 2/2, DesignImageAccessIT 3/3, DesignQuoteAccessIT 5/5, DesignReferenceOwnershipIT 4/4, PersistentReferenceImageStorageTest 3/3)
+- Actual result: PASS (17/17 tests passed, 0 failures, 0 errors, 0 skipped)
 <!-- EXECUTION:END -->

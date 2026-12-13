@@ -17,6 +17,6 @@ ST_RC_01,"[015] Privacy switch default OFF, view capture 90d, category priority 
 2. Category priority applied cleanly without leaking views",Pending,,ThinhBT,Pending,,ThinhBT,N/A,N/A,N/A,Ref: E2E-015-001 (Popup/Home UI DEFERRED UI WIP),,,,
 ST_CF_01,[009] Admin 3D Ring Difficulty Policy preview & immutable publish,Active Admin; active 2D/3D ring models,"1. Preview candidate with PROFILE_3D/TEXTURE_3D/multiSectorBonus
 2. Block MODEL_TOO_RISKY / expired proof / stale version
-3. Publish valid version",New policy version active; historical designs isolated; check GAP-009-01 (009/spec.md Wax note),Pending,,KhuongDT,Pending,,KhuongDT,N/A,N/A,N/A,Ref: E2E-009-006 (UI WIP DEFERRED),,,,
+3. Publish valid version",New policy version active; historical designs isolated; check GAP-009-01 (009/spec.md Wax note),Pending,,SonPNT,Pending,,SonPNT,N/A,N/A,N/A,Ref: E2E-009-006 (UI WIP DEFERRED),,,,
 ST_NV_01,"[014] Navigation route boundary, /404 masking & retired /carrier* block",Guest/Member/Staff/Manager/Admin,"1. Access /carrier, /carrier/orders, /carrier/stats -> /404 (routeAccessGuard 2dd010a1 passed)
 2. Access restricted routes as wrong roles -> /404 before API calls",Zero CARRIER access; /404 masking enforced; see GAP-014-01..06 for navModel UI,Pending,,DatNT,Pending,,DatNT,N/A,N/A,N/A,Ref: E2E-014-001 (Sidebar CSS/tabs DEFERRED UI WIP),,,,

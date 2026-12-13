@@ -22,6 +22,7 @@ public class ConsultationMediaService {
 
     public static final String OWNER_MODULE = "consultationchat";
     public static final int MAX_IMAGES_PER_MESSAGE = 3;
+    public static final long MAX_TOTAL_BYTES_PER_MESSAGE = 10L * 1024 * 1024;
     private static final String CONV_REF_PREFIX = "conv:";
     private static final String STAGING_REF_PREFIX = "conv-staging:";
     private static final Pattern MEDIA_URL_PATTERN = Pattern.compile(
@@ -77,6 +78,7 @@ public class ConsultationMediaService {
         }
         List<String> normalized = new ArrayList<>();
         Set<UUID> mediaIds = new LinkedHashSet<>();
+        long totalBytes = 0L;
         for (String raw : requestedUrls) {
             if (raw == null || raw.isBlank()) continue;
             String trimmed = raw.trim();
@@ -90,8 +92,18 @@ public class ConsultationMediaService {
                         "Tham chiếu ảnh tin nhắn không hợp lệ.");
             }
             UUID mediaId = UUID.fromString(matcher.group(2));
-            mediaIds.add(mediaId);
+            if (mediaIds.add(mediaId)) {
+                totalBytes += sharedMediaFacade.findByteCount(mediaId).orElse(0L);
+            }
             normalized.add("/api/v1/consultations/" + conversationReference + "/media/" + mediaId);
+        }
+        if (mediaIds.size() > MAX_IMAGES_PER_MESSAGE) {
+            throw ConsultationException.badRequest("CHAT_MEDIA_LIMIT_EXCEEDED",
+                    "Mỗi tin nhắn chỉ được đính kèm tối đa 3 ảnh.");
+        }
+        if (totalBytes > MAX_TOTAL_BYTES_PER_MESSAGE) {
+            throw ConsultationException.badRequest("CHAT_MEDIA_TOO_LARGE",
+                    "Tổng dung lượng ảnh đính kèm trong một tin nhắn không được vượt quá 10 MB.");
         }
         String ownerRef = CONV_REF_PREFIX + conversationReference;
         for (UUID mediaId : mediaIds) {

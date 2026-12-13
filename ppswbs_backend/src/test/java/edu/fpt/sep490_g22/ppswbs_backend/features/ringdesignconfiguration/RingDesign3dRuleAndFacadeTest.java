@@ -178,4 +178,61 @@ class RingDesign3dRuleAndFacadeTest {
         assertThat(eval.getExcessMaterialCost()).isEqualTo("21600.00");
         assertThat(eval.getEstimatedPrice()).isEqualTo("921600.00");
     }
+
+    @Test
+    @DisplayName("Engraving allows up to 2 TEXT and 2 SYMBOL items independently while rejecting 3rd TEXT item")
+    void engravingQuotas_allowTwoTextAndOneSymbolIndependently_blockThirdText() {
+        List<RingSectorDto> sectors = List.of(RingSectorDto.builder()
+                .sectorIndex(0)
+                .bandWidthMm(new BigDecimal("4.0"))
+                .thicknessMm(new BigDecimal("2.0"))
+                .profileShape("domed")
+                .surfaceTexture("polished")
+                .build());
+
+        SaveDesignVersionRequest validCombo = SaveDesignVersionRequest.builder()
+                .renderMode("3D")
+                .sectorCount(1)
+                .sectors(sectors)
+                .materialReference("MAT-SILVER-925")
+                .shapeReference("SHP-CLASSIC-ROUND")
+                .ringSize("14")
+                .components(List.of())
+                .attachments(List.of())
+                .engraving(EngravingInputDto.builder()
+                        .enabled(true)
+                        .items(List.of(
+                                EngravingItemDto.builder().id("t1").type("TEXT").content("MLAND").placement("INNER_BAND").build(),
+                                EngravingItemDto.builder().id("t2").type("TEXT").content("2026").placement("INNER_BAND").build(),
+                                EngravingItemDto.builder().id("s1").type("SYMBOL").content("HEART").placement("OUTER_BAND").build()
+                        ))
+                        .build())
+                .build();
+
+        ValidationResultDto validResult = adapter.validateCompatibility(validCombo, null);
+        assertThat(validResult.isValid()).isTrue();
+
+        SaveDesignVersionRequest tooManyText = SaveDesignVersionRequest.builder()
+                .renderMode("3D")
+                .sectorCount(1)
+                .sectors(sectors)
+                .materialReference("MAT-SILVER-925")
+                .shapeReference("SHP-CLASSIC-ROUND")
+                .ringSize("14")
+                .components(List.of())
+                .attachments(List.of())
+                .engraving(EngravingInputDto.builder()
+                        .enabled(true)
+                        .items(List.of(
+                                EngravingItemDto.builder().id("t1").type("TEXT").content("A").placement("INNER_BAND").build(),
+                                EngravingItemDto.builder().id("t2").type("TEXT").content("B").placement("INNER_BAND").build(),
+                                EngravingItemDto.builder().id("t3").type("TEXT").content("C").placement("OUTER_BAND").build()
+                        ))
+                        .build())
+                .build();
+
+        ValidationResultDto rejected = adapter.validateCompatibility(tooManyText, null);
+        assertThat(rejected.isValid()).isFalse();
+        assertThat(rejected.getReasons()).anyMatch(r -> r.contains("TEXT_ENGRAVING_LIMIT_EXCEEDED"));
+    }
 }

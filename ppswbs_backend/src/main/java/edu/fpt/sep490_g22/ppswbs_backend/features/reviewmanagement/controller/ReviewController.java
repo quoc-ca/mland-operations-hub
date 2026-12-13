@@ -2,6 +2,7 @@ package edu.fpt.sep490_g22.ppswbs_backend.features.reviewmanagement.controller;
 
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.ActorContext;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.ActorRole;
+import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.ActorStatus;
 import edu.fpt.sep490_g22.ppswbs_backend.features.productmanagement.facade.SharedMediaFacade;
 import edu.fpt.sep490_g22.ppswbs_backend.features.reviewmanagement.domain.TargetType;
 import edu.fpt.sep490_g22.ppswbs_backend.features.reviewmanagement.dto.CreateReviewRequest;
@@ -96,9 +97,9 @@ public class ReviewController {
         var actor = ActorContext.getCurrentActor()
                 .orElseThrow(() -> edu.fpt.sep490_g22.ppswbs_backend.features.reviewmanagement.service.ReviewManagementException
                         .unauthorized("REVIEW_NOT_AUTHORIZED", "Yêu cầu đăng nhập tài khoản hội viên để tạo đánh giá."));
-        if (actor.role() != ActorRole.MEMBER) {
+        if (actor.status() != ActorStatus.ACTIVE || actor.role() != ActorRole.MEMBER) {
             throw edu.fpt.sep490_g22.ppswbs_backend.features.reviewmanagement.service.ReviewManagementException
-                    .forbidden("REVIEW_NOT_AUTHORIZED", "Chỉ Member mới được tạo review.");
+                    .forbidden("REVIEW_NOT_AUTHORIZED", "Chỉ Member đang hoạt động mới được tạo review.");
         }
         Long memberAccountId = actor.accountId();
         ReviewDto dto = applicationService.createReview(request, memberAccountId, idempotencyKey);
@@ -147,10 +148,10 @@ public class ReviewController {
         var actor = ActorContext.getCurrentActor()
                 .orElseThrow(() -> edu.fpt.sep490_g22.ppswbs_backend.features.reviewmanagement.service.ReviewManagementException
                         .unauthorized("REVIEW_NOT_AUTHORIZED", "Yêu cầu đăng nhập tài khoản hội viên để chỉnh sửa đánh giá."));
-        if (actor.role() != ActorRole.MEMBER) {
+        if (actor.status() != ActorStatus.ACTIVE || actor.role() != ActorRole.MEMBER) {
             throw edu.fpt.sep490_g22.ppswbs_backend.features.reviewmanagement.service.ReviewManagementException
                     .forbidden(
-                            "REVIEW_NOT_AUTHORIZED", "Chỉ Member mới được chỉnh sửa review sở hữu.");
+                            "REVIEW_NOT_AUTHORIZED", "Chỉ Member đang hoạt động mới được chỉnh sửa review sở hữu.");
         }
         Long memberAccountId = actor.accountId();
         ReviewDto dto = applicationService.editReview(reviewId, request, memberAccountId, null, expectedVersion,

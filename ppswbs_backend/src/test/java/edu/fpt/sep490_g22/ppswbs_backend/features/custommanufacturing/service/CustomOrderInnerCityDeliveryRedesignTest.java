@@ -238,7 +238,7 @@ class CustomOrderInnerCityDeliveryRedesignTest {
                 .isInstanceOf(DesignReviewException.class)
                 .satisfies(ex -> assertThat(((DesignReviewException) ex).getCode()).isEqualTo("APPOINTMENT_WINDOW_MISMATCH"));
 
-        LocalDate weekday = nextWeekdayFromToday();
+        LocalDate weekday = nextWeekdayFrom(LocalDate.now(VN));
         LocalDate nextWeekday = nextWeekdayFrom(weekday);
         shipmentService.staffTransitionShipment("CO-SH1", staffNoPhone, CustomOrderShipmentTransitionRequestDto.builder()
                 .action("SCHEDULE").appointmentDate(weekday.toString()).appointmentSlot("MORNING").build());
@@ -246,11 +246,11 @@ class CustomOrderInnerCityDeliveryRedesignTest {
                 .action("RESCHEDULE_CUSTOMER").appointmentDate(nextWeekday.toString()).appointmentSlot("AFTERNOON").build());
         shipmentService.staffTransitionShipment("CO-SH1", staffNoPhone, CustomOrderShipmentTransitionRequestDto.builder()
                 .action("RESCHEDULE_CUSTOMER").appointmentDate(nextWeekday.toString()).appointmentSlot("MORNING").build());
-        CustomOrderShipment thirdAttempt = shipmentService.staffTransitionShipment("CO-SH1", staffNoPhone,
+        assertThatThrownBy(() -> shipmentService.staffTransitionShipment("CO-SH1", staffNoPhone,
                 CustomOrderShipmentTransitionRequestDto.builder()
-                        .action("RESCHEDULE_CUSTOMER").appointmentDate(nextWeekday.toString()).appointmentSlot("MORNING").build());
-        assertThat(thirdAttempt.getStatus()).isEqualTo("SCHEDULING");
-        assertThat(thirdAttempt.getFailedAttempts()).isEqualTo(1);
+                        .action("RESCHEDULE_CUSTOMER").appointmentDate(nextWeekday.toString()).appointmentSlot("MORNING").build()))
+                .isInstanceOf(DesignReviewException.class)
+                .satisfies(ex -> assertThat(((DesignReviewException) ex).getCode()).isEqualTo("CUSTOM_ORDER_RESCHEDULE_LIMIT"));
     }
 
     @Test

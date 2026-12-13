@@ -10,12 +10,12 @@
 
 ## 1. `[SPEC-CODE GAP]` Phát Hiện Khi Rà Soát Code vs Spec
 
-| ID | Nội dung lệch | Vị trí | Hành động |
+| ID | Nội dung lệch | Vị trí | Trạng thái xử lý (2026-12-13) |
 | --- | --- | --- | --- |
-| `GAP-013-01` | `013/spec.md §10` (Non-goals) vẫn còn câu *"Attachments, reference-image uploads..."* và *"WebSocket/SSE"* là non-goal, mâu thuẫn với `§4` (Cloudinary media `V227`), `§12` (SSE) & `ConsultationController` | `013/spec.md §10` | Cập nhật bỏ câu non-goal cũ trong `013/spec.md` |
-| `GAP-013-02` | `ConsultationController#uploadChatMedia` mới gọi `authorizeConversationAccess`, chưa kiểm tra `emailVerified == true` cho `MEMBER` như `createConversation` & `sendMessage` | `ConsultationController.java`, `ConsultationMediaService.java` | Kiểm chứng ở `E2E-013-021` |
-| `GAP-013-03` | `ConsultationMediaService#attachMessageImages` mới giới hạn số lượng `<= 3` ảnh/tin và giới hạn từng file ở `SharedMediaFacade`, chưa cộng dồn kiểm tra tổng `<= 10 MB` trên mỗi tin nhắn (`spec.md §4`) | `ConsultationMediaService.java` | Kiểm chứng ở `E2E-013-021` |
-| `GAP-013-04` | Toàn bộ backend Feature `013` hiện chỉ có **1 file test** (`ConsultationApplicationServiceTest`); **chưa có** `ConsultationMediaServiceTest` và **chưa có bất kỳ Spring `*IT.java`** nào | `ppswbs_backend/src/test/.../consultationchat/` | Bổ sung vào `Planned Unit/IT` trong bảng bên dưới & `Report-5.1`/`5.2` |
+| `GAP-013-01` | `013/spec.md §10` trước đây còn ghi ảnh/SSE là non-goal | `013/spec.md §10` | **FIXED** (đã cập nhật bỏ câu non-goal mâu thuẫn) |
+| `GAP-013-02` | `ConsultationController#uploadChatMedia` trước đây thiếu kiểm tra `emailVerified` | `ConsultationController.java` | **FIXED** (chặn `403 EMAIL_NOT_VERIFIED`, xác minh tại `ConsultationControllerIT` `1/1 PASS`) |
+| `GAP-013-03` | `ConsultationMediaService#attachMessageImages` trước đây chưa cộng dồn kiểm tra tổng `<= 10 MB` trên mỗi tin nhắn | `ConsultationMediaService.java`, `SharedMediaFacade.java` | **FIXED** (`MAX_TOTAL_BYTES_PER_MESSAGE = 10 MB`, xác minh tại `UTC-013-004` & `ModulithArchitectureTests` `9/9 PASS`) |
+| `GAP-013-04` | Backend `013` trước đây thiếu `ConsultationMediaServiceTest` và `*IT` | `consultationchat` tests | **FIXED** (bổ sung `ConsultationMediaServiceTest` `2/2 PASS` & `ConsultationControllerIT` `1/1 PASS`) |
 
 ---
 
@@ -23,8 +23,7 @@
 
 | Tầng | Case ID | Lệnh chạy / Tài liệu | Trạng thái | Tester | Ngày chạy | Kết quả |
 | --- | --- | --- | --- | --- | --- | --- |
-| Unit | `UTC-013-001`, `002` | `./mvnw test "-Dtest=ConsultationApplicationServiceTest"` | NEW (NOT_RUN) | Ngô Tiến Đạt | | Pass validator (13 methods) |
-| Unit *(Planned)* | `UTC-013-P01` | `ConsultationMediaServiceTest` (upload `V227`, max 3 images, tổng `<= 10MB`, reject `data:image/...` `400`, fail-closed `503 CHAT_IMAGE_STORAGE_UNAVAILABLE`) | PLANNED UNIT | Ngô Tiến Đạt | | Chưa có file Java |
-| Integration *(Planned)* | `ITC-013-P01` | `ConsultationControllerIT` (`@SpringBootTest` + MySQL `V227`: `POST/GET .../media`, SSE `/stream`, `EMAIL_NOT_VERIFIED`, cross-branch scope) | PLANNED IT | Ngô Tiến Đạt | | Hiện `Report-5.2` mới trỏ Vitest |
-| System & UAT | `E2E-013-001..020` | Xem 20 file trong `test-results/` | ACTIVE (`UI WIP DEFERRED`) | Ngô Tiến Đạt | | |
-| System & UAT | `E2E-013-021` | [E2E-013-021](E2E-013-021--cloudinary-chat-image-upload-sse-and-claim-isolation.md) | NEW (NOT_RUN) | Ngô Tiến Đạt | | Phủ Cloudinary `2026-12-11` + SSE |
+| Unit | `UTC-013-001..004` | `./mvnw.cmd test "-Dtest=ConsultationApplicationServiceTest,ConsultationMediaServiceTest"` | PASS | Ngô Tiến Đạt | 2026-12-13 | `15/15 PASS` (`ConsultationApplicationServiceTest` `13/13`, `ConsultationMediaServiceTest` `2/2`) |
+| Integration | `ITC-013-001` | [ITC-013-001](ITC-013-001--consultation-media-sse-and-branch-scope-it.md) (`ConsultationControllerIT`) | PASS | Ngô Tiến Đạt | 2026-12-13 | `1/1 PASS` (Cloudinary V227, `EMAIL_NOT_VERIFIED`, SSE `X-Accel-Buffering: no`, scope chi nhánh `404`; Modulith `9/9 PASS`) |
+| System & UAT | `E2E-013-001..020` | Xem 20 file trong `test-results/` | `NOT_RUN` *(UI WIP DEFERRED)* | Ngô Tiến Đạt | | |
+| System & UAT | `E2E-013-021` | [E2E-013-021](E2E-013-021--cloudinary-chat-image-upload-sse-and-claim-isolation.md) | `NOT_RUN` *(v2 template)* | Ngô Tiến Đạt | | Chat desktop UI `DEFERRED (UI WIP)` |

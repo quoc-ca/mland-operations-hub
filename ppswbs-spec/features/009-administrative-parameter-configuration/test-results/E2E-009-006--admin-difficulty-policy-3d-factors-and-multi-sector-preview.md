@@ -25,7 +25,7 @@ cleanup:
 
 **Date created**: 2026-12-13
 **Date updated**: 2026-12-13
-**Author**: Đào Trọng Khương
+**Author**: Phan Sơn
 **Last updated by**: Ngô Tiến Đạt
 
 ## 1. Kịch bản kiểm thử (System FR + UAT)

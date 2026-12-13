@@ -32,9 +32,10 @@ Kiểm chứng toàn bộ hợp đồng controller/service của `custommanufact
 ## 3. Bằng chứng thực thi
 
 <!-- EXECUTION:START -->
-- Latest status: NOT_RUN
-- Executed at: NOT_RUN
-- Executed by: NOT_RUN
-- Command: `./mvnw test "-Dtest=CustomOrderInnerCityDeliveryRedesignTest,MemberCustomOrderControllerTest,CustomOrderIntegrationTest,CustomOrderServiceTest,CustomOrderShipmentServiceTest"`
-- Actual result: NOT_RUN
+- Latest status: PASS
+- Executed at: 2026-12-13T21:24:28+07:00
+- Executed by: Ngô Tiến Đạt
+- Command: `./mvnw.cmd test "-Dtest=CustomOrderInnerCityDeliveryRedesignTest,MemberCustomOrderControllerTest,CustomOrderIntegrationTest,CustomOrderServiceTest,CustomOrderShipmentServiceTest"`
+- Surefire evidence: target `ppswbs_backend/target/surefire-reports/TEST-edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.service.CustomOrderInnerCityDeliveryRedesignTest.xml` (CustomOrderInnerCityDeliveryRedesignTest 5/5, MemberCustomOrderControllerTest 2/2, CustomOrderIntegrationTest 13/13, CustomOrderServiceTest 22/22, CustomOrderShipmentServiceTest 6/6)
+- Actual result: PASS (48/48 tests passed, 0 failures, 0 errors, 0 skipped)
 <!-- EXECUTION:END -->

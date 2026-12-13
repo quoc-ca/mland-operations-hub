@@ -11,7 +11,6 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.Actor
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.CommuneType;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.CurrentAccountActor;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.MemberAddressSnapshot;
-import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.facade.GhtkFeeQuotePort;
 import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.facade.RetailDeliveryZoneLookupPort;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.facade.WorkshopLocationSnapshot;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.facade.WorkshopOperationsFacade;
@@ -96,9 +95,6 @@ public class CustomOrderIntegrationTest {
         private AccountFacade accountFacade;
 
         @MockitoBean
-        private GhtkFeeQuotePort ghtkFeeQuotePort;
-
-        @MockitoBean
         private RetailDeliveryZoneLookupPort retailDeliveryZoneLookupPort;
 
         @MockitoBean
@@ -169,8 +165,6 @@ public class CustomOrderIntegrationTest {
                                 1L);
                 when(accountFacade.findShippingAddressById(new AccountId(memberAccountId), SHIPPING_ADDRESS_ID))
                                 .thenReturn(Optional.of(addr));
-                when(ghtkFeeQuotePort.calculateFee(org.mockito.ArgumentMatchers.any()))
-                                .thenReturn(new GhtkFeeQuotePort.FeeQuoteResult(true, SHIPPING_FEE_VND, "OK"));
                 when(retailDeliveryZoneLookupPort.findFirstInnerCityLocationId("01", "00001"))
                                 .thenReturn(Optional.of(1L));
                 when(retailDeliveryZoneLookupPort.shopDeliveryFeeVnd())

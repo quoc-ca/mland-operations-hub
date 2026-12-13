@@ -1,6 +1,7 @@
 package edu.fpt.sep490_g22.ppswbs_backend.features.productmanagement.facade;
 
 import java.io.InputStream;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -30,4 +31,9 @@ public interface SharedMediaFacade {
 
     /** Opens the bytes of a READY image that the owner record actively references. */
     Content open(String ownerModule, String ownerRecordRef, UUID mediaId);
+
+    /** Returns stored byte size of a staged/ready media object when available (used for multi-image quota guards). */
+    default Optional<Long> findByteCount(UUID mediaId) {
+        return Optional.empty();
+    }
 }

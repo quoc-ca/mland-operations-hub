@@ -42,14 +42,14 @@ test_method: cloudinaryMode_failsClosed503WhenUnconfigured_withoutLocalFallback
 ## Execution
 
 <!-- EXECUTION:START -->
-- Latest status: NOT_RUN
-- Executed at: NOT_RUN
-- Executed by: NOT_RUN
-- Command: ./mvnw test "-Dtest=PersistentReferenceImageStorageTest#cloudinaryMode_failsClosed503WhenUnconfigured_withoutLocalFallback"
-- Surefire evidence: NOT_RUN
-- Actual result: NOT_RUN
-- Runs: 0
-- PASS: 0
+- Latest status: PASS
+- Executed at: 2026-12-13T21:24:28+07:00
+- Executed by: Ngô Tiến Đạt
+- Command: ./mvnw.cmd test "-Dtest=PersistentReferenceImageStorageTest" (executed with DatNT 31-class unit batch, JDK 21)
+- Surefire evidence: ppswbs_backend/target/surefire-reports/TEST-edu.fpt.sep490_g22.ppswbs_backend.designreview.PersistentReferenceImageStorageTest.xml (testcase cloudinaryMode_failsClosed503WhenUnconfigured_withoutLocalFallback verified PASS within 3/3)
+- Actual result: PASS (PersistentReferenceImageStorageTest: 3/3 tests passed, 0 failures, 0 errors, 0 skipped)
+- Runs: 3
+- PASS: 3
 - FAIL: 0
 - ERROR: 0
 - SKIPPED: 0

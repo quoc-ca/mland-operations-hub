@@ -39,7 +39,8 @@ public class CustomManufacturingController {
             throw DesignReviewException.forbidden("REVIEW_NOT_AUTHORIZED", "Bạn không có quyền truy cập danh sách đơn hàng gia công.");
         }
 
-        List<CustomOrderProjectionDto> orders = customOrderService.listAllCustomOrdersForOperations(status);
+        CurrentAccountActor actor = resolveOperationalActor(callerUid);
+        List<CustomOrderProjectionDto> orders = customOrderService.listAllCustomOrdersForOperations(status, actor);
         return ResponseEntity.ok(orders);
     }
 
@@ -55,7 +56,8 @@ public class CustomManufacturingController {
             throw DesignReviewException.forbidden("REVIEW_NOT_AUTHORIZED", "Bạn không có quyền xem thông tin đơn hàng gia công này.");
         }
 
-        CustomOrderProjectionDto order = customOrderService.getCustomOrderForOperations(customOrderId);
+        CurrentAccountActor actor = resolveOperationalActor(callerUid);
+        CustomOrderProjectionDto order = customOrderService.getCustomOrderForOperations(customOrderId, actor);
         return ResponseEntity.ok(order);
     }
 
@@ -76,14 +78,21 @@ public class CustomManufacturingController {
         String fulfStatus = body != null ? body.get("fulfilmentStatus") : null;
         String status = body != null ? body.get("status") : null;
 
+        CurrentAccountActor actor = resolveOperationalActor(callerUid);
         CustomOrderProjectionDto updated = customOrderService.updateProductionOrFulfilmentStatus(
                 customOrderId,
                 prodStatus,
                 fulfStatus,
-                status
+                status,
+                actor
         );
 
         return ResponseEntity.ok(updated);
+    }
+
+    private CurrentAccountActor resolveOperationalActor(String callerUid) {
+        return ActorContext.getCurrentActor()
+                .orElseGet(() -> accountFacade.resolveActor(callerUid, true).orElse(null));
     }
 
     @PostMapping("/{customOrderId}/shipment/transitions")

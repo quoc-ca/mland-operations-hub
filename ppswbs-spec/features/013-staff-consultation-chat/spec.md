@@ -159,8 +159,8 @@ conversation history accidentally.
 
 - Guest chat.
 - AI participation or AI-generated staff replies.
-- Attachments, reference-image uploads, files, links or rich text.
-- Email notifications, notification center, push notifications, WebSocket/SSE (in-app real-time polling, audio chime, and in-screen alert banners are used for message delivery).
+- Arbitrary file attachments (beyond the Cloudinary reference-image flow in `§4`), generic external links, or rich text.
+- Email notifications, notification center, or push notifications (SSE `/stream`, polling fallback, audio chime, and in-screen alert banners are used for in-app message delivery).
 - Threaded messages, reactions, read receipts visible to customers beyond unread state.
 - Booking/order/payment support actions or final quote approval.
 
