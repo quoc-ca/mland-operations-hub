@@ -3,7 +3,7 @@ import ProtectedMediaImg from '../../../shared/ui/ProtectedMediaImg';
 import { useLanguage } from '../../../shared/i18n/I18nProvider';
 import { MATERIAL_PALETTES, SHAPE_STROKES, getRingCircumferenceMm, getRingDiameterMm } from '../../ringdesignconfiguration/domain/designPreview';
 
-export default function AttachedRingHoverRecap({ conversation, children }) {
+export default function AttachedRingHoverRecap({ conversation, children, inlineOnly = false }) {
   const { language } = useLanguage();
   const isEn = language === 'en';
   const [isHovered, setIsHovered] = useState(false);
@@ -15,7 +15,10 @@ export default function AttachedRingHoverRecap({ conversation, children }) {
   const snapshot = conversation.contextSnapshot || {};
   const isWorkshopDesign = conversation.contextType === 'WORKSHOP_RING_DESIGN';
   const code = snapshot.displayCode || conversation.contextReference || 'Thiết kế';
-  const name = snapshot.displayName || (isWorkshopDesign ? 'Thiết kế nhẫn tùy chỉnh' : 'Yêu cầu thiết kế riêng');
+  const customName =
+    snapshot.displayName && snapshot.displayName !== 'Thiết kế nhẫn tùy chỉnh'
+      ? snapshot.displayName
+      : '';
   const version = snapshot.designVersion || conversation.contextVersion || 1;
   const summary = snapshot.preview?.summary || '';
 
@@ -78,19 +81,19 @@ export default function AttachedRingHoverRecap({ conversation, children }) {
   const shape = SHAPE_STROKES[shapeCode] || SHAPE_STROKES['SHP-CLASSIC-ROUND'];
 
   const matLabel =
-    matCode === 'MAT-SILVER-925' ? 'Bạc Ý 925' :
-    matCode === 'MAT-COPPER' ? 'Đồng nghệ thuật' :
-    matCode === 'MAT-STAINLESS-STEEL' ? 'Thép không gỉ 316L' :
-    matCode === 'MAT-GOLD-14K' ? 'Vàng 14K' :
-    matCode === 'MAT-ROSE-GOLD-14K' ? 'Vàng hồng 14K' :
-    matCode === 'MAT-WHITE-GOLD-14K' ? 'Vàng trắng 14K' : (material.label || matCode);
+    matCode === 'MAT-SILVER-925' ? (isEn ? '925 Sterling Silver' : 'Bạc Ý 925') :
+    matCode === 'MAT-COPPER' ? (isEn ? 'Artisanal Copper' : 'Đồng nghệ thuật') :
+    matCode === 'MAT-STAINLESS-STEEL' ? (isEn ? '316L Stainless Steel' : 'Thép không gỉ 316L') :
+    matCode === 'MAT-GOLD-14K' ? (isEn ? '14K Gold' : 'Vàng 14K') :
+    matCode === 'MAT-ROSE-GOLD-14K' ? (isEn ? '14K Rose Gold' : 'Vàng hồng 14K') :
+    matCode === 'MAT-WHITE-GOLD-14K' ? (isEn ? '14K White Gold' : 'Vàng trắng 14K') : (material.label || matCode);
 
   const shapeLabel =
-    shapeCode === 'SHP-CLASSIC-ROUND' ? 'Tròn cổ điển' :
-    shapeCode === 'SHP-COMFORT-FIT' ? 'Viền vát Comfort' :
-    shapeCode === 'SHP-TWISTED' ? 'Xoắn nghệ thuật' :
-    shapeCode === 'SHP-HAMMERED' ? 'Vân búa Hammered' :
-    shapeCode === 'SHP-SINGLE-TWIST' ? 'Xoắn đơn Single-twist' : (shape.label || shapeCode);
+    shapeCode === 'SHP-CLASSIC-ROUND' ? (isEn ? 'Classic Round' : 'Tròn cổ điển') :
+    shapeCode === 'SHP-COMFORT-FIT' ? (isEn ? 'Comfort Fit' : 'Viền vát Comfort') :
+    shapeCode === 'SHP-TWISTED' ? (isEn ? 'Twisted' : 'Xoắn nghệ thuật') :
+    shapeCode === 'SHP-HAMMERED' ? (isEn ? 'Hammered' : 'Vân búa Hammered') :
+    shapeCode === 'SHP-SINGLE-TWIST' ? (isEn ? 'Single-twist' : 'Xoắn đơn Single-twist') : (shape.label || shapeCode);
 
   const primaryColor = material.primary || '#D6D8DC';
   const highlightColor = material.highlight || '#FFFFFF';
@@ -108,55 +111,30 @@ export default function AttachedRingHoverRecap({ conversation, children }) {
   const sideCenterY = 25;
   const sideTopY = sideCenterY - sideBandHeight / 2;
 
-  return (
-    <div
-      className="attached-ring-hover-wrapper"
-      style={{ position: 'relative', display: 'inline-flex', alignItems: 'center' }}
-      onMouseEnter={() => setIsHovered(true)}
-      onMouseLeave={() => setIsHovered(false)}
-      data-testid="attached-ring-hover-trigger"
-    >
-      <div style={{ cursor: 'pointer' }}>{children}</div>
-
-      <div
-        role="tooltip"
-        data-testid="attached-ring-recap-popover"
-        className="attached-ring-popover-content"
-        style={{
-          display: isHovered ? 'block' : 'none',
-          position: 'absolute',
-          top: 'calc(100% + 8px)',
-          left: 0,
-          zIndex: 1000,
-          width: '340px',
-          backgroundColor: '#ffffff',
-          borderRadius: '12px',
-          boxShadow: '0 12px 30px -5px rgba(0, 0, 0, 0.2), 0 8px 12px -6px rgba(0, 0, 0, 0.1)',
-          border: '1px solid #cbd5e1',
-          padding: '1.15rem',
-          pointerEvents: 'none',
-          textAlign: 'left',
-          boxSizing: 'border-box',
-        }}
-      >
-        {/* Header */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.65rem', borderBottom: '1px solid #f1f5f9', paddingBottom: '0.5rem' }}>
-          <span style={{ fontWeight: 700, fontSize: '0.95rem', color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '230px' }} title={name}>
-            💍 {name}
+  const cardContent = (
+    <>
+      {/* Header */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.65rem', borderBottom: '1px solid #f1f5f9', paddingBottom: '0.5rem', gap: '0.5rem' }}>
+        {customName ? (
+          <span style={{ fontWeight: 700, fontSize: '0.95rem', color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '230px' }} title={customName}>
+            💍 {customName}
           </span>
+        ) : (
+          <span style={{ fontWeight: 700, fontSize: '0.9rem', color: '#0f172a' }}>
+            {isEn ? '💍 Ring Specifications' : '💍 Thông số thiết kế'}
+          </span>
+        )}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexShrink: 0 }}>
+          {estimatedPrice && (
+            <span style={{ fontSize: '0.8rem', color: '#b45309', fontWeight: 700 }}>
+              {estimatedPrice}
+            </span>
+          )}
           <span style={{ fontSize: '0.75rem', fontWeight: 600, background: '#fef3c7', color: '#92400e', padding: '0.15rem 0.5rem', borderRadius: '4px' }}>
             v{version}
           </span>
         </div>
-
-        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem', color: '#64748b', marginBottom: '0.65rem' }}>
-          <span>Mã: <code style={{ color: '#0369a1', fontWeight: 600 }}>{code}</code></span>
-          {estimatedPrice && (
-            <span style={{ color: '#b45309', fontWeight: 700 }}>
-              {estimatedPrice}
-            </span>
-          )}
-        </div>
+      </div>
 
         {isWorkshopDesign ? (
           <>
@@ -181,13 +159,29 @@ export default function AttachedRingHoverRecap({ conversation, children }) {
             ) : (
               /* SVG Ring Graphic - Dual View Preview (Top View & Side Profile) */
               <div style={{ background: 'radial-gradient(circle, #f8fafc 0%, #f1f5f9 100%)', borderRadius: '8px', padding: '0.65rem', marginBottom: '0.85rem', border: '1px solid #e2e8f0' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.72rem', color: '#64748b', marginBottom: '0.25rem', fontWeight: 600 }}>
-                <span>Mặt chính diện (Top View)</span>
-                <span>Bản ngang (Side Profile)</span>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-around', gap: '0.5rem' }}>
+              {!inlineOnly && (
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.72rem', color: '#64748b', marginBottom: '0.25rem', fontWeight: 600 }}>
+                  <span>{isEn ? 'Top View' : 'Mặt chính diện (Top View)'}</span>
+                  <span>{isEn ? 'Side Profile' : 'Bản ngang (Side Profile)'}</span>
+                </div>
+              )}
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: inlineOnly ? 'column' : 'row',
+                  alignItems: 'center',
+                  justifyContent: 'space-around',
+                  gap: inlineOnly ? '0.85rem' : '0.5rem',
+                }}
+              >
                 {/* Top View Circular Ring SVG */}
-                <svg width="120" height="120" viewBox="0 0 160 160" style={{ filter: 'drop-shadow(0 4px 6px rgba(0,0,0,0.1))' }}>
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.25rem' }}>
+                  {inlineOnly && (
+                    <span style={{ fontSize: '0.75rem', color: '#64748b', fontWeight: 600 }}>
+                      {isEn ? 'Top View' : 'Mặt chính diện (Top View)'}
+                    </span>
+                  )}
+                  <svg width="120" height="120" viewBox="0 0 160 160" style={{ filter: 'drop-shadow(0 4px 6px rgba(0,0,0,0.1))' }}>
                   <defs>
                     <linearGradient id="popoverRingGrad" x1="0%" y1="0%" x2="100%" y2="100%">
                       <stop offset="0%" stopColor={highlightColor} />
@@ -263,10 +257,17 @@ export default function AttachedRingHoverRecap({ conversation, children }) {
                   <text x="80" y="93" textAnchor="middle" fontSize="9" fill="#94a3b8">
                     Ø {diamMm} mm
                   </text>
-                </svg>
+                  </svg>
+                </div>
 
                 {/* Side Profile View SVG */}
-                <svg width="130" height="70" viewBox="0 0 130 50">
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.25rem' }}>
+                  {inlineOnly && (
+                    <span style={{ fontSize: '0.75rem', color: '#64748b', fontWeight: 600 }}>
+                      {isEn ? 'Side Profile' : 'Bản ngang (Side Profile)'}
+                    </span>
+                  )}
+                  <svg width="130" height="70" viewBox="0 0 130 50">
                   <defs>
                     <linearGradient id="popoverSideGrad" x1="0%" y1="0%" x2="0%" y2="100%">
                       <stop offset="0%" stopColor={highlightColor} />
@@ -293,9 +294,10 @@ export default function AttachedRingHoverRecap({ conversation, children }) {
                     <text x="65" y={sideCenterY + 3} textAnchor="middle" fontSize="10" fill="#e11d48">❤</text>
                   )}
                   <text x="65" y="46" textAnchor="middle" fontSize="8.5" fill="#64748b" fontWeight="600">
-                    Bản: {bandWidthVal}mm · Dày: {thicknessVal}mm
+                    {isEn ? `W: ${bandWidthVal}mm · T: ${thicknessVal}mm` : `Bản: ${bandWidthVal}mm · Dày: ${thicknessVal}mm`}
                   </text>
-                </svg>
+                  </svg>
+                </div>
               </div>
             </div>
             )}
@@ -303,38 +305,46 @@ export default function AttachedRingHoverRecap({ conversation, children }) {
             {/* Specifications Detailed Table */}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '0.35rem', fontSize: '0.8rem', color: '#334155' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid #f8fafc', paddingBottom: '0.2rem' }}>
-                <span style={{ color: '#64748b' }}>Chất liệu:</span>
+                <span style={{ color: '#64748b' }}>{isEn ? 'Material:' : 'Chất liệu:'}</span>
                 <strong style={{ color: '#0f172a' }}>{matLabel}</strong>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid #f8fafc', paddingBottom: '0.2rem' }}>
-                <span style={{ color: '#64748b' }}>Dáng nhẫn:</span>
-                <strong style={{ color: '#0f172a' }}>{is3dMode ? `3D (${sectorCount3d} phần)` : shapeLabel}</strong>
+                <span style={{ color: '#64748b' }}>{isEn ? 'Shape:' : 'Dáng nhẫn:'}</span>
+                <strong style={{ color: '#0f172a' }}>{is3dMode ? (isEn ? `3D (${sectorCount3d} sectors)` : `3D (${sectorCount3d} phần)`) : shapeLabel}</strong>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid #f8fafc', paddingBottom: '0.2rem' }}>
-                <span style={{ color: '#64748b' }}>Kích thước:</span>
-                <strong style={{ color: '#0f172a' }}>Ni {sizeVal} (~{circMm}mm / Ø {diamMm}mm)</strong>
+                <span style={{ color: '#64748b' }}>{isEn ? 'Ring Size:' : 'Kích thước:'}</span>
+                <strong style={{ color: '#0f172a' }}>{isEn ? `Size ${sizeVal}` : `Ni ${sizeVal}`} (~{circMm}mm / Ø {diamMm}mm)</strong>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid #f8fafc', paddingBottom: '0.2rem' }}>
-                <span style={{ color: '#64748b' }}>Độ dày &amp; Bản rộng:</span>
+                <span style={{ color: '#64748b' }}>{isEn ? 'Thickness & Width:' : 'Độ dày & Bản rộng:'}</span>
                 <strong style={{ color: '#0f172a' }}>{thicknessVal} mm &times; {bandWidthVal} mm</strong>
               </div>
               {stoneCount > 0 && (
                 <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid #f8fafc', paddingBottom: '0.2rem' }}>
-                  <span style={{ color: '#64748b' }}>Đá đính kèm:</span>
-                  <strong style={{ color: '#0284c7' }}>{stoneCount} viên {stoneType || 'trang trí'}</strong>
+                  <span style={{ color: '#64748b' }}>{isEn ? 'Gemstones:' : 'Đá đính kèm:'}</span>
+                  <strong style={{ color: '#0284c7' }}>
+                    {isEn ? `${stoneCount} ${stoneType || 'accent'} stone(s)` : `${stoneCount} viên ${stoneType || 'trang trí'}`}
+                  </strong>
                 </div>
               )}
               {engravingVal && (
                 <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid #f8fafc', paddingBottom: '0.2rem' }}>
-                  <span style={{ color: '#64748b' }}>Khắc chữ ({engravingPlacement === 'OUTER_BAND' ? 'ngoài' : 'trong'}):</span>
+                  <span style={{ color: '#64748b' }}>
+                    {isEn
+                      ? `Engraving (${engravingPlacement === 'OUTER_BAND' ? 'outer' : 'inner'}):`
+                      : `Khắc chữ (${engravingPlacement === 'OUTER_BAND' ? 'ngoài' : 'trong'}):`}
+                  </span>
                   <strong style={{ color: '#7c3aed' }}>&ldquo;{engravingVal}&rdquo;</strong>
                 </div>
               )}
               {attachmentsList.length > 0 && (
                 <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid #f8fafc', paddingBottom: '0.2rem' }}>
-                  <span style={{ color: '#64748b' }}>Họa tiết bổ trợ:</span>
+                  <span style={{ color: '#64748b' }}>{isEn ? 'Accents:' : 'Họa tiết bổ trợ:'}</span>
                   <strong style={{ color: '#0f172a' }}>
-                    {[hasMilgrain && 'Viền bi Milgrain', hasSatin && 'Mặt mờ Satin', hasHeart && 'Họa tiết tim'].filter(Boolean).join(', ') || 'Tiêu chuẩn'}
+                    {isEn
+                      ? ([hasMilgrain && 'Milgrain Edge', hasSatin && 'Satin Finish', hasHeart && 'Heart Motif'].filter(Boolean).join(', ') || 'Standard')
+                      : ([hasMilgrain && 'Viền bi Milgrain', hasSatin && 'Mặt mờ Satin', hasHeart && 'Họa tiết tim'].filter(Boolean).join(', ') || 'Tiêu chuẩn')}
                   </strong>
                 </div>
               )}
@@ -344,9 +354,11 @@ export default function AttachedRingHoverRecap({ conversation, children }) {
           /* Independent Design Request recap */
           <div style={{ fontSize: '0.82rem', color: '#334155', display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
             <div style={{ background: '#f8fafc', padding: '0.65rem', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-              <span style={{ color: '#64748b', fontSize: '0.75rem', display: 'block', marginBottom: '0.2rem' }}>Nội dung yêu cầu thẩm duyệt:</span>
+              <span style={{ color: '#64748b', fontSize: '0.75rem', display: 'block', marginBottom: '0.2rem' }}>
+                {isEn ? 'Design evaluation request:' : 'Nội dung yêu cầu thẩm duyệt:'}
+              </span>
               <p style={{ margin: 0, fontStyle: 'italic', color: '#1e293b', lineHeight: 1.4 }}>
-                {summary || snapshot.description || 'Yêu cầu thẩm duyệt thiết kế trang sức tùy chỉnh của khách hàng.'}
+                {summary || snapshot.description || (isEn ? 'Customer custom jewelry design evaluation request.' : 'Yêu cầu thẩm duyệt thiết kế trang sức tùy chỉnh của khách hàng.')}
               </p>
             </div>
           </div>
@@ -354,7 +366,57 @@ export default function AttachedRingHoverRecap({ conversation, children }) {
 
         <div style={{ marginTop: '0.75rem', paddingTop: '0.5rem', borderTop: '1px dashed #e2e8f0', fontSize: '0.72rem', color: '#16a34a', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
           <span>🔒</span>
-          <span>Hồ sơ thiết kế lưu trữ bảo mật cho phiên tư vấn</span>
+          <span>{isEn ? 'Design profile securely stored for this consultation' : 'Hồ sơ thiết kế lưu trữ bảo mật cho phiên tư vấn'}</span>
+        </div>
+    </>
+  );
+
+  if (inlineOnly) {
+    return (
+      <div className="attached-ring-inline-recap" style={{ width: '100%', textAlign: 'left', boxSizing: 'border-box' }}>
+        {cardContent}
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className="attached-ring-hover-wrapper"
+      style={{ position: 'relative', display: 'inline-flex', alignItems: 'center' }}
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
+      data-testid="attached-ring-hover-trigger"
+    >
+      <div style={{ cursor: 'pointer' }}>{children}</div>
+
+      <div
+        role="tooltip"
+        data-testid="attached-ring-recap-popover"
+        className="attached-ring-popover-content"
+        style={{
+          display: isHovered ? 'block' : 'none',
+          position: 'absolute',
+          top: '100%',
+          left: 0,
+          paddingTop: '8px',
+          zIndex: 1000,
+          width: '340px',
+          pointerEvents: isHovered ? 'auto' : 'none',
+          textAlign: 'left',
+          boxSizing: 'border-box',
+        }}
+      >
+        <div
+          style={{
+            backgroundColor: '#ffffff',
+            borderRadius: '12px',
+            boxShadow: '0 12px 30px -5px rgba(0, 0, 0, 0.2), 0 8px 12px -6px rgba(0, 0, 0, 0.1)',
+            border: '1px solid #cbd5e1',
+            padding: '1.15rem',
+            boxSizing: 'border-box',
+          }}
+        >
+          {cardContent}
         </div>
       </div>
     </div>

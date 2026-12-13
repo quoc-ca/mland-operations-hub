@@ -143,9 +143,11 @@ describe('Feature-013 Consultation UI Screens', () => {
     mockApi.getConversation.mockResolvedValue(mockDetail);
 
     render(
-      <MemoryRouter>
-        <StaffConsultationInboxPage currentUser={{ role: 'MANAGER', id: 50 }} />
-      </MemoryRouter>
+      <I18nProvider initialLanguage="vi">
+        <MemoryRouter>
+          <StaffConsultationInboxPage currentUser={{ role: 'MANAGER', id: 50 }} />
+        </MemoryRouter>
+      </I18nProvider>
     );
 
     expect(await screen.findByTestId('manager-release-claim-btn')).toBeInTheDocument();
@@ -176,9 +178,11 @@ describe('Feature-013 Consultation UI Screens', () => {
 
     // Current staff is id 10, not 99
     render(
-      <MemoryRouter>
-        <StaffConsultationInboxPage currentUser={{ role: 'STAFF', id: 10 }} />
-      </MemoryRouter>
+      <I18nProvider initialLanguage="vi">
+        <MemoryRouter>
+          <StaffConsultationInboxPage currentUser={{ role: 'STAFF', id: 10 }} />
+        </MemoryRouter>
+      </I18nProvider>
     );
 
     expect(await screen.findByTestId('chat-claimed-by-other-warning')).toBeInTheDocument();
@@ -220,9 +224,11 @@ describe('Feature-013 Consultation UI Screens', () => {
     });
 
     render(
-      <MemoryRouter>
-        <StaffConsultationInboxPage currentUser={{ role: 'STAFF', id: 10 }} />
-      </MemoryRouter>
+      <I18nProvider initialLanguage="vi">
+        <MemoryRouter>
+          <StaffConsultationInboxPage currentUser={{ role: 'STAFF', id: 10 }} />
+        </MemoryRouter>
+      </I18nProvider>
     );
 
     const badge1 = await screen.findByTestId('claim-status-badge-CONV-UNCLAIMED-1');

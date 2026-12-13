@@ -74,7 +74,7 @@ describe('Feature 013 (T013-063, T013-076, T013-077): Smart Auto-Scroll, Focus R
     );
 
     expect(await screen.findByRole('heading', { name: 'Hỗ trợ với nhân viên' })).toBeInTheDocument();
-    const textarea = await screen.findByPlaceholderText(/Nhập tin nhắn tư vấn/i);
+    const textarea = await screen.findByLabelText(/Nhập tin nhắn tư vấn/i);
     const thread = container.querySelector('.consultation-messages-thread');
     Object.defineProperty(thread, 'scrollHeight', { configurable: true, value: 900 });
     Object.defineProperty(thread, 'clientHeight', { configurable: true, value: 300 });
@@ -161,7 +161,7 @@ describe('Feature 013 (T013-063, T013-076, T013-077): Smart Auto-Scroll, Focus R
     );
 
     expect(await screen.findByRole('heading', { name: 'Hộp thư tư vấn' })).toBeInTheDocument();
-    const textarea = await screen.findByPlaceholderText(/Nhập tin nhắn tư vấn/i);
+    const textarea = await screen.findByLabelText(/Nhập tin nhắn tư vấn/i);
     fireEvent.change(textarea, { target: { value: 'Chào bạn' } });
     fireEvent.keyDown(textarea, { key: 'Enter', shiftKey: false });
 
@@ -216,7 +216,7 @@ describe('Feature 013 (T013-063, T013-076, T013-077): Smart Auto-Scroll, Focus R
     );
 
     expect(await screen.findByText('Xin chào')).toBeInTheDocument();
-    const textarea = screen.getByPlaceholderText(/Nhập tin nhắn tư vấn/i);
+    const textarea = screen.getByLabelText(/Nhập tin nhắn tư vấn/i);
     fireEvent.change(textarea, { target: { value: 'Tin nhắn bị chặn' } });
     fireEvent.click(screen.getByRole('button', { name: 'Gửi' }));
 

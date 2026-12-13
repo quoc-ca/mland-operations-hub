@@ -682,7 +682,7 @@ body,
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
   height: calc(100vh - 79px);
-  min-height: 560px;
+  min-height: 460px;
   margin: 0 0 15px;
   background: #ffffff;
   border: 1px solid #e5e7eb;
@@ -697,8 +697,10 @@ body,
   max-width: none;
   height: 100%;
   min-height: 0;
+  max-height: none;
   background: #f8f9fa;
   border-right: 1px solid #e5e7eb;
+  border-bottom: none;
 }
 
 .consultation-layout--redesign .consultation-sidebar-header {
@@ -810,6 +812,40 @@ body,
   border-bottom: 1px solid #e5e7eb;
 }
 
+.consultation-mobile-back-btn,
+.consultation-mobile-more-btn,
+.consultation-mobile-header-title,
+.consultation-mobile-expand-attach-btn {
+  display: none;
+}
+
+.consultation-mobile-back-btn,
+.consultation-mobile-more-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  border: 1px solid #e5e7eb;
+  background: #f8f9fa;
+  color: #1a1a1a;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  padding: 0;
+}
+
+.consultation-mobile-back-btn:hover,
+.consultation-mobile-more-btn:hover {
+  background: #eedc35;
+  border-color: #eedc35;
+}
+
+.consultation-attach-picker-slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .consultation-header-title {
   margin: 0 0 6px;
   font-size: 1rem;
@@ -818,23 +854,25 @@ body,
 }
 
 .consultation-layout--redesign .consultation-messages-wrapper {
-  flex: 1 1 75%;
+  flex: 1 1 0;
   min-height: 0;
 }
 
 .consultation-layout--redesign .consultation-composer {
   flex: 0 0 auto;
-  min-height: 10%;
-  padding: 8px 20px 10px;
+  max-height: 35%;
+  padding: 10px 20px 12px;
   background: #ffffff;
   border-top: 1px solid #e5e7eb;
+  box-sizing: border-box;
+  overflow: hidden;
 }
 
 .consultation-composer-row {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
   gap: 10px;
-  align-items: center;
+  align-items: flex-end;
   width: 100%;
 }
 
@@ -843,6 +881,7 @@ body,
   display: flex;
   justify-content: center;
   align-items: center;
+  padding-bottom: 3px;
 }
 
 .consultation-media-icon-btn {
@@ -873,10 +912,9 @@ body,
   grid-column: span 11;
   display: grid;
   grid-template-columns: repeat(11, minmax(0, 1fr));
-  align-items: center;
+  align-items: flex-end;
   gap: 8px;
-  height: 100%;
-  border-radius: 999px;
+  border-radius: 22px;
   border: 1px solid #e5e7eb;
   background: #ffffff;
   padding: 4px 6px 4px 16px;
@@ -890,19 +928,20 @@ body,
 .consultation-pill-input {
   grid-column: 1 / 11;
   width: 100%;
-  min-height: 0;
-  height: 24px;
-  max-height: 60px;
+  min-height: 24px;
+  height: auto;
   border: none;
   outline: none;
   resize: none;
+  overflow-y: hidden;
   background: transparent;
   color: #1a1a1a;
   font-family: inherit;
   font-size: 0.95rem;
   line-height: 1.4;
-  padding: 2px 0;
+  padding: 7px 0;
   margin: 0;
+  box-sizing: border-box;
 }
 
 .consultation-pill-input::placeholder {
@@ -940,4 +979,248 @@ body,
   display: flex;
   justify-content: flex-end;
   margin-top: 6px;
+}
+
+@media (max-width: 767px) {
+  .consultation-layout.consultation-layout--redesign {
+    display: block;
+    position: relative;
+    overflow: hidden;
+    height: calc(100vh - 79px);
+    height: calc(100dvh - 79px);
+    min-height: 460px;
+  }
+
+  .consultation-layout--redesign .consultation-sidebar {
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    border-right: none;
+    border-bottom: none;
+  }
+
+  .consultation-layout--redesign .consultation-chat-main {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    z-index: 2;
+    background: #ffffff;
+    transform: translateX(100%);
+    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+    pointer-events: none;
+  }
+
+  .consultation-layout--redesign.is-mobile-chat-open .consultation-chat-main {
+    transform: translateX(0);
+    pointer-events: auto;
+  }
+
+  .consultation-mobile-back-btn,
+  .consultation-mobile-more-btn {
+    display: inline-flex;
+  }
+
+  .consultation-mobile-header-title {
+    display: block;
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 700;
+    color: #1a1a1a;
+    flex: 1 1 auto;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .consultation-layout--redesign .consultation-context-header {
+    min-height: auto;
+    padding: 8px 12px;
+    gap: 6px;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .consultation-layout--redesign .consultation-context-info {
+    width: 100%;
+    gap: 8px;
+  }
+
+  .consultation-layout--redesign .consultation-context-thumbnail,
+  .consultation-layout--redesign .consultation-context-details {
+    display: none;
+  }
+
+  .consultation-layout--redesign .consultation-actions {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .consultation-layout--redesign .consultation-actions .btn-secondary-consultation {
+    padding: 4px 10px;
+    font-size: 0.78rem;
+  }
+
+  .consultation-layout--redesign .consultation-composer {
+    padding: 8px 10px 10px;
+  }
+
+  .consultation-composer-row {
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+  }
+
+  .consultation-composer-attach {
+    flex: 0 0 calc(25% - 6px);
+    max-width: calc(25% - 6px);
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    transition: flex-basis 0.22s ease, max-width 0.22s ease;
+  }
+
+  .consultation-composer-row.is-mobile-compact .consultation-composer-attach {
+    flex: 0 0 calc(16.6667% - 4px);
+    max-width: calc(16.6667% - 4px);
+  }
+
+  .consultation-composer-row.is-mobile-compact .consultation-attach-picker-slot {
+    display: none;
+  }
+
+  .consultation-composer-row.is-mobile-compact .consultation-mobile-expand-attach-btn {
+    display: inline-flex;
+    width: 38px;
+    height: 38px;
+    border-radius: 999px;
+    border: 1px solid #e5e7eb;
+    background: #f8f9fa;
+    color: #1a1a1a;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    padding: 0;
+  }
+
+  .consultation-composer-row.is-mobile-compact .consultation-mobile-expand-attach-btn:hover {
+    background: #eedc35;
+    border-color: #eedc35;
+  }
+
+  .consultation-pill-bar {
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    align-items: flex-end;
+    gap: 6px;
+    padding: 4px 6px 4px 12px;
+  }
+
+  .consultation-pill-input {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .consultation-pill-send-btn {
+    flex: 0 0 38px;
+    width: 38px;
+    height: 38px;
+  }
+
+  .consultation-mobile-info-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 1200;
+    background: rgba(15, 23, 42, 0.45);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    box-sizing: border-box;
+  }
+
+  .consultation-mobile-info-modal {
+    width: 100%;
+    max-width: 380px;
+    max-height: 82dvh;
+    background: #ffffff;
+    border-radius: 14px;
+    border: 1px solid #e5e7eb;
+    box-shadow: 0 20px 40px rgba(0, 0, 0, 0.2);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  .consultation-mobile-info-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 14px;
+    border-bottom: 1px solid #e5e7eb;
+  }
+
+  .consultation-mobile-info-header h3 {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 700;
+    color: #1a1a1a;
+  }
+
+  .consultation-mobile-info-close {
+    width: 32px;
+    height: 32px;
+    border-radius: 999px;
+    border: 1px solid #e5e7eb;
+    background: #f8f9fa;
+    color: #1a1a1a;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    padding: 0;
+  }
+
+  .consultation-mobile-info-body {
+    padding: 12px 14px 16px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .consultation-mobile-info-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    font-size: 0.85rem;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: #f8f9fa;
+    border: 1px solid #e5e7eb;
+  }
+
+  .consultation-mobile-info-row span {
+    color: #5b636e;
+  }
+
+  .consultation-mobile-info-row strong {
+    color: #1a1a1a;
+    font-weight: 600;
+  }
+
+  .consultation-mobile-info-recap {
+    border: 1px solid #e5e7eb;
+    border-radius: 10px;
+    padding: 12px;
+    background: #ffffff;
+  }
 }
