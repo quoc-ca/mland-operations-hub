@@ -1,0 +1,35 @@
+Workflow,"Custom design request, human review and full payment",,,,,,,,,,,,,,,,,Passed
+Test requirement,"Validate one complete business journey with happy and unhappy paths: customer submits a custom design request, staff/manager review with explanation, member pays 100% of the approved quote.",,,,,,,,,,,,,,,,,Failed
+Number of TCs,8,,,,,,,,,,,,,,,,,Pending
+Testing Round,Passed,Failed,Pending,N/A,,,,,,,,,,,,,,N/A
+Round 1,7,0,1,0,,,,,,,,,,,,,,
+Round 2,8,0,0,0,,,,,,,,,,,,,,
+Round 3,8,0,0,0,,,,,,,,,,,,,,
+Test Case ID,Test Case Description,Pre-conditions,Test Case Procedure,Expected Results,Round 1,Test date,Tester,Round 2,Test date,Tester,Round 3,Test date,Tester,Note,Evidence,,,
+Submit request,,,,,,,,,,,,,,,,,,
+ST_CD_01,Guest submits a text-only design request,Signed-out browser,"1. Open custom request page as Guest
+2. Enter description, no image
+3. Submit","1. Form accepts text only
+2. Request created with status 'Chờ duyệt' (NEED_REVIEW) and tracking token",Passed,21/11/2026,DatNT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: E2E-004-018,,,,
+ST_CD_02,Five-image boundary; sixth image rejected,Guest or member on request form,"1. Upload 5 valid images
+2. Try to add a 6th","1. 5 images accepted
+2. 6th blocked with a localized message",Passed,21/11/2026,DatNT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: E2E-004-021,,,,
+ST_CD_03,Blurry image blocked before submit,Request form open,"1. Upload a blurry image
+2. Try to submit","1. Quality feedback shown
+2. Submit blocked until image replaced/removed",Passed,21/11/2026,DatNT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: E2E-004-022,,,,
+ST_CD_04,Guest daily limit of five requests,Guest already submitted 5 requests today,1. Submit a 6th request,1. Rejected with 429 and clear localized message; no request created,Passed,21/11/2026,DatNT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: E2E-004-023,,,,
+Human review,,,,,,,,,,,,,,,,,,
+ST_CD_05,Staff accepts with mandatory explanation,Request NEED_REVIEW,"1. Staff opens request
+2. Accept with explanation","1. Status ACCEPTED
+2. Explanation visible to customer",Passed,21/11/2026,DatNT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: E2E-004-025,,,,
+ST_CD_06,Manager rejects with explanation,Request NEED_REVIEW,"1. Manager opens request
+2. Reject with detailed reason","1. Status REJECTED
+2. Reason visible to customer",Passed,21/11/2026,DatNT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: E2E-004-026,,,,
+ST_CD_07,Concurrent stale-version decision blocked,Two reviewers open same request,"1. Reviewer A decides
+2. Reviewer B decides on stale version","1. A succeeds
+2. B gets 409 conflict; no second terminal decision",Passed,21/11/2026,DatNT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: E2E-004-028,,,,
+Payment,,,,,,,,,,,,,,,,,,
+ST_CD_08,Member pays 100% of approved quote,"Order FULL_PAYMENT_PENDING with quote 3,500,000 VND","1. Member opens order and quote
+2. Pay via VNPay
+3. Return to site","1. Full amount shown, no deposit option
+2. Order becomes PAID",Passed,21/11/2026,DatNT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: E2E-004-029,,,,

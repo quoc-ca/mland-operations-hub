@@ -1,0 +1,17 @@
+Workflow,Ticket folio collection and finalization after check-in,,,,,,,,,,,,,,,,,Passed
+Test requirement,"Validate one complete business journey with happy and unhappy paths: a deposited ticket is checked in, the remaining balance is collected at the counter and the folio is finalized.",,,,,,,,,,,,,,,,,Failed
+Number of TCs,8,,,,,,,,,,,,,,,,,Pending
+Testing Round,Passed,Failed,Pending,N/A,,,,,,,,,,,,,,N/A
+Round 1,7,0,1,0,,,,,,,,,,,,,,
+Round 2,8,0,0,0,,,,,,,,,,,,,,
+Round 3,8,0,0,0,,,,,,,,,,,,,,
+Test Case ID,Test Case Description,Pre-conditions,Test Case Procedure,Expected Results,Round 1,Test date,Tester,Round 2,Test date,Tester,Round 3,Test date,Tester,Note,Evidence,,,
+Counter settlement,,,,,,,,,,,,,,,,,,
+ST_FS_01,Open the ticket folio and see the balance due,Ticket deposited; Staff logged in (Browser 2),"1. Open /settlement
+2. Search the ticket code","1. Folio OPEN shows deposit and balance due 600,000 VND",Passed,17/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: ppswbs-testing/master-e2e/JOURNEY-PHASE-2--workshop-booking-and-fulfillment.md execution 2026-11-17 (P2-12),,,,
+ST_FS_02,Collect the remaining balance in cash,"Folio OPEN with balance 600,000","1. Choose Cash
+2. Enter 600,000
+3. Confirm","1. Collection recorded
+2. Balance due 0 VND",Passed,17/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: ppswbs-testing/master-e2e/JOURNEY-PHASE-2--workshop-booking-and-fulfillment.md execution 2026-11-17,,,,
+ST_FS_03,Finalize the folio,Balance due 0,1. Click Finalize,"1. Folio FINALIZED, Balance due 0 VND",Passed,17/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: ppswbs-testing/master-e2e/JOURNEY-PHASE-2--workshop-booking-and-fulfillment.md execution 2026-11-17 (P2-13),,,,
+ST_FS_04,Final settlement credits loyalty points once attendance is final and the folio is paid,Ticket checked in; folio FINALIZED with zero balance; session attendance finalized,"1. Staff/Manager finalizes attendance on the session operations page / 2. After the 24-hour attendance correction window, check the Member point balance",1. Session ATTENDANCE_FINALIZED; folio FINALIZED / 2. Member earns points once (floor of paid amount / 10.000),Passed,2026-11-26 00:00:00,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,"Ref: ppswbs-testing/master-e2e/JOURNEY-PHASE-2 EXECUTION W3 (QuocHH, folios SETTLE-BILL-f881ab23…, SETTLE-BILL-2aec0bed…) and the ST_LC_07 run of 25/11/2026 (KhuongDT): booking GRP-A9875244498D4CB4895B, folio FINALIZED with zero balance, attendance finalized, +72 points EARN after the correction window (97.036 → 97.108). Case text updated 26/11/2026: the app has no /operator/workshop-settlement page or COMPLETED session state; settlement is per ticket folio at /settlement and points follow attendance + full payment (006). The 24-hour window was simulated in the dev DB.",,,,

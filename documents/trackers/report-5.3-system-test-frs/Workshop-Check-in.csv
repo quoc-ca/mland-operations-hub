@@ -1,0 +1,22 @@
+Workflow,Backstage session operations and ticket check-in,,,,,,,,,,,,,,,,,Passed
+Test requirement,"Validate one complete business journey with happy and unhappy paths: Staff signs in to backstage, opens assigned sessions, rejects a fake ticket, respects the check-in window and checks in a real ticket.",,,,,,,,,,,,,,,,,Failed
+Number of TCs,8,,,,,,,,,,,,,,,,,Pending
+Testing Round,Passed,Failed,Pending,N/A,,,,,,,,,,,,,,N/A
+Round 1,7,0,1,0,,,,,,,,,,,,,,
+Round 2,8,0,0,0,,,,,,,,,,,,,,
+Round 3,8,0,0,0,,,,,,,,,,,,,,
+Test Case ID,Test Case Description,Pre-conditions,Test Case Procedure,Expected Results,Round 1,Test date,Tester,Round 2,Test date,Tester,Round 3,Test date,Tester,Note,Evidence,,,
+Check-in at workshop,,,,,,,,,,,,,,,,,,
+ST_WO_01,Staff signs in and opens the workshop operations menu,Backstage incognito browser,"1. Log in as Staff
+2. Open workshop operations / sessions","1. Login succeeds
+2. Assigned sessions listed",Passed,17/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: ppswbs-testing/master-e2e/JOURNEY-PHASE-2--workshop-booking-and-fulfillment.md P2-S06(a) (execution 2026-11-17),,,,
+ST_WO_02,Staff opens session detail with ticket roster,Staff on sessions list,1. Open the booked session,1. Session detail and ticket list shown,Passed,17/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,"Ref: ppswbs-testing/master-e2e/JOURNEY-PHASE-2--workshop-booking-and-fulfillment.md P2-S06 (execution 2026-11-17, P2-10 screenshot)",,,,
+ST_WO_03,A fake ticket code is rejected,Session detail open,"1. Enter TKT-FAKE-99999
+2. Submit check-in",1. Error shown; no check-in (409),Passed,17/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: ppswbs-testing/master-e2e/JOURNEY-PHASE-2--workshop-booking-and-fulfillment.md P2-S06(b) (execution 2026-11-17),,,,
+ST_WO_04,A real ticket scanned before the check-in window is refused,Session starts tomorrow,"1. Enter real ticket code
+2. Submit check-in",1. 409 CHECK_IN_NOT_OPEN; check-in opens 30 minutes before start,Passed,17/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: ppswbs-testing/master-e2e/JOURNEY-PHASE-2--workshop-booking-and-fulfillment.md P2-S06 (execution 2026-11-17),,,,
+ST_WO_05,A real ticket inside the window is checked in and cannot be checked in twice,Session within check-in window,"1. Enter real ticket code
+2. Confirm check-in
+3. Try again","1. Student and ring configuration shown
+2. Status CHECKED_IN
+3. Button disabled / ALREADY_CHECKED_IN",Passed,2026-11-26 00:00:00,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,"Ref: ppswbs-testing/master-e2e/JOURNEY-PHASE-2 EXECUTION W2: ticket GRP-960A60B3C5EF45148D37-L0-T1, session 26/11 16:00 Hoàn Kiếm (bc2ff85a…), checked in at 00:10 on 26/11/2026 (attendance_state=CHECKED_IN); second scan shows ""Vé đã check-in trước đó lúc 00:10 26 thg 11, 2026."" and the count stays 1/8. Fix for BUG-E2E-0021 committed in c2c8746c. Run before 26/11 03:40, no new screenshot.",,,,

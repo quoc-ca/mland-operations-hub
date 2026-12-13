@@ -1,0 +1,41 @@
+Workflow,"Member sign-in, profile, address book and sign-out",,,,,,,,,,,,,,,,,Passed
+Test requirement,"Validate one complete business journey with happy and unhappy paths: a Member signs in with Firebase, maintains profile, password and address book, and leaves the session safely; guests are kept out of private routes.",,,,,,,,,,,,,,,,,Failed
+Number of TCs,8,,,,,,,,,,,,,,,,,Pending
+Testing Round,Passed,Failed,Pending,N/A,,,,,,,,,,,,,,N/A
+Round 1,7,0,1,0,,,,,,,,,,,,,,
+Round 2,8,0,0,0,,,,,,,,,,,,,,
+Round 3,8,0,0,0,,,,,,,,,,,,,,
+Test Case ID,Test Case Description,Pre-conditions,Test Case Procedure,Expected Results,Round 1,Test date,Tester,Round 2,Test date,Tester,Round 3,Test date,Tester,Note,Evidence,,,
+Sign-in and route guard,,,,,,,,,,,,,,,,,,
+ST_MA_01,Login/register/forgot-password forms validate input,Guest on /login,"1. Submit empty login form
+2. Register with mismatched passwords
+3. Open forgot-password","1. Inline required errors, no request
+2. Mismatch error shown
+3. Forgot-password page loads",Passed,04/11/2026,SonPNT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: E2E-001-001,,,,
+ST_MA_02,Member signs in and reaches profile,Member fixture exists,"1. Sign in on /login
+2. Open /profile","1. Redirect to /; backend bootstraps ACTIVE MEMBER
+2. Profile stable, no reload loop",Passed,05/11/2026,SonPNT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: E2E-001-004,,,,
+ST_MA_03,Guest is redirected from private routes,Signed out,"1. Open /profile directly
+2. Sign in
+3. Press Back","1. Replace-redirect to /login
+2. Lands on /
+3. History never shows private /profile",Passed,09/11/2026,SonPNT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: E2E-001-013,,,,
+Profile and address book,,,,,,,,,,,,,,,,,,
+ST_MA_04,Member edits profile name and phone,Member signed in on /profile,"1. Enter invalid name/phone
+2. Cancel
+3. Save valid values","1. Inline validation
+2. Form restored
+3. Overview shows new name and phone 0987654321",Passed,06/11/2026,SonPNT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: E2E-001-009,,,,
+ST_MA_05,Password change with in-place re-auth,Password-provider Member on /profile,"1. Enter wrong current password
+2. Enter correct current password and new password","1. ""Mật khẩu hiện tại không chính xác."" inline; current field cleared
+2. Password updated, fields cleared",Passed,09/11/2026,SonPNT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: E2E-001-010,,,,
+ST_MA_06,"Address book: province-to-commune modal, quota and phone normalization","Member signed in, no addresses","1. Open add-address modal
+2. Fill fields in order
+3. Save first address","1. Commune and detail disabled until parent chosen
+2. Invalid phone warned
+3. First address saved as default",Passed,14/11/2026,SonPNT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: E2E-001-002,,,,
+Sign-out and session loss,,,,,,,,,,,,,,,,,,
+ST_MA_07,Explicit logout,Member signed in,"1. Click ""Đăng xuất""
+2. Click again while pending","1. Session ended, replace-redirect to Home
+2. Only one sign-out request",Passed,09/11/2026,SonPNT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: E2E-001-014,,,,
+ST_MA_08,Session loss / 401 handled once,Member signed in with a draft open,1. Force two concurrent 401 responses,Single transition to Home; draft discarded; no PII left on screen,Passed,06/11/2026,SonPNT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: E2E-001-015,,,,

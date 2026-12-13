@@ -1,0 +1,36 @@
+Workflow,"Customer review creation, moderation and manager reply",,,,,,,,,,,,,,,,,Passed
+Test requirement,"Validate one complete business journey with happy and unhappy paths: public reading, guest and member review submission, owner-only editing, staff/manager moderation and the official manager reply.",,,,,,,,,,,,,,,,,Failed
+Number of TCs,8,,,,,,,,,,,,,,,,,Pending
+Testing Round,Passed,Failed,Pending,N/A,,,,,,,,,,,,,,N/A
+Round 1,7,0,1,0,,,,,,,,,,,,,,
+Round 2,8,0,0,0,,,,,,,,,,,,,,
+Round 3,8,0,0,0,,,,,,,,,,,,,,
+Test Case ID,Test Case Description,Pre-conditions,Test Case Procedure,Expected Results,Round 1,Test date,Tester,Round 2,Test date,Tester,Round 3,Test date,Tester,Note,Evidence,,,
+Public and customer flows,,,,,,,,,,,,,,,,,,
+ST_RV_01,"Guest views public review list, filters and star aggregate",Public reviews exist,"1. Open reviews page
+2. Apply star filter
+3. Open a review detail","1. List and aggregate shown
+2. Filter narrows list, aggregate unchanged
+3. Detail opens",Passed,15/11/2026,DatNT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: E2E-011-001,,,,
+ST_RV_02,"Guest looks up eligible order, gets handle and submits review; duplicate blocked",Guest with attended ticket,"1. Enter booking contact to look up
+2. Pick source and submit review
+3. Submit again for same source","1. Eligible sources listed
+2. Review created
+3. Duplicate rejected",Passed,12/11/2026,DatNT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: E2E-011-002,,,,
+ST_RV_03,Member creates a review and edits it,Member with completed experience,"1. Create review
+2. Edit rating/text and save","1. Review public with masked name
+2. Edit saved as new revision",Passed,13/11/2026,DatNT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: E2E-011-003,,,,
+ST_RV_04,User cannot edit another user's review,Review owned by another member,"1. Open other user's review
+2. Navigate directly to its /edit URL
+3. Edit own review","1. No edit button
+2. Access denied, no form data
+3. Own edit saved",Passed,18/11/2026,DatNT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: E2E-011-006,,,,
+Back-office moderation,,,,,,,,,,,,,,,,,,
+ST_RV_05,Staff/Manager moderation with role restrictions,PUBLIC review exists,"1. Staff hides review
+2. Staff tries restore/remove
+3. Manager restores or removes","1. Review HIDDEN
+2. Staff blocked
+3. Manager action applied and logged",Passed,16/11/2026,DatNT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: E2E-011-004,,,,
+ST_RV_06,Manager posts official reply visible publicly,PUBLIC review without reply,"1. Manager writes reply
+2. Open public review page","1. Reply saved
+2. Reply shown under review; aggregate correct",Passed,13/11/2026,DatNT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: E2E-011-005,,,,

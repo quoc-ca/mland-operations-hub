@@ -1,0 +1,42 @@
+Workflow,Benefits at retail checkout and workshop booking,,,,,,,,,,,,,,,,,Passed
+Test requirement,"Validate one complete business journey with happy and unhappy paths: Member uses vouchers and points at checkout/booking, cancels, pays and earns points.",,,,,,,,,,,,,,,,,Failed
+Number of TCs,8,,,,,,,,,,,,,,,,,Pending
+Testing Round,Passed,Failed,Pending,N/A,,,,,,,,,,,,,,N/A
+Round 1,7,0,1,0,,,,,,,,,,,,,,
+Round 2,8,0,0,0,,,,,,,,,,,,,,
+Round 3,8,0,0,0,,,,,,,,,,,,,,
+Test Case ID,Test Case Description,Pre-conditions,Test Case Procedure,Expected Results,Round 1,Test date,Tester,Round 2,Test date,Tester,Round 3,Test date,Tester,Note,Evidence,,,
+Retail checkout,,,,,,,,,,,,,,,,,,
+ST_LC_01,Cart quote with automatic discount and voucher,Saved voucher; product 1517 in cart,"1. Select product in cart
+2. Choose voucher
+3. Checkout cash at counter","1. Auto discount 450,000 → 427,500
+2. Voucher → 405,000
+3. Points 0 (""Cần tối thiểu 10 điểm"")",Passed,12/11/2026,KhuongDT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: verification.md (006) §60 (2026-11-12),,,,
+ST_LC_02,Place order holds voucher; cancel releases it,Quote ready,"1. Place order
+2. Open wallet
+3. Cancel unpaid order","1. ""Bạn đã dùng hết lượt của mình""
+2. After cancel ""Dùng được""; voucher RELEASED, earn INELIGIBLE",Passed,12/11/2026,KhuongDT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: verification.md (006) §60 (2026-11-12),,,,
+ST_LC_03,Pay at counter consumes voucher and earns points,"Order of 2 rings (810,000 after voucher)","1. Staff collects cash at counter
+2. Member opens My Loyalty","1. Voucher CONSUMED, earn GRANTED 81 points
+2. Wallet balance 81, held 0",Passed,12/11/2026,KhuongDT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: verification.md (006) §60 (2026-11-12),,,,
+ST_LC_04,Use points in cart and cancel,Member has 81 points,"1. Enable points on 500,000 cart
+2. Place cash order
+3. Cancel order","1. Max 81 points, -8,100 → 466,900
+2. Held 81
+3. Available 81 again",Passed,13/11/2026,KhuongDT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: verification.md (006) §60 Lượt 2 (2026-11-12 → 13),,,,
+ST_LC_05,Retail checkout with voucher and VNPay sandbox,Member with default address; Staff in second browser,"1. Add ring to cart
+2. Checkout with voucher, GHTK shipping, VNPay
+3. Staff hands over to GHTK","1. Voucher applied, order paid 595,540
+2. Order moves to ""Đang giao"" (UX bugs BUG-E2E-0010, 0012 logged)",Passed,17/11/2026,KhuongDT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: ppswbs-testing/master-e2e/JOURNEY-PHASE-3 (2026-11-17),,,,
+Workshop booking,,,,,,,,,,,,,,,,,,
+ST_LC_06,Workshop booking with voucher and points; cancel hold,"Package 800,000; workshop voucher saved; 81 points","1. Apply voucher and 81 points
+2. Book
+3. Cancel hold before deposit","1. 700,000 → 691,900, deposit 345,950; voucher and points HELD
+2. After cancel RELEASED, wallet 81/0",Passed,13/11/2026,KhuongDT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: verification.md (006) §60 Lượt 2 (2026-11-12 → 13),,,,
+ST_LC_07,"Deposit, completion and earn for workshop",Member with available points; workshop session with open check-in; payment simulator enabled,"1. Member books a workshop session and applies 810 points
+2. Pay the 200,000 deposit (payment simulator)
+3. Staff checks in the ticket and collects the remaining 529,000 in cash
+4. Staff finalizes attendance; correction window closes
+5. Check the points ledger","1. Points are held at booking and consumed at deposit
+2. Folio is FINALIZED with zero balance
+3. 72 points (floor 729,000 / 10,000) are earned once after attendance becomes terminal",Passed,25/11/2026,KhuongDT,N/A,N/A,N/A,N/A,N/A,N/A,"Ref: Booking GRP-A9875244498D4CB4895B: ledger HOLD 810, CONSUME -810, EARN +72 (97,846 -> 97,108). Session start and the 24h attendance-correction window were simulated by back-dating timestamps in the dev DB",,,,

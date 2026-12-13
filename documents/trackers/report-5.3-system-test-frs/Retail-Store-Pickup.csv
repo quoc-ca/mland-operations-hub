@@ -1,0 +1,23 @@
+Workflow,Multi-branch store pickup with cash at counter,,,,,,,,,,,,,,,,,Passed
+Test requirement,"Validate the pickup journey: multi-branch checkout with discount split, counter cash handover, cancellation and carrier steps.",,,,,,,,,,,,,,,,,Failed
+Number of TCs,8,,,,,,,,,,,,,,,,,Pending
+Testing Round,Passed,Failed,Pending,N/A,,,,,,,,,,,,,,N/A
+Round 1,7,0,1,0,,,,,,,,,,,,,,
+Round 2,8,0,0,0,,,,,,,,,,,,,,
+Round 3,8,0,0,0,,,,,,,,,,,,,,
+Test Case ID,Test Case Description,Pre-conditions,Test Case Procedure,Expected Results,Round 1,Test date,Tester,Round 2,Test date,Tester,Round 3,Test date,Tester,Note,Evidence,,,
+Multi-branch pickup with cash at counter,,,,,,,,,,,,,,,,,,
+ST_RP_01,Checkout items from two branches for store pickup paid in cash,"Cart: one item at Hoan Kiem (890.000đ), one at Cau Giay (150.000đ); voucher and points","1. Select both lines
+2. Apply voucher and points
+3. Choose store pickup + cash
+4. Place order","1. Two branch orders created
+2. Payable 761.634đ and 128.366đ; discount 150.000đ without rounding drift",Passed,13/11/2026,ThinhBT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: 008 verification.md (2026-11-13),,,,
+ST_RP_02,Staff collects cash and hands over at one branch,Branch order at Hoan Kiem awaiting cash,"1. Staff opens pickup order
+2. Confirm 761.634đ collected","1. Order handed over
+2. Change 0đ",Passed,13/11/2026,ThinhBT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: 008 verification.md (2026-11-13),,,,
+ST_RP_03,Member cancels the other branch order,Cau Giay order still unpaid,1. Member cancels the order,"1. Order cancelled
+2. Hoan Kiem order stays completed",Passed,13/11/2026,ThinhBT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: 008 verification.md (2026-11-13),,,,
+ST_RP_04,GHTK partner (CARRIER account) advances delivery,Real FE-01 CARRIER account; shipment READY_FOR_CARRIER,"1. Log in as carrier
+2. Mark handed to carrier and delivered","1. Statuses advance
+2. Staff page has no courier simulation",Passed,2026-11-25 00:00:00,ThinhBT,N/A,N/A,N/A,N/A,N/A,N/A,"Ref: ppswbs-spec/features/008-retail-order-and-fulfillment/test-results/E2E-008-002 and verification.md 2026-11-26 (T080): CARRIER ghtk.test@mland.vn (role CARRIER, migration V190) pressed ""Đã lấy hàng"" and ""Giao thành công"" on /carrier/orders for order ML2611256F91090C, shipment S4724552384 (E2E-DEPLOY-001, 25/11/2026 19:20, Vercel develop build); Staff page has no courier action. Account and Staff page confirmed by ThinhBT on 26/11/2026.",,,,
+ST_RP_05,Timed checkout review (QS-03),Seeded cart,1. Run quickstart QS-01..QS-27 with timed QS-03,1. Checkout review completes within target time,Passed,2026-11-26 00:00:00,ThinhBT,N/A,N/A,N/A,N/A,N/A,N/A,"Ref: ppswbs-spec/features/008-retail-order-and-fulfillment/test-results/E2E-008-003 EXECUTION (26/11/2026 02:36, local): two-branch cart, checkout review split per branch; measured about 175 s, under the 180 s target (SC-08-004); 2 branch orders created. Manual timing. Screenshots listed in the record are not committed to the repository.",,,,

@@ -1,0 +1,27 @@
+Workflow,Admin provisioning and governance of internal and carrier accounts,,,,,,,,,,,,,,,,,Passed
+Test requirement,"Validate one complete business journey with happy and unhappy paths: Admin provisions STAFF/MANAGER and CARRIER accounts with correct location scope, the carrier signs in to an isolated workspace, and Admin governs the lifecycle.",,,,,,,,,,,,,,,,,Failed
+Number of TCs,8,,,,,,,,,,,,,,,,,Pending
+Testing Round,Passed,Failed,Pending,N/A,,,,,,,,,,,,,,N/A
+Round 1,7,0,1,0,,,,,,,,,,,,,,
+Round 2,8,0,0,0,,,,,,,,,,,,,,
+Round 3,8,0,0,0,,,,,,,,,,,,,,
+Test Case ID,Test Case Description,Pre-conditions,Test Case Procedure,Expected Results,Round 1,Test date,Tester,Round 2,Test date,Tester,Round 3,Test date,Tester,Note,Evidence,,,
+Provisioning,,,,,,,,,,,,,,,,,,
+ST_IA_01,Internal account form enforces location scope by role,Admin on create internal account form,"1. Keep role STAFF
+2. Switch role to MANAGER","1. Locations as radio (single), label ""Cơ sở trực thuộc""
+2. Locations as checkboxes, label ""Cơ sở phân công""; form values kept",Passed,14/11/2026,SonPNT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: E2E-001-003,,,,
+ST_IA_02,Provision a CARRIER account,Admin on carrier create form,"1. Submit invalid fields
+2. Submit valid partner data with initial password","1. Form guard errors
+2. Account ACTIVE immediately; password not shown or kept in form",Passed,20/11/2026,SonPNT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: E2E-001-025,,,,
+ST_IA_03,Carrier signs in to an isolated workspace,CARRIER account from ST_IA_02,1. Sign in with carrier credentials,Routed straight to /carrier; carrier topbar only; no Member data,Passed,20/11/2026,SonPNT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: E2E-001-026,,,,
+Governance,,,,,,,,,,,,,,,,,,
+ST_IA_04,"Carrier lifecycle: filter, edit, suspend, restore",Carrier account exists,"1. Filter list by CARRIER
+2. Edit profile
+3. Suspend
+4. Restore",Role stays CARRIER; edits saved; suspended carrier cannot sign in; restore re-enables access,Passed,20/11/2026,SonPNT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: E2E-001-028,,,,
+ST_IA_05,Account detail labels and 409 conflict recovery,STAFF and MANAGER accounts exist,"1. Open MANAGER and STAFF detail
+2. Save with a stale version","1. Correct scope labels
+2. Conflict alert, data reloaded, stable state",Passed,2026-11-26 00:00:00,SonPNT,N/A,N/A,N/A,N/A,N/A,N/A,"Ref: ppswbs-spec/features/001-account-management/test-results/E2E-001-021 EXECUTION (26/11/2026 02:34, browsermcp, commit 44f4d19c): Staff ACC-3 shows ""Cơ sở phân công:"" with staff scope note; Manager ACC-2 shows ""Cơ sở phân công tổ chức:""; saving with a stale version returns 409 DATA_CONFLICT, detail reloads and a safe alert is shown. Screenshots listed in the record are not committed to the repository.",,,,
+ST_IA_06,Staff is restricted to own location; roster excludes Managers,STAFF assigned to location A,"1. Staff opens a location B session
+2. Open staffing modal for a location A session","1. LOCATION_SCOPE_DENIED
+2. Roster lists STAFF only",Passed,2026-11-26 00:00:00,"SonPNT, KhuongDT",N/A,N/A,N/A,N/A,N/A,N/A,"Ref: ppswbs-spec/features/001-account-management/test-results/E2E-001-024 EXECUTION. 26/11/2026 02:38 (SonPNT): Staff staff.test@mland.vn sees only Hoàn Kiếm sessions; Manager staffing dropdown lists STAFF only. Step 2b 26/11/2026 03:04 (KhuongDT, local): Staff opened Tây Hồ session 3d443bf3-e191-11f1-97eb-f9fe0f4f5ee9 by direct link → GET /api/v1/workshop-sessions/{id} and /attendance-roster return 403 LOCATION_SCOPE_DENIED (""Location ID 2 is outside actor's active location scope""), UI redirects home with ""Bạn không có quyền truy cập chức năng này."" Screenshot: screenshots/E2E-001-024--staff-direct-link-other-location-denied.jpg.",,,,
