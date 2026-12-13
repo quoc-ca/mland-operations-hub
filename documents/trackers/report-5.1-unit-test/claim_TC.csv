@@ -1,11 +1,9 @@
-,,,,,,,,,,,,,,
 Function Code,,LOYALTY_CLAIMVOUCHER,,,Function Name,,,,,,claim,,,
 Created By,,KhuongDT,,,Executed By,,,,,,KhuongDT,,,
 Lines  of code,,10,,,Lack of test cases,,,,,,8.3,,,
 Test requirement,,"Verify claims until no use is left, moving the saved use on hold/release, limit edits and refusal for public vouchers.",,,,,,,,,,,,
 Passed,,Failed,,,Untested,,,,,,N/A/B,,,Total Test Cases
 5,,0,,,0,,,,,,3,1,1,5
-,,,,,,,,,,,,,,
 ,,,,,UTCID01,UTCID02,UTCID03,UTCID04,,,,,,
 Condition,,,,,,,,,,,,,,
 ,Precondition,,,,,,,,,,,,,

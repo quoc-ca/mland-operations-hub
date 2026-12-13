@@ -1,3 +1,4 @@
+,,,,,,,,,,,,,,
 Feature,003.1 Workshop Booking,,,,,,,,,,,,,
 Test requirement,"Verify changing a ticket recipient with buyer OTP verification, QR rotation, limits, scoping and privacy.",,,,,,,,,,,,,
 Number of TCs,12,,,,,,,,,,,,,
@@ -5,6 +6,7 @@ Testing Round,Passed,Failed,Pending,N/A,,,,,,,,,,
 Round 1,12,0,0,0,,,,,,,,,,
 Round 2,12,0,0,0,,,,,,,,,,
 Round 3,12,0,0,0,,,,,,,,,,
+,,,,,,,,,,,,,,
 Test Case ID,Test Case Description,Test Case Procedure,Expected Results,Pre-conditions,Round 1,Test date,Tester,Round 2,Test date,Tester,Round 3,Test date,Tester,Note
 Buyer verification and recipient change,,,,,,,,,,,,,,
 TR_TC01,Guest buyer verifies by OTP; first send keeps QR and is not counted,"1. POST buyer-verifications

@@ -1,11 +1,9 @@
-,,,,,,,,,,,,,,
 Function Code,,WSBOOK_STAFFSCOPE,,,Function Name,,,,,,canOperate,,,
 Created By,,QuocHH,,,Executed By,,,,,,QuocHH,,,
 Lines  of code,,9,,,Lack of test cases,,,,,,8.3,,,
 Test requirement,,Staff need location scope AND an assignment at the same location; active Manager is global; Admin/Member never allowed.,,,,,,,,,,,,
 Passed,,Failed,,,Untested,,,,,,N/A/B,,,Total Test Cases
 5,,0,,,0,,,,,,3,1,1,5
-,,,,,,,,,,,,,,
 ,,,,,UTCID01,UTCID02,UTCID03,UTCID04,UTCID05,UTCID06,,,,
 Condition,,,,,,,,,,,,,,
 ,Precondition,,,,,,,,,,,,,

@@ -1,11 +1,9 @@
-,,,,,,,,,,,,,,
 Function Code,,SETTLE_GRANTEXTRAALLOWANCE,,,Function Name,,,,,,grantExtraAllowance,,,
 Created By,,QuocHH,,,Executed By,,,,,,QuocHH,,,
 Lines  of code,,48,,,Lack of test cases,,,,,,8.3,,,
 Test requirement,,"Verify only a Manager can grant, and that the grant unblocks a further change.",,,,,,,,,,,,
 Passed,,Failed,,,Untested,,,,,,N/A/B,,,Total Test Cases
 5,,0,,,0,,,,,,3,1,1,5
-,,,,,,,,,,,,,,
 ,,,,,UTCID01,UTCID02,,,,,,,,
 Condition,,,,,,,,,,,,,,
 ,Precondition,,,,,,,,,,,,,

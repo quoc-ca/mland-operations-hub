@@ -1,11 +1,9 @@
-,,,,,,,,,,,,,,
 Function Code,,DASHBOARD_TREND,,,Function Name,,,,,,trend,,,
 Created By,,ThinhBT,,,Executed By,,,,,,ThinhBT,,,
 Lines  of code,,34,,,Lack of test cases,,,,,,8.3,,,
 Test requirement,,"Verify bucket granularity, Vietnam-day boundaries, previous-period comparison and null for failing sources.",,,,,,,,,,,,
 Passed,,Failed,,,Untested,,,,,,N/A/B,,,Total Test Cases
 5,,0,,,0,,,,,,3,1,1,5
-,,,,,,,,,,,,,,
 ,,,,,UTCID01,UTCID02,UTCID03,UTCID04,,,,,,
 Condition,,,,,,,,,,,,,,
 ,Precondition,,,,,,,,,,,,,

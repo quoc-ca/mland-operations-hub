@@ -1,11 +1,9 @@
-,,,,,,,,,,,,,,
 Function Code,,DASHBOARD_RESOLVEPERIOD,,,Function Name,,,,,,resolve,,,
 Created By,,ThinhBT,,,Executed By,,,,,,ThinhBT,,,
 Lines  of code,,22,,,Lack of test cases,,,,,,8.3,,,
 Test requirement,,"Verify boundaries, Monday-based week, default current month and rejection of future/unknown periods.",,,,,,,,,,,,
 Passed,,Failed,,,Untested,,,,,,N/A/B,,,Total Test Cases
 5,,0,,,0,,,,,,3,1,1,5
-,,,,,,,,,,,,,,
 ,,,,,UTCID01,UTCID02,,,,,,,,
 Condition,,,,,,,,,,,,,,
 ,Input,,,,,,,,,,,,,

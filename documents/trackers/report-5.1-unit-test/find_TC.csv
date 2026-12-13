@@ -1,11 +1,9 @@
-,,,,,,,,,,,,,,
 Function Code,,WSOPS_REPLACEMENT,,,Function Name,,,,,,find,,,
 Created By,,QuocHH,,,Executed By,,,,,,QuocHH,,,
 Lines  of code,,57,,,Lack of test cases,,,,,,8.3,,,
 Test requirement,,Return every valid session in start order from every ACTIVE location of the package; leave out full/no-quota/past/held sessions; empty when nothing is valid.,,,,,,,,,,,,
 Passed,,Failed,,,Untested,,,,,,N/A/B,,,Total Test Cases
 5,,0,,,0,,,,,,3,1,1,5
-,,,,,,,,,,,,,,
 ,,,,,UTCID01,UTCID02,UTCID03,UTCID04,UTCID05,UTCID06,UTCID07,,,
 Condition,,,,,,,,,,,,,,
 ,Precondition,,,,,,,,,,,,,

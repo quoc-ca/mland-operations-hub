@@ -502,6 +502,78 @@ class BestEffortSyncTests(unittest.TestCase):
             for b in borders
         ))
 
+    def test_builds_52_style_requests_for_each_template_kind(self) -> None:
+        item = tracker("report-5.2-integration-test")
+        desired = [
+            {"csv": "Test-Case.csv", "sheet_name": "Test-Case"},
+            {"csv": "Test-Statistics.csv", "sheet_name": "Test-Statistics"},
+            {"csv": "Account-Auth-&-Profile.csv", "sheet_name": "Account-Auth-&-Profile"},
+        ]
+        remote = [
+            remote_sheet(1, "Test-Case", 0),
+            remote_sheet(2, "Test-Statistics", 1),
+            remote_sheet(3, "Account-Auth-&-Profile", 2),
+        ]
+        prepared = {
+            ("report-5.2-integration-test", "Test-Case.csv"): [
+                ["", "", "", "TEST CASE LIST", "", ""],
+                [""] * 6,
+                ["", "Project Name", "", "PPSWBS", "", ""],
+                ["", "Project Code", "", "PPSWBS", "", ""],
+                ["", "Env", "", "Server", "", ""],
+                [""] * 6,
+                [""] * 6,
+                ["", "No", "Function Name", "Sheet Name", "Description", "Pre-Condition"],
+                ["", "1", "Auth", "Account Auth & Profile", "Desc", "Pre"],
+            ],
+            ("report-5.2-integration-test", "Test-Statistics.csv"): [
+                ["", "TEST STATISTICS", "", "", "", "", "", ""],
+                [""] * 8,
+                ["", "Project Name", "PPSWBS", "", "Creator", "", "Team", ""],
+                ["", "Project Code", "PPSWBS", "", "Reviewer", "", "", ""],
+                ["", "Document Code", "Doc", "", "Issue Date", "", "", "25/11/2026"],
+                ["", "Notes", "Release 1.0", "", "", "", "", ""],
+                [""] * 8,
+                [""] * 8,
+                ["", "No", "Module code", "Passed", "Failed", "Pending", "N/A", "Number of test cases"],
+                ["", "1", "Auth", "12", "0", "0", "0", "12"],
+                ["", "", "Sub total", "12", "0", "0", "0", "12"],
+            ],
+            ("report-5.2-integration-test", "Account-Auth-&-Profile.csv"): [
+                [""] * 8,
+                ["Feature", "Auth", "", "", "", "", "", ""],
+                ["Test requirement", "Req", "", "", "", "", "", ""],
+                ["Number of TCs", "12", "", "", "", "", "", ""],
+                ["Testing Round", "Passed", "Failed", "Pending", "N/A", "", "", ""],
+                ["Round 1", "12", "0", "0", "0", "", "", ""],
+                ["Round 2", "12", "0", "0", "0", "", "", ""],
+                ["Round 3", "12", "0", "0", "0", "", "", ""],
+                [""] * 8,
+                ["Test Case ID", "Desc", "Proc", "Exp", "Pre", "Round 1", "Test date", "Tester"],
+                ["Account bootstrap", "", "", "", "", "", "", ""],
+                ["AA_TC01", "Bootstrap", "Step 1", "OK", "Pre", "Passed", "20/11/2026", "SonPNT"],
+            ],
+        }
+        reqs = sync.build_tracker_style_requests(item, desired, remote, prepared)
+        repeat_cells = [r["repeatCell"] for r in reqs if "repeatCell" in r]
+        freezes = [r["updateSheetProperties"] for r in reqs if "updateSheetProperties" in r]
+        self.assertTrue(any(
+            rc["range"]["sheetId"] == 1 and rc["range"]["startRowIndex"] == 7
+            and rc["cell"]["userEnteredFormat"].get("backgroundColor") == sync._rgb("#2F368F")
+            for rc in repeat_cells
+        ))
+        self.assertTrue(any(
+            rc["range"]["sheetId"] == 3 and rc["range"]["startRowIndex"] == 9
+            and rc["cell"]["userEnteredFormat"].get("backgroundColor") == sync._rgb("#76933C")
+            for rc in repeat_cells
+        ))
+        self.assertTrue(any(
+            rc["range"]["sheetId"] == 3 and rc["range"]["startRowIndex"] == 10
+            and rc["cell"]["userEnteredFormat"].get("backgroundColor") == sync._rgb("#CCFFFF")
+            for rc in repeat_cells
+        ))
+        self.assertTrue(any(f["properties"]["sheetId"] == 3 and f["properties"]["gridProperties"]["frozenRowCount"] == 10 for f in freezes))
+
 
 class WorkflowContractTests(unittest.TestCase):
     def test_workspace_publishing_is_restricted_to_develop(self) -> None:

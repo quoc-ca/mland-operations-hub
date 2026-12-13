@@ -1,11 +1,9 @@
-,,,,,,,,,,,,,,
 Function Code,,WSOPS_RESERVEGROUP,,,Function Name,,,,,,reserveGroupCapacity,,,
 Created By,,QuocHH,,,Executed By,,,,,,QuocHH,,,
 Lines  of code,,110,,,Lack of test cases,,,,,,8.3,,,
 Test requirement,,All-or-nothing: one short line refuses the whole group and reports only that line; lines on the same session are summed; holds last 12 minutes.,,,,,,,,,,,,
 Passed,,Failed,,,Untested,,,,,,N/A/B,,,Total Test Cases
 5,,0,,,0,,,,,,3,1,1,5
-,,,,,,,,,,,,,,
 ,,,,,UTCID01,UTCID02,UTCID03,UTCID04,UTCID05,UTCID06,UTCID07,UTCID08,,
 Condition,,,,,,,,,,,,,,
 ,Precondition,,,,,,,,,,,,,

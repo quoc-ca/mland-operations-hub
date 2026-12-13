@@ -1,11 +1,9 @@
-,,,,,,,,,,,,,,
 Function Code,,DASHBOARD_EXECUTIVEREPORT,,,Function Name,,,,,,report,,,
 Created By,,ThinhBT,,,Executed By,,,,,,ThinhBT,,,
 Lines  of code,,72,,,Lack of test cases,,,,,,8.3,,,
 Test requirement,,Verify KPI composition and COMPLETE/PARTIAL/EMPTY/unavailable handling without ever turning missing data into zero.,,,,,,,,,,,,
 Passed,,Failed,,,Untested,,,,,,N/A/B,,,Total Test Cases
 5,,0,,,0,,,,,,3,1,1,5
-,,,,,,,,,,,,,,
 ,,,,,UTCID01,UTCID02,UTCID03,UTCID04,UTCID05,UTCID06,,,,
 Condition,,,,,,,,,,,,,,
 ,Precondition,,,,,,,,,,,,,

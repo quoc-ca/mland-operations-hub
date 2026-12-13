@@ -1,3 +1,4 @@
+,,,,,,,,,,,,,,
 Feature,013 Consultation chat client-API contract,,,,,,,,,,,,,
 Test requirement,"Verify the frontend consultation API adapter sends the contract headers (auth, Idempotency-Key, If-Match-Version) and payloads expected by the backend endpoints.",,,,,,,,,,,,,
 Number of TCs,12,,,,,,,,,,,,,
@@ -5,6 +6,7 @@ Testing Round,Passed,Failed,Pending,N/A,,,,,,,,,,
 Round 1,12,0,0,0,,,,,,,,,,
 Round 2,12,0,0,0,,,,,,,,,,
 Round 3,12,0,0,0,,,,,,,,,,
+,,,,,,,,,,,,,,
 Test Case ID,Test Case Description,Test Case Procedure,Expected Results,Pre-conditions,Round 1,Test date,Tester,Round 2,Test date,Tester,Round 3,Test date,Tester,Note
 Adapter contract,,,,,,,,,,,,,,
 CC_TC01,Load context options with auth,1. Call getContextOptions(),Request sent with auth: true,Signed-in customer,Passed,25/11/2026,DatNT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: ppswbs_frontend/src/features/consultationchat/tests/consultationChatApi.test.js (run 25/11/2026)

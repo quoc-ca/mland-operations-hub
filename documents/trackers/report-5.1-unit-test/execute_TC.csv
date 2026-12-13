@@ -1,11 +1,9 @@
-,,,,,,,,,,,,,,
 Function Code,,PRODUCT_EXECUTECOMMAND,,,Function Name,,,,,,execute,,,
 Created By,,KhuongDT,,,Executed By,,,,,,KhuongDT,,,
 Lines  of code,,11,,,Lack of test cases,,,,,,8.3,,,
 Test requirement,,"Verify idempotent replay, key reuse detection, rollback on business errors and refusal to join an outer transaction.",,,,,,,,,,,,
 Passed,,Failed,,,Untested,,,,,,N/A/B,,,Total Test Cases
 5,,0,,,0,,,,,,3,1,1,5
-,,,,,,,,,,,,,,
 ,,,,,UTCID01,UTCID02,UTCID03,UTCID04,UTCID05,UTCID06,UTCID07,UTCID08,,
 Condition,,,,,,,,,,,,,,
 ,Precondition,,,,,,,,,,,,,

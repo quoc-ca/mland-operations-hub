@@ -1,3 +1,4 @@
+,,,,,,,,,,,,,,
 Feature,"003.3 Refund queue, folio collection and ticket change endpoints",,,,,,,,,,,,,
 Test requirement,"Verify the settlement REST endpoints (MockMvc) enforce role, idempotency and request validation and call the right service.",,,,,,,,,,,,,
 Number of TCs,12,,,,,,,,,,,,,
@@ -5,6 +6,7 @@ Testing Round,Passed,Failed,Pending,N/A,,,,,,,,,,
 Round 1,12,0,0,0,,,,,,,,,,
 Round 2,12,0,0,0,,,,,,,,,,
 Round 3,12,0,0,0,,,,,,,,,,
+,,,,,,,,,,,,,,
 Test Case ID,Test Case Description,Test Case Procedure,Expected Results,Pre-conditions,Round 1,Test date,Tester,Round 2,Test date,Tester,Round 3,Test date,Tester,Note
 Refund request queue,,,,,,,,,,,,,,
 SA_TC01,Manager lists refund requests filtered by status,1. GET refund requests as Manager with status filter,200 with only matching requests,Refund requests exist in PENDING_ACCOUNT/PENDING_APPROVAL,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: RefundRequestControllerTest#listsOnlyForAManagerAndFiltersByStatus

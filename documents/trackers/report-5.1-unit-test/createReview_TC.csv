@@ -1,11 +1,9 @@
-,,,,,,,,,,,,,,
 Function Code,,REVIEW_CREATE,,,Function Name,,,,,,createReview,,,
 Created By,,DatNT,,,Executed By,,,,,,DatNT,,,
 Lines  of code,,149,,,Lack of test cases,,,,,,8.3,,,
 Test requirement,,Eligible member sources create one review with revision 1; display names never expose account numbers; duplicate or ineligible sources are rejected.,,,,,,,,,,,,
 Passed,,Failed,,,Untested,,,,,,N/A/B,,,Total Test Cases
 5,,0,,,0,,,,,,3,1,1,5
-,,,,,,,,,,,,,,
 ,,,,,UTCID01,UTCID02,UTCID03,UTCID04,UTCID05,UTCID06,UTCID07,,,
 Condition,,,,,,,,,,,,,,
 ,Precondition,,,,,,,,,,,,,

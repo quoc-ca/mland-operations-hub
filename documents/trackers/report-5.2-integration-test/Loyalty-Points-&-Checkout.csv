@@ -1,3 +1,4 @@
+,,,,,,,,,,,,,,
 Feature,"006 Loyalty & Promotion - points policy, wallet and retail checkout",,,,,,,,,,,,,
 Test requirement,"Verify the points policy, member wallet and the hold/settle/earn lifecycle with retail checkout against MySQL.",,,,,,,,,,,,,
 Number of TCs,12,,,,,,,,,,,,,
@@ -5,6 +6,7 @@ Testing Round,Passed,Failed,Pending,N/A,,,,,,,,,,
 Round 1,12,0,0,0,,,,,,,,,,
 Round 2,12,0,0,0,,,,,,,,,,
 Round 3,12,0,0,0,,,,,,,,,,
+,,,,,,,,,,,,,,
 Test Case ID,Test Case Description,Test Case Procedure,Expected Results,Pre-conditions,Round 1,Test date,Tester,Round 2,Test date,Tester,Round 3,Test date,Tester,Note
 Points policy and wallet,,,,,,,,,,,,,,
 LC_TC01,Manager updates policy,"1. PUT new policy

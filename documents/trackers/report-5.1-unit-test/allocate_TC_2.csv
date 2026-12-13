@@ -1,11 +1,9 @@
-,,,,,,,,,,,,,,
 Function Code,,WSBOOK_ALLOCATE,,,Function Name,,,,,,allocate,,,
 Created By,,QuocHH,,,Executed By,,,,,,QuocHH,,,
 Lines  of code,,17,,,Lack of test cases,,,,,,8.3,,,
 Test requirement,,"Voucher/points shares must be whole VND, never exceed a ticket price, sum exactly to the group discount, and a group under the 5,000 VND gateway floor must be deferred.",,,,,,,,,,,,
 Passed,,Failed,,,Untested,,,,,,N/A/B,,,Total Test Cases
 5,,0,,,0,,,,,,3,1,1,5
-,,,,,,,,,,,,,,
 ,,,,,UTCID01,UTCID02,UTCID03,UTCID04,UTCID05,UTCID06,UTCID07,UTCID08,,
 Condition,,,,,,,,,,,,,,
 ,Precondition,,,,,,,,,,,,,

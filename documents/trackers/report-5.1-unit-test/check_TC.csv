@@ -1,11 +1,9 @@
-,,,,,,,,,,,,,,
 Function Code,,LOYALTY_TICKETVOUCHERSCOPE,,,Function Name,,,,,,check,,,
 Created By,,KhuongDT,,,Executed By,,,,,,KhuongDT,,,
 Lines  of code,,26,,,Lack of test cases,,,,,,8.3,,,
 Test requirement,,"Verify each restriction dimension (package, branch, date, session), multi-session tickets and invalid queries.",,,,,,,,,,,,
 Passed,,Failed,,,Untested,,,,,,N/A/B,,,Total Test Cases
 5,,0,,,0,,,,,,3,1,1,5
-,,,,,,,,,,,,,,
 ,,,,,UTCID01,UTCID02,UTCID03,UTCID04,UTCID05,UTCID06,UTCID07,UTCID08,,
 Condition,,,,,,,,,,,,,,
 ,Precondition,,,,,,,,,,,,,

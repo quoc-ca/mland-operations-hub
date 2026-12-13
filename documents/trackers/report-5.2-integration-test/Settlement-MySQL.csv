@@ -1,3 +1,4 @@
+,,,,,,,,,,,,,,
 Feature,"003.3 Cash reversal, cross-location change and refund account on MySQL",,,,,,,,,,,,,
 Test requirement,"Verify settlement rules hold against a real MySQL schema (transactions, constraints, concurrency).",,,,,,,,,,,,,
 Number of TCs,12,,,,,,,,,,,,,
@@ -5,6 +6,7 @@ Testing Round,Passed,Failed,Pending,N/A,,,,,,,,,,
 Round 1,12,0,0,0,,,,,,,,,,
 Round 2,12,0,0,0,,,,,,,,,,
 Round 3,12,0,0,0,,,,,,,,,,
+,,,,,,,,,,,,,,
 Test Case ID,Test Case Description,Test Case Procedure,Expected Results,Pre-conditions,Round 1,Test date,Tester,Round 2,Test date,Tester,Round 3,Test date,Tester,Note
 Cash reversal,,,,,,,,,,,,,,
 SM_TC01,Reversal after day close,"1. Close cash day

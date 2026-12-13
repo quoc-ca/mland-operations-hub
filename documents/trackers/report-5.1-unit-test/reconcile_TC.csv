@@ -1,11 +1,9 @@
-,,,,,,,,,,,,,,
 Function Code,,RETAIL_RECONCILEPAYMENT,,,Function Name,,,,,,reconcile,,,
 Created By,,ThinhBT,,,Executed By,,,,,,ThinhBT,,,
 Lines  of code,,44,,,Lack of test cases,,,,,,8.3,,,
 Test requirement,,Verify only verified results change state and unresolved queries after 60 minutes are recorded for the Manager.,,,,,,,,,,,,
 Passed,,Failed,,,Untested,,,,,,N/A/B,,,Total Test Cases
 5,,0,,,0,,,,,,3,1,1,5
-,,,,,,,,,,,,,,
 ,,,,,UTCID01,UTCID02,UTCID03,UTCID04,,,,,,
 Condition,,,,,,,,,,,,,,
 ,Precondition,,,,,,,,,,,,,

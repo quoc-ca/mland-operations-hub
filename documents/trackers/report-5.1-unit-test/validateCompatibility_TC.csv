@@ -1,11 +1,9 @@
-,,,,,,,,,,,,,,
 Function Code,,RINGDESIGN_VALIDATECOMPATIBILITY,,,Function Name,,,,,,validateCompatibility,,,
 Created By,,DatNT,,,Executed By,,,,,,DatNT,,,
 Lines  of code,,200,,,Lack of test cases,,,,,,8.3,,,
 Test requirement,,"Valid designs pass with no reasons; invalid fields, more than 10 gemstones, engraving quota overflow and image preprocessing limits produce localized reasons.",,,,,,,,,,,,
 Passed,,Failed,,,Untested,,,,,,N/A/B,,,Total Test Cases
 5,,0,,,0,,,,,,3,1,1,5
-,,,,,,,,,,,,,,
 ,,,,,UTCID01,UTCID02,UTCID03,UTCID04,UTCID05,,,,,
 Condition,,,,,,,,,,,,,,
 ,Input,,,,,,,,,,,,,

@@ -1,11 +1,9 @@
-,,,,,,,,,,,,,,
 Function Code,,SETTLE_ADDVARIABLECHARGE,,,Function Name,,,,,,add,,,
 Created By,,QuocHH,,,Executed By,,,,,,QuocHH,,,
 Lines  of code,,30,,,Lack of test cases,,,,,,8.3,,,
 Test requirement,,"Verify valid charge stored, non-positive amount and closed bill refused without persistence.",,,,,,,,,,,,
 Passed,,Failed,,,Untested,,,,,,N/A/B,,,Total Test Cases
 5,,0,,,0,,,,,,3,1,1,5
-,,,,,,,,,,,,,,
 ,,,,,UTCID01,UTCID02,UTCID03,,,,,,,
 Condition,,,,,,,,,,,,,,
 ,Precondition,,,,,,,,,,,,,

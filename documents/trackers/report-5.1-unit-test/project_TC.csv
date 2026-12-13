@@ -1,11 +1,9 @@
-,,,,,,,,,,,,,,
 Function Code,,WSBOOK_PROJECT,,,Function Name,,,,,,project,,,
 Created By,,QuocHH,,,Executed By,,,,,,QuocHH,,,
 Lines  of code,,56,,,Lack of test cases,,,,,,8.3,,,
 Test requirement,,"Owner sees prices, recipient, attendance, QR and ticket reference; guests never see ticket reference; dependency failures fall back safely.",,,,,,,,,,,,
 Passed,,Failed,,,Untested,,,,,,N/A/B,,,Total Test Cases
 5,,0,,,0,,,,,,3,1,1,5
-,,,,,,,,,,,,,,
 ,,,,,UTCID01,UTCID02,UTCID03,UTCID04,UTCID05,UTCID06,UTCID07,UTCID08,,
 Condition,,,,,,,,,,,,,,
 ,Precondition,,,,,,,,,,,,,

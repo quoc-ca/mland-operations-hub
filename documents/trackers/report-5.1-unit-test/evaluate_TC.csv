@@ -1,11 +1,9 @@
-,,,,,,,,,,,,,,
 Function Code,,RINGDESIGN_EVALUATE,,,Function Name,,,,,,evaluate,,,
 Created By,,DatNT,,,Executed By,,,,,,DatNT,,,
 Lines  of code,,154,,,Lack of test cases,,,,,,8.3,,,
 Test requirement,,Price and difficulty are computed exactly in VND; multi-engraving and custom images add engraving cost and a rough-surface warning.,,,,,,,,,,,,
 Passed,,Failed,,,Untested,,,,,,N/A/B,,,Total Test Cases
 5,,0,,,0,,,,,,3,1,1,5
-,,,,,,,,,,,,,,
 ,,,,,UTCID01,UTCID02,,,,,,,,
 Condition,,,,,,,,,,,,,,
 ,Input,,,,,,,,,,,,,

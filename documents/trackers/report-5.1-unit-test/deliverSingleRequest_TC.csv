@@ -1,11 +1,9 @@
-,,,,,,,,,,,,,,
 Function Code,,NOTIF_DELIVERSINGLE,,,Function Name,,,,,,deliverSingleRequest,,,
 Created By,,SonPNT,,,Executed By,,,,,,SonPNT,,,
 Lines  of code,,130,,,Lack of test cases,,,,,,8.3,,,
 Test requirement,,Success ends in SENT; temporary errors schedule a retry with backoff; max 3 attempts or a permanent 5xx error end in FAILED.,,,,,,,,,,,,
 Passed,,Failed,,,Untested,,,,,,N/A/B,,,Total Test Cases
 5,,0,,,0,,,,,,3,1,1,5
-,,,,,,,,,,,,,,
 ,,,,,UTCID01,UTCID02,UTCID03,UTCID04,UTCID05,,,,,
 Condition,,,,,,,,,,,,,,
 ,Precondition,,,,,,,,,,,,,

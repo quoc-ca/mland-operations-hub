@@ -1,13 +1,8 @@
 UNIT TEST REPORT,,,,,,,,
-,,,,,,,,
-,,,,,,,,
 Project Name,Personalized Product Sales and Workshop Booking System,,Creator,,"SonPNT, QuocHH, KhuongDT, ThinhBT, DatNT",,,
-Project Code,PPSWBS,,Reviewer/Approver,,,,,
-Document Code,PPSWBS_Test Report_v1.0,,Issue Date,,25/11/2026,,,
+Project Code,MLNDex,,Reviewer/Approver,,,,,
+Document Code,MLNDex_Test Report_v1.0,,Issue Date,,25/11/2026,,,
 Notes,,,,,,,,
-,,,,,,,,
-,,,,,,,,
-,,,,,,,,
 No,Function code,Passed,Failed,Untested,N,A,B,Total Test Cases
 1,ACCOUNT_NORMALIZEPHONENUMBER,5,0,0,3,1,1,5
 2,ACCOUNT_CREATEADDRESS,5,0,0,3,1,1,5
@@ -116,7 +111,6 @@ No,Function code,Passed,Failed,Untested,N,A,B,Total Test Cases
 105,DASHBOARD_RESOLVEPERIOD,5,0,0,3,1,1,5
 106,DASHBOARD_TOPSELLERS,5,0,0,3,1,1,5
 ,Sub total,530,0,0,318,106,106,530
-,,,,,,,,
 ,Test coverage,,100,%,,,,
 ,Test successful coverage,,100,%,,,,
 ,Normal case,,60,%,,,,

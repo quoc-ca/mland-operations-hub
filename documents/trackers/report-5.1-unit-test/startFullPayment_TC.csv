@@ -1,11 +1,9 @@
-,,,,,,,,,,,,,,
 Function Code,,CUSTOMORDER_STARTFULLPAYMENT,,,Function Name,,,,,,startFullPayment,,,
 Created By,,DatNT,,,Executed By,,,,,,DatNT,,,
 Lines  of code,,78,,,Lack of test cases,,,,,,8.3,,,
 Test requirement,,"Only the owner of a payable, unexpired, unpaid order can start full payment; the attempt is registered as CUSTOM_ORDER_FULL_PAYMENT.",,,,,,,,,,,,
 Passed,,Failed,,,Untested,,,,,,N/A/B,,,Total Test Cases
 5,,0,,,0,,,,,,3,1,1,5
-,,,,,,,,,,,,,,
 ,,,,,UTCID01,UTCID02,UTCID03,UTCID04,UTCID05,,,,,
 Condition,,,,,,,,,,,,,,
 ,Precondition,,,,,,,,,,,,,

@@ -1,3 +1,4 @@
+,,,,,,,,,,,,,,
 Feature,"002 Product Management - review, price and publication",,,,,,,,,,,,,
 Test requirement,"Verify the product review, price application, publication and delete flow through real services, repositories and MySQL.",,,,,,,,,,,,,
 Number of TCs,12,,,,,,,,,,,,,
@@ -5,6 +6,7 @@ Testing Round,Passed,Failed,Pending,N/A,,,,,,,,,,
 Round 1,12,0,0,0,,,,,,,,,,
 Round 2,12,0,0,0,,,,,,,,,,
 Round 3,12,0,0,0,,,,,,,,,,
+,,,,,,,,,,,,,,
 Test Case ID,Test Case Description,Test Case Procedure,Expected Results,Pre-conditions,Round 1,Test date,Tester,Round 2,Test date,Tester,Round 3,Test date,Tester,Note
 Review submission and decision,,,,,,,,,,,,,,
 PR_TC01,Submit a draft for review,"1. Create draft with 2 sizes and image

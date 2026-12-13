@@ -1,11 +1,9 @@
-,,,,,,,,,,,,,,
 Function Code,,REVIEW_PUBLICLIST,,,Function Name,,,,,,getPublicReviews,,,
 Created By,,DatNT,,,Executed By,,,,,,DatNT,,,
 Lines  of code,,45,,,Lack of test cases,,,,,,8.3,,,
 Test requirement,,Aggregate and items are scoped by target/package; rating filter does not change the aggregate; cursor paging works; invalid rating or cursor is rejected.,,,,,,,,,,,,
 Passed,,Failed,,,Untested,,,,,,N/A/B,,,Total Test Cases
 5,,0,,,0,,,,,,3,1,1,5
-,,,,,,,,,,,,,,
 ,,,,,UTCID01,UTCID02,UTCID03,UTCID04,UTCID05,UTCID06,,,,
 Condition,,,,,,,,,,,,,,
 ,Precondition,,,,,,,,,,,,,

@@ -1,11 +1,9 @@
-,,,,,,,,,,,,,,
 Function Code,,WSOPS_CHECKIN,,,Function Name,,,,,,checkIn,,,
 Created By,,QuocHH,,,Executed By,,,,,,QuocHH,,,
 Lines  of code,,78,,,Lack of test cases,,,,,,8.3,,,
 Test requirement,,Before checkInOpensAt return CHECK_IN_NOT_OPEN carrying the instant; at or after it pass the window guard; a session not open for check-in stays a lifecycle error.,,,,,,,,,,,,
 Passed,,Failed,,,Untested,,,,,,N/A/B,,,Total Test Cases
 5,,0,,,0,,,,,,3,1,1,5
-,,,,,,,,,,,,,,
 ,,,,,UTCID01,UTCID02,UTCID03,UTCID04,,,,,,
 Condition,,,,,,,,,,,,,,
 ,Precondition,,,,,,,,,,,,,

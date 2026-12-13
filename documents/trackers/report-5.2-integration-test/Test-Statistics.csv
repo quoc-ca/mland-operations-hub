@@ -1,8 +1,11 @@
 ,TEST STATISTICS,,,,,,
+,,,,,,,
 ,Project Name,Personalized Product Sales and Workshop Booking System,,Creator,,"SonPNT, QuocHH, KhuongDT, ThinhBT, DatNT",
 ,Project Code,PPSWBS,,Reviewer/Approver,,,
 ,Document Code,PPSWBS_IntegrationTestReport_v1.0,,Issue Date,,,25/11/2026
 ,Notes,Release 1.0,,,,,
+,,,,,,,
+,,,,,,,
 ,No,Module code,Passed,Failed,Pending,N/A,Number of test cases
 ,1,"Account bootstrap, identity gate and self-service profile",12,0,0,0,12
 ,2,Member address book and internal account administration,12,0,0,0,12
@@ -25,5 +28,6 @@
 ,19,008 Retail Order & Fulfillment - shipment and pickup,12,0,0,0,12
 ,20,010 Manager Dashboard,12,0,0,0,12
 ,,Sub total,240,0,0,0,240
+,,,,,,,
 ,,Test coverage,,100,%,,
 ,,Test successful coverage,,100,%,,

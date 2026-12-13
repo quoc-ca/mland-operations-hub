@@ -1,11 +1,9 @@
-,,,,,,,,,,,,,,
 Function Code,,ACCOUNT_RESOLVEACTOR,,,Function Name,,,,,,resolveActor,,,
 Created By,,SonPNT,,,Executed By,,,,,,SonPNT,,,
 Lines  of code,,14,,,Lack of test cases,,,,,,8.3,,,
 Test requirement,,FR-011: a MANAGER actor is resolved with role MANAGER even with no active location assignment (authority not narrowed by scope).,,,,,,,,,,,,
 Passed,,Failed,,,Untested,,,,,,N/A/B,,,Total Test Cases
 5,,0,,,0,,,,,,3,1,1,5
-,,,,,,,,,,,,,,
 ,,,,,UTCID01,,,,,,,,,
 Condition,,,,,,,,,,,,,,
 ,Precondition,,,,,,,,,,,,,

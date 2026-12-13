@@ -1,11 +1,9 @@
-,,,,,,,,,,,,,,
 Function Code,,DASHBOARD_TOPSELLERS,,,Function Name,,,,,,topSellers,,,
 Created By,,ThinhBT,,,Executed By,,,,,,ThinhBT,,,
 Lines  of code,,15,,,Lack of test cases,,,,,,8.3,,,
 Test requirement,,"Verify ranking output, independent null for a failing source and period validation before reading.",,,,,,,,,,,,
 Passed,,Failed,,,Untested,,,,,,N/A/B,,,Total Test Cases
 5,,0,,,0,,,,,,3,1,1,5
-,,,,,,,,,,,,,,
 ,,,,,UTCID01,UTCID02,UTCID03,UTCID04,,,,,,
 Condition,,,,,,,,,,,,,,
 ,Precondition,,,,,,,,,,,,,
