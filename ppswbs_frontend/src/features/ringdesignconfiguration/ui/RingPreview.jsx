@@ -78,6 +78,10 @@ export function RingDimensionSliders({
   );
 }
 
+const TOP_CENTER_X = 150;
+const TOP_CENTER_Y = 128;
+const TOP_RING_RADIUS = 105;
+
 /**
  * 2D Interactive SVG Live Ring Preview with Dual Views:
  * 1. Top/Front View: Circular band with inner diameter, mounted gemstones, and inner engraving arc.
@@ -166,8 +170,8 @@ export default function RingPreview({
 
       const svgX = ((e.clientX - rect.left) / rect.width) * 300;
       const svgY = ((e.clientY - rect.top) / rect.height) * 270;
-      const dx = svgX - 150;
-      const dy = svgY - 135;
+      const dx = svgX - TOP_CENTER_X;
+      const dy = svgY - TOP_CENTER_Y;
 
       let angleDeg = (Math.atan2(dy, dx) * 180) / Math.PI;
       if (angleDeg < 0) angleDeg += 360;
@@ -226,7 +230,7 @@ export default function RingPreview({
 
         {!readOnly && stonesToRender.length > 0 && (
           <div className="ring-drag-help-pill" data-testid="gemstone-drag-hint">
-            <span>💡 {t('preview.dragHint')}</span>
+            <span>{t('preview.dragHint')}</span>
           </div>
         )}
 
@@ -259,13 +263,13 @@ export default function RingPreview({
             </defs>
 
             {/* Ambient Drop Shadow */}
-            <ellipse cx="150" cy="235" rx="85" ry="14" fill="rgba(0, 0, 0, 0.08)" />
+            <ellipse cx={TOP_CENTER_X} cy={252} rx={TOP_RING_RADIUS} ry="12" fill="rgba(0, 0, 0, 0.08)" />
 
             {/* Main Outer Contour */}
             <circle
-              cx="150"
-              cy="135"
-              r="85"
+              cx={TOP_CENTER_X}
+              cy={TOP_CENTER_Y}
+              r={TOP_RING_RADIUS}
               fill="none"
               stroke="url(#ringTopMetallicGrad)"
               strokeWidth={topStrokeWidth}
@@ -275,9 +279,9 @@ export default function RingPreview({
 
             {/* Inner Ring Depth Shadow */}
             <circle
-              cx="150"
-              cy="135"
-              r={85 - topStrokeWidth / 2}
+              cx={TOP_CENTER_X}
+              cy={TOP_CENTER_Y}
+              r={TOP_RING_RADIUS - topStrokeWidth / 2}
               fill="none"
               stroke="rgba(0,0,0,0.12)"
               strokeWidth="1.5"
@@ -288,8 +292,8 @@ export default function RingPreview({
               <g>
                 {[0, 24, 48, 72, 96, 120, 144, 168, 192, 216, 240, 264, 288, 312, 336].map((deg) => {
                   const rad = (deg * Math.PI) / 180;
-                  const dotX = 150 + 85 * Math.cos(rad);
-                  const dotY = 135 + 85 * Math.sin(rad);
+                  const dotX = TOP_CENTER_X + TOP_RING_RADIUS * Math.cos(rad);
+                  const dotY = TOP_CENTER_Y + TOP_RING_RADIUS * Math.sin(rad);
                   return (
                     <circle
                       key={`ball-peen-top-${deg}`}
@@ -308,9 +312,9 @@ export default function RingPreview({
             {/* Wave Accent Silhouette */}
             {shape?.style === 'wave' && (
               <circle
-                cx="150"
-                cy="135"
-                r="85"
+                cx={TOP_CENTER_X}
+                cy={TOP_CENTER_Y}
+                r={TOP_RING_RADIUS}
                 fill="none"
                 stroke="rgba(255,255,255,0.4)"
                 strokeWidth={topStrokeWidth * 0.4}
@@ -321,9 +325,9 @@ export default function RingPreview({
             {/* Optional Satin Brushed Finish */}
             {hasSatin && (
               <circle
-                cx="150"
-                cy="135"
-                r="85"
+                cx={TOP_CENTER_X}
+                cy={TOP_CENTER_Y}
+                r={TOP_RING_RADIUS}
                 fill="none"
                 stroke="rgba(255, 255, 255, 0.3)"
                 strokeWidth={topStrokeWidth}
@@ -334,9 +338,9 @@ export default function RingPreview({
             {/* Optional Milgrain Beaded Edges */}
             {hasMilgrain && (
               <circle
-                cx="150"
-                cy="135"
-                r={85 + topStrokeWidth / 2 + 1.5}
+                cx={TOP_CENTER_X}
+                cy={TOP_CENTER_Y}
+                r={TOP_RING_RADIUS + topStrokeWidth / 2 + 1.5}
                 fill="none"
                 stroke={shadowColor}
                 strokeWidth="2"
@@ -347,7 +351,7 @@ export default function RingPreview({
             {/* Inner Engraving Text Arc (supports multiple items) */}
             {innerEngravings.length > 0 && (
               <g data-testid="ring-preview-inner-engraving">
-                <path id="topEngravingArc" d="M 95,150 A 55,55 0 0,0 205,150" fill="none" />
+                <path id="topEngravingArc" d="M 75,146 A 75,75 0 0,0 225,146" fill="none" />
                 <text fill="#475569" fontSize="8" fontWeight="600" letterSpacing="1.2">
                   <textPath href="#topEngravingArc" startOffset="50%" textAnchor="middle">
                     {innerEngravings.map((it) => it.content).join(' • ')}
@@ -359,9 +363,9 @@ export default function RingPreview({
             {/* Guideline track when dragging a stone */}
             {!readOnly && draggingStoneId && (
               <circle
-                cx="150"
-                cy="135"
-                r="85"
+                cx={TOP_CENTER_X}
+                cy={TOP_CENTER_Y}
+                r={TOP_RING_RADIUS}
                 fill="none"
                 stroke="#3B82F6"
                 strokeWidth="1.5"
@@ -383,8 +387,8 @@ export default function RingPreview({
                     : 270;
 
               const rad = (angleDeg * Math.PI) / 180;
-              const cx = gem.cx !== undefined ? gem.cx : Math.round((150 + 85 * Math.cos(rad)) * 10) / 10;
-              const cy = gem.cy !== undefined ? gem.cy : Math.round((135 + 85 * Math.sin(rad)) * 10) / 10;
+              const cx = gem.cx !== undefined ? gem.cx : Math.round((TOP_CENTER_X + TOP_RING_RADIUS * Math.cos(rad)) * 10) / 10;
+              const cy = gem.cy !== undefined ? gem.cy : Math.round((TOP_CENTER_Y + TOP_RING_RADIUS * Math.sin(rad)) * 10) / 10;
               const size = gem.reference === 'GEM-MOISSANITE-3MM' ? 9.5 : 7.5;
 
               return (
@@ -454,10 +458,10 @@ export default function RingPreview({
             })}
 
             {/* Center Size & Diameter Watermark */}
-            <text x="150" y="132" textAnchor="middle" fontSize="14" fontWeight="600" fill="#64748B">
+            <text x={TOP_CENTER_X} y={TOP_CENTER_Y - 4} textAnchor="middle" fontSize="15" fontWeight="600" fill="#64748B">
               {isNeutral ? t('preview.standardModel') : t('sizeShort', { size: ringSize })}
             </text>
-            <text x="150" y="150" textAnchor="middle" fontSize="11" fontWeight="500" fill="#94A3B8">
+            <text x={TOP_CENTER_X} y={TOP_CENTER_Y + 14} textAnchor="middle" fontSize="11" fontWeight="500" fill="#94A3B8">
               Ø ~{diameterMm} mm · C {circumferenceMm} mm
             </text>
           </svg>
@@ -692,7 +696,7 @@ export default function RingPreview({
                 <g key={img.id || idx} transform={`translate(${sideStartX + 18 + idx * 16}, ${sideCenterY - 6})`} data-testid={`outer-laser-mark-${img.id || idx}`}>
                   <rect width="12" height="12" rx="2" fill="none" stroke="#ef4444" strokeWidth="1" strokeDasharray="1 1" />
                   <text x="6" y="9" textAnchor="middle" fontSize="7" fill="#ef4444" fontWeight="bold">
-                    📷
+                    <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: '1rem', lineHeight: 1 }}>photo_camera</span>
                   </text>
                 </g>
               ))}
