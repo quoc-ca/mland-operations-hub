@@ -72,6 +72,11 @@ export function GroupDetailCard({
   }, [pending, group.paymentDeadlineAt]);
   const deadlinePassed = pending && Boolean(group.paymentDeadlineAt) && Date.parse(group.paymentDeadlineAt) <= clock;
   const confirmed = group.groupStatus === 'CONFIRMED';
+  const ATTENDED_OR_CLOSED_ATTENDANCE = new Set(['ATTENDED', 'CHECKED_IN', 'NO_SHOW', 'NO_SHOW_PENDING']);
+  const hasPendingActiveTicket = !Array.isArray(group.tickets) || group.tickets.length === 0
+    || group.tickets.some(ticket => (
+      ticket.ticketStatus === 'CONFIRMED' && !ATTENDED_OR_CLOSED_ATTENDANCE.has(ticket.attendanceStatus)
+    ));
   const remaining = groupRemainingVnd(group);
 
   const release = async () => {
@@ -220,7 +225,7 @@ export function GroupDetailCard({
       </div>
 
       <div className="actions" style={{ marginTop: '18px', display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-        {allowResend && confirmed && (
+        {allowResend && confirmed && hasPendingActiveTicket && (
           <button type="button" className="button outline" onClick={resend} disabled={resending}>
             {resending ? t('group.resend.sending') : t('group.resend.button')}
           </button>

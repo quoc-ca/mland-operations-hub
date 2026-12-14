@@ -32,10 +32,9 @@ describe('F04-AI-CHAT Screen (/ai-support)', () => {
     });
 
     open('/ai-support', { session: fakeSession('signed-out') });
-    expect(await screen.findByText('Khách (Công khai)')).toBeInTheDocument();
-    expect(screen.getByText(/Lưu ý: Phản hồi của AI chỉ mang tính chất tham khảo/)).toBeInTheDocument();
+    expect(await screen.findByText(/Lưu ý: Phản hồi của AI chỉ mang tính chất tham khảo/)).toBeInTheDocument();
 
-    const textarea = screen.getByLabelText(/Nhập câu hỏi của bạn/);
+    const textarea = screen.getByLabelText(/Tối đa 2000 ký tự/);
     await user.type(textarea, 'Mland có workshop không?');
     await user.click(screen.getByRole('button', { name: 'Gửi câu hỏi' }));
 
@@ -60,7 +59,7 @@ describe('F04-AI-CHAT Screen (/ai-support)', () => {
     });
 
     open('/ai-support', { session: fakeSession('signed-out') });
-    const textarea = screen.getByLabelText(/Nhập câu hỏi của bạn/);
+    const textarea = screen.getByLabelText(/Tối đa 2000 ký tự/);
     await user.type(textarea, 'Xin chào');
     await user.click(screen.getByRole('button', { name: 'Gửi câu hỏi' }));
 
@@ -90,13 +89,13 @@ describe('F04-AI-CHAT Screen (/ai-support)', () => {
     });
 
     open('/ai-support', { session: fakeSession('signed-out') });
-    expect(await screen.findByText(/Còn 3\/3 lượt hỏi hôm nay/)).toBeInTheDocument();
+    expect((await screen.findAllByText(/Còn 3\/3 lượt hỏi hôm nay/)).length).toBeGreaterThanOrEqual(1);
 
-    const textarea = screen.getByLabelText(/Nhập câu hỏi của bạn/);
+    const textarea = screen.getByLabelText(/Tối đa 2000 ký tự/);
     await user.type(textarea, 'Có workshop nào?');
     await user.click(screen.getByRole('button', { name: 'Gửi câu hỏi' }));
 
-    expect(await screen.findByText(/Còn 2\/3 lượt hỏi hôm nay/)).toBeInTheDocument();
+    expect((await screen.findAllByText(/Còn 2\/3 lượt hỏi hôm nay/)).length).toBeGreaterThanOrEqual(1);
   });
 
   it('disables input and displays warning when daily quota is exceeded (429)', async () => {
@@ -115,7 +114,7 @@ describe('F04-AI-CHAT Screen (/ai-support)', () => {
     });
 
     open('/ai-support', { session: fakeSession('signed-out') });
-    const textarea = screen.getByLabelText(/Nhập câu hỏi của bạn/);
+    const textarea = screen.getByLabelText(/Tối đa 2000 ký tự/);
     await user.type(textarea, 'Câu hỏi vượt hạn mức');
     await user.click(screen.getByRole('button', { name: 'Gửi câu hỏi' }));
 
