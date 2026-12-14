@@ -1691,7 +1691,7 @@
         <mxCell id="n352" value="alt" style="shape=mxgraph.sysml.package;html=1;whiteSpace=wrap;fontSize=9;fontStyle=1;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1">
           <mxGeometry x="20" y="265" width="44" height="18" as="geometry" />
         </mxCell>
-        <mxCell id="n353" value="[Not an Active CARRIER Account]" style="text;html=1;align=left;verticalAlign=middle;fontSize=9;fontStyle=1;" vertex="1" parent="1">
+        <mxCell id="n353" value="[Not an Active Staff or Manager of a Branch]" style="text;html=1;align=left;verticalAlign=middle;fontSize=9;fontStyle=1;" vertex="1" parent="1">
           <mxGeometry x="70" y="265" width="900" height="18" as="geometry" />
         </mxCell>
         <mxCell id="n354" value="" style="endArrow=none;dashed=1;html=1;strokeColor=#000000;" edge="1" parent="1">
@@ -1700,7 +1700,7 @@
             <mxPoint x="1240" y="400" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="n355" value="[Active CARRIER Account]" style="text;html=1;align=left;verticalAlign=middle;fontSize=9;fontStyle=1;" vertex="1" parent="1">
+        <mxCell id="n355" value="[Active Staff or Manager of a Branch]" style="text;html=1;align=left;verticalAlign=middle;fontSize=9;fontStyle=1;" vertex="1" parent="1">
           <mxGeometry x="26" y="401" width="900" height="18" as="geometry" />
         </mxCell>
         <mxCell id="n356" value="" style="rounded=0;html=1;fillColor=none;strokeColor=#000000;" vertex="1" parent="1">
@@ -1718,19 +1718,19 @@
             <mxPoint x="1228" y="1047" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="n360" value="[PICKED_UP from READY_FOR_CARRIER, or DELIVERED from HANDED_TO_CARRIER or IN_TRANSIT]" style="text;html=1;align=left;verticalAlign=middle;fontSize=9;fontStyle=1;" vertex="1" parent="1">
+        <mxCell id="n360" value="[Step Allowed (TAKE, SCHEDULE, DEPART, DELIVERED or FAIL)]" style="text;html=1;align=left;verticalAlign=middle;fontSize=9;fontStyle=1;" vertex="1" parent="1">
           <mxGeometry x="38" y="1048" width="900" height="18" as="geometry" />
         </mxCell>
-        <mxCell id="n361" value="GHTK Partner&lt;br&gt;(role CARRIER)" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;fontSize=10;" vertex="1" parent="1">
+        <mxCell id="n361" value="Staff" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;fontSize=10;" vertex="1" parent="1">
           <mxGeometry x="118" y="60" width="24" height="46" as="geometry" />
         </mxCell>
-        <mxCell id="n362" value="&lt;i style=&quot;font-size:8px&quot;&gt;«user interaction»&lt;/i&gt;&lt;br&gt;CarrierPages" style="rounded=0;whiteSpace=wrap;html=1;fontSize=10;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1">
+        <mxCell id="n362" value="&lt;i style=&quot;font-size:8px&quot;&gt;«user interaction»&lt;/i&gt;&lt;br&gt;StaffRetailOrdersPage" style="rounded=0;whiteSpace=wrap;html=1;fontSize=10;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1">
           <mxGeometry x="250" y="60" width="160" height="46" as="geometry" />
         </mxCell>
-        <mxCell id="n363" value="&lt;i style=&quot;font-size:8px&quot;&gt;«control»&lt;/i&gt;&lt;br&gt;:CarrierShipmentController" style="rounded=0;whiteSpace=wrap;html=1;fontSize=10;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1">
+        <mxCell id="n363" value="&lt;i style=&quot;font-size:8px&quot;&gt;«control»&lt;/i&gt;&lt;br&gt;:StaffRetailShipmentController" style="rounded=0;whiteSpace=wrap;html=1;fontSize=10;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1">
           <mxGeometry x="450" y="60" width="160" height="46" as="geometry" />
         </mxCell>
-        <mxCell id="n364" value="&lt;i style=&quot;font-size:8px&quot;&gt;«service»&lt;/i&gt;&lt;br&gt;:CarrierShipmentService" style="rounded=0;whiteSpace=wrap;html=1;fontSize=10;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1">
+        <mxCell id="n364" value="&lt;i style=&quot;font-size:8px&quot;&gt;«service»&lt;/i&gt;&lt;br&gt;:StaffRetailShipmentService /&lt;br&gt;:StaffShopDeliveryService" style="rounded=0;whiteSpace=wrap;html=1;fontSize=10;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1">
           <mxGeometry x="650" y="60" width="160" height="46" as="geometry" />
         </mxCell>
         <mxCell id="n365" value="&lt;i style=&quot;font-size:8px&quot;&gt;«repository»&lt;/i&gt;&lt;br&gt;:RetailShipmentRepository" style="rounded=0;whiteSpace=wrap;html=1;fontSize=10;fillColor=#ffffff;strokeColor=#000000;" vertex="1" parent="1">
@@ -1772,7 +1772,7 @@
             <mxPoint x="325" y="187" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="n377" value="GET /api/v1/carrier/shipments?status&amp;amp;page&amp;amp;size" style="html=1;rounded=0;fontSize=9;verticalAlign=bottom;labelBackgroundColor=none;endArrow=block;endFill=1;endSize=8;" edge="1" parent="1">
+        <mxCell id="n377" value="GET /api/v1/staff/retail-shipments?status&amp;amp;page&amp;amp;size" style="html=1;rounded=0;fontSize=9;verticalAlign=bottom;labelBackgroundColor=none;endArrow=block;endFill=1;endSize=8;" edge="1" parent="1">
           <mxGeometry relative="1" as="geometry">
             <mxPoint x="335" y="222" as="sourcePoint" />
             <mxPoint x="525" y="222" as="targetPoint" />
@@ -1802,13 +1802,13 @@
             <mxPoint x="135" y="388" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="n382" value="findCarrierShipments(status, pageable)" style="html=1;rounded=0;fontSize=9;verticalAlign=bottom;labelBackgroundColor=none;endArrow=block;endFill=1;endSize=8;" edge="1" parent="1">
+        <mxCell id="n382" value="findStaffShipments(locations, status, pageable)" style="html=1;rounded=0;fontSize=9;verticalAlign=bottom;labelBackgroundColor=none;endArrow=block;endFill=1;endSize=8;" edge="1" parent="1">
           <mxGeometry relative="1" as="geometry">
             <mxPoint x="735" y="449" as="sourcePoint" />
             <mxPoint x="925" y="449" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="n383" value="SELECT retail_shipments of every branch" style="html=1;rounded=0;fontSize=9;verticalAlign=bottom;labelBackgroundColor=none;endArrow=block;endFill=1;endSize=8;" edge="1" parent="1">
+        <mxCell id="n383" value="SELECT retail_shipments of the assigned branches" style="html=1;rounded=0;fontSize=9;verticalAlign=bottom;labelBackgroundColor=none;endArrow=block;endFill=1;endSize=8;" edge="1" parent="1">
           <mxGeometry relative="1" as="geometry">
             <mxPoint x="935" y="484" as="sourcePoint" />
             <mxPoint x="1125" y="484" as="targetPoint" />
@@ -1826,7 +1826,7 @@
             <mxPoint x="735" y="554" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="n386" value="CarrierShipmentDtos.Page (no prices, vouchers or points)" style="html=1;rounded=0;fontSize=9;verticalAlign=bottom;labelBackgroundColor=none;endArrow=open;endSize=8;dashed=1;" edge="1" parent="1">
+        <mxCell id="n386" value="StaffRetailShipmentSummary.Page" style="html=1;rounded=0;fontSize=9;verticalAlign=bottom;labelBackgroundColor=none;endArrow=open;endSize=8;dashed=1;" edge="1" parent="1">
           <mxGeometry relative="1" as="geometry">
             <mxPoint x="725" y="589" as="sourcePoint" />
             <mxPoint x="535" y="589" as="targetPoint" />
@@ -1838,25 +1838,25 @@
             <mxPoint x="335" y="624" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="n388" value="Display tabs &amp;quot;Đang lấy hàng&amp;quot;, &amp;quot;Đang giao hàng&amp;quot;, &amp;quot;Đã giao hàng&amp;quot;" style="html=1;rounded=0;fontSize=9;verticalAlign=bottom;labelBackgroundColor=none;endArrow=open;endSize=8;dashed=1;" edge="1" parent="1">
+        <mxCell id="n388" value="Display tabs &amp;quot;Chờ nhận giao&amp;quot;, &amp;quot;Đơn tôi giao&amp;quot;, &amp;quot;Hoàn thành&amp;quot;" style="html=1;rounded=0;fontSize=9;verticalAlign=bottom;labelBackgroundColor=none;endArrow=open;endSize=8;dashed=1;" edge="1" parent="1">
           <mxGeometry relative="1" as="geometry">
             <mxPoint x="325" y="659" as="sourcePoint" />
             <mxPoint x="135" y="659" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="n389" value="Click &amp;quot;Đã lấy hàng&amp;quot; (or &amp;quot;Giao thành công&amp;quot; when HANDED_TO_CARRIER or IN_TRANSIT)" style="html=1;rounded=0;fontSize=9;verticalAlign=bottom;labelBackgroundColor=none;endArrow=block;endFill=1;endSize=8;" edge="1" parent="1">
+        <mxCell id="n389" value="Click &amp;quot;Nhận giao&amp;quot;, &amp;quot;Hẹn giao&amp;quot;, &amp;quot;Bắt đầu giao&amp;quot; or &amp;quot;Giao thành công&amp;quot;" style="html=1;rounded=0;fontSize=9;verticalAlign=bottom;labelBackgroundColor=none;endArrow=block;endFill=1;endSize=8;" edge="1" parent="1">
           <mxGeometry relative="1" as="geometry">
             <mxPoint x="135" y="694" as="sourcePoint" />
             <mxPoint x="325" y="694" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="n390" value="POST /api/v1/carrier/shipments/{id}/transitions ({action: PICKED_UP or DELIVERED, expectedVersion})" style="html=1;rounded=0;fontSize=9;verticalAlign=bottom;labelBackgroundColor=none;endArrow=block;endFill=1;endSize=8;" edge="1" parent="1">
+        <mxCell id="n390" value="POST /api/v1/staff/retail-shipments/{id}/transitions ({action, date, slot, reason, expectedVersion})" style="html=1;rounded=0;fontSize=9;verticalAlign=bottom;labelBackgroundColor=none;endArrow=block;endFill=1;endSize=8;" edge="1" parent="1">
           <mxGeometry relative="1" as="geometry">
             <mxPoint x="335" y="729" as="sourcePoint" />
             <mxPoint x="525" y="729" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="n391" value="transition(actor, id, action, expectedVersion)" style="html=1;rounded=0;fontSize=9;verticalAlign=bottom;labelBackgroundColor=none;endArrow=block;endFill=1;endSize=8;" edge="1" parent="1">
+        <mxCell id="n391" value="act(actor, id, request)" style="html=1;rounded=0;fontSize=9;verticalAlign=bottom;labelBackgroundColor=none;endArrow=block;endFill=1;endSize=8;" edge="1" parent="1">
           <mxGeometry relative="1" as="geometry">
             <mxPoint x="535" y="764" as="sourcePoint" />
             <mxPoint x="725" y="764" as="targetPoint" />
@@ -1892,7 +1892,7 @@
             <mxPoint x="535" y="965" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="n397" value="HTTP 409 &amp;quot;Đơn vừa được cập nhật, hãy tải lại danh sách.&amp;quot;" style="html=1;rounded=0;fontSize=9;verticalAlign=bottom;labelBackgroundColor=none;endArrow=open;endSize=8;dashed=1;" edge="1" parent="1">
+        <mxCell id="n397" value="HTTP 409 &amp;quot;Đơn vừa được cập nhật, hãy tải lại rồi thử lại.&amp;quot;" style="html=1;rounded=0;fontSize=9;verticalAlign=bottom;labelBackgroundColor=none;endArrow=open;endSize=8;dashed=1;" edge="1" parent="1">
           <mxGeometry relative="1" as="geometry">
             <mxPoint x="525" y="1000" as="sourcePoint" />
             <mxPoint x="335" y="1000" as="targetPoint" />
@@ -1914,7 +1914,7 @@
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="n400" value="advanceTo(HANDED_TO_CARRIER or DELIVERED) and sync the branch order state" style="text;html=1;align=left;verticalAlign=middle;fontSize=9;whiteSpace=nowrap;" vertex="1" parent="1">
+        <mxCell id="n400" value="Apply the step and sync the branch order state" style="text;html=1;align=left;verticalAlign=middle;fontSize=9;whiteSpace=nowrap;" vertex="1" parent="1">
           <mxGeometry x="782" y="1082" width="300" height="16" as="geometry" />
         </mxCell>
         <mxCell id="n401" value="flush()" style="html=1;rounded=0;fontSize=9;verticalAlign=bottom;labelBackgroundColor=none;endArrow=block;endFill=1;endSize=8;" edge="1" parent="1">
@@ -1953,7 +1953,7 @@
             <mxPoint x="335" y="1324" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="n407" value="Move the shipment to &amp;quot;Đang giao hàng&amp;quot; (or &amp;quot;Đã giao hàng&amp;quot;)" style="html=1;rounded=0;fontSize=9;verticalAlign=bottom;labelBackgroundColor=none;endArrow=open;endSize=8;dashed=1;" edge="1" parent="1">
+        <mxCell id="n407" value="Move the order to its next tab" style="html=1;rounded=0;fontSize=9;verticalAlign=bottom;labelBackgroundColor=none;endArrow=open;endSize=8;dashed=1;" edge="1" parent="1">
           <mxGeometry relative="1" as="geometry">
             <mxPoint x="325" y="1359" as="sourcePoint" />
             <mxPoint x="135" y="1359" as="targetPoint" />
