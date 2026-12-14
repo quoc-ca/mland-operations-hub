@@ -396,7 +396,7 @@ public class CustomOrderService {
         FrontendLinkBuilder.buildUrl(frontendBaseUrl, "/account/my-custom-orders/", order.getCustomOrderReference())
                 .ifPresent(url -> snapshot.put("orderUrl", url));
 
-        notificationIntentPort.submitIntent(
+        submitNotificationIntentSafely(
                 "QUOTE_APPROVED_" + quote.getQuoteReference(),
                 "CUSTOM_ORDER_QUOTE_APPROVED",
                 recipientEmail,
@@ -942,7 +942,7 @@ public class CustomOrderService {
             try {
                 // 1. Notify member
                 accountFacade.findAccountEmail(order.getMemberAccountId()).ifPresent(email -> {
-                    notificationIntentPort.submitIntent(
+                    submitNotificationIntentSafely(
                             "ORDER_PAID_" + order.getCustomOrderReference(),
                             "CUSTOM_ORDER_IN_PRODUCTION",
                             email,
@@ -1037,7 +1037,7 @@ public class CustomOrderService {
             try {
                 // 1. Notify member
                 accountFacade.findAccountEmail(order.getMemberAccountId()).ifPresent(email -> {
-                    notificationIntentPort.submitIntent(
+                    submitNotificationIntentSafely(
                             "ORDER_IN_PRODUCTION_" + order.getCustomOrderReference(),
                             "CUSTOM_ORDER_IN_PRODUCTION",
                             email,
@@ -1150,7 +1150,7 @@ public class CustomOrderService {
         for (Map.Entry<String, String> recipient : recipientsByNormalizedEmail.entrySet()) {
             String email = recipient.getValue();
             String recipientRole = roleByNormalizedEmail.getOrDefault(recipient.getKey(), "STAFF");
-            notificationIntentPort.submitIntent(
+            submitNotificationIntentSafely(
                     idempotencyPrefix + order.getCustomOrderReference() + "_" + email,
                     "CUSTOM_ORDER_IN_PRODUCTION_ALERT",
                     email,
@@ -1160,6 +1160,17 @@ public class CustomOrderService {
                             "recipientRole", recipientRole
                     )
             );
+        }
+    }
+
+    private void submitNotificationIntentSafely(
+            String eventReference,
+            String templateCode,
+            String recipientEmail,
+            Map<String, Object> snapshot) {
+        boolean accepted = notificationIntentPort.submitIntent(eventReference, templateCode, recipientEmail, snapshot);
+        if (!accepted) {
+            log.warn("Notification intent rejected: eventRef={}, templateCode={}", eventReference, templateCode);
         }
     }
 
