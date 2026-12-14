@@ -1,9 +1,5 @@
 ### 1.7 UC-37 Complete Internal Account Setup
 
-#### UC Name
-
-UC-37 Complete Internal Account Setup
-
 #### Primary Actors
 
 Staff, Manager

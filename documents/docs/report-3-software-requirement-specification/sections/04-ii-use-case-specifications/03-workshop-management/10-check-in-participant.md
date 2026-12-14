@@ -1,9 +1,5 @@
 ### 3.10 UC-34 Check In Participant
 
-#### UC Name
-
-UC-34 Check In Participant
-
 #### Primary Actors
 
 Staff, Manager

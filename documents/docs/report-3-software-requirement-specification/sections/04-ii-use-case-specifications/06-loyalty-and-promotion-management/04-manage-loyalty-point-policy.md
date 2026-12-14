@@ -1,9 +1,5 @@
 ### 6.4 UC-66 Manage Loyalty Point Policy
 
-#### UC Name
-
-UC-66 Manage Loyalty Point Policy
-
 #### Primary Actors
 
 Manager

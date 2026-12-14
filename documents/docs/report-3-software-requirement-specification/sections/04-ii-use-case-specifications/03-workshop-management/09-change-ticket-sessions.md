@@ -1,9 +1,5 @@
 ### 3.9 UC-16 Change Ticket Sessions
 
-#### UC Name
-
-UC-16 Change Ticket Sessions
-
 #### Primary Actors
 
 Guest, Member, Staff, Manager

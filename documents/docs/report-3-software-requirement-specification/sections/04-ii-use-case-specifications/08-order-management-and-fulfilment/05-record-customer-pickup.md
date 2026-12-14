@@ -1,9 +1,5 @@
 ### 8.5 UC-29 Record Customer Pickup
 
-#### UC Name
-
-UC-29 Record Customer Pickup
-
 #### Primary Actors
 
 Staff

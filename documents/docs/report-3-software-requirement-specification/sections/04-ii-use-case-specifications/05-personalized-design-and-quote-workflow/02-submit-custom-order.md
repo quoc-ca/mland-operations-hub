@@ -1,9 +1,5 @@
 ### 5.2 UC-31 Submit Custom Order
 
-#### UC Name
-
-UC-31 Submit Custom Order
-
 #### Primary Actors
 
 Staff

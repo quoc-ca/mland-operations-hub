@@ -1,9 +1,5 @@
 ### 5.4 UC-76 Confirm Custom Order Refund
 
-#### UC Name
-
-UC-76 Confirm Custom Order Refund
-
 #### Primary Actors
 
 Manager

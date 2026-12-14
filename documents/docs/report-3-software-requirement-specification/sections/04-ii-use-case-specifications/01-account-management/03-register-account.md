@@ -1,9 +1,5 @@
 ### 1.3 UC-06 Register Account
 
-#### UC Name
-
-UC-06 Register Account
-
 #### Primary Actors
 
 Guest

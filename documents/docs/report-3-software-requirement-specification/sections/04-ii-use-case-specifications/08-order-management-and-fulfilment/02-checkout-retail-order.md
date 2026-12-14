@@ -1,9 +1,5 @@
 ### 8.2 UC-22 Checkout Retail Order
 
-#### UC Name
-
-UC-22 Checkout Retail Order
-
 #### Primary Actors
 
 Member

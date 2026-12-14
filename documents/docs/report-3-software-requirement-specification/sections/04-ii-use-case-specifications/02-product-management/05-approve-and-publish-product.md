@@ -1,9 +1,5 @@
 ### 2.5 UC-44 Approve and Publish Product
 
-#### UC Name
-
-UC-44 Approve and Publish Product
-
 #### Primary Actors
 
 Manager

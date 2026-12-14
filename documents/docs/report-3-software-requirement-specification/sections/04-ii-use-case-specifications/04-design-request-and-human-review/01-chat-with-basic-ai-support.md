@@ -1,9 +1,5 @@
 ### 4.1 UC-07 Chat with Basic AI Support
 
-#### UC Name
-
-UC-07 Chat with Basic AI Support
-
 #### Primary Actors
 
 Guest, Member

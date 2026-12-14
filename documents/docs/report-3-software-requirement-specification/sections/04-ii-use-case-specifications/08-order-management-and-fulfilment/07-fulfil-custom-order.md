@@ -1,9 +1,5 @@
 ### 8.7 UC-41 Fulfil Custom Order
 
-#### UC Name
-
-UC-41 Fulfil Custom Order
-
 #### Primary Actors
 
 Staff, Manager

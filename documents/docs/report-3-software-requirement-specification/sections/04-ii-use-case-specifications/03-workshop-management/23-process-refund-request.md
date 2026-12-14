@@ -1,9 +1,5 @@
 ### 3.23 UC-56 Process Refund Request
 
-#### UC Name
-
-UC-56 Process Refund Request
-
 #### Primary Actors
 
 Manager

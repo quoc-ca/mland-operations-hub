@@ -1,9 +1,5 @@
 ### 3.3 UC-10 View My Booking
 
-#### UC Name
-
-UC-10 View My Booking
-
 #### Primary Actors
 
 Guest, Member

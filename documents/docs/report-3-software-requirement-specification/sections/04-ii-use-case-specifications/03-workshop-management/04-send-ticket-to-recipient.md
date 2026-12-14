@@ -1,9 +1,5 @@
 ### 3.4 UC-11 Send Ticket to Recipient
 
-#### UC Name
-
-UC-11 Send Ticket to Recipient
-
 #### Primary Actors
 
 Guest, Member

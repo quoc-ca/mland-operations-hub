@@ -1,9 +1,5 @@
 ### 4.2 UC-18 Request Custom Ring
 
-#### UC Name
-
-UC-18 Request Custom Ring
-
 #### Primary Actors
 
 Member

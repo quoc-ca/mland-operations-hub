@@ -1,9 +1,5 @@
 ### 3.8 UC-15 View Ticket Folio
 
-#### UC Name
-
-UC-15 View Ticket Folio
-
 #### Primary Actors
 
 Guest, Member, Staff, Manager

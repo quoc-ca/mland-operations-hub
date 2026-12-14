@@ -1,9 +1,5 @@
 ### 8.6 UC-40 Prepare Retail Order
 
-#### UC Name
-
-UC-40 Prepare Retail Order
-
 #### Primary Actors
 
 Staff, Manager

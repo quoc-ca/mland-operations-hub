@@ -1,9 +1,5 @@
 ### 12.1 UC-17 Configure Workshop Ring
 
-#### UC Name
-
-UC-17 Configure Workshop Ring
-
 #### Primary Actors
 
 Member

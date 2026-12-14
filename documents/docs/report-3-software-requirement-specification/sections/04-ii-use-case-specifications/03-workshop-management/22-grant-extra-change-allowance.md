@@ -1,9 +1,5 @@
 ### 3.22 UC-55 Grant Extra Change Allowance
 
-#### UC Name
-
-UC-55 Grant Extra Change Allowance
-
 #### Primary Actors
 
 Manager

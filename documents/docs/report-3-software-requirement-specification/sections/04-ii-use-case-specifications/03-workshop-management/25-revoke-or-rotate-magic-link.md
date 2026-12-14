@@ -1,9 +1,5 @@
 ### 3.25 UC-60 Revoke or Rotate Magic Link
 
-#### UC Name
-
-UC-60 Revoke or Rotate Magic Link
-
 #### Primary Actors
 
 Manager

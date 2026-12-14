@@ -1,9 +1,5 @@
 ### 2.3 UC-32 Manage Products
 
-#### UC Name
-
-UC-32 Manage Products
-
 #### Primary Actors
 
 Staff, Manager

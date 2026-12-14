@@ -1,9 +1,5 @@
 ### 1.5 UC-28 Update Profile
 
-#### UC Name
-
-UC-28 Update Profile
-
 #### Primary Actors
 
 Member, Staff, Manager, Admin

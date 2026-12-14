@@ -1,9 +1,5 @@
 ### 8.9 UC-74 Record Shipment Delivery
 
-#### UC Name
-
-UC-74 Record Shipment Delivery
-
 #### Primary Actors
 
 Staff

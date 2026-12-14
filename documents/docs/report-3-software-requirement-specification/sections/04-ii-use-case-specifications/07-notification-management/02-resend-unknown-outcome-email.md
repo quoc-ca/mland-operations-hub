@@ -1,9 +1,5 @@
 ### 7.2 UC-72 Resend Unknown-Outcome Email
 
-#### UC Name
-
-UC-72 Resend Unknown-Outcome Email
-
 #### Primary Actors
 
 Admin

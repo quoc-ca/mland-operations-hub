@@ -1,9 +1,5 @@
 ### 8.4 UC-24 Track My Orders
 
-#### UC Name
-
-UC-24 Track My Orders
-
 #### Primary Actors
 
 Member

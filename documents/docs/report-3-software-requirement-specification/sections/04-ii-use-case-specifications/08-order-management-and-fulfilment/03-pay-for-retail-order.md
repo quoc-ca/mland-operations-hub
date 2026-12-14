@@ -1,9 +1,5 @@
 ### 8.3 UC-23 Pay for Retail Order
 
-#### UC Name
-
-UC-23 Pay for Retail Order
-
 #### Primary Actors
 
 Member

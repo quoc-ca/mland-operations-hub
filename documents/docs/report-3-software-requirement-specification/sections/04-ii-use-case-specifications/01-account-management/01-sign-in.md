@@ -1,9 +1,5 @@
 ### 1.1 UC-01 Sign In
 
-#### UC Name
-
-UC-01 Sign In
-
 #### Primary Actors
 
 Guest, Member, Staff, Manager, Admin

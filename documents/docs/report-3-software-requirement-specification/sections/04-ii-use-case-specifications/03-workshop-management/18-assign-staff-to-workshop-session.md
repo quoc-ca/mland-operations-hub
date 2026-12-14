@@ -1,9 +1,5 @@
 ### 3.18 UC-49 Assign Staff to Workshop Session
 
-#### UC Name
-
-UC-49 Assign Staff to Workshop Session
-
 #### Primary Actors
 
 Manager

@@ -1,9 +1,5 @@
 ### 3.7 UC-14 Submit Refund Account
 
-#### UC Name
-
-UC-14 Submit Refund Account
-
 #### Primary Actors
 
 Guest, Member

@@ -54,7 +54,8 @@ REPORT_COVER_SUBTITLES = {
     "report-4-software-design-specification": "Report 4 \u2013 Software Design Specification",
     "report-5.0-test-documentation": "Report 5 \u2013 Software Test Documentation",
 }
-COVER_DATE_LINE = "\u2013 Hanoi, Aug 2026 \u2013"
+JUSTIFIED_PARAGRAPH_STYLES = {"BodyText", "FirstParagraph", "Compact"}
+COVER_DATE_LINE ="\u2013 Hanoi, Aug 2026 \u2013"
 COVER_AND_TOC_MARKER = "MOH_COVER_AND_TOC_PLACEHOLDER"
 DOCX_DRIVE_IMAGE_TITLE_PREFIX = "MOH_DRIVE_IMAGE:"
 WORD_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
@@ -565,6 +566,29 @@ def _apply_docx_layout(docx_path: Path, report_id: str | None = None) -> tuple[i
             picture.set("title", "")
             changed_images += 1
 
+    # Justify body text (both edges straight). Only top-level body paragraphs are
+    # changed: table cells, headings and paragraphs that already set an alignment
+    # (cover lines, images) keep their own alignment.
+    body = document.find("./" + qname("body"))
+    for paragraph in body.findall("./" + qname("p")) if body is not None else []:
+        paragraph_properties = paragraph.find("./" + qname("pPr"))
+        if paragraph_properties is not None and paragraph_properties.find("./" + qname("jc")) is not None:
+            continue
+        style = paragraph_properties.find("./" + qname("pStyle")) if paragraph_properties is not None else None
+        if style is not None and style.get(qname("val"), "") not in JUSTIFIED_PARAGRAPH_STYLES:
+            continue
+        if paragraph.find(".//" + qname("drawing")) is not None:
+            continue
+        if paragraph_properties is None:
+            paragraph_properties = ET.Element(qname("pPr"))
+            paragraph.insert(0, paragraph_properties)
+        justification = ET.Element(qname("jc"))
+        justification.set(qname("val"), "both")
+        # OOXML schema order: jc precedes these pPr children.
+        after_jc = {qname(name) for name in ("textDirection", "textAlignment", "textboxTightWrap", "outlineLvl", "divId", "cnfStyle", "rPr", "sectPr", "pPrChange")}
+        position = next((index for index, child in enumerate(paragraph_properties) if child.tag in after_jc), len(paragraph_properties))
+        paragraph_properties.insert(position, justification)
+
     section = document.find(".//" + qname("sectPr"))
     page_size = section.find("./" + qname("pgSz")) if section is not None else None
     page_margins = section.find("./" + qname("pgMar")) if section is not None else None
@@ -580,7 +604,10 @@ def _apply_docx_layout(docx_path: Path, report_id: str | None = None) -> tuple[i
     changed_headers = 0
     for table in document.findall(".//" + qname("tbl")):
         first_row = table.find("./" + qname("tr"))
-        if first_row is not None:
+        table_style = table.find("./" + qname("tblPr") + "/" + qname("tblStyle"))
+        # Use-case tables (MetadataTable) have label cells, not a header row: keep them unshaded.
+        is_use_case_table = table_style is not None and table_style.get(qname("val"), "") == "MetadataTable"
+        if first_row is not None and not is_use_case_table:
             changed_headers += 1
             for cell in first_row.findall("./" + qname("tc")):
                 cell_properties = cell.find("./" + qname("tcPr"))

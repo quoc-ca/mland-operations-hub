@@ -1,9 +1,5 @@
 ### 12.4 UC-53 Configure Workshop Recommendation
 
-#### UC Name
-
-UC-53 Configure Workshop Recommendation
-
 #### Primary Actors
 
 Manager

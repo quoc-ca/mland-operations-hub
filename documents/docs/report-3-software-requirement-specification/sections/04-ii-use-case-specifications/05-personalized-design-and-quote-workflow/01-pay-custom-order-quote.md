@@ -1,9 +1,5 @@
 ### 5.1 UC-19 Pay Custom Order Quote
 
-#### UC Name
-
-UC-19 Pay Custom Order Quote
-
 #### Primary Actors
 
 Member

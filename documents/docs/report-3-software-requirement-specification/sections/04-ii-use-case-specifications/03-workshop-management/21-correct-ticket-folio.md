@@ -1,9 +1,5 @@
 ### 3.21 UC-54 Correct Ticket Folio
 
-#### UC Name
-
-UC-54 Correct Ticket Folio
-
 #### Primary Actors
 
 Manager

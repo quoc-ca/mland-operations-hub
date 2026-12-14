@@ -1,9 +1,5 @@
 ### 8.11 UC-73 Manage Retail Delivery Zones
 
-#### UC Name
-
-UC-73 Manage Retail Delivery Zones
-
 #### Primary Actors
 
 Manager
