@@ -1,9 +1,5 @@
 ### 8.8 UC-67 Reconcile Retail Payments
 
-#### UC Name
-
-UC-67 Reconcile Retail Payments
-
 #### Primary Actors
 
 Manager

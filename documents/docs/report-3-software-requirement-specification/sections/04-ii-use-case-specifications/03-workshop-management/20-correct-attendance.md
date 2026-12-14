@@ -1,9 +1,5 @@
 ### 3.20 UC-51 Correct Attendance
 
-#### UC Name
-
-UC-51 Correct Attendance
-
 #### Primary Actors
 
 Staff, Manager

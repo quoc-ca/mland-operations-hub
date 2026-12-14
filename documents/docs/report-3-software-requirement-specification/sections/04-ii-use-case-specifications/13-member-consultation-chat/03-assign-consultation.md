@@ -1,9 +1,5 @@
 ### 13.3 UC-64 Assign Consultation
 
-#### UC Name
-
-UC-64 Assign Consultation
-
 #### Primary Actors
 
 Manager

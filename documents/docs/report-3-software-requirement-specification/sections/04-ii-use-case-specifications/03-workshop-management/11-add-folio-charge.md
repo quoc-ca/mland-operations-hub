@@ -1,9 +1,5 @@
 ### 3.11 UC-35 Add Folio Charge
 
-#### UC Name
-
-UC-35 Add Folio Charge
-
 #### Primary Actors
 
 Staff, Manager

@@ -1,9 +1,5 @@
 ### 6.1 UC-05 View and Save Vouchers
 
-#### UC Name
-
-UC-05 View and Save Vouchers
-
 #### Primary Actors
 
 Guest, Member, Staff, Manager, Admin

@@ -1,9 +1,5 @@
 ### 11.1 UC-04 Browse Public Reviews
 
-#### UC Name
-
-UC-04 Browse Public Reviews
-
 #### Primary Actors
 
 Guest, Member, Staff, Manager, Admin

@@ -1,9 +1,5 @@
 ### 5.3 UC-62 Approve Custom Order Quote
 
-#### UC Name
-
-UC-62 Approve Custom Order Quote
-
 #### Primary Actors
 
 Manager

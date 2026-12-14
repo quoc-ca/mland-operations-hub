@@ -1,9 +1,5 @@
 ### 3.6 UC-13 Respond to Mland Cancellation Offer
 
-#### UC Name
-
-UC-13 Respond to Mland Cancellation Offer
-
 #### Primary Actors
 
 Guest, Member

@@ -1,9 +1,5 @@
 ### 8.1 UC-21 Update Shopping Cart
 
-#### UC Name
-
-UC-21 Update Shopping Cart
-
 #### Primary Actors
 
 Member

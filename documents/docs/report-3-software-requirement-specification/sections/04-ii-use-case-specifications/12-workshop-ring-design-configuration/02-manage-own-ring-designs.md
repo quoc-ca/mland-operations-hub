@@ -1,9 +1,5 @@
 ### 12.2 UC-77 Manage Own Ring Designs
 
-#### UC Name
-
-UC-77 Manage Own Ring Designs
-
 #### Primary Actors
 
 Member

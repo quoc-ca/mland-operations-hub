@@ -1,9 +1,5 @@
 ### 3.19 UC-50 Configure Workshop Time Slot
 
-#### UC Name
-
-UC-50 Configure Workshop Time Slot
-
 #### Primary Actors
 
 Manager

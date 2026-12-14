@@ -1,9 +1,5 @@
 ### 11.2 UC-26 Create or Edit Own Review
 
-#### UC Name
-
-UC-26 Create or Edit Own Review
-
 #### Primary Actors
 
 Member

@@ -1,9 +1,5 @@
 ### 3.1 UC-08 Book Workshop
 
-#### UC Name
-
-UC-08 Book Workshop
-
 #### Primary Actors
 
 Guest, Member

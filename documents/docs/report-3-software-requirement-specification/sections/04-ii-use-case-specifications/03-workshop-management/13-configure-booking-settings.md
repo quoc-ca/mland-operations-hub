@@ -1,9 +1,5 @@
 ### 3.13 UC-52 Configure Booking Settings
 
-#### UC Name
-
-UC-52 Configure Booking Settings
-
 #### Primary Actors
 
 Manager

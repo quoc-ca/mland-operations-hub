@@ -1,9 +1,5 @@
 ### 12.3 UC-59 Manage Suggested Ring Models
 
-#### UC Name
-
-UC-59 Manage Suggested Ring Models
-
 #### Primary Actors
 
 Manager

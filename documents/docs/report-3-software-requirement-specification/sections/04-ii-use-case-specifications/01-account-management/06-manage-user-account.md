@@ -1,9 +1,5 @@
 ### 1.6 UC-70 Manage User Account
 
-#### UC Name
-
-UC-70 Manage User Account
-
 #### Primary Actors
 
 Admin

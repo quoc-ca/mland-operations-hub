@@ -1,9 +1,5 @@
 ### 13.2 UC-43 Handle Consultation Chat
 
-#### UC Name
-
-UC-43 Handle Consultation Chat
-
 #### Primary Actors
 
 Staff, Manager

@@ -1,9 +1,5 @@
 ### 4.3 UC-39 Review Custom Design Request
 
-#### UC Name
-
-UC-39 Review Custom Design Request
-
 #### Primary Actors
 
 Staff

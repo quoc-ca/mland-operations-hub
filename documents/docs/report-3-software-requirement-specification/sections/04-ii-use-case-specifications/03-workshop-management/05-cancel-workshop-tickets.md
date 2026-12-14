@@ -1,9 +1,5 @@
 ### 3.5 UC-12 Cancel Workshop Tickets
 
-#### UC Name
-
-UC-12 Cancel Workshop Tickets
-
 #### Primary Actors
 
 Guest, Member

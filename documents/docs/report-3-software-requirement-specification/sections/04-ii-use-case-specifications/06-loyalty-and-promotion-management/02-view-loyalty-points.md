@@ -1,9 +1,5 @@
 ### 6.2 UC-25 View Loyalty Points
 
-#### UC Name
-
-UC-25 View Loyalty Points
-
 #### Primary Actors
 
 Member

@@ -1,9 +1,5 @@
 ### 2.1 UC-03 Browse and View Products
 
-#### UC Name
-
-UC-03 Browse and View Products
-
 #### Primary Actors
 
 Guest, Member, Staff, Manager, Admin

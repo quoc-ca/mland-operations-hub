@@ -1,9 +1,5 @@
 ### 2.2 UC-30 Submit Product or Price Proposal
 
-#### UC Name
-
-UC-30 Submit Product or Price Proposal
-
 #### Primary Actors
 
 Staff, Manager

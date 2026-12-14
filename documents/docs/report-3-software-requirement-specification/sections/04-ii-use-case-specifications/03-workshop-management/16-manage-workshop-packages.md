@@ -1,9 +1,5 @@
 ### 3.16 UC-47 Manage Workshop Packages
 
-#### UC Name
-
-UC-47 Manage Workshop Packages
-
 #### Primary Actors
 
 Manager

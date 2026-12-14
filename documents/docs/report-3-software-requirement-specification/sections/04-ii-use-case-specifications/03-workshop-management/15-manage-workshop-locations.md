@@ -1,9 +1,5 @@
 ### 3.15 UC-46 Manage Workshop Locations
 
-#### UC Name
-
-UC-46 Manage Workshop Locations
-
 #### Primary Actors
 
 Manager

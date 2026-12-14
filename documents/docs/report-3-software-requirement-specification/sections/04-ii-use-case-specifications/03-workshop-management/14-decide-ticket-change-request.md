@@ -1,9 +1,5 @@
 ### 3.14 UC-38 Decide Ticket Change Request
 
-#### UC Name
-
-UC-38 Decide Ticket Change Request
-
 #### Primary Actors
 
 Staff, Manager

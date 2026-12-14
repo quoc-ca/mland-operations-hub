@@ -1,9 +1,5 @@
 ### 3.2 UC-09 Pay Workshop Deposit
 
-#### UC Name
-
-UC-09 Pay Workshop Deposit
-
 #### Primary Actors
 
 Guest, Member

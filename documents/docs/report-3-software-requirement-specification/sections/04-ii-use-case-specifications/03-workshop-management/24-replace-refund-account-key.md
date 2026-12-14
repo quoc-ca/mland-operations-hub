@@ -1,9 +1,5 @@
 ### 3.24 UC-57 Replace Refund Account Key
 
-#### UC Name
-
-UC-57 Replace Refund Account Key
-
 #### Primary Actors
 
 Manager

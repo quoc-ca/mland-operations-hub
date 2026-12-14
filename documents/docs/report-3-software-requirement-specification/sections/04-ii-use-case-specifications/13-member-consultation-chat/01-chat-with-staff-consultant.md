@@ -1,9 +1,5 @@
 ### 13.1 UC-20 Chat with Staff Consultant
 
-#### UC Name
-
-UC-20 Chat with Staff Consultant
-
 #### Primary Actors
 
 Member

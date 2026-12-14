@@ -1,9 +1,5 @@
 ### 7.1 UC-69 Manage Email Templates and Delivery
 
-#### UC Name
-
-UC-69 Manage Email Templates and Delivery
-
 #### Primary Actors
 
 Manager, Admin

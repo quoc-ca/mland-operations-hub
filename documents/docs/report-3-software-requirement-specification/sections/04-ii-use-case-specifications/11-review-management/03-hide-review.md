@@ -1,9 +1,5 @@
 ### 11.3 UC-42 Hide Review
 
-#### UC Name
-
-UC-42 Hide Review
-
 #### Primary Actors
 
 Staff, Manager

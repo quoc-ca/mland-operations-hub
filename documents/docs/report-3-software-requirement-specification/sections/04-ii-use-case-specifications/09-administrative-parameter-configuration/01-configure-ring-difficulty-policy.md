@@ -1,9 +1,5 @@
 ### 9.1 UC-71 Configure Ring Difficulty Policy
 
-#### UC Name
-
-UC-71 Configure Ring Difficulty Policy
-
 #### Primary Actors
 
 Admin

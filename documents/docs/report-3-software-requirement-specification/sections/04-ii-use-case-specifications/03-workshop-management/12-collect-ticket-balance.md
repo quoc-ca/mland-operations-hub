@@ -1,9 +1,5 @@
 ### 3.12 UC-36 Collect Ticket Balance
 
-#### UC Name
-
-UC-36 Collect Ticket Balance
-
 #### Primary Actors
 
 Staff, Manager

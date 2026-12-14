@@ -1,9 +1,5 @@
 ### 8.10 UC-75 Record Retail Refund
 
-#### UC Name
-
-UC-75 Record Retail Refund
-
 #### Primary Actors
 
 Manager

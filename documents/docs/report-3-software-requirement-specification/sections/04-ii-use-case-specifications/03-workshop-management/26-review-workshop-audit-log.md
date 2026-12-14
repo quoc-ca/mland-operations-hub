@@ -1,9 +1,5 @@
 ### 3.26 UC-61 Review Workshop Audit Log
 
-#### UC Name
-
-UC-61 Review Workshop Audit Log
-
 #### Primary Actors
 
 Manager

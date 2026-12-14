@@ -1,9 +1,5 @@
 ### 2.8 UC-78 Manage Personalized Recommendations
 
-#### UC Name
-
-UC-78 Manage Personalized Recommendations
-
 #### Primary Actors
 
 Member

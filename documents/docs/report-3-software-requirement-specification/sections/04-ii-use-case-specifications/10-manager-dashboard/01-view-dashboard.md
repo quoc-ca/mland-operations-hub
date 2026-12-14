@@ -1,9 +1,5 @@
 ### 10.1 UC-68 View Dashboard
 
-#### UC Name
-
-UC-68 View Dashboard
-
 #### Primary Actors
 
 Manager

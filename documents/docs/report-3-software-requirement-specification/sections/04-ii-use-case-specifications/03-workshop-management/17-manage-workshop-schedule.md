@@ -1,9 +1,5 @@
 ### 3.17 UC-48 Manage Workshop Schedule
 
-#### UC Name
-
-UC-48 Manage Workshop Schedule
-
 #### Primary Actors
 
 Manager

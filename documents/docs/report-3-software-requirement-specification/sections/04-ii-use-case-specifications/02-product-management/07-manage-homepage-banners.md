@@ -1,9 +1,5 @@
 ### 2.7 UC-58 Manage Homepage Banners
 
-#### UC Name
-
-UC-58 Manage Homepage Banners
-
 #### Primary Actors
 
 Manager

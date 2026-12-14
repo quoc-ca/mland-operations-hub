@@ -1,9 +1,5 @@
 ### 11.4 UC-63 Reply to or Remove Review
 
-#### UC Name
-
-UC-63 Reply to or Remove Review
-
 #### Primary Actors
 
 Manager
