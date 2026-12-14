@@ -24,6 +24,7 @@
 | 27/11/2026 | M | ThinhBT | Rewrite Project Overview and Management Approach following the lecturer's template; add organization chart and process model |
 | 28/11/2026 | M | SonPNT | Update Assumptions & Constraints |
 | 14/12/2026 | M | KhuongDT | Update Scope and Purpose, Assumptions & Constraints, Cost & Time Estimations, Capacity Planning, Risks and Mitigations, Project Process/Methodology, Quality Management, Responsibility Assignments, Configuration Management |
+| 15/12/2026 | M | KhuongDT | Update Cost & Time Estimations (Report 7 due date), Responsibility Assignments (RACI of FE-11, Report 6, Report 7) |
 
 :::
 

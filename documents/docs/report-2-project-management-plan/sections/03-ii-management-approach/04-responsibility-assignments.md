@@ -33,15 +33,15 @@
 | FE-08 Order Management & Fulfilment | A | I | C | R | I |
 | FE-09 Administrative Parameter Configuration | A | R | I | I | C |
 | FE-10 Manager Dashboard | A, C | I | I | R | I |
-| FE-11 Review Management | A | I | I | C | R |
+| FE-11 Review Management | A | I | C | C | R |
 | FE-12 Workshop Ring Design Configuration | A | C | I | I | R |
 | FE-13 Member Consultation Chat | A | I | I | I | R |
 | VNPay payment integration | A, R | I | I | C | C |
 | Deployment and infrastructure | A | R | I | I | C |
 | System and end-to-end testing | A, R | R | C | C | R |
-| Report 6: User Guides | A, R | R | R | R | R |
+| Report 6: User Guides | A | I | R | I | I |
 | Final Software Package | A, R | R | C | C | C |
-| Report 7: Final Project Report | A, R | R | R | R | R |
+| Report 7: Final Project Report | A | I | R | I | I |
 | Presentation File | A, R | R | R | R | R |
 
 :::
