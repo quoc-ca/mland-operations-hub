@@ -20,7 +20,7 @@ import './workshopDetail.css';
 
 const BRANCH_UNAVAILABLE_MESSAGE = 'detail.branchUnavailable';
 const REVIEWS_PAGE_LIMIT = 10;
-const MAX_FILTER_DAYS = 30;
+const DEFAULT_MAX_FILTER_DAYS = 30;
 
 function formatDate(date) {
   const y = date.getFullYear();
@@ -41,12 +41,12 @@ function parseYmd(ymd) {
   return new Date(y, m - 1, d);
 }
 
-function enumerateDates(fromStr, toStr) {
+function enumerateDates(fromStr, toStr, maxDays = DEFAULT_MAX_FILTER_DAYS) {
   const start = parseYmd(fromStr);
   const end = parseYmd(toStr);
   if (!start || !end || end < start) return [];
   const list = [];
-  for (let i = 0; i <= MAX_FILTER_DAYS; i += 1) {
+  for (let i = 0; i <= maxDays; i += 1) {
     const cur = addDays(start, i);
     if (cur > end) break;
     list.push(formatDate(cur));
@@ -120,9 +120,11 @@ export function WorkshopDetailPage({ packageId }) {
   const [pkgError, setPkgError] = useState(null);
   const [pkgReload, setPkgReload] = useState(0);
 
+  const [furthestBookingDays, setFurthestBookingDays] = useState(DEFAULT_MAX_FILTER_DAYS);
+
   const today = useMemo(() => new Date(), []);
   const todayStr = formatDate(today);
-  const maxToStr = formatDate(addDays(today, MAX_FILTER_DAYS));
+  const maxToStr = formatDate(addDays(today, furthestBookingDays));
   const defaultToStr = formatDate(addDays(today, 4));
 
   const [searchParams, setSearchParams] = useSearchParams();
@@ -166,7 +168,13 @@ export function WorkshopDetailPage({ packageId }) {
   useEffect(() => {
     let active = true;
     getBookingSettings()
-      .then(settings => { if (active) setDepositVnd(settings?.depositPerTicketVnd ?? null); })
+      .then(settings => {
+        if (!active) return;
+        setDepositVnd(settings?.depositPerTicketVnd ?? null);
+        if (Number.isInteger(settings?.furthestBookingDays) && settings.furthestBookingDays >= 1) {
+          setFurthestBookingDays(settings.furthestBookingDays);
+        }
+      })
       .catch(() => {});
     return () => { active = false; };
   }, []);
@@ -421,7 +429,7 @@ export function WorkshopDetailPage({ packageId }) {
   const durationHours = requiredSessions * 2;
   const soldNowhere = locationsLoaded && !loadingLocations && !locationsError && locations.length === 0;
 
-  const dateCols = enumerateDates(from, to);
+  const dateCols = enumerateDates(from, to, furthestBookingDays);
   const matrixMap = new Map();
   const timeRowSet = new Set();
   sessions.forEach(s => {
@@ -497,7 +505,7 @@ export function WorkshopDetailPage({ packageId }) {
   };
 
   const minMonthDate = new Date(today.getFullYear(), today.getMonth(), 1);
-  const maxDateObj = addDays(today, MAX_FILTER_DAYS);
+  const maxDateObj = addDays(today, furthestBookingDays);
   const maxMonthDate = new Date(maxDateObj.getFullYear(), maxDateObj.getMonth(), 1);
   const currentCalDate = new Date(calMonth.year, calMonth.month, 1);
   const canPrevMonth = currentCalDate > minMonthDate;
@@ -775,7 +783,7 @@ export function WorkshopDetailPage({ packageId }) {
                   <p className="wkd-cal-range-preview">
                     {formatDisplayFullDate(draftFrom)} – {formatDisplayFullDate(draftTo)}
                   </p>
-                  <p className="wkd-date-hint">{t('detail.dateLimitHint')}</p>
+                  <p className="wkd-date-hint">{t('detail.dateLimitHint', { days: furthestBookingDays })}</p>
                   <button type="button" className="wkd-btn-dark" onClick={applyDateRange}>
                     {t('detail.dateApply')}
                   </button>
