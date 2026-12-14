@@ -126,54 +126,87 @@ export interface RetailOrderSummary {
   acceptedAt: string;
   paymentState: string;
   fulfilmentState: string;
+  completedAt?: string | null;
   itemSummary: string;
 }
 
 export interface WorkshopBookingSummary {
-  bookingId: string;
-  displayCode: string;
-  workshopDate: string;
-  sessionTime: string;
-  locationName: string;
-  status: string;
-  seatCount: number;
+  bookingReference: string;
+  acceptedAt: string;
+  serviceState: string;
+  financialState: string;
+  packageSummary: string;
+  outcomeAt?: string | null;
+}
+
+export type ReplacementInventoryStatus = 'CLEAR' | 'BLOCKED' | 'UNAVAILABLE';
+export type ReplacementDataOrigin = 'LIVE' | 'DEMO' | 'NONE';
+
+export interface RetailReplacementInventory {
+  accountId: number | { value: number };
+  status: ReplacementInventoryStatus;
+  dataOrigin: ReplacementDataOrigin;
+  sourceVersion: string | null;
+  observedAt: string;
+  cartLines: RetailCartLine[];
+  orders: RetailOrderSummary[];
+  blockingReferences: ObligationBlocker[];
+}
+
+export interface WorkshopReplacementInventory {
+  accountId: number | { value: number };
+  status: ReplacementInventoryStatus;
+  dataOrigin: ReplacementDataOrigin;
+  sourceVersion: string | null;
+  observedAt: string;
+  bookings: WorkshopBookingSummary[];
+  blockingReferences: ObligationBlocker[];
+}
+
+export interface ReplacementReviewProfile {
+  fullName?: string;
+  phone?: string | null;
+  email?: string;
+  status?: string;
+  [key: string]: any;
+}
+
+export interface ReplacementReviewAddress {
+  id: number;
+  recipientName?: string;
+  receiverName?: string;
+  phoneNumber?: string;
+  phone?: string;
+  provinceName?: string;
+  communeName?: string;
+  detailAddress: string;
+  isDefault: boolean;
+  [key: string]: any;
 }
 
 export interface ReplacementReviewResponse {
   accountId: number;
-  loginEmail: string;
-  fullName: string;
-  phone?: string | null;
-  status: string;
-  dataOrigin: 'LIVE' | 'DEMO';
-  obligationStatus: 'CLEAR' | 'BLOCKED' | 'UNAVAILABLE';
-  reviewVersion: number;
-  sourceVersion: string | null;
+  accountVersion: number;
+  normalizedEmail: string;
+  profile: ReplacementReviewProfile;
+  addresses: ReplacementReviewAddress[];
+  retail: RetailReplacementInventory;
+  workshop: WorkshopReplacementInventory;
   generatedAt: string;
-  addresses: Array<{
-    id: number;
-    receiverName: string;
-    phone: string;
-    detailAddress: string;
-    isDefault: boolean;
-  }>;
-  serverStoredRetailCart: RetailCartLine[];
-  retailPurchaseHistory: RetailOrderSummary[];
-  workshopBookingHistory: WorkshopBookingSummary[];
-  obligationBlockers?: ObligationBlocker[];
 }
 
 export interface RetirementCommand {
-  reviewVersion: number;
-  sourceVersion?: string | null;
+  accountVersion: number;
   normalizedEmail: string;
-  confirmedTargetAccountId: number;
+  retailSourceVersion: string;
+  workshopSourceVersion: string;
+  confirm: true;
 }
 
 export interface RetirementResultResponse {
   retiredAccountId: number;
-  stage: string;
-  message: string;
+  stage: 'RETIRED' | 'RECONCILIATION_REQUIRED';
+  message?: string;
 }
 
 export interface FirebaseOnlyDeleteCommand {
