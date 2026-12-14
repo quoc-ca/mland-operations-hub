@@ -299,6 +299,7 @@ class WorkshopRingDesignApplicationServiceTest {
 
         assertThat(results).hasSize(1);
         assertThat(results.get(0).getDesignId()).isEqualTo("DSG-ACTIVE-01");
+        assertThat(results.get(0).getCreatedAt()).isEqualTo(activeDesign.getCreatedAt());
     }
 
     @Test

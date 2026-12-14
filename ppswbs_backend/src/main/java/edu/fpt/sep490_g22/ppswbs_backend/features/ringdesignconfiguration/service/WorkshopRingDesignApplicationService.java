@@ -764,6 +764,7 @@ public class WorkshopRingDesignApplicationService {
                 .validation(val)
                 .evaluation(eval)
                 .componentSnapshot(snapshot)
+                .createdAt(design.getCreatedAt())
                 .build();
     }
 
