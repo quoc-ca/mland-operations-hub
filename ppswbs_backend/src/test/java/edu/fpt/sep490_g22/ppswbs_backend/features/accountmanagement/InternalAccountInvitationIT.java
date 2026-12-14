@@ -5,6 +5,7 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.dao.AccountP
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.dao.AccountRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.dao.InternalAccountInvitationRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.dto.request.InternalAccountCreateRequest;
+import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.dto.request.InternalProvisionableRole;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.dto.request.InvitationExchangeRequest;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.dto.request.RetirementCommandRequest;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.entity.Account;
@@ -96,7 +97,7 @@ class InternalAccountInvitationIT {
         String staffEmail = "staff.inv." + UUID.randomUUID().toString().substring(0, 8) + "@mland.vn";
 
         InternalAccountCreateRequest request = InternalAccountCreateRequest.builder()
-                .role(AccountRole.STAFF)
+                .role(InternalProvisionableRole.STAFF)
                 .email(staffEmail)
                 .fullName("Nguyen Van Staff")
                 .phone("0981112233")
@@ -139,7 +140,7 @@ class InternalAccountInvitationIT {
         String staffEmail = "staff.cooldown." + UUID.randomUUID().toString().substring(0, 8) + "@mland.vn";
 
         InternalAccountCreateRequest request = InternalAccountCreateRequest.builder()
-                .role(AccountRole.STAFF)
+                .role(InternalProvisionableRole.STAFF)
                 .email(staffEmail)
                 .fullName("Nguyen Van Cooldown")
                 .phone("0982223344")
@@ -216,7 +217,7 @@ class InternalAccountInvitationIT {
         String staffEmail = "staff.exchange." + UUID.randomUUID().toString().substring(0, 8) + "@mland.vn";
 
         InternalAccountCreateRequest createReq = InternalAccountCreateRequest.builder()
-                .role(AccountRole.STAFF)
+                .role(InternalProvisionableRole.STAFF)
                 .email(staffEmail)
                 .fullName("Nguyen Van Exchange")
                 .phone("0983334455")
