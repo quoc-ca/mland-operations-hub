@@ -285,6 +285,15 @@ export default function MainTopbar({ homeUtility = null, homeNotifications = nul
     floaterTimersRef.current = [hideTimer];
   };
 
+  useEffect(() => {
+    if (!isDrawerOpen) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setIsDrawerOpen(false);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [isDrawerOpen]);
+
   const isHomeOverlay = location.pathname === '/';
 
   useEffect(() => {
@@ -528,13 +537,43 @@ export default function MainTopbar({ homeUtility = null, homeNotifications = nul
               )}
               <div className="main-topbar-drawer-account-links">
                 {isMember && (
-                  <Link
-                    to="/member/orders"
-                    className="main-topbar-drawer-sublink"
-                    onClick={() => setIsDrawerOpen(false)}
-                  >
-                    {t('menu.myOrders')}
-                  </Link>
+                  <>
+                    <Link
+                      to="/my/designs"
+                      className="main-topbar-drawer-sublink"
+                      onClick={() => setIsDrawerOpen(false)}
+                    >
+                      {t('menu.savedDesigns')}
+                    </Link>
+                    <Link
+                      to="/account/my-custom-orders"
+                      className="main-topbar-drawer-sublink"
+                      onClick={() => setIsDrawerOpen(false)}
+                    >
+                      {t('menu.customOrders')}
+                    </Link>
+                    <Link
+                      to="/member/orders"
+                      className="main-topbar-drawer-sublink"
+                      onClick={() => setIsDrawerOpen(false)}
+                    >
+                      {t('menu.myOrders')}
+                    </Link>
+                    <Link
+                      to="/me/loyalty"
+                      className="main-topbar-drawer-sublink"
+                      onClick={() => setIsDrawerOpen(false)}
+                    >
+                      {t('menu.loyalty')}
+                    </Link>
+                    <Link
+                      to="/me/saved-vouchers"
+                      className="main-topbar-drawer-sublink"
+                      onClick={() => setIsDrawerOpen(false)}
+                    >
+                      {t('menu.myVouchers')}
+                    </Link>
+                  </>
                 )}
                 {isInternal && (
                   <Link

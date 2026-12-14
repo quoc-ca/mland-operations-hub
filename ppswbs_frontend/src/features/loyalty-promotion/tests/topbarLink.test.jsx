@@ -38,4 +38,25 @@ describe('T119 work portal & profile links in the top bar user menu', () => {
     expect(screen.queryByRole('menuitem', { name: /Quản trị Sản phẩm/ })).toBeNull();
     expect(screen.queryByRole('menuitem', { name: /Chương trình ưu đãi/ })).toBeNull();
   });
+
+  it('includes custom orders and saved designs links in the toggle sidebar drawer for a Member', async () => {
+    signInAs('MEMBER');
+    mockFetch({ 'GET /api/v1/accounts/me/profile': json(200, { role: 'MEMBER', fullName: 'Khách hàng' }) });
+    const router = createMemoryRouter([{ path: '/', element: <MainTopbar /> }], { initialEntries: ['/'] });
+    const { container } = render(
+      <I18nProvider initialLanguage="vi">
+        <AuthProvider source={fakeSession()}><RouterProvider router={router} /></AuthProvider>
+      </I18nProvider>,
+    );
+
+    const hamburgerBtn = await screen.findByRole('button', { name: /Mở menu|Đóng menu|menu/i });
+    await userEvent.setup().click(hamburgerBtn);
+
+    const drawer = container.querySelector('#main-topbar-mobile-drawer');
+    expect(drawer).not.toBeNull();
+    const customOrdersLink = drawer.querySelector('a[href="/account/my-custom-orders"]');
+    const savedDesignsLink = drawer.querySelector('a[href="/my/designs"]');
+    expect(customOrdersLink).not.toBeNull();
+    expect(savedDesignsLink).not.toBeNull();
+  });
 });

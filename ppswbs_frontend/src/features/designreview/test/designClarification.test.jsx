@@ -15,6 +15,7 @@ const mockApi = {
   reviseCustomDesignRequest: vi.fn(),
   getCustomDesignQuote: vi.fn(),
   recordReviewDecision: vi.fn(),
+  listMyCustomOrders: vi.fn().mockResolvedValue([]),
 };
 
 const mockWorkshopRingApi = {
@@ -583,5 +584,44 @@ describe('Clarification Required Flow & Status Correction on DesignDetailPage', 
     fireEvent.click(modal);
     expect(screen.queryByTestId('clarify-revision-modal')).not.toBeInTheDocument();
     expect(document.body.style.overflow).not.toBe('hidden');
+  });
+
+  it('shows immediate payment CTA on approved design request and navigates to checkout', async () => {
+    mockApi.getDesignRequest.mockResolvedValue({
+      id: 'REQ-APPROVED-001',
+      requestReference: 'REQ-APPROVED-001',
+      reviewStatus: 'ACCEPTED',
+      decisionExplanation: 'Đã duyệt mẫu nhẫn.',
+      description: 'Nhẫn vàng 18k',
+    });
+    mockApi.listMyCustomOrders.mockResolvedValue([
+      {
+        customOrderReference: 'CO-001',
+        designRequestReference: 'REQ-APPROVED-001',
+        status: 'FULL_PAYMENT_PENDING',
+        nextAction: 'PAY_FULL_AMOUNT',
+      },
+    ]);
+    const ensureVerifiedEmail = vi.fn().mockResolvedValue(true);
+
+    render(
+      <AuthContext.Provider value={{ ...authValue, ensureVerifiedEmail }}>
+        <MemoryRouter initialEntries={['/design-requests/REQ-APPROVED-001']}>
+          <Routes>
+            <Route path="/design-requests/:designRequestId" element={<DesignDetailPage />} />
+            <Route
+              path="/account/my-custom-orders/:customOrderReference/checkout"
+              element={<div data-testid="checkout-route-landed">Checkout CO-001</div>}
+            />
+          </Routes>
+        </MemoryRouter>
+      </AuthContext.Provider>
+    );
+
+    const payBtn = await screen.findByTestId('design-detail-pay-btn');
+    expect(payBtn).toHaveTextContent('Thanh toán ngay');
+    fireEvent.click(payBtn);
+
+    expect(await screen.findByTestId('checkout-route-landed')).toBeInTheDocument();
   });
 });
