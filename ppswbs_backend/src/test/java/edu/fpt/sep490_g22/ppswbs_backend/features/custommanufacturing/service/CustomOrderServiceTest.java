@@ -756,4 +756,54 @@ class CustomOrderServiceTest {
                 .isInstanceOf(DesignReviewException.class)
                 .satisfies(ex -> assertThat(((DesignReviewException) ex).getCode()).isEqualTo("ACCESS_DENIED"));
     }
+
+    @Test
+    @DisplayName("ST_NM_09: paying custom order then advancing to IN_PRODUCTION emits notifications for Member and involved Staff/Manager without failing when submitIntent returns false")
+    void payThenAdvanceToInProduction_DispatchesAllExpectedNotificationsAndHandlesRejectedIntent() {
+        when(customOrderRepository.findByCustomOrderReference(orderRef)).thenReturn(Optional.of(testOrder));
+        when(customOrderRepository.findById(orderId)).thenReturn(Optional.of(testOrder));
+        when(quoteRepository.findTopByCustomOrderIdOrderByQuoteGenerationDesc(orderId))
+                .thenReturn(Optional.of(testQuote));
+
+        var context = paymentContext("quote-uuid-123");
+        when(paymentContextRepository.findByMerchantReference("MERCH-1")).thenReturn(Optional.of(context));
+        when(accountFacade.findAccountEmail(memberAccountId)).thenReturn(Optional.of("member@test.vn"));
+
+        var staffDecision = edu.fpt.sep490_g22.ppswbs_backend.designreview.domain.HumanReviewDecision.builder()
+                .designRequestId("dr-123")
+                .reviewerUserId("uid-staff-1")
+                .build();
+        when(humanReviewDecisionRepository.findByDesignRequestIdOrderByDecidedAtAsc("dr-123"))
+                .thenReturn(List.of(staffDecision));
+        when(accountFacade.resolveAccount("uid-staff-1")).thenReturn(Optional.of(
+                new edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.AccountSummary(
+                        201L, edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.ActorRole.STAFF,
+                        edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.ActorStatus.ACTIVE,
+                        "staff1@mland.vn", Instant.now(), Instant.now())));
+        testQuote.setManagerAccountId(301L);
+        when(quoteRepository.findByDesignRequestIdOrderByQuoteGenerationDesc("dr-123"))
+                .thenReturn(List.of(testQuote));
+        when(accountFacade.getAccountStatus(201L))
+                .thenReturn(Optional.of(edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.ActorStatus.ACTIVE));
+        when(accountFacade.findAccountEmail(201L)).thenReturn(Optional.of("staff1@mland.vn"));
+        when(accountFacade.getAccountStatus(301L))
+                .thenReturn(Optional.of(edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.ActorStatus.ACTIVE));
+        when(accountFacade.findAccountEmail(301L)).thenReturn(Optional.of("manager1@mland.vn"));
+
+        when(notificationIntentPort.submitIntent(any(), any(), any(), any())).thenReturn(true, false, true, true, true, true);
+
+        customOrderService.applyVerifiedFullPayment(orderRef, "MERCH-1", "TXN-ST-NM-09", 4_500_000L, "VND");
+        assertThat(testOrder.getStatus()).isEqualTo("PAID");
+
+        customOrderService.updateProductionOrFulfilmentStatus(orderId, null, null, "IN_PRODUCTION");
+        assertThat(testOrder.getStatus()).isEqualTo("IN_PRODUCTION");
+
+        verify(notificationIntentPort).submitIntent(eq("ORDER_PAID_" + orderRef), eq("CUSTOM_ORDER_IN_PRODUCTION"), eq("member@test.vn"), any());
+        verify(notificationIntentPort).submitIntent(eq("ORDER_PAID_INVOLVED_" + orderRef + "_staff1@mland.vn"), eq("CUSTOM_ORDER_IN_PRODUCTION_ALERT"), eq("staff1@mland.vn"), any());
+        verify(notificationIntentPort).submitIntent(eq("ORDER_PAID_INVOLVED_" + orderRef + "_manager1@mland.vn"), eq("CUSTOM_ORDER_IN_PRODUCTION_ALERT"), eq("manager1@mland.vn"), any());
+
+        verify(notificationIntentPort).submitIntent(eq("ORDER_IN_PRODUCTION_" + orderRef), eq("CUSTOM_ORDER_IN_PRODUCTION"), eq("member@test.vn"), any());
+        verify(notificationIntentPort).submitIntent(eq("ORDER_IN_PROD_INVOLVED_" + orderRef + "_staff1@mland.vn"), eq("CUSTOM_ORDER_IN_PRODUCTION_ALERT"), eq("staff1@mland.vn"), any());
+        verify(notificationIntentPort).submitIntent(eq("ORDER_IN_PROD_INVOLVED_" + orderRef + "_manager1@mland.vn"), eq("CUSTOM_ORDER_IN_PRODUCTION_ALERT"), eq("manager1@mland.vn"), any());
+    }
 }
