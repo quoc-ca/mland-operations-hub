@@ -38,7 +38,7 @@ export function createHomeReads(http) {
     /** Ticket change requests awaiting a decision (owner default `PENDING`). */
     countChangeRequests: async () => asList(await http('/api/v1/workshop-change-requests', { query: { status: 'PENDING' } })).length,
     /** Customer designs awaiting review (`NEED_REVIEW`; a Manager sees all). */
-    countDesignReviews: async () => asList(await http('/api/v1/design-review-requests')).length,
+    countDesignReviews: async () => asList(await http('/api/v1/design-review-requests', { query: { status: 'NEED_REVIEW' } })).length,
 
     /** Refund requests waiting (the four PENDING_* statuses); the card opens the list with the same set. */
     countRefundWaiting: async () => waitingOf(await http('/api/v1/workshop-refund-requests/waiting-count')),

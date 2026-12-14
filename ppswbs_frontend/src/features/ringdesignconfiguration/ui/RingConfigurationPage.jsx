@@ -14,7 +14,7 @@ import { setStoredGuestSession, getStoredGuestSession } from '../api/workshopRin
 import RingPreview, { RingDimensionSliders } from './RingPreview';
 import DesignControlField from './DesignControlField';
 import LaserEngravingImageCropper from './LaserEngravingImageCropper';
-import { getRingCircumferenceMm, getRingDiameterMm, MATERIAL_PALETTES } from '../domain/designPreview';
+import { getRingCircumferenceMm, getRingDiameterMm, materialCardBackground, MATERIAL_PALETTES } from '../domain/designPreview';
 import { messages } from '../messages';
 import '../ring-design.css';
 
@@ -50,8 +50,6 @@ export default function RingConfigurationPage() {
   const mobileMenuRef = useRef(null);
   const [sizeInput, setSizeInput] = useState('10');
   const [sizeInputError, setSizeInputError] = useState('');
-  const [sampleMeasurementImg, setSampleMeasurementImg] = useState(null);
-  const [imageNotice, setImageNotice] = useState('');
 
   const { options, loading: optionsLoading, error: optionsError } = useWorkshopDesignOptions(packageReference);
   const {
@@ -377,7 +375,7 @@ export default function RingConfigurationPage() {
             title={t.saveAndGoToHistory}
             data-testid="save-and-go-history-btn"
           >
-            <span aria-hidden="true">💾</span>
+            <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: '1.05rem', lineHeight: 1 }}>save</span>
             <span className="ring-btn-text"> {t.saveAndGoToHistory}</span>
           </button>
         </div>
@@ -431,7 +429,7 @@ export default function RingConfigurationPage() {
       {/* Thin status/error banners right below Div 0 */}
       {!isAuthenticated && (
         <div className="ring-thin-banner ring-thin-banner-info" role="note">
-          ℹ️ {lang === 'en'
+          {lang === 'en'
             ? 'You are previewing as a Guest. Sign in to save or submit this design for evaluation.'
             : 'Bạn đang xem trước với tư cách Khách. Vui lòng đăng nhập để lưu hoặc thẩm định thiết kế này.'}
         </div>
@@ -488,7 +486,8 @@ export default function RingConfigurationPage() {
                   data-testid="open-size-guide-modal-btn"
                   title={lang === 'en' ? 'Open ring size guide and conversion chart' : 'Bấm để xem ảnh bảng quy đổi và hướng dẫn đo size nhẫn'}
                 >
-                  📏 {lang === 'en' ? 'Ring Size Guide & Chart' : 'Bảng quy đổi kích cỡ nhẫn'}
+                  <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: '1rem', verticalAlign: 'middle', marginRight: '4px' }}>straighten</span>
+                  {lang === 'en' ? 'Ring Size Guide & Chart' : 'Bảng quy đổi kích cỡ nhẫn'}
                 </button>
               </div>
 
@@ -767,19 +766,28 @@ export default function RingConfigurationPage() {
                       tabIndex={isDisabled ? -1 : 0}
                       aria-pressed={isSelected}
                       aria-disabled={isDisabled}
-                      style={isDisabled ? { opacity: 0.55, cursor: 'not-allowed' } : undefined}
+                      style={{
+                        ...(isDisabled ? { opacity: 0.55, cursor: 'not-allowed' } : {}),
+                        ...(palette ? { background: materialCardBackground(palette) } : {}),
+                      }}
                       data-testid={`material-card-${mat.reference}`}
                     >
-                      <div>
-                        <div className="ring-material-head">
-                          {palette && (
-                            <span
-                              className="ring-material-swatch"
-                              style={{ background: `linear-gradient(135deg, ${palette.highlight}, ${palette.primary}, ${palette.shadow})` }}
-                              aria-hidden="true"
-                            />
-                          )}
+                      <div style={{ width: '100%' }}>
+                        <div className="ring-material-head" style={{ justifyContent: 'space-between', width: '100%' }}>
                           <h4 className="ring-option-name" style={{ margin: 0 }}>{mat.name}</h4>
+                          {mat.unitPrice && (
+                            <span
+                              className="ring-tooltip-trigger"
+                              tabIndex={0}
+                              aria-label={`${Number(mat.unitPrice).toLocaleString('vi-VN')} ${mat.currency || 'đ'}`}
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              i
+                              <span className="ring-tooltip-box">
+                                {Number(mat.unitPrice).toLocaleString('vi-VN')} {mat.currency || 'đ'}
+                              </span>
+                            </span>
+                          )}
                         </div>
                         {isDisabled && mat.unavailableReason === 'DIFFICULTY_SCORE_PENDING' && (
                           <div style={{ fontSize: '0.75rem', color: '#b45309', marginTop: '0.25rem' }} data-testid={`option-pending-${mat.reference}`}>
@@ -787,11 +795,6 @@ export default function RingConfigurationPage() {
                           </div>
                         )}
                       </div>
-                      {mat.unitPrice && (
-                        <div className="ring-option-price">
-                          {Number(mat.unitPrice).toLocaleString('vi-VN')} {mat.currency || 'đ'}
-                        </div>
-                      )}
                     </div>
                   );
                 })}
@@ -1023,7 +1026,7 @@ export default function RingConfigurationPage() {
                     }}
                     data-testid="engraving-toggle"
                   />
-                  <span>{t.standardEngravingTitle || 'Khắc chữ & biểu tượng tiêu chuẩn (Phí 1 lần: +80.000 đ)'}</span>
+                  <span>{t.standardEngravingTitle || 'Khắc chữ & biểu tượng tiêu chuẩn'}</span>
                 </label>
               </div>
 
@@ -1075,6 +1078,12 @@ export default function RingConfigurationPage() {
                           updateEngraving({ items: currentItems, text: firstText, placement: firstPlacement });
                         };
 
+                        const isItemEmpty = !(item.content || '').trim();
+                        const isItemTooLong = (item.content || '').length > 50;
+                        const itemErrorText = clientValidation.errors.engravingText
+                          ? (isItemTooLong || isItemEmpty ? clientValidation.errors.engravingText : undefined)
+                          : undefined;
+
                         return (
                           <div
                             key={item.id || idx}
@@ -1102,8 +1111,8 @@ export default function RingConfigurationPage() {
                             </div>
 
                             <DesignControlField
-                              label={t.engravingTextInputLabel || (lang === 'en' ? 'Engraving content (up to 50 characters)' : 'Nội dung khắc (tối đa 50 ký tự)')}
-                              errorText={idx === 0 ? clientValidation.errors.engravingText : undefined}
+                              label={t.engravingTextInputLabel || (lang === 'en' ? 'Engraving text' : 'Nội dung khắc')}
+                              errorText={itemErrorText}
                             >
                               <input
                                 type="text"
@@ -1114,8 +1123,7 @@ export default function RingConfigurationPage() {
                                 style={{ width: '100%', padding: '0.6rem 0.8rem', borderRadius: '6px', border: '1px solid #cbd5e1', fontSize: '0.9rem' }}
                                 data-testid={idx === 0 ? 'engraving-input' : `engraving-input-${idx}`}
                               />
-                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '0.35rem', fontSize: '0.78rem', color: '#64748b' }}>
-                                <span>{lang === 'en' ? 'Note: Maximum 50 characters (including spaces).' : 'Lưu ý: Giới hạn tối đa 50 ký tự (tính cả khoảng trắng).'}</span>
+                              <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', marginTop: '0.35rem', fontSize: '0.78rem', color: '#64748b' }}>
                                 <span style={{ fontWeight: 600, color: (item.content?.length || 0) > 50 ? '#dc2626' : '#475569' }}>
                                   {item.content?.length || 0}/50 ký tự
                                 </span>
@@ -1124,7 +1132,7 @@ export default function RingConfigurationPage() {
 
                             <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', marginTop: '0.35rem', marginBottom: '0.65rem' }}>
                               <span style={{ fontSize: '0.75rem', color: '#64748b' }}>{t.quickSymbols || 'Ký hiệu nhanh:'}</span>
-                              {['♥', '∞', '★', '✿', '💍'].map((sym) => (
+                              {['♥', '∞', '★', '✿'].map((sym) => (
                                 <button
                                   key={sym}
                                   type="button"
@@ -1141,7 +1149,7 @@ export default function RingConfigurationPage() {
                             </div>
 
                             <DesignControlField label={t.engravingPlacementLabel}>
-                              <div className="ring-pills-row">
+                              <div className="ring-pills-row" style={{ alignItems: 'center' }}>
                                 <button
                                   type="button"
                                   className={`ring-size-pill ring-placement-pill ${item.placement === 'INNER_BAND' ? 'selected' : ''}`}
@@ -1157,16 +1165,25 @@ export default function RingConfigurationPage() {
                                   onClick={() => { if (!hasStonesOnOuter) updateItem({ placement: 'OUTER_BAND' }); }}
                                   style={hasStonesOnOuter ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}
                                   data-testid={idx === 0 ? 'placement-outer' : `placement-outer-${idx}`}
-                                  title={hasStonesOnOuter ? (lang === 'en' ? 'Outer laser engraving is disabled because gemstones are mounted on the outer surface.' : 'Do mẫu thiết kế có đính đá ở ngoài nên không thể khắc lazer') : undefined}
                                 >
                                   {t.outerBand}
                                 </button>
+                                {hasStonesOnOuter && (
+                                  <span
+                                    className="ring-tooltip-trigger"
+                                    tabIndex={0}
+                                    aria-label={lang === 'en' ? 'Outer laser engraving is disabled because gemstones are mounted on the outer surface.' : 'Do mẫu thiết kế có đính đá ở ngoài nên không thể khắc lazer'}
+                                    data-testid="outer-engraving-blocked-notice"
+                                  >
+                                    i
+                                    <span className="ring-tooltip-box">
+                                      {lang === 'en'
+                                        ? 'Outer laser engraving is disabled because gemstones are mounted on the outer surface.'
+                                        : 'Do mẫu thiết kế có đính đá ở ngoài nên không thể khắc lazer'}
+                                    </span>
+                                  </span>
+                                )}
                               </div>
-                              {hasStonesOnOuter && (
-                                <div style={{ color: '#dc2626', fontSize: '0.8rem', marginTop: '0.35rem', fontWeight: 500 }} data-testid="outer-engraving-blocked-notice">
-                                  ⚠️ {lang === 'en' ? 'Outer laser engraving is disabled because gemstones are mounted on the outer surface.' : 'Do mẫu thiết kế có đính đá ở ngoài nên không thể khắc lazer'}
-                                </div>
-                              )}
                             </DesignControlField>
                           </div>
                         );
@@ -1227,6 +1244,7 @@ export default function RingConfigurationPage() {
                 customImages={draft.engraving?.customImages || []}
                 onChangeCustomImages={(customImages) => updateEngraving({ customImages })}
                 hasStonesOnOuter={hasStonesOnOuter}
+                collapsibleItems
                 t={t}
               />
             </div>
@@ -1288,7 +1306,8 @@ export default function RingConfigurationPage() {
               }}
             >
               <h2 id="size-guide-modal-title" style={{ margin: 0, fontSize: '1.2rem', color: '#0f172a', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                📏 {lang === 'en' ? 'Ring Size Guide & Conversion Chart' : 'Bảng Quy Đổi Kích Cỡ Nhẫn & Hướng Dẫn Đo'}
+                <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: '1.15rem', verticalAlign: 'middle', marginRight: '6px' }}>straighten</span>
+                {lang === 'en' ? 'Ring Size Guide & Conversion Chart' : 'Bảng Quy Đổi Kích Cỡ Nhẫn & Hướng Dẫn Đo'}
               </h2>
               <button
                 type="button"
@@ -1377,6 +1396,12 @@ export default function RingConfigurationPage() {
                         const isCurrent = draft.ringSize === String(size);
                         const circ = getRingCircumferenceMm(size);
                         const diam = getRingDiameterMm(size);
+                        const isItemEmpty = !(item.content || '').trim();
+                        const isItemTooLong = (item.content || '').length > 50;
+                        const itemErrorText = clientValidation.errors.engravingText
+                          ? (isItemTooLong || isItemEmpty ? clientValidation.errors.engravingText : undefined)
+                          : undefined;
+
                         return (
                           <tr
                             key={size}
@@ -1398,10 +1423,7 @@ export default function RingConfigurationPage() {
                               ) : (
                                 <button
                                   type="button"
-                                  onClick={() => {
-                                    updateRingSize(size);
-                                    setImageNotice(`Đã cập nhật sang Size ${size} (${circ} mm) thành công.`);
-                                  }}
+                                  onClick={() => updateRingSize(size)}
                                   style={{
                                     fontSize: '0.8rem',
                                     padding: '0.2rem 0.6rem',
@@ -1423,62 +1445,6 @@ export default function RingConfigurationPage() {
                     </tbody>
                   </table>
                 </div>
-              </div>
-
-              {/* Hand/Ruler Reference Image Upload Box */}
-              <div style={{ background: '#f8fafc', border: '1px dashed #cbd5e1', borderRadius: '8px', padding: '1rem' }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
-                  <div>
-                    <h4 style={{ margin: '0 0 0.25rem 0', fontSize: '0.9rem', color: '#334155' }}>
-                      📷 Tải ảnh chụp đo ngón tay để đối chiếu (Tùy chọn)
-                    </h4>
-                    <p style={{ margin: 0, fontSize: '0.8rem', color: '#64748b' }}>
-                      Tải ảnh ngón tay đặt cạnh thước kẻ. Bạn có thể quan sát trực quan để bấm chọn size tương ứng ở bảng trên.
-                    </p>
-                  </div>
-                  <div>
-                    <label
-                      style={{
-                        display: 'inline-block',
-                        padding: '0.35rem 0.75rem',
-                        background: '#ffffff',
-                        border: '1px solid #cbd5e1',
-                        borderRadius: '6px',
-                        fontSize: '0.85rem',
-                        cursor: 'pointer',
-                        color: '#1e293b',
-                        fontWeight: 500,
-                      }}
-                    >
-                      Chọn tệp ảnh
-                      <input
-                        type="file"
-                        accept="image/*"
-                        style={{ display: 'none' }}
-                        onChange={(e) => {
-                          const file = e.target.files?.[0];
-                          if (!file) return;
-                          const url = URL.createObjectURL(file);
-                          setSampleMeasurementImg(url);
-                          setImageNotice('Ảnh đo ngón tay đã được tải lên thành công. Bạn có thể đối chiếu số đo trên ảnh với bảng kích cỡ phía trên để chọn size chính xác.');
-                        }}
-                      />
-                    </label>
-                  </div>
-                </div>
-
-                {sampleMeasurementImg && (
-                  <div style={{ marginTop: '0.75rem', display: 'flex', alignItems: 'center', gap: '1rem' }}>
-                    <img
-                      src={sampleMeasurementImg}
-                      alt="Ảnh đo ngón tay tham chiếu"
-                      style={{ width: '80px', height: '80px', objectFit: 'cover', borderRadius: '6px', border: '1px solid #cbd5e1' }}
-                    />
-                    <div style={{ fontSize: '0.85rem', color: '#0369a1' }}>
-                      {imageNotice}
-                    </div>
-                  </div>
-                )}
               </div>
             </div>
 

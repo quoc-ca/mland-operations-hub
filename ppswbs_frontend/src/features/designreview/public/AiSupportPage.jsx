@@ -1,11 +1,12 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '../../../shared/auth/AuthProvider';
 import { useRole } from '../../../shared/auth/useRole';
 import { useT } from '../../../shared/i18n/I18nProvider';
-import { ErrorNotice, Field, Loading, useCommand } from '../../../shared/ui/components';
+import { ErrorNotice, Loading, useCommand } from '../../../shared/ui/components';
 import { useDesignReviewApi } from '../api/useDesignReviewApi';
 import { designReviewMessages } from '../messages';
 import { LIMITS } from '../rules';
+import AiMarkdown from './AiMarkdown';
 
 const NEAR_BOTTOM_THRESHOLD_PX = 80;
 
@@ -29,6 +30,7 @@ export default function AiSupportPage() {
   });
   const [clientError, setClientError] = useState('');
   const [showJumpButton, setShowJumpButton] = useState(false);
+  const [isMobileInfoOpen, setIsMobileInfoOpen] = useState(false);
   const [quota, setQuota] = useState(() => {
     if (typeof localStorage !== 'undefined') {
       try {
@@ -41,6 +43,8 @@ export default function AiSupportPage() {
     return null;
   });
 
+  const chatShellRef = useRef(null);
+  const composerBoxRef = useRef(null);
   const messagesContainerRef = useRef(null);
   const textareaRef = useRef(null);
   const isNearBottomRef = useRef(true);
@@ -56,6 +60,41 @@ export default function AiSupportPage() {
   const currentRemaining = quota ? quota.remaining : defaultLimit;
   const isQuotaExceeded = (quota && quota.remaining <= 0) || command.error?.code === 'AI_DAILY_QUOTA_EXCEEDED';
   const charCount = [...inputMessage].length;
+
+  const syncComposerHeight = useCallback(() => {
+    const textarea = textareaRef.current;
+    if (!textarea) return;
+    textarea.style.height = 'auto';
+    let maxTextareaHeight = 160;
+    const chatShell = chatShellRef.current;
+    const composerBox = composerBoxRef.current;
+    if (chatShell && composerBox && chatShell.clientHeight > 0) {
+      const maxComposerHeight = Math.floor(chatShell.clientHeight * 0.35);
+      const nonTextareaHeight = Math.max(0, composerBox.offsetHeight - textarea.offsetHeight);
+      maxTextareaHeight = Math.max(36, maxComposerHeight - nonTextareaHeight);
+    }
+    const nextHeight = Math.min(textarea.scrollHeight, maxTextareaHeight);
+    textarea.style.height = `${nextHeight}px`;
+    textarea.style.overflowY = textarea.scrollHeight > maxTextareaHeight ? 'auto' : 'hidden';
+  }, []);
+
+  useEffect(() => {
+    syncComposerHeight();
+  }, [inputMessage, clientError, isQuotaExceeded, syncComposerHeight]);
+
+  useEffect(() => {
+    window.addEventListener('resize', syncComposerHeight);
+    return () => window.removeEventListener('resize', syncComposerHeight);
+  }, [syncComposerHeight]);
+
+  useEffect(() => {
+    if (!isMobileInfoOpen || typeof document === 'undefined') return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [isMobileInfoOpen]);
 
   const scrollMessagesToBottom = () => {
     const el = messagesContainerRef.current;
@@ -194,37 +233,68 @@ export default function AiSupportPage() {
   }
 
   return (
-    <div className="design-container">
-      <header className="page-header">
-        <h1>{t('aiChat.title')}</h1>
-        <p className="muted">{t('aiChat.subtitle')}</p>
-        <span className={`badge-tag ${isMember ? 'badge-success' : 'badge-status'}`}>
-          {isMember ? t('aiChat.memberBadge') : t('aiChat.guestBadge')}
-        </span>
-        <span
-          className="badge-tag"
-          style={{ marginLeft: '0.5rem', background: '#f3f4f6', color: '#374151', border: '1px solid #d1d5db' }}
-        >
-          {t('aiChat.quotaNotice', { remaining: currentRemaining, limit: currentLimit })}
-        </span>
-        {messages.length > 0 && (
-          <button
-            type="button"
-            onClick={handleClearHistory}
-            className="button outline small"
-            style={{ marginLeft: '0.75rem', fontSize: '0.75rem', padding: '0.2rem 0.5rem' }}
-            title="Xóa lịch sử trò chuyện"
-          >
-            🗑️ Xóa lịch sử
-          </button>
-        )}
-      </header>
+    <div className="design-container ai-chat-page">
+      <div className="ai-chat-shell" ref={chatShellRef} aria-live="polite">
+        {/* Sub div 1: Header */}
+        <header className="ai-chat-header">
+          <div className="ai-chat-header-top">
+            <div className="ai-chat-header-title-group">
+              <h1>{t('aiChat.title')}</h1>
+              <div className="ai-chat-header-badges-desktop">
+                <span
+                  className="badge-tag"
+                  style={{ background: '#f3f4f6', color: '#374151', border: '1px solid #d1d5db' }}
+                >
+                  {t('aiChat.quotaNotice', { remaining: currentRemaining, limit: currentLimit })}
+                </span>
+              </div>
+            </div>
 
-      <div className="disclaimer-banner" role="note">
-        {t('aiChat.disclaimer')}
-      </div>
+            <div className="ai-chat-header-actions">
+              {messages.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleClearHistory}
+                  className="ai-chat-clear-btn ai-chat-header-badges-desktop"
+                  title="Xóa lịch sử trò chuyện"
+                >
+                  Xóa lịch sử
+                </button>
+              )}
+              <button
+                type="button"
+                className="ai-chat-mobile-menu-btn"
+                onClick={() => setIsMobileInfoOpen(true)}
+                aria-label="Thông tin trợ lý AI"
+                title="Thông tin trợ lý AI"
+              >
+                ⋮
+              </button>
+            </div>
+          </div>
 
-      <div className="chat-box" aria-live="polite">
+          <div className="ai-chat-header-mobile-line2">
+            <span className="badge-tag" style={{ background: '#f3f4f6', color: '#374151', border: '1px solid #d1d5db' }}>
+              {t('aiChat.quotaNotice', { remaining: currentRemaining, limit: currentLimit })}
+            </span>
+            {messages.length > 0 && (
+              <button
+                type="button"
+                onClick={handleClearHistory}
+                className="ai-chat-clear-btn"
+                title="Xóa lịch sử trò chuyện"
+              >
+                Xóa lịch sử
+              </button>
+            )}
+          </div>
+
+          <div className="ai-chat-disclaimer-slim" role="note">
+            {t('aiChat.disclaimer')}
+          </div>
+        </header>
+
+        {/* Sub div 2: Messages */}
         <div className="chat-messages-container">
           <div className="chat-messages" ref={messagesContainerRef} onScroll={handleMessagesScroll}>
             {messages.length === 0 ? (
@@ -234,12 +304,11 @@ export default function AiSupportPage() {
             ) : (
               messages.map((msg, index) => (
                 <div key={index} className={`chat-message ${msg.sender}`}>
-                  <span className="badge">
-                    {msg.sender === 'user'
-                      ? (isMember ? t('aiChat.memberBadge') : t('aiChat.guestBadge'))
-                      : t('aiChat.title')}
-                  </span>
-                  <p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{msg.text}</p>
+                  {msg.sender === 'assistant' ? (
+                    <AiMarkdown content={msg.text} />
+                  ) : (
+                    <p style={{ margin: 0, whiteSpace: 'pre-wrap' }}>{msg.text}</p>
+                  )}
                 </div>
               ))
             )}
@@ -259,47 +328,94 @@ export default function AiSupportPage() {
           )}
         </div>
 
-        <form onSubmit={handleSend} className="chat-form">
+        {/* Sub div 3: Composer */}
+        <form onSubmit={handleSend} ref={composerBoxRef} className="ai-chat-composer">
           <ErrorNotice error={command.error} messages={designReviewMessages} onRetry={command.retry} />
-          {clientError && <div className="notice error">{clientError}</div>}
+          {clientError && <div className="notice error" style={{ margin: 0 }}>{clientError}</div>}
           {isQuotaExceeded && (
-            <div className="notice warning" style={{ marginBottom: '1rem' }} role="status">
+            <div className="notice warning" style={{ margin: 0 }} role="status">
               {t('aiChat.quotaExceeded')}
             </div>
           )}
 
-          <div className="chat-input-row">
-            <Field label={t('aiChat.title')} hint={t('aiChat.charCount', { count: charCount })}>
-              <textarea
-                ref={textareaRef}
-                value={inputMessage}
-                onChange={e => {
-                  setInputMessage(e.target.value);
-                  if (clientError) setClientError('');
-                }}
-                onKeyDown={e => {
-                  if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent?.isComposing) {
-                    e.preventDefault();
-                    handleSend(e);
-                  }
-                }}
-                placeholder={t('aiChat.inputPlaceholder')}
-                disabled={command.pending || isQuotaExceeded}
-                rows={2}
-                aria-label={t('aiChat.inputPlaceholder')}
-              />
-            </Field>
+          <div className="ai-chat-pill-bar">
+            <textarea
+              ref={textareaRef}
+              className="ai-chat-pill-input"
+              value={inputMessage}
+              maxLength={LIMITS.promptMax}
+              onChange={e => {
+                const nextValue = e.target.value;
+                const codePoints = [...nextValue];
+                const clamped =
+                  codePoints.length > LIMITS.promptMax
+                    ? codePoints.slice(0, LIMITS.promptMax).join('')
+                    : nextValue;
+                setInputMessage(clamped);
+                if (clientError) setClientError('');
+              }}
+              onKeyDown={e => {
+                if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent?.isComposing) {
+                  e.preventDefault();
+                  handleSend(e);
+                }
+              }}
+              placeholder={t('aiChat.inputPlaceholder')}
+              disabled={command.pending || isQuotaExceeded}
+              rows={1}
+              aria-label={t('aiChat.inputPlaceholder')}
+            />
             <button
               type="submit"
-              className="button primary"
+              className="ai-chat-pill-send-btn"
               disabled={command.pending || !inputMessage.trim() || isQuotaExceeded}
-              style={{ marginTop: '1.5rem' }}
+              aria-label={t('aiChat.send')}
+              title={t('aiChat.send')}
             >
-              {t('aiChat.send')}
+              →
             </button>
           </div>
+
+          {charCount > 0 && (
+            <div className={`ai-chat-char-hint ${charCount > LIMITS.promptMax ? 'limit-exceeded' : ''}`}>
+              {t('aiChat.charCount', { count: charCount })}
+            </div>
+          )}
         </form>
       </div>
+
+      {/* Phone info modal for ⋮ button */}
+      {isMobileInfoOpen && (
+        <div
+          className="ai-chat-mobile-info-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label={t('aiChat.title')}
+          onClick={e => {
+            if (e.target === e.currentTarget) setIsMobileInfoOpen(false);
+          }}
+        >
+          <div className="ai-chat-mobile-info-modal">
+            <div className="ai-chat-mobile-info-header">
+              <h3>{t('aiChat.title')}</h3>
+              <button
+                type="button"
+                className="ai-chat-mobile-info-close"
+                onClick={() => setIsMobileInfoOpen(false)}
+                aria-label="Đóng"
+              >
+                ×
+              </button>
+            </div>
+            <div className="ai-chat-mobile-info-body">
+              <p className="muted" style={{ margin: 0, fontSize: '0.875rem' }}>{t('aiChat.subtitle')}</p>
+              <div className="ai-chat-disclaimer-slim" style={{ display: 'block' }} role="note">
+                {t('aiChat.disclaimer')}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

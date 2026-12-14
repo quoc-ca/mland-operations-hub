@@ -19,7 +19,7 @@ export default function ReviewQueuePage() {
   const api = useDesignReviewApi();
   const navigate = useNavigate();
 
-  const [statusFilter, setStatusFilter] = useState('');
+  const [statusFilter, setStatusFilter] = useState('NEED_REVIEW');
   const [searchRef, setSearchRef] = useState('');
 
   const { loading, error, data, reload } = useResource(

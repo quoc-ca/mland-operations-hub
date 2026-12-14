@@ -11,7 +11,7 @@ import {
   useEmailVerificationGate,
 } from '../../accountmanagement';
 import { getStoredGuestSession } from '../api/workshopRingDesignApi';
-import { getRingCircumferenceMm, getRingDiameterMm, MATERIAL_PALETTES } from '../domain/designPreview';
+import { getRingCircumferenceMm, getRingDiameterMm, materialCardBackground, MATERIAL_PALETTES } from '../domain/designPreview';
 import { localizeBilingualName, wholeMoney } from '../domain/designFormat';
 import { messages } from '../messages';
 import RingCanvas3D from './threed/RingCanvas3D';
@@ -417,19 +417,21 @@ export default function RingConfiguration3DPage() {
                   onClick={() => updateMaterial(m.reference)}
                   data-testid={`mat-3d-${m.reference}`}
                   className={`ring-3d-option-card ${selected ? 'is-selected' : ''} ${!m.selectable ? 'is-disabled' : ''}`}
+                  style={palette ? { background: materialCardBackground(palette) } : undefined}
                 >
-                  <div className="ring-3d-material-header">
-                    {palette && (
-                      <span
-                        className="ring-material-swatch"
-                        style={{ background: `linear-gradient(135deg, ${palette.highlight}, ${palette.primary}, ${palette.shadow})` }}
-                        aria-hidden="true"
-                      />
-                    )}
+                  <div className="ring-3d-material-header" style={{ justifyContent: 'space-between', width: '100%' }}>
                     <h4 className="ring-3d-option-title">{localizeBilingualName(m.name, lang)}</h4>
-                  </div>
-                  <div className="ring-3d-option-price">
-                    {wholeMoney(fmt, m.unitPrice)} {t('threed.perQuota')}
+                    <span
+                      className="ring-tooltip-trigger"
+                      tabIndex={0}
+                      aria-label={`${wholeMoney(fmt, m.unitPrice)} ${t('threed.perQuota')}`}
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      i
+                      <span className="ring-tooltip-box ring-3d-tooltip-box">
+                        {wholeMoney(fmt, m.unitPrice)} {t('threed.perQuota')}
+                      </span>
+                    </span>
                   </div>
                   {!m.selectable && (
                     <div className="ring-3d-pending-note">

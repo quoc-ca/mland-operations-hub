@@ -60,6 +60,11 @@ export const GEMSTONE_PALETTES = {
   'GEM-MOISSANITE-3MM': { fill: '#FFFFFF', stroke: '#6366F1', glow: '#C7D2FE', labelKey: 'gem.moissanite' },
 };
 
+export function materialCardBackground(palette) {
+  if (!palette?.primary) return undefined;
+  return `linear-gradient(120deg, ${palette.primary}85 0%, ${palette.primary}66 48%, rgba(255, 255, 255, 0) 82%)`;
+}
+
 /** Label of a palette entry, or the raw reference when the entry is unknown. */
 export function materialLabel(reference, t = viT) {
   const entry = MATERIAL_PALETTES[reference];
@@ -309,8 +314,8 @@ export function derivePreviewModel(draft, t = viT) {
       }
 
       const rad = (angleDeg * Math.PI) / 180;
-      const cx = Math.round((150 + 85 * Math.cos(rad)) * 10) / 10;
-      const cy = Math.round((135 + 85 * Math.sin(rad)) * 10) / 10;
+      const cx = Math.round((150 + 105 * Math.cos(rad)) * 10) / 10;
+      const cy = Math.round((128 + 105 * Math.sin(rad)) * 10) / 10;
 
       stones.push({
         id: stoneId,

@@ -130,7 +130,7 @@ export async function readStaffNavCounts(http, now = Date.now()) {
     // Unpaged lists, so the length is exact: the backend limits change requests to this Staff's branches, and the
     // design review queue is the same for Staff and Manager.
     http('/api/v1/workshop-change-requests', { query: { status: 'PENDING' } }),
-    http('/api/v1/design-review-requests'),
+    http('/api/v1/design-review-requests', { query: { status: 'NEED_REVIEW' } }),
     countUnclaimedConsultations(http),
     countPaidCustomOrders(http),
     countWaitingFolios(http),
