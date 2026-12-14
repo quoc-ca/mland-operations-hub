@@ -6,7 +6,7 @@ UC-27 Change Password
 
 #### Primary Actors
 
-Member, Staff, Manager, Admin, Carrier
+Member, Staff, Manager, Admin
 
 #### Secondary Actors
 

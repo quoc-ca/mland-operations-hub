@@ -10,7 +10,7 @@ Member
 
 #### Secondary Actors
 
-None
+Cloud Storage Service (Cloudinary)
 
 #### Description
 
@@ -19,7 +19,7 @@ As a Member, I want to review a workshop I attended or a ring I received, and co
 #### Preconditions
 
 - The Member is signed in with an active account.
-- The Member has a checked-in workshop ticket or a picked-up or delivered retail order line.
+- The Member has a checked-in, fully paid workshop ticket or a picked-up or delivered retail order line.
 
 #### Normal Flow
 
@@ -78,6 +78,11 @@ As a Member, I want to review a workshop I attended or a ring I received, and co
 1. The system informs the Member that the data could not be loaded (MSG05).
 2. The use case ends.
 
+***Step 2.3 Workshop Ticket Still Has an Unpaid Balance***
+
+1. The system lists the checked-in ticket but disables its review button (MSG284).
+2. The use case continues at step 3 with another source.
+
 ***Step 3.1 Member Reviews Several Lines of One Retail Order***
 
 1. The system shows one rating and text block for each unreviewed line of the order.
@@ -92,6 +97,17 @@ As a Member, I want to review a workshop I attended or a ring I received, and co
 2. The system informs the Member that some reviews could not be sent (MSG376).
 3. The system keeps the unsent lines on the form for another submission.
 4. The use case continues at step 3.
+
+***Step 5.1 Photo Is Rejected***
+
+1. The system informs the Member why the photo is rejected, such as a wrong file type or a size over the limit (MSG374).
+2. The system keeps the rating, the text and the accepted photos.
+3. The use case continues at step 5.
+
+***Step 5.2 Photo Cannot Be Stored***
+
+1. The system informs the Member that photo storage is temporarily unavailable (MSG364).
+2. The use case continues at step 5, and the Member may submit without the photo.
 
 ***Step 7.1 Review Input Is Invalid***
 
@@ -113,9 +129,9 @@ As a Member, I want to review a workshop I attended or a ring I received, and co
 
 #### Postconditions
 
-- The review is public and linked to exactly one eligible source.
+- A new review is public and linked to exactly one eligible source.
 - An edited review keeps its visibility status and has a new revision.
-- The public aggregate of the target includes the new or edited rating.
+- The public aggregate of the target includes the rating while the review is public.
 
 #### Business Rule
 

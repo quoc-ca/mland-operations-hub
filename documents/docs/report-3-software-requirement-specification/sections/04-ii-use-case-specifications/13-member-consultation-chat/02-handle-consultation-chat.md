@@ -10,7 +10,7 @@ Staff, Manager
 
 #### Secondary Actors
 
-None
+Cloud Storage Service (Cloudinary)
 
 #### Description
 
@@ -33,8 +33,8 @@ As a Staff member or Manager, I want to claim and answer Member consultations so
 5. The actor requests to claim the conversation.
 6. The system records the actor as the current claimant.
 7. The system confirms the claim (MSG403).
-8. The actor enters a reply and sends it.
-9. The system validates the reply and stores it in the conversation history.
+8. The actor enters a reply, attaches up to three images if needed, and sends it.
+9. The system validates the reply and its images and stores them in the conversation history.
 10. The system confirms that the reply has been sent by showing it in the conversation.
 
 #### Alternative Flows
@@ -46,8 +46,8 @@ As a Staff member or Manager, I want to claim and answer Member consultations so
 
 ***Step 2.1 Actor Filters by Status***
 
-1. The actor selects Open or Closed in the status filter.
-2. The system shows only the conversations with that status.
+1. The actor selects Open, Unclaimed or Closed in the status filter.
+2. The system shows only the matching conversations.
 3. The use case continues at step 3.
 
 ***Step 2.2 No Conversation Is Visible***
@@ -57,7 +57,7 @@ As a Staff member or Manager, I want to claim and answer Member consultations so
 
 ***Step 3.1 Conversation Is Outside the Staff Scope***
 
-1. The system hides any conversation not assigned to a branch in the Staff member's scope.
+1. The system hides a conversation assigned to a branch outside the Staff member's scope.
 2. The system reports the conversation as not found.
 3. The use case ends.
 
@@ -66,22 +66,21 @@ As a Staff member or Manager, I want to claim and answer Member consultations so
 1. The system shows the Release action instead of Claim.
 2. The use case continues at step 8.
 
-***Step 5.2 Manager Replies Without Claiming***
+***Step 5.2 Conversation Is Handled by Another Consultant***
 
-1. The Manager enters a reply without claiming the conversation.
-2. The use case continues at step 9.
+1. The system shows the conversation without a reply box and states that another consultant handles it (MSG442).
+2. The use case ends.
 
-***Step 6.1 Conversation Is Claimed by Another Consultant***
+***Step 6.1 Another Consultant Claimed the Conversation First***
 
 1. The system rejects the claim.
 2. The system informs the actor that another consultant has already claimed it (MSG404).
 3. The use case continues at step 4.
 
-***Step 6.2 Staff Claims an Unassigned or Out-of-Scope Conversation***
+***Step 6.2 Staff Claims an Unassigned Conversation***
 
-1. The system rejects the claim.
-2. The system informs the Staff member that the action is not permitted (MSG01).
-3. The use case ends.
+1. The system assigns the conversation to the Staff member's branch together with the claim.
+2. The use case continues at step 7.
 
 ***Step 6.3 Conversation Was Changed by Someone Else***
 
@@ -91,10 +90,15 @@ As a Staff member or Manager, I want to claim and answer Member consultations so
 
 ***Step 8.1 Conversation Has No Claimant***
 
-1. The system hides the reply box from Staff and asks the Staff member to claim first (MSG405).
+1. The system hides the reply box and asks the actor to claim first (MSG405).
 2. The use case continues at step 5.
 
-***Step 9.1 Reply Is Empty***
+***Step 8.2 Image Is Not Accepted***
+
+1. The system states the broken image rule (MSG440) or that image storage is not available (MSG441).
+2. The use case continues at step 8.
+
+***Step 9.1 Reply Has No Text and No Image***
 
 1. The system informs the actor that the message cannot be empty (MSG392).
 2. The use case continues at step 8.
@@ -123,7 +127,15 @@ As a Staff member or Manager, I want to claim and answer Member consultations so
 2. The system rejects the release and keeps the current claimant (MSG407).
 3. The use case continues at step 4.
 
-***Step 10.3 Actor Closes the Conversation***
+***Step 10.3 Manager Releases Any Claim***
+
+1. The Manager requests to release a claim held by any consultant.
+2. The system asks the Manager to confirm the release (MSG444).
+3. The Manager confirms.
+4. The system clears the claimant and confirms the release (MSG406).
+5. The use case ends.
+
+***Step 10.4 Actor Closes the Conversation***
 
 1. The actor requests to close the conversation.
 2. The system asks the actor to confirm closing (MSG398).
@@ -131,7 +143,7 @@ As a Staff member or Manager, I want to claim and answer Member consultations so
 4. The system marks the conversation as closed and keeps its history.
 5. The use case ends.
 
-***Step 10.4 Actor Reopens a Closed Conversation***
+***Step 10.5 Actor Reopens a Closed Conversation***
 
 1. The actor requests to reopen a closed conversation.
 2. The system asks the actor to confirm reopening (MSG399).

@@ -116,4 +116,4 @@ As a buyer, assigned Staff member or Manager, I want to move a ticket to valid r
 
 #### Business Rule
 
-BR-131, BR-186, BR-91, BR-92, BR-94, BR-104, BR-105, BR-106
+BR-91, BR-92, BR-94, BR-104, BR-105, BR-106, BR-131, BR-186

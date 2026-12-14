@@ -4,28 +4,23 @@
 
 This screen allows Managers to:
 
-- See all workshop packages with their state, price, ticket range and required sessions.
-- Create a package as a draft, with an optional cover image, and publish it when it is ready.
-- Edit a package that is not retired; a change applies only to bookings made afterwards.
-- Retire a published package, which stops new bookings and keeps existing bookings unchanged.
-
-Staff can open the page, but it is not in their menu; creating, editing, publishing and retiring are Manager commands checked by the server.
+- View all workshop packages.
+- Create a package as a draft and publish it.
+- Edit a package.
+- Stop selling a published package.
 
 **Field Description**
 
 | Field Name | Description |
 | --- | --- |
-| **Create package** | Header button; opens an empty form to create a draft package. |
-| **All packages** | Package cards with the record count. Each card shows the state (**Draft**, **Published** or **Retired**), name, package id, description, **Price**, **Tickets** (min–max) and **Sessions**. |
-| **Edit** / **Retire** | **Edit** on any package that is not retired; **Retire** on a published package, after confirming "Retire package?". |
-| Empty state | "No workshop packages found." with **Create the first package**. |
-| **Name** | Required, up to 180 characters. |
-| **Public price (VND)** | Public price per participant; must be greater than 0. |
-| **Minimum tickets** / **Maximum tickets** | Ticket range per booking; default 1 and 1. The maximum must be at least the minimum. |
-| **Required sessions** | Number of sessions a booking must choose; default 1, at least one. |
-| **Minimum same-day slot gap** / **Foundry working days between sessions** | Non-negative whole numbers; default 0. |
-| **Require the same location** | Whether all sessions of a booking must be at one location; ticked by default. |
-| **Customer-safe description** | Required, up to 1,000 characters. |
-| **Cover image (optional)** | JPG, PNG or WebP, up to 5 MB, with a preview, **Upload again** after a failure and **Remove image**. |
-| **Create draft** / **Save changes** / **Cancel** | Creates the draft, saves the edit, or closes the form. |
-| **Draft ready** / **Publish draft** | Shown for a draft being edited; publishes it so customers can find the package. |
+| Package card | Status, name, description, price, ticket range and number of sessions. |
+| **Package form** | |
+| Name | Data type: string, required, at most 180 characters. |
+| Public price | Data type: positive whole number in VND, required. |
+| Minimum tickets | Data type: positive whole number. Default: 1. |
+| Maximum tickets | Data type: whole number not lower than the minimum. It can be unlimited. |
+| Required sessions | Data type: positive whole number. Default: 1. |
+| Require the same branch | Check box, selected by default. All sessions of a booking take place at one branch. |
+| Description | Data type: string, required, at most 1,000 characters. |
+| Cover image | JPG, PNG or WebP file, optional, at most 5 MB. |
+| Stop selling | Asks for confirmation. Existing bookings do not change. |

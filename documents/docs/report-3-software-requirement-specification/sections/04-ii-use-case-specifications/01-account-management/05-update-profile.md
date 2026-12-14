@@ -19,7 +19,6 @@ As a signed-in user, I want to view and update my name, phone number, login emai
 #### Preconditions
 
 - The actor is signed in with an active account.
-- The account is not a Carrier account.
 
 #### Normal Flow
 
@@ -80,24 +79,28 @@ As a signed-in user, I want to view and update my name, phone number, login emai
 2. The system asks the actor to change the email in the Google account (MSG106).
 3. The use case ends without an email change.
 
-***Step 4.4 The Member Manages the Shipping Address Book***
+***Step 4.4 The Actor Adds a Shipping Address***
 
-1. The Member opens the address book.
+1. The actor opens the address book.
 2. The system lists the saved addresses and marks the default address.
-3. The Member adds an address with recipient name, phone, province, commune and detail address.
-4. The system enables each field only after the previous field is valid.
-5. The system normalises the phone and checks the province and commune in the active directory.
-6. The system saves the address and makes the first address the default.
-7. The system confirms that the address has been saved (MSG107).
-8. The use case ends with the address book updated.
+3. The actor selects Add new address.
+4. The actor enters the recipient name and phone number.
+5. The actor selects the province or city, then the ward or commune.
+6. The actor enters the street address and selects the address type.
+7. The system enables each field only after the previous field is valid.
+8. The system normalises the phone and checks that the ward or commune belongs to the province.
+9. The system saves the address and makes the first address the default.
+10. The system confirms that the address has been saved (MSG107).
+11. The use case ends with the address book updated.
 
-***Step 4.5 The Member Edits, Deletes or Sets a Default Address***
+***Step 4.5 The Actor Edits, Deletes or Sets a Default Address***
 
-1. The Member selects an action on a saved address.
-2. The system applies the change using the address version the Member viewed.
-3. The system replaces the previous default when a new default is chosen.
-4. The system confirms the change (MSG107).
-5. The use case ends with the address book updated.
+1. The actor selects an action on a saved address.
+2. The system asks for confirmation before a deletion.
+3. The system applies the change; an edit must use the address version the actor viewed.
+4. The system replaces the previous default when a new default is chosen.
+5. The system confirms the change (MSG107).
+6. The use case ends with the address book updated.
 
 ***Step 4.6 Address Change Is Rejected***
 
@@ -105,6 +108,14 @@ As a signed-in user, I want to view and update my name, phone number, login emai
 2. The system rejects deleting the default while other addresses exist (MSG109).
 3. The system rejects a phone that is not a Vietnamese mobile number (MSG110).
 4. The system rejects an address changed in another session (MSG03).
+5. The use case continues at step 4.4.
+
+***Step 4.7 Address Change Is Requested with an Unverified Email***
+
+1. The system checks the verification status again.
+2. The system refuses the change and shows the email verification dialog (MSG254).
+3. The actor resends the verification email, opens the Profile page or confirms the verification.
+4. The system closes the dialog when the email is verified.
 5. The use case continues at step 4.4.
 
 ***Step 7.1 Profile Input Is Invalid***
@@ -122,7 +133,7 @@ As a signed-in user, I want to view and update my name, phone number, login emai
 
 - The profile shows the saved full name and phone number.
 - The login email changes only after the new address is verified.
-- A Member has at most 10 addresses with exactly one default.
+- An account has at most 10 addresses, and exactly one is the default when any exists.
 
 #### Business Rule
 

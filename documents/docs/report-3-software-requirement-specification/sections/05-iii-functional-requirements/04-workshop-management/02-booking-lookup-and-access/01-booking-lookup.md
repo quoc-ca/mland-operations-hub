@@ -6,34 +6,35 @@
 
 ![](assets/screens/live/23-booking-lookup-member-detail.png)
 
-This screen allows Members and Guests to:
+This screen allows Guests and Members to:
 
-- As a Member, see the list of their own booking groups and open one.
-- As a Guest, find a booking group by its booking code and the email or phone number used for the booking.
-- View the group's status, tickets, sessions and payment information, and each ticket's check-in QR code.
-- Pay or release the hold of a group that is still waiting for payment.
-- Resend the confirmation email, send a ticket to a companion, cancel a ticket or change a ticket's schedule.
-- Open a ticket's bill and, as a Member, write a review after attending.
+- As a Guest, find a booking by its code and the contact used for booking.
+- As a Member, view the list of their own bookings and open one.
+- View the status, tickets, sessions and payment information of a booking.
+- Pay for a held booking or release the hold.
 
-A Guest first verifies a 6-digit code sent to the booking email before sending, cancelling or changing a ticket. A signed-in account without the Member role cannot look up bookings.
+On the screen, they can also:
+
+- Change the schedule of a ticket, cancel a ticket or send it to a companion.
+- Resend the confirmation email and open the bill of a ticket.
+- As a Member, write a review after attending.
 
 **Field Description**
 
 | Field Name | Description |
 | --- | --- |
-| Page header | Eyebrow **LOOKUP & MANAGE BOOKINGS** and title **Look up a Workshop booking group**. |
-| Lookup identity | **Looking up booking groups of the signed-in Member account.** or **Guest lookup with the booking group code and one contact detail.** |
-| My bookings | Member only. **{count} booking group(s)**; per group: code, status, package names, tickets, sessions and **Paid at booking:**. **View tickets and details** (confirmed group) or **View details** opens the group below. **See the package reviews** appears once a session has started. Empty: **You have no bookings yet. After you book and pay, your tickets will appear here.** |
-| Booking code * | Guest only. Required booking group code, typed in upper case (placeholder GRP-…). |
-| Email used for the booking / Phone number used for the booking | Guest only, under **Verification (fill in just one of the two):**. Typing in one field clears the other; the phone has a country code selector. |
-| Look up booking group | Runs the Guest lookup. **No booking group matches the code and contact details provided.** when nothing matches. |
-| Group header | **Booking code**, group status (**Awaiting payment**, **Confirmed**, **Cancelled** or **Hold expired**), ticket count, amount paid at booking and the package lines with ticket count and price per ticket. |
-| Payment hold panel | Pending group only. **⏳ Time left to pay:**, **Pay {amount} via VNPay** and **Release hold**, which needs a reason. **Release hold** is replaced by a note while a payment attempt is in progress. |
-| Tickets in this group | Per ticket: **Ticket code**, status or attendance, package and guest number, sessions, **Ticket price**, **Paid at booking** or **Paid so far**, **Balance due**, **Payment type**, **Ticket recipient:** and **Check-in QR code** when the ticket has one. |
-| Change schedule | Confirmed ticket without attendance. Lists only sessions that can replace the chosen one, with seats left. A choice marked **Needs manager approval** sends a request. A price increase must be accepted first. A session that has started cannot be changed online; the customer is asked to contact the shop. |
-| Cancel ticket | Confirmed ticket without attendance; needs a reason. Cancelling 24 hours or more before the first session returns the points used on the ticket; a later cancellation does not. The booking-time payment is not refunded. The group voucher is restored only when every ticket is cancelled validly and the voucher has not expired. The result states what was returned. |
-| Send the ticket to a companion | Confirmed ticket without attendance. Sends the ticket to **Ticket recipient email**; at most three online recipient changes per ticket. |
-| View the ticket bill / Choose a replacement session or a refund | Opens Customer Folio for a confirmed or completed ticket, or Mland Remedy when Mland cancelled or moved a session. |
-| Write a review | Member only. **Review after attending** is disabled before attendance. |
-| Resend confirmation email | Confirmed group only; resends the confirmation to the booking email, within an hourly limit. |
-| Expired / cancelled notice | States that all held seats were released; an expired group offers **Book the workshop again**. |
+| **Guest lookup** | |
+| Booking code | Data type: string, required. |
+| Email / Phone number | One of the two is required and must match the booking. |
+| Look up | Shows the booking, or a message when no booking matches. |
+| **Member list** | |
+| Booking list | Code, status, package, tickets, sessions and amount paid. 10 bookings per page. |
+| **Booking details** | |
+| Booking status | Values: Awaiting payment, Confirmed, Cancelled, Hold expired. |
+| Time left to pay | Countdown of the 10-minute payment window, with the pay and release actions. |
+| Ticket | Ticket code, status, package, session, ticket price, amount paid, balance due and recipient. |
+| Check-in QR code | QR code of the ticket shown at the branch. Hidden while the ticket is sent to a companion. |
+| Change schedule | Lists the sessions that can replace the current one. Some changes wait for approval by Staff or a Manager. |
+| Cancel ticket | Requires a reason. The amount paid at booking is not refunded. |
+| Send ticket | Data type: email address of the companion. A ticket can be sent at most three times online, the first time included. |
+| Resend / Revoke ticket | Shown for a sent ticket. Sends it again to the same companion, or returns it to the buyer with a new QR code. Neither uses a send. |

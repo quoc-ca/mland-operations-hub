@@ -14,7 +14,7 @@ None
 
 #### Description
 
-As a Manager, I want to assign an unassigned consultation to a Workshop Location so that the Staff of that location can answer it.
+As a Manager, I want to assign a consultation to a Workshop Location so that the Staff of that location answer it.
 
 #### Preconditions
 
@@ -31,7 +31,7 @@ As a Manager, I want to assign an unassigned consultation to a Workshop Location
 4. The system validates that the branch exists and is active.
 5. The system records the branch on the conversation.
 6. The system records the assignment with the previous and new branch.
-7. The system makes the conversation visible to Staff of that branch.
+7. The system shows the conversation to Staff of that branch and hides it from Staff of other branches.
 8. The system confirms that the branch has been assigned (MSG409).
 
 #### Alternative Flows

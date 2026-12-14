@@ -1,4 +1,4 @@
-### 2.4 Ring Design Evaluation and Workshop Recommendation
+### 2.4 Ring Design Evaluation and Workshop Recommendation (BF-04)
 
 ***Trigger***: A Member saves or evaluates a ring design.
 
