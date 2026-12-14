@@ -40,9 +40,8 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.time.DayOfWeek;
+import java.time.Clock;
 import java.time.Instant;
-import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -224,31 +223,25 @@ class CustomOrderInnerCityDeliveryRedesignTest {
         assertThat(taken.getStatus()).isEqualTo("SCHEDULING");
         assertThat(taken.getShipperPhone()).isEqualTo("0912345678");
 
-        LocalDate weekend = LocalDate.now(VN);
-        while (weekend.getDayOfWeek() != DayOfWeek.SATURDAY && weekend.getDayOfWeek() != DayOfWeek.SUNDAY) {
-            weekend = weekend.plusDays(1);
-        }
-        final LocalDate pickedWeekend = weekend;
+        shipmentService.setClock(Clock.fixed(Instant.parse("2026-12-09T01:00:00Z"), VN)); // Wed 2026-12-09 08:00 ICT
         assertThatThrownBy(() -> shipmentService.staffTransitionShipment(
                 "CO-SH1", staffNoPhone, CustomOrderShipmentTransitionRequestDto.builder()
                         .action("SCHEDULE")
-                        .appointmentDate(pickedWeekend.toString())
+                        .appointmentDate("2026-12-12") // Sat (+3d): in 3-day range, weekend rejected by OFFICE_HOURS
                         .appointmentSlot("MORNING")
                         .build()))
                 .isInstanceOf(DesignReviewException.class)
                 .satisfies(ex -> assertThat(((DesignReviewException) ex).getCode()).isEqualTo("APPOINTMENT_WINDOW_MISMATCH"));
 
-        LocalDate weekday = nextWeekdayFrom(LocalDate.now(VN));
-        LocalDate nextWeekday = nextWeekdayFrom(weekday);
         shipmentService.staffTransitionShipment("CO-SH1", staffNoPhone, CustomOrderShipmentTransitionRequestDto.builder()
-                .action("SCHEDULE").appointmentDate(weekday.toString()).appointmentSlot("MORNING").build());
+                .action("SCHEDULE").appointmentDate("2026-12-10").appointmentSlot("MORNING").build());
         shipmentService.staffTransitionShipment("CO-SH1", staffNoPhone, CustomOrderShipmentTransitionRequestDto.builder()
-                .action("RESCHEDULE_CUSTOMER").appointmentDate(nextWeekday.toString()).appointmentSlot("AFTERNOON").build());
+                .action("RESCHEDULE_CUSTOMER").appointmentDate("2026-12-11").appointmentSlot("AFTERNOON").build());
         shipmentService.staffTransitionShipment("CO-SH1", staffNoPhone, CustomOrderShipmentTransitionRequestDto.builder()
-                .action("RESCHEDULE_CUSTOMER").appointmentDate(nextWeekday.toString()).appointmentSlot("MORNING").build());
+                .action("RESCHEDULE_CUSTOMER").appointmentDate("2026-12-11").appointmentSlot("MORNING").build());
         assertThatThrownBy(() -> shipmentService.staffTransitionShipment("CO-SH1", staffNoPhone,
                 CustomOrderShipmentTransitionRequestDto.builder()
-                        .action("RESCHEDULE_CUSTOMER").appointmentDate(nextWeekday.toString()).appointmentSlot("MORNING").build()))
+                        .action("RESCHEDULE_CUSTOMER").appointmentDate("2026-12-11").appointmentSlot("MORNING").build()))
                 .isInstanceOf(DesignReviewException.class)
                 .satisfies(ex -> assertThat(((DesignReviewException) ex).getCode()).isEqualTo("CUSTOM_ORDER_RESCHEDULE_LIMIT"));
     }
@@ -388,21 +381,5 @@ class CustomOrderInnerCityDeliveryRedesignTest {
                 .fulfilmentStatus("READY_FOR_FULFILMENT")
                 .createdAt(Instant.now())
                 .build();
-    }
-
-    private static LocalDate nextWeekdayFromToday() {
-        LocalDate d = LocalDate.now(VN);
-        while (d.getDayOfWeek() == DayOfWeek.SATURDAY || d.getDayOfWeek() == DayOfWeek.SUNDAY) {
-            d = d.plusDays(1);
-        }
-        return d;
-    }
-
-    private static LocalDate nextWeekdayFrom(LocalDate start) {
-        LocalDate d = start.plusDays(1);
-        while (d.getDayOfWeek() == DayOfWeek.SATURDAY || d.getDayOfWeek() == DayOfWeek.SUNDAY) {
-            d = d.plusDays(1);
-        }
-        return d;
     }
 }
