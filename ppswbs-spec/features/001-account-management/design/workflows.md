@@ -69,7 +69,7 @@
 - **Preconditions and authorization**: Admin authority is checked server-side. Create permits only `STAFF`/`MANAGER`; Staff has exactly one effective active Workshop Location while Manager has one-or-more organizational assignments. Manager assignments do not limit Manager-authorized actions. Request contains a fresh idempotency key.
 - **Related architecture flow**: Architecture §Data flows 4.
 
-1. `AdminAccountService.create` validates role, canonical `workshopLocationId` assignments and idempotency key/digest through the authoritative Location boundary.
+1. `AdminAccountService.create` validates role, canonical `workshopLocationId` assignments and idempotency key/digest through the authoritative Location boundary. Request validation/deserialization rejects any `role` outside `{STAFF, MANAGER}` (`MEMBER`, `ADMIN`, retired `CARRIER`, unknown/empty/`null`) with `400 VALIDATION_ERROR` before idempotency, Location, Firebase, or Account audit work.
 2. It records durable provisioning progress; Firebase identity/action-link work is outside the DB transaction and must be reconciled, not assumed rollback-safe.
 3. It commits `PENDING_SETUP` Account, assignment, redacted audit and FE-07 notification intent together when the Account decision succeeds.
 4. FE-07 owns delivery/retry outcome after commit. The raw Firebase action link is never retained in audit/log/notification intent.
@@ -81,6 +81,7 @@
 1. Same idempotency key plus same request returns preserved result; same key plus changed digest yields `409`, never a second account/invitation.
 2. Location/Firebase/FE-07 failure never creates a hidden Member fallback. Notification delivery failure does not undo a committed Account decision.
 3. A stale Admin version is rejected, attempts a redacted `FAILURE` audit, and UI must reload before retry. Audit failure does not replace that conflict outcome. Resend is pending-only and has a five-minute cooldown.
+4. An internal-account creation request with a `role` outside `{STAFF, MANAGER}` (including `MEMBER`, `ADMIN`, retired `CARRIER`, unknown enum value, empty string, or `null`) fails at request validation/deserialization with `400 VALIDATION_ERROR`; it creates no idempotency record, Firebase UID, Account, invitation, or Account audit event.
 
 ## WF-04: Suspend and restore
 

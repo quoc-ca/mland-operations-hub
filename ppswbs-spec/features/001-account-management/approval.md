@@ -1,5 +1,24 @@
 # Tech Lead Approval Record: Account Management (FE-001)
 
+## Revision R-INT-ROLE — 2026-12-14 Internal Provisioning Out-of-Scope Role Validation (`T144`)
+
+**Decision state:** **APPROVED FOR SCOPED IMPLEMENTATION of `T144`**. **Approved by (Tech Lead):** **Phan Sơn**. **Approval date:** `2026-12-14`. **Authority/evidence:** explicit Tech Lead instruction in this specification session on `2026-12-14` (“kiểm tra lại nốt nếu ko còn vấn đề thì approve - Phan Sơn”) after resolving `400 VALIDATION_ERROR`, no Account audit (`FR-023` malformed-input boundary), Spring MVC `@Valid`/deserialization order before `verifyAdmin()`, and optional/`null` `fieldErrors` on `HttpMessageNotReadableException`. Does not assert backend code or runtime tests are complete yet.
+
+**Approved revision and paths:**
+- `ppswbs-spec/features/001-account-management/contracts/account-management.openapi.yaml` (`InternalProvisionableRole` enum `[STAFF, MANAGER]`, `InternalAccountCreateRequest.role`, `'400'` contract on `/api/v1/internal-accounts` and `/api/v1/admin/accounts/internal`, updated 2026-12-14)
+- `ppswbs-spec/features/001-account-management/spec.md` (`FR-048` and Edge Cases for out-of-scope/invalid role rejection, updated 2026-12-14)
+- `ppswbs-spec/features/001-account-management/design/workflows.md` (`WF-03` step 1 & failure branch 4, updated 2026-12-14)
+- `ppswbs-spec/features/001-account-management/design/revision-2026-11-24.md` (typed error outcomes, updated 2026-12-14)
+- `ppswbs-spec/features/001-account-management/tasks.md` (`Phase 23`, `T144`, updated 2026-12-14)
+- `ppswbs-spec/features/001-account-management/verification.md` (`V-04` marked `PARTIAL (T144 PENDING)` until `T144` evidence is recorded, updated 2026-12-14)
+
+**Approved scope:**
+- Restrict `POST /api/v1/internal-accounts` and `POST /api/v1/admin/accounts/internal` request role to `InternalProvisionableRole` (`STAFF`, `MANAGER` only).
+- Reject any role outside `{STAFF, MANAGER}` (`MEMBER`, `ADMIN`, retired `CARRIER`, unknown string, empty string, or `null`) at request validation/deserialization with `400 VALIDATION_ERROR` (handling `HttpMessageNotReadableException` in `AccountExceptionHandler` with optional/`null` `fieldErrors`, instead of `500 INTERNAL_ERROR`), keeping default Spring MVC `@Valid`/deserialization order before `verifyAdmin()` (`403`).
+- Guarantee zero idempotency, Location, Firebase, Account, invitation, or Account audit side effects, and verify via `MockMvc`/integration tests (`V-04`).
+
+---
+
 ## Revision R-CAR-RET — 2026-12-13 Retirement of `CARRIER` Role (Migration `V237`)
 
 **Decision state:** **APPROVED FOR SCOPED IMPLEMENTATION of `T143`** (and spec/design retirement alignment with `V237`). **Approved by (Tech Lead):** **Phan Sơn**. **Approval date:** `2026-12-13`. **Authority/evidence:** explicit Tech Lead instruction in this specification session on `2026-12-13` following pre-approval review (“review nốt trước khi approve... còn ko thì approve”). Does not assert frontend cleanup `T143` or runtime tests are complete yet.

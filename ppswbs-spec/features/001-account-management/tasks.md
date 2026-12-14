@@ -609,4 +609,12 @@ The checked T110–T115 markers remain historical. This correction implements th
 
 - [ ] T143 [P] Remove remaining `CARRIER` leftovers in `ppswbs_frontend/src/features/accountmanagement/` (`accountmanagement.css` lines 827–829, `messages.profile.js` line 140, and `tests/routeAccessGuard.test.tsx` line 185), run focused frontend unit/router tests verifying `/carrier*` resolves to `/404` for all roles, and record results in `verification.md`.
 
+---
+
+## Phase 23: Revision 2026-12-14 (`R-INT-ROLE`) — Internal Provisioning Out-of-Scope Role Validation (`APPROVED FOR IMPLEMENTATION`)
+
+**Implementation Gate**: **APPROVED FOR IMPLEMENTATION (`R-INT-ROLE`, `T144`)** — Tech Lead approval by **Phan Sơn** recorded on `2026-12-14` in `ppswbs-spec/features/001-account-management/approval.md`.
+
+- [ ] T144 [US3] Align `POST /api/v1/internal-accounts` and `POST /api/v1/admin/accounts/internal` with `InternalProvisionableRole` (`STAFF`, `MANAGER` only): reject `MEMBER`, `ADMIN`, retired `CARRIER`, unknown enum values, empty string, and `null` at request validation/deserialization with `400 VALIDATION_ERROR` (handling `HttpMessageNotReadableException` in `AccountExceptionHandler` to return `400 VALIDATION_ERROR` with optional/`null` `fieldErrors`, instead of `500 INTERNAL_ERROR`; keep default Spring MVC `@Valid`/deserialization order before `verifyAdmin()` `403`), verify zero idempotency/Firebase/Account/audit side effects, add API/integration tests (`AdminAccountController` / `MockMvc`), and record results in `verification.md` (`V-04`).
+
 

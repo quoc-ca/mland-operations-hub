@@ -327,6 +327,8 @@ paths:
         changed payload with the same key returns 409. Email collision must first be
         resolved by the R-INV flow. Invitation creation starts the 48-hour setup window.
         Validates workshopLocationId(s) against authoritative Workshop Location facade.
+        Any role outside {STAFF, MANAGER} (including MEMBER, ADMIN, retired CARRIER, unknown string, empty, or null)
+        is rejected at request validation/deserialization with 400 VALIDATION_ERROR and creates no Account audit event.
       operationId: createInternalAccount
       security:
         - bearerAuth: []
@@ -347,7 +349,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/InternalAccountSummaryResponse'
         '400':
-          $ref: '#/components/responses/ValidationError'
+          description: Bad request / validation or deserialization failure (including role outside {STAFF, MANAGER}, invalid email, password field present, or invalid location count; returns ErrorResponse with code VALIDATION_ERROR; fieldErrors is optional on deserialization errors and runs before Admin role check)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '401':
           $ref: '#/components/responses/UnauthorizedError'
         '403':
@@ -381,7 +387,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/InternalAccountSummaryResponse'
         '400':
-          $ref: '#/components/responses/ValidationError'
+          description: Bad request / validation or deserialization failure (including role outside {STAFF, MANAGER}, invalid email, password field present, or invalid location count; returns ErrorResponse with code VALIDATION_ERROR; fieldErrors is optional on deserialization errors and runs before Admin role check)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '401':
           $ref: '#/components/responses/UnauthorizedError'
         '403':
@@ -942,6 +952,13 @@ components:
         - ADMIN
       description: Canonical fixed business roles. Exactly one per account.
 
+    InternalProvisionableRole:
+      type: string
+      enum:
+        - STAFF
+        - MANAGER
+      description: Allowed roles when provisioning an internal account via POST /api/v1/internal-accounts.
+
     AccountStatus:
       type: string
       enum:
@@ -1246,8 +1263,8 @@ components:
         - fullName
       properties:
         role:
-          $ref: '#/components/schemas/AccountRole'
-          description: Must be STAFF or MANAGER.
+          $ref: '#/components/schemas/InternalProvisionableRole'
+          description: Must be STAFF or MANAGER; any other value (MEMBER, ADMIN, retired CARRIER, unknown string, empty, or null) is rejected with 400 VALIDATION_ERROR.
         email:
           type: string
           format: email
