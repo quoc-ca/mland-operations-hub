@@ -2,6 +2,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { fakeSession, json, mockFetch, renderRoutes } from '../test/render';
+import { I18nProvider } from '../shared/i18n/I18nProvider';
 import { workshopRoutes } from './routes';
 import { GroupDetailCard } from './GroupDetailCard';
 
@@ -361,7 +362,7 @@ const RCP = '/api/v1/workshop-tickets/WT-9/recipient';
 const ticketAnswer = overrides => json(200, { ticketCode: 'WT-9', status: 'CONFIRMED', collectionKind: 'FULL', recipientEmailMasked: 'f***@mland.vn', onlineRecipientChangesRemaining: 2, ...overrides });
 
 async function openTransfer(user, ticket, { authorization = 'Bearer member-token', proof, onTicketUpdated = () => {} } = {}) {
-  render(<GroupDetailCard group={transferGroup(ticket)} authorization={authorization} proof={proof} onTicketUpdated={onTicketUpdated} />);
+  render(<I18nProvider initialLanguage="vi"><GroupDetailCard group={transferGroup(ticket)} authorization={authorization} proof={proof} onTicketUpdated={onTicketUpdated} /></I18nProvider>);
   await user.click(screen.getByRole('button', { name: ticket.recipientEmailMasked ? 'Quản lý vé đã gửi' : 'Gửi vé' }));
 }
 
@@ -442,6 +443,46 @@ describe('003.1 FR-041b–FR-041f ticket transfer per ticket', () => {
     expect(screen.getByText('Người nhận vé: n***@mland.vn')).toBeInTheDocument();
     expect(screen.queryByText(/Mã QR mới sẽ hiện/)).not.toBeInTheDocument();
     expect(onTicketUpdated).not.toHaveBeenCalled();
+  });
+
+  it('Clarifications 2026-12-01: OTP refusals state the server numbers (cool-down, hourly cap)', async () => {
+    const user = userEvent.setup();
+    let asks = 0;
+    mockFetch({
+      [`POST /api/v1/workshop-booking-groups/${TRANSFER_GROUP}/buyer-verifications`]: () => (++asks === 1
+        ? json(429, { code: 'BUYER_VERIFICATION_RATE_LIMITED', limit: 1, windowSeconds: 60, retryAfterSeconds: 35 })
+        : json(429, { code: 'BUYER_VERIFICATION_RATE_LIMITED', limit: 15, windowSeconds: 3600, retryAfterSeconds: 1500 })),
+    });
+    await openTransfer(user, transferTicket(), { authorization: null, proof: { contactEmail: 'guest@mland.vn' } });
+    await user.click(screen.getByRole('button', { name: 'Gửi mã xác minh' }));
+    expect(await screen.findByText('Bạn vừa xin mã xác minh. Vui lòng đợi 35 giây rồi xin mã mới.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Gửi mã xác minh' }));
+    expect(await screen.findByText('Mỗi nhóm chỉ được xin tối đa 15 mã xác minh trong 1 giờ. Vui lòng thử lại sau 25 phút.'))
+      .toBeInTheDocument();
+  });
+
+  it('Clarifications 2026-12-01: a wrong OTP says how many tries are left', async () => {
+    const user = userEvent.setup();
+    const VERIFY = `/api/v1/workshop-booking-groups/${TRANSFER_GROUP}/buyer-verifications`;
+    mockFetch({
+      [`POST ${VERIFY}`]: json(202, { verificationId: 'V-1', expiresAt: new Date(Date.now() + 600000).toISOString() }),
+      [`POST ${VERIFY}/V-1/confirmations`]: json(400, { code: 'BUYER_VERIFICATION_FAILED', remainingAttempts: 3 }),
+    });
+    await openTransfer(user, transferTicket(), { authorization: null, proof: { contactEmail: 'guest@mland.vn' } });
+    await user.click(screen.getByRole('button', { name: 'Gửi mã xác minh' }));
+    await user.type(await screen.findByLabelText(/Mã xác minh/), '123456');
+    await user.click(screen.getByRole('button', { name: 'Xác minh' }));
+    expect(await screen.findByText('Mã OTP không đúng. Bạn còn 3 lần thử.')).toBeInTheDocument();
+  });
+
+  it('Clarifications 2026-12-01: a too-early ticket resend says when to try again', async () => {
+    const user = userEvent.setup();
+    mockFetch({
+      [`POST ${RCP}/resends`]: json(409, { code: 'RECIPIENT_RESEND_TOO_SOON', limit: 1, windowSeconds: 60, retryAfterSeconds: 20 }),
+    });
+    await openTransfer(user, transferTicket());
+    await user.click(screen.getByRole('button', { name: 'Gửi lại' }));
+    expect(await screen.findByText('Mỗi vé chỉ được gửi lại 1 lần trong 1 phút. Vui lòng thử lại sau 20 giây.')).toBeInTheDocument();
   });
 
   it('BUG-E2E-0054: an OTP asked again during the cool-down is refused in the page language', async () => {

@@ -12,6 +12,7 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.loyaltypromotion.facade.Benefi
 import edu.fpt.sep490_g22.ppswbs_backend.features.loyaltypromotion.facade.LoyaltyErrorCode;
 import edu.fpt.sep490_g22.ppswbs_backend.features.loyaltypromotion.facade.LoyaltyException;
 import edu.fpt.sep490_g22.ppswbs_backend.features.loyaltypromotion.facade.LoyaltyFacade;
+import edu.fpt.sep490_g22.ppswbs_backend.features.loyaltypromotion.facade.OutcomeKind;
 import edu.fpt.sep490_g22.ppswbs_backend.features.loyaltypromotion.facade.SourceKind;
 import edu.fpt.sep490_g22.ppswbs_backend.features.loyaltypromotion.facade.TrustedSourceContext;
 import org.hibernate.exception.ConstraintViolationException;
@@ -98,6 +99,7 @@ public class DefaultLoyaltyFacade implements LoyaltyFacade {
     @Transactional(propagation = Propagation.MANDATORY)
     public BenefitResult grantEarnedPoints(AuthoritativeOutcome outcome) {
         return contended(() -> outcome.outcome().isWorkshopTicketOutcome() ? partLifecycle.grantTicket(outcome)
+                : outcome.outcome() == OutcomeKind.RETAIL_BRANCH_COMPLETED ? partLifecycle.completeBranchOrder(outcome)
                 : outcome.outcome().isPartOutcome() ? partLifecycle.grantPart(outcome)
                 : earn.grantEarnedPoints(outcome));
     }
@@ -114,6 +116,13 @@ public class DefaultLoyaltyFacade implements LoyaltyFacade {
     public BenefitResult restoreCancelledWorkshopBenefits(AuthoritativeOutcome outcome) {
         return contended(() -> outcome.outcome().isWorkshopTicketOutcome() ? partLifecycle.cancelTicket(outcome)
                 : restorations.restoreCancelledWorkshopBenefits(outcome));
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public BenefitResult restoreCancelledRetailBenefits(AuthoritativeOutcome outcome) {
+        return contended(() -> outcome.outcome().isPartOutcome() ? partLifecycle.cancelPaidBranchOrder(outcome)
+                : restorations.restoreCancelledRetailBenefits(outcome));
     }
 
     @Override

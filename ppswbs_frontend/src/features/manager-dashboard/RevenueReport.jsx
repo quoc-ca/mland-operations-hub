@@ -143,7 +143,12 @@ function Report({ data, format, trend, topSellers }) {
     </div>}
 
     <section className="md-kpis" aria-label={t('kpi.label')}>
-      <Kpi tone="amber" label={t('kpi.retail')} value={format.money(totals.retailRevenue)} hint={t('kpi.retailHint')} missing={totals.retailRevenue == null} />
+      {/* FE-08 FR-08-078 (T110): orders cancelled after payment are not in the revenue; the period's retail refunds are named in the hint. */}
+      <Kpi tone="amber" label={t('kpi.retail')} value={format.money(totals.retailRevenue)}
+        hint={totals.retailRefundCount > 0
+          ? `${t('kpi.retailHint')} · ${t('kpi.retailRefunds', { amount: format.money(totals.retailRefundAmount), count: format.number(totals.retailRefundCount) })}`
+          : t('kpi.retailHint')}
+        missing={totals.retailRevenue == null} />
       <Kpi tone="blue" label={t('kpi.workshop')} value={format.money(totals.workshopRevenue)} hint={t('kpi.workshopHint')} missing={totals.workshopRevenue == null} />
       <Kpi label={t('kpi.total')} value={format.money(totals.totalRevenue)} hint={t('kpi.totalHint')} missing={totals.totalRevenue == null} strong />
       <Kpi tone="green" label={t('kpi.paidOrders')} value={totals.paidRetailOrderCount == null ? '—' : format.number(totals.paidRetailOrderCount)} hint={t('kpi.paidOrdersHint')} missing={totals.paidRetailOrderCount == null} />
@@ -169,10 +174,12 @@ function Trends({ trend, format }) {
   const { language } = useLanguage();
   const en = language === 'en';
   const data = trend.data;
+  // Session 2026-12-14, as the best sellers (FR-033): a 401/403 is access denial (FR-017, FR-018), worded as the KPI report words it and with no Retry.
+  const denied = trend.error && [401, 403].includes(trend.error.status);
   if (trend.error) return <section className="md-panel md-trends" aria-label={t('trends.title')}>
     <div className="md-panel-head"><h2>{t('trends.title')}</h2></div>
-    <div className="notice error md-notice" role="alert"><p>{t('trends.error')}</p>
-      <button type="button" className="button small outline" onClick={trend.reload}>{t('retry')}</button></div>
+    <div className="notice error md-notice" role="alert"><p>{denied ? t(`error.${trend.error.status}`) : t('trends.error')}</p>
+      {!denied && <button type="button" className="button small outline" onClick={trend.reload}>{t('retry')}</button>}</div>
   </section>;
   if (!data) return <section className="md-panel md-trends" aria-label={t('trends.title')} aria-busy="true">
     <div className="md-panel-head"><h2>{t('trends.title')}</h2></div><Loading />

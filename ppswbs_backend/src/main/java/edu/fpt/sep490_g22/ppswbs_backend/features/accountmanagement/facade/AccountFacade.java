@@ -17,6 +17,10 @@ public interface AccountFacade {
      */
     Optional<String> findAccountFullName(Long accountId);
 
+    default Optional<String> findAccountPhoneNumber(Long accountId) {
+        return Optional.empty();
+    }
+
     Optional<String> findAccountEmail(Long accountId);
 
     List<Long> getLocationScope(Long accountId);

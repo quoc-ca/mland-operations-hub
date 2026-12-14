@@ -56,6 +56,7 @@ class WorkshopCartBookingTest {
     @BeforeEach
     void setUp() {
         operations = mock(WorkshopOperationsAdapter.class);
+        givenDeposit(200_000);
         authorization = mock(WorkshopBookingAuthorizationService.class);
         quotes = mock(WorkshopCartQuoteRepository.class);
         groups = mock(BookingGroupRepository.class);
@@ -87,6 +88,10 @@ class WorkshopCartBookingTest {
         groupConfirmation = mock(GroupConfirmationService.class);
         creationService = new BookingGroupCreationService(authorization, pricing, operations, quotes, groups, lines,
                 tickets, snapshots, mock(BookingIdempotencyService.class), benefits, groupConfirmation, mapper);
+    }
+
+    private void givenDeposit(long depositVnd) {
+        when(operations.getBookingSettings()).thenReturn(new edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.facade.BookingSettingsSnapshot(20, 90, depositVnd));
     }
 
     // ---- T132 / T146 (FR-031, decided 2026-11-15): 006 or 003.2 unavailable -> 503, nothing quoted, nothing held ----
@@ -502,6 +507,20 @@ class WorkshopCartBookingTest {
         assertThat(accepted.getValue().trusted().workshop().tickets()).hasSize(2);
         assertThat(response.tickets()).extracting(dto -> dto.finalPriceVnd())
                 .containsExactly(250_000L, 250_000L);
+    }
+
+    @Test
+    void aDepositChangedSinceTheQuoteIsRefusedAsQuoteChanged() {
+        UUID clay = publishedLine("7", 500_000, 1, 6, 1, "Clay Workshop");
+        WorkshopCartQuoteResponse quote = quoteService.quote(null, cart(line(7L, clay, 2)));
+        openQuote(quote.quoteRef());
+        givenDeposit(300_000);
+
+        assertThatThrownBy(() -> creationService.create(new CreateBookingGroupRequest(quote.quoteRef(),
+                "buyer@example.com", "0901234567"), null, "corr-d", null))
+                .isInstanceOfSatisfying(edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.service.BookingCreationRejectedException.class,
+                        e -> assertThat(e.getCode()).isEqualTo("QUOTE_CHANGED"));
+        verify(snapshots, never()).save(any());
     }
 
     @Test

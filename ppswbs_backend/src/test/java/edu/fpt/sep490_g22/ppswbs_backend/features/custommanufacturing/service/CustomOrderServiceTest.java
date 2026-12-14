@@ -18,13 +18,10 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.dao.Custom
 import edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.dao.CustomOrderRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.dao.CustomOrderShippingQuoteRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.domain.CustomOrder;
-import edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.domain.CustomOrderIdempotencyRecord;
 import edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.domain.CustomOrderPaymentContext;
 import edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.domain.CustomOrderQuote;
-import edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.domain.CustomOrderShipment;
 import edu.fpt.sep490_g22.ppswbs_backend.features.paymentintegration.config.VnpayProperties;
 import edu.fpt.sep490_g22.ppswbs_backend.features.paymentintegration.facade.PaymentOwnerKind;
-import edu.fpt.sep490_g22.ppswbs_backend.features.paymentintegration.entity.PaymentOwnerRegistration;
 import edu.fpt.sep490_g22.ppswbs_backend.features.paymentintegration.facade.PaymentOwnerRegistry;
 import edu.fpt.sep490_g22.ppswbs_backend.features.paymentintegration.service.VnpayChecksumService;
 import edu.fpt.sep490_g22.ppswbs_backend.features.paymentintegration.service.VnpayPaymentGatewayCheckoutAdapter;
@@ -270,7 +267,7 @@ class CustomOrderServiceTest {
     }
 
     @Test
-    @DisplayName("applyVerifiedFullPayment dispatches notifications to Member, active Staff, and active Managers")
+    @DisplayName("applyVerifiedFullPayment dispatches notifications only to Member and active interacting Staff/Managers (excluding inactive and unrelated)")
     void applyVerifiedFullPayment_DispatchesNotificationsToMemberStaffAndManagers() {
         when(customOrderRepository.findByCustomOrderReference(orderRef)).thenReturn(Optional.of(testOrder));
         when(quoteRepository.findTopByCustomOrderIdOrderByQuoteGenerationDesc(orderId))
@@ -279,8 +276,40 @@ class CustomOrderServiceTest {
         var context = paymentContext("quote-uuid-123");
         when(paymentContextRepository.findByMerchantReference("MERCH-1")).thenReturn(Optional.of(context));
         when(accountFacade.findAccountEmail(memberAccountId)).thenReturn(Optional.of("member@test.vn"));
-        when(accountFacade.listActiveStaffEmails()).thenReturn(List.of("staff1@mland.vn"));
-        when(accountFacade.listActiveManagerEmails()).thenReturn(List.of("manager1@mland.vn"));
+
+        var activeStaffDecision = edu.fpt.sep490_g22.ppswbs_backend.designreview.domain.HumanReviewDecision.builder()
+                .designRequestId("dr-123")
+                .reviewerUserId("uid-staff-1")
+                .build();
+        var suspendedStaffDecision = edu.fpt.sep490_g22.ppswbs_backend.designreview.domain.HumanReviewDecision.builder()
+                .designRequestId("dr-123")
+                .reviewerUserId("uid-staff-suspended")
+                .build();
+        when(humanReviewDecisionRepository.findByDesignRequestIdOrderByDecidedAtAsc("dr-123"))
+                .thenReturn(List.of(activeStaffDecision, suspendedStaffDecision));
+        when(accountFacade.resolveAccount("uid-staff-1")).thenReturn(Optional.of(
+                new edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.AccountSummary(
+                        201L, edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.ActorRole.STAFF,
+                        edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.ActorStatus.ACTIVE,
+                        "staff1@mland.vn", Instant.now(), Instant.now())));
+        when(accountFacade.resolveAccount("uid-staff-suspended")).thenReturn(Optional.of(
+                new edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.AccountSummary(
+                        202L, edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.ActorRole.STAFF,
+                        edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.ActorStatus.SUSPENDED,
+                        "suspended@mland.vn", Instant.now(), Instant.now())));
+
+        testQuote.setManagerAccountId(301L);
+        when(quoteRepository.findByDesignRequestIdOrderByQuoteGenerationDesc("dr-123"))
+                .thenReturn(List.of(testQuote));
+
+        when(accountFacade.getAccountStatus(201L))
+                .thenReturn(Optional.of(edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.ActorStatus.ACTIVE));
+        when(accountFacade.findAccountEmail(201L)).thenReturn(Optional.of("staff1@mland.vn"));
+        when(accountFacade.getAccountStatus(202L))
+                .thenReturn(Optional.of(edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.ActorStatus.SUSPENDED));
+        when(accountFacade.getAccountStatus(301L))
+                .thenReturn(Optional.of(edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.ActorStatus.ACTIVE));
+        when(accountFacade.findAccountEmail(301L)).thenReturn(Optional.of("manager1@mland.vn"));
 
         customOrderService.applyVerifiedFullPayment(
                 orderRef, "MERCH-1", "TXN-VNPAY-999", 4_500_000L, "VND");
@@ -292,16 +321,45 @@ class CustomOrderServiceTest {
                 any());
 
         verify(notificationIntentPort).submitIntent(
-                eq("ORDER_PAID_STAFF_" + orderRef + "_staff1@mland.vn"),
+                eq("ORDER_PAID_INVOLVED_" + orderRef + "_staff1@mland.vn"),
                 eq("CUSTOM_ORDER_IN_PRODUCTION_ALERT"),
                 eq("staff1@mland.vn"),
                 any());
 
         verify(notificationIntentPort).submitIntent(
-                eq("ORDER_PAID_MGR_" + orderRef + "_manager1@mland.vn"),
+                eq("ORDER_PAID_INVOLVED_" + orderRef + "_manager1@mland.vn"),
                 eq("CUSTOM_ORDER_IN_PRODUCTION_ALERT"),
                 eq("manager1@mland.vn"),
                 any());
+
+        verify(notificationIntentPort, never()).submitIntent(any(), any(), eq("suspended@mland.vn"), any());
+        verify(accountFacade, never()).listActiveStaffEmails();
+        verify(accountFacade, never()).listActiveManagerEmails();
+    }
+
+    @Test
+    @DisplayName("applyVerifiedFullPayment falls back to active Managers when no active interacting Staff/Manager has a valid email")
+    void applyVerifiedFullPayment_FallsBackToActiveManagersWhenNoActiveInvolvedActorExists() {
+        when(customOrderRepository.findByCustomOrderReference(orderRef)).thenReturn(Optional.of(testOrder));
+        when(quoteRepository.findTopByCustomOrderIdOrderByQuoteGenerationDesc(orderId))
+                .thenReturn(Optional.of(testQuote));
+
+        var context = paymentContext("quote-uuid-123");
+        when(paymentContextRepository.findByMerchantReference("MERCH-1")).thenReturn(Optional.of(context));
+        when(accountFacade.findAccountEmail(memberAccountId)).thenReturn(Optional.of("member@test.vn"));
+        when(humanReviewDecisionRepository.findByDesignRequestIdOrderByDecidedAtAsc("dr-123")).thenReturn(List.of());
+        when(quoteRepository.findByDesignRequestIdOrderByQuoteGenerationDesc("dr-123")).thenReturn(List.of(testQuote));
+        when(accountFacade.listActiveManagerEmails()).thenReturn(List.of("fallback-mgr@mland.vn"));
+
+        customOrderService.applyVerifiedFullPayment(
+                orderRef, "MERCH-1", "TXN-VNPAY-999", 4_500_000L, "VND");
+
+        verify(notificationIntentPort).submitIntent(
+                eq("ORDER_PAID_INVOLVED_" + orderRef + "_fallback-mgr@mland.vn"),
+                eq("CUSTOM_ORDER_IN_PRODUCTION_ALERT"),
+                eq("fallback-mgr@mland.vn"),
+                any());
+        verify(accountFacade, never()).listActiveStaffEmails();
     }
 
     @Test
@@ -349,12 +407,32 @@ class CustomOrderServiceTest {
     }
 
     @Test
-    @DisplayName("updateProductionOrFulfilmentStatus to IN_PRODUCTION dispatches notifications to Member, Staff, and Managers")
+    @DisplayName("updateProductionOrFulfilmentStatus to IN_PRODUCTION dispatches notifications to Member and active interacting Staff/Managers")
     void updateProductionOrFulfilmentStatus_InProduction_DispatchesNotifications() {
         paidOrder("PAID");
         when(accountFacade.findAccountEmail(memberAccountId)).thenReturn(Optional.of("member@test.vn"));
-        when(accountFacade.listActiveStaffEmails()).thenReturn(List.of("staff1@mland.vn"));
-        when(accountFacade.listActiveManagerEmails()).thenReturn(List.of("manager1@mland.vn"));
+
+        var activeStaffDecision = edu.fpt.sep490_g22.ppswbs_backend.designreview.domain.HumanReviewDecision.builder()
+                .designRequestId("dr-123")
+                .reviewerUserId("uid-staff-1")
+                .build();
+        when(humanReviewDecisionRepository.findByDesignRequestIdOrderByDecidedAtAsc("dr-123"))
+                .thenReturn(List.of(activeStaffDecision));
+        when(accountFacade.resolveAccount("uid-staff-1")).thenReturn(Optional.of(
+                new edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.AccountSummary(
+                        201L, edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.ActorRole.STAFF,
+                        edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.ActorStatus.ACTIVE,
+                        "staff1@mland.vn", Instant.now(), Instant.now())));
+        testQuote.setManagerAccountId(301L);
+        when(quoteRepository.findByDesignRequestIdOrderByQuoteGenerationDesc("dr-123"))
+                .thenReturn(List.of(testQuote));
+
+        when(accountFacade.getAccountStatus(201L))
+                .thenReturn(Optional.of(edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.ActorStatus.ACTIVE));
+        when(accountFacade.findAccountEmail(201L)).thenReturn(Optional.of("staff1@mland.vn"));
+        when(accountFacade.getAccountStatus(301L))
+                .thenReturn(Optional.of(edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.ActorStatus.ACTIVE));
+        when(accountFacade.findAccountEmail(301L)).thenReturn(Optional.of("manager1@mland.vn"));
 
         customOrderService.updateProductionOrFulfilmentStatus(orderId, null, null, "IN_PRODUCTION");
 
@@ -367,16 +445,18 @@ class CustomOrderServiceTest {
                 any());
 
         verify(notificationIntentPort).submitIntent(
-                eq("ORDER_IN_PROD_STAFF_" + orderRef + "_staff1@mland.vn"),
+                eq("ORDER_IN_PROD_INVOLVED_" + orderRef + "_staff1@mland.vn"),
                 eq("CUSTOM_ORDER_IN_PRODUCTION_ALERT"),
                 eq("staff1@mland.vn"),
                 any());
 
         verify(notificationIntentPort).submitIntent(
-                eq("ORDER_IN_PROD_MGR_" + orderRef + "_manager1@mland.vn"),
+                eq("ORDER_IN_PROD_INVOLVED_" + orderRef + "_manager1@mland.vn"),
                 eq("CUSTOM_ORDER_IN_PRODUCTION_ALERT"),
                 eq("manager1@mland.vn"),
                 any());
+        verify(accountFacade, never()).listActiveStaffEmails();
+        verify(accountFacade, never()).listActiveManagerEmails();
     }
 
     @Test
@@ -432,19 +512,6 @@ class CustomOrderServiceTest {
     }
 
     @Test
-    @DisplayName("staffAdvanceShipmentToReadyForCarrier delegates to CustomOrderShipmentService and returns updated order")
-    void staffAdvanceShipmentToReadyForCarrier_Delegates() {
-        testOrder.setStatus("READY_FOR_FULFILMENT");
-        when(customOrderRepository.findById(orderId)).thenReturn(Optional.of(testOrder));
-        when(customOrderRepository.save(testOrder)).thenReturn(testOrder);
-
-        var dto = customOrderService.staffAdvanceShipmentToReadyForCarrier(orderId);
-
-        assertThat(dto).isNotNull();
-        verify(customOrderShipmentService).staffAdvanceToReadyForCarrier(orderRef, null);
-    }
-
-    @Test
     @DisplayName("status update refuses skipped stages, unknown statuses and unpaid orders")
     void updateStatus_Invalid_Rejected() {
         paidOrder("PAID");
@@ -468,7 +535,16 @@ class CustomOrderServiceTest {
         when(accountFacade.findShippingAddressById(
                 new edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.AccountId(memberAccountId), 10L))
                 .thenReturn(Optional.of(addr));
-        String raw = String.join("|", orderId, "Nguyen Van A", "0901234567", "Hà Nội", "Phường Hàng Bạc", "12 Hàng Bạc",
+        String raw = String.join("|",
+                "SHOP_DELIVERY",
+                orderId,
+                "Nguyen Van A",
+                "0901234567",
+                "Hà Nội",
+                "Phường Hàng Bạc",
+                "12 Hàng Bạc",
+                "ANY_TIME",
+                "1",
                 String.valueOf(testQuote.getTotalAmount()));
         String digest;
         try {
@@ -480,6 +556,9 @@ class CustomOrderServiceTest {
         var sq = edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.domain.CustomOrderShippingQuote.builder()
                 .id(99L)
                 .customOrderId(orderId)
+                .fulfilmentMethod("SHOP_DELIVERY")
+                .deliveryWindow("ANY_TIME")
+                .pickupLocationId(1L)
                 .memberAddressId(10L)
                 .shippingFeeVnd(feeVnd)
                 .deliveryAvailable(true)
@@ -644,5 +723,87 @@ class CustomOrderServiceTest {
                 snapshotCaptor.capture());
 
         assertThat(snapshotCaptor.getValue()).doesNotContainKey("orderUrl");
+    }
+
+    @Test
+    @DisplayName("V236/V238: calculateShippingQuote rejects GHTK and cancelOrder locks READY_FOR_PICKUP + respects branch scope")
+    void calculateShippingQuote_rejectsGhtkAndCancelOrderLocksReadyForPickup() {
+        when(customOrderRepository.findById(orderId)).thenReturn(Optional.of(testOrder));
+        when(quoteRepository.findTopByCustomOrderIdOrderByQuoteGenerationDesc(orderId)).thenReturn(Optional.of(testQuote));
+
+        var ghtkReq = edu.fpt.sep490_g22.ppswbs_backend.designreview.web.DesignReviewDtos.CustomOrderShippingQuoteRequestDto.builder()
+                .fulfilmentMethod("GHTK")
+                .build();
+        assertThatThrownBy(() -> customOrderService.calculateShippingQuote(memberAccountId, orderId, ghtkReq))
+                .isInstanceOf(DesignReviewException.class)
+                .satisfies(ex -> assertThat(((DesignReviewException) ex).getCode()).isEqualTo("FULFILMENT_METHOD_INVALID"));
+
+        testOrder.setStatus("READY_FOR_PICKUP");
+        assertThatThrownBy(() -> customOrderService.cancelOrder(memberAccountId, orderId))
+                .isInstanceOf(DesignReviewException.class)
+                .satisfies(ex -> assertThat(((DesignReviewException) ex).getCode()).isEqualTo("ORDER_ALREADY_PAID"));
+
+        testOrder.setPickupLocationId(2L);
+        var staffBranch1 = new edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.CurrentAccountActor(
+                701L,
+                edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.ActorRole.STAFF,
+                edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.ActorStatus.ACTIVE,
+                true,
+                List.of(1L));
+        when(customOrderRepository.findAllByOrderByCreatedAtDesc()).thenReturn(List.of(testOrder));
+        assertThat(customOrderService.listAllCustomOrdersForOperations("ALL", staffBranch1)).isEmpty();
+        assertThatThrownBy(() -> customOrderService.getCustomOrderForOperations(orderId, staffBranch1))
+                .isInstanceOf(DesignReviewException.class)
+                .satisfies(ex -> assertThat(((DesignReviewException) ex).getCode()).isEqualTo("ACCESS_DENIED"));
+    }
+
+    @Test
+    @DisplayName("ST_NM_09: paying custom order then advancing to IN_PRODUCTION emits notifications for Member and involved Staff/Manager without failing when submitIntent returns false")
+    void payThenAdvanceToInProduction_DispatchesAllExpectedNotificationsAndHandlesRejectedIntent() {
+        when(customOrderRepository.findByCustomOrderReference(orderRef)).thenReturn(Optional.of(testOrder));
+        when(customOrderRepository.findById(orderId)).thenReturn(Optional.of(testOrder));
+        when(quoteRepository.findTopByCustomOrderIdOrderByQuoteGenerationDesc(orderId))
+                .thenReturn(Optional.of(testQuote));
+
+        var context = paymentContext("quote-uuid-123");
+        when(paymentContextRepository.findByMerchantReference("MERCH-1")).thenReturn(Optional.of(context));
+        when(accountFacade.findAccountEmail(memberAccountId)).thenReturn(Optional.of("member@test.vn"));
+
+        var staffDecision = edu.fpt.sep490_g22.ppswbs_backend.designreview.domain.HumanReviewDecision.builder()
+                .designRequestId("dr-123")
+                .reviewerUserId("uid-staff-1")
+                .build();
+        when(humanReviewDecisionRepository.findByDesignRequestIdOrderByDecidedAtAsc("dr-123"))
+                .thenReturn(List.of(staffDecision));
+        when(accountFacade.resolveAccount("uid-staff-1")).thenReturn(Optional.of(
+                new edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.AccountSummary(
+                        201L, edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.ActorRole.STAFF,
+                        edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.ActorStatus.ACTIVE,
+                        "staff1@mland.vn", Instant.now(), Instant.now())));
+        testQuote.setManagerAccountId(301L);
+        when(quoteRepository.findByDesignRequestIdOrderByQuoteGenerationDesc("dr-123"))
+                .thenReturn(List.of(testQuote));
+        when(accountFacade.getAccountStatus(201L))
+                .thenReturn(Optional.of(edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.ActorStatus.ACTIVE));
+        when(accountFacade.findAccountEmail(201L)).thenReturn(Optional.of("staff1@mland.vn"));
+        when(accountFacade.getAccountStatus(301L))
+                .thenReturn(Optional.of(edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.ActorStatus.ACTIVE));
+        when(accountFacade.findAccountEmail(301L)).thenReturn(Optional.of("manager1@mland.vn"));
+
+        when(notificationIntentPort.submitIntent(any(), any(), any(), any())).thenReturn(true, false, true, true, true, true);
+
+        customOrderService.applyVerifiedFullPayment(orderRef, "MERCH-1", "TXN-ST-NM-09", 4_500_000L, "VND");
+        assertThat(testOrder.getStatus()).isEqualTo("PAID");
+
+        customOrderService.updateProductionOrFulfilmentStatus(orderId, null, null, "IN_PRODUCTION");
+        assertThat(testOrder.getStatus()).isEqualTo("IN_PRODUCTION");
+
+        verify(notificationIntentPort).submitIntent(eq("ORDER_PAID_" + orderRef), eq("CUSTOM_ORDER_IN_PRODUCTION"), eq("member@test.vn"), any());
+        verify(notificationIntentPort).submitIntent(eq("ORDER_PAID_INVOLVED_" + orderRef + "_staff1@mland.vn"), eq("CUSTOM_ORDER_IN_PRODUCTION_ALERT"), eq("staff1@mland.vn"), any());
+        verify(notificationIntentPort).submitIntent(eq("ORDER_PAID_INVOLVED_" + orderRef + "_manager1@mland.vn"), eq("CUSTOM_ORDER_IN_PRODUCTION_ALERT"), eq("manager1@mland.vn"), any());
+
+        verify(notificationIntentPort).submitIntent(eq("ORDER_IN_PRODUCTION_" + orderRef), eq("CUSTOM_ORDER_IN_PRODUCTION"), eq("member@test.vn"), any());
+        verify(notificationIntentPort).submitIntent(eq("ORDER_IN_PROD_INVOLVED_" + orderRef + "_staff1@mland.vn"), eq("CUSTOM_ORDER_IN_PRODUCTION_ALERT"), eq("staff1@mland.vn"), any());
+        verify(notificationIntentPort).submitIntent(eq("ORDER_IN_PROD_INVOLVED_" + orderRef + "_manager1@mland.vn"), eq("CUSTOM_ORDER_IN_PRODUCTION_ALERT"), eq("manager1@mland.vn"), any());
     }
 }

@@ -2,6 +2,8 @@
 
 {{r4-software-rchitecture width=100% align=center}}
 
+The system uses a three-tier architecture: a React single-page application, a Spring Boot application and a MySQL database. The Application Tier is a modular monolith: one deployable application divided into 18 business modules. Modules call each other through facades, and external services are reached only through integration adapters.
+
 ### Architecture component descriptions
 
 ::: {.docx-table width="100%" columns="8%,27%,65%" repeat-header="false"}
@@ -9,34 +11,50 @@
 |No|Component|Description|
 |---|---|---|
 |**Client Tier**|||
-|01|Web Browser|Entry point for every actor (Guest, Member, Staff, Manager, Admin and the GHTK partner account, role Carrier). Loads the React SPA over HTTPS.|
-|02|app (router · layouts)|Application shell: React Router 7 route table, role-based layouts and session guards that decide which screens each role can open.|
-|03|features (pages)|Screens grouped by business module (account, product management, retail order, ring design configuration, design review, consultation chat, loyalty and promotion, review, notification, manager dashboard, operator home); the workshop and workshop settlement screens are kept in their own folders beside `features`.|
-|04|shared/ui|Reusable UI components shared by all screens: top bar, operations sidebar, paginator, common controls and messages.|
-|05|shared/api|HTTP client that calls the backend REST API with JSON and attaches the signed-in user's Firebase ID token as a Bearer token.|
-|06|shared/auth|Sign-in and session handling with the Firebase JS SDK; resolves the user's role and home screen.|
-|07|shared/i18n|Vietnamese and English interface texts for domestic and international customers.|
-|08|shared/payment|Keeps and recovers the payment state when the customer returns from the VNPay payment page.|
+|01|shared/api|HTTP client that calls the backend REST API with JSON. It attaches the Firebase ID token of the signed-in user as a Bearer token and reads errors in one format.|
+|02|features|Screens grouped by business module, such as product management, retail order, ring design, design review and consultation chat. The workshop, workshop operations and workshop settlement screens are kept in separate folders beside `features`.|
+|03|app|Application shell: the React Router route table, the page layouts, and the session and role guards that decide which screens each role can open.|
+|04|shared/ui|Reusable interface components: top bar, operations sidebar, paginator, common controls and messages.|
+|05|shared/i18n|Vietnamese and English interface texts, and number, money and date formatting.|
+|06|shared/payment|Keeps and recovers the payment state when the customer returns from the VNPay payment page.|
+|07|shared/auth|Sign-in and session handling with the Firebase JS SDK. It resolves the role and the home page of the user.|
 |**Application Tier**|||
-|01|Security Filter Chain|Spring Security chain in front of every request: adds a correlation ID, verifies the Firebase ID token, blocks suspended or unprovisioned accounts (IdentityGateFilter) and controls access to each endpoint. Only explicitly listed endpoints are public, for example guest booking actions, public reviews and the VNPay callbacks.|
-|02|Controller Layer|REST controllers (`/api/**`) that receive requests, validate request DTOs and delegate to the service layer; errors are returned in one `ErrorResponse` format.|
-|03|Service Layer|Business rules and transactions of each module (XxxService). Each module exposes a Facade (XxxFacade) as its only public API for other modules.|
-|04|Repository Layer|Spring Data JPA repositories (dao) that read and write the module's own tables.|
-|05|Entity Layer|JPA entities that map domain objects to MySQL tables.|
-|06|Scheduled Jobs|Background jobs (`@Scheduled`) such as expiring unpaid holds and retail orders, recovering deposit status with VNPay QueryDR, starting workshop sessions and cleaning up retained data.|
-|07|Domain Events|Durable post-commit events connect modules. Account records the intended recipient and invitation version with the pending account; Notification consumes the event after commit. Booking and Retail supply their own approved recipients. The event publication registry preserves pending handoffs.|
-|08|Business Modules|Spring Modulith modular monolith: Account Management, Product Management, Ready-ring Sales, Fulfilment, Custom Manufacturing, Workshop Ring Design Configuration, Workshop Booking, Workshop Operations, Workshop Settlement, Payment Integration, Loyalty & Promotion, Review Management, Staff Consultation Chat, Notification Management, Reporting and Human Design Review.|
-|09|Integration Adapters|Ports and adapters isolate Firebase, VNPay, Cloudinary, SMTP and Gemini services. The GHTK fee-query adapter is subject to the unresolved V1 delivery scope.|
-|10|Common Layer|Cross-cutting code: configuration (security, Firebase, scheduling, time zone), the correlation ID filter, the common error response, and shared events and ports (booking, payment, notification, settlement, workshop).|
+|01|Security Filter Chain|Checks every request before it reaches a controller: allowed origins, correlation ID, Firebase ID token, then the status and role of the Mland account. Only listed public endpoints skip the token check, including the VNPay and GHTK callbacks, which are verified by signature or secret.|
+|02|Controller Layer|REST controllers under `/api` that receive requests, validate the request DTOs and delegate to the service layer. Consultation chat and ring model editing also send live updates through server-sent events (SSE).|
+|03|Service Layer|Business rules, permission checks and transactions of each module. A facade is the interface that a module offers to other modules.|
+|04|Repository Layer|Spring Data JPA repositories (`dao`) that read and write the tables of the module. The Manager dashboard reads its summaries through JDBC queries.|
+|05|Entity Layer|JPA entities that map Java objects to MySQL tables.|
+|06|Domain Events|Events published after a business transaction, such as a confirmed ticket, finalized attendance or an account invitation. Spring Modulith stores each event until the receiving module has handled it.|
+|07|Scheduled Jobs|Background jobs that expire unpaid holds and orders, check pending VNPay payments, start workshop sessions, send queued emails, update GHTK shipments and delete expired data.|
+|08|Integration Adapters|Classes that isolate the VNPay, GHTK, Cloudinary, Gemini and SMTP connections. A change of provider affects only its adapter.|
+|09|Common & Configuration|Code shared by all modules: security, scheduling and time zone configuration, the correlation ID filter, the common error response, and shared contracts between modules.|
+|**Business Modules**|||
+|01|Account|Accounts, profiles, addresses, roles, branch assignments and internal account invitations.|
+|02|Product|Products, categories, size variants, prices, images, branch stock and Excel import.|
+|03|Ready-ring Sales|Shopping cart, checkout, retail orders, cancellation, refunds and delivery by branch Staff or GHTK.|
+|04|Fulfilment|Preparation of pickup orders, customer pickup and cash handover at the counter.|
+|05|Workshop Booking|Booking cart, seat holds, deposits, booking groups and QR tickets.|
+|06|Workshop Operations|Branches, packages, add-ons, sessions, Staff assignment, check-in and attendance.|
+|07|Workshop Settlement|Ticket bills, balance payments, session changes, cancellations and workshop refunds.|
+|08|Payment Integration|VNPay payment links, result verification and status queries for all modules that collect money.|
+|09|Design Review|Custom design requests, their review by Staff and Managers, and Basic AI Support.|
+|10|Custom Manufacturing|Custom orders: quote, approval, payment, production, pickup and delivery.|
+|11|Ring Design|2D and 3D ring configurator, saved designs, difficulty policy and suggested ring models.|
+|12|Personalization|Product suggestions based on the products a Member has viewed.|
+|13|Loyalty & Promotion|Vouchers, automatic discounts, loyalty points and the point policy.|
+|14|Review|Product and workshop reviews, replies and moderation.|
+|15|Consultation Chat|Conversations between Members and the Staff or Managers who claim them.|
+|16|Notification|Email templates, the email queue, delivery attempts and delivery status.|
+|17|Homepage Banners|Draft and published banners of the home page.|
+|18|Reporting|Revenue, trend and best-seller figures of the Manager dashboard.|
 |**Data Tier**|||
-|01|MySQL|Relational database for all modules, accessed through Spring Data JPA / Hibernate; schema versions are managed with Flyway migrations.|
+|01|MySQL 8|One relational database for all modules, accessed through Spring Data JPA / Hibernate and JDBC. Flyway migrations manage the schema versions.|
 |**External Services**|||
-|01|Firebase Authentication|Identity provider: the browser signs in and gets an ID token; the backend verifies it with the Firebase Admin SDK.|
-|02|VNPay Payment Gateway|Online payment for deposits, final payments and retail orders: payment URL, signed IPN callback and QueryDR status check. Workshop refunds use the separate approved bank-transfer flow.|
-|03|Cloudinary|Stores and serves product and catalogue images, and stores refund receipt images.|
-|04|SMTP Mail Server|The configured Mland-domain service sends internal invitations and approved business emails. Firebase sends Member verification and password-recovery emails. Non-production delivery is controlled by configuration.|
-|05|Google Gemini API|Basic AI Support answers approved public-information questions. It does not analyze reference images, suggest prices or make business decisions.|
-|06|Retired|No partner booking platform is integrated (Stakeholder statement, Feature-003 owner, 2026-11-25); the number is not reused.|
-|07|GHTK|Giao Hang Tiet Kiem is the retail delivery partner. The Carrier account records pickup and delivery in the platform. A delivery-fee API is described elsewhere but remains a V1 scope decision; no provider shipment creation or webhook is assumed here.|
+|01|Firebase Authentication|Identity provider. The browser signs the user in and receives an ID token. The backend verifies the token with the Firebase Admin SDK.|
+|02|VNPay|Payment gateway for workshop deposits, ticket balances, retail orders and custom orders. The backend creates the payment URL and checks the status with QueryDR. VNPay sends the signed result (IPN) to the backend.|
+|03|GHTK|Delivery provider for retail orders outside the inner-city wards of a branch. The backend requests the fee and creates the shipment. GHTK reports status changes through a webhook.|
+|04|Cloudinary|Stores product, package, ring design, design request, review, banner, chat and refund receipt images.|
+|05|Google Gemini|AI API that answers Basic AI Support questions from public information. It does not analyze images or make business decisions.|
+|06|SMTP Mail Gateway|Sends account invitations, booking confirmations with QR tickets and other business emails. Firebase sends the email verification and password reset emails.|
 
 :::

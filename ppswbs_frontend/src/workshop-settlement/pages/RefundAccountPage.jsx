@@ -3,6 +3,7 @@ import { useLocation } from 'react-router';
 import { useHttp } from '../../shared/api/useHttp';
 import { Field, useCommand } from '../../shared/ui/components';
 import { createSettlementApi } from '../api/settlementApi';
+import BankSelect from '../BankSelect';
 import { CustomerPage } from '../OpsPage';
 import { useT } from '../../shared/i18n/I18nProvider';
 import { messages } from '../messages';
@@ -56,7 +57,7 @@ export default function RefundAccountPage() {
         <AccountReviewStep details={form} confirmed={confirmed} onConfirmedChange={setConfirmed} onEdit={edit} pending={command.pending} submitLabel={t('ra.sendAccount')} onSubmit={submit} />
       ) : (
         <form className="wsp-form" aria-label={t('ra.formAria')} onSubmit={review}>
-          <Field label={t('ra.bank')}><input value={form.bankCode} maxLength={32} autoComplete="off" onChange={event => setForm(v => ({ ...v, bankCode: event.target.value }))} /></Field>
+          <Field label={t('ra.bank')}><BankSelect value={form.bankCode} placeholder={t('ra.bankPlaceholder')} onChange={bankCode => setForm(v => ({ ...v, bankCode }))} /></Field>
           <Field label={t('ra.accountNumber')}><input inputMode="numeric" value={form.accountNumber} maxLength={32} autoComplete="off" onChange={event => setForm(v => ({ ...v, accountNumber: event.target.value }))} /></Field>
           <Field label={t('ra.holder')} hint={t('ra.holderHint')}><input value={form.holderName} maxLength={128} autoComplete="off" onChange={event => setForm(v => ({ ...v, holderName: event.target.value }))} /></Field>
           <button className="button primary" type="submit" disabled={command.pending || !ready}>{t('ra.review')}</button>

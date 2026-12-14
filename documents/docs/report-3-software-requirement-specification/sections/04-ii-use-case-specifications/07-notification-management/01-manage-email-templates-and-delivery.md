@@ -14,7 +14,7 @@ Mail Gateway (SMTP)
 
 #### Description
 
-As a Manager or Admin, I want to maintain the transactional email templates and inspect, resend, redeliver or cancel email requests so that customers receive correct confirmation emails.
+As a Manager or Admin, I want to maintain the transactional email templates and inspect, resend, redeliver or cancel email requests so that recipients receive correct emails.
 
 #### Preconditions
 
@@ -71,9 +71,9 @@ As a Manager or Admin, I want to maintain the transactional email templates and 
 5. The system queues the new request for the Mail Gateway (SMTP) (MSG351).
 6. The use case ends after the resend is queued.
 
-***Step 1.5 Reason Is Missing***
+***Step 1.5 Reason Is Missing or Too Short***
 
-1. The system informs the actor that a reason is required (MSG352).
+1. The system informs the actor that a valid reason is required (MSG352).
 2. The system does not change the request.
 3. The use case ends without any change.
 
@@ -142,12 +142,6 @@ As a Manager or Admin, I want to maintain the transactional email templates and 
 1. The system lists the placeholders that are not allowed for the template (MSG349).
 2. The system does not save the draft.
 3. The use case continues at step 6.
-
-***Step 11.1 Actor Activates an Archived Version***
-
-1. The actor selects a deactivated version and confirms its activation.
-2. The system makes it the only active version and deactivates the current one.
-3. The use case continues at step 13.
 
 #### Postconditions
 

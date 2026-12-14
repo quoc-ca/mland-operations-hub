@@ -22,7 +22,7 @@ cleanup:
 # E2E-012-016: Hiển thị đầy đủ tất cả văn bản và hình ảnh khắc trên mô hình 3D/Preview nhẫn
 
 **Ngày tạo**: 2026-11-21
-**Chủ sở hữu**: Senior QA Engineer
+**Chủ sở hữu**: Ngô Tiến Đạt
 
 ## 1. Mục tiêu kịch bản
 
@@ -48,7 +48,7 @@ cleanup:
 <!-- EXECUTION:START -->
 - Latest status: PASS
 - Executed at: 2026-11-21 20:30:00
-- Executed by: Senior QA Agent
+- Executed by: Ngô Tiến Đạt
 - Browser tool: browsermcp
 - Final step: Bước 1
 - Actual result: Khu vực preview kết xuất đồng thời đầy đủ 2 chữ khắc và 2 ảnh khắc laser với tọa độ chính xác.

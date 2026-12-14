@@ -69,28 +69,6 @@ public class TicketFolioController {
         return ResponseEntity.ok(folioApi.finalizeFolio(ticketCode, idempotencyKey, correlationId, actor(authentication)));
     }
 
-    @PostMapping("/folio/debts")
-    public ResponseEntity<Void> recordDebt(
-            @PathVariable String ticketCode,
-            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
-            @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
-            @Valid @RequestBody FolioCollectionDtos.ManagerReasonRequest request,
-            Authentication authentication) {
-        folioApi.recordDebt(ticketCode, idempotencyKey, correlationId, request, actor(authentication));
-        return ResponseEntity.status(HttpStatus.CREATED).build();
-    }
-
-    @PostMapping("/folio/debts/closures")
-    public ResponseEntity<Void> closeDebt(
-            @PathVariable String ticketCode,
-            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
-            @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
-            @Valid @RequestBody FolioCollectionDtos.ManagerReasonRequest request,
-            Authentication authentication) {
-        folioApi.closeDebt(ticketCode, idempotencyKey, correlationId, request, actor(authentication));
-        return ResponseEntity.status(HttpStatus.CREATED).build();
-    }
-
     @PostMapping("/folio/corrections")
     public ResponseEntity<FolioCorrectionDtos.Response> createCorrection(
             @PathVariable String ticketCode,
@@ -134,28 +112,6 @@ public class TicketFolioController {
             Authentication authentication) {
         return ResponseEntity.ok(folioApi.failCollection(ticketCode, collectionId, idempotencyKey, correlationId,
                 request, actor(authentication)));
-    }
-
-    @PostMapping("/folio/collections/{collectionId}/confirmations")
-    public ResponseEntity<CollectionDto> confirmCollection(
-            @PathVariable String ticketCode,
-            @PathVariable String collectionId,
-            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
-            @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
-            @Valid @RequestBody ConfirmBankTransferRequest request,
-            Authentication authentication) {
-        return ResponseEntity.ok(folioApi.confirmCollection(ticketCode, collectionId, idempotencyKey, correlationId, request, actor(authentication)));
-    }
-
-    @PostMapping("/folio/handover-exceptions")
-    public ResponseEntity<Void> approveHandover(
-            @PathVariable String ticketCode,
-            @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
-            @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
-            @Valid @RequestBody FolioCollectionDtos.ManagerReasonRequest request,
-            Authentication authentication) {
-        folioApi.approveHandoverException(ticketCode, idempotencyKey, correlationId, request, actor(authentication));
-        return ResponseEntity.status(HttpStatus.CREATED).build();
     }
 
     @PostMapping("/folio/lines/{lineId}/voids")

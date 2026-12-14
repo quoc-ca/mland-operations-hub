@@ -18,7 +18,7 @@ As a Member, I want to add a product size from a chosen branch to my cart and ad
 
 #### Preconditions
 
-- The Member is signed in with an active account.
+- The Member is signed in with an active account and a verified email.
 - The product is published and the size is on sale at the chosen branch.
 
 #### Normal Flow
@@ -27,7 +27,7 @@ As a Member, I want to add a product size from a chosen branch to my cart and ad
 
 1. The Member opens a product's details page.
 2. The Member selects a size, a branch and a quantity.
-3. The Member selects Thêm vào giỏ hàng.
+3. The Member selects Add to cart.
 4. The system checks that the size is on sale and available at that branch.
 5. The system adds the line to the cart with its branch and quantity.
 6. The system opens the cart with the lines grouped by branch and none ticked.
@@ -72,7 +72,7 @@ As a Member, I want to add a product size from a chosen branch to my cart and ad
 
 ***Step 7.1 Member Removes a Line***
 
-1. The Member selects Xóa on a line, or on all ticked lines.
+1. The Member selects Delete on a line, or on all ticked lines.
 2. The system removes the lines from the cart.
 3. The use case continues at step 10.
 

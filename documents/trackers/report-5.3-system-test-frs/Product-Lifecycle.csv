@@ -1,0 +1,41 @@
+Workflow,"Product creation, review and public catalogue",,,,,,,,,,,,,,,,,Passed
+Test requirement,"Validate one complete business journey with happy and unhappy paths: Staff/Manager create a product, review prices, publish, manage stock and the Member sees it.",,,,,,,,,,,,,,,,,Failed
+Number of TCs,9,,,,,,,,,,,,,,,,,Pending
+Testing Round,Passed,Failed,Pending,N/A,,,,,,,,,,,,,,N/A
+Round 1,7,0,1,0,,,,,,,,,,,,,,
+Round 2,8,0,1,0,,,,,,,,,,,,,,
+Round 3,8,0,0,0,,,,,,,,,,,,,,
+Test Case ID,Test Case Description,Pre-conditions,Test Case Procedure,Expected Results,Round 1,Test date,Tester,Round 2,Test date,Tester,Round 3,Test date,Tester,Note,Evidence,,,
+Create and review,,,,,,,,,,,,,,,,,,
+ST_PL_01,Manager creates and publishes a product immediately,Logged in as Manager,"1. Open ""Thêm sản phẩm""
+2. Pick Nhẫn bạc, Hoàn Kiếm + Tây Hồ, sizes 12–14
+3. Apply common price/quantity, upload PNG
+4. Tick ""Công khai ngay"" and save","1. Product created with SKUs SP…-S12..S14
+2. Price 500,000 applied, product public, message ""Đã tạo và công khai…""",Passed,12/11/2026,KhuongDT,N/A,N/A,N/A,N/A,N/A,N/A,"Ref: validation-report.md (002) ""Rà soát cuối ... 2026-11-12""",,,,
+ST_PL_02,Staff creates a product and submits it for review,Logged in as Staff (Hoàn Kiếm),"1. Create product (only Hoàn Kiếm offered)
+2. Submit for review","1. Draft moves to ""Chờ duyệt""
+2. No Approve/Reject buttons for Staff",Passed,13/11/2026,KhuongDT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: validation-report.md (002) Lượt 2 (2026-11-12 → 13),,,,
+ST_PL_03,"Manager rejects without reason, then approves and applies price",Submitted review exists,"1. Click Reject with empty reason
+2. Approve whole file with ""apply now""","1. Blocked ""Cần nhập lý do""
+2. ""Đã duyệt hồ sơ và áp dụng giá 1 size""",Passed,13/11/2026,KhuongDT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: validation-report.md (002) Lượt 2 (2026-11-12 → 13),,,,
+ST_PL_04,"Manager proposes, approves and applies a new size price",Published product,"1. Propose 450,000 for size 12
+2. Submit, approve and apply now","1. Applied price 450,000; old one ""Đã duyệt / không áp dụng""",Passed,12/11/2026,KhuongDT,N/A,N/A,N/A,N/A,N/A,N/A,"Ref: validation-report.md (002) ""Rà soát cuối ... 2026-11-12""",,,,
+"Publish, stock and storefront",,,,,,,,,,,,,,,,,,
+ST_PL_05,"Publish, hide and republish",Approved product,"1. Publish now
+2. Hide
+3. Publish again",1. Status and message correct at every step,Passed,13/11/2026,KhuongDT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: validation-report.md (002) Lượt 2 (2026-11-12 → 13),,,,
+ST_PL_06,Staff cannot lower stock below held quantity,Size 12 at Hoàn Kiếm has 2 units held,1. Staff edits quantity of size 12 to 1,"1. Refused ""Số lượng mới thấp hơn số đang được giữ""
+2. Tây Hồ tab is read-only",Passed,12/11/2026,KhuongDT,N/A,N/A,N/A,N/A,N/A,N/A,"Ref: validation-report.md (002) ""Rà soát cuối ... 2026-11-12""",,,,
+ST_PL_07,Stop selling a size and a branch,Published product at 2 branches,"1. Stop size 14
+2. Stop selling at Tây Hồ
+3. Read public API
+4. Reopen","1. Size 14 canBuy=false
+2. Only Hoàn Kiếm listed
+3. Reopen restores both",Passed,13/11/2026,KhuongDT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: validation-report.md (002) Lượt 2 (2026-11-12 → 13),,,,
+ST_PL_08,Member browses and adds to cart,Logged in as Member,"1. Search /products
+2. Open detail, pick size 12 and Hoàn Kiếm
+3. Add to cart; use ""Thêm nhanh"" in list","1. Discounted and original prices shown
+2. Cart line created (200), redirect to /member/cart",Passed,12/11/2026,KhuongDT,N/A,N/A,N/A,N/A,N/A,N/A,"Ref: validation-report.md (002) ""Rà soát cuối ... 2026-11-12""",,,,
+2026-12 Audit Updates,,,,,,,,,,,,,,,,,,
+ST_PL_09,[NEW 2026-12-13] Approved product add-sizes & size-list immutability guard (FR-064..070),Published product; Manager signed in,"1. Attempt replacing existing size list (blocked SIZE_LIST_IMMUTABLE)
+2. Add new size to published product",Existing size list protected; new size proposal & branch stock added,N/A,N/A,N/A,Pending,,KhuongDT,N/A,N/A,N/A,Ref: E2E-002-001 (UI WIP DEFERRED),,,,

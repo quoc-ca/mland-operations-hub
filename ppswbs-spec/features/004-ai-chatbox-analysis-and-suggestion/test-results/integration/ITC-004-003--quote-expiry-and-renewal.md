@@ -10,6 +10,8 @@ test_class: edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.Custo
 test_method: shouldHandleQuoteExpiryAndGenerateNewQuoteVersion
 ---
 
+> **[DEPRECATED / SUPERSEDED — 2026-12-13]** Cơ chế sinh báo giá lại (`request-new-quote`) khi quá hạn đã bị loại bỏ; báo giá quá hạn chuyển `CANCELLED` vĩnh viễn (`CustomOrderExpiryScheduler`).
+
 # ITC-004-003: Xử lý hết hạn báo giá và cơ chế sinh báo giá thế hệ mới (New Quote Generation)
 
 **Ngày tạo**: 2026-11-21

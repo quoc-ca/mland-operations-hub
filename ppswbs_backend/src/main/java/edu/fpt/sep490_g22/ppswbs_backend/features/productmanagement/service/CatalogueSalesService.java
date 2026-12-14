@@ -26,6 +26,9 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.productmanagement.facade.Catal
 import edu.fpt.sep490_g22.ppswbs_backend.features.productmanagement.facade.CatalogueSalesException.Reason;
 import edu.fpt.sep490_g22.ppswbs_backend.features.productmanagement.facade.CatalogueSalesFacade;
 import edu.fpt.sep490_g22.ppswbs_backend.features.productmanagement.facade.HeldSnapshot;
+import edu.fpt.sep490_g22.ppswbs_backend.features.productmanagement.facade.ProductCategoryRef;
+import edu.fpt.sep490_g22.ppswbs_backend.features.productmanagement.facade.RecommendableProduct;
+import edu.fpt.sep490_g22.ppswbs_backend.features.productmanagement.facade.RecommendableQuery;
 import edu.fpt.sep490_g22.ppswbs_backend.features.productmanagement.facade.SaleContext;
 import edu.fpt.sep490_g22.ppswbs_backend.features.productmanagement.facade.SaleVariantFact;
 import org.springframework.dao.PessimisticLockingFailureException;
@@ -74,6 +77,8 @@ public class CatalogueSalesService implements CatalogueSalesFacade {
 
     public static final String CONSUMER = "readyringsales";
     public static final String SALE_ACTION = "sale.accepted";
+    /** FE-08 goods back in the shop after a paid branch order was cancelled (Session 2026-12-09). */
+    public static final String SALE_RETURN_ACTION = "sale.returned";
     static final int MAX_OWNER_REF_LENGTH = 128;
 
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -90,14 +95,16 @@ public class CatalogueSalesService implements CatalogueSalesFacade {
     private final CatalogueCommandReceiptRepository receipts;
     private final CatalogueAuditWriter audit;
     private final ProductBranchStockService branchStock;
+    private final RecommendableCatalogueService recommendable;
 
     public CatalogueSalesService(CatalogueLockCoordinator locks, ProductRepository products,
                                  ProductVariantRepository variants, ProductImageRepository images,
                                  CatalogueMediaRepository media, PublicCatalogueQueryRepository publicQueries,
                                  CatalogueAvailabilityService availability, MediaReferenceService mediaReferences,
                                  CatalogueCommandReceiptRepository receipts, CatalogueAuditWriter audit,
-                                 ProductBranchStockService branchStock) {
+                                 ProductBranchStockService branchStock, RecommendableCatalogueService recommendable) {
         this.branchStock = branchStock;
+        this.recommendable = recommendable;
         this.locks = locks;
         this.products = products;
         this.variants = variants;
@@ -108,6 +115,26 @@ public class CatalogueSalesService implements CatalogueSalesFacade {
         this.mediaReferences = mediaReferences;
         this.receipts = receipts;
         this.audit = audit;
+    }
+
+    // ---- FE-15 read-only methods (015, contracts/facade-extensions.md): see RecommendableCatalogueService ----
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<Long, ProductCategoryRef> categoriesOfProducts(Collection<Long> productIds) {
+        return recommendable.categoriesOfProducts(productIds);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<RecommendableProduct> listRecommendable(RecommendableQuery query) {
+        return recommendable.listRecommendable(query);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<RecommendableProduct> readRecommendable(Collection<Long> productIds) {
+        return recommendable.readRecommendable(productIds);
     }
 
     @Override
@@ -504,6 +531,79 @@ public class CatalogueSalesService implements CatalogueSalesFacade {
                 saved.getVersion(), false);
     }
 
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public BranchAcceptedSaleResult recordReturnedSale(UUID operationRef, long variantId, long locationId,
+                                                       BigInteger quantity) {
+        if (operationRef == null || quantity == null || quantity.signum() <= 0 || quantity.toString().length() > 19
+                || locationId <= 0) {
+            throw new CatalogueSalesException(Reason.INVALID_REQUEST,
+                    "An operation reference, a branch and a positive quantity are required.");
+        }
+        if (LOCKED_SCOPES.get().stream().noneMatch(scope -> scope.contains(variantId))) {
+            throw new CatalogueSalesException(Reason.NO_LOCKED_CONTEXT,
+                    "The size must be locked by a sale context first.", List.of(variantId));
+        }
+        return translated(() -> returnAtBranch(operationRef, variantId, locationId, quantity));
+    }
+
+    /** Adds a returned FE-08 sale back at a branch; the size is locked by the enclosing context. */
+    private BranchAcceptedSaleResult returnAtBranch(UUID operationRef, long variantId, long locationId,
+                                                    BigInteger quantity) {
+        Map<String, Object> request = new LinkedHashMap<>();
+        request.put("variantId", variantId);
+        request.put("locationId", locationId);
+        request.put("quantity", quantity.toString());
+        String digest = CatalogueCommandExecutor.digest(request);
+        var previous = receipts.findByActorIdAndActionAndCommandId(CONSUMER, SALE_RETURN_ACTION, operationRef);
+        if (previous.isPresent()) {
+            return replayAtBranch(previous.get(), operationRef, variantId, locationId, quantity, digest);
+        }
+
+        ProductVariant size = variants.lockAllByIdIn(List.of(variantId)).stream().findFirst()
+                .orElseThrow(() -> new CatalogueException(CatalogueErrorCode.VARIANT_NOT_FOUND));
+        Map<Long, VariantBranchStock> rows = branchStock.stocksBySize(List.of(variantId)).getOrDefault(variantId, Map.of());
+        VariantBranchStock row = null;
+        BigInteger branchBefore = null;
+        if (!rows.isEmpty()) {
+            row = rows.get(locationId);
+            if (row == null) {
+                throw new CatalogueSalesException(Reason.NOT_FOR_SALE, "The size is not sold at this branch.",
+                        List.of(variantId));
+            }
+            branchBefore = row.getRemainingUnsold();
+        }
+        BigInteger before = size.getRemainingUnsold();
+        BigInteger after = before.add(quantity);
+        // Going up never falls below the held quantity, so the held check of the update passes with zero.
+        size.updateRemainingUnsold(after, BigInteger.ZERO);
+        ProductVariant saved = variants.saveAndFlush(size);
+        BigInteger branchAfter = after;
+        if (row != null) {
+            row.setRemainingUnsold(branchBefore.add(quantity));
+            branchAfter = branchStock.saveSaleDeduction(row).getRemainingUnsold();
+        }
+
+        Map<String, Object> changes = new LinkedHashMap<>();
+        changes.put("operationRef", operationRef.toString());
+        changes.put("sku", saved.getSku());
+        changes.put("locationId", Long.toString(locationId));
+        changes.put("assignedToBranches", row != null);
+        changes.put("quantity", quantity.toString());
+        changes.put("oldQuantity", before.toString());
+        changes.put("newQuantity", after.toString());
+        if (row != null) {
+            changes.put("oldBranchQuantity", branchBefore.toString());
+            changes.put("newBranchQuantity", branchAfter.toString());
+        }
+        audit.recordSuccess(new CatalogueAuditWriter.Entry(CONSUMER, SALE_RETURN_ACTION, "variant", saved.getId().toString(),
+                saved.getVersion(), null, List.of("remainingUnsold", "branchRemainingUnsold"), changes));
+        receipts.saveAndFlush(new CatalogueCommandReceipt(CONSUMER, SALE_RETURN_ACTION, operationRef, digest, "variant",
+                saved.getId().toString(), 200, saved.getVersion(), safeResult(after, branchAfter), now()));
+        return new BranchAcceptedSaleResult(operationRef, variantId, locationId, quantity, branchAfter, after,
+                saved.getVersion(), false);
+    }
+
     private static BranchAcceptedSaleResult replayAtBranch(CatalogueCommandReceipt receipt, UUID operationRef,
                                                            long variantId, long locationId, BigInteger quantity,
                                                            String digest) {
@@ -603,6 +703,14 @@ public class CatalogueSalesService implements CatalogueSalesFacade {
 
     private static String safeResult(BigInteger remainingAfter) {
         return JSON.createObjectNode().put("remainingAfter", remainingAfter.toString()).toString();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<PublishedProductRef> listPublishedProducts() {
+        return translated(() -> publicQueries.findPublishedProducts().stream()
+                .map(row -> new PublishedProductRef(String.valueOf(row.id()), row.name()))
+                .toList());
     }
 
     // ---- helpers ----

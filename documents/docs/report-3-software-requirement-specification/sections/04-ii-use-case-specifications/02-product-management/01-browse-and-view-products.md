@@ -6,7 +6,7 @@ UC-03 Browse and View Products
 
 #### Primary Actors
 
-Guest, Member, Staff, Manager, Admin, Carrier
+Guest, Member, Staff, Manager, Admin
 
 #### Secondary Actors
 
@@ -27,7 +27,7 @@ As a Guest, Member or other signed-in user, I want to search published products 
 
 1. The actor opens the product catalogue.
 2. The system shows the published products, 20 per page, with image, name, price and stock status.
-3. The actor enters a keyword, category, price range, purchasable filter and sort order.
+3. The actor enters a product-name keyword, category, price range, purchasable filter and sort order.
 4. The system validates the criteria and lists the matching products.
 5. The system shows each card's price after the best automatic discount and voucher (MSG70).
 6. The actor opens a product.
@@ -45,6 +45,11 @@ As a Guest, Member or other signed-in user, I want to search published products 
 
 1. The system shows a load error with a retry option (MSG05).
 2. The use case ends without showing an empty catalogue.
+
+***Step 2.2 Member Has Turned On Personalized Recommendations***
+
+1. The system lists products of the Member's categories of interest first while no keyword, category or sort order is chosen.
+2. The use case continues at step 3.
 
 ***Step 4.1 Search Criteria Are Invalid***
 
@@ -113,7 +118,7 @@ As a Guest, Member or other signed-in user, I want to search published products 
 
 ***Step 11.3 Signed-in Actor Is Not a Member***
 
-1. The system hides Add to cart and Buy now for Staff, Manager, Admin and Carrier.
+1. The system hides Add to cart and Buy now for Staff, Manager and Admin.
 2. The use case ends after viewing the product.
 
 ***Step 11.4 Member Selects Buy Now***
@@ -121,6 +126,12 @@ As a Guest, Member or other signed-in user, I want to search published products 
 1. The system adds the item to the cart with the same request as Add to cart.
 2. The system opens the checkout with only that cart line.
 3. The use case ends.
+
+***Step 11.5 Member's Email Is Not Verified***
+
+1. The system asks the Member to verify the account email before adding the item (MSG254).
+2. The system adds nothing to the cart.
+3. After verifying the email, the Member continues at step 11.
 
 ***Step 12.1 Cart Rejects the Item***
 
@@ -135,4 +146,4 @@ As a Guest, Member or other signed-in user, I want to search published products 
 
 #### Business Rule
 
-BR-21, BR-23, BR-28, BR-30, BR-64, BR-65
+BR-21, BR-23, BR-28, BR-30, BR-64, BR-65, BR-127, BR-129, BR-139

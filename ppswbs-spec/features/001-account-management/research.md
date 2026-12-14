@@ -7,7 +7,7 @@
 **Author**: Phan Sơn
 **Last updated by**: Phan Sơn
 
-## D-24 — CARRIER email/password provisioning (2026-11-20, approved by R-CAR)
+## D-24 — CARRIER email/password provisioning (2026-11-20, approved by R-CAR; superseded 2026-12-13 by Migration `V237`)
 
 **Decision**: `CARRIER` is a fixed, Admin-created role labelled `Đối tác vận chuyển (GHTK)`. It is immediately `ACTIVE`, has no Workshop Location, and holds only immutable login email plus required display name and phone. Admin provisions its Firebase email/password identity at creation. The password is write-only and is never persisted, logged, audited, or returned. No invitation, Google-only flow, pre-bind/enrollment, Member↔Carrier role change, automatic merge, or logistics permission is introduced.
 

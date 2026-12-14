@@ -45,6 +45,14 @@ public class SettlementFolioCollection {
     @Column(name = "cash_change_vnd", updatable = false)
     private Long cashChangeVnd;
 
+    /**
+     * T243: cash taken above the applied amount because the last odd balance (under 5,000, not a whole thousand) was
+     * rounded up to the next thousand. Kept, never given back and never applied to the folio; 0 otherwise.
+     */
+    @Builder.Default
+    @Column(name = "rounding_vnd", nullable = false, updatable = false)
+    private long roundingVnd = 0L;
+
     /** How much of this collection exceeded the balance; it is kept in full and owed back (FR-034). */
     @Column(name = "excess_vnd", nullable = false)
     private long excessVnd;

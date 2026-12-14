@@ -3,6 +3,7 @@ package edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.dto;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.*;
 
+import java.time.Instant;
 import java.util.Map;
 
 @Data
@@ -27,5 +28,7 @@ public class DesignResponseDto {
     private Map<String, Object> componentSnapshot;
 
     private String guestSession;
+
+    private Instant createdAt;
 }
 

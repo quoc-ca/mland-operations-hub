@@ -52,10 +52,12 @@ export default function TicketActionsPage() {
   const [groupCode, setGroupCode] = useState('');
   const [ticketText, setTicketText] = useState('');
   const [changes, setChanges] = useState([]);
-  const [builderCode, setBuilderCode] = useState('');
-  const [loadedCode, setLoadedCode] = useState('');
+  // Arriving from a session roster (?tab=change&type=LATE_ARRIVAL&ticket=…) opens that ticket's options straight away.
+  const presetTicket = tab === 'change' ? (params.get('ticket') || '').trim() : '';
+  const [builderCode, setBuilderCode] = useState(presetTicket);
+  const [loadedCode, setLoadedCode] = useState(presetTicket);
   const [selection, setSelection] = useState(null);
-  const [changeType, setChangeType] = useState('ADVANCE');
+  const [changeType, setChangeType] = useState(tab === 'change' && params.get('type') === 'LATE_ARRIVAL' ? 'LATE_ARRIVAL' : 'ADVANCE');
   const [reason, setReason] = useState('');
   const [proof, setProof] = useState(null);
   // A committed action uses the proof up: a new round remounts the verification form.

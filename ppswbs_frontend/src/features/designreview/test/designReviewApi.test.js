@@ -39,7 +39,7 @@ describe('Feature-004 REST operations', () => {
     await api.submitDesignRequest('key-123', {
       description: 'Nhẫn bạc đính đá',
       catalogueReference: 'REF-001',
-      consentVersion: 'v1.0',
+      consentVersion: '2026-12-10-v2',
       consentPurpose: 'INDEPENDENT_DESIGN_IMAGE_ANALYSIS',
       designVersion: 1,
       image: file,
@@ -54,7 +54,7 @@ describe('Feature-004 REST operations', () => {
     const form = options.form;
     expect(form.get('description')).toBe('Nhẫn bạc đính đá');
     expect(form.get('catalogueReference')).toBe('REF-001');
-    expect(form.get('consentVersion')).toBe('v1.0');
+    expect(form.get('consentVersion')).toBe('2026-12-10-v2');
     expect(form.get('consentPurpose')).toBe('INDEPENDENT_DESIGN_IMAGE_ANALYSIS');
     expect(form.get('designVersion')).toBe('1');
     expect(form.get('image')).toBe(file);
@@ -147,6 +147,52 @@ describe('Feature-004 REST operations', () => {
         auth: true,
       },
     ]);
+  });
+
+  it('reviseCustomDesignRequest sends multipart FormData with consentVersion, removedImageReferences, and If-Match-Version without calling clarification-images', async () => {
+    request.mockClear();
+    const file = new File(['sharp-bytes'], 'revised.png', { type: 'image/png' });
+    await api.reviseCustomDesignRequest(
+      'DR-001',
+      {
+        description: 'Updated description',
+        designReference: 'DSG-2',
+        designVersion: 2,
+        clarificationResponse: 'Added new photo',
+        consentVersion: '2026-12-10-v2',
+        removedImageReferences: ['IMG-OLD-1'],
+        images: [file],
+      },
+      { idempotencyKey: 'idem-rev-1', ifMatchVersion: 3 }
+    );
+
+    expect(request).toHaveBeenCalledTimes(1);
+    const [path, options] = last();
+    expect(path).toBe('/api/v1/custom-design-requests/DR-001');
+    expect(options.method).toBe('POST');
+    expect(options.headers).toEqual({ 'If-Match-Version': '3' });
+    expect(options.idempotencyKey).toBe('idem-rev-1');
+    expect(options.form.get('consentVersion')).toBe('2026-12-10-v2');
+    expect(options.form.getAll('removedImageReferences')).toEqual(['IMG-OLD-1']);
+    expect(options.form.getAll('images')).toEqual([file]);
+    expect(api.getClarificationImages).toBeUndefined();
+    expect(api.saveClarificationImages).toBeUndefined();
+  });
+
+  it('reviseCustomDesignRequest propagates multipart errors directly without JSON fallback', async () => {
+    const err = Object.assign(new Error('Image too blurry'), { status: 422, code: 'TOO_BLURRY' });
+    const failingRequest = vi.fn().mockRejectedValue(err);
+    const failingApi = designReviewApi(failingRequest);
+    const file = new File(['blurry'], 'blur.png', { type: 'image/png' });
+
+    await expect(
+      failingApi.reviseCustomDesignRequest(
+        'DR-001',
+        { clarificationResponse: 'Retry', consentVersion: '2026-12-10-v2', images: [file] },
+        { idempotencyKey: 'idem-rev-2', ifMatchVersion: 1 }
+      )
+    ).rejects.toThrow('Image too blurry');
+    expect(failingRequest).toHaveBeenCalledTimes(1);
   });
 });
 

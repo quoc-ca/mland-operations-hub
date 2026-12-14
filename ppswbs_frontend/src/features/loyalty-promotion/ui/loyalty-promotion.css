@@ -125,9 +125,9 @@
 .lp-theme .target-results li,.lp-theme .target-chosen li{border-bottom-color:var(--lp-line);font-size:12px}
 
 /* Public offers, My Loyalty and voucher wallet per frames 006-14…17. */
-.lp-public{background:transparent;padding:72px 0 88px}
-.lp-theme.lp-public .eyebrow{color:var(--lp-muted);font-size:10px;font-weight:600;letter-spacing:.04em;margin:0 0 12px}
-.lp-theme.lp-public h1{font-size:30px;font-weight:700;margin:0 0 32px;color:var(--lp-ink)}
+.lp-public{background:transparent;padding:36px 0 56px}
+.lp-theme.lp-public .eyebrow{color:#5b636e;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;margin:0 0 8px}
+.lp-theme.lp-public h1{font-family:'Oswald',sans-serif;font-size:36px;font-weight:700;line-height:1.15;letter-spacing:.02em;text-transform:uppercase;margin:0 0 24px;color:var(--lp-ink)}
 .lp-public .filter-bar{background:#fff;margin:0 0 24px}
 .lp-public .filter-bar select{appearance:none;min-width:200px;min-height:40px;padding:0 40px 0 16px;border:1px solid var(--lp-input);border-radius:var(--lp-control-radius);background:#fff url(./assets/chevron-down.svg) no-repeat right 12px center;font-size:12px}
 .lp-theme .promo-grid{grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:20px;margin-top:0}

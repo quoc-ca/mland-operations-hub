@@ -108,7 +108,7 @@ function show(element, status = 'signed-out') {
   const router = createMemoryRouter([{ path: '/', element }], { initialEntries: ['/'] });
   return render(
     <AuthProvider source={fakeSession(status)}>
-      <I18nProvider><RouterProvider router={router} /></I18nProvider>
+      <I18nProvider initialLanguage="vi"><RouterProvider router={router} /></I18nProvider>
     </AuthProvider>,
   );
 }

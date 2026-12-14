@@ -1,7 +1,5 @@
 ### 5.2 External API Inventory
 
-This inventory lists every interface between the system and an external service. API-01 and API-02 are called from outside; the others are called by the system.
-
 #### 5.2.1 GET: /api/v1/integrations/payments/vnpay/events (API-01)
 
 ::: {.docx-table width="100%" columns="15%,85%" repeat-header="false"}
@@ -76,7 +74,7 @@ This inventory lists every interface between the system and an external service.
 | ***URL*** | POST: https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent (default model gemini-2.5-flash) |
 | ***Purpose*** | Generates the text answer for Basic AI Support from approved public information. |
 | ***Caller*** | Mland system |
-| ***Auth*** | Gemini API key. Timeout 15 s; without a key the system returns a fixed fallback answer. |
+| ***Auth*** | Gemini API key. Timeout 15 s; without a key or on failure the system returns a fixed fallback answer. |
 
 :::
 
@@ -87,7 +85,7 @@ This inventory lists every interface between the system and an external service.
 | | |
 | --- | --- |
 | ***URL*** | POST: https://api.cloudinary.com/v1_1/{cloud}/image/upload and /image/destroy |
-| ***Purpose*** | Stores and deletes private product images and refund receipt images; images are read through signed links. |
+| ***Purpose*** | Stores and deletes private images: products, workshop packages, ring models and designs, design requests, reviews, banners, chat and refund receipts. The system reads them through signed links. |
 | ***Caller*** | Mland system |
 | ***Auth*** | Cloudinary API key with API-secret signature; files are stored as authenticated (private) objects. |
 
@@ -116,5 +114,31 @@ This inventory lists every interface between the system and an external service.
 | ***Purpose*** | Browser: sign-up, email/password and Google sign-in, email verification, password reset and change. Server: verifies ID tokens, creates and deletes internal accounts, issues invitation tokens and revokes sessions of suspended accounts. |
 | ***Caller*** | Customer or employee browser; Mland system |
 | ***Auth*** | Browser: Firebase project API key. Server: Firebase service account. Every protected request carries a Firebase ID token in the `Authorization: Bearer` header. |
+
+:::
+
+#### 5.2.10 GHTK Shipment API (API-10)
+
+::: {.docx-table width="100%" columns="15%,85%" repeat-header="false"}
+
+| | |
+| --- | --- |
+| ***URL*** | POST: https://services.giaohangtietkiem.vn/services/shipment/order; GET: /services/shipment/v2/{code}; POST: /services/shipment/cancel/{code} |
+| ***Purpose*** | Creates the GHTK shipment when a retail order is packed, reads its current status, and cancels it when the Member switches to store pickup. |
+| ***Caller*** | Mland system |
+| ***Auth*** | GHTK partner token in the `Token` header. Timeout 15 s for creation and cancellation, 5 s for status reads. |
+
+:::
+
+#### 5.2.11 POST: /api/v1/integrations/ghtk/shipment-updates (API-11)
+
+::: {.docx-table width="100%" columns="15%,85%" repeat-header="false"}
+
+| | |
+| --- | --- |
+| ***URL*** | POST: /api/v1/integrations/ghtk/shipment-updates |
+| ***Purpose*** | Receives a status change of a GHTK shipment. The system reads the status again from GHTK before it updates the order. |
+| ***Caller*** | GHTK |
+| ***Auth*** | No sign-in. A server secret in the `hash` parameter; a call without it is refused. |
 
 :::

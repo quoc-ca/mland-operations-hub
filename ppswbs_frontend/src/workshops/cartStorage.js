@@ -85,10 +85,31 @@ export function cartLineCount() {
   return read().length;
 }
 
-/** Adds one line (a package with its complete required-session set and a participant count) and returns the new cart. */
+const sameSelection = (a, b) => Number(a.packageId) === Number(b.packageId)
+  && String(a.locationId ?? '') === String(b.locationId ?? '')
+  && [...a.sessionReferences].sort().join('|') === [...b.sessionReferences].sort().join('|');
+
+/**
+ * Adds one line (a package with its complete required-session set and a participant count) and returns the new cart.
+ * The same package with the same sessions is merged into the existing line (tickets added up, held at the seats left)
+ * instead of becoming a second line.
+ */
 export function addCartLine(line) {
   if (!isUsableLine(line)) throw new Error('CART_LINE_INCOMPLETE');
   const lines = read();
+  const existing = lines.find(item => sameSelection(item, line));
+  if (existing) {
+    const max = Number(line.maxParticipants || 0) || cartLineMax(existing);
+    const wanted = Number(existing.participantCount) + Number(line.participantCount);
+    const next = lines.map(item => item.lineId !== existing.lineId ? item : {
+      ...item,
+      participantCount: max ? Math.min(wanted, max) : wanted,
+      maxParticipants: max || null,
+      pricePerParticipantVnd: Number(line.pricePerParticipantVnd || item.pricePerParticipantVnd || 0),
+    });
+    write(next);
+    return next;
+  }
   const next = [...lines, {
     lineId: (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `line-${Date.now()}-${lines.length}`),
     packageId: Number(line.packageId),
@@ -100,16 +121,17 @@ export function addCartLine(line) {
     participantCount: Number(line.participantCount),
     minParticipants: Number(line.minParticipants || 1),
     maxParticipants: Number(line.maxParticipants || 0) || null,
-    // 003.1 2026-11-30: the per-booking bound of the package; the cart limits the quantity to it.
-    packageMaxParticipants: Number(line.packageMaxParticipants || 0) || null,
   }];
   write(next);
   return next;
 }
 
-/** The most tickets one cart line may hold: the package bound, else the limit stored when the line was added. */
+/**
+ * The most tickets one cart line may hold: the seats left when the line was added. Owner decision 2026-12-01: the
+ * package has no per-booking maximum; the quote re-checks live capacity.
+ */
 export function cartLineMax(line) {
-  return Number(line?.packageMaxParticipants || 0) || Number(line?.maxParticipants || 0) || null;
+  return Number(line?.maxParticipants || 0) || null;
 }
 
 export function updateCartLineParticipants(lineId, participantCount) {
@@ -144,4 +166,18 @@ export function cartQuoteLines(lines) {
     sessionReferences: line.sessionReferences,
     participantCount: line.participantCount,
   }));
+}
+
+/**
+ * Tickets per session reference over the given cart lines (Clarifications 2026-12-01): two lines of one session
+ * share its free seats, so adding and quoting count them together. The server still decides at hold.
+ */
+export function cartTicketsBySession(lines) {
+  const counts = {};
+  (Array.isArray(lines) ? lines : []).forEach(line => {
+    (line?.sessionReferences || []).forEach(reference => {
+      counts[reference] = (counts[reference] || 0) + Number(line.participantCount || 0);
+    });
+  });
+  return counts;
 }

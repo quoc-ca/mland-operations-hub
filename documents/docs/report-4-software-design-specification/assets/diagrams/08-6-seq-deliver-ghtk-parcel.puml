@@ -20,67 +20,67 @@ skinparam ActorBorderColor #000000
 skinparam ArrowColor #000000
 skinparam SequenceGroupHeaderFontStyle plain
 
-actor "GHTK Partner\n(role CARRIER)" as Carrier
-participant "CarrierPages" as CarrierUI <<user interaction>>
-participant ":CarrierShipmentController" as CarrierCtl <<control>>
-participant ":CarrierShipmentService" as CarrierSvc <<service>>
+actor "Staff" as Staff
+participant "StaffRetailOrdersPage" as StaffUI <<user interaction>>
+participant ":StaffRetailShipmentController" as StaffCtl <<control>>
+participant ":StaffRetailShipmentService /\n:StaffShopDeliveryService" as StaffSvc <<service>>
 participant ":RetailShipmentRepository" as Repo <<repository>>
 participant "MySQL Database" as DB <<database>>
 
-Carrier -> CarrierUI : Sign in and open the shipment list
-activate CarrierUI
-CarrierUI -> CarrierCtl : GET /api/v1/carrier/shipments?status&page&size
-activate CarrierCtl
-CarrierCtl -> CarrierSvc : list(actor, status, page, size)
-activate CarrierSvc
-alt Not an Active CARRIER Account
-  CarrierSvc --> CarrierCtl : Throw RetailUnauthorizedException / RetailAccessDeniedException
-  CarrierCtl --> CarrierUI : HTTP 401 / HTTP 403
-  CarrierUI --> Carrier : Display access denied message
-else Active CARRIER Account
-  CarrierSvc -> Repo : findCarrierShipments(status, pageable)
+Staff -> StaffUI : Sign in and open the shipment list
+activate StaffUI
+StaffUI -> StaffCtl : GET /api/v1/staff/retail-shipments?status&page&size
+activate StaffCtl
+StaffCtl -> StaffSvc : list(actor, status, page, size)
+activate StaffSvc
+alt Not an Active Staff or Manager of a Branch
+  StaffSvc --> StaffCtl : Throw RetailUnauthorizedException / RetailAccessDeniedException
+  StaffCtl --> StaffUI : HTTP 401 / HTTP 403
+  StaffUI --> Staff : Display access denied message
+else Active Staff or Manager of a Branch
+  StaffSvc -> Repo : findStaffShipments(locations, status, pageable)
   activate Repo
-  Repo -> DB : SELECT retail_shipments of every branch
+  Repo -> DB : SELECT retail_shipments of the assigned branches
   activate DB
   DB --> Repo : shipment rows
   deactivate DB
-  Repo --> CarrierSvc : page of RetailShipment
+  Repo --> StaffSvc : page of RetailShipment
   deactivate Repo
-  CarrierSvc --> CarrierCtl : CarrierShipmentDtos.Page (no prices, vouchers or points)
-  CarrierCtl --> CarrierUI : HTTP 200
-  CarrierUI --> Carrier : Display tabs "Đang lấy hàng", "Đang giao hàng", "Đã giao hàng"
+  StaffSvc --> StaffCtl : StaffRetailShipmentSummary.Page
+  StaffCtl --> StaffUI : HTTP 200
+  StaffUI --> Staff : Display tabs "Chờ nhận giao", "Đơn tôi giao", "Hoàn thành"
 
-  Carrier -> CarrierUI : Click "Đã lấy hàng" (or "Giao thành công" when HANDED_TO_CARRIER or IN_TRANSIT)
-  CarrierUI -> CarrierCtl : POST /api/v1/carrier/shipments/{id}/transitions ({action: PICKED_UP or DELIVERED, expectedVersion})
-  CarrierCtl -> CarrierSvc : transition(actor, id, action, expectedVersion)
-  CarrierSvc -> Repo : lockById(id)
+  Staff -> StaffUI : Click "Nhận giao", "Hẹn giao", "Bắt đầu giao" or "Giao thành công"
+  StaffUI -> StaffCtl : POST /api/v1/staff/retail-shipments/{id}/transitions ({action, date, slot, reason, expectedVersion})
+  StaffCtl -> StaffSvc : act(actor, id, request)
+  StaffSvc -> Repo : lockById(id)
   activate Repo
   Repo -> DB : SELECT FOR UPDATE retail_shipments
   activate DB
   DB --> Repo : locked shipment
   deactivate DB
-  Repo --> CarrierSvc : RetailShipment
+  Repo --> StaffSvc : RetailShipment
   deactivate Repo
   alt Version Changed or Step Not Allowed in the Current State
-    CarrierSvc --> CarrierCtl : Throw RetailConflictException
-    CarrierCtl --> CarrierUI : HTTP 409 "Đơn vừa được cập nhật, hãy tải lại danh sách."
-    CarrierUI --> Carrier : Display error message
-  else PICKED_UP from READY_FOR_CARRIER, or DELIVERED from HANDED_TO_CARRIER or IN_TRANSIT
-    CarrierSvc -> CarrierSvc : advanceTo(HANDED_TO_CARRIER or DELIVERED) and sync the branch order state
-    CarrierSvc -> Repo : flush()
+    StaffSvc --> StaffCtl : Throw RetailConflictException
+    StaffCtl --> StaffUI : HTTP 409 "Đơn vừa được cập nhật, hãy tải lại rồi thử lại."
+    StaffUI --> Staff : Display error message
+  else Step Allowed (TAKE, SCHEDULE, DEPART, DELIVERED or FAIL)
+    StaffSvc -> StaffSvc : Apply the step and sync the branch order state
+    StaffSvc -> Repo : flush()
     activate Repo
     Repo -> DB : UPDATE retail_shipments and INSERT retail_shipment_status_history
     activate DB
     DB --> Repo : updated rows count
     deactivate DB
-    Repo --> CarrierSvc : Return
+    Repo --> StaffSvc : Return
     deactivate Repo
-    CarrierSvc --> CarrierCtl : TransitionResult
-    CarrierCtl --> CarrierUI : HTTP 200
-    CarrierUI --> Carrier : Move the shipment to "Đang giao hàng" (or "Đã giao hàng")
+    StaffSvc --> StaffCtl : StaffRetailShipmentTransitionResult
+    StaffCtl --> StaffUI : HTTP 200
+    StaffUI --> Staff : Move the order to its next tab
   end
 end
-deactivate CarrierSvc
-deactivate CarrierCtl
-deactivate CarrierUI
+deactivate StaffSvc
+deactivate StaffCtl
+deactivate StaffUI
 @enduml

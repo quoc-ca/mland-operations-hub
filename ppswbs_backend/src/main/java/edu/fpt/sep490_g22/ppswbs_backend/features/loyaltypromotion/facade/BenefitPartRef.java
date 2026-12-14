@@ -10,7 +10,8 @@ import java.math.BigInteger;
  * paid (policy recorded at acceptance).
  * For a workshop cart (Session 2026-11-12, D-012) each part is one ticket ({@code partRef} = ticket reference) and
  * {@code closure} says how the ticket ended: {@code COMPLETED}, {@code VALID_CANCELLATION},
- * {@code MLAND_CANCELLATION} or {@code NO_SHOW}; null while open and always null for a retail branch order.
+ * {@code MLAND_CANCELLATION} or {@code NO_SHOW}; null while open. A retail branch order (Session 2026-12-12, D-016)
+ * uses {@code COMPLETED} once handed over and {@code VALID_CANCELLATION} once cancelled after payment, otherwise null.
  * Session 2026-11-22 (FR-047): {@code programDiscount = autoDiscount + voucherDiscount}, the part's shares of the
  * automatic discount and of the voucher.
  */

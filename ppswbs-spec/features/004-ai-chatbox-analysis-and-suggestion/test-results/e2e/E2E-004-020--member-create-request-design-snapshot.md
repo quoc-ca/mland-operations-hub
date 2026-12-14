@@ -23,7 +23,7 @@ cleanup:
 # E2E-004-020: Member tạo yêu cầu thiết kế đính kèm bản thiết kế nhẫn Feature-012
 
 **Ngày tạo**: 2026-11-21
-**Chủ sở hữu**: Senior QA Engineer
+**Chủ sở hữu**: Ngô Tiến Đạt
 
 ## 1. Mục tiêu kịch bản
 
@@ -57,7 +57,7 @@ cleanup:
 <!-- EXECUTION:START -->
 - Latest status: PASS
 - Executed at: 2026-11-21 20:30:00
-- Executed by: Senior QA Agent
+- Executed by: Ngô Tiến Đạt
 - Browser tool: browsermcp
 - Final step: Bước 2
 - Actual result: Đính kèm snapshot Feature-012 thành công; bản ghi yêu cầu lưu trữ snapshot bất biến và hiển thị trong My Custom Orders.

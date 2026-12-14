@@ -286,92 +286,63 @@ export function designReviewApi(request) {
 
     /**
      * Submit revision after clarification request (Feature-004 Revision Flow).
-     * Supports updating description, attaching a different ring design reference, and uploading new images.
+     * Supports updating description, attaching a different ring design reference,
+     * removing prior images, and uploading new images.
      */
-    async reviseCustomDesignRequest(requestId, { description, designReference, designVersion, clarificationResponse, images = [] }, { idempotencyKey, ifMatchVersion, requestReference } = {}) {
+    async reviseCustomDesignRequest(
+      requestId,
+      { description, designReference, designVersion, clarificationResponse, consentVersion, removedImageReferences = [], images = [] },
+      { idempotencyKey, ifMatchVersion } = {}
+    ) {
       const headers = {};
-      if (ifMatchVersion) {
+      if (ifMatchVersion !== undefined && ifMatchVersion !== null) {
         headers['If-Match-Version'] = String(ifMatchVersion);
       }
 
-      if (Array.isArray(images) && images.length > 0) {
-        // Automatically persist clarification images for multi-browser and staff visibility
-        const serializableImages = images.map((img, idx) => ({
-          id: img.id || `img_${idx}`,
-          imageReference: img.imageReference || `IMG-REV-${idx}-${Date.now().toString(36).toUpperCase()}`,
-          name: img.name || img.file?.name || `Ảnh đính kèm ${idx + 1}`,
-          originalFilename: img.name || img.file?.name || `Ảnh đính kèm ${idx + 1}`,
-          size: img.size || img.file?.size || 0,
-          dataUrl: img.dataUrl || img.imageUrl || img.previewUrl,
-          imageUrl: img.dataUrl || img.imageUrl || img.previewUrl,
-          qualityStatus: img.qualityStatus || img.quality?.status || 'PASS',
-          qualityScore: img.qualityScore ?? img.quality?.score ?? 100,
-        }));
-        this.saveClarificationImages(requestId, serializableImages, { requestReference }).catch(() => {});
+      const normalizedRemoved = Array.isArray(removedImageReferences)
+        ? removedImageReferences.map((r) => (typeof r === 'string' ? r.trim() : '')).filter(Boolean)
+        : [];
 
-        try {
-          const form = new FormData();
-          if (description !== undefined && description !== null) form.append('description', description);
-          if (designReference !== undefined && designReference !== null) form.append('designReference', designReference);
-          if (designVersion !== undefined && designVersion !== null) form.append('designVersion', String(designVersion));
-          if (clarificationResponse !== undefined && clarificationResponse !== null) form.append('clarificationResponse', clarificationResponse);
-          images.forEach(f => {
-            const fileObj = f.file || f;
-            if (fileObj instanceof Blob || fileObj instanceof File) {
-              form.append('images', fileObj);
-            }
-          });
-          return await request(`/api/v1/custom-design-requests/${encodeURIComponent(requestId)}`, {
-            method: 'POST',
-            form,
-            idempotencyKey,
-            headers,
-            auth: true,
-          });
-        } catch (err) {
-          // If server rejects multipart (e.g. 500, 415 or 400), gracefully fallback to JSON
-          console.warn('Multipart revision submission failed, falling back to JSON:', err);
+      if (Array.isArray(images) && images.length > 0) {
+        const form = new FormData();
+        if (description !== undefined && description !== null) form.append('description', description);
+        if (designReference !== undefined && designReference !== null) form.append('designReference', designReference);
+        if (designVersion !== undefined && designVersion !== null) form.append('designVersion', String(designVersion));
+        if (clarificationResponse !== undefined && clarificationResponse !== null) form.append('clarificationResponse', clarificationResponse);
+        if (consentVersion !== undefined && consentVersion !== null && consentVersion !== '') {
+          form.append('consentVersion', consentVersion);
         }
+        normalizedRemoved.forEach((ref) => form.append('removedImageReferences', ref));
+        images.forEach((f) => {
+          const fileObj = f.file || f;
+          if (fileObj instanceof Blob || fileObj instanceof File) {
+            form.append('images', fileObj);
+          }
+        });
+        return request(`/api/v1/custom-design-requests/${encodeURIComponent(requestId)}`, {
+          method: 'POST',
+          form,
+          idempotencyKey,
+          headers,
+          auth: true,
+        });
+      }
+
+      const body = { description, designReference, designVersion, clarificationResponse };
+      if (consentVersion !== undefined && consentVersion !== null && consentVersion !== '') {
+        body.consentVersion = consentVersion;
+      }
+      if (normalizedRemoved.length > 0) {
+        body.removedImageReferences = normalizedRemoved;
       }
 
       return request(`/api/v1/custom-design-requests/${encodeURIComponent(requestId)}`, {
         method: 'POST',
-        body: { description, designReference, designVersion, clarificationResponse },
+        body,
         idempotencyKey,
         headers,
         auth: true,
       });
-    },
-
-    /**
-     * Save clarification images for cross-browser / staff visibility.
-     */
-    async saveClarificationImages(requestId, images, { requestReference } = {}) {
-      try {
-        return await request(`/api/v1/clarification-images/${encodeURIComponent(requestId)}`, {
-          method: 'POST',
-          body: { images, requestReference },
-          auth: true,
-        });
-      } catch (e) {
-        console.warn('Could not persist clarification images to server:', e);
-        return { ok: false };
-      }
-    },
-
-    /**
-     * Get clarification images for a request.
-     */
-    async getClarificationImages(requestId) {
-      try {
-        const res = await request(`/api/v1/clarification-images/${encodeURIComponent(requestId)}`, {
-          method: 'GET',
-          auth: true,
-        });
-        return Array.isArray(res) ? res : [];
-      } catch (e) {
-        return [];
-      }
     },
 
     /**
@@ -439,12 +410,26 @@ export function designReviewApi(request) {
     },
 
     /**
-     * Calculate dynamic GHTK shipping fee for a selected Member address.
+     * List active branches for custom order store pickup.
      */
-    quoteCustomOrderShipping(customOrderId, { addressId }) {
+    getCustomOrderPickupBranches() {
+      return request('/api/v1/members/me/custom-orders/pickup-branches', {
+        method: 'GET',
+        auth: true,
+      });
+    },
+
+    /**
+     * Calculate shipping quote / validate delivery zone (SHOP_DELIVERY 30,000đ flat fee, PICKUP 0đ).
+     */
+    quoteCustomOrderShipping(customOrderId, { fulfilmentMethod = 'SHOP_DELIVERY', deliveryWindow = 'ANY_TIME', addressId, pickupLocationId } = {}) {
+      const body = { fulfilmentMethod };
+      if (deliveryWindow) body.deliveryWindow = deliveryWindow;
+      if (addressId !== undefined && addressId !== null) body.addressId = addressId;
+      if (pickupLocationId !== undefined && pickupLocationId !== null) body.pickupLocationId = pickupLocationId;
       return request(`/api/v1/members/me/custom-orders/${encodeURIComponent(customOrderId)}/shipping-quote`, {
         method: 'POST',
-        body: { addressId },
+        body,
         auth: true,
       });
     },
@@ -452,14 +437,28 @@ export function designReviewApi(request) {
     /**
      * Initiate full payment for a Custom Order quote (100% full payment: quotedAmount + shippingFee).
      */
-    startCustomOrderPayment(customOrderId, { addressId, shippingQuoteId, idempotencyKey } = {}) {
+    startCustomOrderPayment(customOrderId, { fulfilmentMethod, deliveryWindow, pickupLocationId, addressId, shippingQuoteId, idempotencyKey } = {}) {
       const body = {};
+      if (fulfilmentMethod) body.fulfilmentMethod = fulfilmentMethod;
+      if (deliveryWindow) body.deliveryWindow = deliveryWindow;
+      if (pickupLocationId !== undefined && pickupLocationId !== null) body.pickupLocationId = pickupLocationId;
       if (addressId !== undefined && addressId !== null) body.addressId = addressId;
       if (shippingQuoteId !== undefined && shippingQuoteId !== null) body.shippingQuoteId = shippingQuoteId;
       return request(`/api/v1/members/me/custom-orders/${encodeURIComponent(customOrderId)}/payment`, {
         method: 'POST',
         body,
         idempotencyKey: idempotencyKey || 'cust_pay_' + Date.now(),
+        auth: true,
+      });
+    },
+
+    /**
+     * Member switches an active SHOP_DELIVERY order to indefinite store PICKUP.
+     */
+    switchCustomOrderToPickup(customOrderId) {
+      return request(`/api/v1/members/me/custom-orders/${encodeURIComponent(customOrderId)}/switch-to-pickup`, {
+        method: 'POST',
+        body: {},
         auth: true,
       });
     },
@@ -478,7 +477,7 @@ export function designReviewApi(request) {
 
     /**
      * List custom orders for staff/manager operations queue.
-     * Can be filtered by status: PAID, IN_PRODUCTION, READY_FOR_FULFILMENT, READY_FOR_CARRIER, DELIVERING, CLOSED, CANCELLED, ALL.
+     * Can be filtered by status: PAID, IN_PRODUCTION, READY_FOR_FULFILMENT, READY_FOR_PICKUP, CLOSED, CANCELLED, ALL.
      */
     async listOperationalCustomOrders({ status = '' } = {}, auth = true) {
       const query = status ? `?status=${encodeURIComponent(status)}` : '';
@@ -519,12 +518,35 @@ export function designReviewApi(request) {
     },
 
     /**
-     * Advance custom order shipment to READY_FOR_CARRIER (Staff handoff).
+     * Transition custom order shipment (SHOP_DELIVERY / PICKUP).
      */
-    async advanceCustomOrderShipmentToReadyForCarrier(customOrderId, auth = true) {
+    async transitionCustomOrderShipment(customOrderId, payload, auth = true) {
       return request(`/api/v1/staff/custom-orders/${encodeURIComponent(customOrderId)}/shipment/transitions`, {
         method: 'POST',
+        body: payload,
         auth,
+      });
+    },
+
+    /**
+     * Manager: list custom order manual refund requests.
+     */
+    listManagerCustomRefunds(status) {
+      const query = status && status !== 'ALL' ? `?status=${encodeURIComponent(status)}` : '';
+      return request(`/api/v1/manager/custom-refunds${query}`, {
+        method: 'GET',
+        auth: true,
+      });
+    },
+
+    /**
+     * Manager: mark a custom order refund request as REFUNDED with VNPay refund transaction code.
+     */
+    confirmCustomOrderRefund(refundReference, refundTxCode) {
+      return request(`/api/v1/manager/custom-refunds/${encodeURIComponent(refundReference)}/confirm`, {
+        method: 'POST',
+        body: { refundTxCode },
+        auth: true,
       });
     },
   };

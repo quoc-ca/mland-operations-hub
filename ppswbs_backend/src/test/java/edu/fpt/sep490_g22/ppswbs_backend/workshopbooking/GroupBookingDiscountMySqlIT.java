@@ -233,7 +233,7 @@ class GroupBookingDiscountMySqlIT {
                 "op-" + UUID.randomUUID(), "corr-late"));
 
         assertThat(reviews.findAll()).singleElement().satisfies(r -> {
-            assertThat(r.getOutcome()).isEqualTo(LatePaymentReview.PENDING_MANAGER);
+            assertThat(r.getOutcome()).isEqualTo(LatePaymentReview.REFUND_REQUESTED);
             assertThat(r.getFailedConditions()).contains("AMOUNT");
         });
         assertThat(groups.findByGroupCode(code).orElseThrow().getGroupStatus()).isEqualTo(BookingStatus.EXPIRED);

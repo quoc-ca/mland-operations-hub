@@ -59,10 +59,8 @@ public class RetailCheckoutQuoteValidator {
         Map<LineKey, Integer> quotedLines = new HashMap<>();
         for (RetailCheckoutQuoteBranch branch : quote.getBranches()) {
             var choice = choices.remove(branch.getLocationId());
-            if (choice == null || !Objects.equals(choice.method(), branch.getFulfilmentMethod())
-                || !Objects.equals(choice.shippingQuoteId(), branch.getShippingQuoteId())
-                || !branch.matchesRecipient(choice.recipient())) throw stale();
-            if ("GHTK".equals(branch.getFulfilmentMethod()) && !validRecipient(choice.recipient())) throw stale();
+            if (!choiceMatchesBranch(choice, branch)) throw stale();
+            if (!"PICKUP".equals(branch.getFulfilmentMethod()) && !validRecipient(choice.recipient())) throw stale();
             for (var item : branch.getItems()) {
                 var key = new LineKey(branch.getLocationId(), item.getVariantId());
                 if (quotedLines.put(key, item.getQuantity()) != null) throw stale();
@@ -87,7 +85,21 @@ public class RetailCheckoutQuoteValidator {
     }
 
     /**
-     * Optional at quote time; required when the Member accepts a GHTK branch order. Same rule as the preview
+     * The Member's choice for a branch is the one the quote branch was made for: pickup for PICKUP, delivery (or the
+     * earlier GHTK value) for SHOP_DELIVERY/GHTK, the same GHTK quote id, the same saved address and recipient, and
+     * for a shop delivery the same window (Session 2026-12-09).
+     */
+    public static boolean choiceMatchesBranch(CheckoutDtos.BranchOrderCheckoutInput choice, RetailCheckoutQuoteBranch branch) {
+        if (choice == null || !RetailDeliveryPolicy.choiceMatches(choice.method(), branch.getFulfilmentMethod())
+            || !Objects.equals(choice.shippingQuoteId(), branch.getShippingQuoteId())
+            || !branch.matchesRecipient(choice.recipient())) return false;
+        if (!RetailDeliveryPolicy.SHOP_DELIVERY.equals(branch.getFulfilmentMethod())) return true;
+        var window = RetailDeliveryPolicy.windowOrNull(choice.deliveryWindow());
+        return window != null && window.name().equals(branch.getDeliveryWindow());
+    }
+
+    /**
+     * Optional at quote time; required when the Member accepts a delivery branch order. Same rule as the preview
      * (Session 2026-11-14, two-level address): province and ward/commune required, district optional, and a short
      * street address such as "nhà số 3" is valid.
      */

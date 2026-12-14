@@ -11,11 +11,31 @@ import {
 } from './groupDisplay';
 import { EMPTY_CONTACT, validateBookingContact } from './contactValidation';
 import { FIELD_STYLE, PhoneInput } from './PhoneInput';
+import './workshopCheckout.css';
+
+function formatCheckoutSession(startIso, endIso, language) {
+  const start = new Date(startIso);
+  const end = endIso ? new Date(endIso) : null;
+  if (Number.isNaN(start.getTime())) return formatSessionWindow(startIso, endIso, language);
+  const pad = n => String(n).padStart(2, '0');
+  const startTime = `${pad(start.getHours())}:${pad(start.getMinutes())}`;
+  const endTime = end && !Number.isNaN(end.getTime()) ? `${pad(end.getHours())}:${pad(end.getMinutes())}` : '';
+  const timePart = endTime ? `${startTime} – ${endTime}` : startTime;
+  const dd = pad(start.getDate());
+  const mm = pad(start.getMonth() + 1);
+  const yyyy = start.getFullYear();
+  if (language === 'en') {
+    const weekday = start.toLocaleDateString('en-US', { weekday: 'short' });
+    return `${timePart} · ${weekday}, ${dd}/${mm}/${yyyy}`;
+  }
+  const dayNames = ['Chủ nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
+  const weekday = dayNames[start.getDay()];
+  return `${timePart} - ${weekday}, Ngày ${dd} Tháng ${mm} Năm ${yyyy}`;
+}
 
 /**
  * The quote of a cart, shown before confirmation (003.1 FR-030, FR-033–FR-037). Every amount is a server fact from
- * `POST /api/v1/workshop-cart-quotes`; this panel only labels it. Both ways into a booking use this panel: "Đặt ngay"
- * shows it on the package screen, and the cart page shows it for several lines (FR-045).
+ * `POST /api/v1/workshop-cart-quotes`; this panel only labels it.
  */
 export function CartQuotePanel({
   quote,
@@ -34,24 +54,25 @@ export function CartQuotePanel({
   const t = useT(messages);
   const { language } = useLanguage();
   const format = useFormat();
-  // A field is checked as soon as it loses focus; once touched, its message follows what is typed.
   const [touched, setTouched] = useState({});
   const vnd = value => format.money(String(Math.round(Number(value || 0))));
   if (!quote) return null;
+
   const heading = title || t('quote.defaultTitle');
   const deferred = isDeferredGroup(quote.paymentMode);
   const free = isFreeGroup(quote.paymentMode);
   const contactValue = contact || EMPTY_CONTACT;
   const liveErrors = validateBookingContact(contactValue, language);
+  const contactValid = Object.keys(liveErrors).length === 0;
   const fieldError = field => (touched[field] ? liveErrors[field] : validationErrors[field]);
   const touch = field => () => setTouched(current => (current[field] ? current : { ...current, [field]: true }));
 
   return (
-    <section className="workspace-card cart-quote" aria-label={heading} style={{ marginTop: '20px', borderTop: '4px solid #002967' }}>
-      <h2 style={{ marginTop: 0 }}>{heading}</h2>
+    <section className="wkc-card cart-quote" aria-label={heading}>
+      <h2 className="wkc-h2">{heading}</h2>
 
       {failingLines.length > 0 && failingCode === 'PACKAGE_NOT_AVAILABLE_AT_LOCATION' && (
-        <div role="alert" style={{ color: '#b00' }}>
+        <div role="alert" className="wkc-error-text">
           <p style={{ margin: 0 }}>
             {t('quote.notAvailable', { lines: failingLines.map(index => t('quote.lineN', { n: Number(index) + 1 })).join(', ') })}
           </p>
@@ -63,99 +84,102 @@ export function CartQuotePanel({
         </div>
       )}
       {failingLines.length > 0 && failingCode !== 'PACKAGE_NOT_AVAILABLE_AT_LOCATION' && (
-        <p role="alert" style={{ color: '#b00' }}>
+        <p role="alert" className="wkc-error-text" style={{ margin: 0 }}>
           {t('quote.noCapacity', { lines: failingLines.map(index => t('quote.lineLower', { n: Number(index) + 1 })).join(', ') })}
         </p>
       )}
 
-      <div style={{ display: 'grid', gap: '14px' }}>
+      <div className="wkc-quote-lines">
         {(quote.lines || []).map(line => (
-          <article key={line.lineIndex} style={{ border: '1px solid #e3e3e3', padding: '14px 16px', background: '#fff' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
-              <strong style={{ color: '#002967' }}>{line.packageName || t('quote.package', { id: line.packageId })}</strong>
-              <span className="muted">{t('quote.ticketsPrice', { count: line.participantCount, price: vnd(line.pricePerParticipantVnd) })}</span>
+          <article key={line.lineIndex} className="wkc-quote-line-card">
+            <div className="wkc-quote-line-head">
+              <h3 className="wkc-quote-line-title">{line.packageName || t('quote.package', { id: line.packageId })}</h3>
+              <span className="wkc-quote-line-sub">{t('quote.ticketsPrice', { count: line.participantCount, price: vnd(line.pricePerParticipantVnd) })}</span>
             </div>
             {Array.isArray(line.sessions) && line.sessions.length > 0 && (
-              <ul className="muted" style={{ margin: '8px 0 0', paddingLeft: '20px', fontSize: '13px' }}>
+              <ul className="wkc-quote-sessions">
                 {line.sessions.map(session => (
                   <li key={session.sessionReference}>
-                    {t('quote.session', { n: session.ordinal, window: formatSessionWindow(session.scheduledStart, session.scheduledEnd, language) })}
+                    {formatCheckoutSession(session.scheduledStart, session.scheduledEnd, language)}
                   </li>
                 ))}
               </ul>
             )}
 
-            <div style={{ overflowX: 'auto' }}>
-            <table className="cart-quote-tickets" style={{ width: '100%', marginTop: '10px', fontSize: '14px', borderCollapse: 'collapse' }}>
-              <thead>
-                <tr style={{ textAlign: 'left' }}>
-                  <th scope="col">{t('quote.th.ticket')}</th>
-                  <th scope="col">{t('quote.th.price')}</th>
-                  <th scope="col">{t('quote.th.payNow')}</th>
-                  <th scope="col">{t('quote.th.remaining')}</th>
-                  <th scope="col">{t('quote.th.kind')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {(line.tickets || []).map(ticket => (
-                  <tr key={`${line.lineIndex}-${ticket.participantOrdinal}`} style={{ borderTop: '1px solid #f0f0f0' }}>
-                    <td>{t('quote.person', { n: ticket.participantOrdinal })}</td>
-                    <td>{vnd(ticket.finalPriceVnd)}</td>
-                    <td>{vnd(ticket.collectedAtBookingVnd)}</td>
-                    <td>{vnd(ticket.remainingVnd)}</td>
-                    <td><span className="status">{collectionKindLabel(ticket.collectionKind, language)}</span></td>
+            <div className="wkc-table-wrap">
+              <table className="wkc-tickets-table cart-quote-tickets">
+                <thead>
+                  <tr>
+                    <th scope="col">{t('quote.th.ticket')}</th>
+                    <th scope="col">{t('quote.th.price')}</th>
+                    <th scope="col">{t('quote.th.payNow')}</th>
+                    <th scope="col">{t('quote.th.remaining')}</th>
+                    <th scope="col">{t('quote.th.kind')}</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody>
+                  {(line.tickets || []).map(ticket => (
+                    <tr key={`${line.lineIndex}-${ticket.participantOrdinal}`}>
+                      <td>{t('quote.person', { n: ticket.participantOrdinal })}</td>
+                      <td>{vnd(ticket.finalPriceVnd)}</td>
+                      <td>{vnd(ticket.collectedAtBookingVnd)}</td>
+                      <td>{vnd(ticket.remainingVnd)}</td>
+                      <td><span className="status">{collectionKindLabel(ticket.collectionKind, language)}</span></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           </article>
         ))}
       </div>
 
-      <div style={{ marginTop: '16px', lineHeight: '2' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+      <div className="wkc-totals">
+        <div className="wkc-total-row">
           <span>{t('quote.gross')}</span><strong>{vnd(quote.grossVnd)}</strong>
         </div>
         {Number(quote.autoDiscountVnd || 0) > 0 && (
-          <div style={{ display: 'flex', justifyContent: 'space-between', color: '#2b8a3e' }}>
+          <div className="wkc-total-row is-auto-discount">
             <span>{t('quote.auto')}</span><span>−{vnd(quote.autoDiscountVnd)}</span>
           </div>
         )}
         {Number(quote.voucherDiscountVnd || 0) > 0 && (
-          <div style={{ display: 'flex', justifyContent: 'space-between', color: '#2b8a3e' }}>
+          <div className="wkc-total-row is-voucher-discount">
             <span>{t('quote.voucher')}</span><span>−{vnd(quote.voucherDiscountVnd)}</span>
           </div>
         )}
         {Number(quote.pointDiscountVnd || 0) > 0 && (
-          <div style={{ display: 'flex', justifyContent: 'space-between', color: '#2b8a3e' }}>
+          <div className="wkc-total-row is-point-discount">
             <span>{t('quote.points', { count: format.number(String(quote.pointsUsed || 0)) })}</span>
             <span>−{vnd(quote.pointDiscountVnd)}</span>
           </div>
         )}
-        <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 'bold' }}>
+        <div className="wkc-total-row is-after-discount">
           <span>{t('quote.finalTotal')}</span><span>{vnd(quote.finalTotalVnd)}</span>
         </div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', color: '#002967', fontWeight: 'bold', borderTop: '1px solid #eee', paddingTop: '8px' }}>
+
+        <hr className="wkc-total-divider" />
+
+        <div className="wkc-total-row is-deposit">
           <span>{t('quote.payNow')}</span><span>{vnd(quote.groupCollectionVnd)}</span>
         </div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', color: '#595959', fontSize: '13px' }}>
+        <div className="wkc-total-row is-remaining">
           <span>{t('quote.remaining')}</span><span>{vnd(quote.remainingAtCheckoutVnd)}</span>
         </div>
       </div>
 
       {deferred ? (
-        <p role="note" style={{ marginTop: '12px', padding: '12px 14px', background: '#f0f5ff', borderLeft: '4px solid #002967' }}>
+        <p role="note" className="wkc-notice-info">
           {deferredNotice(quote.remainingAtCheckoutVnd, language)}
         </p>
       ) : (
-        <p role="note" style={{ marginTop: '12px', padding: '12px 14px', background: '#fffbe6', borderLeft: '4px solid #faad14' }}>
+        <p role="note" className="wkc-notice-warn">
           {free ? t('quote.free') : ''}{nonRefundableNotice(language)}
         </p>
       )}
 
-      <div className="form-grid" style={{ marginTop: '16px', alignItems: 'start' }}>
-        <label>
+      <div className="wkc-contact-grid">
+        <label className="wkc-field">
           {t('quote.email')}
           <input
             type="email"
@@ -164,12 +188,11 @@ export function CartQuotePanel({
             onBlur={touch('contactEmail')}
             disabled={confirming}
             required
-            style={{ ...FIELD_STYLE, width: '100%' }}
+            style={FIELD_STYLE}
           />
-          {fieldError('contactEmail') && <small style={{ color: '#b00' }}>{fieldError('contactEmail')}</small>}
+          {fieldError('contactEmail') && <small className="wkc-field-error">{fieldError('contactEmail')}</small>}
         </label>
-        {/* A div, not a label: a label around the country select would name it "contact phone number" too. */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '7px', fontSize: '14px', fontWeight: 700 }}>
+        <div className="wkc-field">
           <label htmlFor="booking-contact-phone">{t('quote.phone')}</label>
           <PhoneInput
             id="booking-contact-phone"
@@ -181,15 +204,15 @@ export function CartQuotePanel({
             disabled={confirming}
             required
           />
-          {fieldError('contactPhone') && <small style={{ color: '#b00' }}>{fieldError('contactPhone')}</small>}
+          {fieldError('contactPhone') && <small className="wkc-field-error">{fieldError('contactPhone')}</small>}
         </div>
       </div>
-      <p className="muted" style={{ fontSize: '13px' }}>
+      <p className="muted" style={{ fontSize: '13px', margin: 0 }}>
         {t('quote.companions')}
       </p>
 
       {confirmError && (
-        <div role="alert" style={{ marginTop: '12px', color: '#b00' }}>
+        <div role="alert" className="wkc-error-text">
           <strong>{confirmError.code || t('quote.cannotConfirm')}</strong>
           <p style={{ margin: '4px 0 0' }}>{confirmError.messageKey ? t(confirmError.messageKey) : confirmError.message}</p>
           {confirmError.correlationId && (
@@ -198,12 +221,12 @@ export function CartQuotePanel({
         </div>
       )}
 
-      <div className="actions" style={{ marginTop: '16px', display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-        <button type="button" className="button primary" onClick={onConfirm} disabled={confirming}>
+      <div className="actions" style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+        <button type="button" className="wkc-btn-dark" onClick={onConfirm} disabled={confirming || !contactValid}>
           {confirming ? t('quote.confirming') : t('quote.confirm')}
         </button>
         {onCancel && (
-          <button type="button" className="button outline" onClick={onCancel} disabled={confirming}>
+          <button type="button" className="wkc-btn-outline" onClick={onCancel} disabled={confirming}>
             {t('quote.reselect')}
           </button>
         )}

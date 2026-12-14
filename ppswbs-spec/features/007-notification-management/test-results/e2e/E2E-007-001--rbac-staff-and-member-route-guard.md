@@ -19,6 +19,8 @@ cleanup:
   method: none
 ---
 
+> **[DEPRECATED / SUPERSEDED — 2026-12-13]** Test cũ kỳ vọng `STAFF`/`MEMBER` mở URL `/admin/notifications/*` sẽ giữ nguyên URL và hiện thông báo `"Truy cập bị từ chối"`, trái với `spec.md` (`Route masking synchronization 2026-11-20` yêu cầu thay thế đường dẫn sang `/404`). Thay thế kiểm chứng route guard + API RBAC trong `E2E-007-018`.
+
 # E2E-007-001: Staff role access denial on notification management admin routes
 
 **Ngày tạo**: 2026-11-09  

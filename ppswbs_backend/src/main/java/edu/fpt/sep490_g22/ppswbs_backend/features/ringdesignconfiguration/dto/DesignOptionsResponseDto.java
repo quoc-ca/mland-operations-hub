@@ -157,6 +157,8 @@ public class DesignOptionsResponseDto {
     @Builder
     public static class ModelOptionDto {
         private String modelReference;
+        @Builder.Default
+        private String renderMode = "2D";
         private String name;
         private String description;
         private String imageUrl;
@@ -166,6 +168,9 @@ public class DesignOptionsResponseDto {
         private List<ComponentSelectionDto> defaultComponents = new ArrayList<>();
         @Builder.Default
         private List<AttachmentSelectionDto> defaultAttachments = new ArrayList<>();
+        private Integer sectorCount;
+        private List<RingSectorDto> sectors;
+        private List<Gemstone3dPlacementDto> gemstones3d;
         private String difficultyScore;
         private String difficultyLevel;
         @Builder.Default

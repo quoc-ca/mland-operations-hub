@@ -60,6 +60,21 @@ class TicketMlandRemedyControllerTest {
                 .hasMessageContaining("IDEMPOTENCY_KEY_REQUIRED");
     }
 
+    /** Staging 2026-12-01: the 003.1 buyer verification reference is a UUID and must pass the answer DTO. */
+    @Test
+    void answerRequest_acceptsTheUuidBuyerVerificationReferenceIssuedBy003_1() {
+        try (var factory = jakarta.validation.Validation.buildDefaultValidatorFactory()) {
+            var validator = factory.getValidator();
+            var uuidProof = new TicketRemedyAnswerRequestDto(TicketRemedyAnswer.REFUND,
+                    java.util.UUID.randomUUID().toString());
+            var tooLong = new TicketRemedyAnswerRequestDto(TicketRemedyAnswer.REFUND, "x".repeat(257));
+
+            assertThat(validator.validate(uuidProof)).isEmpty();
+            assertThat(validator.validate(tooLong)).extracting(v -> v.getMessage())
+                    .containsExactly("BUYER_VERIFICATION_REFERENCE_INVALID");
+        }
+    }
+
     @Test
     void answerOffer_nullIdempotencyKey_throwsValidationException() {
         TicketRemedyAnswerRequestDto request = new TicketRemedyAnswerRequestDto(TicketRemedyAnswer.REFUND, null);

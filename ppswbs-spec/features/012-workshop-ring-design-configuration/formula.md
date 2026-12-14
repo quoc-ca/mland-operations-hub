@@ -237,18 +237,17 @@ This is presentation logic only. It does not modify the server score.
 
 Recommendation is a separate rule from difficulty calculation:
 
+The configurable thresholds are the four ordered level cutoffs (`easyMax < mediumMax < hardMax < veryHardMax`). Legacy `waxAbove` and `silverClayGemstonesAbove` policy parameters are retired. Workshop recommendation mapping per craftable tier (`EASY`, `MEDIUM`, `HARD`, `VERY_HARD`) is managed separately by Manager (`spec.md` §4.3):
+
 ```text
-if difficultyScore > 11:
+if difficultyScore > veryHardMax:
     show TOO_RISKY; no workshop recommendation
-else if difficultyScore > 9:
-    recommend Wax Casting
-else if total gemstone quantity > 5:
-    recommend Silver Clay
 else:
-    recommend the applicable Signature package
+    resolve Manager's mapped published 003.2 workshop package for difficultyLevel
+    (fallback to /workshops if unmapped or unpublished)
 ```
 
-This is the order observed in the current frontend, including the `>11` no-workshop state. When Wax and Silver Clay conditions are both true below that safety cutoff, Wax is primary. The Wax Casting message must explain that the workshop requires two sessions on different days. The recommendation is advisory and must not hide general workshop discovery or create booking/payment state.
+There are no material-based (`MAT-COPPER` / `MAT-STAINLESS-STEEL`) or gemstone-count (`> 5`) overrides. The recommendation is strictly advisory and never hides general workshop discovery or creates booking/payment state.
 
 ## 8. Important implementation observations
 
@@ -258,41 +257,58 @@ This is the order observed in the current frontend, including the `>11` no-works
 - The frontend displays the score as `/10`, but the backend does not clamp the value to that range. This is a presentation inconsistency that should be resolved in a future approved change if a strict 0–10 scale is required.
 - Current coefficients and classification/recommendation thresholds are not yet administered through an API. The Manager-owned wording in historical artifacts is superseded for the proposed policy by Section 9; it is not evidence of a completed permission change.
 
-## 9. Proposed Admin-owned policy — 2026-11-26
+## 9. Admin-owned difficulty policy & Manager tier mapping — updated 2026-12-12
 
-The additive expression in Section 2 and four-decimal `HALF_UP` rounding remain
-fixed. An Admin may change each material, shape, gemstone and attachment
-contribution, the `0.5000` engraving coefficient, the `0.3000` per-image
-coefficient, the level cutoffs, the Wax Casting score cutoff and Silver Clay
-gemstone-count cutoff. Quantities remain design input, not Admin settings.
-No arbitrary formula expression, new contribution type, normalization or clamp
-is offered in this change.
+The additive expression in Section 2 (and Section 10 for 3D) and four-decimal `HALF_UP` rounding remain fixed. An Admin may change each material, shape, gemstone, attachment, 3D profile, and 3D texture contribution, the `0.5000` engraving coefficient, the `0.3000` per-image coefficient, the `0.2500` multi-sector bonus, and the four ordered level cutoffs (`easyMax`, `mediumMax`, `hardMax`, `veryHardMax`). Legacy `waxAbove` and `silverClayGemstonesAbove` cutoffs are retired. Quantities remain design input, not Admin settings. No arbitrary formula expression, new contribution type, normalization or clamp is offered.
 
-The initial policy copies the currently seeded scores and coefficients, with
-level cutoffs `3`, `6`, `9`, `11`, Wax cutoff `9` and gemstone-count cutoff `5`.
-The score remains unbounded above; customer labels omit `/10`. The server
-classifies and recommends from the same immutable policy version used to
-calculate a newly saved score. The ordered decision is: score above the
-too-risky cutoff means no workshop recommendation; otherwise score above Wax
-cutoff means Wax Casting when that workshop supports the saved material;
-otherwise gemstone count above its cutoff means Silver Clay for the silver
-family, with explicit S999 workshop-material disclosure for an S925 design;
-otherwise use the applicable Signature mapping. With no approved compatible
-package, return `NO_COMPATIBLE_PACKAGE` and consultation/general discovery.
-Copper and Steel 316L currently follow that no-package path at every score.
-Equality stays in the lower category at every `>` boundary.
-The candidate preview and publication also evaluate every active published
-model from its full default material, shape, gemstone and attachment inputs.
-Every model must have complete contributions and score at or below the
-candidate too-risky cutoff. Representative standard examples alone cannot
-prove that invariant. An unscored newly active option may be visible but
-disabled only when no active published model depends on it.
+The initial policy copies the currently seeded scores and coefficients, with level cutoffs `3`, `6`, `9`, `11`. The score remains unbounded above; customer labels omit `/10`. The server classifies `difficultyLevel` from the immutable policy version used to calculate the saved score, while the recommended workshop package is resolved dynamically from Manager's current 1-to-1 tier mapping (`EASY`, `MEDIUM`, `HARD`, `VERY_HARD` → published `003.2` workshop package). `TOO_RISKY` (`score > veryHardMax`) never maps to a workshop package. Equality stays in the lower category at every `>` boundary.
 
-The previous Section 7 draft listed gemstone count first although its prose
-said Wax wins when both apply. Section 7 now records the observed frontend
-order; the proposed policy makes that order server-owned and configurable only
-at its numeric cutoffs. This is a proposed contract change until the
-Feature-012 design pack is approved. Historical scores and policy versions are
-not recalculated merely because the Admin publishes new values. Artisan ratings
-may later be compared
-with predicted scores; configuration capability alone is not accuracy evidence.
+The candidate preview and publication also evaluate every active published model from its full default material, shape, gemstone and attachment inputs. Every model must have complete contributions and score at or below the candidate `veryHardMax` (`TOO_RISKY` cutoff). Representative standard examples alone cannot prove that invariant. An unscored newly active option may be visible but disabled only when no active published model depends on it.
+
+Historical scores and policy versions are not recalculated merely because the Admin publishes new values. Artisan ratings may later be compared with predicted scores; configuration capability alone is not accuracy evidence.
+
+## 10. Interactive 3D Formulas (`renderMode == '3D'`) — Approved 2026-12-08
+
+When `renderMode == '3D'`, Feature-012 evaluates `sectors[0..N-1]` (`1 <= N <= 8`), `gemstones3d`, `attachments`, and transformed `engraving` items using policy version `'2026.12-v2.0'` or later.
+
+### 10.1 Multi-sector integral volumetric mass
+
+```text
+perimeterMm = parseInt(ringSize) + 40.0
+innerRadiusMm = perimeterMm / (2 * π)
+sectorVolumeMm3(i) = (perimeterMm + π * T_i) * T_i * W_i
+volumeCm3 = (1 / N) * Σ_{i=0}^{N-1} sectorVolumeMm3(i) / 1000.0
+estimatedWeightGrams = round(volumeCm3 * materialDensity, 2 decimal places, HALF_UP)
+```
+
+Base 3.00g allowance, `120,000 VND/g` excess rate, and `V143` add-on pricing (`0 VND` for shapes/profiles/textures/sector splits, `50,000 VND`/gemstone, `100,000 VND`/attachment, `80,000 VND` standard engraving, `100,000 VND`/custom image) are identical to 2D.
+
+### 10.2 3D Difficulty Score & Multi-Sector Bonus
+
+Let `distinctSectorCount` be the number of unique tuples `(bandWidthMm, thicknessMm, profileShape, surfaceTexture)` across `sectors[0..N-1]`.
+
+```text
+S_shapeMax = max_{i=0..N-1} (score(PROFILE_3D, profile_i) + score(TEXTURE_3D, texture_i))
+S_sectorDiff = multiSectorBonus * max(0, distinctSectorCount - 1)   // default multiSectorBonus = 0.2500
+D_3D = M
+     + S_shapeMax
+     + S_sectorDiff
+     + Σ(G_i × Q_i)
+     + Σ(A_j × N_j)
+     + (engravingBonus × E)
+     + (customImageBonusPerImage × I)
+```
+
+Seeded `'2026.12-v2.0'` defaults:
+- `PROFILE_3D`: `domed` `1.0000`, `flat` `1.0000`, `comfort` `1.2000`, `beveled` `1.3000`, `concave` `1.4000`, `knife-edge` `1.5000`.
+- `TEXTURE_3D`: `polished` `0.0000`, `matte` `0.3000`, `brushed` `0.4000`, `ribbed` `0.7000`, `hammered` `0.8000`, `ball-peen` `0.8000`, `knurled` `0.9000`.
+
+### 10.3 Auto-Resize & 5.0 mm Outer Surface Clearance
+
+At angle $\theta$:
+- Let $H(\theta)$ be the $C^1$-smoothstep interpolated band width across sectors (`BLEND_HALF = 0.18`).
+- Safe usable vertical band span is $H_{\text{safe}}(\theta) = 0.78 \cdot H(\theta)$ (`|v| <= 0.39`).
+- Given base size $(w_0, h_0)$, user scale $s$, and rotation $\alpha$:
+  $H_{\text{proj}} = w_0 s |\sin\alpha| + h_0 s |\cos\alpha|$.
+  If $H_{\text{proj}} > H_{\text{safe}}(\theta)$, the effective scale shrinks automatically by $k_{\text{fit}} = H_{\text{safe}}(\theta) / H_{\text{proj}}$, and `vOffset` clamps strictly inside $[-0.40 + \frac{H_{\text{eff}}}{2H(\theta)},\ +0.40 - \frac{H_{\text{eff}}}{2H(\theta)}]$.
+- Gemstone–gemstone distance and gemstone–outer-engraving `3×3` patch grid distance on `evaluateOuterSurfacePoint(ringSize, sectors, theta, vOffset)` must both remain $\ge 5.0\text{ mm}$.

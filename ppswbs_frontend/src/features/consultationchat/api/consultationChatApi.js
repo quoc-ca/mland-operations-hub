@@ -43,6 +43,17 @@ export function consultationChatApi(request) {
       return command(`/api/v1/consultations/${encodeURIComponent(conversationReference)}/messages`, 'POST', body, key);
     },
 
+    uploadChatMedia(key, conversationReference, file) {
+      const form = new FormData();
+      form.append('file', file, file.name || 'chat-image.jpg');
+      return request(`/api/v1/consultations/${encodeURIComponent(conversationReference)}/media`, {
+        method: 'POST',
+        form,
+        idempotencyKey: key,
+        auth: true,
+      });
+    },
+
     claim(key, version, conversationReference) {
       return command(`/api/v1/consultations/${encodeURIComponent(conversationReference)}/claim`, 'POST', undefined, key, version);
     },

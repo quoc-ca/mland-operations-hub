@@ -36,12 +36,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class StaffRetailShipmentControllerTest {
 
     private final StaffRetailShipmentService service = mock(StaffRetailShipmentService.class);
+    private final edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.service.StaffShopDeliveryService shopDelivery =
+        mock(edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.service.StaffShopDeliveryService.class);
     private MockMvc mvc;
     private final ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
 
     @BeforeEach
     void setUp() {
-        mvc = MockMvcBuilders.standaloneSetup(new StaffRetailShipmentController(service))
+        mvc = MockMvcBuilders.standaloneSetup(new StaffRetailShipmentController(service, shopDelivery))
             .setMessageConverters(new MappingJackson2HttpMessageConverter(mapper))
             .setControllerAdvice(new RetailExceptionHandler())
             .build();
@@ -140,5 +142,21 @@ class StaffRetailShipmentControllerTest {
                 .contentType("application/json").content(body))
             .andExpect(status().isConflict())
             .andExpect(jsonPath("$.code").value("RETAIL_CONFLICT"));
+    }
+
+    @Test
+    void anActionStepGoesToTheShopDeliveryServiceWithItsFacts() throws Exception {
+        when(shopDelivery.act(any(), eq("ship-1"), any())).thenReturn(new StaffRetailShipmentTransitionResult("ship-1",
+            RetailShipmentStatus.SCHEDULED, 3, Instant.parse("2026-12-10T02:00:00Z")));
+        String body = "{\"expectedVersion\":2,\"action\":\"SCHEDULE\",\"date\":\"2026-12-11\",\"slot\":\"AFTERNOON\"}";
+        mvc.perform(post("/api/v1/staff/retail-shipments/ship-1/transitions").with(asActor(staff(1L)))
+                .contentType("application/json").content(body))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("SCHEDULED"));
+        var captured = org.mockito.ArgumentCaptor.forClass(StaffRetailShipmentSummary.TransitionRequest.class);
+        org.mockito.Mockito.verify(shopDelivery).act(any(), eq("ship-1"), captured.capture());
+        org.assertj.core.api.Assertions.assertThat(captured.getValue().date()).isEqualTo(java.time.LocalDate.of(2026, 12, 11));
+        org.assertj.core.api.Assertions.assertThat(captured.getValue().slot()).isEqualTo("AFTERNOON");
+        org.mockito.Mockito.verifyNoInteractions(service);
     }
 }

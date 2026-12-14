@@ -31,11 +31,15 @@ export default function ManagerDashboardPage() {
   const role = profile.data.role;
   // Anyone who is not a Manager sees none of the figures and is sent to their own home (a Member or Admin: the general home).
   if (role !== 'MANAGER') return <Navigate to={roleHomePath(role)} replace />;
+  // The Manager's active branch assignments (profile `locations`, the scope of the revenue report's "All"): today's
+  // operations lists and counts only these (FR-035, Session 2026-12-14). Missing means unknown, never every branch.
+  const locations = profile.data.locations;
+  const assignedLocationIds = Array.isArray(locations) ? locations.map(item => String(item.id)) : null;
 
   return (
     <div className="wsp-workspace">
       <main className="wsp-main manager-dashboard mh-page">
-        <HomeBlocks revenue={(
+        <HomeBlocks assignedLocationIds={assignedLocationIds} revenue={(
           <section aria-labelledby="mh-revenue" className="mh-section">
             <h2 id="mh-revenue" className="mh-section-title">{t('page.revenueTitle')}</h2>
             <RevenueReport />

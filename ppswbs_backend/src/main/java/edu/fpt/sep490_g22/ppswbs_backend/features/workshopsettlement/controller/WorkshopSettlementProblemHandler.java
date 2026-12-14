@@ -118,12 +118,6 @@ public class WorkshopSettlementProblemHandler {
                 List.of(), request);
     }
 
-    @ExceptionHandler(ReconciliationSourceUnavailableException.class)
-    ResponseEntity<SettlementProblem> reconciliationSourceUnavailable(ReconciliationSourceUnavailableException error,
-                                                                      HttpServletRequest request) {
-        return respond(HttpStatus.SERVICE_UNAVAILABLE, "RECONCILIATION_SOURCE_UNAVAILABLE", List.of(), request);
-    }
-
     /** Audit review (003.2 FR-049/FR-050): a malformed filter, cursor or limit is a plain 400 VALIDATION_ERROR. */
     @ExceptionHandler(SettlementAuditQueryException.class)
     ResponseEntity<SettlementProblem> auditQuery(SettlementAuditQueryException error, HttpServletRequest request) {

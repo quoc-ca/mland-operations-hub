@@ -39,7 +39,7 @@ As a Guest or Member, I want to ask the AI assistant about products, workshops a
 
 #### Alternative Flows
 
-***Step 1.1 Staff, Manager, Admin or Carrier Opens the AI Assistant***
+***Step 1.1 Staff, Manager or Admin Opens the AI Assistant***
 
 1. The system does not show the AI assistant button to the actor.
 2. The system refuses a direct question from the actor (MSG01).

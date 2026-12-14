@@ -1,7 +1,5 @@
 ## 2. Quality Management
 
-The team builds quality into every step instead of testing only at the end.
-
 | Approach | Practice |
 |---|---|
 | Defect prevention | Every feature starts from an approved specification with acceptance scenarios. Business rules are clarified with Mland before coding. |

@@ -29,6 +29,8 @@ test_data:
   model: gemini-2.5-flash
 ---
 
+> **[DEPRECATED / SUPERSEDED — 2026-12-13]** Kịch bản quota AI Support cũ đã bị rút khỏi phạm vi nghiệm thu Feature `004`.
+
 # E2E-004-005: Kiểm thử Giới hạn Hạn ngạch (Quota) AI Chat hàng ngày theo Actor, Tinh chỉnh Trả lời Nghiệp vụ AI và Ẩn Điều hướng cho Staff/Admin
 
 **Ngày thực hiện**: 2026-11-18  

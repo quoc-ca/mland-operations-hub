@@ -8,6 +8,7 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.dto.*;
 import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.dto.PreviewResultDto.*;
 import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.rules.RingDifficultyPolicyEvaluator;
 import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.rules.RingDifficultyPolicyEvaluator.*;
+import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.rules.RingSurfaceMath3d;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -268,12 +269,11 @@ public class AdminRingDifficultyService {
                 .rulesVersion(newRulesVersion)
                 .engravingBonus(candidateSnapshot.engravingBonus())
                 .customImageBonusPerImage(candidateSnapshot.customImageBonusPerImage())
+                .multiSectorBonus(candidateSnapshot.multiSectorBonus())
                 .easyMax(candidateSnapshot.easyMax())
                 .mediumMax(candidateSnapshot.mediumMax())
                 .hardMax(candidateSnapshot.hardMax())
                 .veryHardMax(candidateSnapshot.veryHardMax())
-                .waxAbove(candidateSnapshot.waxAbove())
-                .silverClayGemstonesAbove(candidateSnapshot.silverClayGemstonesAbove())
                 .publishedBy(actorScope)
                 .publishedAt(now)
                 .build());
@@ -325,14 +325,15 @@ public class AdminRingDifficultyService {
 
         BigDecimal engravingBonus = parseDecimal(candidate.getEngravingBonus(), "engravingBonus", errors);
         BigDecimal customImageBonus = parseDecimal(candidate.getCustomImageBonusPerImage(), "customImageBonusPerImage", errors);
+        BigDecimal multiSectorBonus = (candidate.getMultiSectorBonus() == null || candidate.getMultiSectorBonus().isBlank())
+                ? new BigDecimal("0.2500")
+                : parseDecimal(candidate.getMultiSectorBonus(), "multiSectorBonus", errors);
 
         DifficultyThresholdsDto t = candidate.getThresholds();
         BigDecimal easyMax = parseDecimal(t.getEasyMax(), "thresholds.easyMax", errors);
         BigDecimal mediumMax = parseDecimal(t.getMediumMax(), "thresholds.mediumMax", errors);
         BigDecimal hardMax = parseDecimal(t.getHardMax(), "thresholds.hardMax", errors);
         BigDecimal veryHardMax = parseDecimal(t.getVeryHardMax(), "thresholds.veryHardMax", errors);
-        BigDecimal waxAbove = parseDecimal(t.getWaxAbove(), "thresholds.waxAbove", errors);
-        int silverClayAbove = t.getSilverClayGemstonesAbove();
 
         if (easyMax != null && mediumMax != null && easyMax.compareTo(mediumMax) >= 0) {
             errors.add("thresholds.easyMax phải nhỏ hơn thresholds.mediumMax.");
@@ -342,12 +343,6 @@ public class AdminRingDifficultyService {
         }
         if (hardMax != null && veryHardMax != null && hardMax.compareTo(veryHardMax) >= 0) {
             errors.add("thresholds.hardMax phải nhỏ hơn thresholds.veryHardMax.");
-        }
-        if (waxAbove != null && veryHardMax != null && waxAbove.compareTo(veryHardMax) >= 0) {
-            errors.add("thresholds.waxAbove phải nhỏ hơn thresholds.veryHardMax.");
-        }
-        if (silverClayAbove < 0 || silverClayAbove >= 10) {
-            errors.add("thresholds.silverClayGemstonesAbove phải nằm trong khoảng 0..9.");
         }
 
         Map<OptionKey, BigDecimal> scoreMap = new HashMap<>();
@@ -379,9 +374,13 @@ public class AdminRingDifficultyService {
         if (errors.isEmpty()) {
             BigDecimal maxMat = maxScore(scoreMap, OptionScoreKind.MATERIAL);
             BigDecimal maxShp = maxScore(scoreMap, OptionScoreKind.SHAPE);
+            BigDecimal maxProf3d = maxScore(scoreMap, OptionScoreKind.PROFILE_3D);
+            BigDecimal maxTex3d = maxScore(scoreMap, OptionScoreKind.TEXTURE_3D);
+            BigDecimal max3dShapeBlock = maxProf3d.add(maxTex3d).add(multiSectorBonus.multiply(BigDecimal.valueOf(7)));
+            BigDecimal effectiveMaxShapeOr3d = maxShp.max(max3dShapeBlock);
             BigDecimal maxGem = maxScore(scoreMap, OptionScoreKind.GEMSTONE).multiply(BigDecimal.TEN);
             BigDecimal maxAtt = maxScore(scoreMap, OptionScoreKind.ATTACHMENT).multiply(BigDecimal.TEN);
-            BigDecimal maxPossible = maxMat.add(maxShp).add(maxGem).add(maxAtt)
+            BigDecimal maxPossible = maxMat.add(effectiveMaxShapeOr3d).add(maxGem).add(maxAtt)
                     .add(engravingBonus)
                     .add(customImageBonus.multiply(BigDecimal.valueOf(2)));
             if (maxPossible.compareTo(MAX_STORAGE_SCORE) > 0) {
@@ -398,12 +397,11 @@ public class AdminRingDifficultyService {
                 rulesVersionLabel,
                 engravingBonus,
                 customImageBonus,
+                multiSectorBonus,
                 easyMax,
                 mediumMax,
                 hardMax,
                 veryHardMax,
-                waxAbove,
-                silverClayAbove,
                 Map.copyOf(scoreMap)
         );
     }
@@ -473,6 +471,92 @@ public class AdminRingDifficultyService {
                     .after(after)
                     .build());
         }
+
+        // 3D Multi-sector Standard Non-Personal Case
+        evaluateStandard3dCase(activeSnapshot, candidateSnapshot, catalogue, comparisons, unavailable);
+    }
+
+    private void evaluateStandard3dCase(
+            PolicySnapshot activeSnapshot,
+            PolicySnapshot candidateSnapshot,
+            CatalogueIndex catalogue,
+            List<PreviewComparisonDto> comparisons,
+            List<UnavailableStandardCaseDto> unavailable
+    ) {
+        if (!catalogue.isActive(OptionScoreKind.MATERIAL, "MAT-SILVER-925")
+                || activeSnapshot.scoreOf(OptionScoreKind.MATERIAL, "MAT-SILVER-925") == null
+                || activeSnapshot.scoreOf(OptionScoreKind.PROFILE_3D, "beveled") == null
+                || activeSnapshot.scoreOf(OptionScoreKind.TEXTURE_3D, "hammered") == null
+                || activeSnapshot.scoreOf(OptionScoreKind.PROFILE_3D, "domed") == null
+                || activeSnapshot.scoreOf(OptionScoreKind.TEXTURE_3D, "ball-peen") == null) {
+            unavailable.add(UnavailableStandardCaseDto.builder()
+                    .sampleName("STD-3D-MULTI-SECTOR")
+                    .reason("Tùy chọn 3D (PROFILE_3D/TEXTURE_3D) chưa có đầy đủ điểm trong chính sách.")
+                    .build());
+            return;
+        }
+        SampleOutcomeDto before = evaluate3dSample("STD-3D-MULTI-SECTOR", "MAT-SILVER-925",
+                List.of(new String[]{"beveled", "hammered"}, new String[]{"domed", "ball-peen"}),
+                Map.of("GEM-CZ-WHITE-2MM", 1), Map.of("ATT-BEAD-EDGE", 1), true, 0, activeSnapshot);
+        SampleOutcomeDto after = evaluate3dSample("STD-3D-MULTI-SECTOR", "MAT-SILVER-925",
+                List.of(new String[]{"beveled", "hammered"}, new String[]{"domed", "ball-peen"}),
+                Map.of("GEM-CZ-WHITE-2MM", 1), Map.of("ATT-BEAD-EDGE", 1), true, 0, candidateSnapshot);
+        comparisons.add(PreviewComparisonDto.builder()
+                .source("STANDARD")
+                .before(before)
+                .after(after)
+                .build());
+    }
+
+    private SampleOutcomeDto evaluate3dSample(
+            String name,
+            String materialRef,
+            List<String[]> sectorProfileTextures,
+            Map<String, Integer> gems,
+            Map<String, Integer> atts,
+            boolean engravingEnabled,
+            int customImageCount,
+            PolicySnapshot policy
+    ) {
+        BigDecimal total = BigDecimal.ZERO;
+        BigDecimal matScore = policy.scoreOf(OptionScoreKind.MATERIAL, materialRef);
+        if (matScore != null) total = total.add(matScore);
+
+        BigDecimal maxSectorScore = BigDecimal.ZERO;
+        Set<String> distinct = new HashSet<>();
+        for (String[] pt : sectorProfileTextures) {
+            BigDecimal ps = policy.scoreOf(OptionScoreKind.PROFILE_3D, pt[0]);
+            BigDecimal ts = policy.scoreOf(OptionScoreKind.TEXTURE_3D, pt[1]);
+            BigDecimal sum = (ps != null ? ps : BigDecimal.ZERO).add(ts != null ? ts : BigDecimal.ZERO);
+            if (sum.compareTo(maxSectorScore) > 0) {
+                maxSectorScore = sum;
+            }
+            distinct.add(pt[0] + "|" + pt[1]);
+        }
+        total = total.add(maxSectorScore);
+        if (distinct.size() > 1) {
+            total = total.add(policy.effectiveMultiSectorBonus().multiply(BigDecimal.valueOf(distinct.size() - 1)));
+        }
+        int totalGemCount = 0;
+        for (var e : gems.entrySet()) {
+            BigDecimal gs = policy.scoreOf(OptionScoreKind.GEMSTONE, e.getKey());
+            if (gs != null) total = total.add(gs.multiply(BigDecimal.valueOf(e.getValue())));
+            totalGemCount += e.getValue();
+        }
+        for (var e : atts.entrySet()) {
+            BigDecimal as = policy.scoreOf(OptionScoreKind.ATTACHMENT, e.getKey());
+            if (as != null) total = total.add(as.multiply(BigDecimal.valueOf(e.getValue())));
+        }
+        if (engravingEnabled) total = total.add(policy.engravingBonus());
+        if (customImageCount > 0) total = total.add(policy.customImageBonusPerImage().multiply(BigDecimal.valueOf(customImageCount)));
+
+        BigDecimal rounded = evaluator.roundScore(total);
+        RecommendationOutcome rec = evaluator.recommend(rounded, materialRef, totalGemCount, policy);
+        return SampleOutcomeDto.builder()
+                .sampleName(name)
+                .difficultyScore(rounded.toPlainString())
+                .difficultyLevel(rec.difficultyLevel())
+                .build();
     }
 
     private String checkSelectionAvailable(
@@ -558,7 +642,6 @@ public class AdminRingDifficultyService {
                         .sampleName(model.getName())
                         .difficultyScore("0.0000")
                         .difficultyLevel(DifficultyLevel.TOO_RISKY)
-                        .recommendationCode(RecommendationCode.TOO_RISKY)
                         .build();
             }
 
@@ -620,6 +703,43 @@ public class AdminRingDifficultyService {
         if (!reasons.isEmpty()) {
             return new ModelEvalResult(null, reasons);
         }
+        if ("3D".equalsIgnoreCase(model.getRenderMode())) {
+            List<String[]> sectorPairs = extract3dSectorPairs(model.getDefault3dConfigJson(), reasons);
+            Map<String, Integer> gems3d = extract3dGemstones(model.getDefault3dConfigJson(), reasons);
+            if (!reasons.isEmpty() || sectorPairs.isEmpty()) {
+                if (sectorPairs.isEmpty() && !reasons.contains("MODEL_DEFAULT_INVALID")) {
+                    reasons.add("MODEL_DEFAULT_INVALID");
+                }
+                return new ModelEvalResult(null, reasons);
+            }
+            for (String[] pt : sectorPairs) {
+                if (policy.scoreOf(OptionScoreKind.PROFILE_3D, pt[0]) == null
+                        || policy.scoreOf(OptionScoreKind.TEXTURE_3D, pt[1]) == null) {
+                    reasons.add("MODEL_OPTION_SCORE_MISSING");
+                }
+            }
+            for (var e : gems3d.entrySet()) {
+                if (!catalogue.isActive(OptionScoreKind.GEMSTONE, e.getKey())) {
+                    reasons.add("MODEL_OPTION_INACTIVE");
+                } else if (policy.scoreOf(OptionScoreKind.GEMSTONE, e.getKey()) == null) {
+                    reasons.add("MODEL_OPTION_SCORE_MISSING");
+                }
+            }
+            if (!reasons.isEmpty()) {
+                return new ModelEvalResult(null, reasons);
+            }
+            SampleOutcomeDto outcome3d = evaluate3dSample(
+                    model.getName(),
+                    model.getMaterialReference(),
+                    sectorPairs,
+                    gems3d,
+                    defaults.attachments(),
+                    false,
+                    0,
+                    policy
+            );
+            return new ModelEvalResult(outcome3d, List.of());
+        }
         SampleOutcomeDto outcome = evaluateSelection(
                 model.getName(),
                 model.getMaterialReference(),
@@ -631,6 +751,56 @@ public class AdminRingDifficultyService {
                 policy
         );
         return new ModelEvalResult(outcome, List.of());
+    }
+
+    private List<String[]> extract3dSectorPairs(String json, List<String> reasons) {
+        if (json == null || json.isBlank()) {
+            reasons.add("MODEL_DEFAULT_INVALID");
+            return List.of();
+        }
+        try {
+            Map<String, Object> root = objectMapper.readValue(json, new TypeReference<>() {});
+            List<String[]> pairs = new ArrayList<>();
+            if (root.get("sectors") instanceof List<?> sectors) {
+                for (Object item : sectors) {
+                    if (item instanceof Map<?, ?> map) {
+                        Object prof = map.get("profileShape");
+                        Object tex = map.get("surfaceTexture");
+                        if (prof instanceof String p && !p.isBlank() && tex instanceof String t && !t.isBlank()) {
+                            pairs.add(new String[]{p.trim(), t.trim()});
+                        }
+                    }
+                }
+            }
+            return pairs;
+        } catch (Exception e) {
+            reasons.add("MODEL_DEFAULT_INVALID");
+            return List.of();
+        }
+    }
+
+    private Map<String, Integer> extract3dGemstones(String json, List<String> reasons) {
+        if (json == null || json.isBlank()) {
+            return Map.of();
+        }
+        try {
+            Map<String, Object> root = objectMapper.readValue(json, new TypeReference<>() {});
+            Map<String, Integer> gems = new LinkedHashMap<>();
+            if (root.get("gemstones3d") instanceof List<?> list) {
+                for (Object item : list) {
+                    if (item instanceof Map<?, ?> map) {
+                        Object refObj = map.get("reference");
+                        if (refObj instanceof String ref && !ref.isBlank()) {
+                            gems.merge(ref.trim(), 1, Integer::sum);
+                        }
+                    }
+                }
+            }
+            return gems;
+        } catch (Exception e) {
+            reasons.add("MODEL_DEFAULT_INVALID");
+            return Map.of();
+        }
     }
 
     private SampleOutcomeDto evaluateSelection(
@@ -677,7 +847,6 @@ public class AdminRingDifficultyService {
                 .sampleName(name)
                 .difficultyScore(rounded.toPlainString())
                 .difficultyLevel(rec.difficultyLevel())
-                .recommendationCode(rec.recommendationCode())
                 .build();
     }
 
@@ -748,13 +917,12 @@ public class AdminRingDifficultyService {
                 .optionScores(scoreDtos)
                 .engravingBonus(v.getEngravingBonus().setScale(4, RoundingMode.HALF_UP).toPlainString())
                 .customImageBonusPerImage(v.getCustomImageBonusPerImage().setScale(4, RoundingMode.HALF_UP).toPlainString())
+                .multiSectorBonus((v.getMultiSectorBonus() != null ? v.getMultiSectorBonus() : new BigDecimal("0.2500")).setScale(4, RoundingMode.HALF_UP).toPlainString())
                 .thresholds(DifficultyThresholdsDto.builder()
                         .easyMax(v.getEasyMax().setScale(4, RoundingMode.HALF_UP).toPlainString())
                         .mediumMax(v.getMediumMax().setScale(4, RoundingMode.HALF_UP).toPlainString())
                         .hardMax(v.getHardMax().setScale(4, RoundingMode.HALF_UP).toPlainString())
                         .veryHardMax(v.getVeryHardMax().setScale(4, RoundingMode.HALF_UP).toPlainString())
-                        .waxAbove(v.getWaxAbove().setScale(4, RoundingMode.HALF_UP).toPlainString())
-                        .silverClayGemstonesAbove(v.getSilverClayGemstonesAbove())
                         .build())
                 .build();
     }
@@ -763,12 +931,11 @@ public class AdminRingDifficultyService {
         StringBuilder sb = new StringBuilder();
         sb.append("engraving=").append(snapshot.engravingBonus().setScale(4, RoundingMode.HALF_UP).toPlainString()).append('|');
         sb.append("image=").append(snapshot.customImageBonusPerImage().setScale(4, RoundingMode.HALF_UP).toPlainString()).append('|');
+        sb.append("multiSector=").append(snapshot.effectiveMultiSectorBonus().setScale(4, RoundingMode.HALF_UP).toPlainString()).append('|');
         sb.append("easy=").append(snapshot.easyMax().setScale(4, RoundingMode.HALF_UP).toPlainString()).append('|');
         sb.append("medium=").append(snapshot.mediumMax().setScale(4, RoundingMode.HALF_UP).toPlainString()).append('|');
         sb.append("hard=").append(snapshot.hardMax().setScale(4, RoundingMode.HALF_UP).toPlainString()).append('|');
         sb.append("veryHard=").append(snapshot.veryHardMax().setScale(4, RoundingMode.HALF_UP).toPlainString()).append('|');
-        sb.append("wax=").append(snapshot.waxAbove().setScale(4, RoundingMode.HALF_UP).toPlainString()).append('|');
-        sb.append("silverClayGems=").append(snapshot.silverClayGemstonesAbove()).append('|');
         snapshot.optionScores().entrySet().stream()
                 .sorted(Comparator
                         .comparing((Map.Entry<OptionKey, BigDecimal> e) -> e.getKey().kind().name())
@@ -817,6 +984,12 @@ public class AdminRingDifficultyService {
         }
         for (RingAttachment a : attachmentRepository.findAll()) {
             all.put(new OptionKey(OptionScoreKind.ATTACHMENT, a.getAttachmentCode()), Boolean.TRUE.equals(a.getIsActive()));
+        }
+        for (String profile : RingSurfaceMath3d.SUPPORTED_PROFILES) {
+            all.put(new OptionKey(OptionScoreKind.PROFILE_3D, profile), true);
+        }
+        for (String texture : RingSurfaceMath3d.SUPPORTED_TEXTURES) {
+            all.put(new OptionKey(OptionScoreKind.TEXTURE_3D, texture), true);
         }
         return new CatalogueIndex(all);
     }

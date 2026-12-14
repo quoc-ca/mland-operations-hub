@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { workshopTasks } from './staffWork';
+import { describe, expect, it, vi } from 'vitest';
+import { countWaitingFolios, workshopTasks } from './staffWork';
 
 const session = (id, day) => ({ id, state: 'IN_PROGRESS', scheduledStartAt: `${day}T02:30:00Z`, scheduledEndAt: `${day}T05:00:00Z` });
 
@@ -11,4 +11,19 @@ describe('staff workshop tasks', () => {
     expect(today.title).toContain('09:30');
     expect(today.title).not.toContain('26/11');
   });
+});
+
+describe('waiting ticket folio count (003.3 FR-066)', () => {
+  it('reads the waiting count of the folio endpoint', async () => {
+    const http = vi.fn().mockResolvedValue({ waiting: 3 });
+    await expect(countWaitingFolios(http)).resolves.toBe(3);
+    expect(http).toHaveBeenCalledWith('/api/v1/workshop-ticket-folios/waiting-count');
+  });
+
+  it.each([[{}], [{ waiting: -1 }], [{ waiting: 1.5 }], [{ waiting: '2' }], [null]])(
+    'refuses a body that is not a count (%j), so no badge is shown',
+    async body => {
+      await expect(countWaitingFolios(vi.fn().mockResolvedValue(body))).rejects.toThrow('WAITING_COUNT_INVALID');
+    },
+  );
 });

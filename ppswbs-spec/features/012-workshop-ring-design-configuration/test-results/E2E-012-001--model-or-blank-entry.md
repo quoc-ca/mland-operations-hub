@@ -27,6 +27,8 @@ test_data:
   isolation_key: e2e-012-guest-001
 ---
 
+> **[DEPRECATED / SUPERSEDED — 2026-12-13]** Kịch bản mở từ `/workshops/{package}/design/configure` đã lỗi thời sau `V235` (chế độ độc lập + tab 2D/3D + Member-only save). Thay thế bởi `E2E-012-025`.
+
 # E2E-012-001: Khởi đầu luồng cấu hình nhẫn Workshop từ mẫu có sẵn hoặc phôi trắng
 
 **Ngày tạo**: 2026-11-12  
@@ -92,7 +94,7 @@ find "Mô phỏng nhẫn"
 <!-- EXECUTION:START -->
 - Latest status: PASS
 - Executed at: 2026-11-12 19:50:18
-- Executed by: Senior QA & System Verification Engineer
+- Executed by: Ngô Tiến Đạt
 - Browser tool: browsermcp
 - Failure step: None
 - Actual result: Hiển thị đầy đủ giao diện chọn điểm bắt đầu (Catalogue Models và Phôi trắng), banner cảnh báo giá tham khảo (Advisory Disclaimer) và điều hướng thành công vào bộ cấu hình nhẫn trống với đầy đủ 5 phân mục tùy biến.

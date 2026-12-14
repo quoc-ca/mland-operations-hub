@@ -26,9 +26,9 @@ As a Staff member or Manager, I want to hide a published review with a reason so
 ***Hide Review***
 
 1. The actor requests to view the review moderation queue.
-2. The system shows the reviews, newest first, with status, target and rating filters.
+2. The system shows the reviews, newest first, with a status filter.
 3. The actor selects a public review.
-4. The system shows the review content, status, target, reply and recent moderation events.
+4. The system shows the review content, status, target and current reply.
 5. The actor enters the moderation reason.
 6. The actor requests to hide the review.
 7. The system checks the actor's role, the review version and the reason.
@@ -56,6 +56,12 @@ As a Staff member or Manager, I want to hide a published review with a reason so
 
 1. The system informs the actor that the review was not found (MSG369).
 2. The use case ends.
+
+***Step 4.3 Review Was Already Removed***
+
+1. The system shows that the removal is final (MSG411).
+2. The system offers no action to hide or restore the review.
+3. The use case ends.
 
 ***Step 7.1 Reason Is Invalid***
 

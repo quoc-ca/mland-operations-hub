@@ -1,0 +1,29 @@
+,,,,,,,,,,,,,,
+Feature,006 Loyalty & Promotion - promotion programmes,,,,,,,,,,,,,
+Test requirement,Verify promotion create/edit/pause and voucher saving through the real HTTP contract and MySQL.,,,,,,,,,,,,,
+Number of TCs,11,,,,,,,,,,,,,
+Testing Round,Passed,Failed,Pending,N/A,,,,,,,,,,
+Round 1,12,0,0,0,,,,,,,,,,
+Round 2,11,0,0,0,,,,,,,,,,
+Round 3,12,0,0,0,,,,,,,,,,
+,,,,,,,,,,,,,,
+Test Case ID,Test Case Description,Test Case Procedure,Expected Results,Pre-conditions,Round 1,Test date,Tester,Round 2,Test date,Tester,Round 3,Test date,Tester,Note
+Create programme,,,,,,,,,,,,,,
+PM_TC01,Manager creates product voucher,"1. POST /promotions as Manager
+2. GET it back",201; programme read back with same terms,Active Manager; published product,Passed,23/11/2026,KhuongDT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: PromotionCreateContractIT#managerCreatesAProductVoucherAndReadsItBack
+PM_TC02,Non-manager create,1. POST as Staff/Member/Admin/inactive Manager,403 for every role except active Manager,Accounts of each role,Passed,23/11/2026,KhuongDT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: PromotionCreateContractIT#onlyAnActiveManagerMayCreate
+PM_TC03,Duplicate code,"1. Create code ""ML1""
+2. Create "" ml1 """,Second create refused as duplicate,Existing programme,Passed,23/11/2026,KhuongDT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: PromotionCreateContractIT#codeIsUniqueAfterTrimAndIgnoringCaseAcrossHistory
+PM_TC04,Invalid values,1. POST with invalid percent/dates/targets,400 with the failing field,Active Manager,Passed,23/11/2026,KhuongDT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: PromotionCreateContractIT#invalidValuesAreRejectedWithTheirField
+PM_TC05,Idempotency key,"1. POST twice with same key
+2. POST changed body with same key",Replay same result; changed body 409,Active Manager,Passed,23/11/2026,KhuongDT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: PromotionCreateContractIT#theSameKeyReplaysAndAChangedRequestConflicts
+"Edit, pause and resume",,,,,,,,,,,,,,
+PM_TC06,Edit programme,1. PATCH terms,New revision; old terms unchanged for accepted transactions,Existing programme,Passed,23/11/2026,KhuongDT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: PromotionManagementContractIT#anEditCreatesANewRevisionAndKeepsTheOldTermsUnchanged
+PM_TC07,Lower total limit,1. PATCH total below used + held,Refused; counters unchanged,Programme with used and held uses,Passed,23/11/2026,KhuongDT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: PromotionManagementContractIT#theTotalLimitCannotDropBelowUsedPlusHeld
+PM_TC08,Pause then resume,"1. Pause
+2. Resume","Same code, counters and window kept",Active programme,Passed,23/11/2026,KhuongDT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: PromotionManagementContractIT#pauseAndResumeKeepTheSameProgrammeCodeCountersAndWindow
+PM_TC09,Stale version,1. PATCH with old version,409 stale version,Edited programme,Passed,23/11/2026,KhuongDT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: PromotionManagementContractIT#aStaleVersionIsRejected
+Saved vouchers,,,,,,,,,,,,,,
+PM_TC10,Member saves a voucher,1. Save voucher twice,Saved once; no use held,Active Member; public voucher,Passed,23/11/2026,KhuongDT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: SavedVoucherContractIT#aMemberSavesIdempotentlyWithoutHoldingAnyUse
+PM_TC11,Save by non-member or non-voucher,"1. Save as Staff
+2. Save automatic discount",Both refused,Programmes of both kinds,Passed,23/11/2026,KhuongDT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: SavedVoucherContractIT#onlyAMemberSavesAndOnlyVouchersCanBeSaved

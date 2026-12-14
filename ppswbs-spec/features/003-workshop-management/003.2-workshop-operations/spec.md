@@ -3,7 +3,7 @@
 > **OTA đã bị loại 2026-11-25** (chưa có tài khoản/sandbox đối tác): feature 003.4 và mọi hành vi OTA không còn hiệu lực. Phần còn nhắc OTA/003.4 bên dưới (Clarifications, câu "superseded") chỉ là lịch sử. Xem [quyết định loại OTA](../ota-removal-2026-11-25.md).
 
 **Date created**: 2026-10-24
-**Date updated**: 2026-11-30
+**Date updated**: 2026-12-07
 **Author**: Hồ Hoàng Quốc
 **Last updated by**: Hồ Hoàng Quốc
 
@@ -513,7 +513,7 @@ perform refunds or connect to external sales channels.
   generation or edit with 400 `VALIDATION_ERROR` without changing anything; the
   Manager screens SHOULD show the same rule before sending. Sessions created
   before this rule keep their stored values until next edited.
-- **FR-005d** *(capacity hint, 2026-11-30)*: A session is shared by every
+- **FR-005d** *(capacity hint, 2026-11-30)*: *Withdrawn 2026-12-01 (owner Hồ Hoàng Quốc): `maxParticipants` no longer limits a booking, so there is nothing to warn about; the session forms show no Package warning.* A session is shared by every
   Package sellable at its location (FR-037), so a capacity larger than a
   Package's `maxParticipants` is valid. When the Manager enters such a
   capacity, the session form MUST show a warning naming those Packages and their
@@ -593,7 +593,10 @@ perform refunds or connect to external sales channels.
   the Staff list cannot be read the panel says so and allows a retry. Removal is
   offered only on each assigned Staff. The picker lists only the Staff of the
   session's location (FR-069); eligibility stays decided by the server on
-  assignment (`STAFF_NOT_ELIGIBLE`).
+  assignment (`STAFF_NOT_ELIGIBLE`). *(Decided 2026-12-09, Hồ Hoàng Quốc)* The panel also offers an "Khác" (Other)
+  free-text account-ID entry, intentionally, for a Staff eligible for the session but missing from the
+  location-filtered list; it bypasses no authorization, since `assignment` still enforces `STAFF_NOT_ELIGIBLE`
+  server-side for any account ID, picked or typed.
 - **FR-069** *(assignable Staff of a session, 2026-11-27)*: An active Manager
   MUST be able to read the `ACTIVE` `STAFF` whose location scope contains the
   session's location, each with account ID and profile full name (or none),
@@ -1811,11 +1814,14 @@ audit evidence. A session left running is finalized by the system (FR-059)
   public price, participant constraints or required-session rules applies only
   prospectively; every existing Booking retains its frozen Package and
   financial snapshot.
-  A Package MUST define inclusive `minParticipants` and `maxParticipants` for
-  one booking line *(per line, Clarifications 2026-11-15 Q6; was "one
-  booking")*, with a valid minimum no greater than its maximum. The ticket
-  count of the line MUST be inside that range and still fit every selected
-  required session's authoritative available capacity.
+  A Package MUST define an inclusive `minParticipants` for one booking line
+  *(per line, Clarifications 2026-11-15 Q6; was "one booking")*. The ticket
+  count of the line MUST be at least that minimum and still fit every selected
+  required session's authoritative available capacity. *Owner decision
+  2026-12-01 (Hồ Hoàng Quốc): there is no per-booking maximum; a customer could
+  always book again, so only session capacity bounds a line. `maxParticipants`
+  stays as an optional stored field (default 100, the session capacity ceiling)
+  and is not enforced.*
   A Package MUST expose generic `requiredSessionCount`,
   `sameLocationRequired`, non-negative `minimumSameDaySlotGap` and non-negative
   `requiredFoundryWorkingDaysBetweenSessions` rules. The four Signature/Silver
@@ -2078,6 +2084,8 @@ audit evidence. A session left running is finalized by the system (FR-059)
   neither confirmed ticket nor unexpired payment capacity hold directly to
   terminal `CANCELLED`, recording actor, timestamp, prior state and cancellation
   reason without creating a feature-003.3 handoff.
+- *(2026-12-07: FR-010 "only `PUBLISHED` may accept new bookings" is amended by
+  FR-074 below.)*
 - **FR-010**: The system MUST enforce the session lifecycle `DRAFT`,
   `PUBLISHED`, `SALES_PAUSED`, `IN_PROGRESS`, `ATTENDANCE_FINALIZED` and
   `CANCELLATION_REQUESTED`, and `CANCELLED`; only `PUBLISHED` may accept new
@@ -2506,3 +2514,21 @@ changes and ticket delivery to individual participants.
 # Route masking synchronization (2026-11-20)
 
 FE-003.2 owns exact browser-route allowlists, not an inferred `/operations` prefix: `/operations/sessions*` allows `STAFF` and `MANAGER`; `/operations/packages`, `/workshop-packages`, `/operations/package-add-ons` (amended 2026-11-29, owner Hồ Hoàng Quốc: their APIs are Manager-only), `/operations/admin`, `/operations/locations`, `/operations/slots`, `/operations/package-availability`, `/operations/late-payments`, and `/operations/audit` allow `MANAGER` only. A signed-in actor outside the stated set is replaced to `/404` before page request/render. Staff location/session assignment checks and each Manager-authorized action remain server-side.
+
+## Booking settings and booking window (decision 2026-12-07)
+
+Source: 003.1 spec "Configurable booking window and deposit", FR-065–FR-069,
+decided by Hồ Hoàng Quốc, ranges approved 2026-12-07. 003.2 owns the settings
+because it enforces the window and cannot depend on 003.1.
+
+- **FR-074**: A `PUBLISHED` or `IN_PROGRESS` session with capacity MUST accept a new
+  booking up to and including its scheduled start plus the late booking limit, and
+  MUST NOT accept one later or one starting later than now plus the furthest-ahead
+  value. `SALES_PAUSED` and every other state still refuse. This amends FR-010 and
+  the "future `PUBLISHED` only" answer for `GET /workshop-packages/{packageId}/sessions`.
+  Ticket replacement targets are unchanged (future and `PUBLISHED`).
+- **FR-075**: One system-wide record holds the late booking limit (0–120 minutes,
+  default 20), the furthest-ahead value (1–90 days, default 90) and the deposit per
+  ticket (5,000–10,000,000 VND, default 200,000). Only an active Manager changes it;
+  each changed value is audited with actor, old value, new value and time. The three
+  values are publicly readable. The 90-day limit on creating sessions is unchanged.

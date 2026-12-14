@@ -168,8 +168,16 @@ class BookingGroupRecoveryMySqlIT {
         resend(code, sameKey).andExpect(status().isAccepted());
         resend(code, sameKey).andExpect(status().isAccepted());
         resend(code, "resend-" + UUID.randomUUID()).andExpect(status().isAccepted());
+        // FR-014e since 2026-12-01: 10 accepted self-service resends per group per hour (was 3).
+        for (int i = 0; i < 7; i++) {
+            resend(code, "resend-" + UUID.randomUUID()).andExpect(status().isAccepted());
+        }
 
-        resend(code, "resend-" + UUID.randomUUID()).andExpect(status().isTooManyRequests());
+        resend(code, "resend-" + UUID.randomUUID()).andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value("RESEND_RATE_LIMITED"))
+                .andExpect(jsonPath("$.limit").value(10))
+                .andExpect(jsonPath("$.windowSeconds").value(3600))
+                .andExpect(jsonPath("$.retryAfterSeconds").isNumber());
         // a wrong contact never reveals the group
         mockMvc.perform(post("/api/v1/workshop-booking-groups/{g}/confirmation-deliveries", code)
                         .header("Idempotency-Key", "resend-" + UUID.randomUUID()).contentType(MediaType.APPLICATION_JSON)

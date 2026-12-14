@@ -76,7 +76,10 @@ public class AcceptedBenefitPart {
     @Column(name = "earn_state", nullable = false, length = 12)
     private EarnState earnState;
 
-    /** How a workshop ticket ended (Session 2026-11-12, D-012); null while open and for a retail branch order. */
+    /**
+     * How the part ended: a workshop ticket (Session 2026-11-12, D-012), or a retail branch order that was handed over
+     * or cancelled after payment (Session 2026-12-12, D-016); null while open and for an order released unpaid.
+     */
     @Column(name = "closure", length = 20)
     private String closure;
 
@@ -219,6 +222,37 @@ public class AcceptedBenefitPart {
             return TicketPoints.RESTORED;
         }
         return TicketPoints.NONE;
+    }
+
+    /**
+     * A paid branch order was handed over (Session 2026-12-12, D-016): it earns its share once. An order that already
+     * earned when it was paid (counter cash) is left as it is.
+     */
+    public boolean completeBranchOrder(String outcomeKey) {
+        if (settledAt == null) {
+            throw conflict("Only a paid branch order can be completed.");
+        }
+        if (closure == null && earnState == EarnState.GRANTED) {
+            return false;
+        }
+        return grantTicketEarn(outcomeKey, true);
+    }
+
+    /**
+     * A paid branch order was cancelled before handover (Session 2026-12-12, D-016): its used points come back and its
+     * earn closes. An order that already earned or was handed over cannot be: earned points are never taken back.
+     */
+    public TicketPoints cancelPaidBranchOrder(String outcomeKey, Instant at) {
+        if (outcomeKey.equals(releaseOutcomeKey)) {
+            return TicketPoints.NONE;
+        }
+        if (settledAt == null) {
+            throw conflict("Only a paid branch order is cancelled after payment.");
+        }
+        if (earnState == EarnState.GRANTED) {
+            throw conflict("A branch order that already earned points cannot be cancelled.");
+        }
+        return cancelTicket(outcomeKey, VALID_CANCELLATION, at);
     }
 
     /** Final no-show or late cancellation of a workshop ticket: nothing given back, the ticket earns nothing. */

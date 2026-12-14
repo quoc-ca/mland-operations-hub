@@ -23,45 +23,28 @@ function CorrectionDetails({ correction }) {
 
 /**
  * 003.3 T127 (FR-050, FR-048): read-only view of one posted post-FINALIZED correction of a ticket folio, through
- * GET /workshop-tickets/{ticketCode}/folio/corrections/{ref} with the bearer. The backend decides who may read it (the
- * Manager, the ticket's Member owner, the assigned Staff); anyone else, like a wrong reference, gets the same "not found".
- * A Guest is never sent here: a Guest reads the folio through folio-lookups with a contact proof in the body.
+ * GET /workshop-tickets/{ticketCode}/folio/corrections/{ref} with the bearer. The backend decides who may read it; a
+ * wrong reference and a hidden one both answer "not found". Owner decision 2026-12-01: there is no free-text lookup
+ * by reference any more (nobody is ever sent one); the view only opens for the correction the Manager just posted.
  * Nothing on this view changes the correction.
  */
-export default function FolioCorrectionLookup({ api, ticketCode, initialReference = '' }) {
+export default function FolioCorrectionLookup({ api, ticketCode, initialReference }) {
   const t = useT(messages);
-  const [reference, setReference] = useState(initialReference);
   const [correction, setCorrection] = useState(null);
   const command = useCommand();
 
-  const read = async ref => {
-    setCorrection(null);
-    const out = await command.run(() => api.getFolioCorrection(ticketCode, ref));
-    if (out.ok) setCorrection(out.result);
-  };
-
   useEffect(() => {
-    if (initialReference && ticketCode) read(initialReference);
-    // Read once for the reference handed over; later reads come from the form.
+    if (!initialReference || !ticketCode) return;
+    setCorrection(null);
+    command.run(() => api.getFolioCorrection(ticketCode, initialReference))
+      .then(out => { if (out.ok) setCorrection(out.result); });
+    // Read once for the reference handed over.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialReference, ticketCode]);
-
-  const submit = event => {
-    event.preventDefault();
-    if (reference.trim()) read(reference.trim());
-  };
 
   const notFound = command.error && (command.error.status === 404 || command.error.status === 403);
   return (
     <section className="folio-correction-view" aria-label={t('correction.lookupAria')}>
-      <h3>{t('correction.title')}</h3>
-      <p className="muted small">{t('correction.hint')}</p>
-      <form className="wsp-inline-form" onSubmit={submit}>
-        <label>{t('correction.inputLabel')}
-          <input value={reference} onChange={event => setReference(event.target.value)} autoComplete="off" maxLength={128} />
-        </label>
-        <button className="button outline" type="submit" disabled={command.pending || !ticketCode || !reference.trim()}>{t('correction.view')}</button>
-      </form>
       {command.pending && <p role="status" className="muted small">{t('correction.loading')}</p>}
       {notFound
         ? <div className="notice error" role="alert"><p>{t('correction.notFound')}</p></div>

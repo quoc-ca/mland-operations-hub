@@ -3,9 +3,9 @@
 > **OTA đã bị loại 2026-11-25** (chưa có tài khoản/sandbox đối tác): feature 003.4 và mọi hành vi OTA không còn hiệu lực. Phần còn nhắc OTA/003.4 bên dưới (Clarifications, câu "superseded") chỉ là lịch sử. Xem [quyết định loại OTA](../ota-removal-2026-11-25.md).
 
 **Date created**: 2026-10-07
-**Date updated**: 2026-11-30
+**Date updated**: 2026-12-07
 **Author**: Hồ Hoàng Quốc
-**Last updated by**: Phan Sơn
+**Last updated by**: Hồ Hoàng Quốc
 
 **Feature Branch**: `003.1-workshop-booking`
 **Status**: Approved — updated 2026-11-14 to the implemented group/ticket model and re-approved the same day by Hồ Hoàng Quốc (owner Feature 003) in session.
@@ -378,6 +378,73 @@ Web: `qrcode.react` in `workshops/GroupTicketList.jsx`. Email:
 `QR: <reference>` line of the rendered ticket artifacts and attaches it inline
 (Content-ID). No API, payload, schema or migration change. The captured mail
 adapter stores text only.
+
+## Booking window and deposit settings (plan 2026-12-07, FR-065–FR-069)
+
+**Status:** APPROVED FOR IMPLEMENTATION 2026-12-07 by Hồ Hoàng Quốc (Tech Lead), see approval.md. Operations side:
+[003.2 plan](../003.2-workshop-operations/plan.md) "Booking settings and booking window".
+
+**Ownership.** The settings live in `workshopoperations`: it enforces the booking
+window and may not call `workshopbooking` (`workshopbooking` already depends on
+`workshopoperations :: facade`; the reverse would be a cycle). 003.1 reads them
+through a new facade read `getBookingSettings()`. No new module dependency.
+
+**Changes in `workshopbooking`:**
+
+1. **Deposit (FR-069).** `TicketBenefitAllocator.DEPOSIT_VND` is removed;
+   `allocate` takes `depositVnd`. `WorkshopCartPricingService.price` reads it once
+   and carries it in `PricedCart`, so the later `WorkshopCartBenefitService.allocate`
+   of the same request uses the same value. An open quote made under another `D`
+   fails the existing collection check at group creation with 409 `QUOTE_CHANGED`
+   (the sum of `min(final, D)` changes whenever any ticket's collection changes).
+   Existing groups, tickets, payments, folios, refunds and late-payment condition 3
+   read stored snapshots only. No quote column is added.
+2. **Constraint.** A new migration replaces `ck_tps_kind` (data-model).
+3. **Late payment (FR-068).** `MIN_LEAD` is removed. `START_TIME` fails when, for any
+   session of the group, `now > scheduledStart + L`. The label becomes "Đã quá thời
+   hạn đặt trễ của buổi" (proposed). The state rules stay with the re-hold
+   (condition 1), which now accepts `IN_PROGRESS` and still refuses `SALES_PAUSED`.
+   `resultDue` is unchanged: after a session has started the Manager limit is 24 hours
+   after the evidence (decision OD-1).
+4. **Cart quote and checkout.** No code rule in 003.1: `customerSelectable` and the
+   hold carry FR-066/FR-067, with the existing refusals (409 quote conflict;
+   `SALE_NOT_ELIGIBLE` at checkout). A hold taken inside the window is honoured: its
+   payment and commit may finish after `start + L` (commit already accepts
+   `IN_PROGRESS`; decision OD-2).
+5. **Frontend.** `detail.rules.depositValue` (VI/EN) takes an `{amount}` placeholder
+   filled from `GET /api/v1/workshop-booking-settings`; while it cannot be read the
+   deposit line shows no number. `lateCondition.START_TIME` in
+   `workshop-operations/messages.audit.js` drops "2 hours".
+
+**Other consumers of sale eligibility (checked in code 2026-12-07).** 003.3
+`TicketChangeService`/`TicketChangeNotifier` read only times, location and date from
+the snapshot, never `customerSelectable`; target rules are
+`TicketReplacementRules.checkTarget` (future and `PUBLISHED`),
+`TicketChangeOptionsService` and `EquivalentReplacementSessionService`, none of which
+change. A ticket therefore still cannot be moved into a started session.
+
+**Decisions (Hồ Hoàng Quốc, owner Feature 003, in session 2026-12-07):**
+
+| ID | Decision |
+| --- | --- |
+| OD-1 | FR-068 supersedes the part of CHK007 (2026-11-15) that allowed only a refund once the first session started: confirmation is possible until `start + L`. The 24-hour result limit is kept. |
+| OD-2 | A hold taken inside the window is honoured: payment and commit may finish after `start + L`. |
+| OD-3 | The late limit and the furthest-ahead value do not apply to 003.3 replacement targets; 003.3 is unchanged. |
+| OD-4 | Public read, `PUT` with `version`, new code `BOOKING_SETTINGS_VERSION_CONFLICT`, as in the 003.2 contract. |
+
+**Risks.** A ticket booked into a running session that is not checked in becomes
+`NO_SHOW` at auto-finalize (end + 2 h) and the deposit is forfeited by the existing
+rules; the same ticket can use the existing 003.3 late-arrival change while that
+session runs. Changing `D` between quote and checkout shows `QUOTE_CHANGED`.
+
+**Constitution check:** module ownership and one-way facade kept; append-only
+migrations; Manager-only write with audit; no sensitive data. `ApplicationModules.verify()`
+must stay green.
+
+**Verification:** unit tests of the allocator at `D` boundaries; MySQL integration for
+the new constraint over existing rows, `QUOTE_CHANGED` after a change of `D`,
+late payment at `start + L` and one second after, group creation on an `IN_PROGRESS`
+session; Vitest for the texts.
 
 ## Verification plan
 

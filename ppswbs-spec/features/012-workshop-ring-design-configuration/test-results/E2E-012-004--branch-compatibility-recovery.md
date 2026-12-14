@@ -27,6 +27,8 @@ test_data:
   isolation_key: e2e-012-member-004
 ---
 
+> **[DEPRECATED / SUPERSEDED — 2026-12-13]** Quy tắc tương thích theo chi nhánh/gói (`packageReference`) đã được thay thế bởi `Difficulty-Tier Workshop Mapping` 4 mức (`V235`).
+
 # E2E-012-004: Xử lý phục hồi khi chi nhánh Workshop không tương thích với thiết kế nhẫn
 
 **Ngày tạo**: 2026-11-12  
@@ -86,7 +88,7 @@ find "Chọn chi nhánh khác"
 <!-- EXECUTION:START -->
 - Latest status: PASS
 - Executed at: 2026-11-12 19:55:39
-- Executed by: Senior QA & System Verification Engineer
+- Executed by: Ngô Tiến Đạt
 - Browser tool: browsermcp
 - Failure step: None
 - Actual result: Màn hình phục hồi BranchCompatibilityPage hiển thị cảnh báo chi nhánh không tương thích cùng lý do từ hệ thống ("Chi nhánh chưa hỗ trợ máy khắc laser"). Nhấn "Điều chỉnh thiết kế" chuyển tiếp an toàn về Configurator chế độ EDIT.

@@ -21,7 +21,7 @@ cleanup:
 # E2E-004-032: Kiểm tra chuẩn mã hóa UTF-8 tiếng Việt, không lỗi font hay mojibake
 
 **Ngày tạo**: 2026-11-21
-**Chủ sở hữu**: Senior QA Engineer
+**Chủ sở hữu**: Ngô Tiến Đạt
 
 ## 1. Mục tiêu kịch bản
 
@@ -50,7 +50,7 @@ cleanup:
 <!-- EXECUTION:START -->
 - Latest status: PASS
 - Executed at: 2026-11-21 20:30:00
-- Executed by: Senior QA Agent
+- Executed by: Ngô Tiến Đạt
 - Browser tool: browsermcp
 - Final step: Bước 1
 - Actual result: 100% văn bản tiếng Việt hiển thị sắc nét, chuẩn UTF-8, không có lỗi font hay ký tự lỗi.

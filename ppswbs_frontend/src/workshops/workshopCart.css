@@ -1,0 +1,386 @@
+/* ==========================================================================
+   WORKSHOP CART ("/workshop-booking/cart") — ATELIER LIGHT
+   12-column grid inside 10px AppLayout
+   ========================================================================== */
+
+.wkca-shell {
+  grid-column: 1 / 13;
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  column-gap: 0;
+  row-gap: 20px;
+  padding-block: 20px 56px;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  color: #1a1a1a;
+}
+
+.wkca-tabs-wrap {
+  grid-column: 1 / 13;
+}
+
+.wkca-tabs-wrap .cart-tabs {
+  margin: 0;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.wkca-div1 {
+  grid-column: 1 / 13;
+}
+
+.wkca-title {
+  margin: 0;
+  font-family: 'Oswald', sans-serif;
+  font-size: 36px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: #1a1a1a;
+}
+
+.wkca-card {
+  grid-column: 1 / 13;
+  background-color: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 14px;
+  padding: 22px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.wkca-h2 {
+  margin: 0;
+  font-family: 'Oswald', sans-serif;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: #1a1a1a;
+}
+
+.wkca-state-box {
+  grid-column: 1 / 13;
+  min-height: 180px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background-color: #f8f9fa;
+  border: 1px dashed #e5e7eb;
+  border-radius: 14px;
+  padding: 24px;
+  color: #5b636e;
+  font-size: 14px;
+  text-align: center;
+}
+
+.wkca-state-box p {
+  margin: 0;
+}
+
+.wkca-btn-dark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 10px 22px;
+  border-radius: 999px;
+  background-color: #1a1a1a;
+  color: #ffffff;
+  border: 1px solid #1a1a1a;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.wkca-btn-dark:hover:not(:disabled) {
+  background-color: #eedc35;
+  border-color: #eedc35;
+  color: #1a1a1a;
+}
+
+.wkca-btn-dark:disabled {
+  background-color: #e5e7eb;
+  border-color: #d1d5db;
+  color: #9ca3af;
+  cursor: not-allowed;
+}
+
+.wkca-btn-outline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background-color: #ffffff;
+  color: #1a1a1a;
+  border: 1px solid #d1d5db;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.wkca-btn-outline:hover:not(:disabled) {
+  border-color: #1a1a1a;
+  background-color: #f8f9fa;
+}
+
+/* Div 3: 5-column Table with horizontal scroll on small screens */
+.wkca-table-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.wkca-table {
+  width: 100%;
+  min-width: 680px;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.wkca-table th {
+  text-align: left;
+  padding: 12px 10px;
+  border-bottom: 1px solid #e5e7eb;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: #4b5563;
+  background-color: #f8f9fa;
+}
+
+.wkca-table td {
+  padding: 14px 10px;
+  border-bottom: 1px solid #f1f3f5;
+  vertical-align: middle;
+}
+
+.wkca-table tr.is-failed td {
+  background-color: #fff5f5;
+}
+
+.wkca-check-col {
+  width: 40px;
+  text-align: center !important;
+}
+
+.wkca-check-col input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  cursor: pointer;
+}
+
+/* Gói workshop 3 lines */
+.wkca-pkg-col {
+  min-width: 220px;
+}
+
+.wkca-pkg-name {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  color: #1a1a1a;
+}
+
+.wkca-pkg-branch {
+  margin: 3px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: #4b5563;
+}
+
+.wkca-pkg-sessions {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  font-size: 13px;
+  color: #5b636e;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.wkca-row-alert {
+  margin: 6px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: #b91c1c;
+}
+
+/* Số vé stepper */
+.wkca-qty-col {
+  min-width: 150px;
+}
+
+.wkca-qty-hint {
+  display: block;
+  margin-top: 6px;
+  font-size: 12px;
+  color: #6b7280;
+}
+
+/* Thành tiền: price + separate colored discount lines */
+.wkca-total-col {
+  min-width: 170px;
+}
+
+.wkca-price-was {
+  display: block;
+  font-size: 12px;
+  color: #6b7280;
+}
+
+.wkca-price-now {
+  display: block;
+  font-size: 17px;
+  font-weight: 800;
+  color: #1a1a1a;
+}
+
+.wkca-discount-lines {
+  margin-top: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.wkca-dl-auto {
+  color: #15803d;
+}
+
+.wkca-dl-voucher {
+  color: #0f766e;
+}
+
+.wkca-dl-points {
+  color: #7c3aed;
+}
+
+.wkca-action-col {
+  width: 80px;
+  text-align: right;
+}
+
+.wkca-remove-btn {
+  border: none;
+  background: transparent;
+  color: #b91c1c;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 6px 8px;
+}
+
+.wkca-remove-btn:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+.wkca-clear-row {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* Sticky bottom bar (only sticks after user scrolls into it) */
+.wkca-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 16px 20px;
+  background-color: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 14px;
+}
+
+.wkca-bar.is-sticky {
+  position: sticky;
+  bottom: 0;
+  z-index: 20;
+  box-shadow: 0 -6px 24px rgba(26, 26, 26, 0.08);
+}
+
+.wkca-bar-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.wkca-bar-all input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+}
+
+.wkca-bar-total {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  margin-left: auto;
+}
+
+.wkca-bar-total strong {
+  font-family: 'Oswald', sans-serif;
+  font-size: 24px;
+  color: #1a1a1a;
+}
+
+.wkca-bar-breakdown {
+  font-size: 12px;
+  color: #4b5563;
+  text-align: right;
+}
+
+.wkca-proceed-btn {
+  min-height: 48px;
+}
+
+/* Phone (<= 767px) */
+@media (max-width: 767px) {
+  .wkca-shell {
+    padding-block: 16px 76px;
+    row-gap: 16px;
+  }
+
+  .wkca-title {
+    font-size: 26px;
+  }
+
+  .wkca-card {
+    padding: 16px;
+  }
+
+  .wkca-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .wkca-bar-total {
+    align-items: flex-start;
+    margin-left: 0;
+  }
+
+  .wkca-bar-breakdown {
+    text-align: left;
+  }
+
+  .wkca-proceed-btn {
+    width: 100%;
+  }
+}

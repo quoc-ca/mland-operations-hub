@@ -31,7 +31,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -59,7 +58,7 @@ class GroupCapacityServiceTest {
     @BeforeEach
     void setUp() {
         service = new GroupCapacityService(sessions, holds, snapshots, entitlements, audits, idempotency, policy,
-                new ObjectMapper().findAndRegisterModules());
+                new ObjectMapper().findAndRegisterModules(), TestBookingWindows.policy());
         a = session(1L, sessionA, 5);
         b = session(2L, sessionB, 5);
         when(idempotency.acquireClaim(anyString(), anyString(), anyString(), anyString()))
@@ -178,6 +177,7 @@ class GroupCapacityServiceTest {
         s.setId(id);
         s.setReference(reference.toString());
         s.setState(SessionState.PUBLISHED);
+        s.setScheduledStartAt(Instant.now().plus(Duration.ofDays(1)));
         s.setCapacity(capacity);
         return s;
     }

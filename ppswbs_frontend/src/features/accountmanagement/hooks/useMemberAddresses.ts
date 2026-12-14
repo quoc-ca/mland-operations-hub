@@ -51,21 +51,16 @@ export function validateAddressInput(
     errors.phoneNumber = t('hook.addr.phoneInvalid');
   }
 
-  const prov = (data as any).provinceCode || (data as any).provinceName || (data as any).provinceId;
+  const prov = data.provinceCode || (data as { provinceName?: string }).provinceName;
   if (!prov || !String(prov).trim()) {
     errors.provinceCode = t('hook.addr.province');
     errors.provinceName = t('hook.addr.province');
   }
 
-  const comm = (data as any).communeCode || (data as any).communeName || (data as any).wardName || (data as any).wardId;
+  const comm = data.communeCode || (data as { communeName?: string }).communeName;
   if (!comm || !String(comm).trim()) {
     errors.communeCode = t('hook.addr.commune');
     errors.communeName = t('hook.addr.commune');
-    errors.wardName = t('hook.addr.ward');
-  }
-
-  if ('districtName' in data && !data.districtName?.trim()) {
-    errors.districtName = t('hook.addr.district');
   }
 
   const detail = data.detailAddress?.trim();
@@ -248,15 +243,11 @@ export function useMemberAddresses(options: UseMemberAddressesOptions = { autoLo
   };
 }
 
-export function useAdministrativeDivisions(selectedProvinceId?: string, selectedDistrictId?: string) {
+export function useAdministrativeDivisions(selectedProvinceCode?: string) {
   const [provinces, setProvinces] = useState<AdministrativeDivisionResponse[]>([]);
   const [communes, setCommunes] = useState<AdministrativeDivisionResponse[]>([]);
-  const [districts, setDistricts] = useState<AdministrativeDivisionResponse[]>([]);
-  const [wards, setWards] = useState<AdministrativeDivisionResponse[]>([]);
   const [loadingProvinces, setLoadingProvinces] = useState<boolean>(false);
   const [loadingCommunes, setLoadingCommunes] = useState<boolean>(false);
-  const [loadingDistricts, setLoadingDistricts] = useState<boolean>(false);
-  const [loadingWards, setLoadingWards] = useState<boolean>(false);
 
   // Load provinces on mount
   useEffect(() => {
@@ -278,16 +269,16 @@ export function useAdministrativeDivisions(selectedProvinceId?: string, selected
     };
   }, []);
 
-  // Load communes when province changes (2-level Shopee style per FR-041)
+  // Load communes when province changes (2-level VN-2026-V2 per FR-041)
   useEffect(() => {
-    if (!selectedProvinceId) {
+    if (!selectedProvinceCode) {
       setCommunes([]);
       return;
     }
     let active = true;
     setLoadingCommunes(true);
     addressApiClient
-      .listCommunes(selectedProvinceId)
+      .listCommunes(selectedProvinceCode)
       .then(data => {
         if (active) setCommunes(data);
       })
@@ -300,66 +291,13 @@ export function useAdministrativeDivisions(selectedProvinceId?: string, selected
     return () => {
       active = false;
     };
-  }, [selectedProvinceId]);
-
-  // Compatibility: load districts when provinceId changes
-  useEffect(() => {
-    if (!selectedProvinceId) {
-      setDistricts([]);
-      setWards([]);
-      return;
-    }
-    let active = true;
-    setLoadingDistricts(true);
-    addressApiClient
-      .listDistricts(selectedProvinceId)
-      .then(data => {
-        if (active) setDistricts(data);
-      })
-      .catch(() => {
-        if (active) setDistricts([]);
-      })
-      .finally(() => {
-        if (active) setLoadingDistricts(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [selectedProvinceId]);
-
-  // Compatibility: load wards when districtId changes
-  useEffect(() => {
-    if (!selectedDistrictId) {
-      setWards([]);
-      return;
-    }
-    let active = true;
-    setLoadingWards(true);
-    addressApiClient
-      .listWards(selectedDistrictId)
-      .then(data => {
-        if (active) setWards(data);
-      })
-      .catch(() => {
-        if (active) setWards([]);
-      })
-      .finally(() => {
-        if (active) setLoadingWards(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [selectedDistrictId]);
+  }, [selectedProvinceCode]);
 
   return {
     provinces,
     communes,
-    districts,
-    wards: communes.length > 0 ? communes : wards,
     loadingProvinces,
     loadingCommunes,
-    loadingDistricts,
-    loadingWards: loadingCommunes || loadingWards,
   };
 }
 

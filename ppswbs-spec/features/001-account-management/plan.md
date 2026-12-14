@@ -1,7 +1,7 @@
 # Implementation Plan: Account Management (FE-001)
 
 **Date created**: 2026-10-26
-**Date updated**: 2026-11-30
+**Date updated**: 2026-12-12
 **Author**: Phan Sơn
 **Last updated by**: Phan Sơn
 
@@ -147,7 +147,8 @@ ppswbs_backend/src/main/java/.../
     │   ├── TargetAccountFacts.java        # FOUND value: accountId, role, status, activeWorkshopLocationIds
     │   ├── TargetFactsOutcome.java        # Sealed: FOUND | NOT_FOUND | UNAVAILABLE
     │   ├── InternalRosterEntry.java       # accountId, displayName, role (STAFF only)
-    │   └── RosterOutcome.java             # Sealed: AVAILABLE(entries) | UNAVAILABLE
+    │   ├── RosterOutcome.java             # Sealed: AVAILABLE(entries) | UNAVAILABLE
+    │   └── PublicEndpointPolicy.java      # [PROPOSED R-SEC-SYNC] Shared RequestMatcher policy for alwaysPublic vs. guestOptionalBearer routes
     ├── dao/
     │   ├── AccountRepository.java
     │   ├── AccountProfileRepository.java
@@ -162,7 +163,8 @@ ppswbs_backend/src/main/java/.../
         └── AccountAuditEvent.java          # actor/target, action, AuditOutcome, correlation_id
 
 ppswbs_backend/src/main/java/.../configuration/
-└── SecurityConfiguration.java             # Default-deny filter chain, exact-origin CORS, bearer CSRF
+├── SecurityConfiguration.java             # Default-deny filter chain, exact-origin CORS, bearer CSRF
+└── IntegrationSecurityConfiguration.java  # [PROPOSED R-SEC-SYNC] @Order(+30) OrRequestMatcher chain for GHTK/VNPay callbacks (CORS/CSRF off, no IdentityGateFilter)
 ```
 
 **Structure Decision**: Web application (Option 2) — separate React + Vite frontend and Spring Boot backend. Backend is a Spring Modulith modular monolith; FE-001 is one module under `features/accountmanagement/`. Dependency direction: UI component → hook → API/Firebase client → controller → service → repository or named facade.
@@ -235,6 +237,8 @@ Approved route groups:
 
 All routes use `Authorization: Bearer`; public-route allowlist is explicit in `SecurityConfiguration`. Error envelope: `code`, `message`, `correlationId`, `timestamp`, optional `fieldErrors`.
 
+> **[APPROVED 2026-12-12 — R-SEC-SYNC, Tech Lead: Phan Sơn]**: Server-to-server integration callbacks (`POST /api/v1/integrations/ghtk/shipment-updates` and `GET /api/v1/integrations/payments/vnpay/events`) are isolated into `IntegrationSecurityConfiguration` (`@Order(Ordered.HIGHEST_PRECEDENCE + 30)`, `OrRequestMatcher` on exact method+path, CORS/CSRF disabled, `STATELESS`, no `IdentityGateFilter`; any other `/api/v1/integrations/**` route falls through to `SecurityConfiguration`). Remaining `alwaysPublic` (including `/api/v1/integrations/payments/simulator/*`) and `guestOptionalBearer` routes are declared once via shared `AntPathRequestMatcher`s in `accountmanagement/facade/PublicEndpointPolicy` (pure stateless class, no `@Component`) and consumed by both `SecurityConfiguration` and `IdentityGateFilter` (one-way dependency `configuration -> accountmanagement.facade`, no cycle).
+
 ### Validation Guide
 
 See [quickstart.md](quickstart.md) — runnable local validation scenarios proving end-to-end behavior.
@@ -299,17 +303,17 @@ This revision adds the frontend-only shared lifecycle required by FR-041 and `sp
 | `shared/auth/RequireSession` (revised) | Guards declared authenticated routes after `AuthProvider` resolves. | `loading` renders neutral non-PII UI; `unconfigured` renders unavailable with no redirect; signed-out uses `/login` with `replace`. |
 | `shared/auth/RouteAccessGuard` (new) | Obtains the current role/status only from existing account bootstrap, applies the exact route allowlist before child mount/request. | Bootstrap technical failure renders unavailable + retry at current URL; inactive/out-of-allowlist Account replaces to `/404`; no role cache or new REST API. |
 | `app/NotFoundPage` (revised) | Renders generic `/404` with one Home link. | No attempted URL, role, Account status or authorization explanation; no Back action or automatic redirect. |
-| Router route configuration (revised) | Declares public/Member/internal/CARRIER route categories, canonical login and Account URLs, compatibility aliases, and the explicit role allowlist for each internal route. | `/sign-in` replaces to `/login`; a resolved CARRIER replaces to `/carrier`; aliases keep the same guard; a signed-in actor outside an internal route's allowlist replaces to `/404`; public Feature-003.1 booking routes remain public. |
+| Router route configuration (revised) | Declares public/Member/internal route categories, canonical login and Account URLs, compatibility aliases, and the explicit role allowlist for each internal route. | `/sign-in` replaces to `/login`; aliases keep the same guard; a signed-in actor outside an internal route's allowlist replaces to `/404`; public Feature-003.1 booking routes remain public. |
 | `Home` session notice presentation (new/revised) | Reads transient `location.state` session notice, renders localized safe notice, lets user dismiss it. | No browser storage; clear on dismiss/leave; never render token/provider detail. |
 | `FirebaseAuthClient` / `AuthPage` (revised) | Supports Google `signInWithRedirect` and `getRedirectResult`; maps redirect errors. | Popup APIs, popup handlers and popup acceptance are removed from supported scope. Collision directs to Email/Password; other errors offer safe retry/alternative method. |
 
-**Data flow:** UI sign-out / Firebase observer / authenticated HTTP client → `AuthProvider` outcome → `SessionNavigationBoundary` → registered private-state cleanup → `navigate('/', { replace: true, state: { sessionNotice } })` → Home notice. A guest route resolution flows `Router → RequireSession → navigate('/login', { replace: true })`; after Account resolution, successful authentication flows `AuthPage → navigate('/carrier', { replace: true })` for CARRIER or `navigate('/', { replace: true })` for every other role. A resolved signed-in actor outside an internal route allowlist flows `Router → RouteAccessGuard → navigate('/404', { replace: true })` before the page mounts or requests data. An API `403` after a permitted route/action is feature-owned, retains the session, and does not call Firebase sign-out or cause shared Home navigation.
+**Data flow:** UI sign-out / Firebase observer / authenticated HTTP client → `AuthProvider` outcome → `SessionNavigationBoundary` → registered private-state cleanup → `navigate('/', { replace: true, state: { sessionNotice } })` → Home notice. A guest route resolution flows `Router → RequireSession → navigate('/login', { replace: true })`; after Account resolution, successful authentication flows `AuthPage → navigate('/', { replace: true })` for all active roles. A resolved signed-in actor outside an internal route allowlist flows `Router → RouteAccessGuard → navigate('/404', { replace: true })` before the page mounts or requests data. An API `403` after a permitted route/action is feature-owned, retains the session, and does not call Firebase sign-out or cause shared Home navigation.
 
 **Revision-specific gate:** implementation starts only after the approval revision in `approval.md` is present. Completion requires the new unstarted tasks and V-13 verification evidence; historical task checkmarks and V-12 evidence do not prove FR-041 or redirect-only scope.
 
 ---
 
-## Revision 2026-11-20 — CARRIER (GHTK) approved boundary
+## Revision 2026-11-20 — CARRIER (GHTK) approved boundary *(Superseded 2026-12-13 — Migration `V237`)*
 
 Add fixed `CARRIER` to Admin catalogue/create/list/detail/status contracts. CARRIER is ACTIVE on ADMIN creation with immutable email, required password/display name/phone, no location, no invitation, and no role transition. ADMIN provisions a Firebase email/password identity before the Account commit; the runtime password is write-only and never stored, logged, audited, or returned. Reuse the existing idempotent internal-provisioning/reconciliation mechanism without adding an enrollment table. Existing UID-first ownership and Member bootstrap remain unchanged; CARRIER gains no logistics or FE-001 profile/email self-service capability and may use the existing password-change flow. For demo/test only, seed `ghtk.test@mland.vn` / `CarrierTest@123456` after Firebase issues its UID; this explicit fixture exception does not alter runtime or production credential handling. Revision R-CAR authorizes T084–T088.
 
@@ -338,5 +342,19 @@ This revision reconciles `FR-002`, `FR-046`, and `FR-047` with the 2026-11-29 cl
 | `ppswbs_frontend/src/features/accountmanagement/auth/FirebaseAuthClient.ts` | `approved (R-GRD)` | Remove `signInWithGooglePopup`. Stop catching `user.getIdToken()` failures with silent `this.signOut()` + `return null`; throw typed `TOKEN_RETRIEVAL_FAILED` error so UI surfaces explicit cause & retry without silent session loss. |
 | `ppswbs_frontend/src/features/accountmanagement/api/AccountManagementApiClient.ts` & `messages.auth.js` | `approved (R-GRD)` | Map auth/bootstrap failures into distinct cause-specific localized messages (`collision`, `TOKEN_EXPIRED`/`TOKEN_REVOKED`, `TOKEN_RETRIEVAL_FAILED`, `ACCOUNT_NOT_FOUND`, `403 SUSPENDED`/`PENDING_SETUP`, network/5xx with `correlationId`) instead of collapsing all 401s into `"Thông tin đăng nhập không hợp lệ hoặc phiên đã hết hạn."`. |
 | `ppswbs_frontend/src/shared/auth/firebaseConfig.js` & `ppswbs_frontend/vercel.json` | `approved (R-GRD)` | Support Vercel preview/staging deployments (`mland-operations-hub-git-develop-mland-team.vercel.app`, etc.) with `authDomain` defaulting to `window.location.host` on non-localhost browser hosts (when `VITE_FIREBASE_AUTH_DOMAIN` is unset or proxy-enabled) and `vercel.json` rewrites `/__/auth/:path*` and `/__/firebase/:path*` to `https://mland-operation-hub.firebaseapp.com/...` (matching `vite.config.js` local proxy). |
+
+---
+
+## Revision 2026-12-11 — Post-Merger Two-Level Administrative Directory `VN-2026-V2` (`approved — Revision R-NAD-V2`)
+
+This revision updates `FR-041` and `FR-042` (`spec.md`), `data-model.md`, `design/workflows.md`, and `contracts/interfaces.md` to transition from the pre-merger 63-province directory (`VN-2026-V1`) to the post-merger 34-province two-level directory (`VN-2026-V2`), using standardized 2-digit GSO numeric province codes (`01`–`96`), migration-managed JSON seeding (deferring `FR-042` Admin UI/API CRUD), resetting staging `member_addresses`, and removing remaining 4-level legacy aliases/fallbacks.
+
+| Unit / Artifact | Status | Planned change & boundary |
+| --- | --- | --- |
+| `ppswbs_backend/src/main/resources/db/migration/V<next>__vietnam_administrative_divisions_vn_2026_v2.sql` | `approved (R-NAD-V2)` | Append-only Flyway migration: archive `VN-2026-V1`, insert and activate `VN-2026-V2` (34 provinces with 2-digit GSO codes + nationwide communes/wards/special zones from curated JSON), and reset `member_addresses` (leaving historical FE-008 `address_snapshot_json` untouched). |
+| `ppswbs_backend/.../service/AdministrativeDivisionService.java` | `approved (R-NAD-V2)` | Update `DEFAULT_DIRECTORY_VERSION` to `"VN-2026-V2"`, remove `normalizeProvinceCode` legacy `HN`/`HCM`/`DN`/`BDG` mapping, and update in-memory fallback dataset to minimal `VN-2026-V2` entries (`01`, `79`, `48`...) for resilience/unit tests. |
+| `ppswbs_backend/.../controller/AdministrativeDivisionController.java` | `approved (R-NAD-V2)` | Remove legacy 4-level compatibility alias endpoints (`/api/v1/addresses/districts`, `/api/v1/addresses/wards`). |
+| `ppswbs_frontend/src/features/accountmanagement/components/AddressModal.tsx` | `approved (R-NAD-V2)` | Remove legacy `provinceId`/`wardId` fallback reads on edit. |
+| Cross-feature sync (FE-008) | `external (other branch)` | FE-008 is being updated on another branch to align with `VN-2026-V2`. |
 
 **Affected gates (Revision 2026-11-29 / R-GRD)**: `D04`, `D05`, `D09`, `D14`, `D16` are **APPROVED FOR `T125`–`T130`** in `approval.md` (Phan Sơn, 2026-11-29); implementation requires fresh test & verification evidence in `verification.md`.

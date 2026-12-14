@@ -29,7 +29,7 @@ public class PackageRequest {
     @Min(value = 1, message = "minParticipants must be at least 1")
     private Integer minParticipants;
 
-    @NotNull(message = "maxParticipants is required")
+    /** Optional and not enforced at booking (owner decision 2026-12-01); omitted means no per-booking limit. */
     @Min(value = 1, message = "maxParticipants must be at least 1")
     private Integer maxParticipants;
 

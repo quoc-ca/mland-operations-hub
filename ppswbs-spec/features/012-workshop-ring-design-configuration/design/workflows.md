@@ -1,7 +1,7 @@
 # Feature-012 Workflows — Workshop Ring Design Configuration
 
 **Date created**: 2026-11-08
-**Date updated**: 2026-11-26
+**Date updated**: 2026-12-08
 **Author**: Ngô Tiến Đạt
 **Last updated by**: Phan Sơn
 
@@ -183,3 +183,28 @@ option absent from the captured policy remains visible in option reads but
 disabled with `DIFFICULTY_SCORE_PENDING`; it cannot enter a new saved version.
 An active published model cannot reference it: catalogue publication and policy
 publication reject that state instead of silently disabling the model.
+
+## W15 — Manager Suggested Ring Model Create, Evaluation & Activation (proposed 2026-12-05, updated 2026-12-12)
+
+1. Active Manager submits `POST /api/v1/catalogue-management/ring-models` with unique `modelCode`, immutable `renderMode` (`2D` | `3D`), metadata, `defaultComponents` (plus `default3dConfig` when `renderMode == '3D'`), and `imageMediaId` (for `2D`: manually uploaded; for `3D`: auto-captured from 3D WebGL canvas on explicit Save and uploaded via `SharedMediaFacade.upload` with UUID `Idempotency-Key` prior to `attachOwned`, or `null` if Cloudinary returns `503` on a Draft save). Suggested models carry no `packageReference`.
+2. `ManagerRingModelService` checks `modelCode` uniqueness (`409` on duplicate), validates component rules (`≤ 10` gemstones, `maxQuantity`, placements; and when `renderMode == '3D'`, validates `sectorCount` `1..8`, `sectors.size() == sectorCount` with locked `1.8mm`/`3.5mm`, and `gemstones3d` Euclidean spacing `≥ 5.0 mm` via `RingSurfaceMath3d`), and calls `ManagerDesignRuleAdapter` at default size `8` under active Admin policy.
+3. If `active == true`: requires non-null fresh `imageMediaId` matching the saved 3D geometry (never retaining a stale `imageMediaId` on capture/`503` failure), full scoring (using the identical `RingDifficultyPolicyEvaluator` 3D pipeline: `PROFILE_3D`/`TEXTURE_3D`/`multiSectorBonus`), and score `<= TOO_RISKY` (`422 DESIGN_MODEL_ACTIVATION_INVALID` otherwise). Saving with `active == false` still enforces structural/geometric rules (`sectorCount` `1..8`, `≤ 10` gemstones, `≥ 5.0 mm` spacing) and succeeds even without image (including `503`/capture-fallback warning on 3D draft) or when unscored/`TOO_RISKY` so Manager can continue refining.
+4. Persists entity + `MediaReference` (when `imageMediaId != null`) + `RingCatalogueModelAuditEvent` and returns `ManagerRingModelDto` with live calculated score/estimate.
+
+## W16 — Pessimistic Edit Lock (`UPDATING`), SSE Broadcast & Commit/Cancel (proposed 2026-12-05)
+
+1. Manager A clicks "Xác nhận sửa" → `POST .../ring-models/{modelCode}/edit-lock`. Service verifies `editStatus == IDLE` (or already `lockedBy == Manager A`, canonical decimal MySQL `accountId`), sets `editStatus = UPDATING`, `lockedBy = Manager A`, records audit, and broadcasts `RingModelLockEvent` via SSE (`RingModelSseService`).
+2. Other connected Managers receive the SSE event immediately via `fetch` streaming (`Authorization: Bearer` header, never query-string tokens) and see the row locked (`Manager A đang chỉnh sửa`) with Edit/Delete disabled; direct API writes from Manager B return `409 DESIGN_MODEL_LOCK_CONFLICT`.
+3. While editing, Manager A's changes auto-save periodically (every 30s) or manually via `PUT .../draft` into `pending_draft_json` alongside a per-user browser `localStorage` fallback (no TTL), and newly uploaded draft images attach to `model-draft:<modelCode>`. If Manager A tries to close the tab, `beforeunload` prompts to save or cancel; if Manager A closes the browser, `UPDATING` lock + `pending_draft_json` stay preserved for resume, while public `GET /api/v1/workshop-design-options` continues returning the committed active fields (and Admin policy preview §4.1 continues evaluating committed active fields).
+4. Manager A clicks Save (`PUT .../ring-models/{modelCode}`): server verifies `UPDATING && lockedBy == Manager A`, re-evaluates against the latest effective Admin policy, applies activation/difficulty/media guards, promotes `model-draft:<modelCode>` to `model:<modelCode>` (releasing any prior image ref), commits fields, clears `pending_draft_json` & lock (`IDLE`), broadcasts SSE unlock, and writes audit. Cancel (`DELETE .../edit-lock`) clears lock, releases `model-draft:` media, and drops `pending_draft_json` without changing committed fields.
+
+## W17 — Model Deactivation vs Hard Deletion (proposed 2026-12-05)
+
+1. Deactivation (`isActive = false` via edit flow) is always permitted and removes the model from public `GET /workshop-design-options`.
+2. Hard deletion (`DELETE .../ring-models/{modelCode}`) checks lock ownership and verifies zero rows in `ring_designs` reference `modelCode` (`409 DESIGN_MODEL_CONFLICT` if referenced, directing Manager to deactivate instead), then deletes the row, releases `SharedMediaFacade` ref, and logs audit.
+
+## W18 — Manager Difficulty-Tier Workshop Recommendation Mapping (proposed 2026-12-12)
+
+1. Active Manager calls `GET /api/v1/manager/workshop-ring-difficulty-recommendations` to view the 4 craftable tiers (`EASY`, `MEDIUM`, `HARD`, `VERY_HARD`), their currently mapped `003.2` workshop package (if any), and `stalePackageWarning` if a mapped package was unpublished in `003.2`.
+2. Manager submits `PUT /api/v1/manager/workshop-ring-difficulty-recommendations` with `Idempotency-Key` assigning 1 published `003.2` package to each of the 4 craftable tiers (`EASY`, `MEDIUM`, `HARD`, `VERY_HARD` — all 4 required non-null; `TOO_RISKY` or incomplete tier sets rejected with `422 DESIGN_TIER_RECOMMENDATION_INVALID`). Service validates each `packageReference` against `WorkshopOperationsFacade.listPublishedPackages()`, updates `ring_difficulty_tier_recommendations` (last-write-wins), and writes `ring_difficulty_tier_recommendation_audit`.
+3. When a Member saves or opens a saved design, `WorkshopRingDesignApplicationService` resolves `recommendedPackageReference` and `reason` (using the `003.2` package's `description`, falling back to a tier-default message if blank) dynamically from `ring_difficulty_tier_recommendations` using the design's saved `difficultyLevel` (`TOO_RISKY` → `null`, unmapped/unpublished → `NO_MAPPED_PACKAGE` fallback to `/workshops`).

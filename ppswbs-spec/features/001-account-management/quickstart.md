@@ -309,7 +309,7 @@ when effective scope is unavailable.
 1. Open http://localhost:5173/profile/addresses
 2. Click "Thêm địa chỉ mới" (Add new address)
    → Recipient name and phone pre-filled from AccountProfile
-3. Select Province -> District -> Ward from cascading dropdown
+3. Select Province/City -> Commune/Ward/Special Zone from progressive two-level controls (`VN-2026-V2`)
 4. Enter phone with punctuation/delimiters (e.g. "+84 901-234-567")
 5. Save address
    → System auto-normalizes phone to "0901234567"
@@ -362,7 +362,7 @@ when effective scope is unavailable.
    → getRedirectResult (or fallback waitForAuthState under FR-047) resolves authenticated user
    → PUT /api/v1/accounts/me bootstraps Account and Profile BEFORE AuthProvider broadcasts 'signed-in'
    → No background /api/v1/accounts/me/profile 401 ACCOUNT_NOT_FOUND occurs
-   → Browser navigates to Home (/) (or /carrier for CARRIER)
+   → Browser navigates to Home (/)
 4. Attempt Google sign-in with email already registered via password:
    → Either auth/account-exists-with-different-credential OR providerData containing 'password' is detected
    → AuthProvider cleans up transient Firebase state WITHOUT emitting SESSION_LOST
@@ -412,7 +412,7 @@ Before handoff, retain evidence for:
 ## Scenario V-15: Browser route masking
 
 1. For each of MEMBER, STAFF, MANAGER and ADMIN, open every FE-001 Profile, Address, Email and Password canonical route and alias. → each allowed self-service screen loads only after Account bootstrap resolves.
-2. Sign in as CARRIER and open `/security/password`. → password flow loads. Open any Profile, Address or Email route/alias. → exact URL becomes `/404` by replace; no protected page DOM or request occurs.
+2. *(Retired 2026-12-13 — Migration `V237`)* `CARRIER` route masking is no longer active; any legacy `/carrier*` path falls through to `/404`.
 3. Sign in as any non-ADMIN role and open `/admin/accounts`; denied actor reaches generic `/404`, while ADMIN reaches the Account page. Open retired `/admin/roles` as any role, including ADMIN; no role-catalogue page mounts.
 4. Use a `SUSPENDED` or `PENDING_SETUP` Account against an internal FE-001 route. → exact URL becomes `/404`; no protected request starts.
 5. Simulate Account-bootstrap technical unavailability after valid Firebase session. → keep the original URL, show non-PII unavailable state and explicit retry; do not use stale role data or route to `/404`.
@@ -420,7 +420,7 @@ Before handoff, retain evidence for:
 
 ---
 
-## Scenario V-14: CARRIER (GHTK) Admin email/password provisioning
+## Scenario V-14: CARRIER (GHTK) Admin email/password provisioning *(Superseded 2026-12-13 — Migration `V237`)*
 
 **Demo/test fixture**: create the Firebase identity first, then seed the resulting UID with `ghtk.test@mland.vn` / `CarrierTest@123456`, display name `Đối tác vận chuyển (GHTK)`, phone `0900000000`, and no location. This is an R-CAR-approved demo/test exception matching existing fixtures; do not reuse it in production. Runtime/API password secrecy, audit, and logging rules still apply.
 

@@ -27,6 +27,8 @@ test_data:
   isolation_key: e2e-012-member-003
 ---
 
+> **[DEPRECATED / SUPERSEDED — 2026-12-13]** Tham chiếu `packageReference` & `/workshops/booking?designId=...` (`attach-to-booking`) đã bị gỡ theo `V235` và `spec.md` `§5`/`§7`. Thay thế bởi `E2E-012-025`.
+
 # E2E-012-003: Lưu nháp, thẩm định kỹ thuật, tính toán độ khó và chuyển tiếp đặt lịch
 
 **Ngày tạo**: 2026-11-12  
@@ -94,7 +96,7 @@ requests --filter "/api/v1/workshop-designs"
 <!-- EXECUTION:START -->
 - Latest status: PASS
 - Executed at: 2026-11-12 20:09:10
-- Executed by: Senior QA & System Verification Engineer
+- Executed by: Ngô Tiến Đạt
 - Browser tool: browsermcp
 - Preconditions verification:
   - backend_health: PASS (http://localhost:8080/v3/api-docs)

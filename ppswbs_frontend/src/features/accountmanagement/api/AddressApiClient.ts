@@ -11,18 +11,11 @@ export interface AddressResponse {
   id: number;
   recipientName: string;
   phoneNumber: string;
-  provinceCode?: string;
+  provinceCode: string;
   provinceName: string;
-  communeCode?: string;
-  communeName?: string;
+  communeCode: string;
+  communeName: string;
   communeType?: string;
-  provinceId?: string;
-  districtId?: string;
-  districtName?: string;
-  wardId?: string;
-  wardName?: string;
-  hamletId?: string | null;
-  hamletName?: string | null;
   detailAddress: string;
   directoryVersion?: string;
   addressType: 'HOME' | 'OFFICE';
@@ -35,40 +28,22 @@ export interface AddressResponse {
 export interface AddressCreateRequest {
   recipientName: string;
   phoneNumber: string;
-  provinceCode?: string;
-  communeCode?: string;
+  provinceCode: string;
+  communeCode: string;
   detailAddress: string;
   addressType?: 'HOME' | 'OFFICE';
   isDefault?: boolean;
-  // Compatibility fields
-  provinceId?: string | null;
-  provinceName?: string;
-  districtId?: string | null;
-  districtName?: string;
-  wardId?: string | null;
-  wardName?: string;
-  hamletId?: string | null;
-  hamletName?: string | null;
 }
 
 export interface AddressUpdateRequest {
   recipientName: string;
   phoneNumber: string;
-  provinceCode?: string;
-  communeCode?: string;
+  provinceCode: string;
+  communeCode: string;
   detailAddress: string;
   version?: number;
   addressType?: 'HOME' | 'OFFICE';
   isDefault?: boolean;
-  // Compatibility fields
-  provinceId?: string | null;
-  provinceName?: string;
-  districtId?: string | null;
-  districtName?: string;
-  wardId?: string | null;
-  wardName?: string;
-  hamletId?: string | null;
-  hamletName?: string | null;
 }
 
 export class AddressApiClient {
@@ -259,53 +234,14 @@ export class AddressApiClient {
   }
 
   public async listCommunes(provinceCode: string, correlationId?: string): Promise<AdministrativeDivisionResponse[]> {
-    try {
-      return await this.request<AdministrativeDivisionResponse[]>(
-        `/api/v1/administrative-divisions/provinces/${encodeURIComponent(provinceCode)}/communes`,
-        {
-          method: 'GET',
-          correlationId,
-          requireAuth: true,
-        }
-      );
-    } catch (e: any) {
-      if (e?.status === 404) {
-        // Fallback for legacy backend route if communes endpoint is missing
-        try {
-          const districts = await this.listDistricts(provinceCode, correlationId);
-          if (districts.length > 0) {
-            const allWards: AdministrativeDivisionResponse[] = [];
-            for (const d of districts.slice(0, 3)) {
-              const wards = await this.listWards(d.id, correlationId);
-              allWards.push(...wards.map(w => ({ id: w.id, name: `${w.name} (${d.name})`, code: w.code || w.id })));
-            }
-            return allWards;
-          }
-        } catch {
-          // ignore fallback failure
-        }
-        return [];
+    return this.request<AdministrativeDivisionResponse[]>(
+      `/api/v1/administrative-divisions/provinces/${encodeURIComponent(provinceCode)}/communes`,
+      {
+        method: 'GET',
+        correlationId,
+        requireAuth: true,
       }
-      throw e;
-    }
-  }
-
-  public async listDistricts(provinceId: string, correlationId?: string): Promise<AdministrativeDivisionResponse[]> {
-    return this.request<AdministrativeDivisionResponse[]>('/api/v1/addresses/districts', {
-      method: 'GET',
-      query: { provinceId },
-      correlationId,
-      requireAuth: false,
-    });
-  }
-
-  public async listWards(districtId: string, correlationId?: string): Promise<AdministrativeDivisionResponse[]> {
-    return this.request<AdministrativeDivisionResponse[]>('/api/v1/addresses/wards', {
-      method: 'GET',
-      query: { districtId },
-      correlationId,
-      requireAuth: false,
-    });
+    );
   }
 }
 

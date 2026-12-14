@@ -55,6 +55,12 @@ As a Guest or Member, I want to choose workshop packages, their sessions and the
 4. The actor opens the cart and requests the quote.
 5. The use case continues at step 7.
 
+***Step 6.2 Member Email Is Not Verified***
+
+1. The system asks the Member to verify the login email before booking (MSG254).
+2. The Member verifies the email and asks the system to check again.
+3. The use case continues at step 6.
+
 ***Step 7.1 Member Applies a Voucher or Points***
 
 1. The Member selects one voucher, enters a number of points, or both.

@@ -7,7 +7,7 @@
 | **Assumptions** | | |
 | 1 | Mland provides master data – packages, prices, branches, time slots, catalogue, and voucher rules – before acceptance testing. | Scope |
 | 2 | The Mland representative attends clarification sessions and reviews the demo at the end of each iteration. | Stakeholder |
-| 3 | Sandbox or free test accounts for VNPay, Firebase, Cloudinary, and GHTK remain available during development and demo. | External Interfaces |
+| 3 | Sandbox or free test accounts for VNPay, Firebase, Cloudinary, GHTK, and Google Gemini remain available during development and demo. | External Interfaces |
 | 4 | Production hosting, the live VNPay merchant account, and go-live are arranged by Mland after the capstone. | Scope |
 | **Constraints** | | |
 | 1 | The project must be delivered within the 14-week capstone term starting 15/09/2026. | Schedule |

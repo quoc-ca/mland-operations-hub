@@ -6,7 +6,7 @@ UC-51 Correct Attendance
 
 #### Primary Actors
 
-Manager
+Staff, Manager
 
 #### Secondary Actors
 
@@ -14,11 +14,11 @@ None
 
 #### Description
 
-As a Manager, I want to correct the attendance of a ticket after the session is finalized, or reverse an erroneous check-in before, so that attendance records are accurate.
+As a Staff member or a Manager, I want to correct the attendance of a ticket after the session is finalized, or reverse an erroneous check-in before, so that attendance records are accurate.
 
 #### Preconditions
 
-- The actor is signed in as an active Manager.
+- The actor is signed in as an active Manager, or as active Staff assigned to the session.
 - The workshop session has attendance finalized.
 - The ticket belongs to the session and is active.
 
@@ -26,13 +26,13 @@ As a Manager, I want to correct the attendance of a ticket after the session is 
 
 ***Correct Finalized Attendance***
 
-1. The Manager opens the detail of a workshop session.
+1. The actor opens the detail of a workshop session.
 2. The system shows the attendance roster of the session.
-3. The Manager opens Xử lý ngoại lệ and enters the ticket code.
-4. The Manager selects a reason code from the fixed catalogue.
-5. The Manager enters a reason note and evidence reference.
-6. The Manager selects Đánh dấu đã check-in.
-7. The system checks that the actor is an active Manager.
+3. The actor opens a ticket on the roster.
+4. The actor selects a reason from the fixed list.
+5. The actor enters a reason note.
+6. The actor selects Mark as checked in or Mark as no-show.
+7. The system checks that the actor is an active Manager or Staff assigned to the session.
 8. The system checks that the session is finalized and the reason code is recognised.
 9. The system checks that the ticket is active and entitled to the session.
 10. The system checks that the 24-hour correction window of the ticket is still open.
@@ -41,10 +41,10 @@ As a Manager, I want to correct the attendance of a ticket after the session is 
 
 #### Alternative Flows
 
-***Step 6.1 Manager Reverses an Erroneous Check-in***
+***Step 6.1 Actor Reverses an Erroneous Check-in***
 
-1. The Manager selects Hoàn tác check-in.
-2. The system checks that the actor is an active Manager.
+1. The actor selects Reverse check-in before the attendance is finalized.
+2. The system checks the actor's access; Staff may reverse only while the session is In progress.
 3. The system checks that the session is not finalized or cancelled and the ticket is checked in.
 4. The system returns the ticket to not checked in and clears its check-in time.
 5. The system appends a reversal record and writes an audit event.
@@ -53,11 +53,17 @@ As a Manager, I want to correct the attendance of a ticket after the session is 
 
 ***Step 6.2 Ticket Is Not in the Required State***
 
-1. The system informs the Manager that the action is not allowed in the current state (MSG335).
+1. The system informs the actor that the action is not allowed in the current state (MSG335).
 2. The system saves nothing.
 3. The use case ends without a change.
 
-***Step 7.1 Actor Is Not an Active Manager***
+***Step 6.3 Ticket Bill Is Already Finalized***
+
+1. The system informs the actor that the check-in cannot be reversed or changed to no-show (MSG220).
+2. The system saves nothing.
+3. The use case ends without a change.
+
+***Step 7.1 Actor Is Not Allowed to Operate the Session***
 
 1. The system refuses the action (MSG01).
 2. The system records the denied attempt in the audit log without personal data.
@@ -65,25 +71,25 @@ As a Manager, I want to correct the attendance of a ticket after the session is 
 
 ***Step 8.1 Reason Is Missing or Not Valid***
 
-1. The system informs the Manager that a valid reason is required (MSG320).
+1. The system informs the actor that a valid reason is required (MSG320).
 2. The system saves nothing.
 3. The use case continues at step 4.
 
 ***Step 8.2 Session Is Not Finalized***
 
-1. The system informs the Manager that the action is not allowed in the current state (MSG335).
+1. The system informs the actor that the action is not allowed in the current state (MSG335).
 2. The system saves nothing.
 3. The use case ends without a change.
 
 ***Step 9.1 Ticket Cannot Be Corrected***
 
-1. The system informs the Manager that the ticket was not found, is not active or is not entitled to the session (MSG337).
+1. The system informs the actor that the ticket was not found, is not active or is not entitled to the session (MSG337).
 2. The system saves nothing.
 3. The use case continues at step 3.
 
 ***Step 10.1 Correction Window Has Closed***
 
-1. The system informs the Manager that the correction window has closed (MSG336).
+1. The system informs the actor that the correction window has closed (MSG336).
 2. The system saves nothing.
 3. The use case ends without a change.
 
@@ -102,4 +108,4 @@ As a Manager, I want to correct the attendance of a ticket after the session is 
 
 #### Business Rule
 
-BR-171, BR-174, BR-185, BR-193, BR-194
+BR-107, BR-171, BR-174, BR-185, BR-193, BR-194

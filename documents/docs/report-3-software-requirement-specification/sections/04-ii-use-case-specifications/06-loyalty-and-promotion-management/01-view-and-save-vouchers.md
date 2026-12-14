@@ -6,7 +6,7 @@ UC-05 View and Save Vouchers
 
 #### Primary Actors
 
-Guest, Member, Staff, Manager, Admin, Carrier
+Guest, Member, Staff, Manager, Admin
 
 #### Secondary Actors
 

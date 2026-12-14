@@ -31,8 +31,20 @@ public class JdbcReportingSourceAdapter implements ReportingSourcePort {
                COALESCE(SUM(o.payable_amount - o.shipping_charge), 0) AS revenue, COUNT(*) AS paid_orders
         FROM retail_orders o
         JOIN retail_grouped_checkouts c ON c.id = o.grouped_checkout_id
-        WHERE o.payment_state = 'PAID' AND o.paid_at >= :from AND o.paid_at < :to AND o.location_id IN (:ids)
+        WHERE o.payment_state = 'PAID' AND o.cancelled_at IS NULL
+          AND o.paid_at >= :from AND o.paid_at < :to AND o.location_id IN (:ids)
         GROUP BY o.location_id, c.currency
+        """;
+
+    /**
+     * FE-08 FR-08-078: a paid branch order cancelled after payment keeps payment_state PAID but is left out of revenue
+     * above; its refund requests (pending or refunded) created in the period are reported per branch instead.
+     */
+    private static final String RETAIL_REFUNDS = """
+        SELECT r.location_id AS location_id, COALESCE(SUM(r.amount), 0) AS refunded, COUNT(*) AS refunds
+        FROM retail_refund_requests r
+        WHERE r.currency = 'VND' AND r.created_at >= :from AND r.created_at < :to AND r.location_id IN (:ids)
+        GROUP BY r.location_id
         """;
 
     /** Finalized folios by branch; the folio facts are shared with the trend queries ({@link WorkshopFolioSql}). */
@@ -60,8 +72,21 @@ public class JdbcReportingSourceAdapter implements ReportingSourcePort {
     @Transactional(readOnly = true)
     public List<RetailBranchRevenue> retailRevenue(Collection<Long> locationIds, Instant from, Instant to) {
         if (locationIds.isEmpty()) return List.of();
-        return jdbc.query(RETAIL, params(locationIds, from, to), (rs, row) -> new RetailBranchRevenue(
-            rs.getLong("location_id"), rs.getString("currency"), whole(rs.getBigDecimal("revenue")), rs.getLong("paid_orders")));
+        var params = params(locationIds, from, to);
+        List<RetailBranchRevenue> rows = new ArrayList<>(jdbc.query(RETAIL, params, (rs, row) -> new RetailBranchRevenue(
+            rs.getLong("location_id"), rs.getString("currency"), whole(rs.getBigDecimal("revenue")), rs.getLong("paid_orders"))));
+        jdbc.query(RETAIL_REFUNDS, params, rs -> {
+            long locationId = rs.getLong("location_id");
+            BigInteger refunded = whole(rs.getBigDecimal("refunded"));
+            long refunds = rs.getLong("refunds");
+            int at = -1;
+            for (int i = 0; i < rows.size(); i++) {
+                if (rows.get(i).locationId() == locationId && "VND".equals(rows.get(i).currency())) { at = i; break; }
+            }
+            if (at < 0) rows.add(new RetailBranchRevenue(locationId, "VND", BigInteger.ZERO, 0, refunded, refunds));
+            else rows.set(at, rows.get(at).withRefunds(refunded, refunds));
+        });
+        return rows;
     }
 
     @Override

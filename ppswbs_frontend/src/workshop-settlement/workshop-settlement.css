@@ -49,6 +49,11 @@
 .settlement-summary .wsp-panel-head h2 { font-size: 17px; white-space: nowrap; min-width: 0; letter-spacing: 0; }
 .settlement-summary .wsp-panel-head .ops-status { flex: 0 0 auto; }
 
+.ops-status.is-ok { background: #dcfce7; color: #166534; }
+.ops-status.is-warn { background: #f5ed9b; color: #4a4300; }
+.ops-status.is-danger { background: #fee2e2; color: #991b1b; }
+.ops-status.is-neutral { background: #f1f5f9; color: #475569; }
+
 /* Change request detail row: label/value grid under the request. */
 .cr-actions { flex-wrap: wrap; }
 .cr-detail-row > td { background: #f9fafb; }
@@ -63,3 +68,5 @@
 
 @media(max-width:600px){.settlement-amounts{grid-template-columns:1fr}.settlement-amount strong{font-size:26px}}
 @media(max-width:600px){.settlement-summary .wsp-panel-head h2{white-space:normal}}
+
+/* Reconciliation list: group first with its tickets folded, one status badge colour per state, details stacked in one cell. */

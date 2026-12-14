@@ -35,8 +35,10 @@ public class RetailShipmentCreationService {
         if (checkout == null || checkout.getPaymentState() != edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.entity.PaymentState.PAID) {
             throw new RetailConflictException("Only paid checkouts can create shipments");
         }
+        // Session 2026-12-09: a shop delivery gets a shipment too; the branch Staff deliver it (FR-08-059).
         List<RetailOrder> ghtkOrders = checkout.getOrders().stream()
-            .filter(order -> "GHTK".equalsIgnoreCase(order.getFulfilmentMethod()))
+            .filter(order -> "GHTK".equalsIgnoreCase(order.getFulfilmentMethod())
+                || "SHOP_DELIVERY".equalsIgnoreCase(order.getFulfilmentMethod()))
             .toList();
         for (RetailOrder order : ghtkOrders) {
             if (shipments.findByBranchOrder_Id(order.getId()).isPresent()) {

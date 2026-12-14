@@ -1,6 +1,5 @@
 package edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.facade;
 
-import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.facade.BookingSettlementReadinessQuery;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.facade.BookingTicketProjectionQuery;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.facade.CapacityCommitOutcome;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.facade.CapacityHoldOutcome;
@@ -53,6 +52,11 @@ public class WorkshopOperationsAdapter {
                 return workshopOperationsFacade.isStaffAssignedToBooking(
                                 new edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.facade.StaffBookingAssignmentQuery(
                                                 staffAccountId, lineReference));
+        }
+
+        /** 003.2 FR-075: the booking window and deposit values in force. */
+        public edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.facade.BookingSettingsSnapshot getBookingSettings() {
+                return workshopOperationsFacade.getBookingSettings();
         }
 
         public SaleEligibilitySnapshot getSaleEligibility(UUID sessionReference) {

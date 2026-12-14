@@ -45,7 +45,7 @@ class CapacityHoldServiceDeadlineTest {
         when(entitlements.countActiveConfirmedSeatsForSession(anyLong())).thenReturn(0);
 
         var service = new CapacityHoldService(sessions, holds, policySnapshots, entitlements, audit, idempotency,
-                new ObjectMapper());
+                new ObjectMapper(), TestBookingWindows.policy());
         var command = new ReserveBookingCapacityCommand("BK-1", "PK-1", List.of(firstRef, secondRef),
                 1, "reserve-1", "corr-1");
         Instant startedAt = Instant.now();
@@ -82,7 +82,8 @@ class CapacityHoldServiceDeadlineTest {
         when(holds.sumConfirmedHoldsForSession(anyLong())).thenReturn(0);
         when(entitlements.countActiveConfirmedSeatsForSession(anyLong())).thenReturn(0);
         var service = new CapacityHoldService(sessions, holds, policySnapshots, entitlements,
-                mock(OperationsAuditEventRepository.class), idempotency, new ObjectMapper());
+                mock(OperationsAuditEventRepository.class), idempotency, new ObjectMapper(),
+                TestBookingWindows.policy());
 
         var outcome = service.reserveBookingCapacity(
                 new ReserveBookingCapacityCommand("BK-2", "PK-1", List.of(ref), 11, "reserve-2", "corr-2"),
@@ -97,6 +98,7 @@ class CapacityHoldServiceDeadlineTest {
 
     private static WorkshopSession session(Long id, UUID reference) {
         return WorkshopSession.builder().id(id).reference(reference.toString()).capacity(10)
-                .state(SessionState.PUBLISHED).build();
+                .state(SessionState.PUBLISHED)
+                .scheduledStartAt(java.time.Instant.now().plus(java.time.Duration.ofDays(1))).build();
     }
 }

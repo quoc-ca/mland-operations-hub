@@ -1,17 +1,262 @@
-.wk-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;margin-top:32px}
-.wk-card{display:flex;flex-direction:column;border:1px solid #e5e7eb;border-radius:14px;background:#fff;overflow:hidden;box-shadow:0 1px 3px rgba(16,24,40,.05);transition:box-shadow .15s,transform .15s}
-.wk-card:hover{box-shadow:0 12px 28px rgba(16,24,40,.1);transform:translateY(-3px)}
-.wk-card .ring-visual{height:150px;border-radius:0;margin:0}
-.wk-card .package-image{display:block;width:100%;height:150px;object-fit:cover}
-.wk-card .ring-visual span{width:72px;height:72px;border-width:14px}
-.wk-body{display:flex;flex-direction:column;gap:10px;padding:20px 22px 22px;flex:1}
-.wk-name{margin:0;font-size:20px;line-height:1.25;color:#111827}
-.wk-desc{margin:0;color:#4b5563;font-size:14px;line-height:1.55;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;min-height:65px}
-.wk-chips{display:flex;flex-wrap:wrap;gap:8px}
-.wk-chip{padding:4px 12px;border-radius:999px;background:#f3f4f6;color:#374151;font-size:13px;white-space:nowrap}
-.wk-price{margin-top:auto;padding-top:6px;font-size:26px;font-weight:700;color:#002967}
-.wk-price small{font-size:14px;font-weight:400;color:#6b7280}
-.wk-actions{display:flex;gap:10px;margin-top:6px}
-.wk-actions .button{flex:1;text-align:center}
-@media(max-width:900px){.wk-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:600px){.wk-grid{grid-template-columns:1fr}}
+/* ==========================================================================
+   WORKSHOP LIST ("/workshops") — ATELIER LIGHT (col 1 -> col 12 inside 10px AppLayout)
+   ========================================================================== */
+
+.wk-page {
+  grid-column: 1 / 13;
+  width: 100%;
+  padding-block: 36px 56px;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  color: #1a1a1a;
+}
+
+.wk-title {
+  margin: 0 0 24px;
+  font-family: 'Oswald', sans-serif;
+  font-size: 36px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: #1a1a1a;
+}
+
+/* Atelier Light Loading / Empty / Error */
+.wk-state-box {
+  min-height: 180px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background-color: #f8f9fa;
+  border: 1px dashed #e5e7eb;
+  border-radius: 14px;
+  padding: 24px;
+  color: #5b636e;
+  font-size: 14px;
+  text-align: center;
+}
+
+.wk-state-box p {
+  margin: 0;
+}
+
+.wk-spinner {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 3px solid #e5e7eb;
+  border-top-color: #1a1a1a;
+  animation: wk-spin 0.8s linear infinite;
+}
+
+@keyframes wk-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.wk-error-text {
+  color: #b91c1c;
+  font-weight: 600;
+}
+
+.wk-retry-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 10px 20px;
+  border-radius: 999px;
+  background-color: #1a1a1a;
+  color: #ffffff;
+  border: none;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.wk-retry-btn:hover {
+  background-color: #eedc35;
+  color: #1a1a1a;
+}
+
+/* Laptop Grid: 3 columns, gap 24px */
+.wk-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+}
+
+.wk-card {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid #e5e7eb;
+  border-radius: 14px;
+  background: #ffffff;
+  overflow: hidden;
+  box-shadow: 0 2px 8px rgba(26, 26, 26, 0.04);
+  transition: box-shadow 0.2s ease, transform 0.2s ease, border-color 0.2s ease;
+}
+
+.wk-card:hover {
+  border-color: #1a1a1a;
+  box-shadow: 0 12px 28px rgba(26, 26, 26, 0.1);
+  transform: translateY(-2px);
+}
+
+.wk-media {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  background: #f8f9fa;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.wk-media .package-image,
+.wk-media .ring-visual {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 0;
+  margin: 0;
+}
+
+.wk-media .ring-visual span {
+  width: 72px;
+  height: 72px;
+  border-width: 14px;
+}
+
+.wk-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 15px;
+  flex: 1;
+}
+
+.wk-name {
+  margin: 0;
+  font-family: 'Oswald', sans-serif;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.25;
+  color: #1a1a1a;
+}
+
+.wk-desc {
+  margin: 0;
+  color: #5b636e;
+  font-size: 14px;
+  line-height: 1.55;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.wk-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.wk-chip {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #f8f9fa;
+  border: 1px solid #e5e7eb;
+  color: #1a1a1a;
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.wk-price {
+  margin: auto 0 0;
+  padding-top: 6px;
+  font-size: 22px;
+  font-weight: 700;
+  color: #1a1a1a;
+}
+
+.wk-price small {
+  font-size: 13px;
+  font-weight: 500;
+  color: #5b636e;
+}
+
+.wk-actions {
+  display: flex;
+  margin-top: 4px;
+}
+
+.wk-book-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 18px;
+  border-radius: 999px;
+  background-color: #1a1a1a;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 700;
+  text-decoration: none;
+  transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+.wk-book-btn:hover {
+  background-color: #eedc35;
+  color: #1a1a1a;
+}
+
+/* ==========================================================================
+   TABLET (768px - 1023px): 2 columns, gap 16px, card/popup padding 10px
+   ========================================================================== */
+@media (max-width: 1023px) {
+  .wk-page {
+    padding-block: 28px 44px;
+  }
+
+  .wk-title {
+    font-size: 30px;
+    margin-bottom: 20px;
+  }
+
+  .wk-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+
+  .wk-body {
+    padding: 10px;
+  }
+}
+
+/* ==========================================================================
+   PHONE (<= 767px): 1 column, gap 16px, card/popup padding 10px
+   ========================================================================== */
+@media (max-width: 767px) {
+  .wk-page {
+    padding-block: 20px 64px;
+  }
+
+  .wk-title {
+    font-size: 24px;
+    margin-bottom: 16px;
+  }
+
+  .wk-grid {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+
+  .wk-body {
+    padding: 10px;
+  }
+}

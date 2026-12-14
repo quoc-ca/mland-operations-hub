@@ -59,10 +59,16 @@ public class MemberCustomOrderController {
         return ResponseEntity.ok(order);
     }
 
+    @GetMapping("/custom-orders/pickup-branches")
+    public ResponseEntity<List<CustomOrderBranchOptionDto>> listPickupBranches(Authentication authentication) {
+        SecurityIdentityExtractor.requireUid(authentication);
+        return ResponseEntity.ok(customOrderService.listActivePickupBranches());
+    }
+
     @PostMapping("/custom-orders/{customOrderId}/shipping-quote")
     public ResponseEntity<CustomOrderShippingQuoteProjectionDto> calculateShippingQuote(
             @PathVariable("customOrderId") String customOrderId,
-            @RequestBody CustomOrderShippingQuoteRequestDto body,
+            @RequestBody(required = false) CustomOrderShippingQuoteRequestDto body,
             Authentication authentication
     ) {
         String callerUid = SecurityIdentityExtractor.requireUid(authentication);
@@ -70,11 +76,10 @@ public class MemberCustomOrderController {
         AccountSummary member = accountFacade.resolveAccount(callerUid)
                 .orElseThrow(() -> DesignReviewException.unauthorized("AUTHENTICATION_REQUIRED", "Không tìm thấy thông tin tài khoản."));
 
-        Long addressId = body != null ? body.getAddressId() : null;
         CustomOrderShippingQuoteProjectionDto quote = customOrderService.calculateShippingQuote(
                 member.accountId(),
                 customOrderId,
-                addressId
+                body
         );
         return ResponseEntity.ok(quote);
     }
@@ -127,6 +132,20 @@ public class MemberCustomOrderController {
                 customOrderId
         );
         return ResponseEntity.ok(cancelled);
+    }
+
+    @PostMapping("/custom-orders/{customOrderId}/switch-to-pickup")
+    public ResponseEntity<CustomOrderProjectionDto> switchToPickup(
+            @PathVariable("customOrderId") String customOrderId,
+            Authentication authentication
+    ) {
+        String callerUid = SecurityIdentityExtractor.requireUid(authentication);
+        requireVerifiedMemberActor();
+        AccountSummary member = accountFacade.resolveAccount(callerUid)
+                .orElseThrow(() -> DesignReviewException.unauthorized("AUTHENTICATION_REQUIRED", "Không tìm thấy thông tin tài khoản."));
+
+        CustomOrderProjectionDto updated = customOrderService.switchToPickup(member.accountId(), customOrderId);
+        return ResponseEntity.ok(updated);
     }
 
     @GetMapping("/custom-design-requests")

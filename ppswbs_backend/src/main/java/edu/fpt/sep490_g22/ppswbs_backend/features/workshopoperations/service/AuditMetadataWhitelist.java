@@ -24,7 +24,8 @@ public class AuditMetadataWhitelist {
     static final Set<String> ALLOWED_KEYS = Set.of(
             "fromState", "toState", "bookingCode", "ticketCode", "bookingReference", "reasonCode",
             "ticketReference", "qrGeneration", "ticketCount", "releasedSeats", "movedTickets", "recipientCount",
-            "code", "status", "assignedAccountId");
+            "code", "status", "assignedAccountId", "settingName", "oldValue", "newValue",
+            "packageId", "locationId", "from", "to");
 
     private static final Pattern EMAIL_LIKE = Pattern.compile("[^\\s@]+@[^\\s@]+");
     private static final ObjectMapper MAPPER = new ObjectMapper();

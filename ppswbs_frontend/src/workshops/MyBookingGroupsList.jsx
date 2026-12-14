@@ -1,17 +1,9 @@
-import React from 'react';
-import { Link } from 'react-router';
+import React, { useEffect, useState } from 'react';
 import { useLanguage, useT } from '../shared/i18n/I18nProvider';
 import { messages } from './messages';
 import { formatSessionWindow, groupStatusLabel, vnd } from './groupDisplay';
 
-/** A session that already started can have reviews, so the package's reviews are offered from then on. */
-function hasHeldSession(group) {
-  const now = Date.now();
-  return (group?.tickets || []).some(ticket => (ticket.sessions || []).some(session => {
-    const start = new Date(session.scheduledStart).getTime();
-    return !Number.isNaN(start) && start <= now;
-  }));
-}
+const PAGE_SIZE = 10;
 
 function packageNames(group, t) {
   const names = new Set();
@@ -30,87 +22,117 @@ function sessionLabels(group, language) {
   return [...seen.values()];
 }
 
-function packageIdOf(group) {
-  return group?.lines?.[0]?.packageId ?? group?.tickets?.[0]?.packageId ?? null;
-}
-
 /**
- * "Đặt chỗ của tôi" of a signed-in Member (003.1 FR-046, FR-048): the Member's own booking groups, newest first, each
- * with its status and its tickets, so the Member sees their tickets without typing a group code. Choosing one opens
- * the same group view a lookup shows.
+ * "Vé của tôi" of a signed-in Member (003.1 FR-046, FR-048), paginated 10 groups per page.
  */
 export function MyBookingGroupsList({ groups, loading, error, onRetry, onOpen, selectedCode }) {
   const t = useT(messages);
   const { language } = useLanguage();
+  const [page, setPage] = useState(0);
+
+  const list = Array.isArray(groups) ? groups : [];
+  const pageCount = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
+  const currentPage = Math.min(page, pageCount - 1);
+  const pagedGroups = list.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
+
+  useEffect(() => {
+    setPage(0);
+  }, [list.length]);
+
   return (
-    <section className="workspace-card my-bookings" aria-label={t('mybookings.title')} style={{ marginBottom: '24px' }}>
-      <div className="card-head" style={{ marginBottom: '12px' }}>
-        <h2 style={{ margin: 0 }}>{t('mybookings.title')}</h2>
-        {Array.isArray(groups) && groups.length > 0 && <span className="muted">{t('mybookings.count', { count: groups.length })}</span>}
+    <section className="wkl-card my-bookings" aria-label={t('mybookings.title')}>
+      <div className="wkl-groups-head">
+        <h2 className="wkl-h2">{t('mybookings.title')}</h2>
+        {list.length > 0 && <span className="muted" style={{ fontSize: '14px' }}>{t('mybookings.count', { count: list.length })}</span>}
       </div>
 
-      {loading && <p className="muted" role="status">{t('mybookings.loading')}</p>}
-      {error && (
-        <p role="alert" style={{ color: '#b00' }}>
-          {error} <button type="button" className="button outline small" onClick={onRetry}>{t('mybookings.retry')}</button>
-        </p>
-      )}
-      {!loading && !error && Array.isArray(groups) && groups.length === 0 && (
-        <p className="muted">{t('mybookings.empty')}</p>
+      {loading && (
+        <div className="wkl-state-box" role="status">
+          <p>{t('mybookings.loading')}</p>
+        </div>
       )}
 
-      {Array.isArray(groups) && groups.length > 0 && (
-        <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: '12px' }}>
-          {groups.map(group => {
-            const selected = selectedCode === group.groupCode;
-            const sessions = sessionLabels(group, language);
-            const packageId = packageIdOf(group);
-            return (
-              <li
-                key={group.groupCode}
-                style={{ border: selected ? '2px solid #002967' : '1px solid #e3e3e3', padding: '14px 16px', background: '#fff' }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
-                  <div>
-                    <strong style={{ color: '#002967', fontSize: '16px' }}>{group.groupCode}</strong>
-                    <div>{packageNames(group, t).join(' · ')} · {t('mybookings.tickets', { count: (group.tickets || []).length })}</div>
+      {error && !loading && (
+        <div className="wkl-state-box" role="alert">
+          <p style={{ color: '#b91c1c', fontWeight: 600 }}>{error}</p>
+          <button type="button" className="wkl-btn-outline" onClick={onRetry}>{t('mybookings.retry')}</button>
+        </div>
+      )}
+
+      {!loading && !error && Array.isArray(groups) && list.length === 0 && (
+        <div className="wkl-state-box">
+          <p>{t('mybookings.empty')}</p>
+        </div>
+      )}
+
+      {list.length > 0 && (
+        <>
+          <ul className="wkl-groups-list">
+            {pagedGroups.map(group => {
+              const selected = selectedCode === group.groupCode;
+              const sessions = sessionLabels(group, language);
+              return (
+                <li key={group.groupCode} className={`wkl-group-item${selected ? ' is-selected' : ''}`}>
+                  <div className="wkl-group-top">
+                    <h3 className="wkl-group-code">{group.groupCode}</h3>
+                    <span className={`wkl-status-pill${group.groupStatus === 'CONFIRMED' ? ' ok' : ''}`}>
+                      {groupStatusLabel(group.groupStatus, language) || group.groupStatus}
+                    </span>
                   </div>
-                  <span
-                    className={`status ${group.groupStatus === 'CONFIRMED' ? 'ok' : ''}`}
-                    style={{ fontWeight: 'bold', alignSelf: 'start' }}
-                  >
-                    {groupStatusLabel(group.groupStatus, language) || group.groupStatus}
-                  </span>
-                </div>
 
-                {sessions.length > 0 && (
-                  <p className="muted" style={{ margin: '8px 0 0', fontSize: '13px' }}>
-                    {sessions.length > 1 ? t('mybookings.sessions') : t('mybookings.session')}{sessions.join(' · ')}
+                  <p className="wkl-group-meta">
+                    <strong>{packageNames(group, t).join(' · ')}</strong> · {t('mybookings.tickets', { count: (group.tickets || []).length })}
                   </p>
-                )}
-                <p className="muted" style={{ margin: '4px 0 0', fontSize: '13px' }}>
-                  {t('mybookings.paidAtBooking')} {vnd(group.groupCollectionVnd, language)}
-                </p>
 
-                <div style={{ marginTop: '10px', display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                  <button
-                    type="button"
-                    className="button outline small"
-                    onClick={() => onOpen(group)}
-                    aria-label={t('mybookings.viewAria', { code: group.groupCode })}
-                  >
-                    {group.groupStatus === 'CONFIRMED' ? t('mybookings.viewTickets') : t('mybookings.view')}
-                  </button>
-                  {hasHeldSession(group) && packageId != null && (
-                    <Link className="button outline small" to={`/reviews?packageId=${encodeURIComponent(packageId)}`}>
-                      {t('mybookings.reviews')}
-                    </Link>
+                  {sessions.length > 0 && (
+                    <p className="wkl-group-sub">
+                      {sessions.length > 1 ? t('mybookings.sessions') : t('mybookings.session')}{sessions.join(' · ')}
+                    </p>
                   )}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+
+                  <p className="wkl-group-sub">
+                    {t('mybookings.paidAtBooking')} <strong>{vnd(group.groupCollectionVnd, language)}</strong>
+                  </p>
+
+                  <div className="wkl-group-actions">
+                    <button
+                      type="button"
+                      className="wkl-btn-dark"
+                      onClick={() => onOpen(group)}
+                      aria-label={t('mybookings.viewAria', { code: group.groupCode })}
+                    >
+                      {t('mybookings.view')}
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+
+          {pageCount > 1 && (
+            <nav className="wkl-pager" aria-label={t('mybookings.title')}>
+              <button
+                type="button"
+                className="wkl-btn-outline"
+                disabled={currentPage === 0}
+                onClick={() => setPage(p => Math.max(0, p - 1))}
+              >
+                {t('detail.prev')}
+              </button>
+              <span className="wkl-pager-text">
+                {t('detail.page')} {currentPage + 1} / {pageCount}
+              </span>
+              <button
+                type="button"
+                className="wkl-btn-outline"
+                disabled={currentPage >= pageCount - 1}
+                onClick={() => setPage(p => Math.min(pageCount - 1, p + 1))}
+              >
+                {t('detail.next')}
+              </button>
+            </nav>
+          )}
+        </>
       )}
     </section>
   );

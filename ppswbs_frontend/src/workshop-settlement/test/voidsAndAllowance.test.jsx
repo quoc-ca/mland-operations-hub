@@ -49,10 +49,10 @@ describe('Manager void of a folio line or collection (FR-053)', () => {
     expect(post.headers['Idempotency-Key']).toBeTruthy();
   });
 
-  it('voids a collection and explains a refusal for a cash day that is already closed (409)', async () => {
+  it('voids a collection and explains an unexpected refusal (409)', async () => {
     mockFetch({
       [PROFILE]: asRole('MANAGER'), [`GET ${FOLIO}`]: folio(), [`GET ${FOLIO}/add-ons`]: json(200, []),
-      [`POST ${FOLIO}/collections/c-cash/voids`]: json(409, { code: 'CASH_DAY_CLOSED', correlationId: 'c-v' }),
+      [`POST ${FOLIO}/collections/c-cash/voids`]: json(409, { code: 'UNEXPECTED_CONFLICT', correlationId: 'c-v' }),
     });
     const user = userEvent.setup();
     renderRoutes(settlementRoutes, { language: 'en', path: '/settlement' });
@@ -63,7 +63,7 @@ describe('Manager void of a folio line or collection (FR-053)', () => {
     await user.type(within(dialog).getByLabelText('Reason (required)'), 'Wrong amount typed');
     await user.click(within(dialog).getByRole('button', { name: 'Confirm' }));
     expect(await screen.findByText(/Reload the latest data/)).toBeInTheDocument();
-    expect(screen.getByText(/CASH_DAY_CLOSED/)).toBeInTheDocument();
+    expect(screen.getByText(/UNEXPECTED_CONFLICT/)).toBeInTheDocument();
   });
 
   it('offers no void on a verified VNPay collection', async () => {

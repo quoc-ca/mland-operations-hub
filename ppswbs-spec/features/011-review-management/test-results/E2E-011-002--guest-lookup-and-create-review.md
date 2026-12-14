@@ -27,6 +27,8 @@ test_data:
   isolation_key: e2e-011-guest-002
 ---
 
+> **[DEPRECATED / SUPERSEDED — 2026-12-13]** Guest eligibility lookup (`POST /api/v1/review-eligibility/lookup`) & Guest review submission đã bị loại bỏ (`401 REVIEW_NOT_AUTHORIZED`; FE-011 chuyển sang Public-read / Member-write + Cloudinary). Thay thế bởi `E2E-011-003`.
+
 # E2E-011-002: Khách vãng lai tra cứu đơn hợp lệ, nhận handle và gửi đánh giá kèm chặn gửi trùng
 
 **Ngày tạo**: 2026-11-12  
@@ -99,7 +101,7 @@ requests --filter "/api/v1/reviews"
 <!-- EXECUTION:START -->
 - Latest status: PASS
 - Executed at: 2026-11-12 19:54:28
-- Executed by: Senior QA & System Verification Engineer
+- Executed by: Ngô Tiến Đạt
 - Browser tool: browsermcp
 - Failure step: None
 - Actual result: Tra cứu nguồn đánh giá khách vãng lai qua /reviews/guest/lookup hoạt động chuẩn xác. Đối với email không có đơn hàng đủ điều kiện (Adversarial Negative Test), hệ thống hiển thị thông báo rõ ràng "Không có nguồn đủ điều kiện."

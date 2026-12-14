@@ -48,10 +48,14 @@ export function workshopRingDesignApi(request) {
   }
 
   return {
-    getDesignOptions(packageReference, branchReference) {
+    getDesignOptions(packageReference, branchReference, renderMode) {
       return request('/api/v1/workshop-design-options', {
         method: 'GET',
-        query: { packageReference, branchReference },
+        query: {
+          ...(packageReference ? { packageReference } : {}),
+          ...(branchReference ? { branchReference } : {}),
+          ...(renderMode ? { renderMode } : {}),
+        },
         auth: false,
       });
     },
@@ -128,6 +132,17 @@ export function workshopRingDesignApi(request) {
         idempotencyKey: key,
         headers: buildHeaders(guestSession, version),
         auth: Boolean(isAuthenticated),
+      });
+    },
+
+    uploadDesignMedia(key, file) {
+      const form = new FormData();
+      form.append('file', file, file.name || 'design-media.png');
+      return request('/api/v1/workshop-designs/media', {
+        method: 'POST',
+        form,
+        idempotencyKey: key,
+        auth: true,
       });
     },
   };

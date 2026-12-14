@@ -102,9 +102,10 @@ class WorkshopPackageContractIT {
         Set<String> expected = Set.of("name", "description", "publicPrice", "minParticipants", "maxParticipants",
                 "requiredSessionCount", "sameLocationRequired", "minimumSameDaySlotGap",
                 "requiredFoundryWorkingDaysBetweenSessions");
-        // imageMediaId (FR-073) is the only optional write field
+        // imageMediaId (FR-073) and maxParticipants (owner decision 2026-12-01) are the optional write fields
         assertThat(properties.keySet()).containsAll(expected).hasSize(expected.size() + 1).contains("imageMediaId");
-        assertThat((List<String>) writeSchema.get("required")).containsExactlyInAnyOrderElementsOf(expected);
+        assertThat((List<String>) writeSchema.get("required")).containsExactlyInAnyOrderElementsOf(
+                expected.stream().filter(field -> !field.equals("maxParticipants")).toList());
         assertThat(((Map<String, Object>) properties.get("publicPrice"))).containsEntry("type", "integer")
                 .containsEntry("format", "int64").containsEntry("minimum", 0);
         assertThat(((Map<String, Object>) properties.get("minimumSameDaySlotGap"))).containsEntry("minimum", 0);
@@ -112,6 +113,7 @@ class WorkshopPackageContractIT {
 
         PackageRequest valid = validPackageRequest();
         assertThat(validator.validate(valid)).isEmpty();
+        assertThat(validator.validate(valid.toBuilder().maxParticipants(null).build())).isEmpty();
 
         // 1. DTO accepts 0 (one-session default) and 2 (Wax Casting)
         assertThat(validator.validate(valid.toBuilder().requiredFoundryWorkingDaysBetweenSessions(0).build())).isEmpty();

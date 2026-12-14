@@ -1,12 +1,19 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearRoleCache } from '../../../shared/auth/useRole';
 import { json, mockFetch, renderRoutes } from '../../../test/render';
 import { productManagementRoutes } from '../routes/productManagementRoutes';
 import { actionResult, categoryPage, managementProduct, publicProduct } from './fixtures';
 import { beforeEach as beforeEachSignIn } from 'vitest';
 import { signInAs } from './fixtures';
+
+// 015's product-view recording (POST /members/me/product-views) is tested in personalization.test.jsx; here it
+// would be one more POST in the fetch log these cart tests inspect.
+vi.mock('../../personalization', async importOriginal => ({
+  ...(await importOriginal()),
+  useRecordProductView: () => {},
+}));
 
 // RouteAccessGuard (T219) reads the 001 Account bootstrap: an active Staff unless a test says otherwise.
 beforeEachSignIn(() => { signInAs('STAFF'); });

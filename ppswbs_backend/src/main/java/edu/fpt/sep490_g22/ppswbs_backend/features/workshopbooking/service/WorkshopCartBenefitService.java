@@ -172,7 +172,7 @@ public class WorkshopCartBenefitService {
                                                        long pointValueVnd) {
         if (shares == null || shares.isEmpty()) {
             return TicketBenefitAllocator.allocate(allocatorInputs(cart, eligibleTicketIndexes), programDiscountVnd,
-                    pointsUsed, pointValueVnd);
+                    pointsUsed, pointValueVnd, cart.depositVnd());
         }
         java.util.Map<Integer, TicketShare> byTicket = new java.util.HashMap<>();
         shares.forEach(share -> byTicket.put(share.ticketIndex(), share));
@@ -186,7 +186,7 @@ public class WorkshopCartBenefitService {
                 flat++;
             }
         }
-        return TicketBenefitAllocator.allocateShares(inputs, pointsUsed, pointValueVnd);
+        return TicketBenefitAllocator.allocateShares(inputs, pointsUsed, pointValueVnd, cart.depositVnd());
     }
 
     /** Per-ticket inputs for the allocator, with the voucher scope 006 decided. */

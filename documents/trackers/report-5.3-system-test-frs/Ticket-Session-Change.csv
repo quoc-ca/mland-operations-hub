@@ -1,0 +1,31 @@
+Workflow,Customer ticket session change and change-request queue,,,,,,,,,,,,,,,,,Passed
+Test requirement,"Validate one complete business journey with happy and unhappy paths: a customer changes a ticket session, blocked changes are queued and Staff/Manager approve or reject them.",,,,,,,,,,,,,,,,,Failed
+Number of TCs,7,,,,,,,,,,,,,,,,,Pending
+Testing Round,Passed,Failed,Pending,N/A,,,,,,,,,,,,,,N/A
+Round 1,7,0,1,0,,,,,,,,,,,,,,
+Round 2,7,0,0,0,,,,,,,,,,,,,,
+Round 3,8,0,0,0,,,,,,,,,,,,,,
+Test Case ID,Test Case Description,Pre-conditions,Test Case Procedure,Expected Results,Round 1,Test date,Tester,Round 2,Test date,Tester,Round 3,Test date,Tester,Note,Evidence,,,
+Customer change,,,,,,,,,,,,,,,,,,
+ST_TC_01,Change session within window and allowance,Ticket A; member logged in,"1. Open ticket lookup
+2. Choose a session >=24h ahead
+3. Confirm change","1. ""Đã đổi lịch cho vé …""
+2. Same ticket code and QR
+3. One ""Đã đổi lịch"" email",Passed,2026-11-26 00:00:00,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,"Ref: ppswbs-testing/master-e2e/JOURNEY-PHASE-2 EXECUTION (26/11/2026 03:40-03:52, local, payment simulator, QuocHH) C1: ticket A GRP-F246349E9CC84E88BCFF-L0-T1 moved to 29/11 13:00, ""Đã đổi lịch cho vé …"", ticket code and QR QR-89ef3c1e… unchanged, one TICKET_CHANGED email (id 319). Screenshots in ppswbs-testing/master-e2e/screenshots/P2-C*.",,,,
+ST_TC_02,Change after allowance used is queued,Ticket B,"1. Try another change
+2. Submit request","1. ""Gửi yêu cầu đổi lịch"" shown
+2. 202 with request reference; ticket unchanged",Passed,2026-11-26 00:00:00,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,"Ref: ppswbs-testing/master-e2e/JOURNEY-PHASE-2 EXECUTION (26/11/2026 03:40-03:52, local, payment simulator, QuocHH) C2: ticket B (allowance used) → ""Gửi yêu cầu đổi lịch"", POST …/changes 202 with CHG-REQ-f0570237…, PENDING CHANGE_ALLOWANCE_EXHAUSTED, ticket unchanged. Screenshots in ppswbs-testing/master-e2e/screenshots/P2-C*.",,,,
+ST_TC_03,Change within 24 hours is queued; second request refused,Ticket C,"1. Request change
+2. Submit again","1. Request PENDING
+2. 409 CHANGE_REQUEST_PENDING",Passed,2026-11-26 00:00:00,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,"Ref: ppswbs-testing/master-e2e/JOURNEY-PHASE-2 EXECUTION (26/11/2026 03:40-03:52, local, payment simulator, QuocHH) C3: ticket C under 24 h → 202 CHG-REQ-867a211b… PENDING ADVANCE_CHANGE_WINDOW_EXPIRED; second request (via API, the UI hides the button) → 409 CHANGE_REQUEST_PENDING. Screenshots in ppswbs-testing/master-e2e/screenshots/P2-C*.",,,,
+ST_TC_04,Double click counts one change only,Ticket A,"1. Click ""Xác nhận đổi lịch"" twice","1. Button disabled while sending
+2. One counted change",Passed,2026-11-26 00:00:00,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,"Ref: ppswbs-testing/master-e2e/JOURNEY-PHASE-2 EXECUTION (26/11/2026 03:40-03:52, local, payment simulator, QuocHH) C4: double click on ""Xác nhận đổi lịch"" → button ""Đang gửi…"" disabled, exactly 1 POST and 1 counted change TCHG-7c07d0c3…, 1 email. Screenshots in ppswbs-testing/master-e2e/screenshots/P2-C*.",,,,
+Change-request queue,,,,,,,,,,,,,,,,,,
+ST_TC_05,Staff approves a pending request,Request of ticket C PENDING at Staff branch,"1. Open ""Yêu cầu đổi vé""
+2. Approve with reason","1. ""Change approved and applied.""
+2. APPROVED; ticket on new slot",Passed,2026-11-26 00:00:00,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,"Ref: ppswbs-testing/master-e2e/JOURNEY-PHASE-2 EXECUTION (26/11/2026 03:40-03:52, local, payment simulator, QuocHH) C5: Staff (Hoàn Kiếm) approves ticket C with a reason (empty reason blocked) → ""Đã duyệt và áp dụng thay đổi."", APPROVED, ticket on 26/11 09:30, QR unchanged, 1 email. UI is now Vietnamese (script showed English labels). Screenshots in ppswbs-testing/master-e2e/screenshots/P2-C*.",,,,
+ST_TC_06,Staff rejects a pending request,Request of ticket B PENDING,1. Reject with reason,"1. ""Change rejected.""
+2. REJECTED; ticket keeps old slot; rejection email",Passed,2026-11-26 00:00:00,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,"Ref: ppswbs-testing/master-e2e/JOURNEY-PHASE-2 EXECUTION (26/11/2026 03:40-03:52, local, payment simulator, QuocHH) C6: Staff rejects ticket B with a reason → ""Đã từ chối thay đổi."", REJECTED, ticket keeps 30/11 13:00, 1 TICKET_CHANGE_REJECTED email. Side defects BUG-E2E-0024 (filter pushed Staff home) and 0026 (reject dialog text) fixed in 5e3aa9c8 and verified by new frontend tests. Screenshots in ppswbs-testing/master-e2e/screenshots/P2-C*.",,,,
+ST_TC_07,Admin has no access to the queue,Admin account,"1. Open /settlement/change-requests
+2. Call the API","1. No menu item, info message
+2. 403 STAFF_OR_MANAGER_REQUIRED",Passed,2026-11-26 00:00:00,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,"Ref: ppswbs-testing/master-e2e/JOURNEY-PHASE-2 EXECUTION (26/11/2026 03:40-03:52, local, payment simulator, QuocHH) C7: Admin has no ""Yêu cầu đổi vé"" menu; opening /settlement/change-requests shows the Admin notice; GET and POST decision APIs return 403 STAFF_OR_MANAGER_REQUIRED. Screenshots in ppswbs-testing/master-e2e/screenshots/P2-C*.",,,,

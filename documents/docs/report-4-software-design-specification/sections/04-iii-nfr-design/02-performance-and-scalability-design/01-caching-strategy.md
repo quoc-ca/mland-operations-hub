@@ -1,7 +1,12 @@
 ### 2.1 Caching Strategy
 
-Manager navigation badge counts are kept for 30 seconds and refreshed every 60 seconds while the page is visible. If a count cannot be read, its badge is hidden; it is not shown as zero.
+::: {.docx-table width="100%" columns="24%,24%,12%,24%,16%" repeat-header="false"}
 
-The Manager dashboard reloads on page entry, filter application, or page reload. It shows the last successful update time and does not refresh on a timer.
+|What is Cached|Cache Location|TTL|Invalidation Trigger|NFR|
+|---|---|---|---|---|
+|Homepage banner content|Browser local storage, key `mland:homepage-banner:v1`|24 hours|Expiry, or a banner image that fails to load|Page load time|
+|Homepage banner images|Browser HTTP cache|7 days|New image address|Page load time|
+|Suggested ring model images|Browser HTTP cache|7 days|New image address|Page load time|
+|Menu badge counts of Staff and Managers|Browser memory|30 seconds|Refresh every 60 seconds; sign-out|Page load time|
 
-Cached role information may control what the browser displays, but the server checks current Account status, role, and location scope before sensitive actions. Checkout and booking check current business values before acceptance. No shared server cache or cache lifetime is defined for those values.
+:::

@@ -119,50 +119,52 @@ describe('Feature-012 Workshop Ring Design Configuration Screens', () => {
     ],
   };
 
-  describe('RingDesignEntryPage (/workshops/:packageReference/design)', () => {
-    it('renders disclaimer banner and starting choices', async () => {
-      open('/workshops/PKG-COUPLE-01/design', { session: fakeSession('signed-out') });
+  describe('RingDesignEntryPage (/design/rings)', () => {
+    it('renders disclaimer banner and 3 starting option cards', async () => {
+      open('/design/rings', { session: fakeSession('signed-out') });
 
       expect(await screen.findByTestId('ring-design-entry-page')).toBeInTheDocument();
       expect(screen.getByText(/Thiết kế nhẫn áp dụng cho buổi chế tác Workshop/)).toBeInTheDocument();
-      expect(screen.getByText('Mẫu gợi ý theo gói')).toBeInTheDocument();
-      expect(screen.getByText('Tự thiết kế từ phôi trắng')).toBeInTheDocument();
+      expect(screen.getByTestId('entry-models-card')).toBeInTheDocument();
+      expect(screen.getByTestId('entry-2d-card')).toBeInTheDocument();
+      expect(screen.getByTestId('entry-3d-card')).toBeInTheDocument();
     });
 
-    it('navigates to model catalogue when selecting model choice', async () => {
+    it('navigates to model selection page with 2D/3D tabs when clicking suggested models card', async () => {
       const user = userEvent.setup();
-      const { router } = open('/workshops/PKG-COUPLE-01/design', { session: fakeSession('signed-out') });
+      const { router } = open('/design/rings', { session: fakeSession('signed-out') });
 
-      const selectModelBtn = screen.getByRole('button', { name: 'Chọn mẫu này' });
-      await user.click(selectModelBtn);
-
-      expect(router.state.location.pathname).toBe('/workshops/PKG-COUPLE-01/design/models');
+      await user.click(screen.getByTestId('entry-models-start-btn'));
+      expect(router.state.location.pathname).toBe('/design/rings/models');
     });
 
-    it('navigates to blank configurator when selecting blank choice', async () => {
+    it('navigates to blank configurator when selecting 2D Design card', async () => {
       const user = userEvent.setup();
-      const { router } = open('/workshops/PKG-COUPLE-01/design', { session: fakeSession('signed-out') });
+      const { router } = open('/design/rings', { session: fakeSession('signed-out') });
 
-      const startBlankBtn = screen.getByRole('button', { name: 'Bắt đầu cấu hình' });
-      await user.click(startBlankBtn);
+      await user.click(screen.getByTestId('entry-2d-start-btn'));
 
-      expect(router.state.location.pathname).toBe('/workshops/PKG-COUPLE-01/design/configure');
+      expect(router.state.location.pathname).toBe('/design/rings/configure');
       expect(router.state.location.search).toBe('?mode=BLANK');
     });
   });
 
-  describe('RingModelSelectionPage (/workshops/:packageReference/design/models)', () => {
-    it('loads and displays catalogue models', async () => {
+  describe('RingModelSelectionPage (/design/rings/models)', () => {
+    it('loads and displays catalogue models and switches to 3D empty state', async () => {
+      const user = userEvent.setup();
       mockFetch({
         'GET /api/v1/workshop-design-options': json(200, mockOptionsData),
       });
 
-      open('/workshops/PKG-COUPLE-01/design/models', { session: fakeSession('signed-out') });
+      open('/design/rings/models', { session: fakeSession('signed-out') });
 
       expect(await screen.findByText('Mẫu Nhẫn Cưới Classic')).toBeInTheDocument();
       expect(screen.getByText('Mẫu Nhẫn Xoắn Đôi')).toBeInTheDocument();
       expect(screen.getAllByText('2.0')[0]).toBeInTheDocument();
       expect(screen.getAllByText(/Dễ/i)[0]).toBeInTheDocument();
+
+      await user.click(screen.getByTestId('models-tab-3d'));
+      expect(await screen.findByTestId('models-empty-state')).toBeInTheDocument();
     });
 
     it('navigates to configurator with selected model reference on card click', async () => {
@@ -171,37 +173,52 @@ describe('Feature-012 Workshop Ring Design Configuration Screens', () => {
         'GET /api/v1/workshop-design-options': json(200, mockOptionsData),
       });
 
-      const { router } = open('/workshops/PKG-COUPLE-01/design/models', { session: fakeSession('signed-out') });
+      const { router } = open('/design/rings/models', { session: fakeSession('signed-out') });
 
       const modelCard = await screen.findByText('Mẫu Nhẫn Cưới Classic');
       await user.click(modelCard);
 
-      expect(router.state.location.pathname).toBe('/workshops/PKG-COUPLE-01/design/configure');
+      expect(router.state.location.pathname).toBe('/design/rings/configure');
       expect(router.state.location.search).toContain('mode=MODEL');
       expect(router.state.location.search).toContain('modelRef=MOD-CLASSIC-ROUND');
     });
   });
 
-  describe('RingConfigurationPage (/workshops/:packageReference/design/configure)', () => {
+  describe('RingConfigurationPage (/design/rings/configure)', () => {
     it('renders 2D SVG preview and interactive control fields', async () => {
       mockFetch({
         'GET /api/v1/workshop-design-options': json(200, mockOptionsData),
       });
 
-      open('/workshops/PKG-COUPLE-01/design/configure?mode=BLANK', { session: fakeSession('signed-out') });
+      open('/design/rings/configure?mode=BLANK', { session: fakeSession('signed-out') });
 
       expect(await screen.findByTestId('ring-configuration-page')).toBeInTheDocument();
       expect(screen.getByTestId('ring-preview-container')).toBeInTheDocument();
       expect(screen.getByTestId('ring-side-view-card')).toBeInTheDocument();
-      expect(screen.getByTestId('material-card-MAT-SILVER-925')).toBeInTheDocument();
+      expect(screen.getByTestId('ring-size-input')).toBeInTheDocument();
+      expect(screen.getByTestId('thickness-slider')).toBeInTheDocument();
+      expect(screen.getByTestId('bandwidth-slider')).toBeInTheDocument();
+
+      const user = userEvent.setup();
+      await user.click(screen.getByTestId('ring-drawer-trigger'));
+      expect(screen.getByTestId('ring-tab-menu-drawer').closest('.ring-tab-menu-backdrop')).toHaveClass('is-open');
+
+      await user.click(screen.getByTestId('ring-tab-materials'));
+      expect(await screen.findByTestId('material-card-MAT-SILVER-925')).toBeInTheDocument();
       expect(screen.getByTestId('material-card-MAT-COPPER')).toBeInTheDocument();
       expect(screen.getByTestId('material-card-MAT-STAINLESS-STEEL')).toBeInTheDocument();
       expect(screen.queryByTestId('material-card-MAT-GOLD-14K')).not.toBeInTheDocument();
-      expect(screen.getByTestId('shape-card-SHP-CLASSIC-ROUND')).toBeInTheDocument();
-      expect(screen.getByTestId('size-pill-29')).toBeInTheDocument();
-      expect(screen.getByTestId('size-pill-29')).toHaveTextContent('69 mm');
-      expect(screen.getByTestId('thickness-slider')).toBeInTheDocument();
-      expect(screen.getByTestId('bandwidth-slider')).toBeInTheDocument();
+
+      await user.click(screen.getByTestId('back-to-tab-menu-btn'));
+      await waitFor(() => {
+        expect(screen.getByTestId('ring-tab-menu-drawer').closest('.ring-tab-menu-backdrop')).toHaveClass('is-open');
+      });
+
+      await user.click(screen.getByTestId('ring-tab-shapes'));
+      expect(await screen.findByTestId('shape-card-SHP-CLASSIC-ROUND')).toBeInTheDocument();
+
+      await user.click(screen.getByTestId('close-tab-drawer-btn'));
+      expect(screen.getByTestId('ring-tab-drawer')).not.toHaveClass('is-open');
     });
 
     it('redirects unauthenticated guest to login when clicking save and evaluate', async () => {
@@ -210,7 +227,7 @@ describe('Feature-012 Workshop Ring Design Configuration Screens', () => {
         'GET /api/v1/workshop-design-options': json(200, mockOptionsData),
       });
 
-      const { router } = open('/workshops/PKG-COUPLE-01/design/configure?mode=BLANK', {
+      const { router } = open('/design/rings/configure?mode=BLANK', {
         session: fakeSession('signed-out'),
       });
 
@@ -240,18 +257,21 @@ describe('Feature-012 Workshop Ring Design Configuration Screens', () => {
         }),
       });
 
-      const { router } = open('/workshops/PKG-COUPLE-01/design/configure?mode=BLANK', {
+      const { router } = open('/design/rings/configure?mode=BLANK', {
         session: fakeSession('signed-in'),
       });
 
       expect(await screen.findByTestId('ring-configuration-page')).toBeInTheDocument();
 
-      // Click size 12 pill
-      const size12Pill = screen.getByTestId('size-pill-12');
-      await user.click(size12Pill);
+      // Update ring size to 12 via number input
+      const sizeInput = screen.getByTestId('ring-size-input');
+      await user.clear(sizeInput);
+      await user.type(sizeInput, '12');
 
-      // Toggle engraving
-      const engravingToggle = screen.getByTestId('engraving-toggle');
+      // Switch to Engraving tab and toggle engraving
+      await user.click(screen.getByTestId('ring-drawer-trigger'));
+      await user.click(screen.getByTestId('ring-tab-engraving'));
+      const engravingToggle = await screen.findByTestId('engraving-toggle');
       await user.click(engravingToggle);
 
       const engravingInput = await screen.findByTestId('engraving-input');
@@ -262,7 +282,7 @@ describe('Feature-012 Workshop Ring Design Configuration Screens', () => {
       await user.click(saveBtn);
 
       await waitFor(() => {
-        expect(router.state.location.pathname).toBe('/workshops/PKG-COUPLE-01/design/DSG-NEW-456');
+        expect(router.state.location.pathname).toBe('/design/rings/DSG-NEW-456');
       });
     });
 
@@ -272,18 +292,25 @@ describe('Feature-012 Workshop Ring Design Configuration Screens', () => {
       });
 
       const user = userEvent.setup();
-      open('/workshops/PKG-COUPLE-01/design/configure?mode=BLANK', {
+      open('/design/rings/configure?mode=BLANK', {
         session: fakeSession('signed-out'),
       });
 
       expect(await screen.findByTestId('ring-configuration-page')).toBeInTheDocument();
 
-      // Select Twisted shape (SHP-TWISTED)
-      const twistedShape = screen.getByTestId('shape-card-SHP-TWISTED');
+      // Switch to Band Shape tab and select Twisted shape (SHP-TWISTED)
+      await user.click(screen.getByTestId('ring-drawer-trigger'));
+      await user.click(screen.getByTestId('ring-tab-shapes'));
+      const twistedShape = await screen.findByTestId('shape-card-SHP-TWISTED');
       await user.click(twistedShape);
 
-      // Enable engraving
-      const engravingToggle = screen.getByTestId('engraving-toggle');
+      // Switch to Engraving tab and enable engraving
+      await user.click(screen.getByTestId('back-to-tab-menu-btn'));
+      await waitFor(() => {
+        expect(screen.getByTestId('ring-tab-menu-drawer').closest('.ring-tab-menu-backdrop')).toHaveClass('is-open');
+      });
+      await user.click(screen.getByTestId('ring-tab-engraving'));
+      const engravingToggle = await screen.findByTestId('engraving-toggle');
       await user.click(engravingToggle);
 
       // Select OUTER_BAND
@@ -305,14 +332,16 @@ describe('Feature-012 Workshop Ring Design Configuration Screens', () => {
       });
 
       const user = userEvent.setup();
-      open('/workshops/PKG-COUPLE-01/design/configure?mode=BLANK', {
+      open('/design/rings/configure?mode=BLANK', {
         session: fakeSession('signed-out'),
       });
 
       expect(await screen.findByTestId('ring-configuration-page')).toBeInTheDocument();
 
-      // Enable engraving
-      const engravingToggle = screen.getByTestId('engraving-toggle');
+      // Switch to Engraving tab and enable engraving
+      await user.click(screen.getByTestId('ring-drawer-trigger'));
+      await user.click(screen.getByTestId('ring-tab-engraving'));
+      const engravingToggle = await screen.findByTestId('engraving-toggle');
       await user.click(engravingToggle);
 
       // Add a second item
@@ -321,11 +350,18 @@ describe('Feature-012 Workshop Ring Design Configuration Screens', () => {
 
       expect(screen.getByTestId('engraving-item-0')).toBeInTheDocument();
       expect(screen.getByTestId('engraving-item-1')).toBeInTheDocument();
-      expect(screen.getByTestId('upload-engraving-image-btn')).toBeInTheDocument();
+
+      // Switch to Laser tab for custom image cropper
+      await user.click(screen.getByTestId('back-to-tab-menu-btn'));
+      await waitFor(() => {
+        expect(screen.getByTestId('ring-tab-menu-drawer').closest('.ring-tab-menu-backdrop')).toHaveClass('is-open');
+      });
+      await user.click(screen.getByTestId('ring-tab-laser'));
+      expect(await screen.findByTestId('upload-engraving-image-btn')).toBeInTheDocument();
     });
   });
 
-  describe('DesignEvaluationPage (/workshops/:packageReference/design/:designId)', () => {
+  describe('DesignEvaluationPage (/design/rings/:designId)', () => {
     const mockDesignData = {
       designId: 'DSG-EVAL-789',
       packageReference: 'PKG-COUPLE-01',
@@ -350,7 +386,7 @@ describe('Feature-012 Workshop Ring Design Configuration Screens', () => {
     };
 
     it('shows login requirement when guest visits evaluation page', async () => {
-      open('/workshops/PKG-COUPLE-01/design/DSG-EVAL-789', { session: fakeSession('signed-out') });
+      open('/design/rings/DSG-EVAL-789', { session: fakeSession('signed-out') });
       expect(await screen.findByText('Vui lòng đăng nhập để xem thông tin mẫu thiết kế đã lưu.')).toBeInTheDocument();
       expect(screen.getByRole('link', { name: 'Đăng nhập' })).toBeInTheDocument();
     });
@@ -360,7 +396,7 @@ describe('Feature-012 Workshop Ring Design Configuration Screens', () => {
         'GET /api/v1/workshop-designs/DSG-EVAL-789': json(200, mockDesignData),
       });
 
-      open('/workshops/PKG-COUPLE-01/design/DSG-EVAL-789', { session: fakeSession('signed-in') });
+      open('/design/rings/DSG-EVAL-789', { session: fakeSession('signed-in') });
 
       expect(await screen.findByTestId('design-evaluation-page')).toBeInTheDocument();
       expect(screen.getByText(/Mã thiết kế:/)).toBeInTheDocument();
@@ -384,7 +420,7 @@ describe('Feature-012 Workshop Ring Design Configuration Screens', () => {
         'GET /api/v1/workshop-designs/DSG-EVAL-789': json(200, veryHardData),
       });
 
-      open('/workshops/PKG-COUPLE-01/design/DSG-EVAL-789', { session: fakeSession('signed-in') });
+      open('/design/rings/DSG-EVAL-789', { session: fakeSession('signed-in') });
 
       expect(await screen.findByTestId('design-evaluation-page')).toBeInTheDocument();
       expect(screen.getByText('9.4')).toBeInTheDocument();
@@ -399,7 +435,7 @@ describe('Feature-012 Workshop Ring Design Configuration Screens', () => {
         'GET /api/v1/workshop-designs/DSG-EVAL-789': json(200, mockDesignData),
       });
 
-      const { router } = open('/workshops/PKG-COUPLE-01/design/DSG-EVAL-789', {
+      const { router } = open('/design/rings/DSG-EVAL-789', {
         session: fakeSession('signed-in'),
       });
 
@@ -415,7 +451,7 @@ describe('Feature-012 Workshop Ring Design Configuration Screens', () => {
         'GET /api/v1/workshop-designs/DSG-EVAL-789': json(200, mockDesignData),
       });
 
-      const { router } = open('/workshops/PKG-COUPLE-01/design/DSG-EVAL-789', {
+      const { router } = open('/design/rings/DSG-EVAL-789', {
         session: fakeSession('signed-in'),
       });
 
@@ -439,7 +475,7 @@ describe('Feature-012 Workshop Ring Design Configuration Screens', () => {
         }),
       });
 
-      open('/workshops/PKG-COUPLE-01/design/DSG-EVAL-789', { session: fakeSession('signed-in') });
+      open('/design/rings/DSG-EVAL-789', { session: fakeSession('signed-in') });
 
       const archiveBtn = await screen.findByTestId('archive-design-btn');
       await user.click(archiveBtn);
@@ -450,10 +486,10 @@ describe('Feature-012 Workshop Ring Design Configuration Screens', () => {
     });
   });
 
-  describe('BranchCompatibilityPage (/workshops/:packageReference/design/recovery)', () => {
+  describe('BranchCompatibilityPage (/design/rings/recovery)', () => {
     it('displays incompatibility notice, reason, and recovery actions', async () => {
       open(
-        '/workshops/PKG-COUPLE-01/design/recovery?packageReference=PKG-COUPLE-01&designId=DSG-REC-01&reason=Thieu+may+khac+laser',
+        '/design/rings/recovery?packageReference=PKG-COUPLE-01&designId=DSG-REC-01&reason=Thieu+may+khac+laser',
         { session: fakeSession('signed-out') }
       );
 
@@ -474,6 +510,7 @@ describe('Feature-012 Workshop Ring Design Configuration Screens', () => {
 
     it('displays saved designs list when signed in as member', async () => {
       signInAs('MEMBER');
+      const user = userEvent.setup();
       mockFetch({
         'GET /api/v1/accounts/me/profile': json(200, { role: 'MEMBER' }),
         'GET /api/v1/workshop-designs': json(200, [
@@ -498,11 +535,19 @@ describe('Feature-012 Workshop Ring Design Configuration Screens', () => {
       open('/my/designs', { session: fakeSession('signed-in') });
 
       expect(await screen.findByTestId('member-design-history-page')).toBeInTheDocument();
-      expect(await screen.findByText('DSG-DEMO-MEMBER-01')).toBeInTheDocument();
-      expect(screen.getByText('250.000 ₫')).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Xem chi tiết →' })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Chỉnh sửa' })).toBeInTheDocument();
+      const card = await screen.findByTestId('design-item-DSG-DEMO-MEMBER-01');
+      expect(card).toBeInTheDocument();
+      expect(screen.getByText('Mẫu nhẫn 2D - Na/Na')).toBeInTheDocument();
+      expect(screen.getByTestId('design-difficulty-DSG-DEMO-MEMBER-01')).toHaveTextContent('Dễ (2.0)');
+      expect(screen.queryByText('250.000 ₫')).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Xem chi tiết/ })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Chỉnh sửa/ })).toBeInTheDocument();
       expect(screen.getByTestId('delete-design-btn-DSG-DEMO-MEMBER-01')).toBeInTheDocument();
+
+      await user.click(card);
+      await waitFor(() => {
+        expect(screen.queryByTestId('member-design-history-page')).not.toBeInTheDocument();
+      });
     });
 
     it('shows confirmation popup with warning when delete button is clicked and soft deletes on confirm', async () => {
@@ -590,9 +635,9 @@ describe('Feature-012 Workshop Ring Design Configuration Screens', () => {
       open('/my/designs', { session: fakeSession('signed-in') });
 
       // Page 1 should show first 5 items (DSG-PAGE-1 to DSG-PAGE-5)
-      expect(await screen.findByText('DSG-PAGE-1')).toBeInTheDocument();
-      expect(screen.getByText('DSG-PAGE-5')).toBeInTheDocument();
-      expect(screen.queryByText('DSG-PAGE-6')).not.toBeInTheDocument();
+      expect(await screen.findByTestId('design-item-DSG-PAGE-1')).toBeInTheDocument();
+      expect(screen.getByTestId('design-item-DSG-PAGE-5')).toBeInTheDocument();
+      expect(screen.queryByTestId('design-item-DSG-PAGE-6')).not.toBeInTheDocument();
 
       // Check pagination info
       expect(screen.getByTestId('workshop-pagination-info')).toHaveTextContent('Hiển thị 1–5 trên tổng số 12 mục');
@@ -602,10 +647,82 @@ describe('Feature-012 Workshop Ring Design Configuration Screens', () => {
       await user.click(nextBtn);
 
       // Page 2 should show DSG-PAGE-6 to DSG-PAGE-10
-      expect(await screen.findByText('DSG-PAGE-6')).toBeInTheDocument();
-      expect(screen.getByText('DSG-PAGE-10')).toBeInTheDocument();
-      expect(screen.queryByText('DSG-PAGE-1')).not.toBeInTheDocument();
+      expect(await screen.findByTestId('design-item-DSG-PAGE-6')).toBeInTheDocument();
+      expect(screen.getByTestId('design-item-DSG-PAGE-10')).toBeInTheDocument();
+      expect(screen.queryByTestId('design-item-DSG-PAGE-1')).not.toBeInTheDocument();
       expect(screen.getByTestId('workshop-pagination-info')).toHaveTextContent('Hiển thị 6–10 trên tổng số 12 mục');
+    });
+
+    it('displays 2D/3D label with DD/MM from createdAt (fallback Na/Na) and filters saved designs by day/month', async () => {
+      signInAs('MEMBER');
+      const user = userEvent.setup();
+      mockFetch({
+        'GET /api/v1/accounts/me/profile': json(200, { role: 'MEMBER' }),
+        'GET /api/v1/workshop-designs': json(200, [
+          {
+            designId: 'DSG-2D-NOV',
+            packageReference: 'PKG-COUPLE-01',
+            status: 'SAVED',
+            designVersion: 1,
+            estimatedPrice: '300000.00',
+            createdAt: '2026-11-14T10:00:00Z',
+            componentSnapshot: {
+              renderMode: '2D',
+              materialReference: 'MAT-SILVER-925',
+              shapeReference: 'SHP-CLASSIC-ROUND',
+              ringSize: '8',
+              components: [],
+            },
+          },
+          {
+            designId: 'DSG-3D-DEC',
+            packageReference: 'PKG-COUPLE-01',
+            status: 'SAVED',
+            designVersion: 1,
+            estimatedPrice: '500000.00',
+            createdAt: '2026-12-05T10:00:00Z',
+            componentSnapshot: {
+              renderMode: '3D',
+              sectorCount: 1,
+              materialReference: 'MAT-SILVER-925',
+              ringSize: '9',
+              components: [],
+            },
+          },
+          {
+            designId: 'DSG-NO-DATE',
+            packageReference: 'PKG-COUPLE-01',
+            status: 'SAVED',
+            designVersion: 1,
+            estimatedPrice: '400000.00',
+            componentSnapshot: {
+              renderMode: '2D',
+              materialReference: 'MAT-SILVER-925',
+              shapeReference: 'SHP-CLASSIC-ROUND',
+              ringSize: '10',
+              components: [],
+            },
+          },
+        ]),
+      });
+
+      open('/my/designs', { session: fakeSession('signed-in') });
+
+      expect(await screen.findByText('Mẫu nhẫn 2D - 14/11')).toBeInTheDocument();
+      expect(screen.getByText('Mẫu nhẫn 3D - 05/12')).toBeInTheDocument();
+      expect(screen.getByText('Mẫu nhẫn 2D - Na/Na')).toBeInTheDocument();
+
+      const filterInput = screen.getByTestId('design-date-filter-input');
+      await user.type(filterInput, '05/12');
+
+      expect(screen.getByTestId('design-item-DSG-3D-DEC')).toBeInTheDocument();
+      expect(screen.queryByTestId('design-item-DSG-2D-NOV')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('design-item-DSG-NO-DATE')).not.toBeInTheDocument();
+
+      await user.click(screen.getByTestId('clear-design-date-filter-btn'));
+      expect(screen.getByTestId('design-item-DSG-2D-NOV')).toBeInTheDocument();
+      expect(screen.getByTestId('design-item-DSG-3D-DEC')).toBeInTheDocument();
+      expect(screen.getByTestId('design-item-DSG-NO-DATE')).toBeInTheDocument();
     });
 
     it('renders laser preview gallery on a single non-wrapping row with text-overflow ellipsis when contrast and sharpness are 100', () => {

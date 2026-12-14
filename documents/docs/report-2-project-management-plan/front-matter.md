@@ -4,6 +4,9 @@
 
 ## Report 2 – Project Management Plan
 
+**Project:** Personalized Product Sales and Workshop Booking System  
+**Group:** SEP490_G22
+
 – Hanoi, Nov 2026 –
 
 ## Table of Contents

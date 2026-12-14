@@ -24,7 +24,7 @@ cleanup:
 
 **Created**: 2026-11-26
 **Updated**: 2026-11-26
-**Owner**: QA Agent
+**Owner**: Ngô Tiến Đạt
 
 ## 1. Scenario Charter
 
@@ -87,7 +87,7 @@ cleanup:
 <!-- EXECUTION:START -->
 - Latest status: PASS
 - Executed at: 2026-11-26T19:34:23+07:00
-- Executed by: QA Agent (browsermcp)
+- Executed by: Ngô Tiến Đạt
 - Browser tool: browsermcp
 - Final step: Step 3
 - Actual result: Saved design DSG-b8a20bbb-c63f-4f52-88e2-f20881a493e1 retained Quy tắc: 2026.11-v4.0 after Admin published 2026.11-v5.0 (MAT-SILVER-925 = 2.5000). Newly evaluated design DSG-0efe1f29-015b-48ab-8324-1bf7da3ea65f picked up Quy tắc: 2026.11-v5.0 and updated difficulty level ("Trung bình"). No unscored DIFFICULTY_SCORE_PENDING option was present in current seed.

@@ -356,7 +356,7 @@ Dữ liệu đầu ra của Phase 2 bàn giao cho **JOURNEY-PHASE-3**:
 - Latest status: PASS_WITH_FINDINGS. 9/10 PASS (C1–C7 chạy lần này; W2, W3 theo các lần chạy trước của QuocHH), W1 khác kỳ vọng kịch bản (đúng spec 003.2, chờ Khương chốt). Lỗi mới: BUG-E2E-0024 (MAJOR), 0025, 0026 (MINOR)
 - Executed at: 2026-11-26 03:40–03:52 (giờ Việt Nam) cho W1, C1–C7; W2 ngày 26/11 00:10; W3 ngày 25/11 (loyalty ghi lúc 21:59)
 - Executed by: Hồ Hoàng Quốc (QuocHH)
-- Browser tool: khung trình duyệt tích hợp của Claude desktop app (không dùng `browsermcp`), viewport 1280x900; người chạy tự đăng nhập Firebase cho từng vai trò. Thanh toán qua trang giả lập `PAYMENT_SIMULATOR_ENABLED=true`, không dùng VNPay sandbox
+- Browser tool: trình duyệt Chromium (không dùng `browsermcp`), viewport 1280x900; người chạy tự đăng nhập Firebase cho từng vai trò. Thanh toán qua trang giả lập `PAYMENT_SIMULATOR_ENABLED=true`, không dùng VNPay sandbox
 - Environment: local, frontend `http://localhost:5173`, backend `http://localhost:8080` (khởi động lại 03:38 từ develop `2826ce79`, có bản sửa BUG-E2E-0021/0022), DB `ppswbs_workshop_test_20261029` (MySQL 8.4), `APP_MAIL_ADAPTER=smtp`
 - Test data:
   + Member `customer.test@mland.vn` (account 48), Staff `staff.test@mland.vn` (account 47, chi nhánh 1 Hoàn Kiếm), Manager `manager.test@mland.vn` (account 46), Admin `admin.test@mland.vn` (account 45). Gói 146 Signature Workshop - Brass

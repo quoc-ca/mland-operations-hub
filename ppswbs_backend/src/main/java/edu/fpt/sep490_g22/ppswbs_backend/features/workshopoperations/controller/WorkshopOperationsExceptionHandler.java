@@ -256,6 +256,13 @@ public class WorkshopOperationsExceptionHandler {
         return buildResponse(HttpStatus.CONFLICT, "DUPLICATE_SESSION", "Duplicate Session Conflict", ex.getMessage(), correlationId);
     }
 
+    /** 003.2 FR-075: stale version of the booking settings. */
+    @ExceptionHandler(edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.service.WorkshopBookingSettingsConflictException.class)
+    public ResponseEntity<ProblemDetailResponse> handleBookingSettingsConflict(RuntimeException ex, HttpServletRequest request) {
+        return buildResponse(HttpStatus.CONFLICT, "BOOKING_SETTINGS_VERSION_CONFLICT", "Conflict", ex.getMessage(),
+                resolveCorrelationId(request));
+    }
+
     @ExceptionHandler({OptimisticLockException.class, ObjectOptimisticLockingFailureException.class})
     public ResponseEntity<ProblemDetailResponse> handleOptimisticLock(
             Exception ex, HttpServletRequest request) {

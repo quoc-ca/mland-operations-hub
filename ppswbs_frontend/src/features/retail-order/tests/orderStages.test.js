@@ -46,5 +46,30 @@ describe('FE-08 Member order stages (Session 2026-11-18)', () => {
     expect(tabAfterPlacing([order()])).toBe('AWAITING_COLLECTION');
     expect(tabAfterPlacing([order({ fulfilmentMethod: 'PICKUP' })])).toBe('AWAITING_PICKUP');
     expect(tabAfterPlacing([order(), order({ fulfilmentMethod: 'PICKUP' })])).toBe('ALL');
+    expect(tabAfterPlacing([order({ fulfilmentMethod: 'SHOP_DELIVERY', fulfilmentState: 'PREPARING' }), order()])).toBe('AWAITING_COLLECTION');
+  });
+
+  // FR-08-050 (Session 2026-12-09): a shop delivery is in Chờ gửi hàng until a shipper takes it, then in Chờ giao hàng.
+  it('moves a shop delivery to Chờ giao hàng once a shipper takes it', () => {
+    const shop = fulfilmentState => order({ fulfilmentMethod: 'SHOP_DELIVERY', fulfilmentState });
+    expect(orderTab(shop('PREPARING'))).toBe('AWAITING_COLLECTION');
+    expect(orderTab(shop('AWAITING_SHIPPER'))).toBe('AWAITING_COLLECTION');
+    expect(statusLabel(shop('AWAITING_SHIPPER'), t)).toBe('Đang chuẩn bị hàng');
+    ['SCHEDULING', 'SCHEDULED', 'OUT_FOR_DELIVERY', 'RETURNING'].forEach(state => expect(orderTab(shop(state)), state).toBe('AWAITING_DELIVERY'));
+    expect(statusLabel(shop('SCHEDULING'), t)).toBe('Chờ hẹn giao');
+    expect(statusLabel(shop('SCHEDULED'), t)).toBe('Đã hẹn giao');
+    expect(statusLabel(shop('OUT_FOR_DELIVERY'), t)).toBe('Đang giao hàng');
+    expect(statusLabel(shop('RETURNING'), t)).toBe('Giao không thành công');
+    expect(statusLabel(shop('SCHEDULED'), tEn)).toBe('Appointment set');
+    expect(orderTab(shop('DELIVERED'))).toBe('COMPLETED');
+    expect(statusLabel(shop('DELIVERED'), t)).toBe('Giao thành công');
+  });
+
+  // FR-08-071 (Session 2026-12-09): a paid order cancelled after payment keeps PAID and goes to Đã hủy.
+  it("puts a paid order cancelled after payment in Đã hủy", () => {
+    const cancelled = order({ fulfilmentMethod: "SHOP_DELIVERY", fulfilmentState: "RETURNING", afterSale: { cancelledAt: "2026-12-11T03:00:00Z", cancellationCause: "DELIVERY_FAILED", refunds: [] } });
+    expect(orderTab(cancelled)).toBe("CANCELLED");
+    expect(statusLabel(cancelled, t)).toBe(t("orders.tab.CANCELLED"));
+    expect(orderTab(order({ afterSale: { cancelledAt: null, pickupDeadline: null, refunds: [] } }))).toBe("AWAITING_COLLECTION");
   });
 });

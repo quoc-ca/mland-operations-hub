@@ -20,7 +20,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -152,9 +151,14 @@ public class RetailCheckoutService {
     }
     private Map<Long, CheckoutDtos.BranchOrderCheckoutInput> choicesByLocation(List<CheckoutDtos.BranchOrderCheckoutInput> choices) {
         Map<Long, CheckoutDtos.BranchOrderCheckoutInput> values = new HashMap<>();
-        for (CheckoutDtos.BranchOrderCheckoutInput choice : choices) {
+        for (CheckoutDtos.BranchOrderCheckoutInput raw : choices) {
+            String requested = RetailDeliveryPolicy.requestedMethod(raw.method());
+            if (requested == null) throw new RetailConflictException("Fulfilment method is not supported");
+            // The local demo path has no inner-city zones: a delivery is always the simulated GHTK delivery.
+            CheckoutDtos.BranchOrderCheckoutInput choice = RetailDeliveryPolicy.PICKUP.equals(requested) ? raw
+                : new CheckoutDtos.BranchOrderCheckoutInput(raw.locationId(), RetailDeliveryPolicy.GHTK, raw.shippingQuoteId(),
+                    raw.recipient(), null);
             if (values.put(choice.locationId(), choice) != null) throw new RetailConflictException("Each location can be checked out once");
-            if (!"PICKUP".equalsIgnoreCase(choice.method()) && !"GHTK".equalsIgnoreCase(choice.method())) throw new RetailConflictException("Fulfilment method is not supported");
         }
         return values;
     }

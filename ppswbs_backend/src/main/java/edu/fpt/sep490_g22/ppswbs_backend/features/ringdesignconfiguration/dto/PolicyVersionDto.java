@@ -17,5 +17,6 @@ public class PolicyVersionDto {
     private List<OptionScoreDto> optionScores;
     private String engravingBonus;
     private String customImageBonusPerImage;
+    private String multiSectorBonus;
     private DifficultyThresholdsDto thresholds;
 }

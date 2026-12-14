@@ -252,12 +252,19 @@ public class TemplateManagementService {
         }
     }
 
-    private List<String> parseAllowedPlaceholders(String json) {
-        if (json == null || json.isBlank()) return Collections.emptyList();
+    private List<String> parseAllowedPlaceholders(String raw) {
+        if (raw == null || raw.isBlank()) return Collections.emptyList();
+        String trimmed = raw.trim();
+        if (!trimmed.startsWith("[")) {
+            return Arrays.stream(trimmed.split(","))
+                    .map(String::trim)
+                    .filter(s -> !s.isEmpty())
+                    .toList();
+        }
         try {
-            return objectMapper.readValue(json, new TypeReference<List<String>>() {});
+            return objectMapper.readValue(trimmed, new TypeReference<List<String>>() {});
         } catch (Exception e) {
-            log.error("Failed to parse allowed_placeholders JSON: {}", json, e);
+            log.error("Failed to parse allowed_placeholders JSON: {}", raw, e);
             return Collections.emptyList();
         }
     }

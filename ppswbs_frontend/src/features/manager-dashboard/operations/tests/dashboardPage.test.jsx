@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { executePrivateStateCleanup } from '../../../../shared/auth/privateStateCleanup';
 import { fakeSession, json, mockFetch, renderRoutes } from '../../../../test/render';
-import { baseHandlers, routes } from './helpers';
+import { baseHandlers, profile, routes } from './helpers';
 
 vi.mock('../../../../shared/auth/RouteAccessGuard', () => import('../../../../test/passThroughGuard'));
 
@@ -56,6 +56,40 @@ describe('today strip', () => {
     await open({ 'GET /api/v1/workshop-day-summaries': json(500, { code: 'X' }) });
     expect(await main().findByText(/trong đó 1 ca đã hủy/)).toBeInTheDocument();
     expect(main().queryByText(/Check-in \(/)).not.toBeInTheDocument();
+  });
+
+  // Session 2026-12-14: the block lists and counts only the Manager's assigned branches, like the revenue report's "All".
+  it('lists and counts only the branches the Manager is assigned to', async () => {
+    const calls = await open({
+      'GET /api/v1/workshop-day-summaries': call => json(200, call.query.locationId === 'l1'
+        ? { date: '2026-11-18', sessions: 2, cancelledSessions: 1, checkedIn: 1, expected: 3 }
+        : { date: '2026-11-18', sessions: 3, cancelledSessions: 0, checkedIn: 2, expected: 4 }),
+    });
+    expect(await main().findByText('3/7')).toBeInTheDocument();
+    expect(within(await sectionOf('Vận hành hôm nay')).getByText('5')).toBeInTheDocument();
+    const select = await main().findByLabelText('Chi nhánh');
+    await within(select).findByRole('option', { name: 'Đà Nẵng' });
+    expect(within(select).getAllByRole('option').map(option => option.value)).toEqual(['all', 'l1', 'l2']);
+    expect(within(select).queryByRole('option', { name: 'TP.HCM' })).not.toBeInTheDocument();
+    const summaries = calls.filter(call => call.path === '/api/v1/workshop-day-summaries');
+    expect(summaries.map(call => call.query.locationId).sort()).toEqual(['l1', 'l2']);
+  });
+
+  it('never reads the whole system when the assigned branches are unknown', async () => {
+    const calls = await open({ 'GET /api/v1/accounts/me/profile': profile('MANAGER', null) });
+    expect(await within(await sectionOf('Vận hành hôm nay')).findByText('Không tải được dữ liệu này.')).toBeInTheDocument();
+    expect(calls.some(call => call.path === '/api/v1/workshop-day-summaries' || call.path === '/api/v1/workshop-sessions')).toBe(false);
+    expect(within(await main().findByLabelText('Chi nhánh')).getAllByRole('option')).toHaveLength(1);
+  });
+
+  it('is unavailable, not a partial total, when one assigned branch cannot be read', async () => {
+    await open({
+      'GET /api/v1/workshop-day-summaries': call => (call.query.locationId === 'l2' ? json(500, { code: 'X' })
+        : json(200, { date: '2026-11-18', sessions: 2, cancelledSessions: 1, checkedIn: 1, expected: 3 })),
+      'GET /api/v1/workshop-sessions': call => (call.query.locationId === 'l2' ? json(500, { code: 'X' }) : json(200, [])),
+    });
+    expect(await within(await sectionOf('Vận hành hôm nay')).findByText('Không tải được dữ liệu này.')).toBeInTheDocument();
+    expect(main().queryByText(/trong đó 1 ca đã hủy/)).not.toBeInTheDocument();
   });
 
   it('shows the strip when only the branch list fails', async () => {

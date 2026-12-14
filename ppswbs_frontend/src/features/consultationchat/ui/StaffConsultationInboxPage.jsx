@@ -9,8 +9,31 @@ import { useRole } from '../../../shared/auth/useRole';
 import { AuthContext } from '../../../shared/auth/AuthProvider';
 import { ConfirmDialog } from '../../../shared/ui/components';
 import AttachedRingHoverRecap from './AttachedRingHoverRecap';
+import { ChatMediaPickerButton, ChatMessageBubbleContent, ChatPendingImageBar } from './ChatMediaBar';
 import { useSmartChatScroll } from '../domain/useSmartChatScroll';
 import '../consultation-chat.css';
+
+function formatShortConsultationTitle(conv, t) {
+  const isDesign =
+    conv?.contextType === 'WORKSHOP_RING_DESIGN' ||
+    conv?.contextType === 'INDEPENDENT_DESIGN_REQUEST';
+  return isDesign ? t.designConsultation : t.generalConsultation;
+}
+
+function formatConversationHeading(conv, t, lang) {
+  const baseTitle = formatShortConsultationTitle(conv, t);
+  if (!conv?.createdAt) return baseTitle;
+  const dt = new Date(conv.createdAt);
+  if (Number.isNaN(dt.getTime())) return baseTitle;
+  const formatted = dt.toLocaleString(lang === 'en' ? 'en-US' : 'vi-VN', {
+    day: '2-digit',
+    month: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+  return `${baseTitle} - ${formatted}`;
+}
 
 export function StaffConsultationInboxPage({ currentUser = {} }) {
   const { language } = useLanguage();
@@ -64,6 +87,7 @@ export function StaffConsultationInboxPage({ currentUser = {} }) {
   const [loadingList, setLoadingList] = useState(true);
   const [loadingDetail, setLoadingDetail] = useState(false);
   const [messageInput, setMessageInput] = useState('');
+  const [pendingImages, setPendingImages] = useState([]);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
   const [actionSuccess, setActionSuccess] = useState(null);
@@ -74,8 +98,13 @@ export function StaffConsultationInboxPage({ currentUser = {} }) {
   const [assigning, setAssigning] = useState(false);
   const [incomingToast, setIncomingToast] = useState(null);
   const [confirmReleaseOpen, setConfirmReleaseOpen] = useState(false);
+  const [isMobileChatOpen, setIsMobileChatOpen] = useState(false);
+  const [isMobileInfoOpen, setIsMobileInfoOpen] = useState(false);
+  const [isMobileComposerCompact, setIsMobileComposerCompact] = useState(false);
 
   const messagesEndRef = useRef(null);
+  const chatMainRef = useRef(null);
+  const composerBoxRef = useRef(null);
   const composerRef = useRef(null);
   const shouldRefocusRef = useRef(false);
   const {
@@ -145,6 +174,32 @@ export function StaffConsultationInboxPage({ currentUser = {} }) {
     }
   }, [sending]);
 
+  const syncComposerHeight = useCallback(() => {
+    const textarea = composerRef.current;
+    if (!textarea) return;
+    textarea.style.height = 'auto';
+    let maxTextareaHeight = 160;
+    const chatMain = chatMainRef.current;
+    const composerBox = composerBoxRef.current;
+    if (chatMain && composerBox && chatMain.clientHeight > 0) {
+      const maxComposerHeight = Math.floor(chatMain.clientHeight * 0.35);
+      const nonTextareaHeight = Math.max(0, composerBox.offsetHeight - textarea.offsetHeight);
+      maxTextareaHeight = Math.max(36, maxComposerHeight - nonTextareaHeight);
+    }
+    const nextHeight = Math.min(textarea.scrollHeight, maxTextareaHeight);
+    textarea.style.height = `${nextHeight}px`;
+    textarea.style.overflowY = textarea.scrollHeight > maxTextareaHeight ? 'auto' : 'hidden';
+  }, []);
+
+  useEffect(() => {
+    syncComposerHeight();
+  }, [messageInput, pendingImages, activeConversation?.conversationReference, activeConversation?.status, activeConversation?.claimantUserId, activeConversation?.claimantRole, syncComposerHeight]);
+
+  useEffect(() => {
+    window.addEventListener('resize', syncComposerHeight);
+    return () => window.removeEventListener('resize', syncComposerHeight);
+  }, [syncComposerHeight]);
+
   const loadConversations = useCallback(async (silent = false, append = false) => {
     if (!silent) setLoadingList(true);
     if (append) setLoadingMore(true);
@@ -185,7 +240,7 @@ export function StaffConsultationInboxPage({ currentUser = {} }) {
             if (newest.senderRole === 'MEMBER') {
               playNotificationChime();
               setIncomingToast({
-                sender: 'Khách hàng',
+                sender: t.senderMember,
                 text: newest.text,
                 ref: convRef,
               });
@@ -216,6 +271,8 @@ export function StaffConsultationInboxPage({ currentUser = {} }) {
     if (selectedRef) {
       loadDetail(selectedRef);
       setMessageInput('');
+      setIsMobileInfoOpen(false);
+      setIsMobileComposerCompact(false);
       setError(null);
       setActionSuccess(null);
     }
@@ -279,7 +336,7 @@ export function StaffConsultationInboxPage({ currentUser = {} }) {
               if (msg.senderRole === 'MEMBER') {
                 playNotificationChime();
                 setIncomingToast({
-                  sender: 'Khách hàng',
+                  sender: t.senderMember,
                   text: msg.text,
                   ref: selectedRef,
                 });
@@ -343,17 +400,21 @@ export function StaffConsultationInboxPage({ currentUser = {} }) {
   // Send message
   const handleSendMessage = async (e) => {
     e?.preventDefault?.();
-    if (!activeConversation || !messageInput.trim() || sending) return;
+    const hasText = Boolean(messageInput.trim());
+    const hasImages = pendingImages.length > 0;
+    if (!activeConversation || (!hasText && !hasImages) || sending) return;
 
     if (activeConversation.status === 'CLOSED') {
       setError(t.chatClosedWarning);
       return;
     }
 
-    const valErr = validateMessageText(messageInput);
-    if (valErr) {
-      setError(valErr);
-      return;
+    if (hasText) {
+      const valErr = validateMessageText(messageInput, t);
+      if (valErr) {
+        setError(valErr);
+        return;
+      }
     }
 
     setSending(true);
@@ -363,8 +424,12 @@ export function StaffConsultationInboxPage({ currentUser = {} }) {
 
     try {
       const key = newCommandId();
-      await api.sendMessage(key, activeConversation.conversationReference, { message: messageInput.trim() });
+      await api.sendMessage(key, activeConversation.conversationReference, {
+        message: messageInput.trim(),
+        ...(hasImages ? { imageUrls: pendingImages.map((img) => img.previewUrl) } : {}),
+      });
       setMessageInput('');
+      setPendingImages([]);
       markUserSent();
       loadDetail(activeConversation.conversationReference, true);
       loadConversations(true);
@@ -494,13 +559,14 @@ export function StaffConsultationInboxPage({ currentUser = {} }) {
           }}
           onClick={() => {
             setSelectedRef(incomingToast.ref);
+            setIsMobileChatOpen(true);
             setIncomingToast(null);
           }}
         >
           <span style={{ fontSize: '1.5rem' }}>🔔</span>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontWeight: 700, fontSize: '0.9rem' }}>
-              Tin nhắn mới từ {incomingToast.sender}:
+              {t.newMessageFrom.replace('{sender}', incomingToast.sender)}
             </div>
             <div style={{ fontSize: '0.85rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', opacity: 0.95 }}>
               "{incomingToast.text}"
@@ -520,7 +586,7 @@ export function StaffConsultationInboxPage({ currentUser = {} }) {
       )}
 
       <main className="wsp-main">
-        <div className="consultation-layout">
+        <div className={`consultation-layout consultation-layout--redesign ${isMobileChatOpen ? 'is-mobile-chat-open' : ''}`}>
           {/* Sidebar */}
           <div className="consultation-sidebar">
             <div className="consultation-sidebar-header">
@@ -543,7 +609,7 @@ export function StaffConsultationInboxPage({ currentUser = {} }) {
             <ul className="consultation-items-list">
               {loadingList && conversations.length === 0 ? (
                 <li style={{ padding: '2rem', textAlign: 'center', color: '#888' }}>
-                  Đang tải danh sách...
+                  {t.loadingList}
                 </li>
               ) : conversations.length === 0 ? (
                 <li style={{ padding: '2rem', textAlign: 'center', color: '#888' }}>
@@ -552,22 +618,21 @@ export function StaffConsultationInboxPage({ currentUser = {} }) {
               ) : (
                 conversations.map((conv) => {
                   const isActive = selectedRef === conv.conversationReference;
-                  const snapshot = conv.contextSnapshot;
-                  const code = snapshot?.displayCode || conv.conversationReference;
-                  const name = snapshot?.displayName || 'Thiết kế';
+                  const heading = formatConversationHeading(conv, t, lang);
+                  const isOpen = conv.status === 'OPEN';
 
                   return (
                     <li
                       key={conv.conversationReference}
                       className={`consultation-item ${isActive ? 'active' : ''}`}
-                      onClick={() => setSelectedRef(conv.conversationReference)}
+                      onClick={() => {
+                        setSelectedRef(conv.conversationReference);
+                        setIsMobileChatOpen(true);
+                      }}
                     >
-                      <div className="consultation-item-header">
-                        <span className="consultation-item-code">{code}</span>
-                        <div style={{ display: 'flex', gap: '0.35rem', alignItems: 'center' }}>
-                          <span className={`consultation-status-badge ${conv.status?.toLowerCase()}`}>
-                            {conv.status === 'OPEN' ? t.statusOpen : t.statusClosed}
-                          </span>
+                      <div className="consultation-item-top">
+                        <h4 className="consultation-item-title">{heading}</h4>
+                        <div style={{ display: 'flex', gap: '0.35rem', alignItems: 'center', flexShrink: 0 }}>
                           {conv.status === 'OPEN' && (
                             <span
                               style={{
@@ -595,17 +660,21 @@ export function StaffConsultationInboxPage({ currentUser = {} }) {
                               data-testid={`claim-status-badge-${conv.conversationReference}`}
                             >
                               {!conv.claimantRole && !conv.claimantUserId
-                                ? 'Chờ tiếp nhận'
+                                ? t.claimStatusUnclaimed
                                 : conv.claimantUserId && currentUserId && Number(conv.claimantUserId) === Number(currentUserId)
-                                ? 'Đang phụ trách'
-                                : 'Đã tiếp nhận'}
+                                ? t.claimStatusMine
+                                : t.claimStatusOther}
                             </span>
                           )}
+                          <span
+                            className={`consultation-status-dot ${isOpen ? 'is-open' : 'is-closed'}`}
+                            title={isOpen ? t.statusOpen : t.statusClosed}
+                            aria-label={isOpen ? t.statusOpen : t.statusClosed}
+                          />
                         </div>
                       </div>
-                      <div className="consultation-item-name">{name}</div>
                       <div className="consultation-item-meta">
-                        <span>
+                        <span className="consultation-item-branch">
                           {conv.assignedLocationReference || t.unassignedBranch}
                         </span>
                         {conv.unreadCount > 0 && (
@@ -627,9 +696,18 @@ export function StaffConsultationInboxPage({ currentUser = {} }) {
           </div>
 
           {/* Main View */}
-          <div className="consultation-chat-main">
+          <div className="consultation-chat-main" ref={chatMainRef}>
             {!activeConversation ? (
               <div className="consultation-empty-state">
+                <button
+                  type="button"
+                  className="consultation-mobile-back-btn"
+                  onClick={() => setIsMobileChatOpen(false)}
+                  aria-label={t.backToList}
+                  title={t.backToList}
+                >
+                  <span className="material-symbols-outlined" aria-hidden="true">arrow_back</span>
+                </button>
                 <div style={{ fontSize: '3rem' }}>💬</div>
                 <p>{t.noConversations}</p>
               </div>
@@ -638,29 +716,52 @@ export function StaffConsultationInboxPage({ currentUser = {} }) {
                 {/* Header */}
                 <div className="consultation-context-header">
                   <div className="consultation-context-info">
-                    <AttachedRingHoverRecap conversation={activeConversation}>
-                      <div className="consultation-context-thumbnail">
-                        {activeConversation.contextSnapshot?.preview?.imageUrl ? (
-                          <img
-                            src={activeConversation.contextSnapshot.preview.imageUrl}
-                            alt="Preview"
-                            style={{ width: '100%', height: '100%', borderRadius: '6px', objectFit: 'cover' }}
-                          />
-                        ) : (
-                          activeConversation.contextType === 'WORKSHOP_RING_DESIGN'
-                            ? '💍'
-                            : (activeConversation.contextType === 'INDEPENDENT_DESIGN_REQUEST' ? '📝' : '💬')
-                        )}
-                      </div>
-                    </AttachedRingHoverRecap>
+                    <button
+                      type="button"
+                      className="consultation-mobile-back-btn"
+                      onClick={() => {
+                        setIsMobileChatOpen(false);
+                        setIsMobileInfoOpen(false);
+                        setIsMobileComposerCompact(false);
+                      }}
+                      aria-label={t.backToList}
+                      title={t.backToList}
+                    >
+                      <span className="material-symbols-outlined" aria-hidden="true">arrow_back</span>
+                    </button>
+                    <h1 className="consultation-mobile-header-title">
+                      {formatShortConsultationTitle(activeConversation, t)}
+                    </h1>
+                    <button
+                      type="button"
+                      className="consultation-mobile-more-btn"
+                      onClick={() => setIsMobileInfoOpen(true)}
+                      aria-label={t.conversationInfo}
+                      title={t.conversationInfo}
+                    >
+                      <span className="material-symbols-outlined" aria-hidden="true">more_vert</span>
+                    </button>
+                    {(activeConversation.contextType === 'WORKSHOP_RING_DESIGN' ||
+                      activeConversation.contextType === 'INDEPENDENT_DESIGN_REQUEST') && (
+                      <AttachedRingHoverRecap conversation={activeConversation}>
+                        <div className="consultation-context-thumbnail">
+                          {activeConversation.contextSnapshot?.preview?.imageUrl ? (
+                            <img
+                              src={activeConversation.contextSnapshot.preview.imageUrl}
+                              alt="Preview"
+                              style={{ width: '100%', height: '100%', borderRadius: '6px', objectFit: 'cover' }}
+                            />
+                          ) : (
+                            <span className="material-symbols-outlined" aria-hidden="true">diamond</span>
+                          )}
+                        </div>
+                      </AttachedRingHoverRecap>
+                    )}
                     <div className="consultation-context-details">
-                      <h3>{activeConversation.contextSnapshot?.displayName || t.generalConsultation || 'Tư vấn chung'}</h3>
+                      <h4 className="consultation-header-title">
+                        {formatConversationHeading(activeConversation, t, lang)}
+                      </h4>
                       <div className="consultation-context-tags">
-                        {activeConversation.contextSnapshot?.displayCode && (
-                          <span className="consultation-context-tag">
-                            {activeConversation.contextSnapshot.displayCode}
-                          </span>
-                        )}
                         {activeConversation.contextSnapshot?.designVersion && (
                           <span className="consultation-context-tag">
                             v{activeConversation.contextSnapshot.designVersion}
@@ -700,7 +801,7 @@ export function StaffConsultationInboxPage({ currentUser = {} }) {
                         onClick={() => setConfirmReleaseOpen(true)}
                         data-testid="manager-release-claim-btn"
                       >
-                        🔓 Gỡ tiếp nhận
+                        {t.releaseClaimBtn}
                       </button>
                     ) : null}
 
@@ -752,7 +853,7 @@ export function StaffConsultationInboxPage({ currentUser = {} }) {
                   <div className="consultation-messages-thread" ref={messagesContainerRef} onScroll={handleMessagesScroll}>
                   {loadingDetail && !activeConversation.messages ? (
                     <div style={{ textAlign: 'center', color: '#888', padding: '2rem' }}>
-                      Đang tải nội dung...
+                      {t.loadingDetail}
                     </div>
                   ) : activeConversation.messages?.length === 0 ? (
                     <div style={{ textAlign: 'center', color: '#888', padding: '3rem' }}>
@@ -778,7 +879,7 @@ export function StaffConsultationInboxPage({ currentUser = {} }) {
                             <span>{timeStr}</span>
                           </div>
                           <div className={`consultation-bubble ${roleClass}`}>
-                            {msg.text}
+                            <ChatMessageBubbleContent msg={msg} />
                           </div>
                         </div>
                       );
@@ -801,21 +902,21 @@ export function StaffConsultationInboxPage({ currentUser = {} }) {
                 </div>
 
                 {/* Composer */}
-                <form className="consultation-composer" onSubmit={handleSendMessage}>
+                <form className="consultation-composer" ref={composerBoxRef} onSubmit={handleSendMessage}>
                   {isClosed ? (
                     <div className="consultation-alert warning" style={{ margin: 0 }}>
                       {t.chatClosedWarning}
                     </div>
                   ) : !isClaimed ? (
-                    <div className="consultation-alert warning" style={{ margin: 0, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }} data-testid="chat-must-claim-warning">
-                      <span>{t.mustClaimWarning || 'Cuộc trò chuyện chưa được tiếp nhận. Vui lòng nhận tư vấn trước khi gửi tin nhắn.'}</span>
+                    <div className="consultation-alert warning" style={{ margin: 0, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }} data-testid="chat-must-claim-warning">
+                      <span>{t.mustClaimWarning}</span>
                       <button type="button" className="btn-primary-consultation" onClick={handleClaim} style={{ fontSize: '0.8rem', padding: '0.3rem 0.7rem' }}>
                         {t.claim}
                       </button>
                     </div>
                   ) : isClaimedByOther ? (
-                    <div className="consultation-alert warning" style={{ margin: 0, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }} data-testid="chat-claimed-by-other-warning">
-                      <span>Cuộc trò chuyện đang được phụ trách bởi nhân viên khác. Bạn đang ở chế độ xem.</span>
+                    <div className="consultation-alert warning" style={{ margin: 0, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }} data-testid="chat-claimed-by-other-warning">
+                      <span>{t.claimedByOtherWarning}</span>
                       {isManager && (
                         <button
                           type="button"
@@ -823,42 +924,86 @@ export function StaffConsultationInboxPage({ currentUser = {} }) {
                           onClick={() => setConfirmReleaseOpen(true)}
                           style={{ fontSize: '0.8rem', padding: '0.3rem 0.7rem', color: '#dc2626', borderColor: '#fca5a5' }}
                         >
-                          Gỡ tiếp nhận (Release)
+                          {t.releaseClaimBtn}
                         </button>
                       )}
                     </div>
                   ) : (
                     <>
-                      <textarea
-                        ref={composerRef}
-                        className="consultation-textarea"
-                        placeholder={t.typeMessagePlaceholder}
-                        value={messageInput}
-                        onChange={(e) => setMessageInput(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent?.isComposing) {
-                            e.preventDefault();
-                            handleSendMessage(e);
-                          }
-                        }}
-                        disabled={sending}
-                        maxLength={MAX_MESSAGE_LENGTH}
+                      <ChatPendingImageBar
+                        images={pendingImages}
+                        onRemove={(idx) => setPendingImages((prev) => prev.filter((_, i) => i !== idx))}
                       />
-                      <div className="consultation-composer-footer">
-                        <span
-                          className={`consultation-char-counter ${currentCount > 1900 ? (currentCount > 2000 ? 'limit-exceeded' : 'limit-near') : ''
-                            }`}
-                        >
-                          {t.charCount.replace('{count}', String(currentCount))}
-                        </span>
-                        <button
-                          type="submit"
-                          className="btn-primary-consultation"
-                          disabled={sending || !messageInput.trim() || currentCount > 2000}
-                        >
-                          {sending ? 'Đang gửi...' : t.send}
-                        </button>
+                      <div className={`consultation-composer-row ${isMobileComposerCompact ? 'is-mobile-compact' : ''}`}>
+                        <div className="consultation-composer-attach">
+                          <div className="consultation-attach-picker-slot">
+                            <ChatMediaPickerButton
+                              api={api}
+                              conversationReference={activeConversation.conversationReference}
+                              images={pendingImages}
+                              onChange={setPendingImages}
+                              onError={setError}
+                              disabled={sending}
+                              label={t.attachImage}
+                              uploadingLabel={t.uploadingImages}
+                              errMaxMsg={t.errMaxChatImages}
+                              errTypeMsg={t.errChatImageType}
+                              errSizeMsg={t.errMaxChatImageSize}
+                              errUnavailableMsg={t.CHAT_IMAGE_STORAGE_UNAVAILABLE}
+                              compactIconOnly
+                            />
+                          </div>
+                          <button
+                            type="button"
+                            className="consultation-mobile-expand-attach-btn"
+                            onClick={() => setIsMobileComposerCompact(false)}
+                            aria-label={t.attachImage}
+                            title={t.attachImage}
+                          >
+                            <span className="material-symbols-outlined" aria-hidden="true">chevron_right</span>
+                          </button>
+                        </div>
+                        <div className="consultation-pill-bar">
+                          <textarea
+                            ref={composerRef}
+                            className="consultation-pill-input"
+                            rows={1}
+                            aria-label={t.typeMessagePlaceholder}
+                            value={messageInput}
+                            onFocus={() => setIsMobileComposerCompact(true)}
+                            onClick={() => setIsMobileComposerCompact(true)}
+                            onChange={(e) => setMessageInput(e.target.value)}
+                            onKeyDown={(e) => {
+                              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent?.isComposing) {
+                                e.preventDefault();
+                                handleSendMessage(e);
+                              }
+                            }}
+                            disabled={sending}
+                            maxLength={MAX_MESSAGE_LENGTH}
+                          />
+                          <button
+                            type="submit"
+                            className="consultation-pill-send-btn"
+                            aria-label={sending ? t.sending : t.send}
+                            title={sending ? t.sending : t.send}
+                            disabled={sending || (!messageInput.trim() && pendingImages.length === 0) || currentCount > 2000}
+                          >
+                            <span className="material-symbols-outlined" aria-hidden="true">
+                              {sending ? 'hourglass_top' : 'arrow_forward'}
+                            </span>
+                          </button>
+                        </div>
                       </div>
+                      {currentCount > 1800 && (
+                        <div className="consultation-composer-counter-row">
+                          <span
+                            className={`consultation-char-counter ${currentCount > 2000 ? 'limit-exceeded' : 'limit-near'}`}
+                          >
+                            {t.charCount.replace('{count}', String(currentCount))}
+                          </span>
+                        </div>
+                      )}
                     </>
                   )}
                 </form>
@@ -869,8 +1014,8 @@ export function StaffConsultationInboxPage({ currentUser = {} }) {
           {/* Manager Release Confirmation Dialog */}
           <ConfirmDialog
             open={confirmReleaseOpen}
-            title="Xác nhận gỡ tiếp nhận tư vấn"
-            confirmLabel="Gỡ tiếp nhận"
+            title={t.releaseConfirmTitle}
+            confirmLabel={t.releaseConfirmBtn}
             danger
             onCancel={() => setConfirmReleaseOpen(false)}
             onConfirm={async () => {
@@ -878,7 +1023,7 @@ export function StaffConsultationInboxPage({ currentUser = {} }) {
               await handleRelease();
             }}
           >
-            <p>Bạn có chắc chắn muốn gỡ quyền phụ trách của nhân viên để đưa cuộc trò chuyện này về trạng thái chờ tiếp nhận không?</p>
+            <p>{t.releaseConfirmMessage}</p>
           </ConfirmDialog>
 
           {/* Assign Branch Modal (Manager only) */}
@@ -922,10 +1067,49 @@ export function StaffConsultationInboxPage({ currentUser = {} }) {
                       {t.cancel}
                     </button>
                     <button type="submit" className="btn-primary-consultation" disabled={assigning}>
-                      {assigning ? 'Đang xử lý...' : t.confirm}
+                      {assigning ? t.processing : t.confirm}
                     </button>
                   </div>
                 </form>
+              </div>
+            </div>
+          )}
+          {/* Mobile Conversation Info Modal */}
+          {isMobileInfoOpen && activeConversation && (
+            <div
+              className="consultation-mobile-info-backdrop"
+              onClick={() => setIsMobileInfoOpen(false)}
+              role="dialog"
+              aria-modal="true"
+            >
+              <div className="consultation-mobile-info-modal" onClick={(e) => e.stopPropagation()}>
+                <div className="consultation-mobile-info-header">
+                  <h3>{formatShortConsultationTitle(activeConversation, t)}</h3>
+                  <button
+                    type="button"
+                    className="consultation-mobile-info-close"
+                    onClick={() => setIsMobileInfoOpen(false)}
+                    aria-label={t.closeLabel}
+                  >
+                    <span className="material-symbols-outlined" aria-hidden="true">close</span>
+                  </button>
+                </div>
+                <div className="consultation-mobile-info-body">
+                  <div className="consultation-mobile-info-row">
+                    <span>{t.assignedBranch}</span>
+                    <strong>{activeConversation.assignedLocationReference || t.unassignedBranch}</strong>
+                  </div>
+                  <div className="consultation-mobile-info-row">
+                    <span>{t.claimStatusLabel}</span>
+                    <strong>{activeConversation.claimantRole ? t.claimant : t.unclaimed}</strong>
+                  </div>
+                  {(activeConversation.contextType === 'WORKSHOP_RING_DESIGN' ||
+                    activeConversation.contextType === 'INDEPENDENT_DESIGN_REQUEST') && (
+                    <div className="consultation-mobile-info-recap">
+                      <AttachedRingHoverRecap conversation={activeConversation} inlineOnly />
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           )}

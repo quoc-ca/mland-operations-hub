@@ -25,11 +25,11 @@ As a Manager, I want to define the standard daily time slots of a branch so that
 
 ***Configure a Workshop Time Slot***
 
-1. The Manager opens the Khung giờ tab of workshop operations administration.
+1. The Manager opens the Slots tab of workshop operations administration.
 2. The Manager selects a branch.
 3. The system shows the time slots of the branch with their time window and status.
 4. The Manager enters a label, a start time and an end time.
-5. The Manager selects Tạo khung giờ.
+5. The Manager selects Create slot.
 6. The system checks that the actor is an active Manager.
 7. The system checks that the label and both times are valid and the start is before the end.
 8. The system checks that the slot does not overlap another active slot of the branch.
@@ -50,14 +50,14 @@ As a Manager, I want to define the standard daily time slots of a branch so that
 
 ***Step 4.1 Manager Edits a Slot***
 
-1. The Manager selects Sửa beside a slot.
+1. The Manager selects Edit beside a slot.
 2. The Manager changes the label or the time window.
-3. The Manager selects Lưu khung giờ.
+3. The Manager selects Save slot.
 4. The use case continues at step 6.
 
 ***Step 4.2 Manager Deactivates or Reactivates a Slot***
 
-1. The Manager selects Ngừng or Kích hoạt beside a slot.
+1. The Manager selects Deactivate or Activate beside a slot.
 2. The system checks that the actor is an active Manager.
 3. The system checks the overlap of the slot when it is reactivated.
 4. The system saves the status and records the change in the audit log.

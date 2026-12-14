@@ -18,6 +18,8 @@ cleanup:
   method: none-client-only
 ---
 
+> **[DEPRECATED / SUPERSEDED — 2026-12-13]** Kịch bản này dùng dữ liệu danh mục cũ `VN-2026-V1` (`Phường Hàng Trống` trực thuộc `Thành phố Hà Nội`), đã được thay thế bởi `VN-2026-V2` (34 tỉnh/thành sau sáp nhập, GSO 2 chữ số `01`–`96`, `Phường Hoàn Kiếm`, migration `V235` / `R-NAD-V2`) và quy tắc `403 EMAIL_NOT_VERIFIED` (`FR-036`). Thay thế bởi `E2E-001-029--member-address-book-vn-2026-v2-and-email-verified-gate.md`.
+
 # E2E-001-002: Sổ địa chỉ nhận hàng — Modal 2 cấp hành chính (Tỉnh -> Xã), nhập liệu tuần tự Shopee-style, quota & chuẩn hóa số điện thoại
 
 **Ngày tạo**: 2026-11-04  

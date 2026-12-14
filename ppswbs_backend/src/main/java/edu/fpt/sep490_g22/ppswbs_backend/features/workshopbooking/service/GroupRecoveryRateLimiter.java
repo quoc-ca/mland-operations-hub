@@ -24,7 +24,7 @@ public class GroupRecoveryRateLimiter {
 
     @org.springframework.beans.factory.annotation.Autowired
     public GroupRecoveryRateLimiter(
-            @Value("${workshop.booking.recovery.rate-limit.max-attempts:10}") int maxAttempts,
+            @Value("${workshop.booking.recovery.rate-limit.max-attempts:30}") int maxAttempts,
             @Value("${workshop.booking.recovery.rate-limit.window-seconds:900}") long windowSeconds) {
         this(Clock.systemUTC(), maxAttempts, windowSeconds);
     }
@@ -43,7 +43,10 @@ public class GroupRecoveryRateLimiter {
         synchronized (window) {
             while (!window.isEmpty() && window.peekFirst() <= now - windowMillis) window.pollFirst();
             if (window.size() >= maxAttempts) {
-                throw new BookingRateLimitException("Too many attempts for this booking group. Try again later.");
+                // The oldest counted attempt leaves the window first; that frees the next slot.
+                throw new BookingRateLimitException("Too many attempts for this booking group. Try again later.",
+                        new RateLimitDetails(maxAttempts, windowMillis / 1000,
+                                RateLimitDetails.secondsUntil(window.peekFirst() + windowMillis, now)));
             }
             window.addLast(now);
         }

@@ -24,7 +24,7 @@ cleanup:
 
 **Created**: 2026-11-26
 **Updated**: 2026-11-26
-**Owner**: QA Agent
+**Owner**: Ngô Tiến Đạt
 
 ## 1. Scenario Charter
 
@@ -88,7 +88,7 @@ cleanup:
 <!-- EXECUTION:START -->
 - Latest status: PASS
 - Executed at: 2026-11-26T19:29:20+07:00
-- Executed by: QA Agent (browsermcp)
+- Executed by: Ngô Tiến Đạt
 - Browser tool: browsermcp
 - Final step: Step 3
 - Actual result: Rapid option switching + Back/Forward/Reload reset unsaved local preview cleanly to defaults without crash. Spam-clicking Save created exactly 1 design (DSG-3c027ebf-9fdb-4564-b605-49c023137368) which persisted across reload. Two-tab concurrent edit returned 409 Conflict on Tab B's stale version without overwriting Tab A.

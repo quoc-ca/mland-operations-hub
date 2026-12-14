@@ -39,7 +39,7 @@ Acceptance is split into two distinct tiers:
 | **V-01** | Email/Password Registration & Bootstrap | FR-001, FR-002, FR-003, FR-007, FR-034, SC-001 | Implementation (Backend API) | **BACKEND VERIFIED** | 1 Account + 1 Profile created; role=MEMBER, status=ACTIVE; full_name from email local part; repeated bootstrap is idempotent. | T013, T014, T015, T019 |
 | **V-02** | Unverified Email Sign-in & Profile Gate | FR-004, FR-005, FR-006, SC-001 | Implementation (Backend API) | **BACKEND VERIFIED** | Non-blocking reminder on Home; Profile save enforces verified-email on server; sync via fresh token verification. | T021, T022 |
 | **V-03** | Profile Save & Verified Email Sync | FR-006, FR-007, FR-008, SC-002 | Implementation (Backend API) | **BACKEND VERIFIED** | Valid name (1-100 chars, no control chars) & phone (7-30 chars) saved; no role/status change; email sync rejects browser-supplied value. | T020, T021, T022 |
-| **V-04** | Admin Internal Account Provisioning & Activation | FR-011, FR-012, FR-013, FR-014, FR-015, SC-003 | Implementation (Backend API) | **BACKEND VERIFIED** | Creates PENDING_SETUP Account; STAFF has 1 scope-defining Location, MANAGER has 1+ organizational assignments; Idempotency-Key returns preserved result; changed body gives 409; intended identity activation requires verified email & valid assignments; 5-min invitation cooldown. Fresh evidence confirms Manager organizational assignment does not narrow explicitly Manager-authorized operations. | T025, T026, T027, T028, T029, T079, T081 |
+| **V-04** | Admin Internal Account Provisioning & Activation | FR-011, FR-012, FR-013, FR-014, FR-015, FR-048, SC-003 | Implementation (Backend API) | **PARTIAL (T144 PENDING)** | Creates PENDING_SETUP Account; STAFF has 1 scope-defining Location, MANAGER has 1+ organizational assignments; Idempotency-Key returns preserved result; changed body gives 409; intended identity activation requires verified email & valid assignments; 5-min invitation cooldown. Fresh evidence confirms Manager organizational assignment does not narrow explicitly Manager-authorized operations. **Pending (`T144`)**: API rejection with `400 VALIDATION_ERROR` (no `500`, no Account audit) for roles outside `{STAFF, MANAGER}` (`MEMBER`, `ADMIN`, `CARRIER`, unknown/empty/`null`). | T025, T026, T027, T028, T029, T079, T081, T144 |
 | **V-05** | Account Suspension & Restoration Guard | FR-019, FR-020, FR-021, SC-004 | Implementation (Backend API) | **BACKEND VERIFIED** | Mandatory reason; protected access denied immediately (403); restore blocked (409) until Firebase revocation confirmed; restored account requires fresh sign-in. | T033, T034, T035, T036 |
 | **V-06** | Admin Account List, Filter & Role Catalogue | FR-009, FR-010, FR-016, SC-006 | Implementation (Backend API & UI) | **VERIFIED** | Paginated accounts search/filter; recent updates first; no credentials/UIDs exposed; static role catalogue (MEMBER, STAFF, MANAGER, ADMIN) without edit controls. UI wording clearly distinguishes Manager organizational assignments from Staff scope, and optimistic conflict recovery handles concurrent edits safely. | T038, T039, T040, T080, T081 |
 | **V-07** | Workshop Consumer Facade (Facts & Roster) | FR-027–032 | Integration Test (Java Module Boundary) | **BACKEND VERIFIED** | `CurrentAccountActor` authorizes an active Manager for an explicitly Manager-authorized action without Location lookup; `findEligibleRoster(workshopLocationId)` returns only active Staff candidates with effective `activeWorkshopLocationIds` (Managers excluded); `findTargetFacts` supports targets/Staff scope and returns FOUND, NOT_FOUND, or UNAVAILABLE; zero entity/credential/PII leakage. Manager global access, Staff cross-Location denial, and Location-unavailable isolation verified. | T010, T030, T078, T079, T081 |
@@ -49,6 +49,7 @@ Acceptance is split into two distinct tiers:
 | **V-11** | System-wide Timezone Standardization (UTC+7) | FR-035, SC-009 | DB & Configuration Verification | **BACKEND VERIFIED** | MySQL `DATETIME(6)` stores Vietnam wall-clock time directly (`Asia/Ho_Chi_Minh`); JDBC connectionTimeZone enforces session time; JVM default timezone and Jackson ISO-8601 offset verified. | T053, T054 |
 | **V-12** | Google Sign-In & In-Place Credential Re-authentication | FR-002, FR-005, US1, US2 | Frontend Component / Integration | **FRONTEND VERIFIED** | Google redirect sign-in (`signInWithRedirect`); account collision error guidance; in-place 3-field password change with `reauthenticateWithCredential`; provider eligibility check. | T064–T068 |
 | **V-14** | Manager Alert Recipients Internal Facade | FR-045 | Unit & Integration Test | **IMPLEMENTED (ENV EXCEPTION)** | `AccountFacade.listActiveManagerEmails()` returns de-duplicated, sorted list of login emails for ACTIVE Managers; ADMIN, STAFF, MEMBER and inactive Managers excluded; empty list when none qualifies; read-only; no audit event created. Unit and integration tests written. Verification exception: host virtual memory/paging file exhausted by concurrent native tasks. | T082, T083 |
+| **V-15** | Post-Merger Two-Level Administrative Directory (`VN-2026-V2`) | FR-041, FR-042 | DB Migration, API & Frontend Test | **PENDING (R-NAD-V2)** | `VN-2026-V2` active (34 provinces with 2-digit GSO codes `01`–`96` and nationwide communes/wards/special zones); `VN-2026-V1` archived; `member_addresses` reset; legacy 4-level aliases/fallbacks removed; fresh & upgrade `ddl-auto=validate` verified. | T135–T138 |
 
 ---
 
@@ -250,7 +251,7 @@ Do **NOT** sign off FE-001 or hand off to production until:
 - [x] 8. Revision R-CAR (Phase 13, T084–T088) CARRIER account E2E test execution verified via browsermcp (E2E-001-025 đến E2E-001-028).
 - [x] 9. Revision R-404 (Phase 10, T074 & T076) Browser route masking executed and verified with V-15 evidence.
 
-## 4.9 Revision R-CAR — CARRIER account evidence (VERIFIED & ACCEPTED)
+## 4.9 Revision R-CAR — CARRIER account evidence *(SUPERSEDED 2026-12-13 — Migration `V237`; historical record only)*
 
 **Verification status:** Backend and Frontend fully verified. Spring Boot integration suite (`CarrierAccountIT.java`) passing, Flyway migration V188 applied, and 100% of E2E browser test scenarios passed with photographic evidence captured via `browsermcp`:
 
@@ -276,3 +277,54 @@ Do **NOT** sign off FE-001 or hand off to production until:
 - **Bootstrap technical unavailability**: Verified bootstrap error preserves original URL, renders neutral unavailable message with explicit retry button, and does NOT route to `/404` or use cached roles.
 - **Generic `/404` (`NotFoundPage`)**: Verified generic copy ("404 Not Found", "Trang không tồn tại"), single Home link (`to="/"`), and zero disclosure of role, status, scope, or authorization reason.
 - **Guest access & Post-entry API `403`**: Verified guest accesses redirect to `/login` with `replace`, and post-entry API 403 retains session with generic feature-owned recovery.
+
+---
+
+## 4.10 Revision R-NAD-V2 — Post-Merger Administrative Directory `VN-2026-V2` (`T135`–`T138`, Partial Verification)
+
+**Date:** `2026-12-11`  
+**Verification status:** Backend address tests and Frontend FE-001 tests + production build **PASS**. Flyway fresh/staging-upgrade MySQL verification (`ddl-auto=validate`) and FE-008 cross-branch sync remain open before signing off `T138`.
+
+- **Backend (`ppswbs_backend`)**:
+  - Command: `./mvnw.cmd test "-Dtest=AdministrativeDivisionServiceTest,MemberAddressServiceTest,MemberAddressIntegrationTest"`
+  - Result: **13/13 passed** (`MemberAddressIntegrationTest`: 8/8, `AdministrativeDivisionServiceTest`: 3/3, `MemberAddressServiceTest`: 2/2; `BUILD SUCCESS`).
+- **Frontend (`ppswbs_frontend`)**:
+  - Removed 4-level legacy `listDistricts`/`listWards` API calls and `provinceId`/`wardId`/`districtId`/`hamletId` compatibility fields from `AddressApiClient.ts`, `useMemberAddresses.ts`, `AddressModal.tsx`, and `AddressBookPage.tsx`, and updated `addressBook.test.tsx`.
+  - Command: `npx vitest run src/features/accountmanagement/tests/` → **12/12 files passed, 155/155 tests passed** (including `addressBook.test.tsx` 16/16).
+  - Command: `npm run build` (`vite build`) → **PASS** (`799 modules transformed`, built in `47.85s`).
+  - Note on full `npm test`: An earlier full `npm test` run executed concurrently with Maven compilation and a second Vitest process experienced CPU-contention 5000ms timeouts across unrelated feature suites; FE-001 (`src/features/accountmanagement/tests/`) was re-run cleanly without contention and passed 155/155.
+- **Open items for `T138` sign-off**:
+  - Verify Flyway `V228__vietnam_administrative_divisions_vn_2026_v2.sql` on fresh MySQL and staging-upgrade MySQL with `spring.jpa.hibernate.ddl-auto=validate`.
+  - Coordinate FE-008 `RetailDeliveryZoneService` alignment on its separate branch.
+
+---
+
+## 4.11 Revision R-SEC-SYNC — Security Filter-Chain & Public-Route Synchronization (`T139`–`T142`)
+
+**Date:** `2026-12-12`  
+**Verification status:** Backend security & Modulith tests **PASS** (`33/33` tests passed, `0` failures, `0` errors).
+
+- **Implemented files**:
+  - `ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/configuration/IntegrationSecurityConfiguration.java` (`T139`): `@Order(Ordered.HIGHEST_PRECEDENCE + 30)` isolated chain for `POST /api/v1/integrations/ghtk/shipment-updates` and `GET /api/v1/integrations/payments/vnpay/events` (`STATELESS`, CORS/CSRF disabled, no `IdentityGateFilter`).
+  - `ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/features/accountmanagement/facade/PublicEndpointPolicy.java` (`T140`): pure stateless utility using exact `AntPathRequestMatcher`s directly on `HttpServletRequest` separating `ALWAYS_PUBLIC` vs `GUEST_OPTIONAL_BEARER` + `OPTIONS` preflight bypass.
+  - `ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/configuration/SecurityConfiguration.java` & `ppswbs_backend/src/main/java/edu/fpt/sep490_g22/ppswbs_backend/features/accountmanagement/service/IdentityGateFilter.java` (`T141`): refactored to consume `PublicEndpointPolicy`; removed redundant `isAiSupportMessage` special-case while preserving `?token=` query parameter handling.
+  - `ppswbs_backend/src/test/java/edu/fpt/sep490_g22/ppswbs_backend/configuration/SecurityFilterChainSyncIT.java` & `ppswbs_backend/src/test/java/edu/fpt/sep490_g22/ppswbs_backend/features/accountmanagement/service/IdentityGateFilterTest.java` (`T142`).
+- **Backend test execution (`ppswbs_backend`)**:
+  - Command: `.\mvnw.cmd test "-Dtest=IdentityGateFilterTest,SecurityFilterChainSyncIT,AccountManagementSecurityIT,ModulithArchitectureTests"`
+  - Result: **33/33 passed, 0 failures, 0 errors, BUILD SUCCESS** (`ModulithArchitectureTests`: 9/9 passed; `IdentityGateFilterTest`, `SecurityFilterChainSyncIT`, `AccountManagementSecurityIT`: 24/24 passed).
+  - Note: Test execution uses `application-test.properties` (H2 in-memory `MODE=MySQL`); no DB schema/Flyway migration was added in `R-SEC-SYNC`.
+
+---
+
+## 4.12 Revision R-CAR-RET — Retire `CARRIER` Role & Frontend Cleanup (`T143`)
+
+**Date:** `2026-12-13`  
+**Verification status:** Frontend `accountmanagement` unit and router test suite **PASS** (`12/12` files passed, `146/146` tests passed).
+
+- **Implemented changes (`ppswbs_frontend`)**:
+  - `ppswbs_frontend/src/features/accountmanagement/accountmanagement.css`: removed dead `.carrier-today` CSS rules (lines 827–829).
+  - `ppswbs_frontend/src/features/accountmanagement/tests/routeAccessGuard.test.tsx`: removed `carrier` from the `/404` non-disclosure regex and added tests verifying `/carrier` and `/carrier/shipments` resolve to `NotFoundPage` (`404 Not Found` / `Trang không tồn tại`) for all active roles (`MEMBER`, `STAFF`, `MANAGER`, `ADMIN`) and guests.
+  - Note: `messages.profile.js` line 140 (`"compatible with the GHTK carrier"`) was intentionally preserved because it translates `"tương thích đơn vị vận chuyển GHTK"` (shipping carrier, not the retired `CARRIER` user role).
+- **Frontend test execution (`ppswbs_frontend`)**:
+  - Command: `npm test -- src/features/accountmanagement/tests/`
+  - Result: **12/12 files passed, 146/146 tests passed** (`routeAccessGuard.test.tsx`: 18/18 passed).

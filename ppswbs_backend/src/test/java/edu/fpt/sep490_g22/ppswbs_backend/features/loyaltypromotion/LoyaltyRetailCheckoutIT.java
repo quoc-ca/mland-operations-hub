@@ -194,9 +194,9 @@ class LoyaltyRetailCheckoutIT {
         BenefitResult result = loyalty.findBenefitResult(SourceKind.RETAIL, accepted.id());
         assertThat(result.voucherState()).isEqualTo(ComponentState.CONSUMED);
         assertThat(result.pointsState()).isEqualTo(ComponentState.CONSUMED);
-        assertThat(result.earnState()).isEqualTo(EarnState.GRANTED);
+        assertThat(result.earnState()).as("earned per branch order when handed over (FE-08 T109, D-016)").isEqualTo(EarnState.PENDING);
         assertThat(wallet(member).getHeldPoints()).isZero();
-        assertThat(balanceAfterPayment).as("500 - 100 used + points earned on 260.000").isGreaterThan(BigInteger.valueOf(400));
+        assertThat(balanceAfterPayment).as("500 - 100 used; nothing earned before handover").isEqualTo(BigInteger.valueOf(400));
         assertThat(wallet(member).getBalancePoints()).as("a repeated payment earns nothing more").isEqualTo(balanceAfterPayment);
         assertThat(program(code).getConsumedCount()).isEqualTo(1);
         assertThat(program(code).getHeldCount()).isZero();
@@ -229,7 +229,7 @@ class LoyaltyRetailCheckoutIT {
         assertThat(available(sale.sizeId())).isEqualTo(BigInteger.valueOf(5));
     }
 
-    /** A fixed 150.000 voucher on one 150.000 ring: nothing to pay, settled and earned (zero) at accept. */
+    /** A fixed 150.000 voucher on one 150.000 ring: nothing to pay, settled at accept; the (zero) earn waits for handover. */
     @Test
     void aZeroTotalCheckoutSettlesAtAcceptAndEarnsNothing() {
         Sale sale = sale(5);
@@ -247,7 +247,7 @@ class LoyaltyRetailCheckoutIT {
         assertThat(accepted.paymentState()).isEqualTo("PAID");
         BenefitResult result = loyalty.findBenefitResult(SourceKind.RETAIL, accepted.id());
         assertThat(result.voucherState()).isEqualTo(ComponentState.CONSUMED);
-        assertThat(result.earnState()).isEqualTo(EarnState.GRANTED);
+        assertThat(result.earnState()).as("earned per branch order when handed over (FE-08 T109, D-016)").isEqualTo(EarnState.PENDING);
         assertThat(wallet(member).getBalancePoints()).as("zero earn writes no points").isEqualTo(BigInteger.valueOf(500));
         assertThat(program(code).getConsumedCount()).isEqualTo(1);
         assertThat(remaining(sale.sizeId())).as("the ring is sold at accept").isEqualTo(BigInteger.valueOf(4));
@@ -308,12 +308,12 @@ class LoyaltyRetailCheckoutIT {
         assertThat(results).allSatisfy(result -> assertThat(result.succeeded()).as("the second delivery is a replay").isTrue());
         BenefitResult result = loyalty.findBenefitResult(SourceKind.RETAIL, accepted.id());
         assertThat(result.voucherState()).isEqualTo(ComponentState.CONSUMED);
-        assertThat(result.earnState()).isEqualTo(EarnState.GRANTED);
+        assertThat(result.earnState()).as("earned per branch order when handed over (FE-08 T109, D-016)").isEqualTo(EarnState.PENDING);
         assertThat(program(code).getConsumedCount()).isEqualTo(1);
         assertThat(wallet(member).getHeldPoints()).isZero();
         BigInteger once = wallet(member).getBalancePoints();
         payments.simulateVerifiedPayment(member, accepted.id(), payable, "VND", proof);
-        assertThat(wallet(member).getBalancePoints()).as("earned exactly once").isEqualTo(once);
+        assertThat(wallet(member).getBalancePoints()).as("a replayed payment changes nothing").isEqualTo(once);
         assertThat(remaining(sale.sizeId())).as("the rings are sold once").isEqualTo(BigInteger.valueOf(3));
     }
 

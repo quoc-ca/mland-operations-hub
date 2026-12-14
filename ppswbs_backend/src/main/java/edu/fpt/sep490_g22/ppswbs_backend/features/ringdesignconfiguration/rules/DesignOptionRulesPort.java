@@ -9,6 +9,10 @@ public interface DesignOptionRulesPort {
 
     DesignOptionsResponseDto loadPackageOptions(String packageReference, String branchReference);
 
+    default DesignOptionsResponseDto loadPackageOptions(String packageReference, String branchReference, String renderMode) {
+        return loadPackageOptions(packageReference, branchReference);
+    }
+
     ValidationResultDto validateCompatibility(SaveDesignVersionRequest request, String branchReference);
 
     EvaluationResultDto evaluate(SaveDesignVersionRequest request);

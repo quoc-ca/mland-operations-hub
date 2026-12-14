@@ -24,7 +24,6 @@ export { AdminAccountListPage } from './components/AdminAccountListPage';
 export { InternalAccountSetupPage } from './components/InternalAccountSetupPage';
 export { AdminRouteGuard } from './components/AdminRouteGuard';
 export { RouteAccessGuard } from './components/RouteAccessGuard';
-export { CarrierPortalPage } from './components/CarrierPortalPage';
 export {
   EmailVerificationGateProvider,
   useEmailVerificationGate,

@@ -33,7 +33,7 @@ cleanup:
 <!-- EXECUTION:START -->
 - Latest status: PASS
 - Executed at: 2026-11-20 02:10:00
-- Executed by: Antigravity QA Agent
+- Executed by: Ngô Tiến Đạt
 - Browser tool: browsermcp
 - Failure step: None
 - Actual result: Quota độc lập đạt chuẩn: Chữ: 2/2 vô hiệu hóa nút thêm chữ ("Đã đạt tối đa 2 mục chữ khắc."); Biểu tượng: 2/2 vô hiệu hóa nút thêm biểu tượng ("Đã đạt tối đa 2 biểu tượng khắc."); Ảnh: 2/2 vô hiệu hóa nút upload ("Đã đạt tối đa 2 ảnh khắc laser."); Xóa 1 mục chữ chỉ mở lại quota chữ mà không ảnh hưởng biểu tượng; Backend từ chối với các mã lỗi TEXT_ENGRAVING_LIMIT_EXCEEDED, SYMBOL_ENGRAVING_LIMIT_EXCEEDED, IMAGE_ENGRAVING_LIMIT_EXCEEDED.

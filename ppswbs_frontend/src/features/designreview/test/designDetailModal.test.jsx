@@ -1,7 +1,10 @@
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render as rtlRender, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
+import { I18nProvider } from '../../../shared/i18n/I18nProvider';
 import Design3dDetailModal, { DesignDetailModal } from '../components/Design3dDetailModal';
+
+const render = ui => rtlRender(<I18nProvider initialLanguage="vi">{ui}</I18nProvider>);
 
 describe('DesignDetailModal (Design3dDetailModal)', () => {
   const sampleSnapshot = {

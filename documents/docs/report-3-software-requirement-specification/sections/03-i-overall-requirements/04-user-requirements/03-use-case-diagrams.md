@@ -23,7 +23,3 @@
 #### 4.3.6 UCs for Admin
 
 {{r3-ucs-admin width=100% align=center}}
-
-#### 4.3.7 UCs for Carrier
-
-{{r3-ucs-carrier width=100% align=center}}

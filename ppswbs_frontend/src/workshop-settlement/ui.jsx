@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { bankLabel } from './bankList';
 import { ConfirmDialog, ErrorNotice, Field } from '../shared/ui/components';
 import { confirmBuyerVerification, requestBuyerVerification } from '../api/workshops';
 import { useT } from '../shared/i18n/I18nProvider';
@@ -180,7 +181,7 @@ export function AccountReviewStep({ details, confirmed, onConfirmedChange, onEdi
     <form className="wsp-form" aria-label={t('review.aria')} onSubmit={event => { event.preventDefault(); if (confirmed) onSubmit(); }}>
       <p className="muted">{t('review.check')}</p>
       <dl className="ops-facts">
-        <div><dt>{t('review.bank')}</dt><dd>{details.bankCode}</dd></div>
+        <div><dt>{t('review.bank')}</dt><dd>{bankLabel(details.bankCode)}</dd></div>
         <div><dt>{t('review.accountNumber')}</dt><dd>{details.accountNumber}</dd></div>
         <div><dt>{t('review.holder')}</dt><dd>{details.holderName}</dd></div>
       </dl>

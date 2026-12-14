@@ -21,7 +21,6 @@ public final class TicketFolioDtos {
             List<ChargeDto> charges,
             TicketRemedyDtos.VoucherRestorationDto voucherRestoration,
             boolean sessionStarted,
-            DebtDto debt,
             java.time.Instant handoverApprovedAt
     ) {
         public TicketFolioDto(String ticketCode, String status, String totalAmount, String paidAmount,
@@ -29,7 +28,7 @@ public final class TicketFolioDtos {
                               List<ChargeDto> charges, TicketRemedyDtos.VoucherRestorationDto voucherRestoration,
                               boolean sessionStarted) {
             this(ticketCode, status, totalAmount, paidAmount, pendingAmount, balanceDue, collections, charges,
-                    voucherRestoration, sessionStarted, null, null);
+                    voucherRestoration, sessionStarted, null);
         }
 
         public TicketFolioDto(String ticketCode, String status, String totalAmount, String paidAmount,
@@ -49,9 +48,8 @@ public final class TicketFolioDtos {
     /**
      * One collection of a ticket folio. {@code paymentUrl} and {@code paymentExpiresAt} are set only for a VNPAY
      * part that is still pending and whose checkout has not expired (T108); the merchant reference behind the
-     * URL is created by the server. {@code cashDayClosed} is read-only (T144, A17):
-     * true for a CASH collection whose working day already has a cash close (the FR-036 cut-off is the submission of the
-     * counted amount, so both pending and confirmed closes count).
+     * URL is created by the server. {@code cashReversed} marks a CASH collection
+     * reversed before the cash close was removed (2026-12-09); no new reversal is recorded.
      */
     public record CollectionDto(
             String collectionId,
@@ -61,30 +59,19 @@ public final class TicketFolioDtos {
             String changeReturned,
             String paymentUrl,
             String paymentExpiresAt,
-            boolean cashDayClosed,
-            boolean cashReversed
+            boolean cashReversed,
+            /** T243: cash kept above the applied amount when the last odd balance under 5,000 was rounded up. */
+            String roundingKept
     ) {
         public CollectionDto(String collectionId, String method, String amount, String status, String changeReturned) {
-            this(collectionId, method, amount, status, changeReturned, null, null, false, false);
+            this(collectionId, method, amount, status, changeReturned, null, null, false, null);
+        }
+
+        public CollectionDto(String collectionId, String method, String amount, String status, String changeReturned,
+                             String paymentUrl, String paymentExpiresAt, boolean cashReversed) {
+            this(collectionId, method, amount, status, changeReturned, paymentUrl, paymentExpiresAt, cashReversed, null);
         }
     }
-
-    /** FR-035: the recorded debt of a folio (operator view only); closedAt is null while it is open. */
-    public record DebtDto(String amount, java.time.Instant recordedAt, java.time.Instant closedAt) {}
-
-    /** T144 (FR-036, FR-053): a Manager's negative cash entry that corrects a CASH collection of a closed day. */
-    public record CashReversalDto(
-            String reversalReference,
-            String ticketCode,
-            String collectionId,
-            Long locationId,
-            String amountVnd,
-            java.time.LocalDate workingDate,
-            java.time.LocalDate originalWorkingDate,
-            String reason,
-            String recordedBy,
-            java.time.Instant recordedAt
-    ) {}
 
     public record ChargeDto(
             String chargeReference,
@@ -113,7 +100,7 @@ public final class TicketFolioDtos {
     }
 
     /**
-     * {@code customerTransactionReference} is the customer's bank reference of a transfer or the cash receipt;
+     * {@code customerTransactionReference} is the cash receipt;
      * it is ignored for VNPAY, whose merchant reference only the server creates (T108).
      */
     public record TicketCollectionRequest(
@@ -125,10 +112,6 @@ public final class TicketFolioDtos {
             String customerTransactionReference,
             String payerLabel,
             Long branchId
-    ) {}
-
-    public record ConfirmBankTransferRequest(
-            @NotBlank @Size(max = 128) String bankTransactionReference
     ) {}
 
     public record CatalogueAddOnOptionDto(

@@ -3,7 +3,7 @@ import { useHttp } from '../api/useHttp';
 import { useAuth } from '../auth/AuthProvider';
 import { registerPrivateStateCleanup } from '../auth/privateStateCleanup';
 import { createHomeReads } from '../../features/manager-dashboard/operations/infrastructure/homeReads';
-import { countPaidCustomOrders, countUnclaimedConsultations, readStaffNavCounts } from '../../features/operatorhome/staffWork';
+import { countPaidCustomOrders, countUnclaimedConsultations, countWaitingFolios, readStaffNavCounts } from '../../features/operatorhome/staffWork';
 
 /**
  * Waiting-work counts for the navigation rail (spec 014, navigation decision of 2026-11-22).
@@ -13,12 +13,14 @@ import { countPaidCustomOrders, countUnclaimedConsultations, readStaffNavCounts 
  *
  * - Manager: reads the count functions once on entry, caches the result, refreshes on an interval. Custom orders
  *   (`customers/custom-orders-ops`, paid and waiting for production) and unclaimed open consultations
- *   (`customers/consultations`) are counted the same way as for Staff.
+ *   (`customers/consultations`) are counted the same way as for Staff, and so are ticket folios waiting for an
+ *   operator (`collect/folio`, 003.3 FR-066; every location for a Manager).
  * - Staff: workshop tasks (`workshop/sessions`) and open branch orders (`retail/orders`), the two counts of the Staff
  *   home, plus pending change requests of the Staff's branches (`tickets/change-requests`), designs waiting for
- *   review (`customers/design-review`), custom orders waiting for production (`customers/custom-orders-ops`) and
- *   unclaimed open consultations (`customers/consultations`, read by walking the inbox list). Other roles: empty counts, status `ready`.
- *   Not counted for Staff: ticket folios and shop add-ons (no list endpoint, they need a count endpoint first).
+ *   review (`customers/design-review`), custom orders waiting for production (`customers/custom-orders-ops`),
+ *   unclaimed open consultations (`customers/consultations`, read by walking the inbox list) and ticket folios
+ *   waiting for an operator (`collect/folio`, 003.3 FR-066, only the folios the Staff may open). Other roles: empty
+ *   counts, status `ready`.
  *   A group count is the sum of the counted tabs the Staff has in it, and exists only when all of them were read.
  * - A count that cannot be read is simply absent: no badge, no error, the rail keeps working. A group count exists
  *   only when every count of its tabs was read, so a badge never understates the waiting work.
@@ -33,8 +35,7 @@ const MANAGER_COUNTS = [
   ['customers/consultations', 'countConsultations'],
   ['tickets/change-requests', 'countChangeRequests'],
   ['tickets/refunds', 'countRefundWaiting'],
-  ['collect/cash-close', 'countCashCloseDifferences'],
-  ['collect/late-payments', 'countLatePayments'],
+  ['collect/folio', 'countWaitingFolios'],
 ];
 
 const EMPTY = { status: 'ready', counts: {} };
@@ -73,6 +74,7 @@ export function useNavBadges(role) {
     ...createHomeReads(http),
     countCustomOrders: () => countPaidCustomOrders(http),
     countConsultations: () => countUnclaimedConsultations(http),
+    countWaitingFolios: () => countWaitingFolios(http),
   }), [http]);
   const who = userId ?? '__unknown__';
   const fresh = cache.userId === who && cache.counts && Date.now() - cache.at < BADGE_CACHE_MS;

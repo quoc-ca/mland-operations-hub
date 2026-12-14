@@ -10,6 +10,8 @@ test_class: edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.W
 test_method: shouldIsolateMemberOwnershipAndHandleGuestExpiry
 ---
 
+> **[DEPRECATED / SUPERSEDED — 2026-12-13]** Phiên Guest DB 20 phút đã bị gỡ sau Member-only rebaseline (`spec.md` `§1`).
+
 # ITC-012-001: Quản lý phiên Guest (hết hạn 20 phút) và phân lập quyền sở hữu thiết kế Member
 
 **Ngày tạo**: 2026-11-21
