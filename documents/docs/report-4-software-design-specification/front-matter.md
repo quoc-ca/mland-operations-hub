@@ -17,19 +17,10 @@
   - 2. Package Diagram
   - 3. Database Design
 - II. Detailed Code Design
-  - 1. Account Management
-  - 2. Product Management
-  - 3. Workshop Management
-  - 4. Design Request and Human Review
-  - 5. Personalized Design and Custom Manufacturing
-  - 6. Loyalty Management
-  - 7. Notification Management
-  - 8. Order Management and Fulfillment
-  - 9. Administrative Ring Difficulty Configuration
-  - 10. Manager Dashboard
-  - 11. Review Management
-  - 12. Workshop Ring Design Configuration
-  - 13. Member Consultation Chat
+  - 1. BF-01 Workshop Booking
+  - 2. BF-02 Order Management & Purchasing
+  - 3. BF-03 Personalized Design & Verification
+  - 4. BF-04 Ring Design Evaluation and Workshop Recommendation
 - III. Design for Non-Functional Requirements
   - 1. Security Design
   - 2. Performance & Scalability Design

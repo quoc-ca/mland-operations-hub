@@ -41,7 +41,7 @@ Unit tests use mocked repositories and need no stored data. Integration tests se
 | Integration Test | Report-5.2_Integration Test.xlsx | 22 modules, 334 test cases |
 | System Test – Functional | Report-5.3_System Test_FRs.xlsx | 19 workflows, 141 test cases |
 | System Test – Non-functional | Report-5.4_System Test_NFRs.xlsx | 30 security and 15 performance test cases |
-| Acceptance Test | Report-5.5_Acceptance Test Scripts.xlsx | 16 acceptance scripts, 7 exploratory sessions |
+| Acceptance Test | Report-5.5_Acceptance Test Scripts.xlsx | 14 acceptance scripts, 7 exploratory sessions |
 
 ## 3. Test Reports
 
@@ -49,24 +49,24 @@ Unit tests use mocked repositories and need no stored data. Integration tests se
 
 | Round | Metrics | UT | IT | ST | AT | Total | Note |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Round #1 | Total | 571 | 244 | 143 | 16 | 974 | ST: 98 functional and 45 non-functional test cases; AT: 10 scripts Not Executed |
-|  | Passed | 571 | 244 | 143 | 6 | 964 |  |
-|  | Failed | 0 | 0 | 0 | 0 | 0 |  |
-| Round #2 | Total | - | 106 | 35 | - | 141 | ST: 4 test cases Pending, executed in Round #3 |
-|  | Passed | - | 97 | 27 | - | 124 |  |
+| Round #1 | Total | 571 | 244 | 143 | 14 | 972 | ST: 98 functional and 45 non-functional test cases |
+|  | Passed | 571 | 241 | 139 | 14 | 965 |  |
+|  | Failed | 0 | 3 | 4 | 0 | 7 |  |
+| Round #2 | Total | - | 109 | 39 | - | 148 | ST: 4 test cases Pending, executed in Round #3 |
+|  | Passed | - | 100 | 31 | - | 131 |  |
 |  | Failed | - | 9 | 4 | - | 13 |  |
 | Round #3 | Total | - | 9 | 42 | - | 51 |  |
 |  | Passed | - | 9 | 42 | - | 51 |  |
 |  | Failed | - | 0 | 0 | - | 0 |  |
-| Final | Total | 571 | 334 | 186 | 16 | 1,107 | ST: 141 functional and 45 non-functional test cases; AT: 10 scripts Not Executed |
-|  | Passed | 571 | 334 | 186 | 6 | 1,097 |  |
+| Final | Total | 571 | 334 | 186 | 14 | 1,105 | ST: 141 functional and 45 non-functional test cases |
+|  | Passed | 571 | 334 | 186 | 14 | 1,105 |  |
 |  | Failed | 0 | 0 | 0 | 0 | 0 |  |
 
 ### 3.2 Test Levels' Defects
 
 | Metric | Review | UT | IT | ST | AT | Total | Note |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Total Defects | - | 0 | 9 | 5 | 1 | 15 | All fixed and re-tested as Passed |
+| Total Defects | 20 | 0 | 10 | 9 | 1 | 40 | Review: comments from committee reviews on 12/10/2026 and 01/12/2026; test defects fixed and re-tested as Passed |
 | Open Defects (Critical) | - | 0 | 0 | 0 | 0 | 0 |  |
 | Open Defects (Major) | - | 0 | 0 | 0 | 0 | 0 |  |
 
@@ -74,8 +74,8 @@ Unit tests use mocked repositories and need no stored data. Integration tests se
 
 | Product | Review | UT | IT | ST | AT | Total | Note |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Software Package | - | 0 | 9 | 5 | 1 | 15 | All closed |
-| Report 1 (Introduction) | - | - | - | - | - | - |  |
-| Report 2 (Project Management Plan) | - | - | - | - | - | - |  |
-| Report 3 (Software Requirement Specification) | - | - | - | - | - | - |  |
-| Report 4 (Software Design Specification) | - | - | - | - | - | - |  |
+| Software Package | 2 | 0 | 10 | 9 | 1 | 22 | Review 2 (01/12/2026): 2 |
+| Report 1 (Introduction) | 5 | - | - | - | - | 5 | Review 1 (12/10/2026): 2; Review 2 (01/12/2026): 3 |
+| Report 2 (Project Management Plan) | 1 | - | - | - | - | 1 | Review 2 (01/12/2026): 1 |
+| Report 3 (Software Requirement Specification) | 8 | - | - | - | - | 8 | Review 1 (12/10/2026): 4; Review 2 (01/12/2026): 4 |
+| Report 4 (Software Design Specification) | 4 | - | - | - | - | 4 | Review 1 (12/10/2026): 3; Review 2 (01/12/2026): 1 |
