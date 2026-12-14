@@ -135,7 +135,7 @@ describe('Feature 004 (T040, T041, T042): DesignWorkspace & AI Chat UX Fixes', (
     );
 
     const chatMessages = container.querySelector('.chat-messages');
-    const textarea = screen.getByPlaceholderText(/Nhập câu hỏi của bạn/i);
+    const textarea = screen.getByPlaceholderText(/Tối đa 2000 ký tự/i);
 
     // Shift+Enter does NOT submit
     fireEvent.change(textarea, { target: { value: 'Dòng 1' } });
@@ -177,5 +177,48 @@ describe('Feature 004 (T040, T041, T042): DesignWorkspace & AI Chat UX Fixes', (
       expect(chatMessages.scrollTop).toBe(1200);
       expect(screen.queryByTestId('ai-chat-jump-bottom-btn')).not.toBeInTheDocument();
     });
+  });
+
+  it('renders AI replies as Markdown, omits sender badges in bubbles, and clamps input at 2000 characters', async () => {
+    window.localStorage.setItem(
+      'mland_ai_chat_messages',
+      JSON.stringify([
+        { sender: 'user', text: 'Xin chào', timestamp: '2026-11-30T10:00:00Z' },
+        {
+          sender: 'assistant',
+          text: 'Em là **Mland Jewelry Atelier**.\n\n- Mục 1\n- *Lưu ý tham khảo*',
+          timestamp: '2026-11-30T10:00:05Z',
+        },
+      ])
+    );
+
+    globalThis.fetch = vi.fn(async () => new Response(JSON.stringify({}), { status: 200 }));
+
+    const { container } = render(
+      <I18nProvider initialLanguage="vi">
+        <AuthContext.Provider value={{ status: 'signed-out' }}>
+          <MemoryRouter>
+            <AiSupportPage />
+          </MemoryRouter>
+        </AuthContext.Provider>
+      </I18nProvider>
+    );
+
+    // No sender badges inside message bubbles
+    expect(container.querySelectorAll('.chat-message .badge')).toHaveLength(0);
+
+    // Assistant message rendered as Markdown HTML
+    const strongEl = container.querySelector('.ai-md strong');
+    const emEl = container.querySelector('.ai-md em');
+    const listItems = container.querySelectorAll('.ai-md ul li');
+    expect(strongEl).toHaveTextContent('Mland Jewelry Atelier');
+    expect(emEl).toHaveTextContent('Lưu ý tham khảo');
+    expect(listItems).toHaveLength(2);
+
+    // Input clamped at 2000 characters
+    const textarea = screen.getByPlaceholderText(/Tối đa 2000 ký tự/i);
+    expect(textarea).toHaveAttribute('maxLength', '2000');
+    fireEvent.change(textarea, { target: { value: 'a'.repeat(2050) } });
+    expect(textarea.value).toHaveLength(2000);
   });
 });
