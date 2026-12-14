@@ -58,6 +58,7 @@ class RetailShopDeliveryMySqlIT {
     @Autowired private RetailShipmentRepository shipments;
     @Autowired private TransactionTemplate transactions;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private edu.fpt.sep490_g22.ppswbs_backend.features.fulfilment.service.PickupOperationsService pickupOperations;
     @MockitoBean private StaffContactFacade contacts;
 
     private long location;
@@ -97,7 +98,10 @@ class RetailShopDeliveryMySqlIT {
             jdbc.update("DELETE FROM retail_shipment_status_history WHERE shipment_id = ?", shipmentId);
             jdbc.update("DELETE FROM retail_shipments WHERE id = ?", shipmentId);
         }
-        if (orderId != null) jdbc.update("DELETE FROM retail_refund_requests WHERE branch_order_id = ?", orderId);
+        if (orderId != null) {
+            jdbc.update("DELETE FROM retail_pickup_evidence WHERE retail_order_id = ?", orderId);
+            jdbc.update("DELETE FROM retail_refund_requests WHERE branch_order_id = ?", orderId);
+        }
         if (checkoutId != null) {
             jdbc.update("DELETE FROM retail_orders WHERE grouped_checkout_id = ?", checkoutId);
             jdbc.update("DELETE FROM retail_grouped_checkouts WHERE id = ?", checkoutId);
@@ -252,5 +256,23 @@ class RetailShopDeliveryMySqlIT {
         pickupSwitches.switchToPickup(member, orderId);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM retail_refund_requests WHERE branch_order_id = ?", Integer.class, orderId)).isEqualTo(1);
         assertThatThrownBy(() -> step("TAKE", null, null, null)).isInstanceOf(RetailConflictException.class);
+    }
+
+    /** ST_RO_10 (2026-12-14): a packed order switched to pickup is handed over at once, without pressing "Đã chuẩn bị xong" again. */
+    @Test
+    void aPackedOrderSwitchedToPickupIsHandedOverWithoutPreparingAgain() {
+        // The counter records the Staff as a real account (fk_retail_pickup_actor).
+        long counterStaff = jdbc.queryForObject("SELECT COALESCE(MIN(CASE WHEN role = 'STAFF' THEN id END), MIN(id)) FROM accounts", Long.class);
+        pickupSwitches.switchToPickup(member, orderId);
+
+        var handedOver = pickupOperations.handOver(staff(counterStaff), orderId);
+
+        assertThat(handedOver.fulfilmentState()).isEqualTo("PICKED_UP");
+        assertThat(jdbc.queryForObject("SELECT fulfilment_state FROM retail_orders WHERE id = ?", String.class, orderId)).isEqualTo("PICKED_UP");
+        assertThat(jdbc.queryForList("SELECT milestone FROM retail_pickup_evidence WHERE retail_order_id = ?", String.class, orderId))
+            .containsExactly("HANDED_OVER");
+        // Preparing again is still refused: the order was ready the moment it was switched.
+        assertThatThrownBy(() -> pickupOperations.prepare(staff(counterStaff), orderId))
+            .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
     }
 }

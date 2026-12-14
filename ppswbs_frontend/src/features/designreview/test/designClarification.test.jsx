@@ -586,7 +586,7 @@ describe('Clarification Required Flow & Status Correction on DesignDetailPage', 
     expect(document.body.style.overflow).not.toBe('hidden');
   });
 
-  it('hides clarification response box when ACCEPTED after clarification and shows "Tới thanh toán" for valid payable order', async () => {
+  it('hides clarification response box when ACCEPTED after clarification and shows payment CTA for valid payable order', async () => {
     mockApi.getDesignRequest.mockResolvedValue({
       id: 'REQ-ACC-001',
       requestReference: 'DR-ACC-001',
@@ -615,6 +615,10 @@ describe('Clarification Required Flow & Status Correction on DesignDetailPage', 
         <MemoryRouter initialEntries={['/design-requests/REQ-ACC-001']}>
           <Routes>
             <Route path="/design-requests/:designRequestId" element={<DesignDetailPage />} />
+            <Route
+              path="/account/my-custom-orders/:customOrderReference/checkout"
+              element={<div data-testid="checkout-route-landed">Checkout CO-001</div>}
+            />
           </Routes>
         </MemoryRouter>
       </AuthContext.Provider>
@@ -625,12 +629,13 @@ describe('Clarification Required Flow & Status Correction on DesignDetailPage', 
     expect(screen.queryByTestId('member-clarification-response-box')).not.toBeInTheDocument();
     expect(screen.queryByText(/Phản hồi làm rõ đã gửi/)).not.toBeInTheDocument();
 
-    const checkoutBtn = await screen.findByTestId('go-to-checkout-btn');
-    expect(checkoutBtn).toHaveTextContent('Tới thanh toán');
-    expect(checkoutBtn).toHaveAttribute('href', '/account/my-custom-orders/CO-001/checkout');
+    const payBtn = await screen.findByTestId('design-detail-pay-btn');
+    expect(payBtn).toHaveTextContent('Thanh toán ngay');
+    fireEvent.click(payBtn);
+    expect(await screen.findByTestId('checkout-route-landed')).toBeInTheDocument();
   });
 
-  it('does not show "Tới thanh toán" when ACCEPTED order is expired or already paid', async () => {
+  it('does not show payment CTA when ACCEPTED order is expired or already paid', async () => {
     mockApi.getDesignRequest.mockResolvedValue({
       id: 'REQ-ACC-EXP',
       requestReference: 'DR-ACC-EXP',
@@ -669,6 +674,45 @@ describe('Clarification Required Flow & Status Correction on DesignDetailPage', 
     await waitFor(() => {
       expect(mockApi.listMyCustomOrders).toHaveBeenCalled();
     });
-    expect(screen.queryByTestId('go-to-checkout-btn')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('design-detail-pay-btn')).not.toBeInTheDocument();
+  });
+
+  it('shows immediate payment CTA on approved design request with PAY_FULL_AMOUNT nextAction and navigates to checkout', async () => {
+    mockApi.getDesignRequest.mockResolvedValue({
+      id: 'REQ-APPROVED-001',
+      requestReference: 'REQ-APPROVED-001',
+      reviewStatus: 'ACCEPTED',
+      decisionExplanation: 'Đã duyệt mẫu nhẫn.',
+      description: 'Nhẫn vàng 18k',
+    });
+    mockApi.listMyCustomOrders.mockResolvedValue([
+      {
+        customOrderReference: 'CO-001',
+        designRequestReference: 'REQ-APPROVED-001',
+        status: 'FULL_PAYMENT_PENDING',
+        nextAction: 'PAY_FULL_AMOUNT',
+      },
+    ]);
+    const ensureVerifiedEmail = vi.fn().mockResolvedValue(true);
+
+    render(
+      <AuthContext.Provider value={{ ...authValue, ensureVerifiedEmail }}>
+        <MemoryRouter initialEntries={['/design-requests/REQ-APPROVED-001']}>
+          <Routes>
+            <Route path="/design-requests/:designRequestId" element={<DesignDetailPage />} />
+            <Route
+              path="/account/my-custom-orders/:customOrderReference/checkout"
+              element={<div data-testid="checkout-route-landed">Checkout CO-001</div>}
+            />
+          </Routes>
+        </MemoryRouter>
+      </AuthContext.Provider>
+    );
+
+    const payBtn = await screen.findByTestId('design-detail-pay-btn');
+    expect(payBtn).toHaveTextContent('Thanh toán ngay');
+    fireEvent.click(payBtn);
+
+    expect(await screen.findByTestId('checkout-route-landed')).toBeInTheDocument();
   });
 });

@@ -133,6 +133,8 @@ public class RetailCheckoutQuotePreviewService {
             } else {
                 if (RetailDeliveryPolicy.overGhtkLimit(goodsValue(lines))) throw RetailDeliveryPolicy.pickupOnly();
                 if (choice.shippingQuoteId() == null || choice.shippingQuoteId().isBlank()) {
+                    // A shop-delivery window without a GHTK quote means the zone changed since the screen loaded.
+                    if (choice.deliveryWindow() != null) throw RetailDeliveryPolicy.methodChanged();
                     throw new RetailConflictException("Chưa có phí giao hàng GHTK cho địa chỉ này. Vui lòng chọn lại địa chỉ hoặc nhận tại cửa hàng.");
                 }
                 var fee = shippingQuotes.requireValidQuote(memberId, location, choice.shippingQuoteId(), lines,

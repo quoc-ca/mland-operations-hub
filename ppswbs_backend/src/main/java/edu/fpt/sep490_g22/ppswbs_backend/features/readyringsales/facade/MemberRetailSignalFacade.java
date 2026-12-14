@@ -18,6 +18,13 @@ public interface MemberRetailSignalFacade {
      */
     List<PurchasedLine> paidLinesSince(long memberAccountId, Instant since);
 
+    /**
+     * Distinct variant IDs of every order item of the Member's paid branch orders, with no time bound, ascending. An
+     * order cancelled after payment is no purchase (same filter as {@link #paidLinesSince}). FE-15 uses it only to
+     * leave already-bought products out of the strip (015 FR-003, thinh 2026-12-14).
+     */
+    List<Long> purchasedVariantIds(long memberAccountId);
+
     /** The lines of the Member's current cart with the time each was added, oldest first (then by variant ID). */
     List<CartLineSignal> currentCartLines(long memberAccountId);
 

@@ -163,6 +163,33 @@ class InterestScorerTest {
         assertThat(second.sourceProductId()).isEqualTo(200L);
     }
 
+    /** T041 (thinh 2026-12-14): FR-010 when the category read returns only the newest products. */
+    @Test
+    void aCategoryBestSellerMissingFromItsNewestCandidatesStillComesFirst() {
+        List<CategoryInterest> ranked = InterestScorer.score(List.of(signal(SignalType.VIEWED, 1, 10, 0)), NOW);
+        // The category read returns 50 newer products only; 7 (category 10) and 8 (category 20) sold, 9 did not.
+        Map<Long, List<RecommendableProduct>> byCategory = Map.of(
+                10L, LongStream.rangeClosed(100, 149).mapToObj(id -> product(id, 10, id - 99)).toList());
+        List<RecommendableProduct> bestSellers = List.of(product(8, 20, 1), product(7, 10, 400), product(9, 10, 500));
+
+        Selection selection = select(ranked, byCategory, Map.of(7L, 3L, 8L, 20L), Set.of(), bestSellers, List.of());
+
+        assertThat(ids(selection)).containsExactly(7L, 100L, 101L, 102L, 103L, 104L, 105L, 106L);
+        assertThat(selection.picks()).extracting(Pick::reason).containsOnly(ReasonCode.VIEWED);
+        assertThat(selection.picks().getFirst().sourceProductId()).isEqualTo(1L);
+    }
+
+    @Test
+    void anExcludedCategoryBestSellerIsNotShown() {
+        List<CategoryInterest> ranked = InterestScorer.score(List.of(signal(SignalType.IN_CART, 7, 10, 0)), NOW);
+
+        Selection selection = select(ranked, Map.of(10L, List.of(product(100, 10, 1))), Map.of(7L, 3L), Set.of(7L),
+                List.of(product(7, 10, 400)), List.of());
+
+        assertThat(ids(selection)).containsExactly(100L);
+        assertThat(selection.picks().getFirst().reason()).isEqualTo(ReasonCode.IN_CART);
+    }
+
     @Test
     void aWeakViewedCategoryStillGetsSlotsNextToAStrongPurchasedCategoryThatCouldFillTheStrip() {
         List<CategoryInterest> ranked = InterestScorer.score(List.of(

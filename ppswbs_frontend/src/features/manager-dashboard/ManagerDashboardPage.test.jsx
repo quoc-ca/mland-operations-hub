@@ -289,6 +289,39 @@ describe('FE-10 Manager dashboard', () => {
     await waitFor(() => expect(calls.filter(c => c.path === '/api/v1/executive-reports/top-sellers')).toHaveLength(2));
   });
 
+  // Session 2026-12-14: the trends treat 401/403 as the best sellers and the KPI report do.
+  it('treats a 403 on the trends as access denial with no Retry, keeping the rest of the dashboard', async () => {
+    mockFetch({ ...routes(), 'GET /api/v1/executive-reports/trends': json(403, { code: 'MANAGER_REPORTING_FORBIDDEN', message: 'no' }) });
+    renderRoutes(managerDashboardRoutes, { path: '/manager/dashboard' });
+
+    const trends = within(await screen.findByRole('region', { name: 'Xu hướng' }));
+    expect(await trends.findByText(/Chỉ Manager được phân công chi nhánh/)).toBeInTheDocument();
+    expect(trends.queryByText('Không tải được biểu đồ xu hướng.')).not.toBeInTheDocument();
+    expect(trends.queryByRole('button', { name: 'Thử lại' })).not.toBeInTheDocument();
+    expect(trends.queryByRole('img')).not.toBeInTheDocument();
+    expect(kpis().getByText('Tổng doanh thu')).toBeInTheDocument();
+  });
+
+  it('treats a 401 on the trends as a lost session: the safe sign-in state, no revenue and no Retry', async () => {
+    mockFetch({ ...routes(), 'GET /api/v1/executive-reports/trends': json(401, { code: 'AUTHENTICATION_REQUIRED', message: 'no' }) });
+    renderRoutes(managerDashboardRoutes, { path: '/manager/dashboard' });
+
+    expect(await screen.findByText('Đăng nhập bằng tài khoản Manager để xem trang tổng quan.')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Chỉ số chính' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Xu hướng' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Thử lại' })).not.toBeInTheDocument();
+  });
+
+  it('offers Retry when the trends fail for any other reason', async () => {
+    const calls = mockFetch({ ...routes(), 'GET /api/v1/executive-reports/trends': json(503, { code: 'SOURCE_UNAVAILABLE', message: 'no' }) });
+    renderRoutes(managerDashboardRoutes, { path: '/manager/dashboard' });
+
+    const trends = within(await screen.findByRole('region', { name: 'Xu hướng' }));
+    expect(await trends.findByText('Không tải được biểu đồ xu hướng.')).toBeInTheDocument();
+    fireEvent.click(trends.getByRole('button', { name: 'Thử lại' }));
+    await waitFor(() => expect(calls.filter(c => c.path === '/api/v1/executive-reports/trends')).toHaveLength(2));
+  });
+
   it('names a trend source that could not be read and draws it as unknown', async () => {
     mockFetch(routes(report(), trend({
       unavailable: ['ATTENDANCE'],

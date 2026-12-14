@@ -285,6 +285,15 @@ export default function MainTopbar({ homeUtility = null, homeNotifications = nul
     floaterTimersRef.current = [hideTimer];
   };
 
+  useEffect(() => {
+    if (!isDrawerOpen) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setIsDrawerOpen(false);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [isDrawerOpen]);
+
   const isHomeOverlay = location.pathname === '/';
 
   useEffect(() => {

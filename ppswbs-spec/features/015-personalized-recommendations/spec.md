@@ -1,7 +1,7 @@
 # Feature Specification: Personalized Product Recommendations
 
 **Date created**: 2026-12-01
-**Date updated**: 2026-12-01
+**Date updated**: 2026-12-14
 **Author**: thinh
 **Last updated by**: thinh
 
@@ -151,7 +151,7 @@ only best sellers and new views are not recorded.
 
 - **FR-001**: System MUST show a "For you" strip with at most 8 products to an active Member on the Member cart page only (thinh 2026-12-01: removed from the order list page).
 - **FR-002**: System MUST show only products that are published and buyable at one or more branches at the time the strip loads.
-- **FR-003**: System MUST exclude products the Member already bought and products currently in the Member's cart.
+- **FR-003**: System MUST exclude products the Member already bought and products currently in the Member's cart, whatever the personalization state. "Already bought" covers every purchase with no time limit (the 90-day window of FR-007 applies to scoring only) (thinh, 2026-12-14, review).
 - **FR-004**: Each recommended product MUST carry one reason label: "Similar to <product> you bought", "Similar to <product> in your cart", "Similar to <product> you viewed" (Vietnamese "Cùng loại với <product> bạn đã mua / trong giỏ của bạn / bạn đã xem"; wording changed by thinh 2026-12-01), "Best seller", or "New arrival".
 - **FR-005**: Selecting a recommended product MUST open its existing product detail page.
 - **FR-006**: The strip MUST NOT block or delay the main content of the page; when it cannot load, it MUST be hidden without an error message.
@@ -161,9 +161,9 @@ only best sellers and new views are not recorded.
 - **FR-007**: System MUST compute an interest score per product category for each Member from signals in the last 90 days.
 - **FR-008**: Signal weights MUST be: purchased item 5, item currently in cart 4, product view 1.
 - **FR-009**: Newer signals MUST weigh more: a signal's weight is multiplied by e^(−age in days / 14), so a 14-day-old signal counts about 37% of a same-day signal.
-- **FR-010**: System MUST fill the strip from the scored categories taking turns in rank order (round 1: the best product of each category from the highest score down; then round 2, and so on), so a strong category cannot take every slot (changed by thinh 2026-12-01 from "highest-scoring categories first"). Within a category, best-selling products come first.
+- **FR-010**: System MUST fill the strip from the scored categories taking turns in rank order (round 1: the best product of each category from the highest score down; then round 2, and so on), so a strong category cannot take every slot (changed by thinh 2026-12-01 from "highest-scoring categories first"). Within a category, best-selling products come first, also when the category has more products than the newest ones read as candidates (thinh, 2026-12-14, review).
 - **FR-011**: When personal signals fill fewer than 8 slots, System MUST fill the rest with best sellers, then with newest published buyable products.
-- **FR-012**: "Best seller" MUST mean the highest total quantity sold in accepted retail orders during the last 90 days.
+- **FR-012**: "Best seller" MUST mean the highest total quantity sold in accepted retail orders during the last 90 days. A retail order cancelled after payment (FE-08 FR-08-078: carrier return, pickup not collected, Staff cancellation) is neither sold nor bought, for FR-003, FR-004 and FR-012 (thinh, 2026-12-14, review).
 
 **View recording**
 
@@ -180,7 +180,7 @@ only best sellers and new views are not recorded.
 - **FR-020**: Personalization MUST be off for every Member until the Member turns it on, either in the personalization prompt or in the profile switch.
 - **FR-020a**: While a Member has not answered the prompt, System MUST show the personalization prompt as a dialog immediately after each successful Member sign-in. The prompt MUST state the data used (purchases, cart items, product views), the purpose, the 90-day limit for views, and that the setting can be changed in the profile.
 - **FR-020b**: "Turn on" MUST set personalization on; "No, thanks" MUST keep it off and stop the prompt from appearing again. Closing without a choice MUST keep it off and show the prompt again at the next sign-in. The dialog MUST NOT redirect the Member or cancel the page they signed in to.
-- **FR-020c**: While personalization is off, System MUST NOT use the Member's purchases, cart or views for recommendations, and MUST NOT record views.
+- **FR-020c**: While personalization is off, System MUST NOT use the Member's purchases, cart or views for recommendations, and MUST NOT record views. The only exception is the FR-003 exclusion: purchases and cart items may be read to leave those products out, never as a scoring signal or a reason label (thinh, 2026-12-14, review).
 - **FR-021**: "Delete viewing history" MUST ask for confirmation, then permanently delete every view record of that Member, and MUST NOT change orders, cart or the switch state.
 - **FR-022**: A Member MUST be able to change the switch and delete history only for their own account; the server MUST enforce this.
 - **FR-023**: System MUST automatically delete view records older than 90 days at least once per day.

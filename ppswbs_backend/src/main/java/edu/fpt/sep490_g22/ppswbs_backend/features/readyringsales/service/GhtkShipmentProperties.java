@@ -30,6 +30,12 @@ public class GhtkShipmentProperties {
      * to create one on 2026-12-11, which left the creation unknown until the job found it.
      */
     private int createTimeoutSeconds = 15;
+    /**
+     * FR-08-081: GHTK may still show the old status right after a cancel (ST_RO_10, 2026-12-14), so a switch reads the
+     * status up to this many times, waiting between reads, before it answers.
+     */
+    private int switchCancelReads = 4;
+    private long switchCancelWaitMs = 1_000;
 
     /** Orders have their own GHTK account: base URL and token both set. */
     boolean hasOwnAccount() {

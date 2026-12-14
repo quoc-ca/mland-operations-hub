@@ -178,6 +178,31 @@ are owned here. The decisions below were taken for Manager Home on 2026-11-18 an
 - Q: Is there a "needs attention now" block of overdue items? → A: No. Dropped from V1 (owner decision Hồ Hoàng Quốc, 2026-11-22): "overdue" has no definition and no owner read.
 - Q: Where do the pending-work counts live? → A: In the navigation shell badges (`014-navigation-shell`), not on this page.
 
+### Session 2026-12-14 (previous period of a trend)
+
+- Q: Which previous period does a trend compare with (FR-030)? → A: The
+  previous calendar period (Thinh, 2026-12-14, review): the whole month or year
+  before for a finished period, and the same elapsed time from its start for a
+  period still running. The previous window MUST end at the start of the
+  current one at the latest, so months and years of different lengths neither
+  overlap nor skip a day (March compared 1 Feb to 4 Mar before).
+- Q: What does the trend section show when its read is refused with 401 or
+  403? → A: The same as the best sellers (FR-033) and the KPI report: access
+  denial worded as the KPI report words it (`error.401`/`error.403`) and no
+  Retry; any other failure keeps the trend error with Retry (Thinh,
+  2026-12-14).
+- Q: Which branches does today's operations (FR-034, FR-035) list and count?
+  → A: Only the Manager's active branch assignments, the same set the revenue
+  report's "All" covers (FR-006, SC-011, SC-015) (Thinh, 2026-12-14). The
+  branch picker offers only those branches, and "All" is the sum of one
+  per-branch read for each of them, never the owner's read without a branch,
+  which counts every branch of the system. The assignments come from the
+  profile's `locations`; if they are unknown the block is unavailable, and if
+  one branch cannot be read the block is unavailable rather than a partial
+  total (FR-037). Check-in progress is shown only when every branch gives it.
+  The 003.2 reads (`/api/v1/workshop-locations`,
+  `/api/v1/workshop-day-summaries`) are unchanged.
+
 ### Session 2026-12-12 (retail orders cancelled after payment; FE-08 FR-08-078, T110)
 
 - Q: How does the dashboard treat a retail branch order that was paid and then

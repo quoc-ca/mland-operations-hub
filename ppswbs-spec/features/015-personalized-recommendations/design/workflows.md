@@ -85,17 +85,17 @@ Trạng thái: DRAFT/PROPOSED. Tên class/method lấy từ [architecture.md](ar
 - Trigger: `RecommendationStrip` mount ở trang giỏ hàng / đơn của tôi; sự kiện `RETAIL_CART_CHANGED`.
 1. `PersonalizationController.listRecommendations`; resolver xác định Member.
 2. `RecommendationService.recommend` đọc trạng thái (WF-01 bước 3), transaction chỉ đọc.
-3. Nếu ON: lấy `paidLinesSince(member, now − 90 ngày)`, `currentCartLines(member)`, `findSince(member, now − 90 ngày)`.
+3. Nếu ON: lấy `paidLinesSince(member, now − 90 ngày)`, `currentCartLines(member)`, `findSince(member, now − 90 ngày)`. Mọi trạng thái: lấy `purchasedVariantIds(member)` (mọi lần mua, không giới hạn thời gian) và giỏ hiện tại để loại trừ (FR-003; thinh, 2026-12-14, review).
 4. Map variant → product (`readSaleFacts`), product → category (`categoriesOfProducts`); bỏ sản phẩm không còn tồn tại.
 5. `InterestScorer.score` tính điểm danh mục (trọng số 5/4/1, suy giảm e^(−ngày/14)).
-6. Lấy ứng viên theo danh mục điểm cao (`listRecommendable`), loại đã mua và đang trong giỏ.
+6. Lấy ứng viên theo danh mục điểm cao: sản phẩm bán chạy 90 ngày của danh mục đó trước, rồi 50 sản phẩm mới nhất (`listRecommendable`); loại đã mua và đang trong giỏ (FR-010; thinh, 2026-12-14, review).
 7. Bổ sung bán chạy (`bestSellingVariants` 90 ngày → `readRecommendable`), rồi hàng mới (`listRecommendable` NEWEST).
 8. `InterestScorer.select` chọn tối đa 8, gắn lý do; `personalized = true` khi có ít nhất một lý do PURCHASED/IN_CART/VIEWED.
 9. Trả 200.
 
 ### Failure, recovery, and integrity
 1. Facade lỗi → 5xx typed; client ẩn dải, không toast (FR-006).
-2. Không ON → bỏ bước 3–6, chỉ fallback (FR-020c).
+2. Không ON → bỏ phần chấm điểm của bước 3–6, chỉ fallback (FR-020c); giỏ và lần mua chỉ dùng để loại trừ, không thành tín hiệu hay lý do (thinh, 2026-12-14, review).
 3. Không ghi gì; không cache (R4) nên luôn phản ánh xóa/tắt mới nhất.
 
 ## WF-06: Xóa lượt xem quá hạn

@@ -38,10 +38,13 @@ import java.util.stream.Collectors;
  * deletion or a switch to OFF shows on the next load. Cross-module data comes only through the FE-02
  * {@link CatalogueSalesFacade} and the FE-08 {@link MemberRetailSignalFacade}; scoring is {@link InterestScorer}.
  *
- * <p>When the state is not {@code ON}, the Member's purchases, cart and views are not read at all (FR-020c): the
- * strip holds best sellers, then new arrivals. A view counts only while its product is publicly visible, so a
- * deleted product's views stop contributing; purchases and cart lines keep their category even when the product is
- * hidden. A facade failure is not caught: the request fails and the client hides the strip (FR-006).
+ * <p>In every state the products of the Member's current cart and of every purchase not cancelled after payment, with
+ * no time limit, are left out of the strip (FR-003, thinh 2026-12-14); the 90-day window applies to scoring only.
+ * When the state is not {@code ON}, those reads serve only that exclusion: no paid line, cart line or view is a signal
+ * or a reason (FR-020c), views are not read at all, and the strip holds best sellers, then new arrivals. A view counts
+ * only while its product is publicly visible, so a deleted product's views stop contributing; purchases and cart
+ * lines keep their category even when the product is hidden. A facade failure is not caught: the request fails and
+ * the client hides the strip (FR-006).
  */
 @Service
 public class RecommendationService {
@@ -74,13 +77,17 @@ public class RecommendationService {
         List<RecommendableProduct> bestSellers = bestSellers(soldByProduct);
 
         List<CategoryInterest> interests = List.of();
-        Set<Long> excluded = Set.of();
+        Set<Long> excluded;
         if (settings.read(memberAccountId).state() == PersonalizationState.ON) {
-            Personal personal = personalSignals(memberAccountId, since);
+            Personal personal = personalSignals(memberAccountId, since, true);
             interests = InterestScorer.score(personal.signals(), now);
             excluded = personal.excluded();
+        } else {
+            excluded = ownedProducts(memberAccountId);
         }
 
+        // One read per scored category (the 50 newest); InterestScorer adds the category's best sellers from
+        // bestSellers, so an older top seller of a large category stays a candidate (FR-010, thinh 2026-12-14).
         Set<Long> leaveOut = excluded;
         Function<Long, List<RecommendableProduct>> candidatesOf = categoryId -> catalogue.listRecommendable(
                 new RecommendableQuery(Set.of(categoryId), leaveOut, RecommendableQuery.Ordering.NEWEST,
@@ -115,7 +122,8 @@ public class RecommendationService {
         }
         Instant now = clock.instant();
         Instant since = now.minus(InterestScorer.WINDOW);
-        List<Long> categories = InterestScorer.score(personalSignals(memberAccountId, since).signals(), now).stream()
+        List<Long> categories = InterestScorer.score(personalSignals(memberAccountId, since, false).signals(), now)
+                .stream()
                 .map(CategoryInterest::categoryId)
                 .limit(MAX_RANKED_CATEGORIES)
                 .toList();
@@ -140,16 +148,22 @@ public class RecommendationService {
     private record Personal(List<Signal> signals, Set<Long> excluded) {
     }
 
-    /** WF-05 steps 3–4: signals mapped variant → product → category; unknown products are left out. */
-    private Personal personalSignals(long memberAccountId, Instant since) {
+    /**
+     * WF-05 steps 3–4: signals mapped variant → product → category; unknown products are left out. With
+     * {@code readEverBought} the exclusion also holds every product ever bought (no time bound, FR-003); the signals
+     * stay those of the 90-day window.
+     */
+    private Personal personalSignals(long memberAccountId, Instant since, boolean readEverBought) {
         List<PurchasedLine> paid = retail.paidLinesSince(memberAccountId, since);
         List<CartLineSignal> cart = retail.currentCartLines(memberAccountId);
         List<MemberProductView> viewed = views.findByMemberAccountIdAndViewedAtAfterOrderByViewedAtDesc(
                 memberAccountId, since);
+        List<Long> everBought = readEverBought ? retail.purchasedVariantIds(memberAccountId) : List.of();
 
         Set<Long> variantIds = new LinkedHashSet<>();
         paid.forEach(line -> variantIds.add(line.variantId()));
         cart.forEach(line -> variantIds.add(line.variantId()));
+        variantIds.addAll(everBought);
         Map<Long, Long> productOfVariant = productOfVariant(variantIds);
 
         Set<Long> productIds = new LinkedHashSet<>(productOfVariant.values());
@@ -159,6 +173,12 @@ public class RecommendationService {
 
         List<Signal> signals = new ArrayList<>();
         Set<Long> excluded = new HashSet<>();
+        for (Long variantId : everBought) {
+            Long product = productOfVariant.get(variantId);
+            if (product != null) {
+                excluded.add(product);
+            }
+        }
         for (PurchasedLine line : paid) {
             Long product = productOfVariant.get(line.variantId());
             if (product != null) {
@@ -180,6 +200,17 @@ public class RecommendationService {
             }
         }
         return new Personal(signals, excluded);
+    }
+
+    /**
+     * FR-003 when the state is not {@code ON} (thinh 2026-12-14): the products of the current cart and of every
+     * purchase, used only to leave them out. Only variant IDs are read (no purchase time, no view) and nothing becomes
+     * a signal or a reason (FR-020c).
+     */
+    private Set<Long> ownedProducts(long memberAccountId) {
+        Set<Long> variantIds = new LinkedHashSet<>(retail.purchasedVariantIds(memberAccountId));
+        retail.currentCartLines(memberAccountId).forEach(line -> variantIds.add(line.variantId()));
+        return new HashSet<>(productOfVariant(variantIds).values());
     }
 
     private static void add(List<Signal> signals, SignalType type, ProductCategoryRef ref, Instant at) {
