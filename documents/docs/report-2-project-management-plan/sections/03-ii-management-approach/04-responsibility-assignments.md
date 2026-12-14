@@ -22,6 +22,7 @@
 | Report 1: Project Introduction | A | R | C | C | R |
 | Report 2: Project Management Plan | A | R | C | C | C |
 | Reports 3–5 (sections of own features) | A, R | R | R | R | R |
+| Vertical Prototypes | A, R | R | R | R | R |
 | FE-01 Account Management | A | R | I | I | C |
 | FE-02 Product Management | A | I | R | C | I |
 | FE-03 Workshop Management | A, R | I | C | I | C |
@@ -38,5 +39,9 @@
 | VNPay payment integration | A, R | I | I | C | C |
 | Deployment and infrastructure | A | R | I | I | C |
 | System and end-to-end testing | A, R | R | C | C | R |
+| Report 6: User Guides | A, R | R | R | R | R |
+| Final Software Package | A, R | R | C | C | C |
+| Report 7: Final Project Report | A, R | R | R | R | R |
+| Presentation File | A, R | R | R | R | R |
 
 :::
