@@ -1,7 +1,7 @@
 # Implementation Plan: Feature-004 Design Request, Custom Manufacturing & GHTK Fulfillment
 
 **Date created**: 2026-10-21
-**Date updated**: 2026-12-12
+**Date updated**: 2026-12-14
 **Author**: Ngô Tiến Đạt
 **Last updated by**: Ngô Tiến Đạt
 
@@ -119,3 +119,15 @@ This **2026-11-29 (v2) Revision** resolves production defects and spec-code gaps
 - **Schema (`V236__custom_order_inner_city_delivery_and_pickup.sql`, append-only):** Extend `custom_orders` (`fulfilment_method`, `delivery_window`, `pickup_location_id`, `switched_to_pickup_at`), `custom_order_shipping_quotes` & `custom_order_payment_context` (`fulfilment_method`, `delivery_window`, `pickup_location_id`), `custom_order_shipments` (shipper snapshot, appointment date/slot, `failed_attempts`, `customer_reschedules`, failure reasons, `inspection_passed`, `receiver_name`, `pickup_location_id`, `delivery_window`), and create `custom_order_refund_requests`.
 - **Checkout & Creation Disclaimer:** Always render inner-city delivery / store pickup disclaimer + mandatory acknowledgement on `/design-requests/new`. Custom Order checkout offers `SHOP_DELIVERY` (`30,000 VND`, `ANY_TIME`/`OFFICE_HOURS`, union of FE-008 branch inner-city wards, out-of-zone blocked `422 CUSTOM_DELIVERY_OUT_OF_ZONE`) or `PICKUP` (`0 VND`, Member picks branch), both 100% VNPay.
 - **Fulfillment & Indefinite Pickup Hold:** Implement full `SHOP_DELIVERY` lifecycle (`PREPARING` -> `AWAITING_SHIPPER` -> `SCHEDULING` -> `SCHEDULED` -> `OUT_FOR_DELIVERY` -> `DELIVERED` / `RETURNING` -> `RETURNED` -> `READY_FOR_PICKUP`) and `PICKUP` lifecycle (`READY_FOR_PICKUP` -> `PICKED_UP`). On attempt 3 failure + `RETURNED`, convert to indefinite `PICKUP` with no refund. Member `SWITCHED_TO_PICKUP` refunds `30,000đ` if attempt 1 not started. `INSPECTION_FAILED` (workshop defect) cancels order + creates 100% (`quotedAmount + 30,000đ`) `PENDING` refund for Manager (`/manager/custom-refunds`).
+
+## Scoped Staff & Manager Notification Delta (2026-12-14)
+
+- **Scope:** Replace broadcast `listActiveStaffEmails()` / `listActiveManagerEmails()` calls in `CustomOrderService#applyVerifiedFullPayment` and `CustomOrderService#updateProductionOrFulfilmentStatus` (`IN_PRODUCTION`) with a single shared helper `resolveInvolvedStaffAndManagerEmails(CustomOrder order, CurrentAccountActor currentActor)`.
+- **Recipient Resolution:**
+  1. Collect `accountId`s from all `HumanReviewDecision` records (`humanReviewDecisionRepository.findByDesignRequestIdOrderByDecidedAtAsc(order.getDesignRequestId())` via `accountFacade.resolveAccount(reviewerUserId)`).
+  2. Collect `managerAccountId`s from all `CustomOrderQuote` records (`quoteRepository.findByDesignRequestIdOrderByQuoteGenerationDesc` and `findByCustomOrderIdOrderByQuoteGenerationDesc`).
+  3. Include `currentActor.accountId()` when transitioning to `IN_PRODUCTION` (if non-null).
+  4. **Explicitly exclude** Feature-013 `consultation_chat` participants.
+  5. Filter to `ActorStatus.ACTIVE` accounts with non-blank emails (`accountFacade.getAccountStatus` + `accountFacade.findAccountEmail`), deduplicating by normalized lowercase email.
+  6. **Fallback:** If the filtered recipient set is empty, fall back to `accountFacade.listActiveManagerEmails()`.
+- **Notification Delivery:** Submit `CUSTOM_ORDER_IN_PRODUCTION_ALERT` intents via `notificationIntentPort.submitIntent(...)` with event- and recipient-scoped idempotency keys (`ORDER_PAID_INVOLVED_<ref>_<email>` and `ORDER_IN_PROD_INVOLVED_<ref>_<email>`), wrapped in try/catch so email failures never roll back payment or order status transitions. No DB schema migration or new API contract is required.

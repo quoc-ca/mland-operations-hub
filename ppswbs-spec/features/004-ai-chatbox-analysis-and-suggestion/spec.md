@@ -1,7 +1,7 @@
 # Feature-004 — Custom Design Request and Human Review
 
 Date created: 2026-11-20
-Date updated: 2026-12-12
+Date updated: 2026-12-14
 Author: Ngô Tiến Đạt
 Last updated by: Ngô Tiến Đạt
 
@@ -33,6 +33,11 @@ that an AI provider analyzes the image. Without consent, the image cannot be sto
 or submitted.
 
 ## Clarifications
+
+### Session 2026-12-14 (Scoped Staff & Manager Notification on Payment / In-Production)
+
+- Q: Quy tắc chỉ gửi email `CUSTOM_ORDER_IN_PRODUCTION_ALERT` cho Staff và Manager đã từng tương tác với đơn (không tính chat Feature 013) nên áp dụng cho sự kiện nào? → A: **Áp dụng thống nhất cho cả hai sự kiện**: khi khách thanh toán đủ (`full payment`) và khi đơn chuyển trạng thái sang `IN_PRODUCTION`.
+- Q: Nếu toàn bộ Staff và Manager từng tương tác với yêu cầu/đơn chế tác đó đều đã bị vô hiệu hóa tài khoản (`inactive`), thiếu email, hoặc đơn cũ không có dữ liệu nhân sự tương tác thì hệ thống xử lý thế nào? → A: **Lọc bỏ tài khoản `inactive`/thiếu email; nếu danh sách người nhận cuối cùng rỗng thì fallback gửi tới toàn bộ Manager đang `active` có email hợp lệ để đảm bảo đơn đã thanh toán luôn có quản lý tiếp nhận.**
 
 ### Session 2026-12-10 (`PROPOSED` — Persistent Reference Image Storage & Clarification Validation)
 
@@ -129,7 +134,14 @@ Approved in session by Hồ Hoàng Quốc and Feature owner Ngô Tiến Đạt o
   - Staff rejection or clarification request: Member receives a transactional email via `DESIGN_REQUEST_REJECTED` or `DESIGN_REQUEST_CLARIFICATION_REQUIRED` after the corresponding DR transition. It includes the Member-visible reason and an authenticated link to that DR. A new clarification decision in a later review cycle is a new notification event.
   - FE-004 selects the email recorded on the owning Member account, not a shipping-address contact, and requests no more than one original email per business event and template. Email requests become deliverable only after the business transition commits. Template, recipient, or SMTP failure must not reverse a valid Staff/Manager decision; FE-007 records a safe operational failure and handles definite SMTP failures with one initial attempt plus at most two retries. No special late-delivery cancellation is introduced for an already queued approval email.
   - Manager rejection of an internal Staff quote is not a Member email trigger. Emails must not expose a draft quote, Manager's internal rejection reason, another Member's data, a token, or a payment payload.
-  - Order Paid and In-Production: Member is notified via `CUSTOM_ORDER_IN_PRODUCTION`. All active Staff and active Managers are notified via `CUSTOM_ORDER_IN_PRODUCTION_ALERT` upon order full payment and upon status advancement to `IN_PRODUCTION`.
+  - Order Paid and In-Production: Member is notified via `CUSTOM_ORDER_IN_PRODUCTION`. For internal alerts via `CUSTOM_ORDER_IN_PRODUCTION_ALERT` (triggered both upon order full payment and upon status advancement to `IN_PRODUCTION`), FE-004 **scopes recipients exclusively to Staff and Managers who previously interacted with that `DesignRequest` or `CustomOrder`**, rather than broadcasting to all Staff/Managers:
+    - **Included interaction sources (across all review and quote cycles):**
+      1. Staff/Managers recorded as review/clarification/decision actors on `custom_design_reviews` for the linked `DesignRequest`.
+      2. Staff (`staffAccountId`) who submitted a quote proposal and Managers (`managerAccountId`) who approved or rejected a quote on `custom_order_quotes` for that `CustomOrder` / `DesignRequest`.
+      3. Staff/Managers recorded as actors on prior `CustomOrder` lifecycle transitions (including the actor advancing the order to `IN_PRODUCTION`).
+    - **Excluded source:** Staff/Managers who only participated in Feature-013 consultation chat (`consultation_chat`) must **not** be included in the recipient list from chat participation alone.
+    - **Active-account filter, deduplication & fallback:** Collected `accountId`s are deduplicated, filtered to accounts in `ACTIVE` status with a valid non-blank email, and deduplicated by normalized email. If the resulting recipient set is empty (e.g., legacy data without actor IDs or all prior actors are inactive/missing email), the system falls back to all `ACTIVE` Managers with a valid email.
+    - **Idempotency & isolation:** Each recipient alert uses an event- and recipient-scoped idempotency key (`ORDER_PAID_INVOLVED_<customOrderReference>_<email>` on full payment; `ORDER_IN_PROD_INVOLVED_<customOrderReference>_<email>` on `IN_PRODUCTION`). Missing emails, inactive templates, or SMTP failures must never roll back payment verification or order state transitions.
 - **Legacy Basic AI Support:** while the legacy route `/ai-support` remains, all Guest prompts together are capped per day (default 100, configurable) in addition to the per-session limit; exceeding it returns the existing `429` quota answer. Member limits are unchanged. Basic AI Support remains exempt from the Member email-verification gate so Guests and unverified Members can still ask public questions.
 
 > [!NOTE]
@@ -294,6 +306,7 @@ acceptance evidence for this feature.
 25. `[PROPOSED 2026-12-10]` Reference images uploaded during request creation or clarification survive backend restarts (`GET /api/v1/design-requests/images/{imageReference}` returns `200` with `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox` for owner/Staff/Manager, `404` for unauthorized callers, legacy missing bytes, or hard-deleted images).
 26. `[PROPOSED 2026-12-10]` With `app.design-review.image-storage=cloudinary` (default), missing credentials or runtime Cloudinary failure fails closed (`503 IMAGE_STORAGE_UNAVAILABLE`), performs storage outside DB locks, cleans up newly uploaded objects on DB failure, and leaves no orphan DB row; with `app.design-review.image-storage=local`, the local-disk adapter persists and reloads bytes across restarts using UUID keys.
 27. `[PROPOSED 2026-12-10]` Clarification revision requires `If-Match-Version` and locks the `DesignRequest` row, allows removing old images (hard-deleted from DB + `afterCommit` from storage) and adding new ones up to 5 active images, enforces full format/size/`TOO_BLURRY`, `ImageRateLimiter`, and `consentVersion` checks before persistence, surfaces errors directly without FE JSON fallback or `localStorage` caching, and never calls `/api/v1/clarification-images/{requestId}`.
+28. Upon `CustomOrder` full payment verification and upon advancement to `IN_PRODUCTION`, `CUSTOM_ORDER_IN_PRODUCTION_ALERT` is submitted exclusively to deduplicated `ACTIVE` Staff and Managers who previously interacted with the `DesignRequest` or `CustomOrder` (via `custom_design_reviews`, `custom_order_quotes`, or order transitions), excluding unrelated active Staff/Managers and excluding Staff who only participated via Feature-013 consultation chat; inactive/email-less actors are skipped, and if no active interacting recipient remains, the alert falls back to all `ACTIVE` Managers without blocking or rolling back payment or status transitions.
 
 ## 10. Frontend redesign handoff — pending approval
 

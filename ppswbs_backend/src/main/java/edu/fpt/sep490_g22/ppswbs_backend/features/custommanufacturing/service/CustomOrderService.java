@@ -6,6 +6,7 @@ import edu.fpt.sep490_g22.ppswbs_backend.designreview.application.DesignReviewEx
 import edu.fpt.sep490_g22.ppswbs_backend.designreview.domain.CustomDesignReferenceSnapshot;
 import edu.fpt.sep490_g22.ppswbs_backend.designreview.domain.DesignRequest;
 import edu.fpt.sep490_g22.ppswbs_backend.designreview.domain.DesignRequestImage;
+import edu.fpt.sep490_g22.ppswbs_backend.designreview.domain.HumanReviewDecision;
 import edu.fpt.sep490_g22.ppswbs_backend.designreview.domain.ReviewStatus;
 import edu.fpt.sep490_g22.ppswbs_backend.designreview.infrastructure.CustomDesignReferenceSnapshotRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.designreview.infrastructure.DesignRequestImageRepository;
@@ -14,6 +15,7 @@ import edu.fpt.sep490_g22.ppswbs_backend.designreview.infrastructure.HumanReview
 import edu.fpt.sep490_g22.ppswbs_backend.designreview.web.DesignReviewDtos.*;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.AccountFacade;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.AccountId;
+import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.ActorStatus;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.CurrentAccountActor;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.MemberAddressSnapshot;
 import edu.fpt.sep490_g22.ppswbs_backend.features.custommanufacturing.dao.CustomOrderIdempotencyRecordRepository;
@@ -951,38 +953,8 @@ public class CustomOrderService {
                     );
                 });
 
-                // 2. Alert active Staff and Managers
-                List<String> staffEmails = accountFacade.listActiveStaffEmails();
-                if (staffEmails != null) {
-                    for (String staffEmail : staffEmails) {
-                        notificationIntentPort.submitIntent(
-                                "ORDER_PAID_STAFF_" + order.getCustomOrderReference() + "_" + staffEmail,
-                                "CUSTOM_ORDER_IN_PRODUCTION_ALERT",
-                                staffEmail,
-                                Map.of(
-                                        "customOrderReference", order.getCustomOrderReference(),
-                                        "status", "PAID",
-                                        "recipientRole", "STAFF"
-                                )
-                        );
-                    }
-                }
-
-                List<String> managerEmails = accountFacade.listActiveManagerEmails();
-                if (managerEmails != null) {
-                    for (String managerEmail : managerEmails) {
-                        notificationIntentPort.submitIntent(
-                                "ORDER_PAID_MGR_" + order.getCustomOrderReference() + "_" + managerEmail,
-                                "CUSTOM_ORDER_IN_PRODUCTION_ALERT",
-                                managerEmail,
-                                Map.of(
-                                        "customOrderReference", order.getCustomOrderReference(),
-                                        "status", "PAID",
-                                        "recipientRole", "MANAGER"
-                                )
-                        );
-                    }
-                }
+                // 2. Alert only active Staff and Managers who previously interacted with the request/order
+                submitInvolvedProductionAlerts(order, null, "PAID", "ORDER_PAID_INVOLVED_");
             } catch (Exception ex) {
                 log.warn("Failed to submit order paid notification: {}", ex.getMessage());
             }
@@ -1076,38 +1048,8 @@ public class CustomOrderService {
                     );
                 });
 
-                // 2. Alert active Staff and Managers
-                List<String> staffEmails = accountFacade.listActiveStaffEmails();
-                if (staffEmails != null) {
-                    for (String staffEmail : staffEmails) {
-                        notificationIntentPort.submitIntent(
-                                "ORDER_IN_PROD_STAFF_" + order.getCustomOrderReference() + "_" + staffEmail,
-                                "CUSTOM_ORDER_IN_PRODUCTION_ALERT",
-                                staffEmail,
-                                Map.of(
-                                        "customOrderReference", order.getCustomOrderReference(),
-                                        "status", "IN_PRODUCTION",
-                                        "recipientRole", "STAFF"
-                                )
-                        );
-                    }
-                }
-
-                List<String> managerEmails = accountFacade.listActiveManagerEmails();
-                if (managerEmails != null) {
-                    for (String managerEmail : managerEmails) {
-                        notificationIntentPort.submitIntent(
-                                "ORDER_IN_PROD_MGR_" + order.getCustomOrderReference() + "_" + managerEmail,
-                                "CUSTOM_ORDER_IN_PRODUCTION_ALERT",
-                                managerEmail,
-                                Map.of(
-                                        "customOrderReference", order.getCustomOrderReference(),
-                                        "status", "IN_PRODUCTION",
-                                        "recipientRole", "MANAGER"
-                                )
-                        );
-                    }
-                }
+                // 2. Alert only active Staff and Managers who previously interacted with the request/order
+                submitInvolvedProductionAlerts(order, actor, "IN_PRODUCTION", "ORDER_IN_PROD_INVOLVED_");
             } catch (Exception ex) {
                 log.warn("Failed to submit in-production notification: {}", ex.getMessage());
             }
@@ -1118,6 +1060,107 @@ public class CustomOrderService {
         }
 
         return mapToOrderDto(order);
+    }
+
+    private void submitInvolvedProductionAlerts(
+            CustomOrder order,
+            CurrentAccountActor currentActor,
+            String statusValue,
+            String idempotencyPrefix) {
+        Map<String, String> recipientsByNormalizedEmail = new LinkedHashMap<>();
+        Map<String, String> roleByNormalizedEmail = new LinkedHashMap<>();
+
+        Map<Long, String> candidateRolesByAccountId = new LinkedHashMap<>();
+        if (order.getDesignRequestId() != null && humanReviewDecisionRepository != null) {
+            List<HumanReviewDecision> decisions =
+                    humanReviewDecisionRepository.findByDesignRequestIdOrderByDecidedAtAsc(order.getDesignRequestId());
+            if (decisions != null) {
+                for (HumanReviewDecision decision : decisions) {
+                    if (decision == null || decision.getReviewerUserId() == null || decision.getReviewerUserId().isBlank()) {
+                        continue;
+                    }
+                    accountFacade.resolveAccount(decision.getReviewerUserId()).ifPresent(summary -> {
+                        if (summary.accountId() != null) {
+                            String role = summary.role() != null ? summary.role().name() : "STAFF";
+                            candidateRolesByAccountId.putIfAbsent(summary.accountId(), role);
+                        }
+                    });
+                }
+            }
+        }
+
+        List<CustomOrderQuote> quotes = new ArrayList<>();
+        if (order.getDesignRequestId() != null) {
+            List<CustomOrderQuote> byDr = quoteRepository.findByDesignRequestIdOrderByQuoteGenerationDesc(order.getDesignRequestId());
+            if (byDr != null) {
+                quotes.addAll(byDr);
+            }
+        }
+        if (order.getId() != null) {
+            List<CustomOrderQuote> byOrder = quoteRepository.findByCustomOrderIdOrderByQuoteGenerationDesc(order.getId());
+            if (byOrder != null) {
+                quotes.addAll(byOrder);
+            }
+        }
+        for (CustomOrderQuote quote : quotes) {
+            if (quote != null && quote.getManagerAccountId() != null) {
+                candidateRolesByAccountId.putIfAbsent(quote.getManagerAccountId(), "MANAGER");
+            }
+        }
+
+        if (currentActor != null && currentActor.accountId() != null) {
+            String actorRole = currentActor.role() != null ? currentActor.role().name() : "STAFF";
+            candidateRolesByAccountId.putIfAbsent(currentActor.accountId(), actorRole);
+        }
+
+        for (Map.Entry<Long, String> entry : candidateRolesByAccountId.entrySet()) {
+            Long accountId = entry.getKey();
+            boolean isActive = accountFacade.getAccountStatus(accountId)
+                    .map(status -> status == ActorStatus.ACTIVE)
+                    .orElse(false);
+            if (!isActive) {
+                continue;
+            }
+            accountFacade.findAccountEmail(accountId)
+                    .map(String::trim)
+                    .filter(email -> !email.isBlank())
+                    .ifPresent(email -> {
+                        String normalized = email.toLowerCase(Locale.ROOT);
+                        recipientsByNormalizedEmail.putIfAbsent(normalized, email);
+                        roleByNormalizedEmail.putIfAbsent(normalized, entry.getValue());
+                    });
+        }
+
+        // Fallback to active Managers if no active interacting Staff/Manager has a valid email.
+        if (recipientsByNormalizedEmail.isEmpty()) {
+            List<String> fallbackManagerEmails = accountFacade.listActiveManagerEmails();
+            if (fallbackManagerEmails != null) {
+                for (String managerEmail : fallbackManagerEmails) {
+                    if (managerEmail == null || managerEmail.isBlank()) {
+                        continue;
+                    }
+                    String trimmed = managerEmail.trim();
+                    String normalized = trimmed.toLowerCase(Locale.ROOT);
+                    recipientsByNormalizedEmail.putIfAbsent(normalized, trimmed);
+                    roleByNormalizedEmail.putIfAbsent(normalized, "MANAGER");
+                }
+            }
+        }
+
+        for (Map.Entry<String, String> recipient : recipientsByNormalizedEmail.entrySet()) {
+            String email = recipient.getValue();
+            String recipientRole = roleByNormalizedEmail.getOrDefault(recipient.getKey(), "STAFF");
+            notificationIntentPort.submitIntent(
+                    idempotencyPrefix + order.getCustomOrderReference() + "_" + email,
+                    "CUSTOM_ORDER_IN_PRODUCTION_ALERT",
+                    email,
+                    Map.of(
+                            "customOrderReference", order.getCustomOrderReference(),
+                            "status", statusValue,
+                            "recipientRole", recipientRole
+                    )
+            );
+        }
     }
 
     private static boolean matches(String requested, String expected) {

@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
-import { Link, useLocation, useParams, useSearchParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { useAuth } from '../../../shared/auth/AuthProvider';
 import { RequireSession } from '../../../shared/auth/RequireSession';
 import { useT } from '../../../shared/i18n/I18nProvider';
@@ -99,6 +99,7 @@ export default function DesignDetailPage() {
   const { designRequestId } = useParams();
   const [searchParams] = useSearchParams();
   const location = useLocation();
+  const navigate = useNavigate();
   const { status, userId } = useAuth();
   const isAuthenticated = status === 'signed-in' || Boolean(userId);
   const t = useT(designReviewMessages);
@@ -146,39 +147,39 @@ export default function DesignDetailPage() {
     [designRequestId, isAuthenticated, tokenFromUrl]
   );
 
-  const [payableOrder, setPayableOrder] = useState(null);
+  const [linkedCustomOrder, setLinkedCustomOrder] = useState(null);
+  const [loadingLinkedOrder, setLoadingLinkedOrder] = useState(false);
+
   useEffect(() => {
-    const isGuest = Boolean(tokenFromUrl) || !isAuthenticated;
-    if (isGuest || data?.reviewStatus !== 'ACCEPTED') {
-      setPayableOrder(null);
-      return undefined;
+    let active = true;
+    const reqRef = data?.requestReference || data?.id;
+    if (!isAuthenticated || Boolean(tokenFromUrl) || data?.reviewStatus !== 'ACCEPTED' || typeof api.listMyCustomOrders !== 'function') {
+      setLinkedCustomOrder(null);
+      setLoadingLinkedOrder(false);
+      return () => { active = false; };
     }
-    let cancelled = false;
-    api
-      .listMyCustomOrders()
+    setLoadingLinkedOrder(true);
+    api.listMyCustomOrders()
       .then((res) => {
-        if (cancelled) return;
+        if (!active) return;
         const orders = res?.items || (Array.isArray(res) ? res : []);
         const matched = orders.find(
           (o) =>
-            (o.designRequestId && data.id && o.designRequestId === data.id) ||
-            (o.designRequestReference && data.requestReference && o.designRequestReference === data.requestReference)
-        );
-        const isValidForCheckout = Boolean(
-          matched &&
-            (matched.status || '').toUpperCase() === 'FULL_PAYMENT_PENDING' &&
-            matched.quote?.status !== 'QUOTE_EXPIRED' &&
-            (!matched.quote?.expiresAt || new Date() <= new Date(matched.quote.expiresAt))
-        );
-        setPayableOrder(isValidForCheckout ? matched : null);
+            (o.designRequestId && data?.id && String(o.designRequestId) === String(data.id))
+            || (reqRef && o.designRequestReference === reqRef)
+        ) || null;
+        setLinkedCustomOrder(matched);
       })
       .catch(() => {
-        if (!cancelled) setPayableOrder(null);
+        if (active) setLinkedCustomOrder(null);
+      })
+      .finally(() => {
+        if (active) setLoadingLinkedOrder(false);
       });
     return () => {
-      cancelled = true;
+      active = false;
     };
-  }, [api, data?.id, data?.requestReference, data?.reviewStatus, isAuthenticated, tokenFromUrl]);
+  }, [isAuthenticated, tokenFromUrl, data?.id, data?.requestReference, data?.reviewStatus, data?.requestVersion, api]);
 
   const is3dMode = data?.designSnapshot?.renderMode === '3D';
   const previewModel = useMemo(() => {
@@ -652,16 +653,43 @@ export default function DesignDetailPage() {
 
         {/* Single Status Notice matching current request state */}
         {isDecided ? (
-          <div
-            className="rd-context-card"
-            data-testid="decision-notice-box"
-            style={{
-              borderColor: isAccepted ? '#86efac' : '#fca5a5',
-              background: isAccepted ? '#f0fdf4' : '#fef2f2',
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '0.75rem' }}>
-              <div>
+          (() => {
+            const orderRef = linkedCustomOrder?.customOrderReference || linkedCustomOrder?.id;
+            const quote = linkedCustomOrder?.quote || null;
+            const resolvedOrderStatus = linkedCustomOrder?.orderStatus || linkedCustomOrder?.status;
+            const isPaid = linkedCustomOrder?.paymentStatus === 'PAID' || resolvedOrderStatus === 'PAID';
+            const isCancelled = resolvedOrderStatus === 'CANCELLED' || linkedCustomOrder?.paymentStatus === 'CANCELLED';
+            const isExpired =
+              quote?.status === 'QUOTE_EXPIRED'
+              || Boolean(quote?.expired)
+              || (quote?.expiresAt && new Date(quote.expiresAt).getTime() <= Date.now());
+            const canPay = Boolean(
+              orderRef
+              && !isPaid
+              && !isCancelled
+              && !isExpired
+              && (
+                linkedCustomOrder?.paymentStatus === 'FULL_PAYMENT_PENDING'
+                || linkedCustomOrder?.paymentStatus === 'PAYMENT_PENDING'
+                || resolvedOrderStatus === 'FULL_PAYMENT_PENDING'
+                || resolvedOrderStatus === 'QUOTE_APPROVED'
+                || linkedCustomOrder?.nextAction === 'PAY_FULL_AMOUNT'
+              )
+            );
+            const handlePayNow = async () => {
+              const verified = await ensureVerifiedEmail({ role: 'MEMBER' });
+              if (!verified) return;
+              navigate(`/account/my-custom-orders/${encodeURIComponent(orderRef)}/checkout`);
+            };
+            return (
+              <div
+                className="rd-context-card"
+                data-testid="decision-notice-box"
+                style={{
+                  borderColor: isAccepted ? '#86efac' : '#fca5a5',
+                  background: isAccepted ? '#f0fdf4' : '#fef2f2',
+                }}
+              >
                 <h3 style={{ color: isAccepted ? '#166534' : '#991b1b' }}>
                   <span className="material-symbols-outlined" aria-hidden="true">
                     {isAccepted ? 'task_alt' : 'block'}
@@ -671,22 +699,46 @@ export default function DesignDetailPage() {
                 <p style={{ margin: '0.25rem 0 0', whiteSpace: 'pre-wrap', lineHeight: 1.6, fontSize: '0.92rem' }}>
                   <strong>{t('detail.decisionExplanation')}:</strong> {explanation || 'Không có ghi chú thêm'}
                 </p>
+                {isAccepted && !isGuestView && (
+                  <div style={{ marginTop: '0.85rem', display: 'flex', gap: '0.65rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                    {canPay && (
+                      <button
+                        type="button"
+                        className="button primary small"
+                        onClick={handlePayNow}
+                        data-testid="design-detail-pay-btn"
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem' }}
+                      >
+                        <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: 18 }}>
+                          payments
+                        </span>
+                        <span>Thanh toán ngay</span>
+                      </button>
+                    )}
+                    {orderRef ? (
+                      <Link
+                        to={`/account/my-custom-orders/${encodeURIComponent(orderRef)}`}
+                        className="button outline small"
+                        data-testid="design-detail-view-order-link"
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', background: '#ffffff' }}
+                      >
+                        <span>{isPaid ? 'Xem đơn gia công (Đã thanh toán)' : 'Xem chi tiết đơn gia công'}</span>
+                      </Link>
+                    ) : !loadingLinkedOrder ? (
+                      <Link
+                        to="/account/my-custom-orders"
+                        className="button outline small"
+                        data-testid="design-detail-orders-list-link"
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', background: '#ffffff' }}
+                      >
+                        <span>Xem đơn gia công của tôi</span>
+                      </Link>
+                    ) : null}
+                  </div>
+                )}
               </div>
-              {isAccepted && payableOrder && (
-                <Link
-                  to={`/account/my-custom-orders/${encodeURIComponent(payableOrder.customOrderReference || payableOrder.id)}/checkout`}
-                  className="button primary small"
-                  data-testid="go-to-checkout-btn"
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', flexShrink: 0 }}
-                >
-                  <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: 16 }}>
-                    payments
-                  </span>
-                  <span>Tới thanh toán</span>
-                </Link>
-              )}
-            </div>
-          </div>
+            );
+          })()
         ) : isClarify ? (
           <div
             className="rd-context-card"
