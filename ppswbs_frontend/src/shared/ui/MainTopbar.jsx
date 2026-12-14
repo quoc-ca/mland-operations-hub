@@ -319,6 +319,24 @@ export default function MainTopbar({ homeUtility = null, homeNotifications = nul
     },
   ];
 
+  const accountMenuItems = isInternal
+    ? [
+        { to: workHomeTo, icon: 'business', label: t('menu.workPortal') },
+        { to: '/profile', icon: 'person', label: t('menu.profile') },
+      ]
+    : [
+        { to: '/profile', icon: 'person', label: t('menu.profile') },
+        ...(isMember
+          ? [
+              { to: '/my/designs', icon: 'diamond', label: t('menu.savedDesigns') },
+              { to: '/account/my-custom-orders', icon: 'handyman', label: t('menu.customOrders') },
+              { to: '/member/orders', icon: 'inventory_2', label: t('menu.myOrders') },
+              { to: '/me/loyalty', icon: 'workspace_premium', label: t('menu.loyalty') },
+              { to: '/me/saved-vouchers', icon: 'confirmation_number', label: t('menu.myVouchers') },
+            ]
+          : []),
+      ];
+
   const accountControl = isAuthenticated ? (
     <div className="main-topbar-user-menu-container" ref={dropdownRef}>
       <button
@@ -334,7 +352,9 @@ export default function MainTopbar({ homeUtility = null, homeNotifications = nul
         {isInternal && (
           <span className="main-topbar-role-badge">{userRole}</span>
         )}
-        <span className="main-topbar-caret" aria-hidden="true">▼</span>
+        <span className="material-symbols-outlined main-topbar-caret" aria-hidden="true" style={{ fontSize: 16 }}>
+          expand_more
+        </span>
       </button>
 
       {isDropdownOpen && (
@@ -347,53 +367,21 @@ export default function MainTopbar({ homeUtility = null, homeNotifications = nul
               <span className="main-topbar-dropdown-email">{userEmail}</span>
             )}
             {isMember && loyaltyPoints !== null && (
-              <span className="main-topbar-dropdown-points">
-                💎 {loyaltyPoints} pts
+              <span className="main-topbar-dropdown-points" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: 15 }}>diamond</span>
+                <span>{loyaltyPoints} pts</span>
               </span>
             )}
           </div>
 
-          {isInternal ? (
-            <>
-              <Link to={workHomeTo} className="main-topbar-dropdown-item" role="menuitem">
-                <span>🏢</span> {t('menu.workPortal')}
-              </Link>
-              <Link to="/profile" className="main-topbar-dropdown-item" role="menuitem">
-                <span>👤</span> {t('menu.profile')}
-              </Link>
-            </>
-          ) : (
-            <>
-              <Link to="/profile" className="main-topbar-dropdown-item" role="menuitem">
-                <span>👤</span> {t('menu.profile')}
-              </Link>
-              {isMember && (
-                <Link to="/my/designs" className="main-topbar-dropdown-item" role="menuitem">
-                  <span>💍</span> {t('menu.savedDesigns')}
-                </Link>
-              )}
-              {isMember && (
-                <Link to="/account/my-custom-orders" className="main-topbar-dropdown-item" role="menuitem">
-                  <span>🔨</span> {t('menu.customOrders')}
-                </Link>
-              )}
-              {isMember && (
-                <Link to="/member/orders" className="main-topbar-dropdown-item" role="menuitem">
-                  <span>📦</span> {t('menu.myOrders')}
-                </Link>
-              )}
-              {isMember && (
-                <Link to="/me/loyalty" className="main-topbar-dropdown-item" role="menuitem">
-                  <span>💎</span> {t('menu.loyalty')}
-                </Link>
-              )}
-              {isMember && (
-                <Link to="/me/saved-vouchers" className="main-topbar-dropdown-item" role="menuitem">
-                  <span>🎟️</span> {t('menu.myVouchers')}
-                </Link>
-              )}
-            </>
-          )}
+          {accountMenuItems.map((item) => (
+            <Link key={item.to} to={item.to} className="main-topbar-dropdown-item" role="menuitem">
+              <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: 18 }}>
+                {item.icon}
+              </span>
+              <span>{item.label}</span>
+            </Link>
+          ))}
 
           <div className="main-topbar-dropdown-divider" />
           <button
@@ -404,7 +392,10 @@ export default function MainTopbar({ homeUtility = null, homeNotifications = nul
             aria-busy={isSigningOut}
             role="menuitem"
           >
-            <span>🚪</span> {isSigningOut ? t('menu.signingOut') : t('menu.signOut')}
+            <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: 18 }}>
+              logout
+            </span>
+            <span>{isSigningOut ? t('menu.signingOut') : t('menu.signOut')}</span>
           </button>
           {signOutError && (
             <div style={{ color: '#dc2626', fontSize: '0.75rem', padding: '0.25rem 1rem' }} role="alert">
@@ -454,7 +445,9 @@ export default function MainTopbar({ homeUtility = null, homeNotifications = nul
               aria-label={t('cart.label', cartCounts)}
               title={t('cart.title', cartCounts)}
             >
-              <span aria-hidden="true">🛒</span>
+              <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: 20 }}>
+                shopping_cart
+              </span>
               {cartCounts.total > 0 && <span className="main-topbar-cart-badge">{cartCounts.total}</span>}
             </Link>
           )}
@@ -522,43 +515,35 @@ export default function MainTopbar({ homeUtility = null, homeNotifications = nul
           {isAuthenticated && (
             <div className="main-topbar-drawer-account">
               {isMember && loyaltyPoints !== null && (
-                <div className="main-topbar-dropdown-points main-topbar-drawer-points">
-                  💎 {loyaltyPoints} pts
+                <div className="main-topbar-dropdown-points main-topbar-drawer-points" style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                  <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: 15 }}>diamond</span>
+                  <span>{loyaltyPoints} pts</span>
                 </div>
               )}
               <div className="main-topbar-drawer-account-links">
-                {isMember && (
+                {accountMenuItems.map((item) => (
                   <Link
-                    to="/member/orders"
+                    key={item.to}
+                    to={item.to}
                     className="main-topbar-drawer-sublink"
                     onClick={() => setIsDrawerOpen(false)}
                   >
-                    {t('menu.myOrders')}
+                    <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: 18 }}>
+                      {item.icon}
+                    </span>
+                    <span>{item.label}</span>
                   </Link>
-                )}
-                {isInternal && (
-                  <Link
-                    to={workHomeTo}
-                    className="main-topbar-drawer-sublink"
-                    onClick={() => setIsDrawerOpen(false)}
-                  >
-                    {t('menu.workPortal')}
-                  </Link>
-                )}
-                <Link
-                  to="/profile"
-                  className="main-topbar-drawer-sublink"
-                  onClick={() => setIsDrawerOpen(false)}
-                >
-                  {t('menu.profile')}
-                </Link>
+                ))}
                 <button
                   type="button"
                   className="main-topbar-drawer-sublink main-topbar-drawer-signout"
                   onClick={handleSignOut}
                   disabled={isSigningOut}
                 >
-                  {isSigningOut ? t('menu.signingOut') : t('menu.signOut')}
+                  <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: 18 }}>
+                    logout
+                  </span>
+                  <span>{isSigningOut ? t('menu.signingOut') : t('menu.signOut')}</span>
                 </button>
               </div>
             </div>
@@ -573,7 +558,9 @@ export default function MainTopbar({ homeUtility = null, homeNotifications = nul
               aria-label={t('cart.label', cartCounts)}
             >
               <span className="main-topbar-drawer-cart-left">
-                <span aria-hidden="true">🛒</span>
+                <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: 18 }}>
+                  shopping_cart
+                </span>
                 <span>{t('cart.label', cartCounts)}</span>
               </span>
               {cartCounts.total > 0 && (

@@ -931,6 +931,7 @@ html {
   .main-topbar-drawer-sublink {
     display: flex;
     align-items: center;
+    gap: 8px;
     padding: 8px 10px;
     border-radius: 8px;
     font-size: 13px;

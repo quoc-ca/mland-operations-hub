@@ -146,6 +146,40 @@ export default function DesignDetailPage() {
     [designRequestId, isAuthenticated, tokenFromUrl]
   );
 
+  const [payableOrder, setPayableOrder] = useState(null);
+  useEffect(() => {
+    const isGuest = Boolean(tokenFromUrl) || !isAuthenticated;
+    if (isGuest || data?.reviewStatus !== 'ACCEPTED') {
+      setPayableOrder(null);
+      return undefined;
+    }
+    let cancelled = false;
+    api
+      .listMyCustomOrders()
+      .then((res) => {
+        if (cancelled) return;
+        const orders = res?.items || (Array.isArray(res) ? res : []);
+        const matched = orders.find(
+          (o) =>
+            (o.designRequestId && data.id && o.designRequestId === data.id) ||
+            (o.designRequestReference && data.requestReference && o.designRequestReference === data.requestReference)
+        );
+        const isValidForCheckout = Boolean(
+          matched &&
+            (matched.status || '').toUpperCase() === 'FULL_PAYMENT_PENDING' &&
+            matched.quote?.status !== 'QUOTE_EXPIRED' &&
+            (!matched.quote?.expiresAt || new Date() <= new Date(matched.quote.expiresAt))
+        );
+        setPayableOrder(isValidForCheckout ? matched : null);
+      })
+      .catch(() => {
+        if (!cancelled) setPayableOrder(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [api, data?.id, data?.requestReference, data?.reviewStatus, isAuthenticated, tokenFromUrl]);
+
   const is3dMode = data?.designSnapshot?.renderMode === '3D';
   const previewModel = useMemo(() => {
     if (!data?.designSnapshot && !data?.designReference) return null;
@@ -618,25 +652,41 @@ export default function DesignDetailPage() {
 
         {/* Single Status Notice matching current request state */}
         {isDecided ? (
-          explanation && (
-            <div
-              className="rd-context-card"
-              style={{
-                borderColor: isAccepted ? '#86efac' : '#fca5a5',
-                background: isAccepted ? '#f0fdf4' : '#fef2f2',
-              }}
-            >
-              <h3 style={{ color: isAccepted ? '#166534' : '#991b1b' }}>
-                <span className="material-symbols-outlined" aria-hidden="true">
-                  {isAccepted ? 'task_alt' : 'block'}
-                </span>
-                <span>{isAccepted ? t('dd.acceptedTitle') : t('dd.rejectedTitle')}</span>
-              </h3>
-              <p style={{ margin: '0.25rem 0 0', whiteSpace: 'pre-wrap', lineHeight: 1.6, fontSize: '0.92rem' }}>
-                <strong>{t('detail.decisionExplanation')}:</strong> {explanation}
-              </p>
+          <div
+            className="rd-context-card"
+            data-testid="decision-notice-box"
+            style={{
+              borderColor: isAccepted ? '#86efac' : '#fca5a5',
+              background: isAccepted ? '#f0fdf4' : '#fef2f2',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '0.75rem' }}>
+              <div>
+                <h3 style={{ color: isAccepted ? '#166534' : '#991b1b' }}>
+                  <span className="material-symbols-outlined" aria-hidden="true">
+                    {isAccepted ? 'task_alt' : 'block'}
+                  </span>
+                  <span>{isAccepted ? t('dd.acceptedTitle') : t('dd.rejectedTitle')}</span>
+                </h3>
+                <p style={{ margin: '0.25rem 0 0', whiteSpace: 'pre-wrap', lineHeight: 1.6, fontSize: '0.92rem' }}>
+                  <strong>{t('detail.decisionExplanation')}:</strong> {explanation || 'Không có ghi chú thêm'}
+                </p>
+              </div>
+              {isAccepted && payableOrder && (
+                <Link
+                  to={`/account/my-custom-orders/${encodeURIComponent(payableOrder.customOrderReference || payableOrder.id)}/checkout`}
+                  className="button primary small"
+                  data-testid="go-to-checkout-btn"
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '0.35rem', flexShrink: 0 }}
+                >
+                  <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: 16 }}>
+                    payments
+                  </span>
+                  <span>Tới thanh toán</span>
+                </Link>
+              )}
             </div>
-          )
+          </div>
         ) : isClarify ? (
           <div
             className="rd-context-card"
@@ -712,8 +762,8 @@ export default function DesignDetailPage() {
           </div>
         )}
 
-        {/* Submitted Customer Clarification Response */}
-        {!isClarify && customerClarification && (
+        {/* Submitted Customer Clarification Response (hidden once a final decision is made) */}
+        {!isClarify && !isDecided && customerClarification && (
           <div
             className="rd-context-card"
             data-testid="member-clarification-response-box"
