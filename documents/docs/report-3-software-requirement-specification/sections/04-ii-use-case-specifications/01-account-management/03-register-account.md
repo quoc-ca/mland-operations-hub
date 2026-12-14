@@ -35,6 +35,7 @@ As a Guest, I want to register with email and password or with Google so that I 
 8. The system creates one Member account and its profile for the verified identity.
 9. The system sets the initial full name to the part of the email before "@".
 10. The system signs the Member in and opens the home page, confirming the registration.
+11. The system reminds the Member to verify the email address (MSG253).
 
 #### Alternative Flows
 
@@ -62,7 +63,7 @@ As a Guest, I want to register with email and password or with Google so that I 
 ***Step 7.1 Verification Email Cannot Be Sent***
 
 1. The system keeps the new identity without rollback.
-2. The system later shows a verification reminder with a resend option on the Profile page.
+2. The system later informs the Member that the email was not sent and links to the Profile page (MSG253).
 3. The use case continues at step 8.
 
 ***Step 8.1 Email Is Reserved by a Pending Invitation***
@@ -89,8 +90,8 @@ As a Guest, I want to register with email and password or with Google so that I 
 #### Postconditions
 
 - Exactly one active Member account and profile exist for the identity.
-- The email may stay unverified until the Member verifies it.
-- No Staff, Manager, Admin or Carrier role is granted.
+- The email may stay unverified; protected Member functions stay blocked until the Member verifies it.
+- No Staff, Manager or Admin role is granted.
 
 #### Business Rule
 

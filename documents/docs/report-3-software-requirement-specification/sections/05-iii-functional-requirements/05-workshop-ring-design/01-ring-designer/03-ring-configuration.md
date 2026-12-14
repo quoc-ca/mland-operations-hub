@@ -2,36 +2,37 @@
 
 ![](assets/screens/live/18-ring-configuration.png)
 
-This screen allows a Member to configure and save a design; a Guest can only change a local preview:
+![](assets/screens/live/18b-ring-configuration-3d.png)
 
-- Configure a ring from a chosen model, from a blank band or from an existing saved design (edit mode), using the options the server supplies for the package.
-- Choose material, band shape, ring size, thickness and band width, gemstones, decorative attachments and engraving.
-- See a live preview with top and side views, and a summary with the estimated weight.
-- Save with **Save & Evaluate** or **Save & View in Saved Designs**.
+This screen allows Guests and Members to:
 
-Both save buttons stay disabled while the configuration fails validation. The first save creates the design; each save stores a new version. A Guest pressing either button is sent to sign-in and nothing is saved.
+- Configure the material, shape, size, gemstones, attachments and engraving of a ring.
+- Preview the ring in 2D, or rotate and zoom it in 3D.
+- View the estimated weight and reference price.
+- As a Member, save the design and have it evaluated.
 
 On the screen, they can also:
 
-- Open the ring size guide, measure the finger and pick a size from its conversion table.
-- Upload a finger-measurement photo to compare with the size table; the photo is not saved.
+- Open the ring size chart.
 
 **Field Description**
 
 | Field Name | Description |
 | --- | --- |
-| Title and subtitle | "Workshop Ring Design Configuration" with its subtitle. |
-| Advisory banner | "Price estimate and difficulty score are advisory. Official payable amount adheres to your chosen workshop package." |
-| Guest notice | Shown only to a Guest: "You are previewing as a Guest. Please sign in to save or evaluate this design." (no English label in the app). |
-| 1. Ring Material | Material cards from the server with unit price; exactly one is selected. A material without a published difficulty score is disabled with "Difficulty score pending Admin publication". |
-| 2. Band Shape & Sizing | Required band shape cards with any added price, then ring size pills from 6 (46 mm) to 29 (69 mm) showing circumference and inner diameter. |
-| Ring Size Guide & Chart | Opens a dialog with a size chart image, two measuring methods, a quick-pick size table and an optional finger-photo upload. The dialog texts have no English label in the app. |
-| 3. Gemstone & Components | Gemstone cards with per-stone price, a per-stone maximum and **+ Add stone**, **−** and **+** controls. At most 10 stones in total ("Total stones: {count}/10"); stones are positioned by dragging on the top view. |
-| 4. Decorative Attachments | Optional attachment cards, such as milgrain edges or brushed finishing, each with its added price and "✓ Selected" when chosen. |
-| 5. Custom Engraving & Laser Image | Check box "Standard Text & Symbol Engraving (+80,000 VND flat fee)": up to 2 text or symbol placements of 50 characters each, inner or outer band, with quick symbols. Laser image upload: up to 2 images at 100,000 VND each, cropped to a 160 × 160 px black-and-white frame with contrast and sharpness. Outer engraving is disabled when stones sit on the outer band. |
-| Surface texture warning | Shown for textured bands; recommends inner-band engraving. |
-| Preview | Draft status badge, "Advisory Estimate" badge, top view, and side view with thickness (1.0–3.0 mm) and width (1.5–6.0 mm) controls in 0.1 mm steps. |
-| Unsaved-changes notice | "You have unsaved changes. Please click "Save & Evaluate" to create a new authoritative version." |
-| Summary | Material, band shape, size, thickness, width, estimated weight (standard quota ≤ 3.0 g; excess weight shows its added cost), gemstones, engraving (+80,000 VND) and laser images (+100,000 VND each). |
-| **Save & Evaluate** | Saves the design, then opens Design Evaluation; shows "Saving & Evaluating..." while saving and the error message if saving fails. |
-| **Save & View in Saved Designs** | Saves the design in the same way, then opens My Ring Designs. |
+| Preview | Top view and side view in 2D, or a 3D model that can be rotated, zoomed and reset. |
+| Thickness | Data type: decimal number from 1.0 to 3.0 mm. Default: 1.8 mm. |
+| Width | Data type: decimal number from 1.5 to 6.0 mm. Default: 3.5 mm. |
+| Ring size | Data type: whole number from 6 to 29. The inner diameter and circumference are shown. |
+| Material | Initial values: active materials with their price. One material is required. |
+| Band shape | 2D only. Initial values: active band shapes. One shape is required. |
+| Gemstones | Initial values: active gemstones with their price. At most 10 stones. |
+| Attachments | Initial values: active decorative details with their price. Optional. |
+| Text engraving | Text or symbols inside or outside the band. At most 2 texts and 2 symbols; each text has at most 50 characters. |
+| Laser image | JPEG, PNG or WebP file, at most 2 images, shown in black and white. |
+| Summary | Selected options, estimated weight and reference price in VND. |
+| Save and evaluate | Saves the design and opens Design Evaluation. A Guest is asked to sign in. |
+| Save and view saved designs | Saves the design and opens My Ring Designs. A Guest is asked to sign in. |
+| **3D options** | |
+| Band segments | Whole number from 1 to 8. Default: 1. |
+| Cross-section | Options: Dome, Flat, Comfort, Beveled, Knife edge, Concave. |
+| Surface finish | Options: Mirror polish, Matte, Brushed, Hammered, Ball-peen, Diamond cut, Ribbed. |

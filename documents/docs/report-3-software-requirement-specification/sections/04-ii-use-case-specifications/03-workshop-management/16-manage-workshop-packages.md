@@ -10,7 +10,7 @@ Manager
 
 #### Secondary Actors
 
-None
+Cloud Storage Service (Cloudinary)
 
 #### Description
 
@@ -25,9 +25,9 @@ As a Manager, I want to create, publish, edit and retire workshop packages, thei
 ***Create and Publish a Workshop Package***
 
 1. The Manager opens the workshop package management page.
-2. The system shows every package with its price, ticket bounds, required sessions and state.
+2. The system shows every package with its price, minimum tickets, required sessions and state.
 3. The Manager selects Create package.
-4. The Manager enters the name, description, public price, ticket bounds, required sessions and session rules.
+4. The Manager enters the name, description, public price, minimum tickets, required sessions, session rules and an optional cover image.
 5. The Manager selects Create draft.
 6. The system validates the entered values.
 7. The system saves the package as Draft and records the creation in the audit log.
@@ -94,6 +94,12 @@ As a Manager, I want to create, publish, edit and retire workshop packages, thei
 1. The system shows that a package, a location, a description and a valid price are required (MSG310).
 2. The system saves no add-on.
 3. The use case ends without a change.
+
+***Step 4.1 Cover Image Is Refused***
+
+1. The system informs the Manager that the image type, size or upload is not accepted (MSG227).
+2. The system keeps the other entered values.
+3. The use case continues at step 4.
 
 ***Step 6.1 Package Values Are Invalid***
 

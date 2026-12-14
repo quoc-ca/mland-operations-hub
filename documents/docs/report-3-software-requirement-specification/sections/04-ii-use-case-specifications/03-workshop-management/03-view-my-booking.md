@@ -31,7 +31,7 @@ As a Guest or Member, I want to open my booking group so that I can see its tick
 3. The system verifies the booking code with exactly one stored contact value.
 4. The system shows the booking group with its status and the amount paid at booking.
 5. The system shows each ticket with package, sessions, price, amounts paid, balance due, status, attendance and masked recipient.
-6. The system shows the check-in QR code of each confirmed ticket.
+6. The system shows the check-in QR code of each confirmed ticket that the buyer still holds.
 7. The system confirms that the booking group has been found and displayed.
 
 #### Alternative Flows
@@ -102,6 +102,12 @@ As a Guest or Member, I want to open my booking group so that I can see its tick
 1. The system shows that the held seats have been released (MSG162).
 2. The system shows no QR code and no payment action.
 3. The use case ends.
+
+***Step 5.1 Ticket Has Been Sent to a Recipient***
+
+1. The system shows the masked recipient email and hides the QR code of that ticket.
+2. The actor may resend, revoke or change the recipient in UC-11 Send Ticket to Recipient.
+3. The use case continues at step 6 for the other tickets.
 
 ***Step 6.1 Actor Requests the Confirmation Email Again***
 

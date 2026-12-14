@@ -1,7 +1,5 @@
 ## 16. Background Job Inventory
 
-The system runs 30 scheduled jobs. Section I.5.3 Background Job Inventory specifies each job's processing steps and failure behavior; this table is the summary.
-
 ::: {.docx-table width="100%" columns="12%,48%,40%" repeat-header="false"}
 
 | Job ID | Job Name | Trigger |
@@ -36,5 +34,11 @@ The system runs 30 scheduled jobs. Section I.5.3 Background Job Inventory specif
 | JOB-28 | Re-check Unavailable Catalogue Images | Every 30 minutes |
 | JOB-29 | Clean Up Expired Product Imports | Every 5 minutes |
 | JOB-30 | Expire Guest Design Sessions | Every 5 minutes |
+| JOB-31 | Read GHTK Shipment Status | Every 5 minutes |
+| JOB-32 | Apply Retail Loyalty Outcome | Every 15 seconds |
+| JOB-33 | Cancel Uncollected Pickup Orders | Every 1 minute |
+| JOB-34 | Cancel Unpaid Custom Orders | Every 1 minute |
+| JOB-35 | Delete Old Product View History | Daily at 3:15 AM |
+| JOB-36 | Finalize Overdue Workshop Sessions | Every 10 seconds, only when automatic finalization is on |
 
 :::

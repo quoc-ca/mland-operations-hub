@@ -1,7 +1,7 @@
-### 2.3 Personalized Design & Verification
+### 2.3 Personalized Design & Verification (BF-03)
 
-***Trigger***: A Member opens the design feature to configure a ring or create a custom design request.
+***Trigger***: A Member submits a custom design request with a description, reference images or a saved ring design.
 
-***End condition***: The Member has saved a design version and seen its workshop recommendation, or Staff or Manager has accepted or rejected the design request with an explanation.
+***End condition***: The custom ring has been picked up or delivered; or the request has been rejected with an explanation; or the custom order has been cancelled because it was unpaid at the deadline, was cancelled by the Member, or failed the inspection at handover and its refund has been recorded.
 
 {{r3-personalized-and-verify width=100% align=center}}

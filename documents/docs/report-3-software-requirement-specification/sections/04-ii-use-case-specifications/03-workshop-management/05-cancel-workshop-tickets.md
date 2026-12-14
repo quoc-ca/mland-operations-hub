@@ -36,7 +36,8 @@ As a Guest or Member buyer, I want to cancel one or more unused tickets of my bo
 8. The system returns the used points of each ticket cancelled at least 24 hours before its first session.
 9. The system closes each open ticket folio at the amount collected, without debt.
 10. The system records the request time, 24-hour outcome, benefits returned, actor and channel.
-11. The system confirms that the tickets were cancelled and shows each ticket's outcome (MSG176).
+11. The system emails each cancelled ticket to the buyer, and to its recipient if different, through the Mail Gateway.
+12. The system confirms that the tickets were cancelled and shows each ticket's outcome (MSG176).
 
 #### Alternative Flows
 
@@ -45,11 +46,22 @@ As a Guest or Member buyer, I want to cancel one or more unused tickets of my bo
 1. The Staff or Manager enters the group code, the ticket codes and a reason.
 2. The system sends a verification code to the group contact email through the Mail Gateway.
 3. The Staff or Manager enters the code that the buyer reads out.
-4. The Staff or Manager confirms the cancellation of the listed tickets (MSG179).
+4. The Staff or Manager confirms the cancellation of the listed tickets, with a warning for each late ticket (MSG179).
 5. The system verifies the code and that each ticket is in the operator's location scope.
 6. The use case continues at step 6.
 
-***Step 4.1 Guest Must Verify as the Buyer***
+***Step 4.1 Late Cancellation Needs a Second Confirmation***
+
+1. The system warns that the seat is released and the used points are not returned (MSG204).
+2. The actor confirms the late cancellation.
+3. The use case continues at step 5.
+
+***Step 4.2 Actor Keeps the Ticket***
+
+1. The actor closes the late-cancellation warning.
+2. The use case ends without cancelling any ticket.
+
+***Step 4.3 Guest Must Verify as the Buyer***
 
 1. The system asks the Guest to verify as the buyer.
 2. The system sends a 6-digit code to the group contact email through the Mail Gateway.
@@ -57,10 +69,10 @@ As a Guest or Member buyer, I want to cancel one or more unused tickets of my bo
 4. The system verifies the code and issues a single-use buyer proof.
 5. The use case continues at step 5.
 
-***Step 4.2 Verification Code Is Wrong, Locked or Expired***
+***Step 4.4 Verification Code Is Wrong, Locked or Expired***
 
 1. The system informs the Guest that the code is wrong, locked or expired (MSG171).
-2. The use case continues at step 2 of Step 4.1.
+2. The use case continues at step 2 of Step 4.3.
 
 ***Step 5.1 Actor Is Not the Buyer***
 

@@ -4,25 +4,27 @@
 
 This screen allows Managers to:
 
-- Create workshop locations and edit their name, address and active status.
-- Create reusable, non-overlapping time slots for an active location, edit them, and activate or deactivate them.
-- Create a session for a location, slot and date; new sessions start as **Draft**.
-- Generate future sessions in bulk for several slots and weekdays over a date range, skipping sessions that already exist.
-- Review sessions by date range, state and location, edit a session's capacity and check-in opening time, and move it to another state.
-
-The page has three tabs: **Locations**, **Slots** and **Sessions**. Default: **Locations**. Slots and sessions are planned only at active locations.
+- Create and edit branches.
+- Create and edit the time slots of a branch.
+- Create sessions one by one or in bulk.
+- Change the capacity, check-in time and sales status of a session.
 
 **Field Description**
 
 | Field Name | Description |
 | --- | --- |
-| **Locations** tab: create | **Code**, **Name**, **Address** and **Active** (ticked by default) with **Create location**; code and name are required. |
-| **Location queue** | Columns **Code**, **Name**, **Address**, **Status** (**Active** or **Inactive**) and **Edit**. **Edit** opens **Name**, **Address** and **Active** with **Save location**. Empty state: "No workshop locations found." |
-| **Slots** tab: location | Location selector; default: the first active location. |
-| **Slots** tab: create | **Label**, **Starts at** (default 09:00), **Ends at** (default 12:00) and **Active** with **Create slot**; the start must be before the end on the same day. |
-| **Reusable slots** | Columns **Label**, **Time**, **Status** and **Action**, with **Edit** (label and times, **Save slot**) and **Activate** or **Deactivate**. |
-| **Sessions** tab: create | **Location**, **Slot**, **Workshop date** and **Capacity** (default 10, at least 1), with **New session**. |
-| **Generate sessions** | **Location**, **From** / **To** dates, **Capacity per session** (default 10), **Initial state** (Options: **Draft**, **Published**. Default: **Draft**), **Slots** and **Weekdays** checkboxes. **Generate sessions** reports "{created} sessions created; {skipped} skipped as duplicates." |
-| Session filters | **From**, **To**, **State** (Options: **All states** and each session state. Default: **All states**) and **Location** (Default: **All locations**), with **Clear filters**. |
-| **Session queue** | Columns **Date**, **Time**, **Session** (id), **Location**, **Capacity**, **Status**, **Transition** and **Edit**. **Transition** offers **Published** and **Sales paused** with **Apply**. A session cancellation is requested from Session Details / Check-in, not here. |
-| Session edit | **Capacity** and **Check-in opens at** (default 60 minutes before the start) with **Save session** and **Close**. A capacity below the committed tickets is refused. |
+| Tabs | Options: Branches, Slots, Sessions. Default: Branches. |
+| **Branches** | |
+| Code / Name | Data type: string, required. |
+| Address | Data type: string. |
+| Active | Check box, selected by default. |
+| **Slots** | |
+| Branch | Initial values: active branches. Default: the first active branch. |
+| Label | Data type: string. Name of the slot. |
+| Starts at / Ends at | Data type: time. Default: 09:00 and 12:00. The start must be before the end, and slots cannot overlap. |
+| **Sessions** | |
+| Workshop date | Data type: date, or a date range when sessions are created in bulk. |
+| Slots / Weekdays | Check boxes used when sessions are created in bulk. Existing sessions are skipped. |
+| Capacity | Data type: whole number from 1 to 100. Default: 10. It cannot be lower than the number of sold tickets. |
+| Check-in opens at | Data type: date and time, not later than the start. Default: 60 minutes before the start. |
+| Status | Options: Draft, Published, Sales paused. Default: Draft. |

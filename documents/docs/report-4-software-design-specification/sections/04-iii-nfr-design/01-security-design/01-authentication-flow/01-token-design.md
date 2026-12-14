@@ -1,10 +1,14 @@
 #### a. Token Design
 
+::: {.docx-table width="100%" columns="25%,75%" repeat-header="false"}
+
 |Aspect|Design Decision|
 |---|---|
-|Firebase ID token|The browser sends it as a bearer token. The shared backend gate verifies identity and revocation on protected requests. Provider claims do not grant a Mland business role.|
-|Current Account|After token verification, the backend reads the current Account role, status, and email-verification state. A stale token or browser state cannot preserve revoked access.|
-|Internal invitation link|Account stores only a secret digest, key version, use state and 48-hour expiry for each invitation version. A resend after five minutes invalidates the previous version. Notification obtains the current URL only when sending; the same version reuses the same credential. Raw URL, secret and Firebase setup token are never persisted in notification data, logs or audit.|
-|Workshop Magic Link|A booking-specific bearer link grants read-only access to that booking. It remains valid until the required workshop ends or it is revoked; it does not authenticate a Member.|
-|Workshop ticket QR|The QR contains a signed opaque ticket reference, not personal or payment data. The check-in service validates it; the QR alone does not record attendance.|
-|Secret handling|Raw tokens, Magic URLs, setup secrets, and QR payloads are excluded from application logs and business audit. Expired or revoked delivery credentials are removed by the next cleanup sweep.|
+|Token format|Firebase ID token: JWT signed by Google with RS256|
+|ID token expiry|1 hour, set by Firebase|
+|Refresh token|Kept in the browser by the Firebase SDK and used to renew the ID token; never sent to the Mland backend|
+|Internal invitation link|Single use, valid for 48 hours; only a SHA-256 digest of the secret is stored|
+|Workshop Magic Link|Read-only access to one booking until its last session ends or a Manager revokes it; only the SHA-256 hash of the token is stored|
+|Workshop ticket QR|Random ticket reference without personal or payment data; checked by the server at check-in|
+
+:::

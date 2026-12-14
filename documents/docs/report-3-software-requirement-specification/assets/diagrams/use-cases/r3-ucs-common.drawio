@@ -1,1 +1,68 @@
-<mxfile host="app.diagrams.net"><diagram name="r3-ucs-common" id="r3-ucs-common"><mxGraphModel><root><mxCell id="0"/><mxCell id="1" parent="0"/><mxCell id="sys" value="Personalized Product Sales and Workshop Booking System" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#80CCF5;strokeColor=#000000;verticalAlign=top;fontSize=13;" vertex="1" parent="1"><mxGeometry x="260" y="0" width="280" height="370" as="geometry"/></mxCell><mxCell id="aSta" value="Staff" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;fillColor=#80CCF5;strokeColor=#000000;fontSize=12;" vertex="1" parent="1"><mxGeometry x="30" y="95" width="30" height="60" as="geometry"/></mxCell><mxCell id="aMan" value="Manager" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;fillColor=#80CCF5;strokeColor=#000000;fontSize=12;" vertex="1" parent="1"><mxGeometry x="30" y="180" width="30" height="60" as="geometry"/></mxCell><mxCell id="aAdm" value="Admin" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;fillColor=#80CCF5;strokeColor=#000000;fontSize=12;" vertex="1" parent="1"><mxGeometry x="30" y="265" width="30" height="60" as="geometry"/></mxCell><mxCell id="aCar" value="Carrier" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;fillColor=#80CCF5;strokeColor=#000000;fontSize=12;" vertex="1" parent="1"><mxGeometry x="30" y="350" width="30" height="60" as="geometry"/></mxCell><mxCell id="aU" value="Member" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;fillColor=#80CCF5;strokeColor=#000000;fontSize=12;" vertex="1" parent="1"><mxGeometry x="170" y="165" width="30" height="60" as="geometry"/></mxCell><mxCell id="aSSO" value="SSO Provider" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;fillColor=#80CCF5;strokeColor=#000000;fontSize=12;" vertex="1" parent="1"><mxGeometry x="650" y="130" width="30" height="60" as="geometry"/></mxCell><mxCell id="u1" value="Sign In" style="ellipse;whiteSpace=wrap;html=1;fillColor=#80CCF5;strokeColor=#000000;fontSize=12;" vertex="1" parent="1"><mxGeometry x="310" y="40" width="180" height="56" as="geometry"/></mxCell><mxCell id="u2" value="Reset Password" style="ellipse;whiteSpace=wrap;html=1;fillColor=#80CCF5;strokeColor=#000000;fontSize=12;" vertex="1" parent="1"><mxGeometry x="310" y="120" width="180" height="56" as="geometry"/></mxCell><mxCell id="u3" value="Change Password" style="ellipse;whiteSpace=wrap;html=1;fillColor=#80CCF5;strokeColor=#000000;fontSize=12;" vertex="1" parent="1"><mxGeometry x="310" y="200" width="180" height="56" as="geometry"/></mxCell><mxCell id="u4" value="Update Profile" style="ellipse;whiteSpace=wrap;html=1;fillColor=#80CCF5;strokeColor=#000000;fontSize=12;" vertex="1" parent="1"><mxGeometry x="310" y="280" width="180" height="56" as="geometry"/></mxCell><mxCell id="note" value="Carrier does not use Update Profile." style="text;html=1;align=left;verticalAlign=middle;fontSize=11;fontStyle=2;" vertex="1" parent="1"><mxGeometry x="260" y="375" width="280" height="24" as="geometry"/></mxCell><mxCell id="gen1" value="" style="endArrow=block;endFill=0;endSize=14;html=1;" edge="1" parent="1" source="aSta" target="aU"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="gen2" value="" style="endArrow=block;endFill=0;endSize=14;html=1;" edge="1" parent="1" source="aMan" target="aU"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="gen3" value="" style="endArrow=block;endFill=0;endSize=14;html=1;" edge="1" parent="1" source="aAdm" target="aU"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="gen4" value="" style="endArrow=block;endFill=0;endSize=14;html=1;" edge="1" parent="1" source="aCar" target="aU"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="g0" value="" style="endArrow=none;html=1;" edge="1" parent="1" source="aU" target="u1"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="g1" value="" style="endArrow=none;html=1;" edge="1" parent="1" source="aU" target="u3"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="g2" value="" style="endArrow=none;html=1;" edge="1" parent="1" source="aU" target="u4"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="x0" value="" style="endArrow=none;html=1;" edge="1" parent="1" source="u1" target="aSSO"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="x1" value="" style="endArrow=none;html=1;" edge="1" parent="1" source="u2" target="aSSO"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="x2" value="" style="endArrow=none;html=1;" edge="1" parent="1" source="u3" target="aSSO"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="e1" value="&amp;lt;&amp;lt;Extend&amp;gt;&amp;gt;" style="dashed=1;endArrow=open;endSize=10;html=1;fontSize=10;" edge="1" parent="1" source="u2" target="u1"><mxGeometry relative="1" as="geometry"/></mxCell></root></mxGraphModel></diagram></mxfile>
+<mxfile host="app.diagrams.net"><diagram name="r3-ucs-common" id="r3-ucs-common"><mxGraphModel grid="0" page="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" pageScale="1" pageWidth="200" pageHeight="110" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="sys" parent="1" style="rounded=0;whiteSpace=wrap;html=1;fillColor=#80CCF5;strokeColor=#000000;verticalAlign=top;fontSize=13;" value="Personalized Product Sales and Workshop Booking System" vertex="1">
+          <mxGeometry height="500" width="440" x="200" y="-30" as="geometry" />
+        </mxCell>
+        <mxCell id="aSta" parent="1" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;fillColor=#80CCF5;strokeColor=#000000;fontSize=12;" value="Staff" vertex="1">
+          <mxGeometry height="60" width="30" x="30" y="95" as="geometry" />
+        </mxCell>
+        <mxCell id="aMan" parent="1" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;fillColor=#80CCF5;strokeColor=#000000;fontSize=12;" value="Manager" vertex="1">
+          <mxGeometry height="60" width="30" x="30" y="180" as="geometry" />
+        </mxCell>
+        <mxCell id="aAdm" parent="1" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;fillColor=#80CCF5;strokeColor=#000000;fontSize=12;" value="Admin" vertex="1">
+          <mxGeometry height="60" width="30" x="30" y="265" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="aU" parent="1" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;fillColor=#80CCF5;strokeColor=#000000;fontSize=12;" value="Member" vertex="1">
+          <mxGeometry height="60" width="30" x="140" y="180" as="geometry" />
+        </mxCell>
+        <mxCell id="aSSO" parent="1" style="shape=umlActor;verticalLabelPosition=bottom;verticalAlign=top;html=1;fillColor=#80CCF5;strokeColor=#000000;fontSize=12;" value="SSO Provider" vertex="1">
+          <mxGeometry height="60" width="30" x="700" y="150" as="geometry" />
+        </mxCell>
+        <mxCell id="u1" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#80CCF5;strokeColor=#000000;fontSize=12;" value="Sign In" vertex="1">
+          <mxGeometry height="56" width="180" x="310" y="39" as="geometry" />
+        </mxCell>
+        <mxCell id="u2" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#80CCF5;strokeColor=#000000;fontSize=12;" value="Reset Password" vertex="1">
+          <mxGeometry height="56" width="180" x="310" y="150" as="geometry" />
+        </mxCell>
+        <mxCell id="u3" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#80CCF5;strokeColor=#000000;fontSize=12;" value="Change Password" vertex="1">
+          <mxGeometry height="56" width="180" x="310" y="235" as="geometry" />
+        </mxCell>
+        <mxCell id="u4" parent="1" style="ellipse;whiteSpace=wrap;html=1;fillColor=#80CCF5;strokeColor=#000000;fontSize=12;" value="Update Profile" vertex="1">
+          <mxGeometry height="56" width="180" x="310" y="350" as="geometry" />
+        </mxCell>
+        <mxCell id="gen1" edge="1" parent="1" source="aSta" style="endArrow=block;endFill=0;endSize=14;html=1;" target="aU" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="gen2" edge="1" parent="1" source="aMan" style="endArrow=block;endFill=0;endSize=14;html=1;" target="aU" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="gen3" edge="1" parent="1" source="aAdm" style="endArrow=block;endFill=0;endSize=14;html=1;" target="aU" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        
+        <mxCell id="g0" edge="1" parent="1" source="aU" style="endArrow=none;html=1;" target="u1" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="g1" edge="1" parent="1" source="aU" style="endArrow=none;html=1;" target="u3" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="g2" edge="1" parent="1" source="aU" style="endArrow=none;html=1;" target="u4" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="x0" edge="1" parent="1" source="u1" style="endArrow=none;html=1;" target="aSSO" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="x1" edge="1" parent="1" source="u2" style="endArrow=none;html=1;" target="aSSO" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="x2" edge="1" parent="1" source="u3" style="endArrow=none;html=1;" target="aSSO" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e1" edge="1" parent="1" source="u2" style="dashed=1;endArrow=open;endSize=10;html=1;fontSize=10;" target="u1" value="&lt;span style=&quot;background-color: rgb(125, 207, 246);&quot;&gt;&amp;lt;&amp;lt;Extend&amp;gt;&amp;gt;&lt;/span&gt;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel></diagram></mxfile>
