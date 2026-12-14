@@ -1,7 +1,7 @@
 # Facade Extensions: Personalized Product Recommendations
 
 **Date created**: 2026-12-01
-**Date updated**: 2026-12-01
+**Date updated**: 2026-12-14
 **Author**: thinh
 **Last updated by**: thinh
 
@@ -34,6 +34,9 @@ Existing `readSaleFacts(variantIds)` already maps variant → product and is reu
 ```text
 List<PurchasedLine> paidLinesSince(long memberAccountId, Instant since)
     PurchasedLine(long variantId, Instant paidAt)        // orders with payment state PAID
+
+List<Long> purchasedVariantIds(long memberAccountId)    // added 2026-12-14 (T041, FR-003)
+    distinct variant IDs of PAID orders not cancelled after payment, no time bound, ascending; exclusion only
 
 List<CartLineSignal> currentCartLines(long memberAccountId)
     CartLineSignal(long variantId, Instant addedAt)      // retail_cart_lines.createdAt

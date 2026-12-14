@@ -53,6 +53,16 @@ class MemberRetailSignalFacadeImplTest {
                 new MemberRetailSignalFacade.PurchasedLine(12L, second));
     }
 
+    /** 015 T041: the exclusion read uses the paid state and passes no time bound. */
+    @Test
+    void purchasedVariantIdsUseThePaidStateAndKeepTheRepositoryOrder() {
+        when(repository.findPurchasedVariantIds(7L, PaymentState.PAID)).thenReturn(List.of(11L, 12L));
+
+        assertThat(facade.purchasedVariantIds(7L)).containsExactly(11L, 12L);
+        assertThat(facade.purchasedVariantIds(8L)).isEmpty();
+        verify(repository).findPurchasedVariantIds(7L, PaymentState.PAID);
+    }
+
     @Test
     void cartLinesAreMappedWithTheirAddedTime() {
         Instant added = Instant.parse("2026-11-30T10:00:00Z");

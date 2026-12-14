@@ -8,13 +8,22 @@ import { hoursAgoInstant, todayInVietnam } from './vietnamTime';
 const MAX_EVENTS = 5;
 const idle = { state: 'loading', value: null, error: null };
 
+// The Manager's assigned branch ids; unknown assignments fail the read rather than widen it to every branch.
+const assignedOf = ids => {
+  if (!Array.isArray(ids)) throw new Error('BRANCH_SCOPE_UNKNOWN');
+  return ids.map(String);
+};
+
 /**
  * Loads every block of the Manager dashboard's operations part on its own: a failure stays in its own block, a block is
  * dropped on session loss, nothing refreshes on a timer (spec 010 FR-037, FR-023; 014 FR-012). `branch` ('all' or a
- * location id) only affects the today strip (FR-008). Waiting-work counts are not read here: the navigation rail shows
- * them as badges (`useNavBadges`). Returns the state of each block ({ state: loading | ready | unavailable, value, error }).
+ * location id) only affects the today strip (FR-008). `assignedLocationIds` are the Manager's active branch assignments
+ * (the profile's `locations`, the same set the revenue report's "All" uses): the today strip lists and counts only
+ * those (spec 010 FR-035, SC-011, Session 2026-12-14); when they are unknown the strip is unavailable, never system-wide.
+ * Waiting-work counts are not read here: the navigation rail shows them as badges (`useNavBadges`). Returns the state of
+ * each block ({ state: loading | ready | unavailable, value, error }).
  */
-export function useHomeCards({ branch = 'all' } = {}) {
+export function useHomeCards({ branch = 'all', assignedLocationIds = null } = {}) {
   const http = useHttp();
   const { status } = useAuth();
   const reads = useMemo(() => createHomeReads(http), [http]);
@@ -22,6 +31,8 @@ export function useHomeCards({ branch = 'all' } = {}) {
   const sequence = useRef({});
   const branchRef = useRef(branch);
   branchRef.current = branch;
+  const assignedRef = useRef(assignedLocationIds);
+  assignedRef.current = assignedLocationIds;
 
   const patch = useCallback((id, next) => setSections(current => ({ ...current, [id]: next })), []);
 
@@ -39,8 +50,17 @@ export function useHomeCards({ branch = 'all' } = {}) {
   }, [patch]);
 
   const loaders = useMemo(() => ({
-    strip: () => reads.fetchDayStrip(todayInVietnam(), branchRef.current === 'all' ? undefined : branchRef.current),
-    locations: () => reads.fetchLocations(),
+    strip: async () => {
+      const ids = assignedOf(assignedRef.current);
+      const day = todayInVietnam();
+      if (branchRef.current === 'all') return reads.fetchDayStripOfBranches(day, ids);
+      if (!ids.includes(String(branchRef.current))) throw new Error('BRANCH_OUTSIDE_SCOPE');
+      return reads.fetchDayStrip(day, branchRef.current);
+    },
+    locations: async () => {
+      const ids = new Set(assignedOf(assignedRef.current));
+      return (await reads.fetchLocations()).filter(item => ids.has(String(item.id)));
+    },
     events: async () => {
       const since = hoursAgoInstant(new Date(), 24);
       const results = await Promise.allSettled([

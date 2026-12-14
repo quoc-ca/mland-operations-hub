@@ -25,6 +25,8 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -325,6 +327,32 @@ public class RetailShipment {
             GHTK_ACTOR, ghtkCodes(-1, reasonCode), oldLabel, null, null, null);
         history.add(entry);
         return entry;
+    }
+
+    /** Action of the history entry that records a Member switch waiting for GHTK to show the cancel (FR-08-081). */
+    public static final String SWITCH_REQUESTED = "SWITCH_REQUESTED";
+
+    /**
+     * FR-08-081 (Session 2026-12-14): the Member asked to switch to pickup and the GHTK order {@code label} was cancelled,
+     * but GHTK does not show -1 yet. The request is kept so that GHTK's -1 finishes the switch instead of sending the
+     * parcel back to "Đang chuẩn bị hàng". A repeated request for the same label adds nothing.
+     */
+    public void switchCancelRequested(String label, Long memberId, String actorLabel) {
+        if (!isLiveGhtk() || label == null || switchRequestedBy(label).isPresent()) return;
+        history.add(new RetailShipmentStatusHistory(this, status, status, SWITCH_REQUESTED, memberId, actorLabel, null, label,
+            null, null, null));
+    }
+
+    /** The Member whose switch to pickup is waiting for GHTK to cancel the order {@code label}, if any. */
+    public Optional<Long> switchRequestedBy(String label) {
+        if (label == null) return Optional.empty();
+        for (int i = history.size() - 1; i >= 0; i--) {
+            RetailShipmentStatusHistory entry = history.get(i);
+            if (SWITCH_REQUESTED.equals(entry.getAction()) && Objects.equals(entry.getNote(), label)) {
+                return Optional.ofNullable(entry.getActorId());
+            }
+        }
+        return Optional.empty();
     }
 
     private void requireGhtkPreparing() {

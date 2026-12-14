@@ -51,6 +51,14 @@ describe('Live GHTK shipments (Session 2026-12-11)', () => {
     expect(await screen.findByText('GHTK chưa nhận đơn ML-g1. Xem lý do trên thẻ.')).toBeInTheDocument();
   });
 
+  it('tells Staff that GHTK cancelled the order before pickup so they pack it again (FR-08-081)', async () => {
+    renderStaff([ghtkRow('PREPARING', { live: true, label: null, statusCode: -1, creationState: null })]);
+
+    const card = (await screen.findByText('ML-g1')).closest('article');
+    expect(within(card).getByRole('alert')).toHaveTextContent('GHTK đã huỷ đơn. Bấm “Đã chuẩn bị xong” để gửi lại cho GHTK.');
+    expect(within(card).getByRole('button', { name: 'Đã chuẩn bị xong' })).toBeInTheDocument();
+  });
+
   it('shows no tracking number before GHTK has the order when the server leaves the simulated one out', async () => {
     renderStaff([{ ...ghtkRow('PREPARING', null), mockTrackingNumber: null }]);
 

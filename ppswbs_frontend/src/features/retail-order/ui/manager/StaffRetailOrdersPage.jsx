@@ -29,6 +29,22 @@ export const nextShipmentStatus = { PREPARING: 'READY_FOR_CARRIER' };
 const COURIER_WAITING = ['READY_FOR_CARRIER', 'HANDED_TO_CARRIER', 'IN_TRANSIT'];
 const SHIPMENT_STATUSES = ['PREPARING', 'AWAITING_SHIPPER', 'SCHEDULING', 'SCHEDULED', 'OUT_FOR_DELIVERY',
   'READY_FOR_CARRIER', 'HANDED_TO_CARRIER', 'IN_TRANSIT', 'DELIVERED', 'RETURNING', 'RETURNED'];
+/** Finished stages only feed the history tab, so the newest page is enough there. */
+const HISTORY_STATUSES = ['DELIVERED', 'RETURNED'];
+const SHIPMENT_PAGE_SIZE = 50;
+const MAX_SHIPMENT_PAGES = 20;
+// Open work is read page by page so an old order is never hidden behind fifty newer ones (Session 2026-12-14, T130).
+async function shipmentsIn(api, status) {
+  const first = await api.listStaffShipments({ page: 0, size: SHIPMENT_PAGE_SIZE, status });
+  const items = [...(first?.items || [])];
+  if (HISTORY_STATUSES.includes(status)) return items;
+  const pages = Math.min(Number(first?.totalPages) || 1, MAX_SHIPMENT_PAGES);
+  for (let page = 1; page < pages; page += 1) {
+    const next = await api.listStaffShipments({ page, size: SHIPMENT_PAGE_SIZE, status });
+    items.push(...(next?.items || []));
+  }
+  return items;
+}
 // Delivery work first (shop delivery, then GHTK), then the counter (cash, pickup), then history (Thinh, 2026-11-20).
 // "Chờ nhận lại hàng" follows "Đã giao GHTK" (Session 2026-12-10, FR-08-073).
 const TABS = ['PREPARING', 'AWAITING_SHIPPER', 'MY_DELIVERIES', 'AWAITING_CARRIER', 'HANDED_OVER', 'AWAITING_RETURN', 'AWAITING_CASH', 'TO_HAND_OVER', 'HISTORY'];
@@ -81,8 +97,8 @@ export function StaffOrders({ initialTab }) {
   const [details, setDetails] = useState({});
   const desk = useResource(() => api.listStaffPickups(), []);
   const shipments = useResource(async () => {
-    const pages = await Promise.all(SHIPMENT_STATUSES.map(status => api.listStaffShipments({ page: 0, size: 50, status })));
-    return pages.flatMap(page => page?.items || []);
+    const lists = await Promise.all(SHIPMENT_STATUSES.map(status => shipmentsIn(api, status)));
+    return lists.flat();
   }, []);
   const branches = useResource(() => api.listBranches(), []);
   const branchNames = useMemo(() => new Map((branches.data?.items || branches.data || []).map(item => [String(item.id), item.name])), [branches.data]);
@@ -314,6 +330,8 @@ function ShipmentCard({ item, open, onToggle, busy, format, branchName, detail, 
     </div>
     {row.status === 'PREPARING' && ghtk?.creationState === 'FAILED' && <p className="order-hint warn" role="alert">{t('staff.ghtk.failed', { message: ghtk.creationError || '' })}</p>}
     {row.status === 'PREPARING' && ghtk?.creationState === 'UNKNOWN' && <p className="order-hint warn">{t('staff.ghtk.unknown')}</p>}
+    {/* FR-08-081: GHTK cancelled the order before pickup without the shop asking; Staff create it again. */}
+    {row.status === 'PREPARING' && ghtk?.live && ghtk.statusCode === -1 && !ghtk.label && !ghtk.creationState && <p className="order-hint warn" role="alert">{t('staff.ghtk.cancelled')}</p>}
     {next && <div className="order-actions"><button type="button" className="button primary" disabled={busy} onClick={() => onAdvance(item)}>{busy ? t('common.saving') : t(`staff.nextAction.${row.status}`)}</button></div>}
     {/* FR-08-073: GHTK returned the parcel; Staff confirm it is back, asked again. */}
     {staff && row.status === 'RETURNING' && <div className="order-actions"><button type="button" className="button primary" disabled={busy} onClick={() => onAct(item, { action: 'RECEIVED_BACK' }, 'RETURNED', true)}>{busy ? t('common.saving') : t('delivery.action.RECEIVED_BACK')}</button></div>}

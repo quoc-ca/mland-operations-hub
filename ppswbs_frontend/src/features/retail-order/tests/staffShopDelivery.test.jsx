@@ -81,6 +81,27 @@ describe('Shop delivery on the Staff page', () => {
     expect(within(colleague).getByRole('button', { name: 'Giao thành công' })).toBeInTheDocument();
   });
 
+  it('reads every page of open work so an old order is not hidden behind newer ones, but only the newest history', async () => {
+    role = 'STAFF';
+    const pageOf = (status, page) => ({ PREPARING: [shipment('new', 'PREPARING'), shipment('old', 'PREPARING')],
+      DELIVERED: [shipment('d1', 'DELIVERED'), shipment('d2', 'DELIVERED')] }[status] || [])[page];
+    const calls = mockFetch({
+      'GET /api/v1/staff/retail-pickups': json(200, []),
+      'GET /api/v1/staff/retail-shipments': call => {
+        const row = pageOf(call.query.status, Number(call.query.page));
+        return json(200, { items: row ? [row] : [], totalPages: pageOf(call.query.status, 0) ? 2 : 0 });
+      },
+      'GET /api/v1/product-selling-locations': json(200, []),
+    });
+    renderRoutes([{ path: '/staff/retail-orders', element: <StaffOrders initialTab="PREPARING" /> }], { path: '/staff/retail-orders' });
+
+    expect(await screen.findByText('ML-old')).toBeInTheDocument();
+    expect(screen.getByText('ML-new')).toBeInTheDocument();
+    const pages = status => calls.filter(call => call.query?.status === status).map(call => Number(call.query.page));
+    expect(pages('PREPARING')).toEqual([0, 1]);
+    expect(pages('DELIVERED')).toEqual([0]);
+  });
+
   it('lets Staff take a delivery after confirming it', async () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
     const calls = renderPage([shipment('a', 'AWAITING_SHIPPER')], { tab: 'AWAITING_SHIPPER' });

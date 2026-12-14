@@ -51,7 +51,8 @@ public class RetailPickupSwitchService {
     }
 
     /** Switches the order once; a repeated request returns the order as it is. */
-    @Transactional(isolation = Isolation.READ_COMMITTED)
+    // Session 2026-12-14: a switch waiting for GHTK to show the cancel keeps its request (FR-08-081).
+    @Transactional(isolation = Isolation.READ_COMMITTED, noRollbackFor = RetailSwitchPendingException.class)
     public RetailOrderHistoryView switchToPickup(Long memberId, String orderId) {
         RetailShipment shipment = shipments.lockByBranchOrderId(orderId)
             .filter(found -> Objects.equals(found.getGroupedCheckout().getMemberAccountId(), memberId))

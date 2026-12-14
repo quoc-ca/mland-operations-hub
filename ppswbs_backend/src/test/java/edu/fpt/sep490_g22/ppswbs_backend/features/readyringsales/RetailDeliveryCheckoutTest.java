@@ -119,6 +119,16 @@ class RetailDeliveryCheckoutTest {
     }
 
     @Test
+    void shopDeliveryWindowForAnOutOfZoneAddressMeansTheZoneChanged() {
+        catalogue(100, 2);
+        innerCity(false);
+        assertThatThrownBy(() -> service.preview(1L, preview(delivery(null, "ANY_TIME"))))
+            .isInstanceOfSatisfying(RetailConflictException.class,
+                exception -> assertThat(exception.code()).isEqualTo("RETAIL_DELIVERY_METHOD_CHANGED"));
+        verifyNoInteractions(quotes, loyalty, shippingQuotes);
+    }
+
+    @Test
     void outOfZoneGoodsOverTwentyMillionArePickupOnly() {
         catalogue(10_000_001, 2);
         innerCity(false);

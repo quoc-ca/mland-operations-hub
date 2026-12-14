@@ -41,6 +41,7 @@ class MemberRetailSignalMySqlIT {
     private static final Instant JULY = Instant.parse("2098-07-01T00:00:00Z");
     private static final Instant MID_JULY = Instant.parse("2098-07-15T00:00:00Z");
     private static final Instant AUGUST = Instant.parse("2098-08-01T00:00:00Z");
+    private static final Instant LONG_AGO = Instant.parse("2001-01-01T00:00:00Z");
 
     @Autowired private MemberRetailSignalFacade signals;
     @Autowired private AccountRepository accounts;
@@ -91,6 +92,57 @@ class MemberRetailSignalMySqlIT {
         });
     }
 
+    /** Review 2026-12-14: an order cancelled after payment (GHTK return, missed pickup, Staff cancel) stays PAID but is no purchase. */
+    @Test
+    void ordersCancelledAfterPaymentAreNeitherPurchasesNorBestSellers() {
+        rolledBack(() -> {
+            long base = ThreadLocalRandom.current().nextLong(7_000_000_000L, 7_900_000_000L);
+            long kept = base + 1;
+            long refunded = base + 2;
+            long member = member("cancelled");
+
+            order(member, JULY, new long[][] {{kept, 1}});
+            String cancelled = order(member, MID_JULY, new long[][] {{refunded, 9}});
+            entityManager.createQuery("update RetailOrder o set o.cancelledAt = :at where o.id = :id")
+                    .setParameter("at", AUGUST).setParameter("id", cancelled).executeUpdate();
+
+            assertThat(signals.paidLinesSince(member, SINCE)).containsExactly(new PurchasedLine(kept, JULY));
+            assertThat(signals.bestSellingVariants(SINCE, 10)).extracting(VariantSales::variantId)
+                    .contains(kept).doesNotContain(refunded);
+        });
+    }
+
+    /** 015 T041 (thinh 2026-12-14): every purchase excludes, with no time bound; unpaid and cancelled orders do not. */
+    @Test
+    void purchasedVariantIdsCoverEveryPaidOrderWithNoTimeBoundOnce() {
+        rolledBack(() -> {
+            long base = ThreadLocalRandom.current().nextLong(7_000_000_000L, 7_900_000_000L);
+            long recent = base + 1;
+            long old = base + 2;
+            long unpaid = base + 3;
+            long refunded = base + 4;
+            long othersOnly = base + 5;
+            long member = member("ever");
+            long other = member("ever-other");
+
+            order(member, AUGUST, new long[][] {{recent, 1}});
+            order(member, JULY, new long[][] {{recent, 2}});
+            order(member, LONG_AGO, new long[][] {{old, 1}});
+            order(member, null, new long[][] {{unpaid, 1}});
+            String cancelled = order(member, MID_JULY, new long[][] {{refunded, 1}});
+            entityManager.createQuery("update RetailOrder o set o.cancelledAt = :at where o.id = :id")
+                    .setParameter("at", AUGUST).setParameter("id", cancelled).executeUpdate();
+            order(other, JULY, new long[][] {{othersOnly, 1}});
+
+            assertThat(signals.purchasedVariantIds(member)).as("distinct, ascending, no time bound")
+                    .containsExactly(recent, old);
+            assertThat(signals.paidLinesSince(member, SINCE)).extracting(PurchasedLine::variantId)
+                    .as("the 90-day style read still has its bound").doesNotContain(old);
+            assertThat(signals.purchasedVariantIds(other)).containsExactly(othersOnly);
+            assertThat(signals.purchasedVariantIds(member("ever-nobody"))).isEmpty();
+        });
+    }
+
     @Test
     void cartLinesAreTheMembersOwnCurrentLines() {
         rolledBack(() -> {
@@ -122,7 +174,7 @@ class MemberRetailSignalMySqlIT {
     }
 
     /** One grouped checkout with one branch order; {@code paidAt == null} leaves it unpaid. Lines are {variant, qty}. */
-    private void order(long member, Instant paidAt, long[][] lines) {
+    private String order(long member, Instant paidAt, long[][] lines) {
         BigDecimal subtotal = new BigDecimal("100000");
         GroupedCheckout checkout = new GroupedCheckout(member, "pz-signal-" + UUID.randomUUID(), 1L, subtotal,
                 BigDecimal.ZERO, BigDecimal.ZERO);
@@ -141,5 +193,6 @@ class MemberRetailSignalMySqlIT {
                     .setParameter("id", order.getId())
                     .executeUpdate();
         }
+        return order.getId();
     }
 }

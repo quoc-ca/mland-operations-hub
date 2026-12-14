@@ -29,7 +29,8 @@ import java.util.function.Function;
  * lower product ID.
  *
  * <p>Selection: categories are filled in rank order; inside a category best-selling products come first (quantity
- * sold in the window, descending), then newest, then higher product ID. Purchased and in-cart products are never
+ * sold in the window, descending; the category's best sellers are candidates even when the newest-products read does
+ * not return them), then newest, then higher product ID. Purchased and in-cart products are never
  * shown. Remaining slots take best sellers, then new arrivals. At most {@link #MAX_ITEMS}, no product twice.
  */
 public final class InterestScorer {
@@ -152,11 +153,12 @@ public final class InterestScorer {
      * sellers, then new arrivals.
      *
      * @param interests     ranked categories from {@link #score}; empty when personalization is not ON
-     * @param candidatesOf  published, buyable products of one category; read for at most 8 categories that have an
-     *                      eligible product
+     * @param candidatesOf  published, buyable products of one category (for example the newest ones); read for at
+     *                      most 8 categories that have an eligible product
      * @param soldByProduct quantity sold in the window per product (absent = 0)
      * @param excluded      purchased and in-cart products, never shown
-     * @param bestSellers   published, buyable best sellers, best first
+     * @param bestSellers   published, buyable best sellers, best first; those sold in the window are also the first
+     *                      candidates of their own category, next to {@code candidatesOf}
      * @param newArrivals   supplies published, buyable products newest first, given the products to leave out and the
      *                      number still needed; called once, only when slots remain
      */
@@ -172,6 +174,15 @@ public final class InterestScorer {
                 .thenComparing(RecommendableProduct::createdAt, Comparator.reverseOrder())
                 .thenComparing(RecommendableProduct::productId, Comparator.reverseOrder());
 
+        // FR-010 (thinh 2026-12-14): a category's products sold in the window are its first candidates, so an older
+        // top seller outside the newest products of candidatesOf is not missed.
+        Map<Long, List<RecommendableProduct>> soldInCategory = new HashMap<>();
+        for (RecommendableProduct product : bestSellers) {
+            if (soldByProduct.getOrDefault(product.productId(), 0L) > 0) {
+                soldInCategory.computeIfAbsent(product.categoryId(), key -> new ArrayList<>()).add(product);
+            }
+        }
+
         // Categories take turns in rank order (one product each per round), so a strong category cannot take every
         // slot and a weaker interest such as a few views still shows (thinh 2026-12-01). At most 8 categories with an
         // eligible product are read: a ninth could never get a slot.
@@ -181,7 +192,12 @@ public final class InterestScorer {
                 break;
             }
             Signal reason = interest.reason();
-            List<RecommendableProduct> candidates = new ArrayList<>(candidatesOf.apply(interest.categoryId()));
+            Map<Long, RecommendableProduct> merged = new LinkedHashMap<>();
+            soldInCategory.getOrDefault(interest.categoryId(), List.of())
+                    .forEach(product -> merged.putIfAbsent(product.productId(), product));
+            candidatesOf.apply(interest.categoryId())
+                    .forEach(product -> merged.putIfAbsent(product.productId(), product));
+            List<RecommendableProduct> candidates = new ArrayList<>(merged.values());
             candidates.sort(inCategory);
             Deque<Pick> queue = new ArrayDeque<>();
             for (RecommendableProduct product : candidates) {

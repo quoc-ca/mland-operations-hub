@@ -61,6 +61,20 @@ export function createHomeReads(http) {
       return createHomeReads(http).fetchSessionsOfDay(day, locationId);
     },
 
+    /**
+     * Today's operations over the Manager's assigned branches (spec 010 FR-034, FR-035, Session 2026-12-14): one read per
+     * branch, summed, because the owner reads without a branch count every branch of the system. Check-in progress is
+     * kept only when every branch gave it. A branch that cannot be read fails the whole read: never a partial total.
+     */
+    fetchDayStripOfBranches: async (day, locationIds) => {
+      const reads = createHomeReads(http);
+      const parts = await Promise.all(locationIds.map(id => reads.fetchDayStrip(day, id)));
+      const sum = key => parts.reduce((total, part) => total + part[key], 0);
+      const strip = { date: day, sessions: sum('sessions'), cancelledSessions: sum('cancelledSessions') };
+      if (parts.every(part => part.expected != null)) return { ...strip, checkedIn: sum('checkedIn'), expected: sum('expected') };
+      return strip;
+    },
+
     /** Sessions of one Vietnam day, optionally for one branch; cancelled ones are counted separately. */
     fetchSessionsOfDay: async (day, locationId) => {
       const sessions = asList(await http('/api/v1/workshop-sessions', { query: { from: day, to: day, locationId } }));

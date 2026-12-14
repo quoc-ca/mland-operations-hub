@@ -1,7 +1,7 @@
 # Tasks: Personalized Product Recommendations
 
 **Date created**: 2026-12-01
-**Date updated**: 2026-12-01
+**Date updated**: 2026-12-14
 **Author**: thinh
 **Last updated by**: thinh
 
@@ -83,6 +83,8 @@ Agreed by Hồ Hoàng Quốc (home page) and Đặng Thị Khương (FE-02 list)
 - [x] T037 [owner: Khương] Frontend `usePreferredCategories`; `PublicProductListPage.jsx` sends the categories with no sort and no category filter and loads once (no note on the page, thinh 2026-12-01). Test `personalization/tests/forYouList.test.jsx`
 - [x] ~~T038~~ Home page strip: built, then removed at thinh's request (2026-12-01); `HomePage.jsx` reverted, `MemberRecommendationStrip` deleted
 - [x] T039 [owner: Quốc] `features/landing/HomePage.jsx`: the ready rings load after `usePreferredCategories` and use the Member order when there are interests (else `sort: newest` as before). Test `landing/HomePage.forYou.test.jsx`
+- [x] T040 [owner: thinh] Orders cancelled after payment are no purchase and no sale (FR-012, review 2026-12-14). Done 2026-12-14: `MemberRetailSignalRepository.findPaidLines` and `findBestSelling` add `o.cancelledAt is null`; `MemberRetailSignalMySqlIT#ordersCancelledAfterPaymentAreNeitherPurchasesNorBestSellers`.
+- [x] T041 [owner: thinh] Exclusion in every state, no time limit, and category best sellers (FR-003, FR-010, FR-020c, review 2026-12-14). Done 2026-12-14: (1) `RecommendationService.recommend` always excludes the current cart and every product ever bought; when not ON these are read only for exclusion (no paid lines with time, no views, no category lookup, no signal or reason). (2) New `MemberRetailSignalFacade.purchasedVariantIds` / `MemberRetailSignalRepository.findPurchasedVariantIds` (distinct variant IDs, `paymentState = PAID and cancelledAt is null`, no time bound); the 90-day `paidLinesSince` stays for scoring only. (3) `InterestScorer.select` adds the category's products sold in the window (from the existing best-seller read) to the 50 newest candidates of that category, so an older top seller is not missed; still one catalogue read per scored category. No FE-02 change. Tests: `RecommendationServiceTest` (`offAndNotAnsweredStillExcludeCartAndEverBoughtProductsWithoutUsingThemAsSignals`, `aPurchaseOutsideTheWindowIsExcludedButDoesNotScore`, `anOldBestSellerOfALargeCategoryIsItsFirstRecommendation`; OFF test no longer forbids the cart read), `InterestScorerTest` (`aCategoryBestSellerMissingFromItsNewestCandidatesStillComesFirst`, `anExcludedCategoryBestSellerIsNotShown`), `MemberRetailSignalFacadeImplTest#purchasedVariantIdsUseThePaidStateAndKeepTheRepositoryOrder`, `MemberRetailSignalMySqlIT#purchasedVariantIdsCoverEveryPaidOrderWithNoTimeBoundOnce`.
 
 ## Dependencies
 
@@ -96,11 +98,11 @@ Agreed by Hồ Hoàng Quốc (home page) and Đặng Thị Khương (FE-02 list)
 
 | Requirement | Tasks | Verification |
 | --- | --- | --- |
-| FR-001–006 | T020–T021, T025–T026 | T022, T026, quickstart 5, 9 |
-| FR-007–012 | T018–T020, T006, T008 | T019, T022 |
+| FR-001–006 | T020–T021, T025–T026, T041 | T022, T026, T041, quickstart 5, 9 |
+| FR-007–012 | T018–T020, T006, T008, T040, T041 | T019, T022, T040, T041 |
 | FR-013–017 | T014–T016, T027 | T016, T027, quickstart 6 |
 | FR-018–019, FR-021–022 | T010–T013, T028 | T013, T028, quickstart 7–8 |
-| FR-020–020c | T010, T020, T029–T030 | T013, T022, T030, quickstart 1–4 |
+| FR-020–020c | T010, T020, T029–T030, T041 | T013, T022, T030, T041, quickstart 1–4 |
 | FR-023 | T017 | T017, quickstart 10 |
 | FR-024 | T009 | T009 |
 | FR-025 | T012–T013 | T013 |

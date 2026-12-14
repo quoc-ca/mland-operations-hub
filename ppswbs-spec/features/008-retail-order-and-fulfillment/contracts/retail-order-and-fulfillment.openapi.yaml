@@ -571,7 +571,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: RETAIL_SWITCH_NOT_ALLOWED (the shop left or GHTK has the parcel)
+          description: RETAIL_SWITCH_NOT_ALLOWED (the shop left or GHTK has the parcel) or RETAIL_SWITCH_PENDING (GHTK has not shown the cancel yet; try again later)
           content:
             application/json:
               schema:
@@ -692,7 +692,10 @@ paths:
               $ref: '#/components/schemas/MarkRefundedRequest'
       responses:
         '200':
-          description: The refund, now REFUNDED with the Manager's name and time
+          description: >-
+            The refund, now REFUNDED with the Manager's name and time. A repeated confirmation of an
+            already REFUNDED request is a no-op and returns the stored code, Manager and time unchanged
+            (FR-08-072, Session 2026-12-14).
           content:
             application/json:
               schema:
@@ -704,7 +707,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: RETAIL_REFUND_CODE_INVALID (not 1–64 visible characters) or RETAIL_REFUND_STATE_INVALID (already refunded)
+          description: RETAIL_REFUND_CODE_INVALID (not 1–64 visible characters)
           content:
             application/json:
               schema:

@@ -55,9 +55,10 @@ import static org.mockito.Mockito.when;
 
 /**
  * 015 T022: {@link RecommendationService} orchestration (WF-05) over an in-memory catalogue behind mocked FE-02 and
- * FE-08 facades: two Members get different strips from their own activity; OFF reads no personal data and shows only
- * best sellers/new arrivals; views are read on every call so deleted views are not used; unpublished products neither
- * score (as views) nor appear; purchased and in-cart products are excluded and passed to the catalogue query.
+ * FE-08 facades: two Members get different strips from their own activity; OFF uses no personal signal and shows only
+ * best sellers/new arrivals, yet still leaves out cart and ever-bought products (T041); views are read on every call so
+ * deleted views are not used; unpublished products neither score (as views) nor appear; purchased and in-cart products
+ * are excluded and passed to the catalogue query; a large category's old best seller comes first (T041).
  */
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
@@ -102,6 +103,7 @@ class RecommendationServiceTest {
         when(retail.bestSellingVariants(any(), anyInt())).thenReturn(List.of(
                 new VariantSales(3101, 9), new VariantSales(9901, 5)));
         when(retail.paidLinesSince(anyLong(), any())).thenReturn(List.of());
+        when(retail.purchasedVariantIds(anyLong())).thenReturn(List.of());
         when(retail.currentCartLines(anyLong())).thenReturn(List.of());
         when(views.findByMemberAccountIdAndViewedAtAfterOrderByViewedAtDesc(anyLong(), any())).thenReturn(List.of());
         state(A, PersonalizationState.ON);
@@ -189,8 +191,9 @@ class RecommendationServiceTest {
         assertThat(a.picks().getFirst().product().productId()).isNotEqualTo(b.picks().getFirst().product().productId());
     }
 
+    /** T041 (thinh 2026-12-14): when not ON, cart and ever-bought variants are read for FR-003 only, nothing else. */
     @Test
-    void offReadsNoPersonalDataAndShowsBestSellersThenNewArrivalsOnly() {
+    void offUsesNoPersonalSignalAndShowsBestSellersThenNewArrivalsOnly() {
         state(A, PersonalizationState.OFF);
         state(B, PersonalizationState.NOT_ANSWERED);
 
@@ -207,9 +210,74 @@ class RecommendationServiceTest {
             assertThat(selection.picks()).hasSize(6);
         }
         verify(retail, never()).paidLinesSince(anyLong(), any());
-        verify(retail, never()).currentCartLines(anyLong());
         verify(views, never()).findByMemberAccountIdAndViewedAtAfterOrderByViewedAtDesc(anyLong(), any());
         verify(catalogue, never()).categoriesOfProducts(anyCollection());
+    }
+
+    /** T041 (thinh 2026-12-14): FR-003/SC-003 hold when not ON; cart and purchases exclude but never score or name. */
+    @Test
+    void offAndNotAnsweredStillExcludeCartAndEverBoughtProductsWithoutUsingThemAsSignals() {
+        state(A, PersonalizationState.OFF);
+        state(B, PersonalizationState.NOT_ANSWERED);
+        for (long member : List.of(A, B)) {
+            // 31 is the only best seller, 41 the newest product.
+            when(retail.purchasedVariantIds(member)).thenReturn(List.of(variant(31)));
+            when(retail.currentCartLines(member)).thenReturn(List.of(new CartLineSignal(variant(41), daysAgo(0))));
+        }
+
+        for (long member : List.of(A, B)) {
+            Selection selection = service.recommend(member);
+
+            assertThat(selection.personalized()).isFalse();
+            assertThat(ids(selection)).doesNotContain(31L, 41L).containsExactly(12L, 22L, 21L, 11L);
+            assertThat(selection.picks()).extracting(Pick::reason).containsOnly(ReasonCode.NEW_ARRIVAL);
+            assertThat(selection.picks()).allSatisfy(pick -> assertThat(pick.sourceProductId()).isNull());
+        }
+        ArgumentCaptor<RecommendableQuery> queries = ArgumentCaptor.forClass(RecommendableQuery.class);
+        verify(catalogue, atLeastOnce()).listRecommendable(queries.capture());
+        assertThat(queries.getAllValues()).allSatisfy(q -> assertThat(q.excludeProductIds()).contains(31L, 41L));
+        verify(retail, never()).paidLinesSince(anyLong(), any());
+        verify(views, never()).findByMemberAccountIdAndViewedAtAfterOrderByViewedAtDesc(anyLong(), any());
+        verify(catalogue, never()).categoriesOfProducts(anyCollection());
+    }
+
+    /** T041 (thinh 2026-12-14): a purchase older than 90 days still excludes its product but is no signal. */
+    @Test
+    void aPurchaseOutsideTheWindowIsExcludedButDoesNotScore() {
+        when(retail.purchasedVariantIds(A)).thenReturn(List.of(variant(22)));
+        when(views.findByMemberAccountIdAndViewedAtAfterOrderByViewedAtDesc(eq(A), any())).thenReturn(List.of(
+                MemberProductView.of(A, 21, daysAgo(1))));
+
+        Selection selection = service.recommend(A);
+
+        assertThat(selection.picks().getFirst().product().productId()).isEqualTo(21L);
+        assertThat(selection.picks().getFirst().reason()).isEqualTo(ReasonCode.VIEWED);
+        assertThat(ids(selection)).doesNotContain(22L);
+        assertThat(selection.picks()).extracting(Pick::reason).doesNotContain(ReasonCode.PURCHASED);
+        verify(retail).paidLinesSince(A, NOW.minus(Duration.ofDays(90)));
+    }
+
+    /** T041 (thinh 2026-12-14): FR-010 in a category with more than 50 products; the old top seller comes first. */
+    @Test
+    void anOldBestSellerOfALargeCategoryIsItsFirstRecommendation() {
+        // Category 50: product 500 created 400 days ago (top seller), then 55 newer products 501–555.
+        add(new Item(500, 50, true, true, 400));
+        for (long id = 501; id <= 555; id++) {
+            add(new Item(id, 50, true, true, id - 500));
+        }
+        when(retail.bestSellingVariants(any(), anyInt())).thenReturn(List.of(new VariantSales(variant(500), 12)));
+        when(views.findByMemberAccountIdAndViewedAtAfterOrderByViewedAtDesc(eq(A), any())).thenReturn(List.of(
+                MemberProductView.of(A, 555, daysAgo(1))));
+
+        Selection selection = service.recommend(A);
+
+        assertThat(ids(selection)).startsWith(500L, 501L, 502L).hasSize(8);
+        assertThat(selection.picks().getFirst().reason()).isEqualTo(ReasonCode.VIEWED);
+        assertThat(selection.picks().getFirst().sourceProductId()).isEqualTo(555L);
+        ArgumentCaptor<RecommendableQuery> queries = ArgumentCaptor.forClass(RecommendableQuery.class);
+        verify(catalogue).listRecommendable(queries.capture());
+        assertThat(queries.getValue().categoryIds()).containsExactly(50L);
+        assertThat(queries.getValue().limit()).isEqualTo(RecommendableQuery.MAX_LIMIT);
     }
 
     @Test
@@ -288,6 +356,7 @@ class RecommendationServiceTest {
             assertThat(interests.categoryIds()).isEmpty();
             assertThat(interests.bestSellerProductIds()).isEmpty();
         }
+        verify(retail, never()).purchasedVariantIds(anyLong());
         verify(retail, never()).paidLinesSince(anyLong(), any());
         verify(retail, never()).currentCartLines(anyLong());
         verify(views, never()).findByMemberAccountIdAndViewedAtAfterOrderByViewedAtDesc(anyLong(), any());

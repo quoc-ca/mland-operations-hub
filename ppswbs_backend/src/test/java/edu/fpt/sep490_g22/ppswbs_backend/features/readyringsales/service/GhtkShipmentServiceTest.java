@@ -48,6 +48,7 @@ class GhtkShipmentServiceTest {
     @BeforeEach
     void configuredAndPaid() {
         properties.setEnabled(true);
+        properties.setSwitchCancelWaitMs(0);
         properties.setPickupName("Mland");
         properties.setPickupTel("0911222333");
         connection.setToken("token");
@@ -263,6 +264,93 @@ class GhtkShipmentServiceTest {
     }
 
     @Test
+    void aSwitchWaitsForGhtkToShowTheCancelInsteadOfSayingGhtkHasTheParcel() {
+        created();
+        gateway.byLabel.put("S1.A1.100", new GhtkShipmentGateway.Status("S1.A1.100", "order-1-1", 2, NOW));
+        gateway.afterCancelReads.addAll(List.of(2, 2, -1));
+
+        service.releaseForSwitch(shipment);
+
+        assertThat(gateway.cancelled).containsExactly("S1.A1.100");
+        assertThat(gateway.afterCancelReads).isEmpty();
+    }
+
+    @Test
+    void aCancelGhtkHasNotShownYetAsksToTryAgainLaterAndNeverSaysGhtkHasTheParcel() {
+        created();
+        gateway.byLabel.put("S1.A1.100", new GhtkShipmentGateway.Status("S1.A1.100", "order-1-1", 2, NOW));
+        gateway.afterCancelReads.addAll(List.of(2, 2, 12, 2));
+
+        assertThatThrownBy(() -> service.releaseForSwitch(shipment)).isInstanceOf(RetailConflictException.class)
+            .satisfies(ex -> assertThat(((RetailConflictException) ex).code()).isEqualTo("RETAIL_SWITCH_PENDING"))
+            .hasMessageContaining("GHTK chưa xác nhận");
+        assertThat(gateway.afterCancelReads).isEmpty();
+
+        // A later press finds the order cancelled at GHTK and switches without cancelling again.
+        gateway.byLabel.put("S1.A1.100", new GhtkShipmentGateway.Status("S1.A1.100", "order-1-1", -1, NOW));
+        service.releaseForSwitch(shipment);
+        assertThat(gateway.cancelled).containsExactly("S1.A1.100");
+    }
+
+    @Test
+    void aSwitchWaitingForGhtkIsFinishedByGhtksCancelInsteadOfGoingBackToPreparing() {
+        created();
+        gateway.byLabel.put("S1.A1.100", new GhtkShipmentGateway.Status("S1.A1.100", "order-1-1", 2, NOW));
+        gateway.afterCancelReads.addAll(List.of(2, 2, 2, 2));
+        assertThatThrownBy(() -> service.releaseForSwitch(shipment)).isInstanceOf(RetailSwitchPendingException.class);
+        assertThat(shipment.switchRequestedBy("S1.A1.100")).contains(1L);
+
+        // Minutes later the status job reads -1: the Member's switch is finished, Staff never pack it again.
+        gateway.byLabel.put("S1.A1.100", new GhtkShipmentGateway.Status("S1.A1.100", "order-1-1", -1, NOW));
+        service.sync("ship-1");
+
+        assertThat(shipment.getStatus()).isEqualTo(RetailShipmentStatus.SWITCHED_TO_PICKUP);
+        assertThat(shipment.getGhtkCreationRound()).isEqualTo(1);
+        assertThat(shipment.getBranchOrder().getSwitchedToPickupAt()).isNotNull();
+        assertThat(shipment.getBranchOrder().getFulfilmentState()).isEqualTo("READY_FOR_PICKUP");
+        assertThat(shipment.getBranchOrder().isPickupReadyConfirmed()).isTrue();
+        verify(refunds).request(shipment.getBranchOrder(), RetailRefundCause.SWITCHED_TO_PICKUP, NOW);
+    }
+
+    @Test
+    void aCancelTheShopNeverAskedForStillGoesBackToPreparing() {
+        created();
+        gateway.byLabel.put("S1.A1.100", new GhtkShipmentGateway.Status("S1.A1.100", "order-1-1", -1, NOW));
+
+        service.sync("ship-1");
+
+        assertThat(shipment.getStatus()).isEqualTo(RetailShipmentStatus.PREPARING);
+        assertThat(shipment.getBranchOrder().getSwitchedToPickupAt()).isNull();
+    }
+
+    @Test
+    void aParcelGhtkAlreadyHasIsRefusedWithoutSendingACancel() {
+        created();
+        gateway.byLabel.put("S1.A1.100", new GhtkShipmentGateway.Status("S1.A1.100", "order-1-1", 3, NOW));
+
+        assertThatThrownBy(() -> service.releaseForSwitch(shipment)).isInstanceOf(RetailConflictException.class)
+            .satisfies(ex -> assertThat(((RetailConflictException) ex).code()).isEqualTo("RETAIL_SWITCH_NOT_ALLOWED"));
+        assertThat(gateway.cancelled).isEmpty();
+    }
+
+    @Test
+    void aSwitchCancelsAnOrderGhtkShowedOnlyAfterTheJobMarkedItFailed() {
+        gateway.creates.add(new GhtkShipmentGateway.Unknown("timeout"));
+        service.createAtPacking(shipment, 9L, "STAFF#9");
+        service.sync("ship-1");
+        assertThat(shipment.getGhtkCreationState()).isEqualTo("FAILED");
+
+        // GHTK had the order after all: the switch finds it by partner id and cancels it.
+        gateway.byPartnerId.put("order-1-1", new GhtkShipmentGateway.Status("S1.A1.100", "order-1-1", 2, NOW));
+        gateway.byLabel.put("S1.A1.100", new GhtkShipmentGateway.Status("S1.A1.100", "order-1-1", 2, NOW));
+        gateway.afterCancel = -1;
+
+        service.releaseForSwitch(shipment);
+
+        assertThat(gateway.cancelled).containsExactly("S1.A1.100");
+    }
+
+    @Test
     void aSimulatedShipmentNeverCallsGhtkOnASwitch() {
         service.releaseForSwitch(shipment);
         assertThat(gateway.cancelled).isEmpty();
@@ -280,7 +368,13 @@ class GhtkShipmentServiceTest {
         int reads;
 
         @Override public CreateOutcome create(CreateRequest request) { requests.add(request); return creates.remove(); }
-        @Override public Optional<Status> findByLabel(String label) { reads++; return Optional.ofNullable(byLabel.get(label)); }
+        /** Statuses GHTK shows on the reads after a cancel, one per read (its status lags behind the cancel). */
+        final Queue<Integer> afterCancelReads = new ArrayDeque<>();
+        @Override public Optional<Status> findByLabel(String label) {
+            reads++;
+            if (cancelled.contains(label) && !afterCancelReads.isEmpty()) byLabel.put(label, new Status(label, null, afterCancelReads.remove(), NOW));
+            return Optional.ofNullable(byLabel.get(label));
+        }
         @Override public Optional<Status> findByPartnerOrderId(String id) { reads++; return Optional.ofNullable(byPartnerId.get(id)); }
         @Override public void cancel(String label) {
             cancelled.add(label);

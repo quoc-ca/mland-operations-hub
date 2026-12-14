@@ -797,6 +797,45 @@ carriage part (insurance 0.5% of a declared value from 1,000,000 VND).
   xem hàng). The tag 11 named in Session 2026-12-09 is not in GHTK's list; "cho
   xem hàng" is tag 10 (api.ghtk.vn, read 2026-12-11).
 
+### Session 2026-12-14 (switch to pickup found by ST_RO_10)
+
+- Q: Can Staff hand over a packed delivery order the Member switched to pickup? →
+  A: Yes, at once (Thinh, 2026-12-14). The 2026-12-14 run refused "Giao cho
+  khách" with 409 because the counter looked only for a "Đã chuẩn bị xong"
+  record, which a switched order never has. The order's own readiness now
+  allows the handover (FR-08-068); preparing it again stays refused.
+- Q: What does the Member see when GHTK has not shown the cancel yet? → A: "Đã gửi
+  yêu cầu huỷ tới GHTK nhưng GHTK chưa xác nhận. Đơn sẽ tự chuyển sang nhận tại
+  cửa hàng khi GHTK huỷ xong; bạn cũng có thể thử lại sau ít phút." with
+  `RETAIL_SWITCH_PENDING` (Thinh, 2026-12-14). GHTK's status lagged behind the
+  cancel, so a parcel GHTK had not picked up was refused as "GHTK đã lấy hàng"
+  (FR-08-081).
+- Q: What happens to that cancel afterwards? → A: The switch is finished by
+  GHTK (Thinh, 2026-12-14, review). The cancel already went to GHTK, so the
+  server keeps the Member's request (history action `SWITCH_REQUESTED`) and
+  answers 409 `RETAIL_SWITCH_PENDING` without undoing it. When the webhook or
+  the status job then reads -1 for that GHTK order, the shipment ends in
+  `SWITCHED_TO_PICKUP` and the order is ready for pickup with its fee refund,
+  as if the switch had gone through; it never goes back to `PREPARING`. A
+  status that already shows GHTK has the parcel refuses the switch before any
+  cancel is sent.
+- Q: The status job marked the GHTK order failed and GHTK showed it only later;
+  can the Member still switch? → A: Yes (Thinh, 2026-12-14, review). Without a
+  label the server looks the order up by our partner order id, so that order
+  is cancelled like any other instead of being left alive at GHTK.
+- Q: The shop-delivery zone changed between the screen and "Đặt hàng"; what
+  does checkout answer? → A: `RETAIL_DELIVERY_METHOD_CHANGED` in both
+  directions (Thinh, 2026-12-14, review). A shop-delivery window sent for an
+  address now outside the zone means the same as a GHTK quote id sent for one
+  inside it; a missing GHTK quote without a window keeps "Chưa có phí giao hàng
+  GHTK cho địa chỉ này".
+- Q: Can an old open shipment drop off the Staff page? → A: No (Thinh,
+  2026-12-14, review). The page reads every page of each open state; only the
+  finished states (`DELIVERED`, `RETURNED`) keep the newest 50 for history.
+- Q: What does a repeated "Đã hoàn tiền" return? → A: 200 with the stored
+  refund unchanged, as FR-08-072 says; the contract no longer lists
+  `RETAIL_REFUND_STATE_INVALID` for it (Thinh, 2026-12-14, review).
+
 ### Session 2026-12-13 (Retirement of simulated `CARRIER` role, `/carrier*` portal & legacy `GHTK` custom orders — Migrations `V237`, `V238`)
 
 - Following FE-008 migration to live GHTK API & webhook integration (`FR-08-079..086`) and FE-004 migration to `PICKUP` + inner-city `SHOP_DELIVERY`, the `CARRIER` account role, `CustomShipmentCarrierPort`, `/api/v1/carrier/shipments`, and browser routes `/carrier`, `/carrier/orders`, `/carrier/stats` are permanently removed across backend, DB (`V237__remove_carrier_role.sql`), frontend, and OpenAPI contracts. In `V238__remove_legacy_ghtk_custom_orders.sql`, any remaining legacy `GHTK` custom-order / `READY_FOR_CARRIER` / `HANDED_TO_CARRIER` records and UI/backend compatibility paths are also deleted.
@@ -1657,7 +1696,8 @@ Switching to pickup, pickup hold, GHTK returns
   `PREPARING`, `AWAITING_SHIPPER`, `SCHEDULING` or `SCHEDULED`,
   or a `GHTK` shipment is `PREPARING` or `READY_FOR_CARRIER`. The switch MUST end the
   shipment in `SWITCHED_TO_PICKUP` and make the branch order a pickup order:
-  ready for pickup at once when the parcel was already packed, otherwise after
+  ready for pickup at once when the parcel was already packed (Staff then hand
+  it over without preparing it again, Session 2026-12-14), otherwise after
   Staff finish preparing it. A refund request for the delivery fee MUST be
   created only when no attempt was started (for `GHTK`: always, since the
   courier never collected it). The fulfilment method stays recorded as the original one with
@@ -1772,10 +1812,16 @@ Live GHTK shipments (Session 2026-12-11, approved by Tech Lead Phan Sơn)
   (FR-08-026). While `PREPARING` the Member may still switch to pickup.
 - **FR-08-081**: When the Member switches a live `READY_FOR_CARRIER` shipment to
   pickup (FR-08-068), the server MUST cancel the GHTK order and then read its
-  status; only status -1 lets the switch go on. Otherwise it MUST refuse with
-  `RETAIL_SWITCH_NOT_ALLOWED` (GHTK already has the parcel), or with
-  `RETAIL_INTEGRATION_UNAVAILABLE` when GHTK cannot be reached. A GHTK
-  cancellation the shop did not ask for, before pickup, MUST move the shipment
+  status, again a few times a short while apart while GHTK still shows a status
+  before pickup (1, 2, 7, 8, 12) or none; only status -1 lets the switch go on.
+  Otherwise it MUST refuse with `RETAIL_SWITCH_PENDING` when the status is
+  still one before pickup or unreadable ("Đã gửi yêu cầu huỷ tới GHTK nhưng GHTK
+  chưa xác nhận. Đơn sẽ tự chuyển sang nhận tại cửa hàng khi GHTK huỷ xong; bạn
+  cũng có thể thử lại sau ít phút.", Session 2026-12-14; the request is kept and GHTK's
+  -1 finishes the switch), with `RETAIL_SWITCH_NOT_ALLOWED` when GHTK already
+  has the parcel (read before any cancel is sent), or with `RETAIL_INTEGRATION_UNAVAILABLE`
+  when GHTK cannot be reached. A GHTK
+  cancellation the shop did not ask for (no pending Member switch), before pickup, MUST move the shipment
   back to `PREPARING` (action `GHTK_CANCELLED`), raise the round, and show Staff
   "GHTK đã huỷ đơn" so they press "Đã chuẩn bị xong" again.
 - **FR-08-082**: The webhook and the status job MUST apply GHTK's status with

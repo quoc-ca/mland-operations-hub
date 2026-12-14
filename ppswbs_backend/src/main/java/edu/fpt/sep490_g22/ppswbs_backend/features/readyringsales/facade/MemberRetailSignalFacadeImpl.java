@@ -31,6 +31,12 @@ class MemberRetailSignalFacadeImpl implements MemberRetailSignalFacade {
 
     @Override
     @Transactional(readOnly = true)
+    public List<Long> purchasedVariantIds(long memberAccountId) {
+        return List.copyOf(signals.findPurchasedVariantIds(memberAccountId, PaymentState.PAID));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<CartLineSignal> currentCartLines(long memberAccountId) {
         return signals.findCartLines(memberAccountId).stream()
                 .map(row -> new CartLineSignal(row.getVariantId(), row.getAddedAt()))

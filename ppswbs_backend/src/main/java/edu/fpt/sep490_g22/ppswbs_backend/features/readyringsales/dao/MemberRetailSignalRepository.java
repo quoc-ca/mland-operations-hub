@@ -35,11 +35,18 @@ public interface MemberRetailSignalRepository extends Repository<OrderItem, Stri
 
     @Query("select i.variantId as variantId, o.paidAt as paidAt "
             + "from OrderItem i join i.retailOrder o join o.groupedCheckout c "
-            + "where c.memberAccountId = :memberId and o.paymentState = :paid "
+            + "where c.memberAccountId = :memberId and o.paymentState = :paid and o.cancelledAt is null "
             + "and o.paidAt is not null and o.paidAt >= :since "
             + "order by o.paidAt asc, i.variantId asc")
     List<PaidLineView> findPaidLines(@Param("memberId") Long memberId, @Param("paid") PaymentState paid,
                                      @Param("since") Instant since);
+
+    /** Every size the Member ever bought: the paid filter of {@link #findPaidLines} with no time bound, distinct. */
+    @Query("select distinct i.variantId "
+            + "from OrderItem i join i.retailOrder o join o.groupedCheckout c "
+            + "where c.memberAccountId = :memberId and o.paymentState = :paid and o.cancelledAt is null "
+            + "order by i.variantId asc")
+    List<Long> findPurchasedVariantIds(@Param("memberId") Long memberId, @Param("paid") PaymentState paid);
 
     @Query("select l.variantId as variantId, l.createdAt as addedAt "
             + "from CartLine l join l.cart c "
@@ -49,7 +56,7 @@ public interface MemberRetailSignalRepository extends Repository<OrderItem, Stri
 
     @Query("select i.variantId as variantId, sum(i.quantity) as quantity "
             + "from OrderItem i join i.retailOrder o "
-            + "where o.paymentState = :paid and o.paidAt is not null and o.paidAt >= :since "
+            + "where o.paymentState = :paid and o.cancelledAt is null and o.paidAt is not null and o.paidAt >= :since "
             + "group by i.variantId "
             + "order by sum(i.quantity) desc, i.variantId asc")
     List<VariantSalesView> findBestSelling(@Param("paid") PaymentState paid, @Param("since") Instant since,

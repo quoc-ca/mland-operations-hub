@@ -1,6 +1,7 @@
 package edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.service;
 
 import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.dao.RetailShipmentRepository;
+import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.entity.PaymentState;
 import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.entity.RetailOrder;
 import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.entity.RetailRefundCause;
 import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.entity.RetailShipment;
@@ -123,26 +124,76 @@ public class GhtkShipmentService {
         });
     }
 
+    /** GHTK statuses before the shipper has the parcel (FR-08-082: the shipment stays READY_FOR_CARRIER). */
+    static final Set<Integer> NOT_PICKED_UP = Set.of(1, 2, 7, 8, 12);
+
     /**
      * FR-08-081: before a live GHTK order turns into a pickup, GHTK must have cancelled it. GHTK's answer to a cancel is
-     * not reliable, so the status is read afterwards; only -1 lets the switch go on.
+     * not reliable and its status may lag behind the cancel, so the status is read a few times; only -1 lets the switch
+     * go on. A status after pickup refuses the switch before any cancel is sent. When GHTK still shows a status before
+     * pickup (or none) after the cancel, the switch request is kept and {@link RetailSwitchPendingException} is thrown
+     * without rolling back: GHTK's -1 then finishes the switch (Session 2026-12-14).
      */
-    @Transactional(propagation = Propagation.MANDATORY)
+    @Transactional(propagation = Propagation.MANDATORY, noRollbackFor = RetailSwitchPendingException.class)
     public void releaseForSwitch(RetailShipment shipment) {
         if (shipment.isShopDelivery() || !shipment.isLiveGhtk()
             || !shipment.getStatus().canAdvanceTo(shipment.getFulfilmentMethod(), RetailShipmentStatus.SWITCHED_TO_PICKUP)) {
             return;
         }
         String label = shipment.getGhtkLabel();
-        if (label == null && shipment.isGhtkCreationUnknown()) {
+        // A creation left UNKNOWN, or turned FAILED by the job before GHTK showed it, may still exist at GHTK: look it up by
+        // partner id so a switch never leaves a live GHTK order behind (review 2026-12-14).
+        if (label == null && shipment.getGhtkPartnerOrderId() != null) {
             label = gateway.findByPartnerOrderId(shipment.getGhtkPartnerOrderId()).map(GhtkShipmentGateway.Status::label).orElse(null);
         }
         if (label == null) return;
-        if (statusOf(label) == -1) return;
+        int status = statusOf(label);
+        if (status == -1) return;
+        if (status != Integer.MIN_VALUE && !NOT_PICKED_UP.contains(status)) throw switchNotAllowed();
         gateway.cancel(label);
-        if (statusOf(label) != -1) {
-            throw new RetailConflictException("RETAIL_SWITCH_NOT_ALLOWED",
-                "GHTK đã lấy hàng, đơn không còn chuyển sang nhận tại cửa hàng được.");
+        status = statusOf(label);
+        for (int read = 1; read < Math.max(1, properties.getSwitchCancelReads()) && status != -1
+            && (status == Integer.MIN_VALUE || NOT_PICKED_UP.contains(status)); read++) {
+            pause(properties.getSwitchCancelWaitMs());
+            status = statusOf(label);
+        }
+        if (status == -1) return;
+        if (status == Integer.MIN_VALUE || NOT_PICKED_UP.contains(status)) {
+            Long memberId = shipment.getGroupedCheckout().getMemberAccountId();
+            shipment.switchCancelRequested(label, memberId, "MEMBER#" + memberId);
+            throw new RetailSwitchPendingException();
+        }
+        throw switchNotAllowed();
+    }
+
+    private static RetailConflictException switchNotAllowed() {
+        return new RetailConflictException("RETAIL_SWITCH_NOT_ALLOWED",
+            "GHTK đã lấy hàng, đơn không còn chuyển sang nhận tại cửa hàng được.");
+    }
+
+    /**
+     * FR-08-081 (Session 2026-12-14): GHTK shows -1 for an order the Member asked to switch to pickup, so the switch the
+     * Member asked for is finished here, as {@link RetailPickupSwitchService} would: the parcel is packed, so the order
+     * is ready for pickup at once with its delivery-fee refund. False when the order can no longer switch.
+     */
+    private boolean finishRequestedSwitch(RetailShipment shipment, Long memberId, Instant now) {
+        RetailOrder order = shipment.getBranchOrder();
+        if (memberId == null || order.getPaymentState() != PaymentState.PAID || order.getCancelledAt() != null
+            || order.isPickup()) {
+            return false;
+        }
+        shipment.switchToPickup(memberId, "MEMBER#" + memberId);
+        order.switchToPickup(now, true);
+        refunds.request(order, RetailRefundCause.SWITCHED_TO_PICKUP, now);
+        return true;
+    }
+
+    private static void pause(long millis) {
+        if (millis <= 0) return;
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
         }
     }
 
@@ -188,6 +239,8 @@ public class GhtkShipmentService {
         RetailOrder order = shipment.getBranchOrder();
         if (code == -1) {
             if (shipment.getStatus() == READY_FOR_CARRIER) {
+                Long requestedBy = shipment.switchRequestedBy(shipment.getGhtkLabel()).orElse(null);
+                if (requestedBy != null && finishRequestedSwitch(shipment, requestedBy, now)) return;
                 shipment.ghtkCancelled(reasonCode);
                 order.syncShipmentFulfilmentState(shipment.getStatus());
             }
