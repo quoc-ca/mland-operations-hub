@@ -7,6 +7,7 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.dao.AccountR
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.dao.InternalAccountProvisioningRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.dto.request.AccountSuspendRequest;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.dto.request.InternalAccountCreateRequest;
+import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.dto.request.InternalProvisionableRole;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.dto.request.ProfileUpdateRequest;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.entity.Account;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.entity.enums.AccountRole;
@@ -114,7 +115,7 @@ class AccountManagementIntegrationTests {
 
         String idemKey = UUID.randomUUID().toString();
         InternalAccountCreateRequest request = InternalAccountCreateRequest.builder()
-            .role(AccountRole.STAFF)
+            .role(InternalProvisionableRole.STAFF)
             .email("staff.test@mland.vn")
             .fullName("Nguyen Van A")
             .phone("0987654321")
@@ -146,7 +147,7 @@ class AccountManagementIntegrationTests {
 
         // Call 3: Changed payload with same key returns 409
         InternalAccountCreateRequest conflictRequest = InternalAccountCreateRequest.builder()
-            .role(AccountRole.STAFF)
+            .role(InternalProvisionableRole.STAFF)
             .email("staff.test@mland.vn")
             .fullName("Nguyen Van A")
             .phone("0987654321")

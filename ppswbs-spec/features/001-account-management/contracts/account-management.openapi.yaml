@@ -320,17 +320,15 @@ paths:
 
   /api/v1/internal-accounts:
     post:
-      summary: Create internal Staff, Manager, or CARRIER account
+      summary: Create internal Staff or Manager account
       description: >
         Admin creates a Staff or Manager account with required email in PENDING_SETUP state
-        and mandatory FE-007 invitation, or an ACTIVE
-        CARRIER account with a Firebase email/password identity. CARRIER requires
-        email, password, fullName and phone, and must omit locationIds; it receives
-        no invitation. The password is write-only and is never returned.
-        Staff/Manager must not send password. Requires an Idempotency-Key header; a
+        and mandatory FE-007 invitation. Staff/Manager must not send password. Requires an Idempotency-Key header; a
         changed payload with the same key returns 409. Email collision must first be
         resolved by the R-INV flow. Invitation creation starts the 48-hour setup window.
         Validates workshopLocationId(s) against authoritative Workshop Location facade.
+        Any role outside {STAFF, MANAGER} (including MEMBER, ADMIN, retired CARRIER, unknown string, empty, or null)
+        is rejected at request validation/deserialization with 400 VALIDATION_ERROR and creates no Account audit event.
       operationId: createInternalAccount
       security:
         - bearerAuth: []
@@ -351,7 +349,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/InternalAccountSummaryResponse'
         '400':
-          $ref: '#/components/responses/ValidationError'
+          description: Bad request / validation or deserialization failure (including role outside {STAFF, MANAGER}, invalid email, password field present, or invalid location count; returns ErrorResponse with code VALIDATION_ERROR; fieldErrors is optional on deserialization errors and runs before Admin role check)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '401':
           $ref: '#/components/responses/UnauthorizedError'
         '403':
@@ -385,7 +387,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/InternalAccountSummaryResponse'
         '400':
-          $ref: '#/components/responses/ValidationError'
+          description: Bad request / validation or deserialization failure (including role outside {STAFF, MANAGER}, invalid email, password field present, or invalid location count; returns ErrorResponse with code VALIDATION_ERROR; fieldErrors is optional on deserialization errors and runs before Admin role check)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '401':
           $ref: '#/components/responses/UnauthorizedError'
         '403':
@@ -455,7 +461,7 @@ paths:
   /api/v1/accounts/{id}/profile:
     put:
       summary: Admin update internal account profile
-      description: Updates full name and phone for a Staff, Manager, or CARRIER account. Requires optimistic lock version.
+      description: Updates full name and phone for a Staff or Manager account. Requires optimistic lock version.
       operationId: updateAccountProfileAdmin
       security:
         - bearerAuth: []
@@ -943,9 +949,15 @@ components:
         - MEMBER
         - STAFF
         - MANAGER
-        - CARRIER
         - ADMIN
       description: Canonical fixed business roles. Exactly one per account.
+
+    InternalProvisionableRole:
+      type: string
+      enum:
+        - STAFF
+        - MANAGER
+      description: Allowed roles when provisioning an internal account via POST /api/v1/internal-accounts.
 
     AccountStatus:
       type: string
@@ -1251,19 +1263,13 @@ components:
         - fullName
       properties:
         role:
-          $ref: '#/components/schemas/AccountRole'
-          description: Must be STAFF, MANAGER, or CARRIER. CARRIER requires email, password, fullName, and phone, and must omit locationIds. STAFF/MANAGER retain their existing location requirement.
+          $ref: '#/components/schemas/InternalProvisionableRole'
+          description: Must be STAFF or MANAGER; any other value (MEMBER, ADMIN, retired CARRIER, unknown string, empty, or null) is rejected with 400 VALIDATION_ERROR.
         email:
           type: string
           format: email
           maxLength: 254
-          description: Required normalized login/invitation email for STAFF, MANAGER and CARRIER.
-        password:
-          type: string
-          format: password
-          minLength: 6
-          writeOnly: true
-          description: Required only for CARRIER; forbidden for STAFF/MANAGER. Write-only; never returned, persisted, logged, or audited.
+          description: Required normalized login/invitation email for STAFF and MANAGER.
         fullName:
           type: string
           minLength: 1
@@ -1277,7 +1283,7 @@ components:
           items:
             type: integer
             format: int64
-          description: "Required: exactly 1 location for STAFF; 1 or more for MANAGER. Must be omitted for CARRIER."
+          description: "Required: exactly 1 location for STAFF; 1 or more for MANAGER."
 
     InternalProfileUpdateRequest:
       type: object

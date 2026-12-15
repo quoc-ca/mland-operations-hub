@@ -127,9 +127,9 @@ tickets/Magic Link, or ask for a replacement delivery destination.
 8. Until all required sessions are selected, the customer-facing ticket
    quantity remains `1` and the quantity control is not shown. After the
    required-session selection is complete, the upper bound is
-   `min(package.maxParticipants,
-   min(selectedSession.remainingCapacity))`. This is only a snapshot hint; the
-   backend remains authoritative and rechecks Package min/max and capacity.
+   `min(selectedSession.remainingCapacity)` (no Package per-booking maximum,
+   2026-12-01). This is only a snapshot hint; the
+   backend remains authoritative and rechecks the Package minimum and capacity.
 9. Regenerated clients must preserve the API field name `participantCount` and
    the ticket/seat UI terminology; changing the label does not rename the
    transport or persistence field.

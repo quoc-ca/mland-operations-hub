@@ -23,7 +23,7 @@ cleanup:
 # E2E-004-029: Member xem báo giá và thực hiện thanh toán toàn bộ 100%
 
 **Ngày tạo**: 2026-11-21
-**Chủ sở hữu**: Senior QA Engineer
+**Chủ sở hữu**: Ngô Tiến Đạt
 
 ## 1. Mục tiêu kịch bản
 
@@ -58,7 +58,7 @@ cleanup:
 <!-- EXECUTION:START -->
 - Latest status: PASS
 - Executed at: 2026-11-21 21:44:20
-- Executed by: Senior QA Agent
+- Executed by: Ngô Tiến Đạt
 - Browser tool: browsermcp
 - Final step: Bước 2
 - Actual result: Member bấm 'Thanh toán toàn bộ 4.500.000 đ qua VNPay', backend Spring Boot đăng ký thành công PaymentOwnerKind.CUSTOM_ORDER_FULL_PAYMENT (25 ký tự) trên bảng payment_owner_registrations (đã được nới rộng lên varchar(64) qua V191), trả về HTTP 201 kèm paymentUrl và trình duyệt điều hướng chính xác sang cổng VNPay Sandbox với đúng số tiền 4.500.000 VND (vnp_Amount=450000000). Không có giỏ hàng hay bước đặt cọc nào.

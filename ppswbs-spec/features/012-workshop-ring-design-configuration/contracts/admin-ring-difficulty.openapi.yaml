@@ -104,23 +104,21 @@ components:
       additionalProperties: false
       required: [kind, reference, score]
       properties:
-        kind: { type: string, enum: [MATERIAL, SHAPE, GEMSTONE, ATTACHMENT] }
+        kind: { type: string, enum: [MATERIAL, SHAPE, GEMSTONE, ATTACHMENT, PROFILE_3D, TEXTURE_3D] }
         reference: { type: string, minLength: 1, maxLength: 128 }
         score: { $ref: '#/components/schemas/DecimalScore' }
     DifficultyThresholds:
       type: object
       additionalProperties: false
-      required: [easyMax, mediumMax, hardMax, veryHardMax, waxAbove, silverClayGemstonesAbove]
+      required: [easyMax, mediumMax, hardMax, veryHardMax]
       properties:
         easyMax: { $ref: '#/components/schemas/DecimalScore' }
         mediumMax: { $ref: '#/components/schemas/DecimalScore' }
         hardMax: { $ref: '#/components/schemas/DecimalScore' }
         veryHardMax: { $ref: '#/components/schemas/DecimalScore' }
-        waxAbove: { $ref: '#/components/schemas/DecimalScore' }
-        silverClayGemstonesAbove: { type: integer, minimum: 0, maximum: 9 }
     PolicyValues:
       type: object
-      required: [optionScores, engravingBonus, customImageBonusPerImage, thresholds]
+      required: [optionScores, engravingBonus, customImageBonusPerImage, multiSectorBonus, thresholds]
       properties:
         optionScores:
           type: array
@@ -128,6 +126,7 @@ components:
           items: { $ref: '#/components/schemas/OptionScore' }
         engravingBonus: { $ref: '#/components/schemas/DecimalScore' }
         customImageBonusPerImage: { $ref: '#/components/schemas/DecimalScore' }
+        multiSectorBonus: { $ref: '#/components/schemas/DecimalScore' }
         thresholds: { $ref: '#/components/schemas/DifficultyThresholds' }
     PolicyVersion:
       allOf:
@@ -184,14 +183,11 @@ components:
           items: { $ref: '#/components/schemas/SampleSelection' }
     SampleOutcome:
       type: object
-      required: [sampleName, difficultyScore, difficultyLevel, recommendationCode]
+      required: [sampleName, difficultyScore, difficultyLevel]
       properties:
         sampleName: { type: string }
         difficultyScore: { $ref: '#/components/schemas/DecimalScore' }
         difficultyLevel: { type: string, enum: [EASY, MEDIUM, HARD, VERY_HARD, TOO_RISKY] }
-        recommendationCode:
-          type: string
-          enum: [SIGNATURE_SILVER, SIGNATURE_BRASS, SILVER_CLAY, WAX_CASTING, NO_COMPATIBLE_PACKAGE, TOO_RISKY]
     ModelImpact:
       type: object
       required: [modelReference, name, materialReference, before, after, eligible, blockingReasons]

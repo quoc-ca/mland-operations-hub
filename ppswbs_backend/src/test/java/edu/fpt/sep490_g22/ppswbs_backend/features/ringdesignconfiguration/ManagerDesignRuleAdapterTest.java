@@ -84,8 +84,8 @@ class ManagerDesignRuleAdapterTest {
 
         RingCatalogueModel model = RingCatalogueModel.builder()
                 .modelCode("MOD-01")
+                .renderMode("2D")
                 .name("Nhẫn mẫu 1")
-                .packageReference("PKG-01")
                 .materialReference("MAT-SILVER-925")
                 .shapeReference("SHP-ROUND")
                 .isActive(true)
@@ -95,7 +95,7 @@ class ManagerDesignRuleAdapterTest {
         when(shapeRepository.findAllByIsActiveTrue()).thenReturn(List.of(round));
         when(gemstoneRepository.findAllByIsActiveTrue()).thenReturn(List.of(cz));
         when(attachmentRepository.findAllByIsActiveTrue()).thenReturn(List.of(milgrain));
-        when(catalogueModelRepository.findAllByPackageReferenceAndIsActiveTrue("PKG-01")).thenReturn(List.of(model));
+        when(catalogueModelRepository.findAllByIsActiveTrue()).thenReturn(List.of(model));
 
         DesignOptionsResponseDto options = ruleAdapter.loadPackageOptions("PKG-01", null);
 

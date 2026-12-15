@@ -2,6 +2,7 @@ package edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dto;
 
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 
 import java.time.Instant;
 import java.util.List;
@@ -19,7 +20,9 @@ public final class TicketRemedyDtos {
             @NotNull(message = "ANSWER_REQUIRED")
             TicketRemedyAnswer answer,
 
-            @Pattern(regexp = "^bvr-[0-9a-f]{16,64}$", message = "BUYER_VERIFICATION_REFERENCE_INVALID")
+            // 003.1 issues the reference (a UUID today); it validates and consumes it, so only the length is checked
+            // here, as for ticket cancellation and change.
+            @Size(max = 256, message = "BUYER_VERIFICATION_REFERENCE_INVALID")
             String buyerVerificationReference,
 
             /** Required for ACCEPT_REPLACEMENT: the one offered session the buyer picks (T112, FR-043). */

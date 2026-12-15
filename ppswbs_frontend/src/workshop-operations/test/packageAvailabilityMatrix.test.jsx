@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render as rtlRender, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { I18nProvider } from '../../shared/i18n/I18nProvider';
 import PackageAvailabilityMatrix from '../components/PackageAvailabilityMatrix';
+
+const render = ui => rtlRender(<I18nProvider initialLanguage="vi">{ui}</I18nProvider>);
 
 const packages = [
   { id: 1, name: 'Signature Brass', lifecycleState: 'PUBLISHED' },

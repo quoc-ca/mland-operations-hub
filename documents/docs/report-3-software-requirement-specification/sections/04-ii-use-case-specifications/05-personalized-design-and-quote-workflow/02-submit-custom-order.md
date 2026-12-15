@@ -1,12 +1,8 @@
 ### 5.2 UC-31 Submit Custom Order
 
-#### UC Name
-
-UC-31 Submit Custom Order
-
 #### Primary Actors
 
-Staff, Manager
+Staff
 
 #### Secondary Actors
 
@@ -14,77 +10,73 @@ None
 
 #### Description
 
-As a Staff member or Manager, I want to turn an accepted design request into a custom order with a quote so that the Member can pay for the custom ring.
+As a Staff member, I want to submit the price of a suitable design request to the Manager so that it can become a custom order.
 
 #### Preconditions
 
-- The actor is signed in as Staff or Manager.
-- The design request is Accepted and belongs to a Member.
-- The custom order of the request, if any, is not yet paid.
+- The actor is signed in as Staff and is not the owner of the request.
+- The design request is in the Need review status.
 
 #### Normal Flow
 
 ***Submit Custom Order***
 
-1. The actor opens an accepted design request.
-2. The system shows the quote section of the request.
-3. The actor enters the total quote amount.
-4. The actor enters the payment period in hours.
-5. The actor enters a note explaining the quote.
-6. The actor selects Send quote.
+1. The Staff member opens the design request and chooses the Accept decision.
+2. The system shows the quote form and the estimated price of the attached ring design.
+3. The Staff member enters the total quote amount.
+4. The Staff member enters the payment period, from 24 to 72 hours.
+5. The Staff member enters an optional note explaining the price.
+6. The Staff member selects Submit decision.
 7. The system checks the amount and the payment period.
-8. The system asks the actor to confirm the quote.
-9. The actor confirms the quote.
-10. The system checks the role, the accepted status, the Member owner and the order lock.
-11. The system creates the custom order linked to the request and the Member.
-12. The system creates a new quote version with the amount in VND and the deadline.
-13. The system sets the quote and the custom order to waiting for Manager approval.
-14. The system confirms that the quote has been sent to the Manager (MSG278).
+8. The system asks the Staff member to confirm the decision and the quote.
+9. The Staff member confirms.
+10. The system checks the role, the request status and the request version.
+11. The system creates a new quote version with the amount in VND and the payment period.
+12. The system sets the request to Waiting for Manager.
+13. The system confirms that the quote has been sent to the Manager (MSG278).
 
 #### Alternative Flows
 
-***Step 2.1 Request Already Has a Quote***
+***Step 2.1 Request Has No Attached Ring Design***
 
-1. The system shows the existing quote with its version, amount, deadline and approval status.
-2. The system hides the quote form.
-3. The use case ends without a new quote.
+1. The system shows that no estimated price is available.
+2. The use case continues at step 3.
+
+***Step 2.2 Manager Rejected the Earlier Quote***
+
+1. The system shows the Manager's rejection reason.
+2. The use case continues at step 3 for a new quote version.
 
 ***Step 7.1 Amount or Payment Period Is Invalid***
 
-1. The system informs the actor of the invalid value (MSG277).
+1. The system informs the Staff member of the invalid value (MSG277).
 2. The use case continues at step 3.
 
-***Step 9.1 Actor Cancels the Confirmation***
+***Step 9.1 Staff Cancels the Confirmation***
 
-1. The actor cancels the confirmation dialog.
+1. The Staff member cancels the confirmation dialog.
 2. The use case continues at step 3.
 
-***Step 10.1 Request Is Not Accepted***
+***Step 10.1 Request Is Not Waiting for Review***
 
-1. The system refuses the quote because the request is not Accepted (MSG279).
+1. The system refuses the quote because the request can no longer be decided (MSG275).
 2. The use case ends without a quote.
 
-***Step 10.2 Custom Order Is Already Paid***
+***Step 10.2 Request Version Has Changed***
 
-1. The system refuses the quote because the order is locked (MSG279).
+1. The system informs the Staff member that the request has changed (MSG03).
+2. The use case continues at step 1.
+
+***Step 10.3 Actor Is Not Staff***
+
+1. The system refuses the quote (MSG01).
 2. The use case ends without a quote.
-
-***Step 11.1 Custom Order Already Exists***
-
-1. The system reuses the existing custom order of the request.
-2. The use case continues at step 12.
-
-***Step 13.1 Manager Prepares the Quote***
-
-1. The system records the Manager's approval on the new quote.
-2. The system sets the quote ready and the custom order waiting for full payment.
-3. The use case continues at step 14.
 
 #### Postconditions
 
-- One custom order exists for the accepted design request.
-- The new quote is the latest quote version of the order.
-- A Staff quote waits for Manager approval; a Manager quote is payable.
+- The new quote is the latest quote version of the design request.
+- The quote waits for the Manager's decision in UC-62 Approve Custom Order Quote.
+- The Member does not see the price, and no custom order exists before the Manager approves it.
 
 #### Business Rule
 

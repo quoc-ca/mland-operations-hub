@@ -10,6 +10,8 @@ test_class: edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.W
 test_method: shouldValidateBranchCompatibilityAndComputePricingAuthoritatively
 ---
 
+> **[DEPRECATED / SUPERSEDED — 2026-12-13]** Kiểm tra tương thích chi nhánh cũ (`packageReference`) đã bị thay bởi `Difficulty-Tier Workshop Mapping` `V235` (`ITC-012-006`).
+
 # ITC-012-002: Kiểm tra tương thích chi nhánh và tính giá/độ khó độc quyền tại Backend
 
 **Ngày tạo**: 2026-11-21

@@ -73,3 +73,17 @@ button.order-more{border:0;background:none;padding:4px 0;font:inherit;font-size:
 button.order-more:hover,button.order-more:focus-visible{color:#111827;text-decoration:underline}
 a.order-item-link{color:inherit;text-decoration:none}
 a.order-item-name.order-item-link:hover strong,a.order-item-name.order-item-link:focus-visible strong{text-decoration:underline;color:#1d4ed8}
+
+/* Session 2026-12-10 (T100, T101): shop delivery lines, the step forms inside a Staff card and the colleague section. */
+.order-delivery{list-style:none;display:grid;gap:4px;margin:0 20px 12px;padding:9px 12px;border-radius:8px;background:#f2f5fa;font-size:13px;color:#374151}
+.order-delivery .warn{color:#7a4a00}
+.pill-awaiting_shipper,.pill-my_deliveries,.pill-colleague_deliveries{background:#e0e7ff;color:#3730a3}
+.delivery-form{display:grid;gap:12px;margin:0 20px 14px;padding:12px 14px;border:1px solid #e5e7eb;border-radius:8px;background:#f9fafb;font-size:13px;cursor:default}
+.delivery-form fieldset{display:flex;flex-wrap:wrap;gap:6px 18px;margin:0;padding:0;border:0}
+.delivery-form legend{width:100%;margin-bottom:6px;font-size:12px;color:#6b7280}
+.delivery-form label{display:inline-flex;align-items:center;gap:6px}
+.delivery-field{display:flex;flex-direction:column;gap:4px}
+.delivery-field label{font-size:12px;color:#6b7280}
+.delivery-form select,.delivery-form input[type=text]{max-width:320px;padding:8px 10px;border:1px solid #b8b8b8;border-radius:6px;background:#fff;font:inherit}
+.delivery-form .order-actions{padding:0}
+.staff-section-title{margin:10px 0 0;font-size:15px;font-weight:600;color:#374151}

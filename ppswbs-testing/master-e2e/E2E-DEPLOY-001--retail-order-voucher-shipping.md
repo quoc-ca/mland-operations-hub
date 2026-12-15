@@ -44,6 +44,8 @@ cleanup:
   method: clean-session-logout
 ---
 
+> **[PARTIALLY SUPERSEDED — 2026-12-13]** Bước bàn giao GHTK mô phỏng qua `/carrier/orders` đã bị loại bỏ ở `V237` (2026-12-13) và phần tích điểm bán lẻ đã chuyển sang `D-016` (tích điểm khi `DELIVERED`/`PICKED_UP`, không tích tại lúc thanh toán). Tham chiếu kịch bản mới tại `E2E-008-004` & `E2E-006-001`.
+
 # E2E-DEPLOY-001: Mua Sắm Bán Lẻ, Bẫy Voucher Đối Nghịch, Giao Hàng GHTK, Thanh Toán VNPay Sandbox & Bàn Giao Vận Chuyển
 
 **Môi trường mục tiêu**: `https://mland-operations-hub-git-develop-mland-team.vercel.app/`  

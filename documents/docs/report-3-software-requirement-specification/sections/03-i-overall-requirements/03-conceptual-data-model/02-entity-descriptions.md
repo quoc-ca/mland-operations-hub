@@ -1,24 +1,24 @@
 ### 3.2 Entity Descriptions
 
-**Entity: Account (accounts, account_profiles)**
+**Entity: Account**
 
 | Field | Value |
 | --- | --- |
 | Purpose | Every person who signs in to the system, regardless of role. Guest customers do not need an Account. |
-| Key business attributes | Firebase UID, login email, email verification time, full name, phone, role (Member / Staff / Manager / Carrier / Admin) and account status. |
-| Business identity | Firebase UID is unique across the system. Email is not used as the account identity. |
+| Key business attributes | Firebase UID, login email, email verification time, full name, phone, role (Member / Staff / Manager / Admin), saved delivery addresses, personalization choice and account status. |
+| Business identity | Firebase UID is unique across the system. Email is not used as the account identity. An account has at most 10 saved addresses. |
 | Status / lifecycle | Active · Pending setup (internal account not yet activated) · Suspended (protected access blocked, history kept). |
 
-**Entity: Branch (workshop_locations)**
+**Entity: Branch**
 
 | Field | Value |
 | --- | --- |
 | Purpose | A Mland branch that runs workshops, holds ready-ring stock and fulfils orders. |
-| Key business attributes | Branch code, display name and address. |
+| Key business attributes | Branch code, display name, address and the inner-city wards that its Staff deliver to. |
 | Business identity | Branch code is unique. |
 | Status / lifecycle | Active or inactive. An inactive branch cannot receive new sessions or orders. |
 
-**Entity: Product Category (catalogue_categories)**
+**Entity: Product Category**
 
 | Field | Value |
 | --- | --- |
@@ -27,7 +27,7 @@
 | Business identity | Category name is unique (case-insensitive). |
 | Status / lifecycle | Active or inactive. Inactive categories are hidden from the public catalogue. |
 
-**Entity: Product (catalogue_products)**
+**Entity: Product**
 
 | Field | Value |
 | --- | --- |
@@ -36,16 +36,16 @@
 | Business identity | Each product has its own identifier; product names are not required to be unique. |
 | Status / lifecycle | Unpublished · Published (after Manager approval of content and price) · Deleted (soft delete, history kept). |
 
-**Entity: Product Variant (catalogue_variants, catalogue_variant_branch_stock)**
+**Entity: Product Variant**
 
 | Field | Value |
 | --- | --- |
 | Purpose | One ring size of a product, with its own price and stock at each branch. |
-| Key business attributes | Ring size, SKU, applied price, stock per branch and sale flag. |
+| Key business attributes | Ring size, SKU, applied price, proposed price with its Manager decision, stock per branch and sale flag. |
 | Business identity | SKU is unique. A product has at most one variant per ring size. |
 | Status / lifecycle | Sale enabled or disabled. A price change takes effect only after a Manager approves the price proposal. |
 
-**Entity: Cart (retail_carts, retail_cart_lines)**
+**Entity: Cart**
 
 | Field | Value |
 | --- | --- |
@@ -54,25 +54,16 @@
 | Business identity | Each Member has at most one cart. |
 | Status / lifecycle | No status. Lines are added, changed or removed until checkout. |
 
-**Entity: Retail Checkout (retail_grouped_checkouts)**
+**Entity: Retail Order**
 
 | Field | Value |
 | --- | --- |
-| Purpose | One Member payment that covers the orders created from a cart, possibly at several branches. |
-| Key business attributes | Member, merchandise subtotal, shipping charge, discount, payable amount, payment method (VNPay or cash at counter) and payment deadline. |
-| Business identity | The idempotency key identifies one checkout command across retries. |
-| Status / lifecycle | Accepted unpaid → Payment initiated → Paid → Completed, or Expired / Cancelled when payment does not arrive in time. |
+| Purpose | An order placed by a Member from the cart and fulfilled by one branch. |
+| Key business attributes | Member, branch, checkout reference, fulfilment method (pickup, branch delivery or GHTK), shipping charge, discount, payable amount, payment deadline, recipient details, pickup deadline and cancellation reason. |
+| Business identity | Each order has its own identifier. Orders created from the same cart share one checkout reference and one payment. |
+| Status / lifecycle | Accepted unpaid → Payment initiated → Paid → Completed, or Expired / Cancelled. A paid order is cancelled when it is not collected, cannot be delivered or fails inspection. |
 
-**Entity: Retail Order (retail_orders)**
-
-| Field | Value |
-| --- | --- |
-| Purpose | The part of a checkout fulfilled by one branch. |
-| Key business attributes | Checkout, branch, fulfilment method (pickup or delivery), subtotal, shipping charge, payable amount and recipient details. |
-| Business identity | Each order has its own identifier and belongs to exactly one checkout. |
-| Status / lifecycle | Follows the checkout payment state, then the fulfilment state until pickup or delivery is completed. |
-
-**Entity: Retail Order Item (retail_order_items)**
+**Entity: Retail Order Item**
 
 | Field | Value |
 | --- | --- |
@@ -81,25 +72,25 @@
 | Business identity | Each line has its own identifier within its order. |
 | Status / lifecycle | No status. Price and quantity are frozen at checkout and are not recalculated later. |
 
-**Entity: Shipment (retail_shipments)**
+**Entity: Shipment**
 
 | Field | Value |
 | --- | --- |
-| Purpose | The carrier delivery of a retail order. |
-| Key business attributes | Order, branch, tracking number and recipient address. |
+| Purpose | The delivery of a retail order by branch Staff or by GHTK. |
+| Key business attributes | Order, branch, tracking number, recipient address, delivery Staff, appointment, customer reschedules and failed attempts. |
 | Business identity | One shipment per order; the tracking number is unique. |
-| Status / lifecycle | Preparing → Ready for carrier → Handed to carrier → In transit → Delivered. |
+| Status / lifecycle | Branch delivery: Preparing → Awaiting a shipper → Awaiting appointment → Appointment set → Out for delivery → Delivered. GHTK: Preparing → Waiting for GHTK pickup → Handed to GHTK → Delivered. An undelivered order moves to Awaiting return → Back in the shop. |
 
-**Entity: Workshop Package (workshop_packages)**
+**Entity: Workshop Package**
 
 | Field | Value |
 | --- | --- |
 | Purpose | A workshop offer that customers book, such as a ring-making course. |
-| Key business attributes | Name, description, public price, minimum and maximum participants, required number of sessions and scheduling rules. |
+| Key business attributes | Name, description, cover image, public price, minimum and maximum participants, required number of sessions and scheduling rules. |
 | Business identity | Each package has its own identifier. |
 | Status / lifecycle | Draft → Published → Retired. Only published packages can be booked. |
 
-**Entity: Workshop Session (workshop_sessions)**
+**Entity: Workshop Session**
 
 | Field | Value |
 | --- | --- |
@@ -108,7 +99,7 @@
 | Business identity | Session reference is unique. |
 | Status / lifecycle | Draft → Published → Sales paused → In progress → Attendance finalized; or Cancellation requested → Cancelled. |
 
-**Entity: Workshop Add-on (workshop_addons)**
+**Entity: Workshop Add-on**
 
 | Field | Value |
 | --- | --- |
@@ -117,115 +108,79 @@
 | Business identity | Add-on reference is unique. |
 | Status / lifecycle | Draft → Active → Retired. |
 
-**Entity: Booking Group (booking_groups)**
+**Entity: Booking Group**
 
 | Field | Value |
 | --- | --- |
 | Purpose | One booking made by a Member or Guest buyer for one or more participants. |
 | Key business attributes | Group code, buyer, contact email and phone, payment mode, amount to collect, hold expiry and payment deadline. |
 | Business identity | Group code is unique. |
-| Status / lifecycle | Pending payment → Confirmed; or Expired / Cancelled. |
+| Status / lifecycle | Pending payment → Confirmed; or Expired / Cancelled. A late payment that meets every condition confirms an Expired group again. |
 
-**Entity: Ticket (ticket_bookings)**
+**Entity: Ticket**
 
 | Field | Value |
 | --- | --- |
-| Purpose | One participant's place in a booking group, used for check-in and settlement. |
-| Key business attributes | Ticket code, booking group, package, participant order, QR reference and number of changes used. |
-| Business identity | Ticket code and QR reference are unique. |
+| Purpose | One participant's place in a booking group, used for check-in, changes and cancellation. |
+| Key business attributes | Ticket code, booking group, package, participant order, QR reference, recipient email, number of changes used, session changes applied and cancellation reason. |
+| Business identity | Ticket code and QR reference are unique. A ticket can be cancelled only once. |
 | Status / lifecycle | Pending payment → Confirmed → Completed or No-show; or Expired / Cancelled. Financial state: Unpaid → Deposit paid → Fully paid, or Refund pending → Refunded. |
 
-**Entity: Payment (group_payment_attempts, settlement_folio_collections)**
-
-| Field | Value |
-| --- | --- |
-| Purpose | Money received for a booking group, a ticket folio or a retail checkout. |
-| Key business attributes | Paid target, method (VNPay, cash or bank transfer), amount, provider reference and confirmation time. |
-| Business identity | Payment reference and VNPay merchant reference are unique. |
-| Status / lifecycle | Pending → Success, Failed or Expired for VNPay attempts. Folio collections: Pending verification → Confirmed, Failed or Voided. |
-
-**Entity: Folio (settlement_final_bills)**
+**Entity: Folio**
 
 | Field | Value |
 | --- | --- |
 | Purpose | The bill of a ticket after the workshop, combining the deposit, add-on charges and the remaining amount. |
-| Key business attributes | Ticket, booking group, amount after promotion, accepted deposit, remaining amount, handover approval and recorded debt. |
+| Key business attributes | Ticket, booking group, amount after promotion, accepted deposit, additional charges, remaining amount and finalization time. |
 | Business identity | Bill reference is unique; one folio per ticket. |
-| Status / lifecycle | Open → Finalized → Closed. |
+| Status / lifecycle | Open → Finalized; or Closed after a cancellation, a refund or a no-show. |
 
-**Entity: Ticket Cancellation (settlement_ticket_cancellations)**
-
-| Field | Value |
-| --- | --- |
-| Purpose | A request to cancel one ticket and its outcome. |
-| Key business attributes | Ticket, requester, channel, reason, request time, points returned and voucher restored. |
-| Business identity | Cancellation reference is unique; a ticket can be cancelled only once. |
-| Status / lifecycle | Recorded once when the cancellation is accepted; a refund may follow. |
-
-**Entity: Ticket Change (settlement_ticket_changes)**
+**Entity: Payment**
 
 | Field | Value |
 | --- | --- |
-| Purpose | A move of a ticket from its sessions to other sessions. |
-| Key business attributes | Ticket, change type, original and new sessions, price increase, requester and reason. |
-| Business identity | Change reference is unique. |
-| Status / lifecycle | Applied once accepted; customer changes are limited by the package quota. |
+| Purpose | Money received for a booking group, a ticket folio, a retail checkout or a custom order. |
+| Key business attributes | Paid target, method (VNPay or cash), amount, cash rounding, provider reference and confirmation time. |
+| Business identity | Payment reference and VNPay merchant reference are unique. |
+| Status / lifecycle | Pending → Success, Failed or Expired for VNPay attempts. Folio collections: Pending verification → Confirmed, Failed or Voided. |
 
-**Entity: Refund Request (settlement_refund_requests)**
+**Entity: Refund Request**
 
 | Field | Value |
 | --- | --- |
-| Purpose | Money that Mland must return to a customer after a cancellation. |
-| Key business attributes | Booking group, amount, reason, recipient bank account (masked), approver, transfer reference and transfer proof. |
+| Purpose | Money that Mland must return to a customer for a booking group, a retail order or a custom order. |
+| Key business attributes | Refunded booking group or order, amount, reason, recipient bank account (masked), approver, transfer reference and transfer proof. |
 | Business identity | Request reference is unique. |
-| Status / lifecycle | Pending account → Pending approval → Pending transfer → Pending reconciliation → Refunded; or Closed unreachable. |
+| Status / lifecycle | Workshop refund: Pending account → Pending approval → Pending transfer → Pending reconciliation → Refunded; or Closed unreachable. Order refund: Pending → Refunded. |
 
-**Entity: Design Request (design_requests)**
-
-| Field | Value |
-| --- | --- |
-| Purpose | A request from a Member to have a custom ring designed from a description, reference images, and optionally a Member-owned Feature-012 design snapshot. |
-| Key business attributes | Owner, description, reference images, estimated value and review decision. |
-| Business identity | Request reference is unique. |
-| Status / lifecycle | Active → Completed or Withdrawn. Review: Need review → Accepted, Rejected or Clarification required. |
-
-**Entity: Custom Order (custom_orders)**
+**Entity: Ring Design**
 
 | Field | Value |
 | --- | --- |
-| Purpose | An order to make a custom ring after a design request is accepted. |
-| Key business attributes | Member, design request, referenced ring design, quotes, production status, fulfilment status and shipping address. |
-| Business identity | Custom order reference is unique. |
-| Status / lifecycle | Tracked by order status, production status and fulfilment status; payment follows the approved quote. |
-
-**Entity: Ring Design (ring_designs)**
-
-| Field | Value |
-| --- | --- |
-| Purpose | A ring designed in the configurator from material, shape, gemstones and attachments. |
-| Key business attributes | Owner, material, shape, ring size, selected components, estimated price and difficulty score. |
+| Purpose | A ring designed in the configurator from material, shape, gemstones and attachments, from the beginning or from a suggested model. |
+| Key business attributes | Owner, design mode (2D or 3D), suggested model used, material, shape, ring size, selected components, estimated price, difficulty score, difficulty level and scoring policy version. |
 | Business identity | Design reference and version together identify one immutable design version. |
-| Status / lifecycle | Draft → Saved → Archived. A saved evaluation only produces an advisory workshop recommendation; Feature-012 does not attach a design to a workshop booking. |
+| Status / lifecycle | Draft → Saved → Archived; an archived design can be restored. The evaluation only gives an advisory workshop recommendation; a design is never attached to a workshop booking. |
 
-**Entity: Loyalty Wallet (loyalty_wallet)**
-
-| Field | Value |
-| --- | --- |
-| Purpose | The point balance of a Member. |
-| Key business attributes | Member, available points and held points. |
-| Business identity | One wallet per Member. |
-| Status / lifecycle | No status. The balance changes only through point transactions. |
-
-**Entity: Point Transaction (loyalty_point_ledger)**
+**Entity: Design Request**
 
 | Field | Value |
 | --- | --- |
-| Purpose | One movement of points in a wallet. |
-| Key business attributes | Wallet, kind (earn, hold, consume, release, reverse), change in balance, change in held points and time. |
-| Business identity | Each entry has its own identifier; entries are never edited. |
-| Status / lifecycle | Append-only. A mistake is corrected by a reversing entry. |
+| Purpose | A request from a Member to have a custom ring designed from a description, reference images, and optionally a saved ring design owned by the Member. |
+| Key business attributes | Owner, description, reference images, image consent, ring design snapshot, review decision and quotes. |
+| Business identity | Request reference is unique. |
+| Status / lifecycle | Need review → Waiting for Manager → Accepted; or Rejected. Clarification required and a quote rejected by the Manager both return to Need review. |
 
-**Entity: Promotion (promotion_program)**
+**Entity: Custom Order**
+
+| Field | Value |
+| --- | --- |
+| Purpose | An order to make a custom ring, created when a Manager approves the quote of a design request. |
+| Key business attributes | Member, design request, approved quote, receiving method (store pickup or inner-city delivery), branch, delivery address and window, delivery fee, production status and fulfilment status. |
+| Business identity | Custom order reference is unique; one custom order per design request. |
+| Status / lifecycle | Waiting for full payment → Paid → In production → Ready for fulfilment or Ready for pickup → Completed; or Cancelled. |
+
+**Entity: Promotion**
 
 | Field | Value |
 | --- | --- |
@@ -234,29 +189,47 @@
 | Business identity | Voucher code is unique (case-insensitive). |
 | Status / lifecycle | Enabled or Paused. Each change creates a new immutable revision. |
 
-**Entity: Review (reviews)**
+**Entity: Loyalty Wallet**
+
+| Field | Value |
+| --- | --- |
+| Purpose | The point balance of a Member. |
+| Key business attributes | Member, available points and held points. |
+| Business identity | One wallet per Member. |
+| Status / lifecycle | No status. The balance changes only through point transactions. |
+
+**Entity: Point Transaction**
+
+| Field | Value |
+| --- | --- |
+| Purpose | One movement of points in a wallet. |
+| Key business attributes | Wallet, kind (earn, hold, consume, release, reverse), change in balance, change in held points and time. |
+| Business identity | Each entry has its own identifier; entries are never edited. |
+| Status / lifecycle | Append-only. A mistake is corrected by a reversing entry. |
+
+**Entity: Review**
 
 | Field | Value |
 | --- | --- |
 | Purpose | A customer review of a product or workshop. |
 | Key business attributes | Reviewer, target, rating, text, images and Manager reply. |
 | Business identity | Each review has its own identifier; one review per eligible purchase or booking. |
-| Status / lifecycle | Public → Hidden or Removed by a Manager; a hidden review can be restored. |
+| Status / lifecycle | Public → Hidden by Staff or a Manager. Only a Manager restores a hidden review or sets a review to Removed, which is final. |
 
-**Entity: Notification (notification_request)**
+**Entity: Consultation Conversation**
+
+| Field | Value |
+| --- | --- |
+| Purpose | A chat between a Member and Staff or a Manager about a ring design, a design request or a general question. |
+| Key business attributes | Member, optional design snapshot, optional assigned branch, the consultant who claimed it, and messages with text and images. |
+| Business identity | Conversation reference is unique. |
+| Status / lifecycle | Open → Closed; a closed conversation can be reopened. |
+
+**Entity: Notification**
 
 | Field | Value |
 | --- | --- |
 | Purpose | An email sent to a customer or staff member about a business event. |
 | Key business attributes | Business event, template, recipient (masked), attempt count and next attempt time. |
-| Business identity | The business event reference and template identify one notification. |
-| Status / lifecycle | Pending → Processing → Sent; or Retry scheduled → Failed after the last attempt. |
-
-**Entity: Consultation Conversation (consultation_conversations, consultation_messages)**
-
-| Field | Value |
-| --- | --- |
-| Purpose | A chat between a Member and Staff about a product, workshop or order. |
-| Key business attributes | Member, context, assigned branch, Staff who claimed it and messages. |
-| Business identity | Conversation reference is unique. |
-| Status / lifecycle | Open → Closed. |
+| Business identity | The business event reference, template and recipient identify one original notification; a resend is a separate linked notification. |
+| Status / lifecycle | Pending → Processing → Sent; or Retry scheduled → Failed after the last attempt; Unknown outcome when sending is interrupted; Cancelled before sending. |

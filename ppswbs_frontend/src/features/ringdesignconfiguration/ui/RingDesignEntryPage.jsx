@@ -1,112 +1,113 @@
 import React from 'react';
-import { useParams, useNavigate } from 'react-router';
-import { useAuth } from '../../../shared/auth/AuthProvider';
+import { useNavigate } from 'react-router';
 import { useT } from '../../../shared/i18n/I18nProvider';
 import { messages } from '../messages';
 import '../ring-design.css';
 
 export default function RingDesignEntryPage() {
-  const { packageReference } = useParams();
   const navigate = useNavigate();
-  const { status, userId } = useAuth();
-  const isAuthenticated = status === 'signed-in' || Boolean(userId);
   const t = useT(messages);
 
   return (
-    <div className="ring-design-container" data-testid="ring-design-entry-page">
-      <div className="ring-design-header">
-        <h1 className="ring-design-title">{t('featureTitle')}</h1>
-        <p className="ring-design-subtitle">{t('featureSubtitle')}</p>
-        <div className="ring-notice-banner" role="note">
-          <span>ℹ️</span>
-          <span>{t('workshopOnlyNotice')}</span>
+    <div className="ring-design-container ring-entry-page" data-testid="ring-design-entry-page">
+      <div className="ring-entry-grid">
+        {/* Div 1: col 1 - col 12 */}
+        <div className="ring-entry-col-12 ring-design-header">
+          <h1 className="ring-design-title">{t('featureTitle')}</h1>
+          <p className="ring-design-subtitle">{t('featureSubtitle')}</p>
+          {/* Sub div 1: col 1 - col 12 */}
+          <div className="ring-entry-col-12">
+            <div className="ring-notice-banner" role="note">
+              <span>{t('workshopOnlyNotice')}</span>
+            </div>
+          </div>
         </div>
-        {!isAuthenticated && (
-          <div className="ring-notice-banner" role="note" style={{ background: '#eff6ff', borderColor: '#bfdbfe', color: '#1e40af', marginTop: '0.75rem' }}>
-            <span>💡</span>
-            <span>Bạn đang trải nghiệm với tư cách Khách. Bạn có thể xem trước mẫu nhẫn, vui lòng <a href={`/login?returnTo=${encodeURIComponent(window.location.pathname)}`} style={{ color: '#2563eb', fontWeight: 600 }}>đăng nhập</a> để lưu trữ mẫu thiết kế.</span>
-          </div>
-        )}
-      </div>
 
-      <div style={{ maxWidth: '860px', margin: '2rem auto 0' }}>
-        <h2 style={{ fontSize: '1.4rem', fontWeight: 600, marginBottom: '1.5rem', textAlign: 'center' }}>
-          {t('chooseStartingPoint')}
-        </h2>
+        {/* Div 2: col 1 - col 12 */}
+        <div className="ring-entry-col-12 ring-entry-starting-section">
+          <h2 className="ring-entry-section-title">{t('chooseStartingPoint')}</h2>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.5rem' }}>
-          {/* Card 1: Choose from models */}
-          <div
-            className="ring-section-card"
-            style={{
-              cursor: 'pointer',
-              border: '2px solid #e2e8f0',
-              transition: 'all 0.2s ease',
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'space-between',
-            }}
-            onClick={() => navigate(`/workshops/${encodeURIComponent(packageReference)}/design/models`)}
-          >
-            <div>
-              <div style={{ fontSize: '2.5rem', marginBottom: '1rem' }}>💍</div>
-              <h3 style={{ fontSize: '1.2rem', fontWeight: 600, color: '#0f172a', margin: '0 0 0.5rem' }}>
-                {t('modelChoiceTitle')}
-              </h3>
-              <p style={{ fontSize: '0.9rem', color: '#64748b', lineHeight: 1.5, margin: 0 }}>
-                {t('modelChoiceDesc')}
-              </p>
-            </div>
-            <button
-              type="button"
-              className="ring-btn-primary"
-              style={{ marginTop: '1.5rem' }}
-              onClick={(e) => {
-                e.stopPropagation();
-                navigate(`/workshops/${encodeURIComponent(packageReference)}/design/models`);
-              }}
+          {/* Sub div 1: col 1 - col 12 (3 boxes, 4 cols each on laptop/tablet) */}
+          <div className="ring-entry-col-12 ring-entry-cards-grid">
+            {/* Box 1: Package Suggested Models */}
+            <div
+              className="ring-entry-card ring-entry-card--plain"
+              data-testid="entry-models-card"
+              onClick={() => navigate('/design/rings/models')}
             >
-              {t('selectModel')}
-            </button>
-          </div>
-
-          {/* Card 2: Blank design */}
-          <div
-            className="ring-section-card"
-            style={{
-              cursor: 'pointer',
-              border: '2px solid #e2e8f0',
-              transition: 'all 0.2s ease',
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'space-between',
-            }}
-            onClick={() => navigate(`/workshops/${encodeURIComponent(packageReference)}/design/configure?mode=BLANK`)}
-          >
-            <div>
-              <div style={{ fontSize: '2.5rem', marginBottom: '1rem' }}>✨</div>
-              <h3 style={{ fontSize: '1.2rem', fontWeight: 600, color: '#0f172a', margin: '0 0 0.5rem' }}>
-                {t('blankChoiceTitle')}
-              </h3>
-              <p style={{ fontSize: '0.9rem', color: '#64748b', lineHeight: 1.5, margin: 0 }}>
-                {t('blankChoiceDesc')}
-              </p>
+              <div className="ring-entry-card-body">
+                <h3 className="ring-entry-card-title">{t('modelChoiceTitle')}</h3>
+                <p className="ring-entry-card-desc">{t('modelChoiceDesc')}</p>
+              </div>
+              <div className="ring-entry-card-actions">
+                <button
+                  type="button"
+                  className="ring-btn-primary"
+                  data-testid="entry-models-start-btn"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    navigate('/design/rings/models');
+                  }}
+                >
+                  {t('selectModel')}
+                </button>
+              </div>
             </div>
-            <button
-              type="button"
-              className="ring-btn-secondary"
-              style={{ marginTop: '1.5rem', width: '100%' }}
-              onClick={(e) => {
-                e.stopPropagation();
-                navigate(`/workshops/${encodeURIComponent(packageReference)}/design/configure?mode=BLANK`);
-              }}
+
+            {/* Box 2: 2D Configuration */}
+            <div
+              className="ring-entry-card ring-entry-card--bg"
+              data-testid="entry-2d-card"
+              style={{ '--ring-entry-bg-image': "url('/ring-design/entry-2d.jpg')" }}
+              onClick={() => navigate('/design/rings/configure?mode=BLANK')}
             >
-              {t('startConfiguring')}
-            </button>
+              <div className="ring-entry-card-body">
+                <h3 className="ring-entry-card-title">{t('blankChoiceTitle')}</h3>
+                <p className="ring-entry-card-desc">{t('blankChoiceDesc')}</p>
+              </div>
+              <div className="ring-entry-card-actions">
+                <button
+                  type="button"
+                  className="ring-btn-primary"
+                  data-testid="entry-2d-start-btn"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    navigate('/design/rings/configure?mode=BLANK');
+                  }}
+                >
+                  {t('startConfiguring')}
+                </button>
+              </div>
+            </div>
+
+            {/* Box 3: 3D Configuration */}
+            <div
+              className="ring-entry-card ring-entry-card--bg"
+              data-testid="entry-3d-card"
+              style={{ '--ring-entry-bg-image': "url('/ring-design/entry-3d.jpg')" }}
+              onClick={() => navigate('/design/rings/configure-3d')}
+            >
+              <div className="ring-entry-card-body">
+                <h3 className="ring-entry-card-title">{t('threeDChoiceTitle')}</h3>
+                <p className="ring-entry-card-desc">{t('threeDChoiceDesc')}</p>
+              </div>
+              <div className="ring-entry-card-actions">
+                <button
+                  type="button"
+                  className="ring-btn-primary"
+                  data-testid="entry-3d-start-btn"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    navigate('/design/rings/configure-3d');
+                  }}
+                >
+                  {t('start3DConfiguring')}
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       </div>
     </div>
   );
 }
-

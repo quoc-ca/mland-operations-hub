@@ -1,7 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render as rtlRender, screen, fireEvent } from '@testing-library/react';
+import { I18nProvider } from '../../../shared/i18n/I18nProvider';
 import { addressApiClient } from '../api/AddressApiClient';
+
+const render = (ui: React.ReactElement) => rtlRender(<I18nProvider initialLanguage="vi">{ui}</I18nProvider>);
 import AddressModal, { phoneNumberProblem } from '../components/AddressModal';
 
 describe('Address phone number shows its problem under the field', () => {

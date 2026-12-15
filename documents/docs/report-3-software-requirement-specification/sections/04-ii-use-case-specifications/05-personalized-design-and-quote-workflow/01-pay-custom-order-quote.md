@@ -1,26 +1,22 @@
 ### 5.1 UC-19 Pay Custom Order Quote
 
-#### UC Name
-
-UC-19 Pay Custom Order Quote
-
 #### Primary Actors
 
 Member
 
 #### Secondary Actors
 
-Payment Gateway (VNPay)
+Payment Gateway (VNPay), Mail Gateway (SMTP)
 
 #### Description
 
-As a Member, I want to pay the full Manager-approved quote of my custom order through VNPay so that Mland starts making my ring.
+As a Member, I want to choose how I receive my custom ring and pay the approved price in full so that Mland starts making it.
 
 #### Preconditions
 
-- The Member is signed in and owns the custom order.
-- The latest quote of the order is approved by a Manager.
-- The quote deadline has not passed.
+- The Member is signed in with a verified email and owns the custom order.
+- A Manager has approved the latest quote of the order.
+- The payment deadline has not passed.
 
 #### Normal Flow
 
@@ -28,78 +24,110 @@ As a Member, I want to pay the full Manager-approved quote of my custom order th
 
 1. The Member opens the custom order in My custom orders.
 2. The system shows the design snapshot, the quote amount, the deadline and the payment status.
-3. The Member selects Pay the full amount.
-4. The system checks ownership and that the latest quote is approved and payable.
-5. The system checks that the quote deadline has not passed.
-6. The system records a payment attempt for the full quote amount.
-7. The system creates a VNPay payment link that expires at the quote deadline.
-8. The system opens the VNPay payment page.
+3. The Member opens the custom order checkout page.
+4. The Member chooses inner-city delivery, a saved address and a delivery window.
+5. The system checks the address and adds the 30,000 VND delivery fee to the total.
+6. The Member selects Pay with VNPay.
+7. The system checks ownership, the quote, the deadline, the address and the delivery fee.
+8. The system opens a VNPay payment page that expires after 10 minutes or at the payment deadline, whichever is earlier.
 9. The Member pays on the VNPay page.
 10. The system receives the signed VNPay payment confirmation.
 11. The system checks the amount, the currency, the quote and the deadline against the payment attempt.
-12. The system marks the quote and the custom order as Paid.
-13. The system queues the custom order for production.
-14. The system shows the custom order as paid.
+12. The system marks the custom order as Paid and fixes the receiving method.
+13. The system emails the Member, the Staff and the Managers.
+14. The system shows the order as paid and preparing for production (MSG445).
 
 #### Alternative Flows
 
-***Step 4.1 Quote Is Not Yet Approved***
+***Step 3.1 Member's Email Is Not Verified***
 
-1. The system informs the Member that the quote is not ready for payment (MSG282).
+1. The system asks the Member to verify the email first (MSG254).
 2. The use case ends without a payment attempt.
 
-***Step 4.2 Order Is Already Paid***
+***Step 3.2 Member Cancels the Unpaid Order***
 
-1. The system informs the Member that the order is already paid (MSG282).
-2. The use case ends without a new payment attempt.
+1. The Member selects Cancel order.
+2. The system asks the Member to confirm the cancellation (MSG436).
+3. The Member confirms.
+4. The system marks the custom order as Cancelled.
+5. The use case ends.
 
-***Step 5.1 Quote Deadline Has Passed***
+***Step 4.1 Member Chooses Store Pickup***
 
-1. The system marks the quote and the custom order as Quote expired.
-2. The system informs the Member that the quote has expired (MSG281).
-3. The system offers the Request new quote action.
-4. The use case ends without a payment attempt.
+1. The Member chooses store pickup and an active branch.
+2. The system shows that pickup is free and the ring is kept with no time limit.
+3. The use case continues at step 6 with no delivery fee.
 
-***Step 5.2 Member Requests a New Quote***
+***Step 5.1 Address Is Outside the Inner-City Area***
 
-1. The Member selects Request new quote on an expired order.
-2. The system checks ownership and that no valid quote remains.
-3. The system sets the custom order back to waiting for a quote.
-4. The use case ends; Staff prepares the new quote in UC-31 Submit Custom Order.
+1. The system informs the Member that the address cannot be served (MSG434).
+2. The use case continues at step 4.
 
-***Step 5.3 A Valid Quote Still Exists***
+***Step 7.1 Order Cannot Be Paid***
 
-1. The system informs the Member that the order still has a valid quote (MSG284).
-2. The use case ends without a new quote request.
+1. The system informs the Member that the order is already paid or cancelled (MSG282).
+2. The use case ends without a payment attempt.
+
+***Step 7.2 Payment Deadline Has Passed***
+
+1. The system cancels the quote and the custom order.
+2. The system informs the Member that the deadline has passed (MSG281).
+3. The use case ends without a payment attempt.
+
+***Step 7.3 Delivery Fee or Address Has Changed***
+
+1. The system asks the Member to calculate the delivery fee again (MSG435).
+2. The use case continues at step 4.
 
 ***Step 8.1 VNPay Page Does Not Open***
 
 1. The system informs the Member that the VNPay page did not open (MSG283).
-2. The use case continues at step 3.
+2. The use case continues at step 6.
 
 ***Step 9.1 Member Leaves VNPay Without Paying***
 
-1. The system keeps the order waiting for full payment.
-2. The use case continues at step 1 while the quote deadline has not passed.
+1. The system keeps the order waiting for full payment and tells the Member (MSG445).
+2. The use case continues at step 3 while the payment deadline has not passed.
+
+***Step 9.2 Member Never Pays Before the Deadline***
+
+1. The system cancels the quote and the custom order automatically when the deadline passes.
+2. The use case ends without a payment.
 
 ***Step 10.1 Only the VNPay Return Page Is Received***
 
 1. The system does not treat the return page as a payment.
-2. The system keeps the order waiting for full payment until a signed confirmation arrives.
-3. The use case ends without confirming the payment.
+2. The system tells the Member that the payment is being verified (MSG445).
+3. The use case continues at step 10 when a signed confirmation arrives.
 
-***Step 11.1 Confirmed Payment Does Not Match the Quote***
+***Step 11.1 Confirmed Payment Does Not Match the Order***
 
 1. The system keeps the payment for manual review.
 2. The system does not mark the custom order as paid.
 3. The use case ends without confirming the payment.
 
+***Step 14.1 Member Switches a Delivery Order to Store Pickup***
+
+1. The Member selects the switch to store pickup before the ring leaves the branch.
+2. The system asks the Member to confirm the switch (MSG437).
+3. The Member confirms.
+4. The system changes the order to pickup at the assigned branch with no time limit.
+5. The system creates a refund request for the delivery fee when no delivery attempt has failed.
+6. The system confirms the switch (MSG438).
+7. The use case ends; a Manager confirms the refund.
+
+***Step 14.2 Ring Has Already Left the Branch***
+
+1. The system refuses the switch to store pickup (MSG439).
+2. The use case ends with the order unchanged.
+
 #### Postconditions
 
 - The verified payment is linked to the custom order and its quote.
 - The custom order is Paid and waits for production.
+- The receiving method, the branch and any delivery address are stored with the order.
 - A repeated confirmation of the same payment changes nothing.
 
 #### Business Rule
 
-BR-03, BR-04, BR-07, BR-152
+BR-03, BR-04, BR-07, BR-140, BR-152, BR-257

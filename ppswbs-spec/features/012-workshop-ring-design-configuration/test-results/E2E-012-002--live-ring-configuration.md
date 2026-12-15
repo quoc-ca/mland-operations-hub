@@ -102,7 +102,7 @@ find "\"Forever Together 2026\""
 <!-- EXECUTION:START -->
 - Latest status: PASS
 - Executed at: 2026-11-14 11:55:00
-- Executed by: Senior QA & System Verification Engineer
+- Executed by: Ngô Tiến Đạt
 - Browser tool: browsermcp
 - Failure step: None
 - Actual result: Tương tác cấu hình thời gian thực hoàn toàn mượt mà: đã loại bỏ vật liệu vàng, hỗ trợ Bạc Ý 925, Đồng Đỏ (Copper) và Thép Không Gỉ 316L; hỗ trợ 24 kích cỡ từ Size 6 đến Size 29 hiển thị kèm chu vi chuẩn xác theo mm (Size 29: 69 mm); hiển thị 2 cửa sổ mô phỏng SVG trực quan (Top View & Side View); 2 thanh trượt điều chỉnh độ dày (1.0 - 3.0mm, bước nhảy 0.1mm) và độ rộng bề mặt (1.5 - 6.0mm, bước nhảy 0.1mm) phản ánh trực tiếp lên đồ họa và bảng tóm tắt thông số kỹ thuật tức thì; hỗ trợ chọn nhiều viên đá cho từng loại đá qua stepper control với subtotal trực tiếp và kéo thả từng viên đá dọc theo chu vi đường tròn nhẫn (R = 85px) trên mặt chính diện, viên đá bị khóa chặt trên vòng tròn nhẫn và không thể bị kéo ra ngoài.

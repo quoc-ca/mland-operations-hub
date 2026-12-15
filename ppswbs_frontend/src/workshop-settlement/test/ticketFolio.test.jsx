@@ -6,7 +6,7 @@ import { json, mockFetch, renderRoutes } from '../../test/render';
 import { translate } from '../../shared/i18n/I18nProvider';
 import { messages } from '../messages';
 import { settlementRoutes } from '../routes';
-import { orderedCollections, vnpayWarning } from '../pages/SettlementWorkspacePage';
+import { cashRoundNotice, cashRounding, orderedCollections, overBalanceNotice, remainderNotice, vnpayWarning } from '../pages/SettlementWorkspacePage';
 import { PROFILE, asRole, useFreshRole } from './helpers';
 
 vi.mock('../../shared/auth/RouteAccessGuard', () => import('../../test/passThroughGuard'));
@@ -17,7 +17,6 @@ const FOLIO = '/api/v1/workshop-tickets/TK-1/folio';
 const folio = (over = {}) => json(200, {
   ticketCode: 'TK-1', status: 'OPEN', totalAmount: '450000', paidAmount: '100000', pendingAmount: '50000', balanceDue: '300000',
   collections: [
-    { collectionId: 'c-transfer', method: 'BANK_TRANSFER', amount: '50000', status: 'PENDING_VERIFICATION' },
     { collectionId: 'c-cash', method: 'CASH', amount: '100000', status: 'CONFIRMED' },
     { collectionId: 'c-vnpay', method: 'VNPAY', amount: '10000', status: 'PENDING_VERIFICATION' },
   ],
@@ -43,8 +42,8 @@ describe('Ticket folio opened from a link', () => {
 
 describe('Ticket folio (Staff/Manager)', () => {
   it('orders collections VNPay, cash, transfer and shows the server amounts', () => {
-    const order = orderedCollections([{ method: 'BANK_TRANSFER' }, { method: 'CASH' }, { method: 'VNPAY' }, { method: 'BOOKING_TIME' }]).map(item => item.method);
-    expect(order).toEqual(['BOOKING_TIME', 'VNPAY', 'CASH', 'BANK_TRANSFER']);
+    const order = orderedCollections([{ method: 'CASH' }, { method: 'VNPAY' }, { method: 'BOOKING_TIME' }]).map(item => item.method);
+    expect(order).toEqual(['BOOKING_TIME', 'VNPAY', 'CASH']);
   });
 
   it('warns before collecting when a VNPay part would be under 5,000 (FR-033) and never changes the amount', () => {
@@ -55,6 +54,49 @@ describe('Ticket folio (Staff/Manager)', () => {
     expect(vnpayWarning('CASH', '100000', '100000', t)).toBe('');
   });
 
+  it('blocks an odd cash amount, suggests a round cash part with at least 5,000 left for VNPay, and never touches round or VNPay amounts', () => {
+    const t = (key, params) => translate(messages, 'en', key, params);
+    const money = value => `${value} VND`;
+    // 1,746,666 cannot be cash; 1,741,000 in cash leaves 5,666 for VNPay.
+    expect(cashRoundNotice('CASH', '1746666', t, money)).toMatch(/cannot be collected in cash.*collect 1741000 VND in cash.*5666 VND by VNPay/);
+    // Under 6,000 there is no round cash part: the whole amount goes to VNPay (at least 5,000) or to a Manager.
+    expect(cashRoundNotice('CASH', '5666', t, money)).toMatch(/Collect this amount by VNPay/);
+    expect(cashRoundNotice('CASH', '4666', t, money)).toMatch(/only when it is the whole balance still owed/);
+    // T243: the whole odd balance under 5,000 is taken as the next thousand, so it is not blocked.
+    expect(cashRoundNotice('CASH', '3333', t, money, 3333)).toBe('');
+    expect(cashRounding('CASH', '3333', 3333)).toEqual({ cash: 4000, rounding: 667 });
+    expect(cashRounding('CASH', '3333', 8333)).toBeNull();
+    expect(cashRounding('CASH', '4000', 4000)).toBeNull();
+    expect(cashRounding('VNPAY', '3333', 3333)).toBeNull();
+    expect(cashRoundNotice('CASH', '1746000', t, money)).toBe('');
+    expect(cashRoundNotice('VNPAY', '1746666', t, money)).toBe('');
+    expect(cashRoundNotice('CASH', '', t, money)).toBe('');
+  });
+
+  it('blocks a cash or VNPay collection that would leave a remainder nobody can collect', () => {
+    const t = (key, params) => translate(messages, 'en', key, params);
+    const money = value => `${value} VND`;
+    // 300,666 - 299,000 = 1,666: under 5,000 and not a whole thousand.
+    expect(remainderNotice('CASH', '299000', 300666, t, money)).toMatch(/1666 VND.*neither in cash nor by VNPay.*whole 300666 VND by VNPay/);
+    expect(remainderNotice('VNPAY', '298000', 300666, t, money)).toMatch(/2666 VND/);
+    // Collectable remainders: 5,666 (VNPay), 3,000 (cash, whole thousand), 0 (nothing left).
+    expect(remainderNotice('CASH', '295000', 300666, t, money)).toBe('');
+    expect(remainderNotice('CASH', '297000', 300000, t, money)).toBe('');
+    expect(remainderNotice('CASH', '300666', 300666, t, money)).toBe('');
+    // A balance under 5,000 offers no whole-collection suggestion.
+    expect(remainderNotice('CASH', '1000', 4666, t, money)).not.toMatch(/Collect the whole/);
+  });
+
+  it('blocks an amount above what is still unassigned and sends the extra to the cash-received box', () => {
+    const t = (key, params) => translate(messages, 'en', key, params);
+    const money = value => `${value} VND`;
+    expect(overBalanceNotice('530001', 530000, t, money)).toMatch(/cannot exceed what is still due \(530000 VND\).*Cash received/);
+    expect(overBalanceNotice('530000', 530000, t, money)).toBe('');
+    expect(overBalanceNotice('100000', 530000, t, money)).toBe('');
+    expect(overBalanceNotice('', 530000, t, money)).toBe('');
+    expect(overBalanceNotice('10000', 0, t, money)).toBe('');
+  });
+
   it('renders the folio, pending verification, and the warning while typing a small VNPay part', async () => {
     mockFetch({ [PROFILE]: asRole('MANAGER'), [`GET ${FOLIO}`]: folio(), 'GET /api/v1/workshop-tickets/TK-1/folio/add-ons': json(200, []) });
     const user = userEvent.setup();
@@ -62,7 +104,7 @@ describe('Ticket folio (Staff/Manager)', () => {
     await openFolio(user);
     expect(await screen.findByText('300,000 ₫')).toBeInTheDocument();
     const rows = screen.getAllByRole('row').slice(1).map(row => within(row).getAllByRole('cell')[0].textContent);
-    expect(rows).toEqual(['VNPay', 'Cash', 'Bank transfer']);
+    expect(rows).toEqual(['VNPay', 'Cash']);
     expect(screen.getAllByText('Awaiting verification').length).toBeGreaterThan(0);
     await user.selectOptions(screen.getByLabelText('Method'), 'VNPAY');
     const amountInput = within(screen.getByRole('form', { name: 'Record collection' })).getByLabelText('Amount (VND)');
@@ -85,11 +127,11 @@ describe('Ticket folio (Staff/Manager)', () => {
     expect(amountInput).toHaveValue('250000');
     await user.clear(amountInput);
     await user.type(amountInput, '300000');
-    await user.type(screen.getByLabelText('Cash received (VND)'), '500000');
     await user.click(screen.getByRole('button', { name: 'Record collection' }));
     expect(await screen.findByText('Collection recorded.')).toBeInTheDocument();
     const post = calls.find(call => call.method === 'POST');
-    expect(post.body).toEqual({ method: 'CASH', amount: '300000', cashReceived: '500000' });
+    expect(post.body).toEqual({ method: 'CASH', amount: '300000' });
+    expect(screen.queryByLabelText('Cash received (VND)')).toBeNull();
     expect(post.headers['Idempotency-Key']).toBeTruthy();
   });
 
@@ -103,7 +145,9 @@ describe('Ticket folio (Staff/Manager)', () => {
     renderRoutes(settlementRoutes, { language: 'en', path: '/settlement' });
     await openFolio(user);
     await user.selectOptions(await screen.findByLabelText('Method'), 'VNPAY');
-    await user.type(within(screen.getByRole('form', { name: 'Record collection' })).getByLabelText('Amount (VND)'), '300000');
+    const vnpayAmount = within(screen.getByRole('form', { name: 'Record collection' })).getByLabelText('Amount (VND)');
+    await user.clear(vnpayAmount);
+    await user.type(vnpayAmount, '250000');
     await user.click(screen.getByRole('button', { name: 'Record collection' }));
     expect(await screen.findByRole('link', { name: 'Open VNPay checkout' })).toHaveAttribute('href', 'https://pay.example/checkout');
   });
@@ -132,14 +176,13 @@ describe('Ticket folio (Staff/Manager)', () => {
     expect(post.headers['Idempotency-Key']).toBeTruthy();
   });
 
-  it('hides the failure and transfer-confirmation buttons from Staff', async () => {
+  it('hides the failure button from Staff', async () => {
     mockFetch({ [PROFILE]: asRole('STAFF'), [`GET ${FOLIO}`]: folio(), 'GET /api/v1/workshop-tickets/TK-1/folio/add-ons': json(200, []) });
     const user = userEvent.setup();
     renderRoutes(settlementRoutes, { language: 'en', path: '/settlement' });
     await openFolio(user);
     await screen.findByText('VNPay', { selector: 'td' });
     expect(screen.queryByRole('button', { name: 'Mark as failed' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Confirm transfer' })).not.toBeInTheDocument();
   });
 
   it('explains a 409 and a 422 from the server instead of a generic failure', async () => {
@@ -151,7 +194,9 @@ describe('Ticket folio (Staff/Manager)', () => {
     const user = userEvent.setup();
     renderRoutes(settlementRoutes, { language: 'en', path: '/settlement' });
     await openFolio(user);
-    await user.type(await amountField(), '1000');
+    const smallAmount = await amountField();
+    await user.clear(smallAmount);
+    await user.type(smallAmount, '1000');
     await user.click(screen.getByRole('button', { name: 'Record collection' }));
     expect(await screen.findByText('The server refused this request.')).toBeInTheDocument();
     expect(screen.getByText(/VNPAY_MINIMUM_NOT_MET/)).toBeInTheDocument();

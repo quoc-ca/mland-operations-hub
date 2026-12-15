@@ -1,6 +1,5 @@
 package edu.fpt.sep490_g22.ppswbs_backend.designreview.application;
 
-import edu.fpt.sep490_g22.ppswbs_backend.designreview.domain.ReferenceImageStoragePort;
 import edu.fpt.sep490_g22.ppswbs_backend.designreview.domain.TemporaryImageReference;
 import edu.fpt.sep490_g22.ppswbs_backend.designreview.infrastructure.AiTextInteractionRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.designreview.infrastructure.TemporaryImageReferenceRepository;
@@ -20,11 +19,10 @@ public class DataRetentionCleanupJob {
 
     private final AiTextInteractionRepository aiTextInteractionRepository;
     private final TemporaryImageReferenceRepository temporaryImageRepository;
-    private final ReferenceImageStoragePort referenceImageStoragePort;
 
     /**
-     * Executes daily at 02:00 AM by default to enforce 30-day retention for AI text interactions
-     * and zero-retention / temporary image file deletion according to spec.md data retention invariants.
+     * Executes daily at 02:00 AM by default to enforce 30-day retention for AI text interactions.
+     * Committed design_request_images carry 5-year retention and are never purged by this job.
      */
     @Scheduled(cron = "${mland.retention.cleanup-cron:0 0 2 * * *}")
     @Transactional
@@ -53,16 +51,13 @@ public class DataRetentionCleanupJob {
         int cleanedCount = 0;
         for (TemporaryImageReference ref : pendingList) {
             try {
-                if (ref.getStorageObjectKey() != null) {
-                    referenceImageStoragePort.deleteTemporary(ref.getStorageObjectKey());
-                }
                 ref.setDeleted(true);
                 ref.setDeletedAt(Instant.now());
                 ref.setDeletionOutcome("RETENTION_CLEANUP_JOB");
                 temporaryImageRepository.save(ref);
                 cleanedCount++;
             } catch (Exception e) {
-                log.warn("Failed to purge temporary image file key={}: {}", ref.getStorageObjectKey(), e.getMessage());
+                log.warn("Failed to mark temporary image record key={}: {}", ref.getStorageObjectKey(), e.getMessage());
             }
         }
         return cleanedCount;

@@ -29,6 +29,12 @@ public class RetailCheckoutQuoteBranch {
     @Column(name = "recipient_province", length = 128) private String recipientProvince;
     @Column(name = "recipient_district", length = 128) private String recipientDistrict;
     @Column(name = "recipient_ward", length = 128) private String recipientWard;
+    /** SHOP_DELIVERY only (FR-08-058); null for PICKUP and GHTK. */
+    @Column(name = "delivery_window", length = 16) private String deliveryWindow;
+    /** The saved address the delivery method was derived from, re-derived at acceptance (FR-08-053). */
+    @Column(name = "recipient_address_id") private Long recipientAddressId;
+    @Column(name = "recipient_province_code", length = 64) private String recipientProvinceCode;
+    @Column(name = "recipient_commune_code", length = 64) private String recipientCommuneCode;
     @OneToMany(mappedBy = "branch", cascade = CascadeType.ALL, orphanRemoval = true)
     private final List<RetailCheckoutQuoteItem> items = new ArrayList<>();
 
@@ -42,9 +48,14 @@ public class RetailCheckoutQuoteBranch {
         this.recipientName = name; this.recipientPhone = phone; this.recipientAddress = address;
         this.recipientProvince = province; this.recipientDistrict = district; this.recipientWard = ward;
     }
+    public void setDeliverySource(Long addressId, String provinceCode, String communeCode, String window) {
+        this.recipientAddressId = addressId; this.recipientProvinceCode = provinceCode;
+        this.recipientCommuneCode = communeCode; this.deliveryWindow = window;
+    }
     public boolean matchesRecipient(edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.dto.CheckoutDtos.RecipientAddressInput input) {
         if ("PICKUP".equals(fulfilmentMethod)) return input == null;
-        return input != null && Objects.equals(recipientName, input.recipientName())
+        return input != null && Objects.equals(recipientAddressId, input.addressId())
+            && Objects.equals(recipientName, input.recipientName())
             && Objects.equals(recipientPhone, input.recipientPhone())
             && Objects.equals(recipientAddress, input.address())
             && Objects.equals(recipientProvince, input.province())

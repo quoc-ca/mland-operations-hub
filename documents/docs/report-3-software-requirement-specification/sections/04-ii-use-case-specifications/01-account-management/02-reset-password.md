@@ -1,12 +1,8 @@
 ### 1.2 UC-02 Reset Password
 
-#### UC Name
-
-UC-02 Reset Password
-
 #### Primary Actors
 
-Guest, Member, Staff, Manager, Admin, Carrier
+Guest, Member, Staff, Manager, Admin
 
 #### Secondary Actors
 

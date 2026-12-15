@@ -1,11 +1,11 @@
 # Feature-012 Data Model — Workshop Ring Design Configuration
 
 **Date created**: 2026-11-08
-**Date updated**: 2026-11-26
+**Date updated**: 2026-12-07
 **Author**: Ngô Tiến Đạt
 **Last updated by**: Phan Sơn
 
-**Status:** Historical implemented baseline plus proposed 2026-11-26 Admin difficulty model; lifecycle and policy changes pending approval/implementation.
+**Status:** Historical implemented baseline plus proposed 2026-11-26 Admin difficulty model and proposed 2026-12-05 Manager suggested-model CRUD schema; pending approval/implementation.
 
 ## 1. Ownership boundary
 
@@ -182,6 +182,61 @@ data or unnecessary personal data.
 24. Saved previews must be reconstructible from persisted safe image/reference data.
 25. Feature-012 messages and preview labels use one active locale and valid UTF-8 without mojibake.
 26. Material cost calculates mass $M = \frac{(P + \pi T) \cdot T \cdot W}{1000} \cdot D$. Each supported material includes a base allowance up to 3.00 g (`900,000 VND` for Silver 925, `750,000 VND` for Copper and Stainless Steel 316L); mass above 3.00 g produces an advisory excess-material estimate (`120,000 VND/g` across all supported materials), not a design rejection or an automatic payable workshop charge.
+27. **3D Render Mode & Multi-Sector Continuity**: When `renderMode == '3D'`, `sectorCount` must be `1..8`, `sectors.size() == sectorCount`, every sector satisfies $1.0 \le T_i \le 3.0\text{ mm}$ and $1.5 \le W_i \le 6.0\text{ mm}$, and total volumetric mass is the mean over all sectors: $M = \frac{1}{N}\sum_{i=0}^{N-1}\frac{(P+\pi T_i)T_i W_i}{1000}D$. A design cannot transition between `'2D'` and `'3D'` once created.
+28. **3D Gemstone Spacing**: In `'3D'` mode, distinct gemstone 3D surface positions computed by `evaluateOuterSurfacePoint(ringSize, sectors, theta, vOffset)` must maintain Euclidean center-to-center distance $\ge 5.0\text{ mm}$ alongside the aggregate limit `<= 10`.
+29. **3D Engraving Isolation & Clearance**: In `'3D'` mode, every engraving text/symbol item or custom image targets exclusively `INNER_BAND` or `OUTER_BAND`, auto-scales to stay inside `|v| <= 0.40` (never overflowing to the opposite face), and when placed on `OUTER_BAND` alongside gemstones must keep minimum distance $\ge 5.0\text{ mm}$ on a `3×3` fitted quad sample grid against every gemstone center.
+30. **Snapshot & Custom Engraving Cloudinary Storage (2026-12-11)**: All newly persisted 3D thumbnail snapshots (`componentSnapshot.previewImageUrl`) and custom laser engraving images (`customEngraving.items[].imageUrl` / `previewDataUrl`) MUST reference Cloudinary-backed `SharedMediaFacade` URLs (`/api/v1/workshop-designs/media/{mediaId}`), never inline `data:image/...` base64. New writes with `data:image/...` are rejected (`400`/`422`), while existing legacy base64 rows remain readable via dual-read.
+
+### 2.11 3D Component Snapshot Schema (`renderMode: '3D'`)
+
+Backward-compatible extension of `component_snapshot` (`ring_designs.component_snapshot` / `custom_design_reference_snapshots.snapshot_json`):
+
+```json
+{
+  "renderMode": "3D",
+  "materialReference": "MAT-SILVER-925",
+  "shapeReference": "SHP-BEVELED",
+  "ringSize": "14",
+  "dimensions": { "thicknessMm": 1.8, "bandWidthMm": 3.5 },
+  "sectorCount": 2,
+  "sectors": [
+    { "sectorIndex": 0, "bandWidthMm": 4.0, "thicknessMm": 2.0, "profileShape": "beveled", "surfaceTexture": "ball-peen" },
+    { "sectorIndex": 1, "bandWidthMm": 3.2, "thicknessMm": 1.6, "profileShape": "domed", "surfaceTexture": "polished" }
+  ],
+  "components": [
+    { "reference": "GEM-CZ-WHITE-2MM", "quantity": 1, "placement": "CUSTOM" }
+  ],
+  "gemstones3d": [
+    { "id": "gem-1", "reference": "GEM-CZ-WHITE-2MM", "theta": 0.0, "vOffset": 0.0 }
+  ],
+  "attachments": [
+    { "reference": "ATT-BEAD-EDGE", "quantity": 1, "placement": "RIM_EDGES" }
+  ],
+  "engraving": {
+    "enabled": true,
+    "items": [
+      {
+        "id": "eng-1",
+        "type": "TEXT",
+        "content": "FOREVER",
+        "placement": "OUTER_BAND",
+        "transform": { "theta": 3.14159, "vOffset": 0.0, "rotationDeg": 0, "scale": 1.0 }
+      }
+    ],
+    "customImages": [
+      {
+        "id": "img-1",
+        "placement": "INNER_BAND",
+        "imageUrl": "/api/v1/workshop-designs/media/00000000-0000-0000-0000-000000000001",
+        "contrast": 50,
+        "sharpness": 50,
+        "transform": { "theta": 1.57, "vOffset": 0.0, "rotationDeg": 15, "scale": 0.9 }
+      }
+    ]
+  },
+  "previewImageUrl": "/api/v1/workshop-designs/media/00000000-0000-0000-0000-000000000002"
+}
+```
 
 ## 4. Keys, uniqueness and concurrency
 
@@ -341,14 +396,16 @@ V142, V194 or another applied migration.
 
 | Physical object | Proposed columns and constraints |
 | --- | --- |
-| `ring_difficulty_policy_versions` | Unsigned bigint PK, unique opaque `rules_version`, non-negative `DECIMAL(18,4)` engraving and image coefficients, ordered `DECIMAL(18,4)` cutoffs, gemstone count cutoff, Admin actor reference and `DATETIME(6)` publication time. Rows are immutable. |
-| `ring_difficulty_option_scores` | Unsigned bigint PK, FK to policy version with `ON DELETE RESTRICT`, kind/reference, non-negative `DECIMAL(18,4)` score, unique `(policy_version_id, kind, option_reference)`. References are validated against the catalogue at publication; no cross-table polymorphic FK is invented. |
+| `ring_difficulty_policy_versions` | Unsigned bigint PK, unique opaque `rules_version`, non-negative `DECIMAL(18,4)` engraving, image, and `multi_sector_bonus` (`DEFAULT 0.2500`) coefficients, ordered `DECIMAL(18,4)` cutoffs (`easy_max < medium_max < hard_max < very_hard_max`), Admin actor reference and `DATETIME(6)` publication time. Legacy `wax_above` / `silver_clay_gemstones_above` columns are retired via append-only migration. Rows are immutable. |
+| `ring_difficulty_option_scores` | Unsigned bigint PK, FK to policy version with `ON DELETE RESTRICT`, kind (`MATERIAL`, `SHAPE`, `GEMSTONE`, `ATTACHMENT`, `PROFILE_3D`, `TEXTURE_3D`)/reference, non-negative `DECIMAL(18,4)` score, unique `(policy_version_id, kind, option_reference)`. References are validated against the catalogue at publication; no cross-table polymorphic FK is invented. |
 | `ring_difficulty_effective_policy` | One row keyed by the ring-policy scope with FK to the currently effective policy. A locked update in the publication transaction atomically switches the pointer; old versions remain immutable. |
 | `ring_difficulty_catalogue_revision` | One monotonic revision row for the active model/default and referenced-option set. Every model publication, default edit, active-state change and relevant option activation/retirement locks and advances it in the same transaction after preserving the model invariant. Preview proof binds this revision; publish compares it under lock. |
 | `ring_difficulty_preview_proofs` | Unique hash of an opaque proof reference, Admin account reference, canonical candidate digest, expected effective policy FK, expected catalogue revision, `created_at` and `expires_at`. No candidate, examples, model payload or Member data is stored. Expired rows are purged; completed idempotent replay is checked before proof validation. |
 | `ring_difficulty_publication_audit` | Append-only actor, timestamp, previous/new policy FK, reason/correlation and old/new values or stable policy references. Retain at least five years; access is Admin/audit-scoped. |
-| Existing `ring_designs` | Widen `difficulty_score` to `DECIMAL(18,4)`; permit null `package_reference` for general designs; add nullable FK to policy version and versioned evaluation snapshot fields for level, recommendation code/package/material disclosure and evaluation time. Keep old `rules_version`, score, legacy status/booking fields and rows readable; new writes use only Member and current lifecycle values. |
-| Existing `ring_catalogue_models` | Permit null `package_reference`. An append-only data correction sets the four active Copper/Steel model package references to null; Silver models retain the verified compatible association. Existing model codes and default JSON remain unchanged. |
+| Existing `ring_designs` | Widen `difficulty_score` to `DECIMAL(18,4)`; permit null `package_reference` for general designs; add nullable FK to policy version and immutable evaluation snapshot fields for `difficulty_level` and `evaluated_at`. Keep old `rules_version`, score, legacy status/booking fields and rows readable; new writes use only Member and current lifecycle values. Recommended workshop package is resolved dynamically at read time from `ring_difficulty_tier_recommendations` for the saved `difficulty_level` (if `!= TOO_RISKY` and package is published). |
+| Existing `ring_catalogue_models` | Drop `package_reference` via append-only migration (`ALTER TABLE ring_catalogue_models DROP COLUMN package_reference`). Suggested models are pure starting presets and do not link to any workshop package. |
+| `ring_difficulty_tier_recommendations` *(Proposed 2026-12-12)* | 4 fixed rows keyed by `difficulty_level` (`EASY`, `MEDIUM`, `HARD`, `VERY_HARD`; `TOO_RISKY` forbidden), nullable `package_reference` referencing a published `003.2` workshop package ID, `updated_by`, `updated_at`. |
+| `ring_difficulty_tier_recommendation_audit` *(Proposed 2026-12-12)* | Append-only audit log (`id`, `difficulty_level`, `previous_package_reference`, `new_package_reference`, `actor_reference`, `correlation_id`, `updated_at`) retained at least 5 years. |
 
 Publication obtains the effective-policy and catalogue-revision locks in a
 documented stable order, validates the complete candidate and active-model
@@ -370,3 +427,22 @@ design results without mass recalculation. A failed schema or seed step leaves
 the old runtime baseline until a separately approved deployment/cutover;
 physical cleanup of unreferenced policy and audit rows remains a separate
 retention operation.
+
+## 9. Proposed Manager Suggested-Model CRUD, Edit-Lock & Audit Schema — 2026-12-05 (updated 2026-12-12 for 3D Models)
+
+- **Existing `ring_catalogue_models` additions (proposed `V218__ring_model_manager_crud.sql` / append-only `V220+`)**:
+  - `render_mode` (`VARCHAR(8)`, not null, default `'2D'`): `'2D' | '3D'`, **immutable after insert**. Existing seeded rows default to `'2D'`; no fake 3D models are seeded in Flyway.
+  - `default_3d_config_json` (`JSON`, nullable): Present when `render_mode = '3D'`; stores `sectorCount` (`1..8`), `sectors[]` (`sectorIndex`, `profileShape`, `surfaceTexture`, locked `thicknessMm = 1.8`, `bandWidthMm = 3.5`), and `gemstones3d[]` (`id`, `reference`, `theta`, `vOffset`). Null when `render_mode = '2D'`.
+  - `image_media_id` (`CHAR(36)`, nullable): `CatalogueMediaObject.id` managed through `002` `SharedMediaFacade` (`ownerModule = "ringdesignconfiguration"`, committed `ownerRecordRef = "model:" + modelCode`, draft `UPDATING` uploads under `"model-draft:" + modelCode`). Legacy `img_url` is retired after migration: matching UUIDs in `catalogue_media_objects` link `image_media_id` + `MediaReference`; missing rows on empty/dev DBs leave `image_media_id = NULL` and set `is_active = FALSE` (no mock UUIDs). `MOD-WS-TRON-TRON-LAZER` is set to `is_active = FALSE`. For `3D` models, `image_media_id` is populated from auto-captured WebGL canvas snapshot uploaded on explicit Save (never inline `data:image/...` base64).
+  - `edit_status` (`VARCHAR(16)`, not null, default `'IDLE'`): `'IDLE' | 'UPDATING'`.
+  - `locked_by` (`VARCHAR(128)`, nullable): Canonical decimal MySQL `accountId` of Manager holding the pessimistic edit lock (no TTL).
+  - `locked_by_name` (`VARCHAR(160)`, nullable): Display name shown to other Managers.
+  - `locked_at` (`TIMESTAMP(6)`, nullable): UTC timestamp when lock was acquired.
+  - `pending_draft_json` (`JSON`, nullable): Working copy (including `default3dConfig` when `render_mode = '3D'`) saved while `edit_status = 'UPDATING'` (including across browser close) so customers keep reading the committed columns until explicit Save (`PUT /ring-models/{modelCode}`).
+- **New `ring_catalogue_model_audit_events`**: Append-only table (`id`, `model_code`, `action_type` in `{CREATE, LOCK_ACQUIRED, DRAFT_SAVED, LOCK_CANCELLED, UPDATED, ACTIVATED, DEACTIVATED, HARD_DELETED}`, `actor_id`, `outcome`, `summary`, `created_at`).
+- **Invariants**:
+  - `model_code` and `render_mode` are unique/fixed and **immutable after insert**.
+  - Activation (`is_active = TRUE`) requires `image_media_id != NULL`, active options obeying `012` limits (`total gemstones <= 10`, `maxQuantity`, valid placements; when `render_mode = '3D'`, `sectorCount` `1..8`, `sectors.size() == sectorCount`, locked `1.8mm`/`3.5mm`, Euclidean `gemstones3d` distance `>= 5.0 mm`), full Admin policy scoring, and score `<= TOO_RISKY` (`veryHardMax`). Suggested models carry no `package_reference`.
+  - All mutations on an existing model verify `edit_status = 'UPDATING'` AND `locked_by == callerManagerId`, and reject any attempt to change `render_mode`.
+  - Hard delete is rejected whenever `ring_designs` references `model_code`.
+  - Creating a customer `ring_designs` record from `PUBLISHED_MODEL` MUST verify `ring_designs.render_mode == ring_catalogue_models.render_mode` (rejecting cross-mode `2D`↔`3D` mismatch).

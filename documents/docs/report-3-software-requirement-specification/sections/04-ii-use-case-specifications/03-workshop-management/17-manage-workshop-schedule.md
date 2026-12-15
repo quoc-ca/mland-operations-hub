@@ -1,9 +1,5 @@
 ### 3.17 UC-48 Manage Workshop Schedule
 
-#### UC Name
-
-UC-48 Manage Workshop Schedule
-
 #### Primary Actors
 
 Manager
@@ -27,12 +23,12 @@ As a Manager, I want to create workshop sessions singly or in bulk with their ca
 
 1. The Manager opens the Sessions tab of workshop operations administration.
 2. The system shows the sessions with their date, time, location, capacity and state.
-3. The Manager selects a location, a slot, a workshop date and a capacity.
+3. The Manager selects a location, a slot, a workshop date, a capacity and an optional check-in opening time.
 4. The Manager selects New session.
-5. The system checks that the slot belongs to the location and the capacity is at least 1.
+5. The system checks that the slot belongs to the location and the capacity is from 1 to 100.
 6. The system checks that the session starts in the future and at most 90 days ahead.
 7. The system checks that no session exists for the same location, date and slot.
-8. The system creates the session as Draft, with check-in opening 60 minutes before the start.
+8. The system creates the session as Draft, with check-in opening 60 minutes before the start unless another time was entered.
 9. The system assigns the active Staff of the location and records the creation in the audit log.
 10. The system confirms that the session has been created (MSG312).
 11. The Manager chooses Published as the target state of the session and selects Apply.
@@ -57,7 +53,7 @@ As a Manager, I want to create workshop sessions singly or in bulk with their ca
 1. The Manager selects Edit on a session.
 2. The Manager enters a new capacity or check-in opening time and selects Save session.
 3. The system checks the capacity against the confirmed seats and unexpired payment holds.
-4. The system checks that the session has not started when the opening time changes.
+4. The system checks that the session has not started and that check-in opens no later than its start.
 5. The system saves the values and records each change in the audit log.
 6. The system confirms that the session has been updated (MSG316).
 7. The use case ends after the update.
@@ -68,9 +64,9 @@ As a Manager, I want to create workshop sessions singly or in bulk with their ca
 2. The system keeps the previous capacity.
 3. The use case ends without a change.
 
-***Step 3.4 Check-in Opening Time Is Locked***
+***Step 3.4 Check-in Opening Time Is Refused***
 
-1. The system informs the Manager that the opening time can no longer change (MSG323).
+1. The system informs the Manager that the opening time is locked or is after the session start (MSG323).
 2. The system keeps the previous opening time.
 3. The use case ends without a change.
 
@@ -160,7 +156,7 @@ As a Manager, I want to create workshop sessions singly or in bulk with their ca
 #### Postconditions
 
 - Each session is unique for its location, date and slot and keeps the slot times it was created with.
-- Only a Published session accepts new bookings; a paused session still lets earlier holds be paid.
+- A session accepts new bookings while Published, and after it starts until the late booking limit; a paused session lets only earlier holds be paid.
 - A cancelled session with customer commitments is handed over to settlement, never silently released.
 - Every applied change is kept in the audit log.
 

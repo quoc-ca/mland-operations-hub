@@ -85,6 +85,31 @@ class ExecutiveTrendServiceTest {
         assertThat(trend.current().retailPlaced()).isZero();
     }
 
+    /** Review 2026-12-14: months and years of different lengths neither overlap nor skip a day. */
+    @Test void aFinishedPeriodComparesWithTheWholePreviousCalendarPeriod() {
+        when(sources.retailOrders(any(), any(), any())).thenReturn(List.of());
+
+        var march = service.trend("MONTH", LocalDate.parse("2026-03-15"), List.of(1L));
+        assertThat(march.previousStartAt()).isEqualTo("2026-01-31T17:00:00Z"); // 1 Feb VN
+        assertThat(march.previousEndAt()).isEqualTo("2026-02-28T17:00:00Z");   // 1 Mar VN, not 4 Mar
+
+        var year = service.trend("YEAR", LocalDate.parse("2025-06-01"), List.of(1L));
+        assertThat(year.previousStartAt()).isEqualTo("2023-12-31T17:00:00Z");
+        assertThat(year.previousEndAt()).isEqualTo("2024-12-31T17:00:00Z");    // 31 Dec 2024 is included
+    }
+
+    @Test void aRunningPeriodNeverComparesWithDaysOfItself() {
+        // 31 Dec 2026 20:00 in Vietnam: 30 days 20 hours of December, but November has only 30 days.
+        Clock lateDecember = Clock.fixed(Instant.parse("2026-12-31T13:00:00Z"), ZoneOffset.UTC);
+        var december = new ExecutiveTrendService(sources, new ReportingPeriodResolver(lateDecember), lateDecember);
+        when(sources.retailOrders(any(), any(), any())).thenReturn(List.of());
+
+        var trend = december.trend("MONTH", null, List.of(1L));
+
+        assertThat(trend.previousStartAt()).isEqualTo("2026-10-31T17:00:00Z");
+        assertThat(trend.previousEndAt()).isEqualTo("2026-11-30T17:00:00Z"); // 1 Dec VN, not 1 Dec 20:00
+    }
+
     @Test void aFailingSourceIsNullAndNamedNeverZero() {
         when(sources.retailOrders(any(), any(), any())).thenReturn(List.of(new RetailOrderHour(0, 1, 1, 0, 0)));
         when(sources.attendance(any(), any(), any())).thenThrow(new IllegalStateException("db down"));

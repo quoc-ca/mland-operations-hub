@@ -35,17 +35,14 @@ export const OPERATIONS_AUDIT = '/api/v1/workshop-audit/operations-events';
 
 export function createHomeReads(http) {
   return {
-    /** Late payments waiting for a Manager (owner default `PENDING_MANAGER`). */
-    countLatePayments: async () => asList(await http('/api/v1/late-payment-reviews', { query: { status: 'PENDING_MANAGER' } })).length,
     /** Ticket change requests awaiting a decision (owner default `PENDING`). */
     countChangeRequests: async () => asList(await http('/api/v1/workshop-change-requests', { query: { status: 'PENDING' } })).length,
     /** Customer designs awaiting review (`NEED_REVIEW`; a Manager sees all). */
-    countDesignReviews: async () => asList(await http('/api/v1/design-review-requests')).length,
+    countDesignReviews: async () => asList(await http('/api/v1/design-review-requests', { query: { status: 'NEED_REVIEW' } })).length,
 
     /** Refund requests waiting (the four PENDING_* statuses); the card opens the list with the same set. */
     countRefundWaiting: async () => waitingOf(await http('/api/v1/workshop-refund-requests/waiting-count')),
     /** Cash-close differences awaiting a Manager (state PENDING_MANAGER_CONFIRMATION); the card opens the confirmation view. */
-    countCashCloseDifferences: async () => waitingOf(await http('/api/v1/workshop-cash-closes/awaiting-confirmation-count')),
 
     /**
      * Sessions of one Vietnam day, optionally for one branch. The day summary (owner 003.2) also gives check-in
@@ -62,6 +59,20 @@ export function createHomeReads(http) {
         // fall through to the session list
       }
       return createHomeReads(http).fetchSessionsOfDay(day, locationId);
+    },
+
+    /**
+     * Today's operations over the Manager's assigned branches (spec 010 FR-034, FR-035, Session 2026-12-14): one read per
+     * branch, summed, because the owner reads without a branch count every branch of the system. Check-in progress is
+     * kept only when every branch gave it. A branch that cannot be read fails the whole read: never a partial total.
+     */
+    fetchDayStripOfBranches: async (day, locationIds) => {
+      const reads = createHomeReads(http);
+      const parts = await Promise.all(locationIds.map(id => reads.fetchDayStrip(day, id)));
+      const sum = key => parts.reduce((total, part) => total + part[key], 0);
+      const strip = { date: day, sessions: sum('sessions'), cancelledSessions: sum('cancelledSessions') };
+      if (parts.every(part => part.expected != null)) return { ...strip, checkedIn: sum('checkedIn'), expected: sum('expected') };
+      return strip;
     },
 
     /** Sessions of one Vietnam day, optionally for one branch; cancelled ones are counted separately. */

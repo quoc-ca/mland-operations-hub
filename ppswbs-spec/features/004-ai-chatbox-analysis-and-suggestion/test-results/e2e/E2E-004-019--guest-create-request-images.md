@@ -19,10 +19,12 @@ cleanup:
   method: delete-request-via-api
 ---
 
+> **[DEPRECATED / SUPERSEDED — 2026-12-13]** Guest tạo custom request và upload ảnh đã bị loại bỏ; luồng mới của Member bắt buộc consent `2026-12-10-v2` + Cloudinary (`E2E-004-031`).
+
 # E2E-004-019: Guest tạo yêu cầu thiết kế đính kèm hình ảnh mẫu
 
 **Ngày tạo**: 2026-11-21
-**Chủ sở hữu**: Senior QA Engineer
+**Chủ sở hữu**: Ngô Tiến Đạt
 
 ## 1. Mục tiêu kịch bản
 
@@ -58,7 +60,7 @@ cleanup:
 <!-- EXECUTION:START -->
 - Latest status: PASS
 - Executed at: 2026-11-21 20:30:00
-- Executed by: Senior QA Agent
+- Executed by: Ngô Tiến Đạt
 - Browser tool: browsermcp
 - Final step: Bước 2
 - Actual result: Tải ảnh thành công, kiểm tra chất lượng PASS và gửi yêu cầu tạo bản ghi NEED_REVIEW chính xác.

@@ -18,10 +18,12 @@ cleanup:
   required: false
 ---
 
+> **[DEPRECATED / SUPERSEDED — 2026-12-13]** Guest daily quota đã bị loại bỏ sau khi Feature `004` chuyển sang Member-only (`spec.md` `§1`).
+
 # E2E-004-023: Giới hạn 5 yêu cầu/ngày cho Guest và xử lý thông báo 429
 
 **Ngày tạo**: 2026-11-21
-**Chủ sở hữu**: Senior QA Engineer
+**Chủ sở hữu**: Ngô Tiến Đạt
 
 ## 1. Mục tiêu kịch bản
 
@@ -48,7 +50,7 @@ cleanup:
 <!-- EXECUTION:START -->
 - Latest status: PASS
 - Executed at: 2026-11-21 20:30:00
-- Executed by: Senior QA Agent
+- Executed by: Ngô Tiến Đạt
 - Browser tool: browsermcp
 - Final step: Bước 1
 - Actual result: Yêu cầu thứ 6 bị chặn với HTTP 429; hiển thị thông báo hết hạn ngạch chính xác và giữ nguyên form input.

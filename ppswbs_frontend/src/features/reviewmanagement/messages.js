@@ -64,6 +64,10 @@ export const reviewManagementMessages = {
     errMaxPhotos: 'Tối đa 3 hình ảnh cho mỗi đánh giá.',
     errMaxPhotoSize: 'Tổng dung lượng ảnh không được vượt quá 10MB.',
     errPhotoType: 'Chỉ chấp nhận tệp hình ảnh (JPEG, PNG, WebP).',
+    uploadingPhotos: 'Đang tải ảnh lên...',
+    REVIEW_IMAGE_STORAGE_UNAVAILABLE: 'Dịch vụ lưu trữ ảnh đánh giá tạm thời không khả dụng. Vui lòng thử lại sau.',
+    REVIEW_IMAGE_BASE64_NOT_ALLOWED: 'Ảnh đánh giá phải được tải lên hệ thống lưu trữ trước khi gửi.',
+    REVIEW_IMAGE_INVALID: 'Tệp ảnh không hợp lệ (chỉ hỗ trợ JPEG, PNG, WebP).',
     removePhoto: 'Xóa ảnh',
     notAuthorizedToEdit: 'Bạn không có quyền chỉnh sửa đánh giá này. Chỉ chủ sở hữu đánh giá mới có thể chỉnh sửa.',
 
@@ -254,6 +258,10 @@ export const reviewManagementMessages = {
     errMaxPhotos: 'Maximum 3 photos per review.',
     errMaxPhotoSize: 'Total photo size cannot exceed 10MB.',
     errPhotoType: 'Only image files are accepted (JPEG, PNG, WebP).',
+    uploadingPhotos: 'Uploading photos...',
+    REVIEW_IMAGE_STORAGE_UNAVAILABLE: 'Review image storage is temporarily unavailable. Please try again later.',
+    REVIEW_IMAGE_BASE64_NOT_ALLOWED: 'Review photos must be uploaded to cloud storage before submitting.',
+    REVIEW_IMAGE_INVALID: 'Invalid image file (only JPEG, PNG, WebP supported).',
     removePhoto: 'Remove photo',
     notAuthorizedToEdit: 'You are not allowed to edit this review. Only the owner can edit their own review.',
 

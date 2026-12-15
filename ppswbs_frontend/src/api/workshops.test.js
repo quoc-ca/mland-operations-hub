@@ -388,7 +388,6 @@ describe('003.1 workshop booking group client (decision 2026-11-13)', () => {
         '/api/v1/workshop-booking-group-lookups:',
         '/api/v1/workshop-booking-group-magic-links/exchanges:',
         '/api/v1/workshop-tickets/{ticketCode}/recipient:',
-        '/api/v1/late-payment-reviews:',
       ].forEach(route => assert.ok(contract.includes(route), `the contract must declare ${route}`));
     });
 

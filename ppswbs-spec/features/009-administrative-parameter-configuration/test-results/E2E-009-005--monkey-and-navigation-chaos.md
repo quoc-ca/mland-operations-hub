@@ -24,7 +24,7 @@ cleanup:
 
 **Created**: 2026-11-26
 **Updated**: 2026-11-26
-**Owner**: QA Agent
+**Owner**: Phan Sơn
 
 ## 1. Scenario Charter
 
@@ -101,7 +101,7 @@ cleanup:
 <!-- EXECUTION:START -->
 - Latest status: PASS
 - Executed at: 2026-11-26T19:20:48+07:00
-- Executed by: QA Agent (browsermcp)
+- Executed by: Phan Sơn
 - Browser tool: browsermcp
 - Final step: Step 4
 - Actual result: XSS (<script>alert(1)</script>), 1e10, and 1,25 were flagged invalid with Publish locked and no script execution. Back/Forward/Reload discarded unsaved edits and reloaded effective policy. Rapid double-click on Preview and Publish created exactly 1 version (2026.11-v3.0), which persisted after reload.

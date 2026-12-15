@@ -107,7 +107,7 @@ requests --filter "/api/v1/review-moderation"
 <!-- EXECUTION:START -->
 - Latest status: PASS
 - Executed at: 2026-11-16 12:38:00
-- Executed by: Senior QA & System Verification Engineer
+- Executed by: Ngô Tiến Đạt
 - Browser tool: browsermcp
 - Failure step: NONE
 - Actual result: Đã kiểm thử thành công toàn diện:

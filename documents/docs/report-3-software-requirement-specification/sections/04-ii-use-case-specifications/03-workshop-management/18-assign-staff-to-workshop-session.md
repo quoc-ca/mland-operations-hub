@@ -1,9 +1,5 @@
 ### 3.18 UC-49 Assign Staff to Workshop Session
 
-#### UC Name
-
-UC-49 Assign Staff to Workshop Session
-
 #### Primary Actors
 
 Manager
@@ -28,8 +24,8 @@ As a Manager, I want to assign or revoke the Staff of a workshop session so that
 
 1. The Manager opens the detail of a workshop session.
 2. The system shows the session facts and the Staff currently assigned to it.
-3. The Manager selects a Staff member of the session's branch in Phân công Staff.
-4. The Manager selects Phân công.
+3. The Manager selects a Staff member of the session's branch under Staff assignment.
+4. The Manager selects Assign.
 5. The system checks that the actor is an active Manager.
 6. The system checks that the session state allows Staff assignment.
 7. The system checks that the account is an active Staff member of the session's branch.
@@ -48,12 +44,12 @@ As a Manager, I want to assign or revoke the Staff of a workshop session so that
 ***Step 4.1 Manager Restores a Revoked Assignment***
 
 1. The Manager selects a Staff member whose assignment was revoked earlier.
-2. The Manager selects Phân công.
+2. The Manager selects Assign.
 3. The use case continues at step 5.
 
 ***Step 4.2 Manager Removes a Staff Assignment***
 
-1. The Manager selects Gỡ beside an assigned Staff member.
+1. The Manager selects Remove beside an assigned Staff member.
 2. The system checks that the actor is an active Manager.
 3. The system revokes the assignment, keeps its history and records the removal in the audit log.
 4. The system confirms that the assignment has been removed (MSG325).
@@ -70,7 +66,7 @@ As a Manager, I want to assign or revoke the Staff of a workshop session so that
 
 ***Step 4.4 Manager Declines the Confirmation***
 
-1. The Manager selects Hủy in the confirmation.
+1. The Manager selects Cancel in the confirmation.
 2. The system keeps the assignment.
 3. The use case ends without a change.
 

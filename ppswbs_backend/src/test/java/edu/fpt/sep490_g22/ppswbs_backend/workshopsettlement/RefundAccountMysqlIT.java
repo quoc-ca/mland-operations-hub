@@ -139,6 +139,14 @@ class RefundAccountMysqlIT {
         bankRefunds.approve(reference, 22L, "ok", "CORR");
         bankRefunds.recordTransfer(reference, 33L, "FT-" + SEQ.incrementAndGet(), null, "CORR");
         bankRefunds.confirmRefunded(reference, 22L, "CORR");
+        bankRefunds.confirmRefunded(reference, 22L, "CORR"); // deduplicated: no second email
+        assertThat(handoffs.findAll().stream().filter(h -> reference.equals(h.getSettlementReference())
+                && "BANK_REFUND_COMPLETED".equals(h.getNotificationKind())))
+                .singleElement().satisfies(mail -> {
+                    assertThat(mail.getActionLink()).isNull();
+                    assertThat(mail.getRenderedSettlementContent()).contains("200.000 VND").contains("****8901")
+                            .doesNotContain(ACCOUNT);
+                });
         try {
             bankRefunds.returnToPendingAccount(reference, 22L, "late", "CORR");
         } catch (WorkshopSettlementConflictException expected) {

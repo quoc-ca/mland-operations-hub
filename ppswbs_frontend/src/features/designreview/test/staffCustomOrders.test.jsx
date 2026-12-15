@@ -60,8 +60,8 @@ describe('Staff & Manager Custom Order Operations Page (Dev C)', () => {
     expect(screen.getByText(/Kim cương tự nhiên/)).toBeInTheDocument();
     expect(screen.getAllByText('Chuẩn bị gia công').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Đang gia công').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Chờ GHTK lấy hàng').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('Đã giao GHTK').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Sẵn sàng giao hàng').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Chờ nhận tại shop').length).toBeGreaterThan(0);
     expect(screen.getAllByText('Hoàn thành').length).toBeGreaterThan(0);
   });
 
@@ -188,5 +188,136 @@ describe('Staff & Manager Custom Order Operations Page (Dev C)', () => {
         status: 'READY_FOR_FULFILMENT',
       });
     });
+  });
+
+  it('supports Staff inner-city delivery PACKED transition and Manager manual custom refund confirmation', async () => {
+    const user = userEvent.setup();
+    let shipBody = null;
+
+    mockFetch({
+      'GET /api/v1/staff/custom-orders': json(200, [
+        {
+          customOrderReference: 'CO-SHOP-1',
+          status: 'READY_FOR_FULFILMENT',
+          productionStatus: 'COMPLETED',
+          fulfilmentStatus: 'READY_FOR_FULFILMENT',
+          shipmentStatus: 'PREPARING',
+          fulfilmentMethod: 'SHOP_DELIVERY',
+          createdAt: new Date().toISOString(),
+          customerName: 'Nguyễn Thị Nội Thành',
+          quote: { quoteReference: 'QUO-S1', totalAmount: '6000000', currency: 'VND', status: 'PAID' },
+        },
+      ]),
+      'POST /api/v1/staff/custom-orders/CO-SHOP-1/shipment/transitions': (req) => {
+        shipBody = req.body;
+        return json(200, {
+          customOrderReference: 'CO-SHOP-1',
+          status: 'READY_FOR_FULFILMENT',
+          fulfilmentStatus: 'AWAITING_SHIPPER',
+          shipmentStatus: 'AWAITING_SHIPPER',
+        });
+      },
+    });
+
+    open('/staff/custom-orders', { session: fakeSession('signed-in', { role: 'STAFF' }) });
+    await user.click(await screen.findByRole('tab', { name: /Sẵn sàng giao hàng/i }));
+    const packBtn = await screen.findByRole('button', { name: /Đóng gói xong \(Chờ nhân viên nhận giao\)/i });
+    await user.click(packBtn);
+
+    await waitFor(() => {
+      expect(shipBody).toEqual({ action: 'PACKED' });
+    });
+
+    // Manager Custom Refunds page
+    let refundPayload = null;
+    mockFetch({
+      'GET /api/v1/manager/custom-refunds': json(200, [
+        {
+          refundReference: 'COR-001',
+          customOrderReference: 'CO-DEF-1',
+          cause: 'INSPECTION_FAILED',
+          refundAmountVnd: 6030000,
+          vnpayTransactionNo: 'VNP-ORIG-1',
+          status: 'PENDING',
+          createdAt: new Date().toISOString(),
+        },
+      ]),
+      'POST /api/v1/manager/custom-refunds/COR-001/confirm': (req) => {
+        refundPayload = req.body;
+        return json(200, {
+          refundReference: 'COR-001',
+          customOrderReference: 'CO-DEF-1',
+          cause: 'INSPECTION_FAILED',
+          refundAmountVnd: 6030000,
+          status: 'REFUNDED',
+          refundTxCode: req.body.refundTxCode,
+        });
+      },
+    });
+
+    open('/manager/custom-refunds', { session: fakeSession('signed-in', { role: 'MANAGER' }) });
+    expect(await screen.findByText('COR-001')).toBeInTheDocument();
+    const txInput = screen.getByLabelText(/Mã giao dịch hoàn tiền cho COR-001/i);
+    await user.type(txInput, 'VNP-REF-777');
+    await user.click(screen.getByRole('button', { name: 'Xác nhận đã hoàn tiền' }));
+
+    await waitFor(() => {
+      expect(refundPayload).toEqual({ refundTxCode: 'VNP-REF-777' });
+    });
+  });
+
+  it('classifies CANCELLED + RETURNING orders under RETURNING so RECEIVED_BACK button renders and shows modal errors inline', async () => {
+    const user = userEvent.setup();
+    let receivedBackBody = null;
+    mockFetch({
+      'GET /api/v1/staff/custom-orders': json(200, [
+        {
+          customOrderReference: 'CO-RET-1',
+          status: 'CANCELLED',
+          productionStatus: 'COMPLETED',
+          fulfilmentStatus: 'RETURNING',
+          shipmentStatus: 'RETURNING',
+          fulfilmentMethod: 'SHOP_DELIVERY',
+          createdAt: new Date().toISOString(),
+          customerName: 'Khách Trả Hàng',
+          quote: { quoteReference: 'QUO-R1', totalAmount: '5000000', currency: 'VND', status: 'PAID' },
+        },
+        {
+          customOrderReference: 'CO-SCH-1',
+          status: 'READY_FOR_FULFILMENT',
+          productionStatus: 'COMPLETED',
+          fulfilmentStatus: 'SCHEDULING',
+          shipmentStatus: 'SCHEDULING',
+          fulfilmentMethod: 'SHOP_DELIVERY',
+          deliveryWindow: 'OFFICE_HOURS',
+          createdAt: new Date().toISOString(),
+          customerName: 'Khách Hẹn Lịch',
+          quote: { quoteReference: 'QUO-S2', totalAmount: '5000000', currency: 'VND', status: 'PAID' },
+        },
+      ]),
+      'POST /api/v1/staff/custom-orders/CO-RET-1/shipment/transitions': (req) => {
+        receivedBackBody = req.body;
+        return json(200, { customOrderReference: 'CO-RET-1', status: 'CANCELLED', fulfilmentStatus: 'RETURNED', shipmentStatus: 'RETURNED' });
+      },
+      'POST /api/v1/staff/custom-orders/CO-SCH-1/shipment/transitions': json(400, {
+        message: 'Khung giờ hành chính chỉ nhận giao sáng/chiều từ Thứ 2 đến Thứ 6.',
+      }),
+    });
+
+    open('/staff/custom-orders', { session: fakeSession('signed-in', { role: 'STAFF' }) });
+    await user.click(await screen.findByRole('tab', { name: /Chờ nhận lại hàng/i }));
+    const receivedBtn = await screen.findByRole('button', { name: /Xác nhận đã nhận lại hàng tại shop/i });
+    await user.click(receivedBtn);
+
+    await waitFor(() => {
+      expect(receivedBackBody).toEqual({ action: 'RECEIVED_BACK' });
+    });
+
+    await user.click(await screen.findByRole('tab', { name: /Chờ hẹn lịch/i }));
+    await user.click(await screen.findByRole('button', { name: /Chốt lịch hẹn giao/i }));
+    await user.click(await screen.findByRole('button', { name: 'Xác nhận' }));
+
+    const modalErr = await screen.findByTestId('shipment-modal-error');
+    expect(modalErr).toHaveTextContent(/Khung giờ hành chính/);
   });
 });

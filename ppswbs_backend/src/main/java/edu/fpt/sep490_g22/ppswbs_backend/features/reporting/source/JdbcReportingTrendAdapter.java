@@ -25,8 +25,9 @@ public class JdbcReportingTrendAdapter implements ReportingTrendPort {
     /** Orders placed in the period; still unpaid orders are placed minus the three outcomes. */
     private static final String RETAIL_ORDERS = """
         SELECT TIMESTAMPDIFF(HOUR, :from, o.created_at) AS h, COUNT(*) AS placed,
-               COALESCE(SUM(o.payment_state = 'PAID'), 0) AS paid,
-               COALESCE(SUM(o.payment_state = 'CANCELLED'), 0) AS cancelled,
+               COALESCE(SUM(o.payment_state = 'PAID' AND o.cancelled_at IS NULL), 0) AS paid,
+               -- FR-08-078: a paid order cancelled after payment counts as cancelled.
+               COALESCE(SUM(o.payment_state = 'CANCELLED' OR (o.payment_state = 'PAID' AND o.cancelled_at IS NOT NULL)), 0) AS cancelled,
                COALESCE(SUM(o.payment_state = 'EXPIRED'), 0) AS expired
         FROM retail_orders o
         WHERE o.created_at >= :from AND o.created_at < :to AND o.location_id IN (:ids)
@@ -39,7 +40,7 @@ public class JdbcReportingTrendAdapter implements ReportingTrendPort {
                COALESCE(SUM(o.payable_amount - o.shipping_charge), 0) AS revenue
         FROM retail_orders o
         JOIN retail_grouped_checkouts c ON c.id = o.grouped_checkout_id
-        WHERE o.payment_state = 'PAID' AND c.currency = 'VND'
+        WHERE o.payment_state = 'PAID' AND o.cancelled_at IS NULL AND c.currency = 'VND'
           AND o.paid_at >= :from AND o.paid_at < :to AND o.location_id IN (:ids)
         GROUP BY h
         """;

@@ -189,4 +189,48 @@ class ReviewEligibilityServiceTest {
                 .isInstanceOf(ReviewManagementException.class)
                 .hasMessageContaining("Mã tham chiếu không thuộc phiên tra cứu");
     }
+
+    @Test
+    @DisplayName("getMemberEligibleSources preserves BALANCE_DUE workshop block alongside eligible delivered retail order lines")
+    void getMemberEligibleSources_blocksBalanceDueAndAllowsDeliveredRetail() {
+        EligibleSourceItem balanceDueTicket = EligibleSourceItem.builder()
+                .sourceType(SourceType.WORKSHOP_ATTENDANCE)
+                .sourceReference("TICK-UNPAID")
+                .targetType(TargetType.WORKSHOP_SESSION)
+                .targetReference("SESS-1")
+                .targetName("Workshop Nhẫn Bạc")
+                .eligible(false)
+                .reasonCode("BALANCE_DUE")
+                .build();
+        EligibleSourceItem deliveredRing = EligibleSourceItem.builder()
+                .sourceType(SourceType.RETAIL_ORDER_LINE)
+                .sourceReference("LINE-DELIVERED-1")
+                .targetType(TargetType.RETAIL_PRODUCT)
+                .targetReference("PROD-1")
+                .targetName("Nhẫn Bạc Trơn")
+                .orderId("ORD-1")
+                .variantId("VAR-1")
+                .size(14)
+                .completedAt(Instant.now().minus(1, ChronoUnit.DAYS))
+                .eligible(true)
+                .build();
+
+        when(workshopAttendancePort.findEligibleByMemberId(77L)).thenReturn(List.of(balanceDueTicket));
+        when(retailFulfilmentPort.findEligibleByMemberId(77L)).thenReturn(List.of(deliveredRing));
+        when(reviewRepository.findBySourceTypeAndSourceReferenceIn(eq(SourceType.WORKSHOP_ATTENDANCE), anyCollection()))
+                .thenReturn(Collections.emptyList());
+        when(reviewRepository.findBySourceTypeAndSourceReferenceIn(eq(SourceType.RETAIL_ORDER_LINE), anyCollection()))
+                .thenReturn(Collections.emptyList());
+
+        EligibleSourceListResponse response = eligibilityService.getMemberEligibleSources(77L);
+
+        assertThat(response.getGuestEligibilityHandle()).isNull();
+        assertThat(response.getSources()).hasSize(2);
+        EligibleSourceDto workshopDto = response.getSources().get(0);
+        assertThat(workshopDto.isEligible()).isFalse();
+        assertThat(workshopDto.getReasonCode()).isEqualTo("BALANCE_DUE");
+        EligibleSourceDto retailDto = response.getSources().get(1);
+        assertThat(retailDto.isEligible()).isTrue();
+        assertThat(retailDto.getSourceReference()).isEqualTo("LINE-DELIVERED-1");
+    }
 }

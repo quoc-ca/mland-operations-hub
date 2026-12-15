@@ -3,7 +3,7 @@
 > **R-INV scoped workflow approved; implementation open:** [canonical workflow and failure contract](revision-2026-11-24.md) supersedes older WF-03 invitation and role-catalogue steps. Scoped sequence: ADMIN validates email/role/scope → resolves occupancy → optionally reviews/exports a MEMBER with visibly labelled DEMO inventory → stops on MEMBER collision without releasing the email → independently provisions non-colliding STAFF/MANAGER with real UID/PENDING_SETUP → creates invitation with 48-hour expiry/outbox event → FE-007 consumes event after commit and materializes link only at SMTP send → at most two definite attempts → on `FAILED`, ADMIN may retrieve/copy current unexpired email content for outside delivery → invitee exchanges link for bound-UID setup session → links password or Google → backend verifies intended email/UID/current scope and activates → role home. Firebase-only collision has separate confirmation. MEMBER retirement is deferred to T117 until both live owners and an acceptance/retirement fence are approved; DEMO/UNAVAILABLE cannot pass its gate. Every external step has persisted stage, safe retry and explicit failure; direct login/register cannot bootstrap a pending internal email as MEMBER. Resend rotates the link after five minutes and UNKNOWN_OUTCOME reconciliation. No old account history or audit is cascade-deleted.
 
 **Date created**: 2026-10-28
-**Date updated**: 2026-11-30
+**Date updated**: 2026-12-12
 **Author**: Phan Sơn
 **Last updated by**: Phan Sơn
 
@@ -31,6 +31,7 @@
 - **Related architecture flow**: Architecture §Data flows 1.
 
 1. `SecurityConfiguration` treats public access as explicit exception and otherwise routes through `IdentityGateFilter`.
+   - **[APPROVED 2026-12-12 — R-SEC-SYNC, Tech Lead: Phan Sơn]:** Pure server-to-server callbacks (`POST /api/v1/integrations/ghtk/shipment-updates` and `GET /api/v1/integrations/payments/vnpay/events`) are matched by exact method+path `OrRequestMatcher` in `IntegrationSecurityConfiguration` (`@Order(Ordered.HIGHEST_PRECEDENCE + 30)`, `STATELESS`, CORS/CSRF disabled, no `IdentityGateFilter`; unmapped `/api/v1/integrations/**` paths fall through to `SecurityConfiguration`). Remaining `alwaysPublic` (including `/api/v1/integrations/payments/simulator/*`) and `guestOptionalBearer` routes are declared once as shared `AntPathRequestMatcher`s in `accountmanagement/facade/PublicEndpointPolicy` (pure stateless class) and consumed by both `SecurityConfiguration` and `IdentityGateFilter.shouldNotFilter` (`OPTIONS` always bypasses/permits; `guestOptionalBearer` bypasses only when `Authorization` header is absent).
 2. `IdentityGateFilter` asks `TokenVerificationService.verify` to check Firebase evidence and revocation.
 3. `AccountFacade.resolveActor` returns current minimal Account actor from Account data without querying Workshop Location; provider UID/token remain inside the gate.
 4. A location-scoped receiving service separately obtains current effective `activeWorkshopLocationIds` through target/scope facts immediately before authorization or mutation. A scope-independent service does not make that query.
@@ -68,7 +69,7 @@
 - **Preconditions and authorization**: Admin authority is checked server-side. Create permits only `STAFF`/`MANAGER`; Staff has exactly one effective active Workshop Location while Manager has one-or-more organizational assignments. Manager assignments do not limit Manager-authorized actions. Request contains a fresh idempotency key.
 - **Related architecture flow**: Architecture §Data flows 4.
 
-1. `AdminAccountService.create` validates role, canonical `workshopLocationId` assignments and idempotency key/digest through the authoritative Location boundary.
+1. `AdminAccountService.create` validates role, canonical `workshopLocationId` assignments and idempotency key/digest through the authoritative Location boundary. Request validation/deserialization rejects any `role` outside `{STAFF, MANAGER}` (`MEMBER`, `ADMIN`, retired `CARRIER`, unknown/empty/`null`) with `400 VALIDATION_ERROR` before idempotency, Location, Firebase, or Account audit work.
 2. It records durable provisioning progress; Firebase identity/action-link work is outside the DB transaction and must be reconciled, not assumed rollback-safe.
 3. It commits `PENDING_SETUP` Account, assignment, redacted audit and FE-07 notification intent together when the Account decision succeeds.
 4. FE-07 owns delivery/retry outcome after commit. The raw Firebase action link is never retained in audit/log/notification intent.
@@ -80,6 +81,7 @@
 1. Same idempotency key plus same request returns preserved result; same key plus changed digest yields `409`, never a second account/invitation.
 2. Location/Firebase/FE-07 failure never creates a hidden Member fallback. Notification delivery failure does not undo a committed Account decision.
 3. A stale Admin version is rejected, attempts a redacted `FAILURE` audit, and UI must reload before retry. Audit failure does not replace that conflict outcome. Resend is pending-only and has a five-minute cooldown.
+4. An internal-account creation request with a `role` outside `{STAFF, MANAGER}` (including `MEMBER`, `ADMIN`, retired `CARRIER`, unknown enum value, empty string, or `null`) fails at request validation/deserialization with `400 VALIDATION_ERROR`; it creates no idempotency record, Firebase UID, Account, invitation, or Account audit event.
 
 ## WF-04: Suspend and restore
 
@@ -192,7 +194,7 @@
 2. **Add Address**: `POST /api/v1/accounts/me/addresses`:
    - Checks existing count: if already >= 10, rejects with `409 ADDRESS_LIMIT_EXCEEDED`.
    - Normalizes phone number: strips spaces/delimiters, converts `+84`/`84` to `0`, validates against `^0[35789]\d{8}$`.
-   - Validates province, district, ward (and optional level-4 hamlet) against administrative division catalogue.
+   - Validates `provinceCode` and `communeCode` against the active administrative directory (`VN-2026-V2`), resolves canonical `provinceName`, `communeName`, `communeType`, and `directoryVersion` on the server (ignoring any client-supplied names).
    - If first address, auto-sets `is_default = true`.
    - If `is_default == true` requested, atomically clears `is_default` on previous default address in the same transaction.
    - Persists into `member_addresses` with timestamps in `Asia/Ho_Chi_Minh`.
@@ -214,7 +216,7 @@
 
 1. FE-008 invokes Java Modulith facade: `AccountFacade.findDefaultShippingAddress(accountId)` or `findShippingAddressById(accountId, addressId)`.
 2. Facade queries `member_addresses` for the given account ID and returns `Optional<MemberAddressSnapshot>`.
-3. FE-008 clones all snapshot fields (`recipientName`, `phoneNumber`, `provinceId`, `provinceName`, `districtId`, `districtName`, `wardId`, `wardName`, `hamletId`, `hamletName`, `detailAddress`, `addressType`) directly into its order persistence.
+3. FE-008 clones all snapshot fields (`id`, `recipientName`, `phoneNumber`, `provinceCode`, `provinceName`, `communeCode`, `communeName`, `communeType`, `detailAddress`, `directoryVersion`, `addressType`, `version`) directly into its order persistence.
 4. Subsequent modifications or deletions of the address in FE-001 have zero side effects on existing FE-008 orders.
 
 ---
@@ -225,17 +227,17 @@
 - **Preconditions and authorization**: `AuthProvider` is the sole session source. Backend remains the authority for every protected request and feature-specific role/scope decision.
 
 1. `AuthProvider` exposes `loading`, `unconfigured`, `signed-out`, or `signed-in`; `RequireSession` renders no PII during `loading` and safe unavailable UI during `unconfigured` without navigation.
-2. For a resolved `signed-out` user attempting a Member/internal route, `RequireSession` performs `replace('/login')` or renders the route-specific unauthenticated Empty State with login action (when `requiredText` is passed, e.g. on `/design-requests/new`). `/sign-in` independently performs `replace('/login')`. After successful sign-in and Account resolution, CARRIER `replace`s to `/carrier`; every other role `replace`s to `/`. No `returnTo` state is carried.
+2. For a resolved `signed-out` user attempting a Member/internal route, `RequireSession` performs `replace('/login')` or renders the route-specific unauthenticated Empty State with login action (when `requiredText` is passed, e.g. on `/design-requests/new`). `/sign-in` independently performs `replace('/login')`. After successful sign-in and Account resolution, all active roles `replace` to `/`. No `returnTo` state is carried.
 3. Explicit sign-out disables the initiating entry point. On Firebase success it emits `USER_SIGN_OUT`. `SessionNavigationBoundary` consumes it once, clears registered private state/drafts, and `replace`s to `/` with transient “Đã đăng xuất” notice. A Firebase-null observer callback caused by that call is ignored for navigation.
 4. Firebase-null after initial resolution or the first authenticated `401` emits `SESSION_LOST`. The boundary consumes the first such outcome only until a later signed-in snapshot, discards private state/drafts, and `replace`s to `/` with generic “Phiên đã kết thúc, vui lòng đăng nhập lại” notice. When `401 ACCOUNT_NOT_FOUND` occurs, the client immediately aborts token refresh retries, purges all local session cache/tokens, and directs the user to `/login` with an informative error rather than causing a cascading retry storm.
 5. A sign-out failure emits no terminal outcome: the current page remains interactive, the pending control re-enables, and a safe retry error is shown.
 6. `RouteAccessGuard` waits for the existing Account bootstrap after session resolution. A technical bootstrap failure leaves the URL unchanged and renders a neutral unavailable state with explicit retry; it neither mounts the protected page nor uses cached role data. A signed-in actor outside an internal route's explicit allowlist, or with `SUSPENDED`/`PENDING_SETUP` status, is not signed out: the guard retains the valid session/private input, `replace`s to `/404` before the protected page mounts or requests data, and passes no attempted route or access-denied notice. `/404` exposes only generic not-found copy and one Home link. An API `403` after a permitted route/action is also not a sign-out; the boundary retains the session and leaves recovery to the owning feature. Neither path reveals role, lifecycle, or Workshop-scope detail.
 7. Home displays the navigation-state notice until dismissal or leaving Home. It never writes the notice to storage. Cleanup and recovery never store/restore passwords, ID tokens, refresh credentials, or private drafts.
 
-**Google branch (revised 2026-11-29 — `approved by R-GRD`):** `AuthPage` uses `signInWithRedirect` only (no popup branch exists). Before redirecting, it sets the pending redirect marker so `AuthProvider` holds global status at `loading` on return (using same-origin `/__/auth/*` proxy/rewrite on both localhost and supported Vercel deployments). On return, `getRedirectResult` (or `waitForAuthState` fallback per FR-047) resolves the Firebase user. If `providerData` contains `'password'` or Firebase returns `auth/account-exists-with-different-credential`, `AuthPage` calls `AuthProvider.clearTransientAuthSession()` (suppressing `SESSION_LOST` and keeping the user on `/login`) and displays the explicit password-collision message with no merge/link. Otherwise, `PUT /api/v1/accounts/me` completes Account Bootstrap BEFORE `mland:auth-bootstrap-complete` activates global `signed-in`, preventing concurrent `/api/v1/accounts/me/profile` calls from getting `401 ACCOUNT_NOT_FOUND`. `FirebaseAuthClient.getIdToken()` propagates errors instead of calling silent `signOut()`; every failure (`TOKEN_RETRIEVAL_FAILED`, `TOKEN_EXPIRED`, `TOKEN_REVOKED`, `ACCOUNT_NOT_FOUND`, `403`, network/5xx) surfaces its own clear cause-specific recovery message (with `correlationId` when available) and retry/Email-Password option on `/login`. Following bootstrap, route per step 2 (CARRIER `/carrier`; all other roles `/`).
+**Google branch (revised 2026-11-29 — `approved by R-GRD`):** `AuthPage` uses `signInWithRedirect` only (no popup branch exists). Before redirecting, it sets the pending redirect marker so `AuthProvider` holds global status at `loading` on return (using same-origin `/__/auth/*` proxy/rewrite on both localhost and supported Vercel deployments). On return, `getRedirectResult` (or `waitForAuthState` fallback per FR-047) resolves the Firebase user. If `providerData` contains `'password'` or Firebase returns `auth/account-exists-with-different-credential`, `AuthPage` calls `AuthProvider.clearTransientAuthSession()` (suppressing `SESSION_LOST` and keeping the user on `/login`) and displays the explicit password-collision message with no merge/link. Otherwise, `PUT /api/v1/accounts/me` completes Account Bootstrap BEFORE `mland:auth-bootstrap-complete` activates global `signed-in`, preventing concurrent `/api/v1/accounts/me/profile` calls from getting `401 ACCOUNT_NOT_FOUND`. `FirebaseAuthClient.getIdToken()` propagates errors instead of calling silent `signOut()`; every failure (`TOKEN_RETRIEVAL_FAILED`, `TOKEN_EXPIRED`, `TOKEN_REVOKED`, `ACCOUNT_NOT_FOUND`, `403`, network/5xx) surfaces its own clear cause-specific recovery message (with `correlationId` when available) and retry/Email-Password option on `/login`. Following bootstrap, route per step 2 (`/`).
 
 ---
 
-## WF-12: Admin provision and sign in a CARRIER (approved by R-CAR)
+## WF-12: Admin provision and sign in a CARRIER *(Superseded 2026-12-13 — Migration `V237`)*
 
 ADMIN submits CARRIER email, password, display name and phone with no location. The service rejects missing data, location input, weak password, and an existing Mland/Firebase email. It uses the existing idempotent provisioning/reconciliation mechanism to create the Firebase email/password identity, records no password, then commits one ACTIVE CARRIER and Profile without invitation. CARRIER signs in through the standard email/password UI; UID-first resolution returns the existing CARRIER and never creates a Member Account. Partial provisioning failure is reconciled safely without credentials in persistence, logs, audit, or responses. Suspend/restore follows WF-04.

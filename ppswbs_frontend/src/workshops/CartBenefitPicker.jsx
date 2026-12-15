@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useFormat, useT } from '../shared/i18n/I18nProvider';
 import { messages } from '../features/loyalty-promotion/ui/messages';
 import { messages as workshopMessages } from './messages';
@@ -6,28 +6,13 @@ import { reasonTexts } from '../features/loyalty-promotion/ui/checkout/BenefitSe
 import '../features/retail-order/ui/readyringsales.css';
 
 const isWhole = value => /^(0|[1-9][0-9]*)$/.test(String(value ?? ''));
-
-/** A whole-VND or whole-point figure as the server reported it, or null when it did not report one. */
 const wholeOf = value => (isWhole(value) ? String(value) : null);
 
-/**
- * Running offers the Member can still use: not one with no use left in total, and not a saved one that 006 reports as
- * anything but ACTIVE (expired, paused, the Member's own limit reached).
- */
 export const usableOffers = (offers, savedVouchers) => offers.filter(offer => offer.availability !== 'NO_USES_LEFT'
   && !savedVouchers.some(item => item.code === offer.code && item.availability && item.availability !== 'ACTIVE'));
 
 /**
- * Voucher and points for a cart quote (003.1 FR-033, FR-034). One voucher use covers one group confirmation and the
- * points are asked for the whole cart; Feature 006 decides what may be used and `POST /workshop-cart-quotes` reports
- * the limits (`maxPoints`, `minRedeemPoints`, `pointValueVnd`), its `reasons` and what was applied per ticket.
- * Nothing is computed here: the point switch offers exactly the `maxPoints` of the current quote, the balance comes
- * from the Loyalty account and every amount comes from the quote.
- *
- * Props: selection { choice: 'NONE'|'VOUCHER', voucherCode, requestedPoints }, onChange(selection),
- * savedVouchers [{ code, name, availability, scope, packageIds }], offers [{ code, name, discount }],
- * packageIds (the packages in this cart),
- * account { availablePoints, heldPoints, policy }, quote (the current cart quote, or null), pending.
+ * Voucher and points for a cart quote (003.1 FR-033, FR-034).
  */
 export function CartBenefitPicker({ selection, onChange, savedVouchers = [], offers = [], packageIds = [], account, quote, pending }) {
   const format = useFormat();
@@ -35,10 +20,9 @@ export function CartBenefitPicker({ selection, onChange, savedVouchers = [], off
   const tw = useT(workshopMessages);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [typedCode, setTypedCode] = useState('');
+  const [draftCode, setDraftCode] = useState('');
+  const [searchNotice, setSearchNotice] = useState(null);
 
-  // Only suggest what can apply here: a saved voucher must be active, of WORKSHOP scope and not limited to other
-  // packages. 006 still decides at quote time (BUG-E2E-0009: Product vouchers and vouchers for another package were
-  // suggested and then refused by the quote). A voucher that reports no scope or no package limit stays suggested.
   const cartPackages = packageIds.map(String);
   const appliesHere = item => {
     if (item.scope && item.scope !== 'WORKSHOP') return false;
@@ -58,19 +42,16 @@ export function CartBenefitPicker({ selection, onChange, savedVouchers = [], off
     ...usableOffers(offers, savedVouchers).filter(offer => !usable.some(item => item.code === offer.code))
       .map(offer => ({ code: offer.code, name: offer.name, benefit: benefitText(offer), saved: false })),
   ];
+
   const voucherChosen = selection.choice === 'VOUCHER' && Boolean(selection.voucherCode);
   const selectedVoucher = savedVouchers.find(item => item.code === selection.voucherCode);
-
-  // The quote answers for the chosen code: no voucher discount means 006 did not apply it (the reason is shown below).
   const voucherRefused = voucherChosen && Boolean(quote) && wholeOf(quote.voucherDiscountVnd) === '0';
 
   const available = wholeOf(account?.availablePoints);
   const held = wholeOf(account?.heldPoints) && account.heldPoints !== '0' ? String(account.heldPoints) : null;
 
-  // The limits are quote facts (FR-034): 006 reports them per cart, and the evaluator refuses a requested amount
-  // outside [minRedeemPoints, maxPoints] instead of trimming it, so the screen offers exactly maxPoints.
   const maxPoints = quote ? wholeOf(quote.maxPoints) : null;
-  const minRedeem = quote ? wholeOf(quote.minRedeemPoints) : wholeOf(account?.policy?.minRedeemPoints);
+  const minRedeem = quote ? wholeOf(account?.policy?.minRedeemPoints) || wholeOf(quote.minRedeemPoints) : wholeOf(account?.policy?.minRedeemPoints);
   const pointValue = (quote ? wholeOf(quote.pointValueVnd) : null) || wholeOf(account?.policy?.redeemPointValue);
   const limitKnown = maxPoints !== null;
   const belowMinimum = limitKnown && minRedeem !== null && BigInt(maxPoints) > 0n && BigInt(maxPoints) < BigInt(minRedeem);
@@ -78,42 +59,93 @@ export function CartBenefitPicker({ selection, onChange, savedVouchers = [], off
 
   const requested = String(selection.requestedPoints ?? '0');
   const pointsOn = requested !== '0';
-  // 006's coded reasons are translated; a quote without them keeps the English text.
   const reasons = reasonTexts(quote, t, format).filter(Boolean);
 
-  const applyVoucher = code => {
-    const clean = String(code || '').trim();
-    if (!clean) return;
-    const deselect = voucherChosen && selection.voucherCode === clean;
+  useEffect(() => {
+    if (!pickerOpen) return undefined;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = event => {
+      if (event.key === 'Escape') setPickerOpen(false);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prev;
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [pickerOpen]);
+
+  const openPicker = () => {
+    setDraftCode(voucherChosen ? selection.voucherCode : '');
+    setTypedCode('');
+    setSearchNotice(null);
+    setPickerOpen(true);
+  };
+
+  const handleFindCode = () => {
+    const clean = String(typedCode || '').trim().toUpperCase();
+    if (!clean) {
+      setSearchNotice(null);
+      return;
+    }
+    const found = suggestions.find(item => String(item.code || '').trim().toUpperCase() === clean);
+    if (found) {
+      setDraftCode(found.code);
+      setSearchNotice({ ok: true, text: tw('benefit.codeFound', { name: found.name }) });
+    } else {
+      setSearchNotice({ ok: false, text: tw('benefit.codeNotFound') });
+    }
+  };
+
+  const toggleDraftCard = code => {
+    setDraftCode(current => (current === code ? '' : code));
+  };
+
+  const commitVoucher = () => {
+    const clean = String(draftCode || '').trim();
     onChange({
       ...selection,
-      choice: deselect ? 'NONE' : 'VOUCHER',
-      voucherCode: deselect ? '' : clean,
-      // The voucher changes the amount points apply to, so the request starts again.
+      choice: clean ? 'VOUCHER' : 'NONE',
+      voucherCode: clean,
       requestedPoints: '0',
     });
-    setTypedCode('');
     setPickerOpen(false);
   };
 
+  // Put matched code on top when found
+  const orderedSuggestions = [...suggestions].sort((a, b) => {
+    if (searchNotice?.ok && a.code === draftCode && b.code !== draftCode) return -1;
+    if (searchNotice?.ok && b.code === draftCode && a.code !== draftCode) return 1;
+    return 0;
+  });
+
   return (
-    <section className="retail-benefits" aria-label={tw('benefit.aria')}>
-      <button type="button" className="retail-benefit-row" onClick={() => setPickerOpen(true)}>
-        <span className="retail-benefit-icon">▣</span><strong>{tw('benefit.voucher')}</strong>
-        <span className={voucherChosen && !voucherRefused ? 'benefit-applied' : 'muted'}>
-          {voucherChosen
-            ? (selectedVoucher?.name || suggestions.find(item => item.code === selection.voucherCode)?.name || selection.voucherCode)
-            : tw('benefit.chooseOrEnter')}
-          {voucherRefused ? ` · ${tw('benefit.notApplied')}` : ''}
-        </span>
-        <span>›</span>
+    <section className="retail-benefits wkc-benefits" aria-label={tw('benefit.aria')}>
+      <button type="button" className="wkc-benefit-card" onClick={openPicker}>
+        <div className="wkc-benefit-line1">
+          <span className="wkc-benefit-icon" aria-hidden="true">▣</span>
+          <strong>{tw('benefit.voucher')}</strong>
+        </div>
+        <div className="wkc-benefit-line2">
+          <span className={voucherChosen && !voucherRefused ? 'benefit-applied' : 'muted'}>
+            {voucherChosen
+              ? (selectedVoucher?.name || suggestions.find(item => item.code === selection.voucherCode)?.name || selection.voucherCode)
+              : tw('benefit.chooseOrEnter')}
+            {voucherRefused ? ` · ${tw('benefit.notApplied')}` : ''}
+          </span>
+          <span className="wkc-benefit-arrow" aria-hidden="true">›</span>
+        </div>
       </button>
 
-      <div className="retail-benefit-row point-balance" aria-label={tw('benefit.pointsLabel')}>
-        <span className="retail-benefit-icon">Ⓟ</span><strong>{tw('benefit.pointsLabel')}</strong>
-        {available === null
-          ? <span className="muted">{tw('benefit.pointsNotLoaded')}</span>
-          : (
+      <div className="wkc-benefit-card" aria-label={tw('benefit.pointsLabel')}>
+        <div className="wkc-benefit-line1">
+          <span className="wkc-benefit-icon" aria-hidden="true">Ⓟ</span>
+          <strong>{tw('benefit.pointsLabel')}</strong>
+        </div>
+        <div className="wkc-benefit-line2">
+          {available === null ? (
+            <span className="muted">{tw('benefit.pointsNotLoaded')}</span>
+          ) : (
             <span className="point-balance-value">
               <b>{tw('benefit.pointsCount', { count: format.number(available) })}</b> {tw('benefit.available')}
               <small>
@@ -125,81 +157,120 @@ export function CartBenefitPicker({ selection, onChange, savedVouchers = [], off
               </small>
             </span>
           )}
-        <span />
+        </div>
       </div>
 
-      <label className="retail-benefit-row point-row">
-        <span className="retail-benefit-icon" aria-hidden="true" />
-        <strong>{tw('benefit.useForCart', { count: format.number(limitKnown ? maxPoints : '0') })}</strong>
-        <span className="muted">
-          {!limitKnown ? tw('benefit.hint.unknown')
-            : belowMinimum ? tw('benefit.hint.belowMin', { count: format.number(minRedeem) })
-              : canUsePoints ? tw('benefit.hint.max') : tw('benefit.hint.none')}
-        </span>
-        <input
-          className="switch"
-          type="checkbox"
-          role="switch"
-          aria-label={tw('benefit.switchAria')}
-          checked={pointsOn}
-          disabled={pending || ((!canUsePoints) && !pointsOn)}
-          onChange={event => onChange({ ...selection, requestedPoints: event.target.checked ? maxPoints : '0' })}
-        />
+      <label className="wkc-benefit-card point-row">
+        <div className="wkc-benefit-line1">
+          <span className="wkc-benefit-icon" aria-hidden="true">★</span>
+          <strong>{tw('benefit.useForCart', { count: format.number(limitKnown ? maxPoints : '0') })}</strong>
+        </div>
+        <div className="wkc-benefit-line2">
+          <span className="muted">
+            {!limitKnown ? tw('benefit.hint.unknown')
+              : belowMinimum ? tw('benefit.hint.belowMin', { count: format.number(minRedeem) })
+                : canUsePoints ? tw('benefit.hint.max') : tw('benefit.hint.none')}
+          </span>
+          <input
+            className="switch"
+            type="checkbox"
+            role="switch"
+            aria-label={tw('benefit.switchAria')}
+            checked={pointsOn}
+            disabled={pending || ((!canUsePoints) && !pointsOn)}
+            onChange={event => onChange({ ...selection, requestedPoints: event.target.checked ? maxPoints : '0' })}
+          />
+        </div>
       </label>
 
       {quote && (
-        <div className="retail-benefit-quote breakdown" aria-live="polite">
+        <div className="retail-benefit-quote breakdown wkc-benefit-breakdown" aria-live="polite">
           <dl>
-            <div><dt>{tw('benefit.fee')}</dt><dd>{format.money(quote.grossVnd)}</dd></div>
-            <div><dt>{tw('benefit.auto')}</dt><dd>−{format.money(quote.autoDiscountVnd ?? 0)}</dd></div>
-            <div><dt>{tw('benefit.voucherRow')}</dt><dd>−{format.money(quote.voucherDiscountVnd)}</dd></div>
-            <div><dt>{tw('benefit.byPoints', { count: format.number(quote.pointsUsed ?? '0') })}</dt><dd>−{format.money(quote.pointDiscountVnd)}</dd></div>
-            <div><dt>{tw('benefit.afterOffers')}</dt><dd>{format.money(quote.finalTotalVnd)}</dd></div>
-            <div className="total"><dt>{tw('benefit.payNow')}</dt><dd>{format.money(quote.groupCollectionVnd)}</dd></div>
-            <div><dt>{tw('benefit.remaining')}</dt><dd>{format.money(quote.remainingAtCheckoutVnd)}</dd></div>
+            <div className="wkc-bd-base"><dt>{tw('benefit.fee')}</dt><dd>{format.money(quote.grossVnd)}</dd></div>
+            <div className="wkc-bd-auto"><dt>{tw('benefit.auto')}</dt><dd>−{format.money(quote.autoDiscountVnd ?? 0)}</dd></div>
+            <div className="wkc-bd-voucher"><dt>{tw('benefit.voucherRow')}</dt><dd>−{format.money(quote.voucherDiscountVnd)}</dd></div>
+            <div className="wkc-bd-points"><dt>{tw('benefit.byPoints', { count: format.number(quote.pointsUsed ?? '0') })}</dt><dd>−{format.money(quote.pointDiscountVnd)}</dd></div>
+            <div className="wkc-bd-after"><dt>{tw('benefit.afterOffers')}</dt><dd>{format.money(quote.finalTotalVnd)}</dd></div>
+            <div className="total wkc-bd-paynow"><dt>{tw('benefit.payNow')}</dt><dd>{format.money(quote.groupCollectionVnd)}</dd></div>
+            <div className="wkc-bd-remaining"><dt>{tw('benefit.remaining')}</dt><dd>{format.money(quote.remainingAtCheckoutVnd)}</dd></div>
           </dl>
-          {/* 006 says why a voucher or the points were not applied; the screen never guesses a reason. */}
           {reasons.length > 0 && <p className="notice error" role="status">{reasons.join(' ')}</p>}
         </div>
       )}
 
       {pickerOpen && (
-        <div className="benefit-picker-backdrop" role="presentation">
-          <section className="benefit-picker" role="dialog" aria-modal="true" aria-label={tw('benefit.dialogAria')}>
-            <div className="card-head">
-              <h2>{tw('benefit.pickerTitle')}</h2>
-              <button type="button" className="text-link" onClick={() => setPickerOpen(false)}>{tw('benefit.close')}</button>
-            </div>
-            <div className="voucher-code-entry">
-              <input
-                value={typedCode}
-                maxLength="128"
-                placeholder={tw('benefit.codePlaceholder')}
-                onChange={event => setTypedCode(event.target.value)}
-                onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); applyVoucher(typedCode); } }}
-              />
-              <button type="button" className="button primary" onClick={() => applyVoucher(typedCode)}>{tw('benefit.apply')}</button>
-            </div>
-            <h3>{tw('benefit.suggested')}</h3>
-            {suggestions.length === 0 && (
-              <p className="muted">{tw('benefit.noneSuggested')}</p>
-            )}
-            {suggestions.map(item => (
-              <button
-                type="button"
-                key={item.code}
-                className={`voucher-option${item.code === selection.voucherCode && voucherChosen ? ' selected' : ''}`}
-                aria-pressed={item.code === selection.voucherCode && voucherChosen}
-                onClick={() => applyVoucher(item.code)}
-              >
-                <span className="voucher-stamp">MLAND</span>
-                <span>
-                  <strong>{item.name}</strong>
-                  <small>{item.code}{item.benefit ? ` · ${item.benefit}` : ''}{item.saved ? ` · ${tw('benefit.savedTag')}` : ''}</small>
-                </span>
-                <span>{item.code === selection.voucherCode && voucherChosen ? '✓' : '○'}</span>
+        <div
+          className="wkc-vp-backdrop"
+          role="presentation"
+          onClick={event => {
+            if (event.target === event.currentTarget) setPickerOpen(false);
+          }}
+        >
+          <section className="wkc-vp-modal" role="dialog" aria-modal="true" aria-label={tw('benefit.dialogAria')}>
+            {/* Div 1: h1 + close icon right-aligned */}
+            <div className="wkc-vp-div1">
+              <h1 className="wkc-vp-h1">{tw('benefit.pickerTitle')}</h1>
+              <button type="button" className="wkc-vp-close" aria-label={tw('benefit.close')} onClick={() => setPickerOpen(false)}>
+                ×
               </button>
-            ))}
+            </div>
+
+            {/* Div 2: Input code + Find button on next line */}
+            <div className="wkc-vp-div2">
+              <input
+                type="text"
+                className="wkc-vp-input"
+                value={typedCode}
+                maxLength={128}
+                placeholder={tw('benefit.codePlaceholder')}
+                onChange={event => { setTypedCode(event.target.value); setSearchNotice(null); }}
+                onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); handleFindCode(); } }}
+              />
+              <button type="button" className="wkc-btn-outline wkc-vp-find-btn" onClick={handleFindCode}>
+                {tw('benefit.findCode')}
+              </button>
+              {searchNotice && (
+                <p role="status" className={`wkc-vp-search-msg ${searchNotice.ok ? 'is-ok' : 'is-err'}`}>
+                  {searchNotice.text}
+                </p>
+              )}
+            </div>
+
+            {/* Div 3: Voucher cards (2-col MLAND stamp + info, light green when selected) */}
+            <div className="wkc-vp-div3">
+              <h3 className="wkc-vp-sub">{tw('benefit.suggested')}</h3>
+              {orderedSuggestions.length === 0 && (
+                <p className="muted" style={{ margin: 0 }}>{tw('benefit.noneSuggested')}</p>
+              )}
+              <div className="wkc-vp-list">
+                {orderedSuggestions.map(item => {
+                  const isSelected = draftCode === item.code;
+                  return (
+                    <button
+                      type="button"
+                      key={item.code}
+                      className={`wkc-vp-card${isSelected ? ' is-selected' : ''}`}
+                      aria-pressed={isSelected}
+                      onClick={() => toggleDraftCard(item.code)}
+                    >
+                      <span className="wkc-vp-stamp">MLAND</span>
+                      <span className="wkc-vp-info">
+                        <strong>{item.name}</strong>
+                        <small>{item.code}{item.benefit ? ` · ${item.benefit}` : ''}{item.saved ? ` · ${tw('benefit.savedTag')}` : ''}</small>
+                      </span>
+                      <span className="wkc-vp-check" aria-hidden="true">{isSelected ? '✓' : '○'}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Footer: Apply button */}
+            <div className="wkc-vp-foot">
+              <button type="button" className="wkc-btn-dark wkc-vp-apply-btn" onClick={commitVoucher}>
+                {tw('benefit.apply')}
+              </button>
+            </div>
           </section>
         </div>
       )}

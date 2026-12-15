@@ -1,24 +1,20 @@
 ### 13.1 UC-20 Chat with Staff Consultant
 
-#### UC Name
-
-UC-20 Chat with Staff Consultant
-
 #### Primary Actors
 
 Member
 
 #### Secondary Actors
 
-None
+Cloud Storage Service (Cloudinary)
 
 #### Description
 
-As a Member, I want to exchange plain-text messages with Staff or a Manager, optionally about a saved design, so that I receive design consultation.
+As a Member, I want to exchange messages and images with Staff or a Manager, optionally about a saved design, so that I receive design consultation.
 
 #### Preconditions
 
-- The Member is signed in with an active account.
+- The Member is signed in with an active account and a verified email.
 - The Member is on the consultation page or on a saved design page.
 
 #### Normal Flow
@@ -33,9 +29,9 @@ As a Member, I want to exchange plain-text messages with Staff or a Manager, opt
 6. The Member enters an optional first message and confirms.
 7. The system validates the selected design and freezes a snapshot of it.
 8. The system creates an open conversation and stores the first message.
-9. The Member enters a message and sends it.
-10. The system validates the message and stores it in the conversation history.
-11. The system refreshes the conversation periodically and shows the consultant replies.
+9. The Member enters a message, attaches up to three images if needed, and sends it.
+10. The system validates the message and its images and stores them in the conversation history.
+11. The system shows new consultant replies in the open conversation as they arrive.
 12. The system confirms that the message has been sent by showing it in the conversation.
 
 #### Alternative Flows
@@ -75,6 +71,11 @@ As a Member, I want to exchange plain-text messages with Staff or a Manager, opt
 1. The system asks the Member to select a design context (MSG402).
 2. The use case continues at step 5.
 
+***Step 6.2 Member's Email Is Not Verified***
+
+1. The system asks the Member to verify the email before starting a conversation or sending a message (MSG254).
+2. The use case ends.
+
 ***Step 7.1 Selected Design Is Not Valid***
 
 1. The system rejects a design that is unknown, not owned, archived, withdrawn or no longer current.
@@ -82,7 +83,17 @@ As a Member, I want to exchange plain-text messages with Staff or a Manager, opt
 3. The system does not create the conversation.
 4. The use case continues at step 4.
 
-***Step 10.1 Message Is Empty***
+***Step 9.1 Image Breaks the Chat Image Rules***
+
+1. The system rejects the image and states the broken rule (MSG440).
+2. The use case continues at step 9.
+
+***Step 9.2 Image Cannot Be Stored***
+
+1. The system informs the Member that image storage is not available (MSG441).
+2. The use case continues at step 9.
+
+***Step 10.1 Message Has No Text and No Image***
 
 1. The system informs the Member that the message cannot be empty (MSG392).
 2. The use case continues at step 9.

@@ -1,8 +1,7 @@
-/** Landing page of each role after sign-in; Members keep the general home page, Admin goes to account management, CARRIER to /carrier. */
+/** Landing page of each role after sign-in; Members keep the general home page, Admin goes to account management. */
 export function roleHomePath(role) {
   if (role === 'STAFF') return '/staff/home';
   if (role === 'MANAGER') return '/manager/home';
-  if (role === 'CARRIER') return '/carrier';
   if (role === 'ADMIN') return '/admin/accounts';
   return '/';
 }
@@ -16,8 +15,7 @@ export function safeReturnTo(value) {
   return value;
 }
 
-/** Where to go after signing in: CARRIER goes straight to /carrier; others go to returnTo else the role's own home. */
+/** Where to go after signing in: go to returnTo else the role's own home. */
 export function afterSignInPath(role, returnTo) {
-  if (role === 'CARRIER') return '/carrier';
   return safeReturnTo(returnTo) || roleHomePath(role);
 }

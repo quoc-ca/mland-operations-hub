@@ -9,6 +9,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 @Component
 class RingDifficultyTestSeedHelper {
@@ -72,8 +73,6 @@ class RingDifficultyTestSeedHelper {
                             .mediumMax(new BigDecimal("6.0000"))
                             .hardMax(new BigDecimal("9.0000"))
                             .veryHardMax(new BigDecimal("11.0000"))
-                            .waxAbove(new BigDecimal("9.0000"))
-                            .silverClayGemstonesAbove(5)
                             .publishedBy("SYSTEM_SEED")
                             .publishedAt(now)
                             .build()));
@@ -92,6 +91,18 @@ class RingDifficultyTestSeedHelper {
                 attachmentRepository.findAllByIsActiveTrue().forEach(a -> scores.add(RingDifficultyOptionScore.builder()
                         .policyVersionId(v1.getId()).optionKind(OptionScoreKind.ATTACHMENT)
                         .optionReference(a.getAttachmentCode()).score(a.getDifficultyScore()).build()));
+                Map.of(
+                        "flat", "1.0000", "domed", "1.0000", "comfort", "1.2000",
+                        "beveled", "1.3000", "concave", "1.4000", "knife-edge", "1.5000"
+                ).forEach((k, sc) -> scores.add(RingDifficultyOptionScore.builder()
+                        .policyVersionId(v1.getId()).optionKind(OptionScoreKind.PROFILE_3D)
+                        .optionReference(k).score(new BigDecimal(sc)).build()));
+                Map.of(
+                        "polished", "0.0000", "matte", "0.3000", "brushed", "0.4000",
+                        "ribbed", "0.7000", "hammered", "0.8000", "ball-peen", "0.8000", "knurled", "0.9000"
+                ).forEach((k, sc) -> scores.add(RingDifficultyOptionScore.builder()
+                        .policyVersionId(v1.getId()).optionKind(OptionScoreKind.TEXTURE_3D)
+                        .optionReference(k).score(new BigDecimal(sc)).build()));
                 optionScoreRepository.saveAll(scores);
             }
 
@@ -159,7 +170,7 @@ class RingDifficultyTestSeedHelper {
     private void seedModel(String code, String pkg, String name, String mat, String shp, String defaults) {
         if (modelRepository.findByModelCode(code).isEmpty()) {
             modelRepository.save(RingCatalogueModel.builder()
-                    .modelCode(code).packageReference(pkg).name(name)
+                    .modelCode(code).renderMode("2D").name(name)
                     .materialReference(mat).shapeReference(shp)
                     .defaultComponents(defaults).isActive(true).build());
         }

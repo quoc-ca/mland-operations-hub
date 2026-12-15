@@ -3,7 +3,7 @@
 > *Ghi chép lịch sử. OTA/003.4 đã bị loại 2026-11-25, các nội dung OTA dưới đây không còn hiệu lực: [quyết định loại OTA](../ota-removal-2026-11-25.md).*
 
 **Date created**: 2026-11-17
-**Date updated**: 2026-11-17
+**Date updated**: 2026-12-07
 **Author**: Hồ Hoàng Quốc
 **Last updated by**: Hồ Hoàng Quốc
 
@@ -100,3 +100,24 @@ loại trừ bên dưới vẫn bị chặn.
 - **Chưa kiểm:** chạy lại `$speckit-analyze` sau sửa; chưa có code hay test.
 
 - **Cập nhật 2026-11-17 (gộp task):** theo chỉ thị của Hồ Hoàng Quốc, Phase 19 gộp từ T169–T180 còn T169–T174 (T170 backend Operations, T171 route Quyết toán trong 003.3, T172 kiểm backend, T173 frontend, T174 kiểm frontend). Chỉ đổi `tasks.md` và số task được nhắc trong `plan.md`; mã băm `plan.md` mới: `d239901ebd9d` (thay `5d27ecc6ee3c`). Không đổi nội dung thiết kế, contract hay mockup.
+
+## Tech Lead Approval 2026-12-07 — booking window and deposit settings
+
+- **Decision state:** **APPROVED FOR IMPLEMENTATION**.
+- **Approved by (Tech Lead):** Hồ Hoàng Quốc (owner Feature 003), direct statement in session: "tôi duyệt với tư cách Tech Lead, ghi vào approval.md kèm hash".
+- **Approval date:** 2026-12-07
+- **Design revision:** working tree on commit `097dff72` (branch `quoc`), changes not committed.
+- **Scope:** 003.2 FR-074, FR-075; tasks T220–T224. Earlier exclusions of this file are unchanged.
+- **Decisions covered:** ranges 0–120 minutes, 1–90 days, 5,000–10,000,000 VND; OD-1–OD-4 as recorded in 003.1 `plan.md`.
+- **Not verified at approval:** the OpenAPI files were not parsed (no YAML parser found); `$speckit-analyze` not run; no `design/ui-flow.md` for the settings page (only the plan description); no code or tests.
+
+SHA-256 of the LF-normalised file, first 12 hex (paths relative to `003-workshop-management/`). A later substantive edit needs the affected part reviewed again.
+
+| File | Hash |
+| --- | --- |
+| `003.2-workshop-operations/spec.md` | `ee0e4c5e0571` |
+| `003.2-workshop-operations/plan.md` | `d146a98a36aa` |
+| `003.2-workshop-operations/data-model.md` | `0f78b62b11c1` |
+| `003.2-workshop-operations/contracts/workshop-operations.openapi.yaml` | `cb41e3cd3113` |
+| `003.2-workshop-operations/tasks.md` | `09035cbe3d14` |
+| `contracts/workshop-interfeature-facades.md` | `1d3b4cb98c1b` |

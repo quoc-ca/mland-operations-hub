@@ -2,21 +2,17 @@
 
 ![](assets/screens/live/36-point-history.png)
 
-Point history is the **Point history** section of the My Loyalty page. It allows Members to:
+This screen allows Members to:
 
-- Review their own point transactions, newest first.
-- See each transaction's type and source order or workshop booking.
-- Distinguish balance changes from changes to held points.
-- Load further transactions.
+- View their point transactions, newest first.
+- Load older transactions.
 
 **Field Description**
 
 | Field Name | Description |
 | --- | --- |
-| When | Date and time the transaction was recorded. |
-| Type | Points earned, Points held, Points used, Hold released or Points restored. |
-| Source | The order ("Order #{ref}") or workshop booking ("Workshop #{ref}") that caused the transaction. |
-| Balance | Signed change to the point balance. |
-| Held | Signed change to the held points. |
-| Load more | Loads older transactions when there are more. |
-| Empty state | "You have no point transactions yet." |
+| Time | Date and time of the transaction. |
+| Type | Values: Points earned, Points held, Points used, Hold released, Points restored. |
+| Source | Order or workshop booking of the transaction. |
+| Balance | Change of the total points. |
+| Held | Change of the held points. |

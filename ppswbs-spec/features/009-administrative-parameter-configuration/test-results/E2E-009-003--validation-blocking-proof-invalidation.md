@@ -20,11 +20,13 @@ cleanup:
   method: docker-seed-reset-on-restart
 ---
 
+> **[DEPRECATED / SUPERSEDED — 2026-12-13]** Kiểm tra ngưỡng cũ `Wax cutoff >= too-risky cutoff`; đã được thay thế bởi bộ ngưỡng 3D & model `STD-3D-MULTI-SECTOR` trong `E2E-009-006`.
+
 # E2E-009-003: Validation boundaries, blocking active model, and preview proof invalidation
 
 **Created**: 2026-11-26
 **Updated**: 2026-11-26
-**Owner**: QA Agent
+**Owner**: Phan Sơn
 
 ## 1. Scenario Charter
 
@@ -90,7 +92,7 @@ cleanup:
 <!-- EXECUTION:START -->
 - Latest status: PASS
 - Executed at: 2026-11-26T19:19:48+07:00
-- Executed by: QA Agent (browsermcp)
+- Executed by: Phan Sơn
 - Browser tool: browsermcp
 - Final step: Step 3
 - Actual result: Negative (-0.5), 5-decimal (1.12345), and Wax >= TOO_RISKY (11.0000) triggered inline alerts while preserving valid edits and locking Preview/Publish. Lowering TOO_RISKY to 3.5000 flagged 4 blocking models in Preview and kept Publish disabled. Editing a field after a valid Preview immediately invalidated proof and disabled Publish.

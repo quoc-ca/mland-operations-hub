@@ -10,5 +10,7 @@ browser_tool: browsermcp
 isolation_key: e2e-004-guest-daily-quota
 cleanup: [delete_guest_requests]
 ---
+> **[DEPRECATED / SUPERSEDED — 2026-12-13]** Guest daily quota thiết kế đã bị loại bỏ khi chuyển sang Member-only (`spec.md` `§1`).
+
 # Guest daily quota
 Submit five valid Guest requests in the same calendar day. The sixth returns HTTP 429, displays the quota message, creates no request, and does not consume additional storage.

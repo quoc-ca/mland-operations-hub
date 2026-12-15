@@ -161,6 +161,13 @@ public class WorkshopRingDesignFacadeImpl implements WorkshopRingDesignFacade {
             try {
                 Map<String, Object> snap = objectMapper.readValue(d.getComponentSnapshot(), new TypeReference<>() {
                 });
+                if ("3D".equalsIgnoreCase(String.valueOf(snap.get("renderMode")))) {
+                    Object sc = snap.get("sectorCount");
+                    summary = String.format("Thiết kế 3D%s · %s · Size %s",
+                            sc != null ? " (" + sc + " phần)" : "",
+                            d.getMaterialReference() != null ? d.getMaterialReference() : "Tiêu chuẩn",
+                            d.getRingSize() != null ? d.getRingSize() : "8");
+                }
                 if (snap.get("previewImageUrl") != null) {
                     imageUrl = snap.get("previewImageUrl").toString();
                 } else if (snap.get("thumbnailUrl") != null) {

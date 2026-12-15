@@ -62,12 +62,16 @@ public class ExecutiveReportService {
 
         Map<Long, BigInteger> retailRevenue = new HashMap<>();
         Map<Long, Long> paidOrders = new HashMap<>();
+        Map<Long, BigInteger> refundAmount = new HashMap<>();
+        Map<Long, Long> refundCount = new HashMap<>();
         long nonVndRetail = 0;
         if (retail.ok()) {
             for (var row : retail.value()) {
                 if (!"VND".equals(row.currency())) { nonVndRetail += row.paidOrderCount(); continue; }
                 retailRevenue.merge(row.locationId(), row.revenue(), BigInteger::add);
                 paidOrders.merge(row.locationId(), row.paidOrderCount(), Long::sum);
+                refundAmount.merge(row.locationId(), row.refundAmount() == null ? BigInteger.ZERO : row.refundAmount(), BigInteger::add);
+                refundCount.merge(row.locationId(), row.refundCount(), Long::sum);
             }
         }
         Map<Long, BigInteger> workshopRevenue = new HashMap<>();
@@ -86,13 +90,17 @@ public class ExecutiveReportService {
                 retail.ok() ? retailRevenue.getOrDefault(id, BigInteger.ZERO) : null,
                 workshop.ok() ? workshopRevenue.getOrDefault(id, BigInteger.ZERO) : null,
                 retail.ok() ? paidOrders.getOrDefault(id, 0L) : null,
-                sessions.ok() ? capacity.getOrDefault(id, new long[]{0, 0}) : null)));
+                sessions.ok() ? capacity.getOrDefault(id, new long[]{0, 0}) : null,
+                retail.ok() ? refundAmount.getOrDefault(id, BigInteger.ZERO) : null,
+                retail.ok() ? refundCount.getOrDefault(id, 0L) : null)));
         }
         KpiValues totals = values(
             retail.ok() ? retailRevenue.values().stream().reduce(BigInteger.ZERO, BigInteger::add) : null,
             workshop.ok() ? workshopRevenue.values().stream().reduce(BigInteger.ZERO, BigInteger::add) : null,
             retail.ok() ? paidOrders.values().stream().mapToLong(Long::longValue).sum() : null,
-            sessions.ok() ? capacity.values().stream().reduce(new long[]{0, 0}, (a, b) -> new long[]{a[0] + b[0], a[1] + b[1]}) : null);
+            sessions.ok() ? capacity.values().stream().reduce(new long[]{0, 0}, (a, b) -> new long[]{a[0] + b[0], a[1] + b[1]}) : null,
+            retail.ok() ? refundAmount.values().stream().reduce(BigInteger.ZERO, BigInteger::add) : null,
+            retail.ok() ? refundCount.values().stream().mapToLong(Long::longValue).sum() : null);
 
         String retailReason = !retail.ok() ? "SOURCE_UNAVAILABLE" : nonVndRetail > 0 ? "NON_VND_EXCLUDED" : null;
         String workshopReason = !workshop.ok() ? "SOURCE_UNAVAILABLE"
@@ -122,12 +130,13 @@ public class ExecutiveReportService {
         return new ExecutiveReportResponse(scope, status, "VND", totals, branches, quality, asOf, false);
     }
 
-    private static KpiValues values(BigInteger retail, BigInteger workshop, Long paidOrders, long[] attendance) {
+    private static KpiValues values(BigInteger retail, BigInteger workshop, Long paidOrders, long[] attendance,
+                                    BigInteger refunds, Long refundCount) {
         Long checkedIn = attendance == null ? null : attendance[0];
         Long capacity = attendance == null ? null : attendance[1];
         Double utilization = attendance == null || attendance[1] == 0 ? null : attendance[0] * 100.0 / attendance[1];
         return new KpiValues(ReportingMoney.vnd(retail), ReportingMoney.vnd(workshop), ReportingMoney.sumVnd(retail, workshop),
-            paidOrders, checkedIn, capacity, utilization);
+            paidOrders, checkedIn, capacity, utilization, ReportingMoney.vnd(refunds), refundCount);
     }
 
     private static SourceStatus status(Read<?> read, boolean hasFacts) {

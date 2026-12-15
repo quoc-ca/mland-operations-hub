@@ -69,7 +69,12 @@ export const InternalAccountSetupPage: React.FC = () => {
       if (resumingGoogle) sessionStorage.removeItem(GOOGLE_SETUP_PENDING);
       if (live) setError(err?.message || 'Không thể xác thực liên kết thư mời. Vui lòng liên hệ Quản trị viên để được hỗ trợ.');
     }).finally(() => {
-      if (live) setLoading(false);
+      if (live) {
+        if (resumingGoogle) {
+          firebaseAuthClient.clearRedirectResult?.();
+        }
+        setLoading(false);
+      }
     });
     return () => { live = false; };
   }, [secret, navigate, resumingGoogle]);

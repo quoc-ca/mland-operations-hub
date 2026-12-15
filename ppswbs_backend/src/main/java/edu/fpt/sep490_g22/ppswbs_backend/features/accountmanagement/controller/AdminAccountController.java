@@ -128,7 +128,7 @@ public class AdminAccountController {
         Account account = adminAccountService.createInternalAccount(
             admin.accountId(),
             idempotencyKey.trim(),
-            request.getRole(),
+            request.getRole().toAccountRole(),
             request.getEmail() != null ? request.getEmail().trim() : null,
             request.getPassword(),
             request.getFullName(),

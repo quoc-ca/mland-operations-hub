@@ -16,5 +16,3 @@ The team applies the **Iterative and Incremental** development model. After init
 | Testing | Run integration and end-to-end tests on the merged build. | Integration test report |
 | Evaluation | Demonstrate the increment and record feedback for the next iteration. | Feedback, updated backlog |
 | Deployment | Merge `develop` into `main` and deploy the release to the demo server. | Software package version |
-
-The model suits the project because Mland's rules were still being clarified during development. Each iteration exposes misunderstandings early, while the most important workflows are delivered first.

@@ -1,0 +1,73 @@
+/*
+ * FE-08 Staff and Manager screens in the operations look (yellow #eedc35 + ink #1a1a1a, grey lines #e5e7eb), like the
+ * operations shell, product management and account screens. Scoped to the Staff order page (.retail-staff-main) and
+ * the Manager retail pages (.payment-reconciliation: payment reconciliation, refunds, delivery zones), so the Member
+ * pages that share retail-orders.css keep their own look.
+ */
+:is(.retail-staff-main,.payment-reconciliation){
+  --rs-ink:#1a1a1a;--rs-mute:#6b7280;--rs-line:#e5e7eb;--rs-input:#d5d7dc;--rs-accent:#eedc35;--rs-accent-hover:#e2cf26;
+  --rs-soft:#f8f9fa;--rs-danger:#a1260d;
+}
+
+/* Buttons: yellow primary, white outline, rounded like the rest of the operations screens. */
+:is(.retail-staff-main,.payment-reconciliation) .button{border-radius:8px;font-weight:700}
+:is(.retail-staff-main,.payment-reconciliation) .button.primary{background:var(--rs-accent);border:1px solid var(--rs-accent);color:var(--rs-ink)}
+:is(.retail-staff-main,.payment-reconciliation) .button.primary:hover:not(:disabled){background:var(--rs-accent-hover);border-color:var(--rs-accent-hover)}
+:is(.retail-staff-main,.payment-reconciliation) .button.outline{background:#fff;border:1px solid var(--rs-input);color:var(--rs-ink)}
+:is(.retail-staff-main,.payment-reconciliation) .button.outline:hover:not(:disabled){background:#f6f7f9}
+:is(.retail-staff-main,.payment-reconciliation) .button.danger{background:var(--rs-danger);border-color:var(--rs-danger);color:#fff}
+:is(.retail-staff-main,.payment-reconciliation) .button:focus-visible{outline:2px solid var(--rs-ink);outline-offset:2px}
+
+/* Order tabs and cards: ink instead of navy. */
+.retail-staff-main .order-tabs{border-color:var(--rs-line)}
+.retail-staff-main .order-tabs button{color:#5b636e}
+.retail-staff-main .order-tabs button:hover{color:var(--rs-ink)}
+.retail-staff-main .order-tabs button.active{color:var(--rs-ink);border-bottom-color:var(--rs-ink)}
+.retail-staff-main .order-tab-count{background:var(--rs-accent);color:var(--rs-ink);font-weight:700}
+.retail-staff-main .order-search{border-color:var(--rs-input);border-radius:8px}
+.retail-staff-main .order-card:focus-visible{outline-color:var(--rs-ink)}
+.retail-staff-main .order-card.open{border-color:var(--rs-ink);box-shadow:0 0 0 1px var(--rs-ink)}
+.retail-staff-main .order-sum strong{color:var(--rs-ink)}
+.retail-staff-main .retail-staff-crumb a{color:var(--rs-ink)}
+.retail-staff-main .order-thumb{background:#fef6c3;color:#4a4300}
+.retail-staff-main a.order-item-name.order-item-link:hover strong,
+.retail-staff-main a.order-item-name.order-item-link:focus-visible strong{color:var(--rs-ink)}
+
+/* Status pills in the operations palette. */
+.retail-staff-main .order-pill{background:#f3f4f6;color:#374151}
+.retail-staff-main :is(.pill-completed,.pill-history){background:#dcfce7;color:#166534}
+.retail-staff-main .pill-cancelled{background:#f3f4f6;color:#4b5563}
+.retail-staff-main :is(.pill-awaiting_payment,.pill-awaiting_cash){background:#fef3c7;color:#92400e}
+.retail-staff-main :is(.pill-shipping,.pill-to_ship,.pill-awaiting_collection,.pill-preparing){background:#f5ed9b;color:#4a4300}
+.retail-staff-main :is(.pill-awaiting_pickup,.pill-to_hand_over,.pill-awaiting_delivery,.pill-awaiting_carrier,.pill-handed_over,
+  .pill-awaiting_shipper,.pill-my_deliveries,.pill-colleague_deliveries){background:#dbeafe;color:#1e40af}
+
+/* Notes, details and forms on a neutral grey; warnings in the amber of the operations screens. */
+.retail-staff-main :is(.order-hint,.order-delivery,.order-detail){background:var(--rs-soft)}
+.retail-staff-main .order-hint.warn{background:#fef3c7;color:#92400e}
+.retail-staff-main .order-delivery .warn{color:#92400e}
+.retail-staff-main :is(.cash-input input,.delivery-form select,.delivery-form input[type=text],.pickup-desk-search,.pickup-order-actions input){border-color:var(--rs-input)}
+.retail-staff-main .cash-input-error{color:var(--rs-danger)}
+.retail-staff-main .cash-input input[aria-invalid="true"]{border-color:var(--rs-danger)}
+.retail-staff-main .pickup-desk-tabs button{border-color:var(--rs-input);color:#374151}
+.retail-staff-main .pickup-desk-tabs button.active{background:var(--rs-ink);border-color:var(--rs-ink);color:#fff}
+.retail-staff-main .pickup-order-amount strong{color:var(--rs-ink)}
+
+/* Manager retail pages: headings, filters and tables like the other Manager tables. */
+.payment-reconciliation .payment-reconciliation-heading p:last-child,
+.payment-reconciliation .reconciliation-empty{color:var(--rs-mute)}
+.payment-reconciliation :is(.reconciliation-filters input,.reconciliation-filters select,.zone-search input,.refund-record input){
+  border:1px solid var(--rs-input);border-radius:6px;color:var(--rs-ink);background:#fff}
+.payment-reconciliation .reconciliation-filters label{font-size:12px;font-weight:700;color:var(--rs-mute)}
+.payment-reconciliation .reconciliation-table-wrap :is(th,td){border-bottom-color:var(--rs-line)}
+.payment-reconciliation .reconciliation-table-wrap thead{background:#f9fafb}
+.payment-reconciliation .reconciliation-table-wrap th{color:var(--rs-mute);font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.03em}
+.payment-reconciliation .reconciliation-table-wrap tbody tr:hover{background:#f9fafb}
+.payment-reconciliation .reconciliation-reason{background:#f5ed9b;color:#4a4300;border-radius:999px;padding:.2rem .6rem;font-size:12px;font-weight:700}
+.payment-reconciliation .cash-daily-total strong{color:var(--rs-ink)}
+.payment-reconciliation.delivery-zone-page .zone-chips li{border-color:var(--rs-accent);background:#fef6c3}
+.payment-reconciliation.delivery-zone-page .zone-suggestions{border-radius:8px}
+@media (max-width:700px){
+  .payment-reconciliation .reconciliation-table-wrap tr{border-bottom-color:var(--rs-line)}
+  .payment-reconciliation .reconciliation-table-wrap td::before{color:var(--rs-mute)}
+}

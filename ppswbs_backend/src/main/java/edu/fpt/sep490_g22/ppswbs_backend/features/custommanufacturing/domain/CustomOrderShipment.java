@@ -4,6 +4,7 @@ import jakarta.persistence.*;
 import lombok.*;
 
 import java.time.Instant;
+import java.time.LocalDate;
 
 @Entity
 @Table(name = "custom_order_shipments")
@@ -29,7 +30,13 @@ public class CustomOrderShipment {
 
     @Column(name = "carrier_service", nullable = false, length = 32)
     @Builder.Default
-    private String carrierService = "GHTK";
+    private String carrierService = "SHOP_DELIVERY";
+
+    @Column(name = "pickup_location_id")
+    private Long pickupLocationId;
+
+    @Column(name = "delivery_window", length = 16)
+    private String deliveryWindow;
 
     @Column(name = "shipping_address", nullable = false, length = 500)
     private String shippingAddress;
@@ -56,11 +63,52 @@ public class CustomOrderShipment {
     @Column(name = "ready_at")
     private Instant readyAt;
 
+    @Column(name = "shipper_account_id")
+    private Long shipperAccountId;
+
+    @Column(name = "shipper_name", length = 120)
+    private String shipperName;
+
+    @Column(name = "shipper_phone", length = 32)
+    private String shipperPhone;
+
+    @Column(name = "appointment_date")
+    private LocalDate appointmentDate;
+
+    @Column(name = "appointment_slot", length = 16)
+    private String appointmentSlot;
+
+    @Column(name = "failed_attempts", nullable = false)
+    @Builder.Default
+    private Integer failedAttempts = 0;
+
+    @Column(name = "customer_reschedules", nullable = false)
+    @Builder.Default
+    private Integer customerReschedules = 0;
+
+    @Column(name = "last_failure_reason", length = 64)
+    private String lastFailureReason;
+
+    @Column(name = "last_failure_note", length = 500)
+    private String lastFailureNote;
+
+    @Column(name = "inspection_passed")
+    private Boolean inspectionPassed;
+
+    @Column(name = "receiver_name", length = 120)
+    private String receiverName;
+
     @Column(name = "picked_up_at")
     private Instant pickedUpAt;
 
     @Column(name = "delivered_at")
     private Instant deliveredAt;
+
+    @Column(name = "switched_to_pickup_at")
+    private Instant switchedToPickupAt;
+
+    @Column(name = "returned_at")
+    private Instant returnedAt;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;

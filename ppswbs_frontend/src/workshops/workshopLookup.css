@@ -1,0 +1,450 @@
+/* ==========================================================================
+   WORKSHOP TICKET LOOKUP ("/workshop-booking/lookup") — ATELIER LIGHT
+   12-column grid inside 10px AppLayout
+   ========================================================================== */
+
+.wkl-page {
+  grid-column: 1 / 13;
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  column-gap: 0;
+  row-gap: 24px;
+  padding-block: 24px 56px;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  color: #1a1a1a;
+}
+
+.wkl-div1 {
+  grid-column: 1 / 13;
+}
+
+.wkl-title {
+  margin: 0;
+  font-family: 'Oswald', sans-serif;
+  font-size: 36px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: #1a1a1a;
+}
+
+.wkl-card {
+  grid-column: 1 / 13;
+  background-color: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 14px;
+  padding: 22px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.wkl-h2 {
+  margin: 0;
+  font-family: 'Oswald', sans-serif;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: #1a1a1a;
+}
+
+.wkl-state-box {
+  min-height: 140px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background-color: #f8f9fa;
+  border: 1px dashed #e5e7eb;
+  border-radius: 14px;
+  padding: 24px;
+  color: #5b636e;
+  font-size: 14px;
+  text-align: center;
+}
+
+.wkl-state-box p {
+  margin: 0;
+}
+
+.wkl-btn-dark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 10px 20px;
+  border-radius: 999px;
+  background-color: #1a1a1a;
+  color: #ffffff;
+  border: 1px solid #1a1a1a;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.wkl-btn-dark:hover:not(:disabled) {
+  background-color: #eedc35;
+  border-color: #eedc35;
+  color: #1a1a1a;
+}
+
+.wkl-btn-outline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 10px 18px;
+  border-radius: 999px;
+  background-color: #ffffff;
+  color: #1a1a1a;
+  border: 1px solid #1a1a1a;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.wkl-btn-outline:hover:not(:disabled) {
+  background-color: #f8f9fa;
+}
+
+.wkl-btn-outline:disabled {
+  border-color: #d1d5db;
+  color: #9ca3af;
+  cursor: not-allowed;
+}
+
+/* MyBookingGroupsList */
+.wkl-groups-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.wkl-groups-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.wkl-group-item {
+  width: 100%;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  padding: 16px 20px;
+  background-color: #f8f9fa;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.wkl-group-item.is-selected {
+  border-color: #1a1a1a;
+  background-color: #ffffff;
+}
+
+.wkl-group-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.wkl-group-code {
+  margin: 0;
+  font-family: 'Oswald', sans-serif;
+  font-size: 20px;
+  font-weight: 700;
+  color: #1a1a1a;
+}
+
+.wkl-status-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  background-color: #e5e7eb;
+  color: #1a1a1a;
+}
+
+.wkl-status-pill.ok {
+  background-color: #dcfce7;
+  color: #166534;
+}
+
+.wkl-group-meta {
+  margin: 0;
+  font-size: 14px;
+  color: #374151;
+}
+
+.wkl-group-sub {
+  margin: 0;
+  font-size: 13px;
+  color: #5b636e;
+}
+
+.wkl-group-actions {
+  margin-top: 6px;
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.wkl-pager {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding-top: 8px;
+  flex-wrap: wrap;
+}
+
+.wkl-pager-text {
+  font-size: 14px;
+  font-weight: 600;
+  color: #374151;
+}
+
+/* Guest Lookup Form */
+.wkl-form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #1a1a1a;
+}
+
+.wkl-form-field input[type='text'],
+.wkl-form-field input[type='email'] {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  min-height: 46px;
+  padding: 8px 12px;
+  border: 1px solid #d1d5db;
+  border-radius: 10px;
+  font-size: 14px;
+  font-family: inherit;
+}
+
+.wkl-verify-box {
+  padding: 16px;
+  background-color: #f8f9fa;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.wkl-verify-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+/* ==========================================================================
+   Detail Popup (col 2 -> col 11 on Laptop/Tablet)
+   ========================================================================== */
+.wkl-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background-color: rgba(26, 26, 26, 0.56);
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  align-items: center;
+  padding-inline: 10px;
+}
+
+.wkl-modal-card {
+  grid-column: 2 / 12;
+  max-height: 88vh;
+  background-color: #ffffff;
+  border-radius: 16px;
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.24);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.wkl-modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 24px;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.wkl-modal-head-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.wkl-modal-head h2 {
+  margin: 0;
+  font-family: 'Oswald', sans-serif;
+  font-size: 22px;
+  text-transform: uppercase;
+  color: #1a1a1a;
+}
+
+.wkl-modal-close {
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  border: 1px solid #e5e7eb;
+  background-color: #ffffff;
+  color: #1a1a1a;
+  font-size: 22px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.wkl-modal-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 20px 24px;
+}
+
+/* Div 3 inside Popup: max 3 ticket boxes per row on Laptop */
+.wkl-ticket-grid {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 14px !important;
+}
+
+.wkl-ticket-card {
+  background: #ffffff;
+  border: 1px solid #e5e7eb !important;
+  border-radius: 12px;
+  padding: 16px !important;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.wkl-ticket-status {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  border: 1px solid transparent;
+}
+
+.wkl-ticket-status.is-ok {
+  background-color: #dcfce7;
+  color: #166534;
+  border-color: #86efac;
+}
+
+.wkl-ticket-status.is-done {
+  background-color: #dbeafe;
+  color: #1e40af;
+  border-color: #93c5fd;
+}
+
+.wkl-ticket-status.is-warn {
+  background-color: #fef9c3;
+  color: #92400e;
+  border-color: #fde047;
+}
+
+.wkl-ticket-status.is-bad {
+  background-color: #fee2e2;
+  color: #991b1b;
+  border-color: #fca5a5;
+}
+
+.wkl-ticket-sessions {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: #1a1a1a;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.wkl-ticket-actions {
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid #f1f3f5;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.wkl-ticket-actions > * {
+  flex: 1 1 120px;
+}
+
+/* Tablet (768px - 1023px) */
+@media (max-width: 1023px) {
+  .wkl-ticket-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+
+/* Phone (<= 767px) */
+@media (max-width: 767px) {
+  .wkl-page {
+    padding-block: 16px 76px;
+    row-gap: 18px;
+  }
+
+  .wkl-title {
+    font-size: 26px;
+  }
+
+  .wkl-card {
+    padding: 16px;
+  }
+
+  .wkl-verify-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .wkl-modal-card {
+    grid-column: 1 / 13;
+    max-height: 90vh;
+  }
+
+  .wkl-modal-head,
+  .wkl-modal-body {
+    padding: 14px 16px;
+  }
+
+  .wkl-ticket-grid {
+    grid-template-columns: 1fr !important;
+  }
+}

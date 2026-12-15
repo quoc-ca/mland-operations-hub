@@ -47,7 +47,12 @@ public class WorkshopBookingExceptionHandler {
             HttpServletRequest request) {
         String correlationId = resolveCorrelationId(request);
         log.info("Workshop booking refusal [correlationId={}]: {}", correlationId, ex.getCode());
-        return buildResponse(ex.getStatus(), ex.getCode(), ex.getStatus().getReasonPhrase(), ex.getMessage(), correlationId);
+        ResponseEntity<ProblemDetailResponse> response = buildResponse(ex.getStatus(), ex.getCode(),
+                ex.getStatus().getReasonPhrase(), ex.getMessage(), correlationId);
+        if (ex.getRemainingAttempts() != null) {
+            response.getBody().setRemainingAttempts(ex.getRemainingAttempts());
+        }
+        return withLimit(response, ex.getRateLimit());
     }
 
     @ExceptionHandler(WorkshopBookingLocationScopeException.class)
@@ -144,7 +149,26 @@ public class WorkshopBookingExceptionHandler {
             BookingRateLimitException ex, HttpServletRequest request) {
         String correlationId = resolveCorrelationId(request);
         log.warn("Workshop booking rate limit exceeded [correlationId={}]: {}", correlationId, ex.getMessage());
-        return buildResponse(HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMIT_EXCEEDED", "Rate Limit Exceeded", ex.getMessage(), correlationId);
+        return withLimit(buildResponse(HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMIT_EXCEEDED", "Rate Limit Exceeded",
+                ex.getMessage(), correlationId), ex.getDetails());
+    }
+
+    /** 003.1 Clarifications 2026-12-01: a limit refusal carries its numbers; a 429 also sends Retry-After. */
+    private ResponseEntity<ProblemDetailResponse> withLimit(ResponseEntity<ProblemDetailResponse> response,
+                                                            RateLimitDetails details) {
+        if (details == null || response.getBody() == null) {
+            return response;
+        }
+        ProblemDetailResponse body = response.getBody();
+        body.setLimit(details.limit());
+        body.setWindowSeconds(details.windowSeconds());
+        body.setRetryAfterSeconds(details.retryAfterSeconds());
+        ResponseEntity.BodyBuilder builder = ResponseEntity.status(response.getStatusCode())
+                .headers(response.getHeaders());
+        if (response.getStatusCode().value() == HttpStatus.TOO_MANY_REQUESTS.value()) {
+            builder.header("Retry-After", String.valueOf(details.retryAfterSeconds()));
+        }
+        return builder.body(body);
     }
 
     @ExceptionHandler(Exception.class)

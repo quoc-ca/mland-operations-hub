@@ -2,10 +2,12 @@
 
 > **OTA đã bị loại 2026-11-25** (chưa có tài khoản/sandbox đối tác): feature 003.4 và mọi hành vi OTA không còn hiệu lực. Phần còn nhắc OTA/003.4 bên dưới (Clarifications, câu "superseded") chỉ là lịch sử. Xem [quyết định loại OTA](../ota-removal-2026-11-25.md).
 
+> **Đổi 2026-12-09** (Hồ Hoàng Quốc): thanh toán trễ không đủ điều kiện tự xác nhận lại (FR-040) được **tự động mở yêu cầu hoàn 100%**, không còn chờ Manager. Bỏ hàng chờ, quyết định CONFIRM/REFUND và email báo Manager (FR-040a). Các đoạn cũ nhắc những việc này không còn hiệu lực.
+
 **Date created**: 2026-10-06
-**Date updated**: 2026-11-30
+**Date updated**: 2026-12-09
 **Author**: Hồ Hoàng Quốc
-**Last updated by**: Phan Sơn
+**Last updated by**: Hồ Hoàng Quốc
 
 **Feature Branch**: `003.1-workshop-booking`
 **Status**: Approved 2026-11-15 by Hồ Hoàng Quốc (owner Feature 003) for the
@@ -148,7 +150,8 @@ are kept for history and are read through this section.
   (minute 10); QueryDR runs at minutes 10 and 11. Editing the cart, recreating
   or retrying the payment never extends the hold, and a pending/unknown result
   never extends it. The customer sees only the 10-minute payment countdown;
-  when it ends the page shows "Đang xác nhận kết quả thanh toán…" until
+  when it ends the page shows an "awaiting result" message (implemented copy, not a fixed quote here: `helper.awaitingResult`
+  in `ppswbs_frontend/src/workshops/messages.group.js`, corrected 2026-12-09 to match the shipped UI) until
   `holdExpiresAt`, then the final outcome. *(Decided 2026-11-16, Hồ Hoàng Quốc)* After `holdExpiresAt` the page re-reads the group at once and then every 5 seconds, at most 6 reads in total, until the group leaves `PENDING_PAYMENT`; the customer can still refresh by hand. Screens and emails use the same
   10-minute figure and never show the 2-minute buffer. *(Decided 2026-11-16, Hồ Hoàng Quốc)* When the hold expires and the whole group is released, every payment attempt of the group that is still `INITIATED` or `PENDING` becomes `EXPIRED` in the same transaction; a `SUCCESS` or `FAILED` attempt is final and unchanged. `EXPIRED` never blocks a verified late payment: it still moves the attempt to `SUCCESS` and enters the FR-040 review. *(Decided 2026-11-19, Hồ Hoàng Quốc, owner Feature 003, in the session; drafted 2026-11-18; cause: after the customer cancels at VNPay, `vnp_ResponseCode=24`, the attempt stayed `PENDING` and "Hủy giữ chỗ" returned 409 `PAYMENT_ATTEMPT_EXISTS` until the hold ended)* **Definite failure:** an attempt moves from `INITIATED`/`PENDING` to `FAILED` only when an IPN that passed the signature and exact-amount checks reports a definite failure, that is `vnp_ResponseCode` in {`09`, `10`, `11`, `12`, `13`, `24`, `51`, `65`, `79`} or `vnp_TransactionStatus=02` *(list extended 2026-11-18, Hồ Hoàng Quốc's directive; each code is a failure in VNPay's documentation)*, from this explicit list and no other rule (not "anything other than `00`"). The return URL carries no trusted signature for this purpose and never sets `FAILED`. `vnp_TransactionStatus=01` (pending) and `vnp_ResponseCode=07` (suspected fraud, money may have been taken) are not failures, and `75` (bank maintenance), `99` (other errors) and any unknown code keep the attempt `PENDING`. *Checked 2026-11-18 against VNPay's sandbox documentation (`sandbox.vnpayment.vn/apis/docs/bang-ma-loi/` and `.../thanh-toan-pay/pay.html`): `24` = "Khách hàng hủy giao dịch", `07` = money taken but suspected fraud, `vnp_TransactionStatus` `01` = not yet complete and `02` = transaction error are confirmed. The other documented definite failures (`09`, `10`, `11`, `12`, `13`, `51`, `65`, `79`) were added to the list on 2026-11-18; `75` and `99` stay out because they do not say the customer's attempt ended. The documentation does not say which field decides success, and its samples disagree (PHP: either is `00`; C#: both are `00`).* **One live attempt:** a group has at most one `INITIATED`/`PENDING` attempt at a time, enforced under the group row's pessimistic write lock (the same lock every group command takes; T169 confirms it in the code); a new attempt is created only when every earlier attempt is `FAILED` or `EXPIRED`, and a retry while one is live returns it unchanged. After `FAILED` the customer may pay again at once, inside the 10-minute window, with a new `merchantReference`, and the hold is not extended. A verified success (`00`/`00`, matching reference, amount and VND) arriving for a `FAILED` attempt is handled by the state of the group *(decided 2026-11-19, Hồ Hoàng Quốc)*: group still `PENDING_PAYMENT` before `holdExpiresAt` → it confirms the group as usual (FR-038) and the attempt moves `FAILED` → `SUCCESS`; group `CANCELLED` or expired → FR-040 review; group already `CONFIRMED` by another attempt → excess payment, 100% refund (FR-013a). Money received is never lost because an attempt was marked `FAILED`. QueryDR is not part of this path (the sandbox QueryDR answers `99`); it may be added when VNPay opens the merchant API, and the minute 10/11 QueryDR is unchanged. *(Decided 2026-11-15,
   CHK012)* When the payment provider fails while the payment link is being
@@ -179,7 +182,7 @@ are kept for history and are read through this section.
 
 ### Booking-time collection per ticket
 
-- **FR-035**: After FR-033 and FR-034, each ticket's booking-time collection is:
+- **FR-035**: After FR-033 and FR-034, each ticket's booking-time collection is: *(2026-12-07: every 200,000 below is the configured deposit, FR-069.)*
 
   | Ticket final price | Collected at booking | Kind |
   |---|---|---|
@@ -288,9 +291,9 @@ are kept for history and are read through this section.
 
 ### Late payment after the hold expired
 
-- **FR-040**: On signed VNPay evidence (IPN or matching QueryDR) for an expired
+- **FR-040** *(2026-12-09: wherever the text below queues the payment for a Manager, the system instead opens the 100% bank refund at once)*: On signed VNPay evidence (IPN or matching QueryDR) for an expired
   group, the system MUST re-confirm the group automatically only when all of
-  these hold: (1) every ticket still has capacity and channel quota, held
+  these hold: *(2026-12-07: condition (2) is replaced by FR-068.)* (1) every ticket still has capacity and channel quota, held
   atomically for the whole group (a `SALES_PAUSED` session refuses new holds in 003.2, so this condition fails and the review goes to the Manager); (2) no session has started and the earliest
   starts at least 2 hours later; (3) recomputing price, voucher and points under
   the recorded policy gives exactly the collected amount (voucher use and points
@@ -346,7 +349,7 @@ are kept for history and are read through this section.
     received the verified evidence (CHK006), so condition 4 passes. A group
     that used a voucher or points still fails condition 3 (V1, decided
     2026-11-13), so its outcome is the 100% bank refund under 003.3.
-- **FR-040a** *(2026-11-12; 2026-11-29: the queue reports `confirmAllowed: false` also while the start time, amount or capacity fails at the time of reading, and the screen says why instead of offering confirmation)*: A late payment waiting for a Manager MUST reach
+- **FR-040a** *(Removed 2026-12-09; the text below is history.)* *(2026-11-12; 2026-11-29: the queue reports `confirmAllowed: false` also while the start time, amount or capacity fails at the time of reading, and the screen says why instead of offering confirmation)*: A late payment waiting for a Manager MUST reach
   the buyer with a result within 24 hours of the evidence, or before the
   earliest session of the group starts if that is sooner. The result is the
   confirmation email or the refund-account request email (003.3 FR-040); a
@@ -361,6 +364,7 @@ are kept for history and are read through this section.
     Manager's result limit is **24 hours after the evidence** (the "before the
     earliest session starts" bound is already in the past and does not apply),
     and the only outcome is the 100% bank refund.
+    *(2026-12-07: "no confirmation" now applies only after the FR-068 limit.)*
   - **Decided 2026-11-15 (CHK016):** a result email that fails to deliver does
     **not** count as having "reached" the buyer. ~~The system retries sending it
     with a bounded number of retries (limit decided in plan.md, not here); once
@@ -418,8 +422,9 @@ are kept for history and are read through this section.
   for a recipient change by a one-time code (OTP) sent to the group's original
   contact email. The code MUST be valid for 10 minutes, allow at most 5 wrong
   entries (the verification is then locked), be re-sent no sooner than 60
-  seconds after the previous send and at most 5 times per hour per group, and
-  be stored only as a salted hash. A correct code yields a single-use
+  seconds after the previous send and at most 15 times per hour per group
+  *(was 5; changed 2026-12-01)*, and be stored only as a salted hash. A wrong
+  code answers `remainingAttempts` *(added 2026-12-01)*. A correct code yields a single-use
   `buyerVerificationReference` valid for 15 minutes; it is consumed by the
   change it authorizes. A Member buyer needs no OTP (bearer plus ownership).
   The limits are configurable; these are the V1 defaults.
@@ -462,7 +467,7 @@ below).*
   with exactly one stored contact value (no OTP), or Staff/Manager per the FR-048
   scope (no OTP, no reason). A wrong proof or unknown ticket answers 404
   (FR-017). The route uses the Guest lookup rate limiter and its numbers
-  (FR-016/FR-017, 10 per 900 seconds per action + group + client, plan.md
+  (FR-016/FR-017, 30 per 900 seconds per action + group + client since 2026-12-01, plan.md
   State) with the same 429 code. It changes nothing and takes no
   Idempotency-Key. The server still enforces FR-041c on `PUT`.
 - **FR-041e — resend.** `POST …/recipient/resends` (no email in the body)
@@ -662,8 +667,8 @@ FR-030–FR-043 or below. *(The former OTA exception on `WorkshopBooking` was re
     held voucher/points unless late evidence exists (FR-017j).
   - Confirmation resend: sends the buyer confirmation (every ticket) again to
     the stored contact email only; Guest proof, Member ownership, scoped Staff
-    or any Manager; limits as FR-014e (3 accepted self-service resends per
-    group per hour, 5 accepted internal resends per group per 15 minutes;
+    or any Manager; limits as FR-014e (10 accepted self-service resends per
+    group per hour, 10 accepted internal resends per group per 15 minutes, since 2026-12-01;
     FR-014h is the single-booking route and is superseded). ~~One ticket to its recipient is resent by
     `PUT /workshop-tickets/{ticketCode}/recipient` with the same email.~~
     *(Superseded 2026-11-30, FR-041e)* One ticket is resent to its recipient by
@@ -907,6 +912,56 @@ confirmed group, ticket, hold or payment is untouched when a pair is set
 `INACTIVE` (003.2 FR-040), so 003.1 never cancels or hides them. A ticket whose sessions all moved to
 location B is read as B at once, with no job and no data backfill.
 
+## Configurable booking window and deposit (decision 2026-12-07)
+
+Owner: Hồ Hoàng Quốc, from a defence-council comment and the business policy.
+Status: behaviour and allowed ranges decided; design drafted 2026-12-07 (plan.md,
+data-model.md, contracts, tasks.md T216–T222 and 003.2 T220–T224), approved
+for implementation 2026-12-07 (approval.md).
+
+- **FR-065 — booking settings.** The system keeps one system-wide set of three
+  values. Only a Manager changes them, on the web; a change applies to later
+  requests without a restart and is audited (actor, old value, new value, time).
+
+  | Setting | Default |
+  |---|---|
+  | Late booking limit after the session start | 20 minutes |
+  | Furthest booking ahead of the session start | 90 days |
+  | Deposit per ticket | 200,000 VND |
+
+- **FR-066 — latest booking time.** A session can be booked up to and including
+  its scheduled start plus the late booking limit, and not later, while it has
+  capacity and is `PUBLISHED` or `IN_PROGRESS`. `SALES_PAUSED` and every other
+  state still refuse. The server enforces this on session discovery, cart quote,
+  checkout and capacity hold; a multi-session ticket checks every chosen session.
+- **FR-067 — furthest booking time.** A session starting later than now plus the
+  furthest-ahead value is not offered and is refused on the same four paths.
+- **FR-068 — late payment.** FR-040 condition 2 uses the FR-066 limit instead of
+  "at least 2 hours before the first session". *(Decided 2026-12-07, Hồ Hoàng
+  Quốc:)* this supersedes the part of CHK007 that allowed only a refund once the
+  first session had started; confirmation is possible until that limit, and the
+  24-hour result limit is kept. A hold taken inside the FR-066 limit is honoured
+  even when payment finishes after it. FR-066 and FR-067 do not apply to 003.3
+  ticket changes.
+- **FR-069 — deposit amount.** FR-035 reads the configured deposit `D` wherever
+  it says 200,000: final price 0 is `FREE`, 1..`D` is `FULL`, above `D` collects
+  `D` as `DEPOSIT`. Each ticket keeps the amount recorded when it was created;
+  changing `D` never recalculates an existing quote that was accepted, ticket,
+  payment, folio or refund. Customer-facing text shows the configured value.
+
+**Approved 2026-12-07 (owner Hồ Hoàng Quốc):** allowed ranges of 0–120 minutes,
+1–90 days (the 003.2 limit on creating sessions stays 90 days) and
+5,000–10,000,000 VND.
+
+**Impact found in code:** `ck_tps_kind` (V113) fixes 200,000 in the database, so
+a new append-only migration is required; `TicketBenefitAllocator.DEPOSIT_VND`,
+`LatePaymentReviewService.MIN_LEAD` and the `detail.rules.depositValue` texts are
+hard-coded; `CapacityHoldService` and `getSaleEligibility` do not check the start
+time and accept only `PUBLISHED` (003.2 owns both). Found while planning
+(2026-12-07): the group checkout path is `GroupCapacityService`, which accepts
+only `PUBLISHED`, and `WorkshopPackageReservationPolicy.validate` also requires a
+future start; both change with FR-066.
+
 ## Scope and source alignment
 
 > **Superseded 2026-11-13** for direct bookings by FR-044–FR-051: a direct
@@ -952,9 +1007,21 @@ through an approved boundary.
 
 ## Clarifications
 
+### Session 2026-12-01 Guest feedback (owner Hồ Hoàng Quốc)
+
+- Q: When is the Guest lookup contact value (email/phone) checked? → A: When the field loses focus, the same way as the cart quote panel, as well as on "Tra cứu". Frontend only.
+- Q: Must the Guest type the email/phone again on the payment result page? → A: No. The contact value the Guest used to start the payment is kept in the tab's `sessionStorage` (never in the URL, FR-048) and filled in on the payment result page; the Guest can still change it. It is cleared when the tab closes.
+- Q: Can the Guest empty the cart in one step? → A: Yes. A "Xóa toàn bộ" button with a confirmation dialog empties the cart.
+- Q: Two cart lines for the same session add up beyond its free seats (8 left, 6 + 6). When is the Guest told? → A: When adding to the cart, the free seats of a session are reduced by the tickets of that session already in the cart, so the second line is held to what is left; the quote step also warns when the cart lines of one session together exceed its free seats. The hold step stays the final check.
+- Q: May the Guest OTP be requested more often? → A: Yes. FR-041a: at most **15** sends per hour per group (was 5); still one OTP per ticket command, the OTP is not bound to a ticket.
+- Q: Should the shared Guest rate limit be relaxed? → A: Yes. The `GroupRecoveryRateLimiter` default becomes **30 per 900 seconds** per action + group + client (was 10), configurable through `application.properties` and environment variables.
+- Q: Does a wrong OTP say how many tries are left? → A: Yes. 400 `BUYER_VERIFICATION_FAILED` carries `remainingAttempts`. The answer must not reveal whether the group exists or the contact matched: an unknown group or a contact mismatch counts down and locks the same way. A new OTP request ends every active challenge of the group, matched or not, and an unknown group code gets the same send limits (60 s, 15 per hour) and the same ending of earlier challenges, so asking twice tells nothing either. A group with no CONFIRMED ticket left gets the same answer and no OTP is sent (nothing an OTP could authorize remains).
+- Q: May the confirmation email be resent more often? → A: Yes. FR-014e: at most **10** accepted Guest/Member resends per group per hour (was 3) and **10** accepted Staff/Manager resends per group per 15 minutes (was 5); configurable (`workshop.booking.resend.*`).
+- Q: Does the Guest see the numbers of a limit? → A: Only when refused. Every limit refusal of the Guest booking routes (429 `RATE_LIMIT_EXCEEDED`, 429 `BUYER_VERIFICATION_RATE_LIMITED`, 429 `RESEND_RATE_LIMITED`, 409 `RECIPIENT_RESEND_TOO_SOON`) carries `limit`, `windowSeconds` and `retryAfterSeconds` from the server's configuration; the screen states the limit and when to try again, in the chosen language. No note is shown before a refusal.
+
 ### Session 2026-11-30 ticket quantity limit shown to the customer (owner Hồ Hoàng Quốc)
 
-- Q: Does the ticket limit follow session capacity only? → A: No. `effectiveMax = min(package.maxParticipants, min(selectedSession.remainingCapacity))` stays. The customer screen MUST say why the limit is what it is: "at most N tickets per booking for this package" when the package bound decides, or "only N seats left in the chosen session(s)" when capacity decides.
+- Q: Does the ticket limit follow session capacity only? → A: No. `effectiveMax = min(package.maxParticipants, min(selectedSession.remainingCapacity))` stays. The customer screen MUST say why the limit is what it is: "at most N tickets per booking for this package" when the package bound decides, or "only N seats left in the chosen session(s)" when capacity decides. *Superseded 2026-12-01 (owner Hồ Hoàng Quốc): yes, session capacity only; `effectiveMax = min(selectedSession.remainingCapacity)` and the screen says "only N seats left in the chosen session(s)". A per-booking maximum was pointless because a customer could book again.*
 - Q: May the customer type a quantity above the limit? → A: No. The package page and the cart MUST block it as it is typed: the value is held at the limit and the reason is shown next to the field. The cart limits the quantity to the package bound and does not trust a larger stored value. The server still rechecks at quote and booking.
 
 ### Session 2026-11-27 ticket QR (owner Hồ Hoàng Quốc)
@@ -1401,7 +1468,7 @@ seat and receives one independent ticket after valid payment confirmation.
   Server-enforced rolling limits are configurable and separate: Guest/Member
   self-service allows at most 3 accepted resends per booking in one hour; Staff/
   Manager internal resend allows at most 5 accepted resends per booking in 15
-  minutes. A rejected request sends no email and creates no ticket or Magic Link;
+  minutes. *(Superseded 2026-12-01: 10 per hour and 10 per 15 minutes, FR-014e.)* A rejected request sends no email and creates no ticket or Magic Link;
   it returns a safe error.
 
 - Q: After a Manager rotates a Magic Link because of suspected exposure, does
@@ -1644,7 +1711,7 @@ group payment confirms every ticket once, and expiry releases the whole group.
 2. **Given** every line can be held, **When** the buyer confirms, **Then** one
    group with one ticket booking per person is created with one hold ending 12
    minutes later, and the customer sees only the 10-minute payment countdown
-   followed by "Đang xác nhận kết quả thanh toán…" until the hold ends (FR-032).
+   followed by an "awaiting result" message (`helper.awaitingResult`) until the hold ends (FR-032).
 3. **Given** a `VNPAY` group, **When** verified VNPay evidence for the group
    amount arrives before the hold ends, **Then** every hold is committed, the
    Loyalty benefits are settled once, each ticket gets its QR, the group Magic
@@ -1727,10 +1794,19 @@ issues a new one; a non-buyer cannot change it.
    the same QR is sent again to the current recipient, nothing is counted, and
    a second resend within 60 seconds is refused with
    `RECIPIENT_RESEND_TOO_SOON`.
-3. **Given** a ticket that is checked in, or that already had 3 online
-   ~~recipient changes~~ deliveries (the first send counts since 2026-11-30),
-   **When** a further online send to a new person is requested, **Then** it
-   is refused; more changes need Staff at the shop. Resend and revoke stay
+3. ~~**Given** a ticket that is checked in, or that already had 3 online
+   recipient changes (the first send counts since 2026-11-30), **When** a
+   further online send to a new person is requested, **Then** it is refused;
+   more changes need Staff at the shop. Resend and revoke stay available.~~
+   *(Rewritten 2026-12-09 to match FR-041e/FR-041f, which split these into two
+   different outcomes; code already follows FR-041e/FR-041f.)* **Given** a
+   ticket that is checked in, **When** a further online send to a new person,
+   a resend or a revoke is requested, **Then** every one of them is refused
+   (`TICKET_ALREADY_CHECKED_IN`); only Staff at the shop can act further.
+   **Given** a ticket that is not checked in but already had 3 online
+   deliveries (the first send counts since 2026-11-30), **When** a further
+   online send to a new person is requested, **Then** it is refused; more
+   changes need Staff at the shop; resend and revoke, which never count, stay
    available.
 4. **Given** a recipient (not the buyer), **When** the recipient asks to change
    the ticket, **Then** the change is refused online and must go through the
@@ -1865,12 +1941,12 @@ deadline.
   Before all required sessions are selected, keep the quantity at `1` and do
   not show the quantity control. After the required-session selection is
   complete, use the minimum exact
-  `remainingCapacity` across every selected session, capped by the Package
-  `maxParticipants`: `effectiveMax = min(package.maxParticipants,
-  min(selectedSession.remainingCapacity))`. If no selected session has enough
+  `remainingCapacity` across every selected session:
+  `effectiveMax = min(selectedSession.remainingCapacity)` (owner decision
+  2026-12-01: the Package has no per-booking maximum). If no selected session has enough
   capacity for the Package's `minParticipants` (per booking line, 003.2 Q6, 2026-11-15), show a validation error and
   require another session. This is a customer-facing snapshot hint only;
-  Operations remains authoritative and atomically rechecks the Package bounds
+  Operations remains authoritative and atomically rechecks the Package minimum
   and capacity during quote/booking acceptance.
 
 ## Requirements
@@ -1960,8 +2036,8 @@ deadline.
   `Số vé / số người tham gia`). Before all required sessions are selected, the
   quantity MUST remain `1` and its input MUST NOT be shown. Once the required
   session selection is complete, the form MUST use the minimum exact `remainingCapacity` snapshot
-  among those sessions, subject to the published Package `maxParticipants`,
-  as the displayed/input upper bound. The client
+  among those sessions as the displayed/input upper bound (owner decision
+  2026-12-01: no Package per-booking maximum). The client
   MUST keep the Package's `minParticipants` lower bound (per booking line, 003.2 Q6), show a recoverable
   validation message when the snapshot cannot satisfy that lower bound, and
   MUST NOT treat this snapshot as final authorization; the backend MUST
@@ -2161,7 +2237,7 @@ deadline.
   `paymentDeadlineAt` = `holdExpiresAt` − 2 minutes (FR-032); after it no new
   attempt is created, even though `holdExpiresAt` is not yet reached, and the
   2-minute buffer stays hidden from the customer (the screen shows the
-  "Đang xác nhận kết quả thanh toán…" state, FR-032). Such a late retry is
+  "awaiting result" state, `helper.awaitingResult`, FR-032). Such a late retry is
   answered 409 with code `PAYMENT_WINDOW_CLOSED` ~~*(HTTP status and code
   proposed 2026-11-15, not yet approved; owner Hồ Hoàng Quốc; T125)*~~
   *(superseded 2026-11-15: HTTP status and code decided by Hồ Hoàng Quốc,
@@ -2205,7 +2281,7 @@ deadline.
   expired group cannot be reissued and offers only a new cart and a new quote
   (a new group is never a reactivation of the old one). While the group is
   `PENDING_PAYMENT` between `paymentDeadlineAt` and `holdExpiresAt` the UI shows
-  "Đang xác nhận kết quả thanh toán…" and no pay control (FR-012a, FR-032). No
+  the "awaiting result" message (`helper.awaitingResult`) and no pay control (FR-012a, FR-032). No
   UI path, payment-return page included, may infer payment from a browser
   return, a redirect response code or an unverified provider message; it shows
   the group state only after the server confirms it.
@@ -2291,9 +2367,9 @@ deadline.
   Manager globally MUST be authorized and audited before resending.
   Resend MUST NOT change the booking, payment, ticket set, contact email, or
   active Magic Link. Server-enforced rolling resend limits MUST be configurable
-  and separate: Guest/Member self-service allows at most 3 accepted resends per
-  booking in one hour; Staff/Manager internal resend allows at most 5 accepted
-  resends per booking in 15 minutes. A rejected request MUST send
+  and separate: Guest/Member self-service allows at most 10 accepted resends per
+  booking in one hour; Staff/Manager internal resend allows at most 10 accepted
+  resends per booking in 15 minutes *(was 3 and 5; changed 2026-12-01)*. A rejected request MUST send
   no email and create no ticket or Magic Link, and MUST return a safe error.
 - **FR-014h**: The public REST contract MUST expose confirmation resend as
   `POST /workshop-bookings/{bookingCode}/confirmation-deliveries`. It MUST use

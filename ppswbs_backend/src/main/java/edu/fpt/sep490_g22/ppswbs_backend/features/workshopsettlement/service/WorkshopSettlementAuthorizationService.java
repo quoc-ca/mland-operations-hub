@@ -8,7 +8,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.UUID;
-import java.util.List;
 
 /** Centralizes Settlement role/status/location checks without reading Firebase claims directly. */
 @Service
@@ -76,6 +75,18 @@ public class WorkshopSettlementAuthorizationService {
             throw deny(actor.accountId().toString(), "SESSION_ASSIGNMENT_REQUIRED");
         }
         return actor;
+    }
+
+    /**
+     * The Staff part of {@link #requireManagerOrAssignedStaff} as a yes/no answer, with no denial audit: whether this
+     * Staff member may open the folio of a booking at that location (003.3 FR-066 counts many folios in one read, and
+     * a folio out of scope is simply not counted). The caller has already checked that the actor is an active Staff.
+     */
+    public boolean staffMayOpenFolio(CurrentAccountActor staff, Long bookingLocationId, String bookingReference) {
+        return staff != null && bookingLocationId != null
+                && staff.activeLocationIds().contains(bookingLocationId)
+                && bookingReference != null && !bookingReference.isBlank()
+                && operations.staffAssignedToBooking(staff.accountId(), bookingReference);
     }
 
     /**

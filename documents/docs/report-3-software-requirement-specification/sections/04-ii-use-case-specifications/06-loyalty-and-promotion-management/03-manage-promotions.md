@@ -1,9 +1,5 @@
 ### 6.3 UC-65 Manage Promotions
 
-#### UC Name
-
-UC-65 Manage Promotions
-
 #### Primary Actors
 
 Manager

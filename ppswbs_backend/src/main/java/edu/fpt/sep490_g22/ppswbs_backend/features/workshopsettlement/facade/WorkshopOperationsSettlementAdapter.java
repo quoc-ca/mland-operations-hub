@@ -15,6 +15,17 @@ public class WorkshopOperationsSettlementAdapter {
         return operations.isStaffAssignedToBooking(new StaffBookingAssignmentQuery(staffAccountId, bookingReference));
     }
 
+    /** FR-066a: the display name of a location, or null when it is unknown. */
+    public String locationName(Long locationId) {
+        if (locationId == null) return null;
+        return operations.findLocationById(locationId).map(WorkshopLocationSnapshot::displayName).orElse(null);
+    }
+
+    /** FR-066a: the active locations, for the Manager's location filter. */
+    public java.util.List<WorkshopLocationSnapshot> activeLocations() {
+        return operations.listActiveLocations();
+    }
+
     public boolean serviceStarted(String bookingReference) {
         return operations.hasBookingServiceStarted(new BookingSettlementReadinessQuery(bookingReference));
     }

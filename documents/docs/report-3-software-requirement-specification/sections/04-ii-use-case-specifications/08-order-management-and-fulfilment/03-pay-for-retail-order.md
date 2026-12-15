@@ -1,9 +1,5 @@
 ### 8.3 UC-23 Pay for Retail Order
 
-#### UC Name
-
-UC-23 Pay for Retail Order
-
 #### Primary Actors
 
 Member
@@ -18,7 +14,7 @@ As a Member, I want to pay my placed retail order in full through VNPay so that 
 
 #### Preconditions
 
-- The Member is signed in with an active account.
+- The Member is signed in with an active account and a verified email.
 - The Member has an unpaid VNPay order whose 10-minute hold is still active.
 
 #### Normal Flow
@@ -34,9 +30,8 @@ As a Member, I want to pay my placed retail order in full through VNPay so that 
 7. The system verifies the signature, the amount and the active hold.
 8. The system marks every branch order of the checkout as paid.
 9. The system converts the held stock into a sale and finalizes the voucher and points.
-10. The system grants the earned loyalty points.
-11. The system creates a shipment for each GHTK branch order.
-12. The system confirms that the payment has been received successfully (MSG79).
+10. The system creates a shipment for each delivery order.
+11. The system confirms that the payment has been received successfully (MSG79).
 
 #### Alternative Flows
 
@@ -58,7 +53,7 @@ As a Member, I want to pay my placed retail order in full through VNPay so that 
 
 ***Step 5.1 Member Leaves VNPay Without Paying***
 
-1. The system shows the order under Chờ thanh toán with its hold deadline (MSG287).
+1. The system shows the order under To pay with its hold deadline (MSG287).
 2. The use case continues at step 1.
 
 ***Step 6.1 VNPay Result Has Not Arrived Yet***
@@ -93,9 +88,11 @@ As a Member, I want to pay my placed retail order in full through VNPay so that 
 
 ***Step 7.4 Result Remains Unconfirmed***
 
-1. The system queries VNPay with a signed status request after the deadline.
-2. The system records the checkout in the reconciliation queue after 60 minutes without a result.
-3. The use case ends without releasing or paying the order.
+1. The system queries VNPay with a signed status request after the hold deadline.
+2. The system finds no confirmed payment 5 minutes after the deadline.
+3. The system releases the stock, voucher and points.
+4. The system marks the order as expired and returns its items to the cart.
+5. The use case ends without payment.
 
 ***Step 8.1 Duplicate Result Arrives***
 
@@ -105,8 +102,9 @@ As a Member, I want to pay my placed retail order in full through VNPay so that 
 #### Postconditions
 
 - A verified payment is recorded once and every branch order of the checkout is paid.
-- The held stock becomes sold, benefits are finalized and points are granted.
-- A GHTK branch order has a shipment waiting for preparation.
+- The held stock becomes sold, and the used voucher and points are finalized.
+- New loyalty points are earned later, when each order is picked up or delivered.
+- A delivery order has a shipment waiting for preparation.
 
 #### Business Rule
 

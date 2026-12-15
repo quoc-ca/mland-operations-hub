@@ -1,9 +1,5 @@
 ### 8.2 UC-22 Checkout Retail Order
 
-#### UC Name
-
-UC-22 Checkout Retail Order
-
 #### Primary Actors
 
 Member
@@ -18,23 +14,23 @@ As a Member, I want my ticked cart lines revalidated, priced with the best benef
 
 #### Preconditions
 
-- The Member is signed in with an active account.
+- The Member is signed in with an active account and a verified email.
 - At least one cart line is ticked.
 
 #### Normal Flow
 
 ***Checkout Retail Order***
 
-1. The Member selects Mua hàng in the cart.
+1. The Member selects Check out in the cart.
 2. The system groups the ticked lines by branch and opens the checkout.
 3. The system revalidates each line's sale status, price and branch stock.
-4. The Member chooses store pickup or GHTK delivery for each branch order.
-5. The Member chooses a saved delivery address for each GHTK branch order.
-6. The system requests a GHTK delivery fee for each GHTK branch order.
+4. The Member chooses store pickup or home delivery for each branch order.
+5. The Member chooses a saved delivery address for each delivery order.
+6. The system applies the fixed branch fee in an inner-city ward and requests the GHTK fee for other addresses.
 7. The Member chooses VNPay as the payment method.
 8. The system applies the best automatic discount, the chosen voucher and the requested points.
 9. The system shows each branch order's subtotal, discount and fee, and the combined payable total.
-10. The Member selects Đặt hàng.
+10. The Member selects Place order.
 11. The system rechecks the quote, stock, benefits and fees against the current data.
 12. The system creates one order per branch and holds their stock, voucher and points for 10 minutes.
 13. The system removes the ordered lines from the cart.
@@ -66,6 +62,18 @@ As a Member, I want my ticked cart lines revalidated, priced with the best benef
 
 1. The system informs the Member that the delivery fee could not be loaded (MSG05).
 2. The use case continues at step 4.
+
+***Step 6.2 Address Is in an Inner-City Ward of the Branch***
+
+1. The system shows delivery by the shop with a fixed fee of 30,000 VND.
+2. The Member chooses any time or office hours as the delivery time.
+3. The use case continues at step 7.
+
+***Step 6.3 Order Is Too Valuable for GHTK***
+
+1. The system finds that the goods of a branch order outside the inner city exceed 20,000,000 VND.
+2. The system offers only store pickup for that branch order (MSG75).
+3. The use case continues at step 4.
 
 ***Step 7.1 Member Chooses Cash at the Counter***
 
@@ -119,4 +127,4 @@ As a Member, I want my ticked cart lines revalidated, priced with the best benef
 
 #### Business Rule
 
-BR-09, BR-16, BR-18, BR-20, BR-33, BR-34, BR-37, BR-153, BR-155, BR-156, BR-157
+BR-08, BR-09, BR-16, BR-18, BR-20, BR-33, BR-34, BR-37, BR-153, BR-155, BR-156, BR-157, BR-256

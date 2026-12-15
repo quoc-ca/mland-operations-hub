@@ -1,9 +1,9 @@
 # Feature Specification: Staff Consultation Chat
 
 **Date created**: 2026-11-18  
-**Date updated**: 2026-11-30
+**Date updated**: 2026-12-11
 **Author**: Ngô Tiến Đạt  
-**Last updated by**: Phan Sơn  
+**Last updated by**: Ngô Tiến Đạt  
 **Feature**: `013-staff-consultation-chat`  
 **Status**: MEMBER-ONLY REBASELINE — 2026-11-25
 
@@ -72,8 +72,14 @@ another Member's data.
 
 - Message content is plain text only; HTML, script and markup are not interpreted.
 - Normalize Unicode to NFC before validation and persistence.
-- Empty/whitespace messages are invalid.
-- Maximum length is 2,000 Unicode code points, not bytes.
+- Empty/whitespace messages are invalid unless at least 1 valid uploaded image attachment is present.
+- Maximum text length is 2,000 Unicode code points, not bytes.
+- **Image attachments (2026-12-11 — Cloudinary Policy Sync):**
+  - Participants (`MEMBER` owner, claimed `STAFF`/`MANAGER` in branch scope) may attach up to **3 images** per message (JPEG, PNG, WebP, max 10 MB total).
+  - Images must be uploaded beforehand via `POST /api/v1/consultations/{conversationReference}/media` (`multipart/form-data`, `Idempotency-Key` UUID) to Cloudinary (`type=authenticated` via Feature-002 `SharedMediaFacade`).
+  - `POST /api/v1/consultations/{conversationReference}/messages` accepts canonical `/api/v1/consultations/{conversationReference}/media/{mediaId}` references in `imageUrls` and rejects any `data:image/...` base64 payload (`400 CHAT_IMAGE_BASE64_NOT_ALLOWED`).
+  - `GET /api/v1/consultations/{conversationReference}/media/{mediaId}` streams the image (`Cache-Control: no-store`, `X-Content-Type-Options: nosniff`) only to authorized participants of that conversation (`401` Guest, `403` `ADMIN` or unauthorized user).
+  - Storage dependency failures fail closed with HTTP `503` (`CHAT_IMAGE_STORAGE_UNAVAILABLE`).
 - A Member may send 30 messages per rolling minute.
 - A rejected rate-limited message is not persisted.
 - A duplicate command with the same `Idempotency-Key` returns the original message result.
@@ -153,8 +159,8 @@ conversation history accidentally.
 
 - Guest chat.
 - AI participation or AI-generated staff replies.
-- Attachments, reference-image uploads, files, links or rich text.
-- Email notifications, notification center, push notifications, WebSocket/SSE (in-app real-time polling, audio chime, and in-screen alert banners are used for message delivery).
+- Arbitrary file attachments (beyond the Cloudinary reference-image flow in `§4`), generic external links, or rich text.
+- Email notifications, notification center, or push notifications (SSE `/stream`, polling fallback, audio chime, and in-screen alert banners are used for in-app message delivery).
 - Threaded messages, reactions, read receipts visible to customers beyond unread state.
 - Booking/order/payment support actions or final quote approval.
 
@@ -183,7 +189,7 @@ optimistic locking and audit evidence.
 
 # Route masking synchronization (2026-11-20)
 
-`/operations/consultations` has browser allowlist `STAFF` and `MANAGER`; direct navigation by `MEMBER`, `ADMIN`, or `CARRIER` is replaced to `/404` before inbox data is requested. The `STAFF` location-scope and `MANAGER` global authority checks remain server-side; this route rule does not authorize access to an individual consultation.
+`/operations/consultations` has browser allowlist `STAFF` and `MANAGER`; direct navigation by `MEMBER` or `ADMIN` is replaced to `/404` before inbox data is requested. The `STAFF` location-scope and `MANAGER` global authority checks remain server-side; this route rule does not authorize access to an individual consultation.
 
 ## 12. Frontend consistency and Smart Auto-Scroll contract — updated 2026-11-30
 

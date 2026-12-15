@@ -33,6 +33,8 @@ cleanup:
   method: clean-session-logout
 ---
 
+> **[PARTIALLY SUPERSEDED — 2026-12-13]** Kịch bản có liệt kê `actor_secondary: CARRIER (carrier.test@mland.vn)`. Vai trò `CARRIER` và cổng `/carrier*` đã bị xóa hoàn toàn ở `V237` (2026-12-13); bước thanh toán VNPay abort/retry vẫn còn giá trị tham khảo nhưng phần bàn giao ĐVVC phải theo Live GHTK Webhook (`E2E-008-004`).
+
 # E2E-CHAOS-001: Gian Lận Giao Dịch Bán Lẻ, Chèn Payload Dị Ký Tự Điều Khiển, Bấm Hủy Cổng VNPay & Thanh Toán Lại Thành Công
 
 **Môi trường mục tiêu**: `https://mland-operations-hub-git-develop-mland-team.vercel.app/`  

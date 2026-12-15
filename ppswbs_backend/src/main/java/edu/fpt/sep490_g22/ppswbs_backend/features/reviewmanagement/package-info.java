@@ -5,7 +5,7 @@
  */
 @ApplicationModule(
         displayName = "Review Management (FE-11)",
-        allowedDependencies = {"accountmanagement :: facade"})
+        allowedDependencies = {"accountmanagement :: facade", "productmanagement :: facade"})
 package edu.fpt.sep490_g22.ppswbs_backend.features.reviewmanagement;
 
 import org.springframework.modulith.ApplicationModule;

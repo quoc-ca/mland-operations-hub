@@ -1,7 +1,7 @@
 # Tasks: Account Management (FE-001)
 
 **Date created**: 2026-11-01
-**Date updated**: 2026-11-30
+**Date updated**: 2026-12-12
 **Author**: Phan Sơn
 **Last updated by**: Phan Sơn
 
@@ -501,7 +501,7 @@ After Phase 2 completes:
 
 ---
 
-## Phase 13: Convergence — CARRIER (GHTK) (approved by R-CAR; implemented and E2E specified)
+## Phase 13: Convergence — CARRIER (GHTK) *(Superseded 2026-12-13 — Migration `V237`; historical record only)*
 
 - [x] T084 Add `CARRIER` to the fixed role enum/catalogue and append-only Flyway role constraint migration; do not add a CARRIER enrollment table. (FR-009, FR-010)
 - [x] T085 Extend the existing idempotent provisioning/reconciliation mechanism and Admin creation service to provision Firebase email/password then persist an ACTIVE CARRIER with its UID. Enforce write-only password handling, no location/invitation, duplicate-email rejection, and recovery from partial failure. (FR-011–014, FR-022)
@@ -574,5 +574,47 @@ The checked T110–T115 markers remain historical. This correction implements th
 - [ ] T132 [US1] [US2] Stop swallowing `sendVerificationEmail()` errors in `ppswbs_frontend/src/features/accountmanagement/components/AuthPage.tsx`, pass explicit dispatch outcome (`verification.sent` / `verification.failed`) to Home, and render a non-blocking Global Unverified Reminder banner for signed-in unverified Members (`emailVerified === false`) with action to verify/resend in Profile.
 - [ ] T133 [P] [US2] Provide a reusable frontend verification gate & notification helper in `accountmanagement` (or shared UI boundary) for `EMAIL_NOT_VERIFIED` action gating: when local `emailVerified === false` on action initiation, auto-recheck once (`reloadCurrentUser` + `getFreshIdToken` + `PUT /api/v1/accounts/me/email`) and proceed immediately if verified; if still unverified, keep pages viewable, block initiation, and show a verification-required notification with an inline "Gửi lại email xác thực" button (sharing the 90s `localStorage` cooldown) and a "Mở Hồ sơ" (`/profile`) link.
 - [ ] T134 [US1] [US2] Verify Firebase Console Authorized Domains (matching `firebaseConfig.js` `resolveAuthDomain` proxy hosts) and record automated + manual verification evidence for registration mail dispatch, Global Unverified Reminder, and Address Book `403 EMAIL_NOT_VERIFIED` in `verification.md`.
+
+---
+
+## Phase 20: Revision 2026-12-11 (R-NAD-V2) — Post-Merger Administrative Directory `VN-2026-V2` (`APPROVED FOR IMPLEMENTATION`)
+
+**Implementation Gate**: **APPROVED FOR IMPLEMENTATION (`R-NAD-V2`, `T135`–`T138`)** — Tech Lead approval by **Phan Sơn** recorded on `2026-12-11` in `ppswbs-spec/features/001-account-management/approval.md` (finalized JSON dataset confirmed; FE-008 aligned on separate branch).
+
+**Goal**: Activate `VN-2026-V2` (34 post-merger provinces using 2-digit GSO numeric codes `01`–`96` and nationwide communes/wards/special zones) via append-only Flyway migration, archive `VN-2026-V1`, reset `member_addresses`, and remove remaining 4-level legacy aliases/fallbacks (`FR-041`, `FR-042` deferred).
+
+- [ ] T135 [US6] Generate and add append-only Flyway migration `V<next>__vietnam_administrative_divisions_vn_2026_v2.sql` from the finalized JSON dataset: set `VN-2026-V1` to `ARCHIVED`, insert and activate `VN-2026-V2` (34 provinces `01`–`96` and all communes/wards/special zones), and truncate/reset `member_addresses`.
+- [ ] T136 [US6] Update `AdministrativeDivisionService.java` (`DEFAULT_DIRECTORY_VERSION = "VN-2026-V2"`, remove legacy `normalizeProvinceCode` `HN`/`HCM`/`DN`/`BDG` mapping, and update in-memory fallback dataset to minimal `VN-2026-V2` entries `01`/`79`/`48`) and remove `/api/v1/addresses/districts` and `/api/v1/addresses/wards` from `AdministrativeDivisionController.java`.
+- [ ] T137 [P] [US6] Remove legacy `provinceId`/`wardId` fallback reads from `ppswbs_frontend/src/features/accountmanagement/components/AddressModal.tsx` and update affected frontend tests.
+- [ ] T138 [US6] Run backend/frontend test suites (`mvn test`, `npm test`), verify Flyway fresh + staging-upgrade migration with `ddl-auto=validate`, and record `V-15` evidence in `verification.md` (coordinate FE-008 `RetailDeliveryZoneService` province/commune code sync in FE-008).
+
+---
+
+## Phase 21: Revision 2026-12-12 (R-SEC-SYNC) — Security Filter-Chain & Public-Route Synchronization (`APPROVED FOR IMPLEMENTATION`)
+
+**Implementation Gate**: **APPROVED FOR IMPLEMENTATION (`R-SEC-SYNC`, `T139`–`T142`)** — Tech Lead approval by **Phan Sơn** recorded on `2026-12-12` in `ppswbs-spec/features/001-account-management/approval.md`.
+
+**Goal**: Eliminate drift between `SecurityConfiguration.permitAll()` and `IdentityGateFilter.shouldNotFilter()` (which caused `IdentityGateFilter` to reject `POST /api/v1/integrations/ghtk/shipment-updates` with `401 MISSING_BEARER_TOKEN` and left `GET /api/v1/workshop-packages` / `/*` out of sync). Aligns with `plan.md`, `design/architecture.md`, and `design/workflows.md` (`WF-01`).
+
+- [ ] T139 [P] Create `IntegrationSecurityConfiguration.java` in `ppswbs_backend/.../configuration/` with `@Order(Ordered.HIGHEST_PRECEDENCE + 30)` using `OrRequestMatcher` on exact method+path (`POST /api/v1/integrations/ghtk/shipment-updates` and `GET /api/v1/integrations/payments/vnpay/events` only; other `/api/v1/integrations/**` paths fall through to `SecurityConfiguration`): `STATELESS`, CORS disabled, CSRF disabled, `.authorizeHttpRequests(auth -> auth.anyRequest().permitAll())`, no `IdentityGateFilter`; remove those two paths from `SecurityConfiguration` and `IdentityGateFilter.shouldNotFilter()`.
+- [ ] T140 Create `PublicEndpointPolicy.java` in `ppswbs_backend/.../features/accountmanagement/facade/` as a pure stateless/utility Java class (no `@Component`, avoiding `@WebMvcTest` slice failures and keeping 1-way `configuration -> accountmanagement.facade` dependency, no cycle) using exact `AntPathRequestMatcher`s (`HttpMethod` + pattern) directly on `HttpServletRequest` (100% parity, no trailing-slash drift) separating `alwaysPublic` (includes `/api/v1/integrations/payments/simulator/*`, `GET /api/v1/workshop-packages`, `GET /api/v1/workshop-packages/*`, etc.) vs `guestOptionalBearer` (`.permitAll()` in `SecurityConfiguration`, bypassed in `IdentityGateFilter` only when `Authorization` header is absent), plus `OPTIONS` bypass; keep separate from `CatalogueSecurityConfiguration`, `LoyaltySecurityConfiguration`, and `ManagementSecurityConfiguration`, and audit/synchronize 100% of existing `.permitAll()` routes in `SecurityConfiguration`.
+- [ ] T141 Refactor `SecurityConfiguration.java` and `IdentityGateFilter.java` to consume `PublicEndpointPolicy` instead of maintaining two separate hardcoded lists; remove the redundant `isAiSupportMessage` special-case inside `IdentityGateFilter.doFilterInternal` (covered by `PublicEndpointPolicy.guestOptionalBearer`) while preserving `?token=` query parameter handling for filtered routes.
+- [ ] T142 Add full `SecurityFilterChain` (`MockMvc` + `springSecurity()`) tests covering `IntegrationSecurityConfiguration` (verifying unauthenticated `POST /api/v1/integrations/ghtk/shipment-updates` and `GET /api/v1/integrations/payments/vnpay/events` reach controllers without `IdentityGateFilter` or CSRF 403, while unmapped `/api/v1/integrations/**` routes fall through to `SecurityConfiguration`), `PublicEndpointPolicy` (`alwaysPublic` vs `guestOptionalBearer` with/without `Authorization` header, including `simulator/*` and `workshop-packages`), and `ModulithArchitectureTests`; record results in `verification.md`.
+
+---
+
+## Phase 22: Revision 2026-12-13 (R-CAR-RET) — Retire `CARRIER` Role & Frontend Cleanup (`APPROVED FOR IMPLEMENTATION`)
+
+**Implementation Gate**: **APPROVED FOR IMPLEMENTATION (`R-CAR-RET`, `T143`)** — Tech Lead approval by **Phan Sơn** recorded on `2026-12-13` in `ppswbs-spec/features/001-account-management/approval.md`.
+
+- [ ] T143 [P] Remove remaining `CARRIER` leftovers in `ppswbs_frontend/src/features/accountmanagement/` (`accountmanagement.css` lines 827–829, `messages.profile.js` line 140, and `tests/routeAccessGuard.test.tsx` line 185), run focused frontend unit/router tests verifying `/carrier*` resolves to `/404` for all roles, and record results in `verification.md`.
+
+---
+
+## Phase 23: Revision 2026-12-14 (`R-INT-ROLE`) — Internal Provisioning Out-of-Scope Role Validation (`APPROVED FOR IMPLEMENTATION`)
+
+**Implementation Gate**: **APPROVED FOR IMPLEMENTATION (`R-INT-ROLE`, `T144`)** — Tech Lead approval by **Phan Sơn** recorded on `2026-12-14` in `ppswbs-spec/features/001-account-management/approval.md`.
+
+- [ ] T144 [US3] Align `POST /api/v1/internal-accounts` and `POST /api/v1/admin/accounts/internal` with `InternalProvisionableRole` (`STAFF`, `MANAGER` only): reject `MEMBER`, `ADMIN`, retired `CARRIER`, unknown enum values, empty string, and `null` at request validation/deserialization with `400 VALIDATION_ERROR` (handling `HttpMessageNotReadableException` in `AccountExceptionHandler` to return `400 VALIDATION_ERROR` with optional/`null` `fieldErrors`, instead of `500 INTERNAL_ERROR`; keep default Spring MVC `@Valid`/deserialization order before `verifyAdmin()` `403`), verify zero idempotency/Firebase/Account/audit side effects, add API/integration tests (`AdminAccountController` / `MockMvc`), and record results in `verification.md` (`V-04`).
 
 

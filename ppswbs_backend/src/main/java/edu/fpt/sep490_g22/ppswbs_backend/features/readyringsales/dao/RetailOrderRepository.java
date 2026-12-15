@@ -21,10 +21,10 @@ public interface RetailOrderRepository extends JpaRepository<RetailOrder, String
         + "where c.memberAccountId = :memberId and o.id = :orderId")
     Optional<RetailOrder> findOwnedOrder(@Param("memberId") Long memberId, @Param("orderId") String orderId);
 
-    /** Store-pickup orders of the given branches created since {@code since}, newest first (Staff pickup desk). */
+    /** Store-pickup orders (placed or switched, FR-08-068) of the given branches created since {@code since}, newest first (Staff pickup desk). */
     @Transactional(readOnly = true)
     @Query("select distinct o from RetailOrder o join fetch o.groupedCheckout c left join fetch o.items "
-        + "where o.locationId in :locations and o.fulfilmentMethod = 'PICKUP' and c.createdAt >= :since "
+        + "where o.locationId in :locations and (o.fulfilmentMethod = 'PICKUP' or o.switchedToPickupAt is not null) and c.createdAt >= :since "
         + "order by c.createdAt desc, o.id asc")
     List<RetailOrder> findBranchPickupOrders(@Param("locations") List<Long> locations, @Param("since") java.time.Instant since);
 
@@ -32,6 +32,22 @@ public interface RetailOrderRepository extends JpaRepository<RetailOrder, String
     @Transactional(readOnly = true)
     @Query("select count(o) from RetailOrder o where o.groupedCheckout.id = :checkoutId")
     long countByCheckout(@Param("checkoutId") String checkoutId);
+
+    /** FR-08-069: paid pickup orders still not handed over at their deadline, oldest deadline first. */
+    @Transactional(readOnly = true)
+    @Query("select o.id from RetailOrder o where o.pickupDeadline <= :now and o.cancelledAt is null "
+        + "and o.paymentState = edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.entity.PaymentState.PAID "
+        + "and (o.fulfilmentState is null or o.fulfilmentState <> 'PICKED_UP') order by o.pickupDeadline asc")
+    List<String> findPickupDeadlinePassed(@Param("now") java.time.Instant now, org.springframework.data.domain.Pageable page);
+
+    /**
+     * FR-08-074, T109: orders whose FE-06 earn or restoration is still PENDING, most recent first, so older checkouts
+     * that must wait (several branch orders, no parts) never hold back new ones.
+     */
+    @Transactional(readOnly = true)
+    @Query("select o.id from RetailOrder o where o.benefitEarnState = 'PENDING' or o.benefitRestorationState = 'PENDING' "
+        + "order by coalesce(o.cancelledAt, o.completedAt) desc, o.id asc")
+    List<String> findBenefitOutcomesPending(org.springframework.data.domain.Pageable page);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select o from RetailOrder o join fetch o.groupedCheckout where o.id = :orderId")

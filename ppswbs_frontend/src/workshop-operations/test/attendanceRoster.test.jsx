@@ -45,6 +45,32 @@ describe('Attendance roster on the session page', () => {
     expect(panel.getByText('GRP-5E849940018F442D8C9C-L1-T1')).toBeInTheDocument();
   });
 
+  it('links each ticket of a session awaiting cancellation to its Mland remedy answer page', async () => {
+    mockFetch({
+      'GET /api/v1/workshop-sessions/session-1': json(200, { id: 'session-1', state: 'CANCELLATION_REQUESTED', locationId: 4, capacity: 10, assignedStaffAccountIds: [] }),
+      'GET /api/v1/workshop-sessions/session-1/attendance-roster': json(200, [
+        { ticketCode: 'TK-D0198954', bookingReference: 'GRP-5E849940018F442D8C9C-L1', ticketSequence: 1, attendanceState: 'NOT_CHECKED_IN', checkedInAt: null },
+      ]),
+    });
+    renderRoutes(operationsRoutes, { language: 'en', path: '/operations/sessions/session-1' });
+
+    const panel = within(await screen.findByRole('article', { name: 'Attendance roster' }));
+    const link = await panel.findByRole('link', { name: 'Answer the replacement / refund offer' });
+    expect(link).toHaveAttribute('href', '/workshop-tickets/GRP-5E849940018F442D8C9C-L1-T1/remedy');
+  });
+
+  it('shows no remedy link while the session is not awaiting cancellation', async () => {
+    mockFetch({
+      'GET /api/v1/workshop-sessions/session-1': session,
+      'GET /api/v1/workshop-sessions/session-1/attendance-roster': json(200, [row('TK-2', 'NOT_CHECKED_IN')]),
+    });
+    renderRoutes(operationsRoutes, { language: 'en', path: '/operations/sessions/session-1' });
+
+    const panel = within(await screen.findByRole('article', { name: 'Attendance roster' }));
+    await panel.findByText('TK-2');
+    expect(panel.queryByRole('link', { name: 'Answer the replacement / refund offer' })).not.toBeInTheDocument();
+  });
+
   it('says so when the session has no valid ticket', async () => {
     mockFetch({
       'GET /api/v1/workshop-sessions/session-1': session,

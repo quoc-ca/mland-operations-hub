@@ -2,9 +2,20 @@ package edu.fpt.sep490_g22.ppswbs_backend.designreview.domain;
 
 public interface ReferenceImageStoragePort {
 
-    String storeTemporary(String designRequestId, String fileName, String contentType, byte[] data);
+    String PROVIDER_CLOUDINARY = "CLOUDINARY";
+    String PROVIDER_LOCAL_DISK = "LOCAL_DISK";
 
-    byte[] loadTemporary(String storageKey);
+    record StoredImageObject(
+            String storageKey,
+            String storageProvider,
+            String assetId,
+            String version,
+            String format
+    ) {}
 
-    boolean deleteTemporary(String storageKey);
+    StoredImageObject store(String designRequestId, String contentType, byte[] data);
+
+    byte[] load(StoredImageObject object);
+
+    boolean deleteIfExists(StoredImageObject object);
 }

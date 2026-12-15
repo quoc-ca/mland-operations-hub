@@ -1,9 +1,5 @@
 ### 3.1 UC-08 Book Workshop
 
-#### UC Name
-
-UC-08 Book Workshop
-
 #### Primary Actors
 
 Guest, Member
@@ -54,6 +50,12 @@ As a Guest or Member, I want to choose workshop packages, their sessions and the
 3. The actor repeats steps 3 to 5 for other packages, up to 10 lines.
 4. The actor opens the cart and requests the quote.
 5. The use case continues at step 7.
+
+***Step 6.2 Member Email Is Not Verified***
+
+1. The system asks the Member to verify the login email before booking (MSG254).
+2. The Member verifies the email and asks the system to check again.
+3. The use case continues at step 6.
 
 ***Step 7.1 Member Applies a Voucher or Points***
 

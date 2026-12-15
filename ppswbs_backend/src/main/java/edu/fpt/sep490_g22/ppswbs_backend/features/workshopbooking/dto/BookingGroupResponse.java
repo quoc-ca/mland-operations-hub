@@ -16,6 +16,7 @@ public record BookingGroupResponse(
         long groupCollectionVnd,
         Instant holdExpiresAt,
         Instant paymentDeadlineAt,
+        boolean hasLivePaymentAttempt,
         List<GroupLine> lines,
         List<GroupTicket> tickets) {
 

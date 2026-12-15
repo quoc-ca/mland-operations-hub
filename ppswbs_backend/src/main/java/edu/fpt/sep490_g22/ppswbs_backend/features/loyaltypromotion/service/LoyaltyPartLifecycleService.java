@@ -29,8 +29,12 @@ import java.util.Set;
  *   <li>Paid ({@code RETAIL_BRANCH_PAID}): the part's held points are debited; the voucher use is consumed when the
  *       first part that carries a share of the voucher discount is paid. Earn grants the part's own earn points.</li>
  *   <li>Cancelled or expired unpaid: the part's held points go back and its earn closes. The voucher use goes back
- *       once every part carrying a voucher share ended unpaid (even if a part without a share was paid). A voucher
- *       already consumed is never given back here.</li>
+ *       once every part carrying a voucher share ended unpaid (even if a part without a share was paid).</li>
+ *   <li>Handed over ({@code RETAIL_BRANCH_COMPLETED}, Session 2026-12-12, D-016): a paid part earns its points, also
+ *       after the whole checkout was paid at once.</li>
+ *   <li>Cancelled after payment ({@code RETAIL_BRANCH_CANCELLED_AFTER_PAYMENT}, D-016): the part's used points are
+ *       restored and its earn closes. The voucher use comes back once every part carrying a share of it ended unpaid
+ *       or cancelled, and only while the voucher is still valid.</li>
  * </ul>
  * When no part carries a programme discount, every part counts as carrying the voucher. The same outcome key on a part
  * replays as a no-op; another outcome on a decided part is a conflict.
@@ -120,11 +124,7 @@ public class LoyaltyPartLifecycleService {
             wallet.release(part.getPoints());
             post(LedgerEntryKind.RELEASE, benefit, part, wallet, outcome);
         }
-        boolean everyVoucherPartUnpaid = parts.stream().filter(p -> isVoucherPart(p, parts))
-                .allMatch(AcceptedBenefitPart::isReleased);
-        if (everyVoucherPartUnpaid && benefit.releaseVoucherAfterParts()) {
-            effects.releaseVoucher(locked);
-        }
+        giveBackRetailVoucher(outcome, locked, parts);
         benefit.refreshFromParts(parts, outcome.decisionAt());
         if (first) {
             audit(outcome, "benefit.part-release", benefit, part);
@@ -145,6 +145,87 @@ public class LoyaltyPartLifecycleService {
         return BenefitPartSupport.result(benefit, parts);
     }
 
+    /** A paid branch order handed over to the customer earns its share once (Session 2026-12-12, D-016). */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public BenefitResult completeBranchOrder(AuthoritativeOutcome outcome) {
+        require(outcome, outcome.outcome() == OutcomeKind.RETAIL_BRANCH_COMPLETED,
+                "This outcome does not complete a branch order.");
+        BenefitEffectSupport.Locked locked = effects.lockFor(outcome, true);
+        AcceptedBenefit benefit = locked.benefit();
+        List<AcceptedBenefitPart> parts = openPartsFor(benefit);
+        AcceptedBenefitPart part = find(parts, outcome.partRef());
+        if (part.completeBranchOrder(outcome.sourceOutcomeKey())) {
+            if (part.getEarnPoints().signum() > 0) {
+                LoyaltyWallet wallet = locked.wallet();
+                wallet.earn(part.getEarnPoints());
+                post(LedgerEntryKind.EARN, benefit, part, wallet, outcome);
+            }
+            audit(outcome, "benefit.part-complete", benefit, part);
+        }
+        benefit.refreshFromParts(parts, outcome.decisionAt());
+        return BenefitPartSupport.result(benefit, parts);
+    }
+
+    /**
+     * A paid branch order cancelled before handover (Session 2026-12-12, D-016, 008 FR-08-074): its used points are
+     * restored in the original amount and its earn closes; see {@link #giveBackRetailVoucher} for the voucher.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public BenefitResult cancelPaidBranchOrder(AuthoritativeOutcome outcome) {
+        require(outcome, outcome.outcome() == OutcomeKind.RETAIL_BRANCH_CANCELLED_AFTER_PAYMENT,
+                "This outcome does not cancel a paid branch order.");
+        BenefitEffectSupport.Locked locked = effects.lockFor(outcome);
+        AcceptedBenefit benefit = locked.benefit();
+        List<AcceptedBenefitPart> parts = openPartsFor(benefit);
+        AcceptedBenefitPart part = find(parts, outcome.partRef());
+        if (outcome.sourceOutcomeKey().equals(part.getReleaseOutcomeKey())) {
+            return BenefitPartSupport.result(benefit, parts);
+        }
+        AcceptedBenefitPart.TicketPoints points = part.cancelPaidBranchOrder(outcome.sourceOutcomeKey(),
+                outcome.decisionAt());
+        if (points == AcceptedBenefitPart.TicketPoints.RESTORED) {
+            LoyaltyWallet wallet = locked.wallet();
+            wallet.restore(part.getPoints());
+            ledger.save(PointLedger.partRestore(benefit.getMemberId(), benefit.getId(), part.getPartSeq(),
+                    part.getPoints(), wallet.getBalancePoints(), wallet.getHeldPoints(), outcome.decisionAt(),
+                    originalDebit(benefit, part).getId()));
+        }
+        giveBackRetailVoucher(outcome, locked, parts);
+        benefit.refreshFromParts(parts, outcome.decisionAt());
+        audit(outcome, "benefit.part-cancel-paid", benefit, part);
+        return BenefitPartSupport.result(benefit, parts);
+    }
+
+    /**
+     * The checkout's voucher use comes back once every branch order that carries a share of it ended unpaid or
+     * cancelled after payment: a held use is released, a used one is restored only while the voucher is still valid
+     * at this decision (FR-035).
+     */
+    private void giveBackRetailVoucher(AuthoritativeOutcome outcome, BenefitEffectSupport.Locked locked,
+                                       List<AcceptedBenefitPart> parts) {
+        AcceptedBenefit benefit = locked.benefit();
+        boolean ended = parts.stream().filter(p -> isVoucherPart(p, parts)).allMatch(AcceptedBenefitPart::isReleased);
+        if (!ended || validity.consumedAndEnded(benefit, outcome.decisionAt())) {
+            return;
+        }
+        ComponentState voucher = benefit.giveBackVoucherForParts(outcome.decisionAt());
+        if (voucher == ComponentState.RESTORED) {
+            effects.restoreVoucher(locked);
+        } else if (voucher == ComponentState.RELEASED) {
+            effects.releaseVoucher(locked);
+        }
+    }
+
+    /** The debit of a part: its own (paid per branch order) or the whole checkout's (paid at once). */
+    private PointLedger originalDebit(AcceptedBenefit benefit, AcceptedBenefitPart part) {
+        return ledger.findByAcceptedBenefitIdOrderByIdAsc(benefit.getId()).stream()
+                .filter(row -> row.getEntryKind() == LedgerEntryKind.CONSUME
+                        && (row.getPartSeq() == 0 || row.getPartSeq() == part.getPartSeq()))
+                .findFirst()
+                .orElseThrow(() -> new LoyaltyException(LoyaltyErrorCode.BENEFIT_STATE_CONFLICT,
+                        "The original point debit is missing."));
+    }
+
     // ---- workshop tickets (Session 2026-11-12, D-012, 003.3 FR-030/FR-042/FR-043) ----
 
     /** A ticket checked out and fully paid: earns the ticket's share once, after the group deposit settled. */
@@ -154,7 +235,7 @@ public class LoyaltyPartLifecycleService {
                 "This outcome does not earn points for a ticket.");
         BenefitEffectSupport.Locked locked = effects.lockFor(outcome, true);
         AcceptedBenefit benefit = locked.benefit();
-        List<AcceptedBenefitPart> parts = ticketPartsFor(benefit);
+        List<AcceptedBenefitPart> parts = openPartsFor(benefit);
         AcceptedBenefitPart part = find(parts, outcome.partRef());
         boolean settled = benefit.isSettled() && benefit.getVoucherState() != ComponentState.HELD;
         if (part.grantTicketEarn(outcome.sourceOutcomeKey(), settled)) {
@@ -222,7 +303,7 @@ public class LoyaltyPartLifecycleService {
                                        boolean voucherMayComeBack) {
         boolean mland = outcome.outcome() == OutcomeKind.WORKSHOP_TICKET_MLAND_CANCELLATION;
         AcceptedBenefit benefit = locked.benefit();
-        List<AcceptedBenefitPart> parts = ticketPartsFor(benefit);
+        List<AcceptedBenefitPart> parts = openPartsFor(benefit);
         AcceptedBenefitPart part = find(parts, outcome.partRef());
         boolean first = part.getClosure() == null;
         AcceptedBenefitPart.TicketPoints points = part.cancelTicket(outcome.sourceOutcomeKey(),
@@ -246,7 +327,7 @@ public class LoyaltyPartLifecycleService {
         boolean voucherBack = voucherMayComeBack
                 && (mland || parts.stream().allMatch(AcceptedBenefitPart::isCancelledForVoucher));
         if (voucherBack) {
-            ComponentState voucher = benefit.giveBackVoucherForTickets(outcome.decisionAt());
+            ComponentState voucher = benefit.giveBackVoucherForParts(outcome.decisionAt());
             if (voucher == ComponentState.RESTORED) {
                 effects.restoreVoucher(locked);
             } else if (voucher == ComponentState.RELEASED) {
@@ -269,7 +350,7 @@ public class LoyaltyPartLifecycleService {
         AcceptedBenefit benefit = locks.lockBenefit(outcome.sourceKind(), outcome.sourceRef())
                 .orElseThrow(() -> new LoyaltyException(LoyaltyErrorCode.BENEFIT_STATE_CONFLICT,
                         "No accepted benefit exists for this source transaction."));
-        List<AcceptedBenefitPart> parts = ticketPartsFor(benefit);
+        List<AcceptedBenefitPart> parts = openPartsFor(benefit);
         AcceptedBenefitPart part = find(parts, outcome.partRef());
         if (part.noShowTicket(outcome.sourceOutcomeKey(), outcome.decisionAt())) {
             audit(outcome, "benefit.ticket-no-show", benefit, part);
@@ -278,16 +359,19 @@ public class LoyaltyPartLifecycleService {
         return BenefitPartSupport.result(benefit, parts);
     }
 
-    /** Tickets of a workshop cart; the group deposit settlement may come first, terminal whole outcomes may not. */
-    private List<AcceptedBenefitPart> ticketPartsFor(AcceptedBenefit benefit) {
+    /**
+     * Tickets of a workshop cart, or branch orders of a paid retail checkout (D-016): the settlement of the whole
+     * transaction may come first, terminal whole outcomes may not.
+     */
+    private List<AcceptedBenefitPart> openPartsFor(AcceptedBenefit benefit) {
         if (benefit.hasWholeTerminalOutcome()) {
             throw new LoyaltyException(LoyaltyErrorCode.BENEFIT_STATE_CONFLICT,
-                    "This booking already has an outcome for the whole booking.");
+                    "This transaction already has a final outcome as a whole.");
         }
         List<AcceptedBenefitPart> parts = partSupport.partsOf(benefit);
         if (parts.isEmpty()) {
             throw new LoyaltyException(LoyaltyErrorCode.BENEFIT_STATE_CONFLICT,
-                    "This booking was accepted without tickets.");
+                    "This transaction was accepted without parts.");
         }
         return parts;
     }

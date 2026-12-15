@@ -1,9 +1,5 @@
 ### 2.4 UC-33 Manage Product Categories
 
-#### UC Name
-
-UC-33 Manage Product Categories
-
 #### Primary Actors
 
 Staff, Manager

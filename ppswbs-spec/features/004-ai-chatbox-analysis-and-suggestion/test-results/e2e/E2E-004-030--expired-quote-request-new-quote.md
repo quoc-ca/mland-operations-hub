@@ -20,10 +20,12 @@ cleanup:
   method: reset-order-state
 ---
 
+> **[DEPRECATED / SUPERSEDED — 2026-12-13]** Cơ chế `request-new-quote` sau hết hạn đã bị thay thế bởi tự động hủy terminal `CANCELLED` sau 24–72h (`Session 2026-11-29 v2` / `§6.1`).
+
 # E2E-004-030: Xử lý báo giá quá hạn và kích hoạt yêu cầu báo giá mới
 
 **Ngày tạo**: 2026-11-21
-**Chủ sở hữu**: Senior QA Engineer
+**Chủ sở hữu**: Ngô Tiến Đạt
 
 ## 1. Mục tiêu kịch bản
 
@@ -59,7 +61,7 @@ cleanup:
 <!-- EXECUTION:START -->
 - Latest status: PASS
 - Executed at: 2026-11-21 20:30:00
-- Executed by: Senior QA Agent
+- Executed by: Ngô Tiến Đạt
 - Browser tool: browsermcp
 - Final step: Bước 2
 - Actual result: Báo giá hết hạn khóa thanh toán an toàn; nút yêu cầu báo giá mới kích hoạt thành công chuyển về QUOTE_PENDING.

@@ -32,7 +32,7 @@ export function QuickAddDialog({ product, programs, onClose, onAdded }) {
           <div>
             <strong>{product.name}</strong>
             {chosenVariant
-              ? <SizeOfferPrice size={offers?.sizes?.[chosenVariant.id]} fallback={<span className="price">{format.money(chosenVariant.appliedPrice)}</span>} />
+              ? <SizeOfferPrice size={offers?.sizes?.[chosenVariant.id]} fallback={<span className="price">{chosenVariant.appliedPrice != null ? format.money(chosenVariant.appliedPrice) : t('public.pricePending')}</span>} />
               : <OfferPrice offers={offers} fallback={<PriceRange range={product.priceRange} format={format} />} />}
           </div>
           <button type="button" ref={closeRef} className="quick-add-close" onClick={onClose} aria-label={t('quickAdd.close')}>×</button>

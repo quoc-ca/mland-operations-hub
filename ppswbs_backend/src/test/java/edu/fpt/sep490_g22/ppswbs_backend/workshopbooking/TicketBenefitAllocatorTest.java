@@ -22,8 +22,12 @@ class TicketBenefitAllocatorTest {
         return new TicketInput(price, true);
     }
 
+    private static GroupResult shares(List<TicketInput> tickets, long points, long pointValue) {
+        return TicketBenefitAllocator.allocateShares(tickets, points, pointValue, 200_000);
+    }
+
     private static GroupResult run(List<TicketInput> tickets, long voucher, long points, long pointValue) {
-        return TicketBenefitAllocator.allocate(tickets, voucher, points, pointValue);
+        return TicketBenefitAllocator.allocate(tickets, voucher, points, pointValue, 200_000);
     }
 
     @Test
@@ -217,7 +221,7 @@ class TicketBenefitAllocatorTest {
     @Test
     void sharesFromLoyaltyAreUsedAsGivenAndPointsComeAfterBoth() {
         // 600k and 400k, both -10% automatic; the voucher (72k) covers only the second ticket.
-        GroupResult r = TicketBenefitAllocator.allocateShares(List.of(
+        GroupResult r = shares(List.of(
                 new TicketInput(600_000, true, 60_000, 0),
                 new TicketInput(400_000, true, 40_000, 72_000)), 0, 0);
         assertThat(r.tickets().get(0).finalPriceVnd()).isEqualTo(540_000);
@@ -228,7 +232,7 @@ class TicketBenefitAllocatorTest {
         assertThat(r.tickets().get(1).voucherOnlyDiscountVnd()).isEqualTo(72_000);
 
         // 100 points of 100 VND over the post-discount prices (540k : 288k), whole points only.
-        GroupResult withPoints = TicketBenefitAllocator.allocateShares(List.of(
+        GroupResult withPoints = shares(List.of(
                 new TicketInput(600_000, true, 60_000, 0),
                 new TicketInput(400_000, true, 40_000, 72_000)), 100, 100);
         assertThat(withPoints.tickets().stream().mapToLong(TicketResult::pointsUsed).sum()).isEqualTo(100);
@@ -237,7 +241,29 @@ class TicketBenefitAllocatorTest {
 
     @Test
     void shareAbovePriceIsRejected() {
-        assertThatThrownBy(() -> TicketBenefitAllocator.allocateShares(
+        assertThatThrownBy(() -> shares(
                 List.of(new TicketInput(1_000, true, 600, 500)), 0, 0)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void theDepositInForceDecidesWhatEachTicketCollects() {
+        GroupResult r = TicketBenefitAllocator.allocate(
+                List.of(new TicketInput(0, false), new TicketInput(500_000, false), new TicketInput(500_001, false)),
+                0, 0, 0, 500_000);
+
+        assertThat(r.tickets()).extracting(TicketResult::collectedAtBookingVnd)
+                .containsExactly(0L, 500_000L, 500_000L);
+        assertThat(r.tickets()).extracting(ticket -> ticket.collectionKind().name())
+                .containsExactly("FREE", "FULL", "DEPOSIT");
+        assertThat(r.tickets()).extracting(TicketResult::remainingVnd).containsExactly(0L, 0L, 1L);
+    }
+
+    @Test
+    void aGroupCollectionUnderTheVnpayMinimumIsStillDeferredWithTheSmallestDeposit() {
+        GroupResult r = TicketBenefitAllocator.allocate(List.of(new TicketInput(4_999, false)), 0, 0, 0, 5_000);
+
+        assertThat(r.groupCollectionVnd()).isZero();
+        assertThat(r.tickets()).extracting(ticket -> ticket.collectionKind().name())
+                .containsExactly("DEFERRED_BELOW_VNPAY_MINIMUM");
     }
 }

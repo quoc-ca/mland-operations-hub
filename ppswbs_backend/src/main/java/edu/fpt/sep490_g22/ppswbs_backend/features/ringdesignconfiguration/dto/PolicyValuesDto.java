@@ -29,6 +29,10 @@ public class PolicyValuesDto {
     @Pattern(regexp = DECIMAL_REGEX, message = "customImageBonusPerImage không hợp lệ")
     private String customImageBonusPerImage;
 
+    @Pattern(regexp = DECIMAL_REGEX, message = "multiSectorBonus không hợp lệ")
+    @Builder.Default
+    private String multiSectorBonus = "0.2500";
+
     @NotNull(message = "thresholds không được để trống")
     @Valid
     private DifficultyThresholdsDto thresholds;

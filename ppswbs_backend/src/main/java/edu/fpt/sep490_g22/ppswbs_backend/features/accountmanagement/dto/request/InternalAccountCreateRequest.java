@@ -1,6 +1,5 @@
 package edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.dto.request;
 
-import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.entity.enums.AccountRole;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -18,7 +17,7 @@ import java.util.List;
 public class InternalAccountCreateRequest {
 
     @NotNull(message = "Role is required")
-    private AccountRole role;
+    private InternalProvisionableRole role;
 
     private String email;
 

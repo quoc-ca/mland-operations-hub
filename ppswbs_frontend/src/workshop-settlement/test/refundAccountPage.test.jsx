@@ -10,7 +10,7 @@ vi.mock('../../shared/auth/RouteAccessGuard', () => import('../../test/passThrou
 const LINK = '/api/v1/refund-account-links/tok-1';
 
 async function fillAndSend(user) {
-  await user.type(await screen.findByLabelText('Bank'), 'BIDV');
+  await user.selectOptions(await screen.findByLabelText('Bank'), 'BIDV');
   await user.type(screen.getByLabelText('Account number'), '12345678901');
   await user.type(screen.getByLabelText('Account holder name'), 'NGUYEN VAN A');
   await user.click(screen.getByRole('button', { name: 'Review details' }));

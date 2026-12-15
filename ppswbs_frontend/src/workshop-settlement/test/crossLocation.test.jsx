@@ -233,3 +233,14 @@ describe('Manager: add-ons sold at the previous location', () => {
     expect(screen.getAllByText('450,000 ₫').length).toBeGreaterThan(0);
   });
 });
+
+describe('Opening a late-arrival change from the session roster', () => {
+  it('preselects the late-arrival type and loads the ticket given in the link', async () => {
+    const calls = mockFetch({ [PROFILE]: asRole('STAFF'), 'GET /api/v1/workshop-tickets/TK-1/change-options': json(200, { ...OPTIONS, type: 'LATE_ARRIVAL' }) });
+    renderRoutes(settlementRoutes, { language: 'en', path: '/settlement/ticket-actions?tab=change&type=LATE_ARRIVAL&ticket=TK-1' });
+
+    expect(await screen.findByRole('heading', { name: 'TK-1' })).toBeInTheDocument();
+    expect(screen.getByDisplayValue('Late arrival')).toBeInTheDocument();
+    await waitFor(() => expect(calls.some(call => call.path.includes('/workshop-tickets/TK-1/change-options'))).toBe(true));
+  });
+});

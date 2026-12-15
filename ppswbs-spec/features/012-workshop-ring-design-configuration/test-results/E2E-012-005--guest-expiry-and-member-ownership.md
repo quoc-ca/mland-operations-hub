@@ -27,6 +27,8 @@ test_data:
   isolation_key: e2e-012-member-005
 ---
 
+> **[DEPRECATED / SUPERSEDED — 2026-12-13]** Phiên Guest lưu DB 20 phút & booking attach đã bị loại bỏ sau Member-only rebaseline (`§1`, `401 DESIGN_MEMBER_AUTH_REQUIRED`).
+
 # E2E-012-005: Kiểm tra hết hạn phiên khách vãng lai sau 20 phút và phân quyền lịch sử hội viên
 
 **Ngày tạo**: 2026-11-12  
@@ -96,7 +98,7 @@ requests --filter "/api/v1/workshop-designs"
 <!-- EXECUTION:START -->
 - Latest status: PASS
 - Executed at: 2026-11-13 19:18:00
-- Executed by: Senior QA & System Verification Engineer
+- Executed by: Ngô Tiến Đạt
 - Browser tool: browsermcp
 - Preconditions verification:
   - backend_health: PASS (http://localhost:8080/v3/api-docs)

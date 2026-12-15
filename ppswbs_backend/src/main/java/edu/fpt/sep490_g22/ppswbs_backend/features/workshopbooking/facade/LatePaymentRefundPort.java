@@ -3,7 +3,7 @@ package edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.facade;
 /**
  * 003.1 → 003.3 port for the 100% bank refund of a late group payment (FR-040, decision 2026-11-13).
  * Declared by Booking and implemented by Workshop Settlement, so Booking never depends on Settlement.
- * Runs with propagation MANDATORY inside the Manager decision transaction: a failure rolls the decision back, and
+ * Runs with propagation MANDATORY inside the payment-evidence transaction: a failure rolls everything back, and
  * the review becomes REFUND_REQUESTED only once a durable bank-refund request exists. Never calls VNPay Refund.
  */
 public interface LatePaymentRefundPort {

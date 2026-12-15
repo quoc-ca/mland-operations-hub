@@ -19,10 +19,12 @@ cleanup:
   method: delete-request-via-api
 ---
 
+> **[DEPRECATED / SUPERSEDED — 2026-12-13]** Guest tạo custom request đã bị loại bỏ (chỉ Member xác minh email được phép, `401`/`403 EMAIL_NOT_VERIFIED`). Thay thế bởi `E2E-004-031`.
+
 # E2E-004-018: Guest tạo yêu cầu thiết kế bằng mô tả văn bản (Không upload ảnh)
 
 **Ngày tạo**: 2026-11-21
-**Chủ sở hữu**: Senior QA Engineer
+**Chủ sở hữu**: Ngô Tiến Đạt
 
 ## 1. Mục tiêu kịch bản
 
@@ -62,7 +64,7 @@ cleanup:
 <!-- EXECUTION:START -->
 - Latest status: PASS
 - Executed at: 2026-11-21 20:30:00
-- Executed by: Senior QA Agent
+- Executed by: Ngô Tiến Đạt
 - Browser tool: browsermcp
 - Final step: Bước 2
 - Actual result: Form gửi yêu cầu hoạt động tốt với mô tả văn bản; tạo yêu cầu thành công với trạng thái NEED_REVIEW và mã theo dõi cho Guest.

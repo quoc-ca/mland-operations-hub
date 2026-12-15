@@ -1,9 +1,5 @@
 ### 11.4 UC-63 Reply to or Remove Review
 
-#### UC Name
-
-UC-63 Reply to or Remove Review
-
 #### Primary Actors
 
 Manager
@@ -26,9 +22,9 @@ As a Manager, I want to publish one official reply to a review, or remove a revi
 ***Reply to Review***
 
 1. The Manager requests to view the review moderation queue.
-2. The system shows the reviews, newest first, with status, target and rating filters.
+2. The system shows the reviews, newest first, with a status filter.
 3. The Manager selects a review.
-4. The system shows the review content, status, current reply and recent moderation events.
+4. The system shows the review content, status, target and current reply.
 5. The Manager enters the reply text.
 6. The Manager requests to save the reply.
 7. The system checks the role and that the review has no reply yet.
@@ -93,7 +89,7 @@ As a Manager, I want to publish one official reply to a review, or remove a revi
 #### Postconditions
 
 - The review has at most one current Manager reply, shown under it in public reads.
-- A removed review is excluded from public lists, details and aggregates, and is kept as history.
+- A removed review is excluded from public lists, details and aggregates, and is kept as history. Removal is final.
 - A moderation event records each reply or removal with actor and time.
 
 #### Business Rule

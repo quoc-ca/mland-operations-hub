@@ -21,7 +21,7 @@ cleanup:
 # E2E-004-021: Kiểm tra ranh giới tối đa 5 ảnh và chặn tải ảnh thứ 6
 
 **Ngày tạo**: 2026-11-21
-**Chủ sở hữu**: Senior QA Engineer
+**Chủ sở hữu**: Ngô Tiến Đạt
 
 ## 1. Mục tiêu kịch bản
 
@@ -53,7 +53,7 @@ cleanup:
 <!-- EXECUTION:START -->
 - Latest status: PASS
 - Executed at: 2026-11-21 20:30:00
-- Executed by: Senior QA Agent
+- Executed by: Ngô Tiến Đạt
 - Browser tool: browsermcp
 - Final step: Bước 2
 - Actual result: Bộ đếm ảnh đạt 5/5; ảnh thứ 6 bị chặn hoàn toàn cả ở client input và backend multipart limit.

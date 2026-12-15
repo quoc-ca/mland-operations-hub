@@ -1,7 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render as rtlRender, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router';
+import { I18nProvider } from '../../../shared/i18n/I18nProvider';
+
+const render = (ui: React.ReactElement) => rtlRender(<I18nProvider initialLanguage="vi">{ui}</I18nProvider>);
 import AdminRouteGuard from '../components/AdminRouteGuard';
 import * as useCurrentAccountModule from '../hooks/useCurrentAccount';
 
@@ -125,39 +128,6 @@ describe('AdminRouteGuard (R-404 / FR-046 / T074 Browser Route Masking)', () => 
     );
 
     expect(screen.queryByText('Internal Admin Roles Catalog')).not.toBeInTheDocument();
-    expect(screen.getByText('404 Not Found Page')).toBeInTheDocument();
-  });
-
-  it('masks and replaces to /404 when CARRIER attempts to access admin routes (R-404)', () => {
-    vi.spyOn(useCurrentAccountModule, 'useCurrentAccount').mockReturnValue({
-      account: {
-        accountId: 5,
-        role: 'CARRIER',
-        status: 'ACTIVE',
-        loginEmail: 'carrier@mland.vn',
-        revocationStatus: 'NOT_APPLICABLE',
-        createdAt: '2026-11-20',
-        updatedAt: '2026-11-20',
-      },
-      status: 'authenticated',
-      error: null,
-      reloadAccount: vi.fn(),
-      signOut: vi.fn(),
-      retry: vi.fn(),
-    });
-
-    render(
-      <MemoryRouter initialEntries={['/admin/accounts']}>
-        <Routes>
-          <Route path="/404" element={<div>404 Not Found Page</div>} />
-          <Route element={<AdminRouteGuard />}>
-            <Route path="/admin/accounts" element={<div>Internal Admin Table & Controls</div>} />
-          </Route>
-        </Routes>
-      </MemoryRouter>
-    );
-
-    expect(screen.queryByText('Internal Admin Table & Controls')).not.toBeInTheDocument();
     expect(screen.getByText('404 Not Found Page')).toBeInTheDocument();
   });
 

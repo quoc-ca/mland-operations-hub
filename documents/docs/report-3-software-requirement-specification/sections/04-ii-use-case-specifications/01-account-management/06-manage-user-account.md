@@ -1,9 +1,5 @@
 ### 1.6 UC-70 Manage User Account
 
-#### UC Name
-
-UC-70 Manage User Account
-
 #### Primary Actors
 
 Admin
@@ -61,7 +57,7 @@ As an Admin, I want to create, find, edit, scope, suspend and restore user accou
 
 ***Step 3.1 The Admin Edits the Profile of an Internal Account***
 
-1. The Admin opens the detail page of a Staff, Manager or Carrier account.
+1. The Admin opens the detail page of a Staff or Manager account.
 2. The system shows the role, status, locations, revocation state, version and profile.
 3. The Admin changes the full name and the phone.
 4. The Admin saves the profile with the displayed version.
@@ -101,7 +97,7 @@ As an Admin, I want to create, find, edit, scope, suspend and restore user accou
 
 ***Step 3.6 The Admin Suspends an Account***
 
-1. The Admin selects Suspend on a Member, Staff, Manager or Carrier account.
+1. The Admin selects Suspend on a Member, Staff or Manager account.
 2. The system shows the suspension dialog with its warning and a reason box (MSG118).
 3. The Admin enters the reason and confirms the suspension.
 4. The system sets the account to Suspended at once.
@@ -162,19 +158,6 @@ As an Admin, I want to create, find, edit, scope, suspend and restore user accou
 2. The Admin selects one or more Workshop Locations.
 3. The use case continues at step 7.
 
-***Step 5.2 The Admin Creates a Carrier Account***
-
-1. The Admin selects the Carrier role.
-2. The Admin enters the login email, an initial password, the display name and the phone.
-3. The Admin submits the form without any Workshop Location.
-4. The system validates the fields.
-5. The system checks that the email is unused in the platform and in Firebase Authentication.
-6. The system creates the email and password identity in Firebase Authentication with a verified email.
-7. The system creates the Active Carrier account without an invitation.
-8. The system records the creation in the account audit.
-9. The system confirms the Active account and asks the Admin to hand over the credentials (MSG128).
-10. The use case ends with the Carrier account ready to sign in.
-
 ***Step 8.1 Creation Input Is Invalid***
 
 1. The system shows each field error under its box (MSG129).
@@ -186,7 +169,7 @@ As an Admin, I want to create, find, edit, scope, suspend and restore user accou
 2. The system offers a link to that account's detail page.
 3. The use case ends without creating an account.
 
-***Step 9.2 Email Belongs to an Admin or Carrier Account***
+***Step 9.2 Email Belongs to an Admin Account***
 
 1. The system informs the Admin that this email cannot be replaced here (MSG131).
 2. The use case ends without creating an account.
@@ -197,7 +180,7 @@ As an Admin, I want to create, find, edit, scope, suspend and restore user accou
 2. The system labels sample or unavailable source data as a preview.
 3. The Admin exports the review as a JSON file.
 4. The Admin selects Replace Member account.
-5. The system refuses the replacement while a data source is sample or unavailable (MSG132).
+5. The system refuses the replacement and keeps the Member account unchanged (MSG132).
 6. The use case ends without creating an account and the email stays with the Member.
 
 ***Step 9.4 Email Exists Only in Firebase Authentication***

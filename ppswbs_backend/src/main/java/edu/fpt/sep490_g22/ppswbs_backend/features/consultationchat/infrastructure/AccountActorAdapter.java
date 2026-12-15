@@ -2,7 +2,6 @@ package edu.fpt.sep490_g22.ppswbs_backend.features.consultationchat.infrastructu
 
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.AccountFacade;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.ActorContext;
-import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.CurrentAccountActor;
 import edu.fpt.sep490_g22.ppswbs_backend.features.consultationchat.domain.AccountActorPort;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;

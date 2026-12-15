@@ -19,6 +19,9 @@ public interface TicketBookingRepository extends JpaRepository<TicketBooking, Lo
 
     List<TicketBooking> findByGroupIdOrderByLineIndexAscParticipantOrdinalAsc(Long groupId);
 
+    /** 003.1 FR-041a (2026-12-01): whether the group still has a ticket in this status (an OTP is sent only then). */
+    boolean existsByGroupIdAndTicketStatus(Long groupId, edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.entity.BookingStatus ticketStatus);
+
     List<TicketBooking> findByGroupIdInOrderByGroupIdAscLineIndexAscParticipantOrdinalAsc(
             java.util.Collection<Long> groupIds);
 }

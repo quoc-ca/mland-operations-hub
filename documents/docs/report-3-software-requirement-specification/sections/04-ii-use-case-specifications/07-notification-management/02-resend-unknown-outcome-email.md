@@ -1,9 +1,5 @@
 ### 7.2 UC-72 Resend Unknown-Outcome Email
 
-#### UC Name
-
-UC-72 Resend Unknown-Outcome Email
-
 #### Primary Actors
 
 Admin
@@ -77,4 +73,4 @@ As an Admin, I want to resend an email whose delivery outcome is unknown so that
 
 #### Business Rule
 
-BR-217, BR-211, BR-213, BR-216
+BR-211, BR-213, BR-216, BR-217

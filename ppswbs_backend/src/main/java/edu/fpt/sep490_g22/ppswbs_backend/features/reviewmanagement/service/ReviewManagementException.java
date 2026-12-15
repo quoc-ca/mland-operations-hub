@@ -38,5 +38,9 @@ public class ReviewManagementException extends RuntimeException {
     public static ReviewManagementException unprocessable(String code, String message) {
         return new ReviewManagementException(code, message, HttpStatus.UNPROCESSABLE_ENTITY);
     }
+
+    public static ReviewManagementException serviceUnavailable(String code, String message) {
+        return new ReviewManagementException(code, message, HttpStatus.SERVICE_UNAVAILABLE);
+    }
 }
 

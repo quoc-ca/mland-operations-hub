@@ -10,18 +10,20 @@ import org.junit.jupiter.api.Test;
 class ReviewImageSizeTest {
 
     @Test
-    void acceptsNoImagesAndImagesWithinTheLimit() {
-        assertDoesNotThrow(() -> ReviewApplicationService.requireImagesFit(null));
-        assertDoesNotThrow(() -> ReviewApplicationService.requireImagesFit(List.of()));
-        assertDoesNotThrow(() -> ReviewApplicationService.requireImagesFit(
-                List.of("x".repeat(ReviewApplicationService.MAX_IMAGE_CHARS))));
+    void acceptsCanonicalMediaUrlsAndPreservedLegacyImages() {
+        assertDoesNotThrow(() -> ReviewApplicationService.rejectNewInlineBase64Images(null, List.of()));
+        assertDoesNotThrow(() -> ReviewApplicationService.rejectNewInlineBase64Images(List.of(), List.of()));
+        assertDoesNotThrow(() -> ReviewApplicationService.rejectNewInlineBase64Images(
+                List.of("/api/v1/reviews/media/00000000-0000-0000-0000-000000000001"), List.of()));
+        assertDoesNotThrow(() -> ReviewApplicationService.rejectNewInlineBase64Images(
+                List.of("data:image/jpeg;base64,LEGACY"), List.of("data:image/jpeg;base64,LEGACY")));
     }
 
     @Test
-    void rejectsImagesOverTheLimitAsBadRequest() {
+    void rejectsNewInlineBase64AsBadRequest() {
         ReviewManagementException ex = assertThrows(ReviewManagementException.class,
-                () -> ReviewApplicationService.requireImagesFit(
-                        List.of("x".repeat(ReviewApplicationService.MAX_IMAGE_CHARS), "y")));
-        assertEquals("IMAGES_TOO_LARGE", ex.getCode());
+                () -> ReviewApplicationService.rejectNewInlineBase64Images(
+                        List.of("data:image/jpeg;base64,NEWDATA"), List.of()));
+        assertEquals("REVIEW_IMAGE_BASE64_NOT_ALLOWED", ex.getCode());
     }
 }

@@ -16,11 +16,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
-import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
@@ -301,6 +299,7 @@ class WorkshopRingDesignApplicationServiceTest {
 
         assertThat(results).hasSize(1);
         assertThat(results.get(0).getDesignId()).isEqualTo("DSG-ACTIVE-01");
+        assertThat(results.get(0).getCreatedAt()).isEqualTo(activeDesign.getCreatedAt());
     }
 
     @Test

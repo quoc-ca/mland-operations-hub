@@ -27,6 +27,8 @@ test_data:
   isolation_key: e2e-004-guest-001
 ---
 
+> **[DEPRECATED / SUPERSEDED — 2026-12-13]** Guest AI Support & mô hình AI cũ đã bị rút khỏi phạm vi nghiệm thu Feature `004` (chỉ còn giữ lịch sử theo `test-results/README.md`).
+
 # E2E-004-001: Trò chuyện AI Support cho Khách vãng lai và Chặn gửi yêu cầu thiết kế có ảnh
 
 **Ngày tạo**: 2026-11-12  
@@ -93,7 +95,7 @@ find "Lưu ý: Phản hồi của AI chỉ mang tính chất tham khảo"
 <!-- EXECUTION:START -->
 - Latest status: PASS
 - Executed at: 2026-11-12 19:44:40
-- Executed by: Senior QA & System Verification Engineer
+- Executed by: Ngô Tiến Đạt
 - Browser tool: browsermcp
 - Failure step: None
 - Actual result: Trợ lý AI trả lời tư vấn thành công kèm disclaimer tham khảo bắt buộc. Guest truy cập /design-requests/new bị Route Guard chặn an toàn và chuyển hướng về /login.

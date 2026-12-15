@@ -1408,3 +1408,252 @@ Mọi lỗi phát hiện trong quá trình kiểm thử Unit, Integration hoặc
 - Bằng chứng:
   - Đọc code; test `groupRecovery.test.jsx` mô phỏng 429.
 - Sửa tại: 003.1 T201 (2026-11-30). VI "Bạn đã thao tác với nhóm này quá nhiều lần. Vui lòng thử lại sau ít phút.", EN "Too many attempts for this booking group. Please try again in a few minutes." (`group.release.rateLimited`, `hold.err.rateLimited`). Kiểm chứng: `groupRecovery.test.jsx`.
+
+
+## BUG-E2E-0057 — CLOSED
+
+- Ngày: 2026-12-08
+- Phát hiện bởi: QA Mock UAT Run #1 (Ngô Tiến Đạt) — Chrome `http://localhost:5174/workshops/PKG-COUPLE-SILVER/design/configure-3d`
+- Feature: 012-workshop-ring-design-configuration (3D Ring Configurator UI)
+- Kịch bản liên quan: [E2E-UAT-004--3d-ring-full-ecosystem-acceptance.md](master-e2e/E2E-UAT-004--3d-ring-full-ecosystem-acceptance.md) Bước 1, [E2E-012-027](file:///c:/Users/admin/Desktop/SEP/mland-operations-hub/ppswbs-spec/features/012-workshop-ring-design-configuration/test-results/e2e/E2E-012-027--3d-entry-multisector-and-mode-immutability.md)
+- Mức độ nghiêm trọng: BLOCKER
+- Phân loại / Gán cho: Frontend 012
+- Mô tả lỗi: Khi người dùng mở trình cấu hình 3D (`/workshops/PKG-COUPLE-SILVER/design/configure-3d`) nối với backend thực trả về danh sách chất liệu, React Router rơi vào `RenderErrorBoundary` và làm sập hoàn toàn trang cấu hình với lỗi `TypeError: fmt.money is not a function` tại `wholeMoney (designFormat.js:10)` ← `RingConfiguration3DPage.jsx:214` (và truyền sai `fmt` xuống `GemstoneControls3D` / `AttachmentControls3D`).
+- Nguyên nhân gốc: `RingConfiguration3DPage.jsx:35` khai báo sai `const fmt = lang === 'en' ? 'en-US' : 'vi-VN';` (chuỗi locale) thay vì gọi hook `useFormat()` trả về đối tượng định dạng `{ money, ... }`. Vitest trước đó không phát hiện vì mock danh sách `materials: []` rỗng.
+- Các bước tái hiện:
+  1. Truy cập `http://localhost:5174/design/rings` (chuyển hướng sang `/workshops/PKG-COUPLE-SILVER/design`).
+  2. Bấm `Bắt đầu thiết kế 3D` (`Start 3D Designer`).
+- Kết quả mong đợi: Trang 3D Studio tải thành công cùng danh sách chất liệu hiển thị giá chuẩn.
+- Kết quả thực tế: Trang crash trắng/ErrorBoundary cùng console error `TypeError: fmt.money is not a function`.
+- Sửa & Kiểm lại (2026-12-08 UAT Run #4): Thay bằng `useFormat()` trong `RingConfiguration3DPage.jsx`. Kiểm chứng Vitest `157/157` PASS + `vite build` clean + UAT Chrome Run #4 tải trang 3D Studio không còn lỗi runtime (`DSG-81116e53-f3a5-46c5-85cb-7045031959e9`). Trạng thái: **CLOSED**.
+
+## BUG-E2E-0058 — CLOSED
+
+- Ngày: 2026-12-08
+- Phát hiện bởi: QA Mock UAT Run #1 (Ngô Tiến Đạt) — Chrome & kiểm tra mã nguồn UI 3D
+- Feature: 012-workshop-ring-design-configuration
+- Kịch bản liên quan: [E2E-UAT-004](master-e2e/E2E-UAT-004--3d-ring-full-ecosystem-acceptance.md), [E2E-012-032](file:///c:/Users/admin/Desktop/SEP/mland-operations-hub/ppswbs-spec/features/012-workshop-ring-design-configuration/test-results/e2e/E2E-012-032--3d-bilingual-and-mobile-responsive-regression.md)
+- Mức độ nghiêm trọng: MAJOR
+- Phân loại / Gán cho: Frontend 012 (CSS Layout & Responsive)
+- Mô tả lỗi: `RingConfiguration3DPage.jsx:185` dùng `className="ring-config-layout"` trong khi `ring-design.css:60` định nghĩa `.ring-configurator-layout` (có grid 2 cột trên Desktop và responsive 1 cột dưới `1024px`). Sai tên class làm trang 3D mất bố cục 2 cột kề nhau trên Desktop và thiếu quy tắc co giãn mobile.
+- Sửa & Kiểm lại (2026-12-08 UAT Run #4): Đổi sang `.ring-configurator-layout` và cập nhật grid responsive trong `SectorControls3D`/`EngravingControls3D`; UAT Mobile (`390×844`) VI/EN xác nhận `overflowX = 0`. Trạng thái: **CLOSED**.
+
+## BUG-E2E-0059 — CLOSED
+
+- Ngày: 2026-12-08
+- Phát hiện bởi: QA Mock UAT Run #1 (Ngô Tiến Đạt) — Chrome `EN · English` trên `/workshops/PKG-COUPLE-SILVER/design` & kiểm tra mã nguồn 3D/Downstream
+- Feature: 012-workshop-ring-design-configuration, 012 Admin Policy UI, 004 Design Review, 013 Consultation Chat
+- Kịch bản liên quan: [E2E-UAT-004](master-e2e/E2E-UAT-004--3d-ring-full-ecosystem-acceptance.md), [E2E-012-032](file:///c:/Users/admin/Desktop/SEP/mland-operations-hub/ppswbs-spec/features/012-workshop-ring-design-configuration/test-results/e2e/E2E-012-032--3d-bilingual-and-mobile-responsive-regression.md)
+- Mức độ nghiêm trọng: MAJOR
+- Phân loại / Gán cho: Frontend (Bilingual i18n VI/EN)
+- Mô tả lỗi: Khi chuyển sang ngôn ngữ Tiếng Anh (`EN · English`), banner khách trên `RingDesignEntryPage.jsx:27` vẫn hiển thị tiếng Việt (`"Bạn đang trải nghiệm với tư cách Khách..."`), và toàn bộ các màn hình/component 3D (`RingConfiguration3DPage`, `SectorControls3D`, `GemstoneControls3D`, `AttachmentControls3D`, `EngravingControls3D`, `RingCanvas3D`, `RingCanvas3DInner`, `designDraft.js` validation 3D, `DesignEvaluationPage` mục 3D, `MemberDesignHistoryPage` thẻ 3D, `RingDifficultyPolicyPage` `PROFILE_3D_LABELS`/`TEXTURE_3D_LABELS`, `Design3dDetailModal`, `AttachedRingHoverRecap` mục 3D) chứa văn bản tiếng Việt viết cứng.
+- Sửa & Kiểm lại (2026-12-08 UAT Run #4): Bổ sung đầy đủ key song ngữ `threed.*`, `entry.*`, `validation.*`, `eval.*`, `history.*` và cập nhật toàn bộ component 3D/Admin/Review/Chat dùng `useT`/`useLanguage`. Đã kiểm chứng trên Desktop & Mobile cả VI và EN sạch sẽ. Trạng thái: **CLOSED**.
+
+## BUG-E2E-0060 — CLOSED
+
+- Ngày: 2026-12-08
+- Phát hiện bởi: QA Mock UAT Run #2 (Ngô Tiến Đạt) — Chrome `POST /api/v1/workshop-designs/{id}/versions` khi lưu thiết kế 3D có gắn đá
+- Feature: 012-workshop-ring-design-configuration (Backend DTO Deserialization)
+- Kịch bản liên quan: [E2E-UAT-004](master-e2e/E2E-UAT-004--3d-ring-full-ecosystem-acceptance.md) Bước 4, [E2E-012-028](file:///c:/Users/admin/Desktop/SEP/mland-operations-hub/ppswbs-spec/features/012-workshop-ring-design-configuration/test-results/e2e/E2E-012-028--3d-gemstone-10-limit-and-5mm-spacing.md)
+- Mức độ nghiêm trọng: BLOCKER
+- Phân loại / Gán cho: Backend 012 (`Gemstone3dPlacementDto`, `EngravingTransform3dDto`)
+- Mô tả lỗi: Khi trình duyệt gửi `POST /api/v1/workshop-designs/{id}/versions` với danh sách `gemstones3d` chứa trường `"vOffset": 0`, backend trả về HTTP `400 Bad Request` (`DESIGN_INPUT_INVALID` — "Thông tin cấu hình nhẫn không hợp lệ") và ngăn không cho lưu thiết kế 3D có đính đá.
+- Nguyên nhân gốc: Trường `private Double vOffset` thiếu annotation `@JsonProperty("vOffset")`. Do quy tắc JavaBeans của Lombok (`getVOffset` / `setVOffset`), Jackson giải mã thành `"VOffset"`/`"voffset"`, bỏ qua key `"vOffset"` do `@JsonIgnoreProperties(ignoreUnknown = true)` và khiến `@NotNull private Double vOffset` bị `null` trong `@Valid` (`MethodArgumentNotValidException`).
+- Sửa & Kiểm lại (2026-12-08 UAT Run #4): Thêm `@JsonProperty("vOffset")` vào `Gemstone3dPlacementDto` & `EngravingTransform3dDto`, bổ sung test Jackson roundtrip trong `RingDesign3dIntegrationTest` (`2/2` PASS) và xác minh lưu mẫu `DSG-81116e53-f3a5-46c5-85cb-7045031959e9` (2 đá + khắc mặt ngoài 3D) trên trình duyệt thành công 200/201. Trạng thái: **CLOSED**.
+
+## BUG-E2E-0061 — CLOSED
+
+- Ngày: 2026-12-08
+- Phát hiện bởi: QA Mock UAT Run #2 (Ngô Tiến Đạt) — Chrome khi nhấn "+ Gắn viên đá này" tại trình cấu hình 3D
+- Feature: 012-workshop-ring-design-configuration (`useWorkshopDesign3dDraft.js`)
+- Kịch bản liên quan: [E2E-UAT-004](master-e2e/E2E-UAT-004--3d-ring-full-ecosystem-acceptance.md) Bước 3, [E2E-012-028](file:///c:/Users/admin/Desktop/SEP/mland-operations-hub/ppswbs-spec/features/012-workshop-ring-design-configuration/test-results/e2e/E2E-012-028--3d-gemstone-10-limit-and-5mm-spacing.md)
+- Mức độ nghiêm trọng: MAJOR
+- Phân loại / Gán cho: Frontend 012
+- Mô tả lỗi: Khi người dùng nhấn `+ Gắn viên đá này`, dù viên đá thứ 1 và thứ 2 vẫn được thêm hợp lệ vào nhẫn 3D, khung cảnh báo đỏ vẫn đồng thời hiện thông báo sai lệch `"Không còn vị trí trống cách đá khác và vùng khắc mặt ngoài ít nhất 5.0 mm."`.
+- Nguyên nhân gốc: Hàm `addGemstone` trong `useWorkshopDesign3dDraft.js:87-121` cập nhật biến cục bộ `outcome` bên trong callback `setDraft((prev) => ...)` rồi `return outcome` ngay lập tức. Dưới cơ chế batching của React 18/19 dev mode, updater chưa chắc thực thi trước lệnh `return outcome`, làm `outcome.added` luôn là `false` khi trả về cho `GemstoneControls3D`.
+- Sửa & Kiểm lại (2026-12-08 UAT Run #4): Dùng `draftRef` đồng bộ tính toán `slot` & trả kết quả trước khi `setDraftState`. Đã kiểm chứng trên UAT Run #4 `alertsBeforeSave = []`, `placedCount = 2`. Trạng thái: **CLOSED**.
+
+## BUG-E2E-0062 — CLOSED
+
+- Ngày: 2026-12-08
+- Phát hiện bởi: QA Mock UAT Run #3 (Ngô Tiến Đạt) — Chrome Desktop VI & Mobile EN trên `/workshops/PKG-COUPLE-SILVER/design/DSG-...`
+- Feature: 012-workshop-ring-design-configuration (`DesignEvaluationPage.jsx`)
+- Kịch bản liên quan: [E2E-UAT-004](master-e2e/E2E-UAT-004--3d-ring-full-ecosystem-acceptance.md) Bước 4, [E2E-012-032](file:///c:/Users/admin/Desktop/SEP/mland-operations-hub/ppswbs-spec/features/012-workshop-ring-design-configuration/test-results/e2e/E2E-012-032--3d-bilingual-and-mobile-responsive-regression.md)
+- Mức độ nghiêm trọng: MAJOR
+- Phân loại / Gán cho: Frontend 012
+- Mô tả lỗi:
+  1. Thiết kế 3D nặng `3.89 g` (> `3.0 g`, giá đã cộng phụ phí khối lượng `106.800 đ`) nhưng trang thẩm định vẫn hiển thị `"Trong định mức chuẩn (≤ 3.0g)"` do `DesignEvaluationPage.jsx` chỉ kiểm tra `evalData.excessMaterialCost` mà không đối chiếu `estimatedWeightGrams > 3.0` / `previewModel.excessMaterialCost`.
+  2. Khi chuyển sang EN, nhiều nhãn (`"Chỉ số ước tính kỹ thuật"`, `"(Không đổi cọc gói)"`, `"Khối lượng ước tính"`, `"Ghi chú:"`, `"Quy tắc:"`) vẫn hiển thị tiếng Việt, còn chế độ VI lại hiển thị chữ `"Recommended"` viết cứng bằng tiếng Anh và mã thô `ATT-BEAD-EDGE`.
+- Sửa & Kiểm lại (2026-12-08 UAT Run #4): Dùng `eval.*` & `rec.heading` qua `useT`, đối chiếu `evalData.excessMaterialCost || previewModel.excessMaterialCost` hiển thị chính xác `Vượt mức (+106.800 ₫)` / `Over quota (+106,800 ₫)` và `Gợi ý workshop` / `Recommended`. Trạng thái: **CLOSED**.
+
+## BUG-E2E-0063 — CLOSED
+
+- Ngày: 2026-12-08
+- Phát hiện bởi: QA Mock UAT Run #3 (Ngô Tiến Đạt) — Chrome Desktop VI & Mobile EN (`390×844`) trên `/my/designs`
+- Feature: 012-workshop-ring-design-configuration (`MemberDesignHistoryPage.jsx`)
+- Kịch bản liên quan: [E2E-UAT-004](master-e2e/E2E-UAT-004--3d-ring-full-ecosystem-acceptance.md) Bước 4, [E2E-012-032](file:///c:/Users/admin/Desktop/SEP/mland-operations-hub/ppswbs-spec/features/012-workshop-ring-design-configuration/test-results/e2e/E2E-012-032--3d-bilingual-and-mobile-responsive-regression.md)
+- Mức độ nghiêm trọng: MAJOR
+- Phân loại / Gán cho: Frontend 012
+- Mô tả lỗi: Trên giao diện Mobile (`390×844`), trang `/my/designs` bị tràn ngang `302px` (`scrollWidth = 677`, `clientWidth = 375`) do hàng action buttons `flexWrap: 'nowrap'` và hàng thẻ không wrap. Ngoài ra thẻ hiển thị mã thô `MAT-SILVER-925` (`MATERIAL_PALETTES[ref]?.label` thay vì `labelKey`), badge trạng thái `SAVED`/`DRAFT` thô (`t[d.status]` thay vì `t['status.' + d.status]`), và nhãn tiếng Việt viết cứng.
+- Sửa & Kiểm lại (2026-12-08 UAT Run #4): Sửa `materialLabel`/`shapeLabel`/`t['status.' + d.status]` và thêm `flexWrap: 'wrap'`. Kiểm lại Mobile `390×844` cả VI và EN đều `overflowX = 0`, hiển thị `Bạc Ý 925` / `Sterling Silver 925` và `Đã lưu` / `Saved`. Trạng thái: **CLOSED**.
+
+## BUG-E2E-0064 — CLOSED
+
+- Ngày: 2026-12-08
+- Phát hiện bởi: QA Mock UAT Run #3 (Ngô Tiến Đạt) — Chrome `/design-requests/new?designReference=DSG-...`
+- Feature: 004 / 012 Cross-Feature Handoff (`DesignWorkspacePage.jsx`)
+- Kịch bản liên quan: [E2E-UAT-004](master-e2e/E2E-UAT-004--3d-ring-full-ecosystem-acceptance.md) Bước 5, [E2E-012-030](file:///c:/Users/admin/Desktop/SEP/mland-operations-hub/ppswbs-spec/features/012-workshop-ring-design-configuration/test-results/e2e/E2E-012-030--3d-booking-custom-order-and-consultation-attach.md)
+- Mức độ nghiêm trọng: MAJOR
+- Phân loại / Gán cho: Frontend 004 (`DesignWorkspacePage.jsx`)
+- Mô tả lỗi: Khi gắn mẫu nhẫn 3D vào Yêu cầu Thiết kế Riêng, hộp `"Chi tiết mẫu đã chọn"` thiếu ảnh xem trước 3D (`previewImageUrl`), hiển thị `"Dáng đai: Bề mặt búa bi hạt tròn"` thay vì `"Thiết kế 3D (2 phần)"`, và báo sai `"Khắc cá nhân: Không có"` dù mẫu 3D đã có `engraving.items` (`"UAT 3D CLEAN"`).
+- Sửa & Kiểm lại (2026-12-08 UAT Run #4): Bổ sung hiển thị ảnh thumbnail 3D, nhãn `Thiết kế 3D (2 phần)` và đọc `engraving.items` (`"UAT4 3D"`). Kiểm lại trên `/design-requests/new?designReference=DSG-81116e53-f3a5-46c5-85cb-7045031959e9` đạt chuẩn. Trạng thái: **CLOSED**.
+
+## BUG-E2E-0065 — CLOSED
+
+- Ngày: 2026-12-08
+- Phát hiện bởi: QA Mock UAT Run #3 (Ngô Tiến Đạt) — Chrome `/member/consultations?designReference=DSG-...`
+- Feature: 013 Consultation Chat (`AttachedRingHoverRecap.jsx`) & AI Support Floating Button (`FloatingAiChatButton.jsx`)
+- Kịch bản liên quan: [E2E-UAT-004](master-e2e/E2E-UAT-004--3d-ring-full-ecosystem-acceptance.md) Bước 5, [E2E-012-030](file:///c:/Users/admin/Desktop/SEP/mland-operations-hub/ppswbs-spec/features/012-workshop-ring-design-configuration/test-results/e2e/E2E-012-030--3d-booking-custom-order-and-consultation-attach.md)
+- Mức độ nghiêm trọng: MAJOR
+- Phân loại / Gán cho: Frontend 013 / 004
+- Mô tả lỗi:
+  1. Trong Consultation Chat, popup `AttachedRingHoverRecap` phân tích sai `summary` dạng 3D (`"Thiết kế 3D (2 phần) · MAT-SILVER-925 · Size 14"`), làm hiển thị nhầm `"1 phần"` và `"Ni 8"` khi `contextSnapshot.componentSnapshot` chưa điền đầy đủ.
+  2. Nút nổi `.floating-ai-chat-btn` ở góc dưới bên phải che đè lên nút `"Gửi"` trong trang Chat Tư vấn Hội viên (`/member/consultations`), chặn thao tác bấm gửi tin nhắn.
+- Sửa & Kiểm lại (2026-12-08 UAT Run #4): Cập nhật regex fallback 3D trong `AttachedRingHoverRecap.jsx` và ẩn `FloatingAiChatButton` trên `/member/consultations`. Kiểm lại popup hiển thị đúng `3D (2 phần)` · `Ni 14` và gửi tin nhắn thành công (`sentVisible: true`). Trạng thái: **CLOSED**.
+
+## BUG-E2E-0066 — CLOSED
+
+- Ngày: 2026-12-09
+- Phát hiện bởi: QA Agent (T117)
+- Feature: 003-workshop-management/003.1-workshop-booking
+- Kịch bản liên quan: [E2E-003-001](../ppswbs-spec/features/003-workshop-management/003.1-workshop-booking/test-results/E2E-003-001--guest-reach-booking-entry-within-three-steps.md) Bước 2
+- Mức độ nghiêm trọng: MINOR
+- Phân loại / Gán cho: Frontend 003.1 (i18n)
+- Mô tả lỗi: Ở ngôn ngữ Tiếng Việt, hai tiêu đề trên luồng đặt vé của khách vẫn là tiếng Anh: tiêu đề khối ưu đãi trên trang gói là "VOUCHERS & DISCOUNTS AVAILABLE" và tiêu đề màn hình đặt vé sau "Đặt ngay" là "CHECKOUT", trong khi các khối còn lại cùng màn hình đã là tiếng Việt ("XÁC NHẬN CA ĐÃ CHỌN", "ƯU ĐÃI VÀ ĐIỂM THƯỞNG", "XÁC NHẬN VÉ").
+- Các bước tái hiện:
+  1. Mở trang chủ ẩn danh, ngôn ngữ Tiếng Việt, bấm "Workshop" trên menu.
+  2. Bấm "Đặt chỗ" ở thẻ "Signature Workshop - Silver 925" → thấy "VOUCHERS & DISCOUNTS AVAILABLE".
+  3. Chọn một ca còn chỗ, bấm "Đặt ngay" → tiêu đề màn hình là "CHECKOUT".
+- Kết quả mong đợi: Tiêu đề hiển thị tiếng Việt khi chọn Tiếng Việt (ví dụ "Ưu đãi và voucher hiện có", "Đặt vé").
+- Thực tế quan sát: Hai tiêu đề tiếng Anh lẫn trong giao diện tiếng Việt. Không chặn luồng đặt vé.
+- Bằng chứng:
+  - Screenshot: ![Trang gói](../ppswbs-spec/features/003-workshop-management/003.1-workshop-booking/test-results/screenshots/E2E-003-001--step2-a-package-page.jpg)
+  - Screenshot: ![Màn hình đặt vé](../ppswbs-spec/features/003-workshop-management/003.1-workshop-booking/test-results/screenshots/E2E-003-001--step2-c-dat-ngay-booking-screen.jpg)
+- Sửa & Kiểm lại (2026-12-09): đổi giá trị `vi` của `booking.checkoutTitle` thành "Đặt vé" (`ppswbs_frontend/src/workshops/messages.booking.js`) và `detail.offersHeading` thành "Ưu đãi và voucher hiện có" (`messages.detail.js`); bản `en` giữ nguyên. Cập nhật kỳ vọng tên heading/region trong `emailVerificationGate.test.jsx` và `workshopOfferPrices.test.jsx`; Vitest `src/workshops` 29 file / 184 test PASS. Kiểm lại trên trình duyệt (Guest, tiếng Việt): trang gói hiện "ƯU ĐÃI VÀ VOUCHER HIỆN CÓ", màn hình sau "Đặt ngay" hiện "ĐẶT VÉ". Ảnh: `test-results/screenshots/BUG-E2E-0066--retest-package-page.jpg`, `BUG-E2E-0066--retest-booking-screen.jpg`. Trạng thái: **CLOSED**.
+
+## BUG-E2E-0067 — CLOSED
+
+- Ngày: 2026-12-13
+- Phát hiện bởi: QA Agent — Chrome Real-Browser E2E (`/workshops/PKG-COUPLE-SILVER/design/configure-3d`)
+- Feature: 012 Ring Design Configuration (`designErrors.js`, `messages.ui.js`)
+- Kịch bản liên quan: Custom Order 3D E2E Flow B (khởi tạo mẫu nhẫn 3D)
+- Mức độ nghiêm trọng: MAJOR
+- Phân loại / Gán cho: Frontend 012 (i18n)
+- Mô tả lỗi: Khi `POST /api/v1/workshop-designs/media` trả về lỗi `503 DESIGN_IMAGE_STORAGE_UNAVAILABLE` (hoặc `400 DESIGN_MEDIA_BASE64_NOT_ALLOWED`), giao diện hiển thị nguyên khóa dịch thô `error.DESIGN_IMAGE_STORAGE_UNAVAILABLE` cho người dùng thay vì thông báo tiếng Việt/Anh dễ hiểu.
+- Nguyên nhân gốc rễ: `ppswbs_frontend/src/features/ringdesignconfiguration/domain/designErrors.js` liệt kê `DESIGN_IMAGE_STORAGE_UNAVAILABLE` và `DESIGN_MEDIA_BASE64_NOT_ALLOWED` trong `KNOWN_CODES`, nên `getErrorMessage()` gọi `t('error.' + code)`, nhưng hai khóa `error.DESIGN_IMAGE_STORAGE_UNAVAILABLE` và `error.DESIGN_MEDIA_BASE64_NOT_ALLOWED` bị thiếu trong `messages.ui.js` (`vi` và `en`).
+- Bằng chứng:
+  - Screenshot: ![Raw i18n key error on 3D save](../ppswbs-spec/features/004-ai-chatbox-analysis-and-suggestion/test-results/screenshots/BUG-E2E-0067--3d-raw-i18n-error.jpg)
+- Sửa & Kiểm lại (2026-12-13): Bổ sung hai khóa `error.DESIGN_IMAGE_STORAGE_UNAVAILABLE` và `error.DESIGN_MEDIA_BASE64_NOT_ALLOWED` cho cả `vi` và `en` trong `ppswbs_frontend/src/features/ringdesignconfiguration/messages.ui.js`; thêm unit test trong `designDomain.test.js` kiểm tra không còn trả khóa thô `error.*`. Trạng thái: **CLOSED**.
+
+## BUG-E2E-0068 — CLOSED
+
+- Ngày: 2026-12-13
+- Phát hiện bởi: QA Agent — Chrome Real-Browser E2E (`/workshops/PKG-COUPLE-SILVER/design/configure-3d`)
+- Feature: 012 Ring Design Configuration (`useWorkshopDesignCommand.js`)
+- Kịch bản liên quan: Custom Order 3D E2E Flow B (lưu & thẩm định mẫu nhẫn 3D)
+- Mức độ nghiêm trọng: BLOCKER
+- Phân loại / Gán cho: Frontend 012
+- Mô tả lỗi: Khi người dùng bấm `Lưu & Thẩm định` ở màn hình thiết kế 3D trong môi trường local chưa cấu hình Cloudinary (`POST /api/v1/workshop-designs/media` trả `503`), toàn bộ thao tác lưu và thẩm định cấu hình 3D bị hủy bỏ thay vì bỏ qua ảnh thumbnail phụ `previewImageUrl` (`null`) để cấu hình 3D vẫn được lưu bình thường.
+- Nguyên nhân gốc rễ: `uploadInlineDesignMedia()` trong `ppswbs_frontend/src/features/ringdesignconfiguration/application/useWorkshopDesignCommand.js` gọi `resolveUrl(nextPayload.previewImageUrl, 'ring-preview-3d')` không có fallback cho `previewImageUrl` tùy chọn; chỉ riêng `engraving.customImages` (ảnh người dùng chủ động tải lên) mới bắt buộc fail-closed khi storage `503`.
+- Bằng chứng:
+  - Screenshot: ![3D save aborted on thumbnail 503](../ppswbs-spec/features/004-ai-chatbox-analysis-and-suggestion/test-results/screenshots/BUG-E2E-0067--3d-raw-i18n-error.jpg)
+- Sửa & Kiểm lại (2026-12-13): Cập nhật `uploadInlineDesignMedia()` trong `useWorkshopDesignCommand.js` để `previewImageUrl` tự động bỏ qua (`null`) khi media storage trả `503` (giữ nguyên fail-closed cho `engraving.customImages`), thêm unit test `designDomain.test.js`. Kiểm lại trên Chrome: bấm `Lưu & Thẩm định` mẫu 3D tạo thành công `DSG-4af61910-509f-4afd-b9ea-66606e56a994` và điều hướng trang thẩm định 3D đầy đủ (`BUG-E2E-0068--retest-3d-eval-success.jpg`). Trạng thái: **CLOSED**.
+
+## BUG-E2E-0069 — CLOSED
+
+- Ngày: 2026-12-13
+- Phát hiện bởi: QA Agent — Chrome Real-Browser E2E (`/workshops/PKG-COUPLE-SILVER/design/configure-3d`)
+- Feature: 012 Ring Design Configuration (`RingConfiguration3DPage.jsx`)
+- Kịch bản liên quan: Custom Order 3D E2E Flow B
+- Mức độ nghiêm trọng: MINOR
+- Phân loại / Gán cho: Frontend 012 (i18n / a11y)
+- Mô tả lỗi: Ở ngôn ngữ Tiếng Việt trên màn hình thiết kế 3D, 4 biểu tượng `?` của các mục `Đá quý`, `Chi tiết trang trí`, `Khắc chữ & Ký hiệu`, `Khắc ảnh Laser` gán cứng `aria-label` tiếng Anh (`"Gemstone pricing info"`, `"Decorative pricing info"`, `"Engraving pricing info"`, `"Laser image pricing info"`).
+- Nguyên nhân gốc rễ: `ppswbs_frontend/src/features/ringdesignconfiguration/ui/RingConfiguration3DPage.jsx` dòng 530, 565, 596, 632 dùng chuỗi tiếng Anh tĩnh thay vì phân nhánh theo `lang === 'en'`.
+- Sửa & Kiểm lại (2026-12-13): Chuyển 4 `aria-label` sang chuỗi `lang === 'en'`. Kiểm lại snapshot thực trên `/workshops/PKG-COUPLE-SILVER/design/configure-3d`: hiển thị đúng `Thông tin giá đá quý`, `Thông tin giá chi tiết trang trí`, `Thông tin giá khắc chữ`, `Thông tin giá khắc ảnh laser`. Trạng thái: **CLOSED**.
+
+## BUG-E2E-0070 — CLOSED
+
+- Ngày: 2026-12-13
+- Phát hiện bởi: QA Agent — Chrome Real-Browser E2E (`/manager/custom-refunds`, `/staff/custom-orders`)
+- Feature: 004 Custom Order (`ManagerCustomRefundsPage.jsx`, `StaffCustomOrdersPage.jsx`)
+- Kịch bản liên quan: Custom Order Stage 0 Admin Check
+- Mức độ nghiêm trọng: MINOR
+- Phân loại / Gán cho: Frontend 004 (a11y)
+- Mô tả lỗi: Trang `/manager/custom-refunds` (và `/staff/custom-orders`) render hai thẻ `<h1>` lồng nhau: một `<h1>` của `AppLayout` shell và một `<h1>` nội bộ trong nội dung trang.
+- Nguyên nhân gốc rễ: `ManagerCustomRefundsPage.jsx` (dòng 67) và `StaffCustomOrdersPage.jsx` (dòng 195) dùng thẻ `<h1>` cho tiêu đề nội dung thay vì `<h2>` khi đã nằm trong `AppLayout`.
+- Sửa & Kiểm lại (2026-12-13): Đổi `<h1>` nội bộ thành `<h2>` ở cả hai trang. Kiểm lại DOM thực trên Chrome tại `/staff/custom-orders`, `/manager/custom-orders` và `/manager/custom-refunds`: mỗi trang đều có `h1Count = 1`. Trạng thái: **CLOSED**.
+
+## BUG-E2E-0071 — CLOSED
+
+- Ngày: 2026-12-13
+- Phát hiện bởi: QA Agent — Chrome Real-Browser E2E (`/design-requests/new?designReference=DSG-...`, EN mode)
+- Feature: 004 Custom Order (`DesignWorkspacePage.jsx`)
+- Kịch bản liên quan: Custom Order 2D/3D E2E Bilingual Verification
+- Mức độ nghiêm trọng: MAJOR
+- Phân loại / Gán cho: Frontend 004 (i18n)
+- Mô tả lỗi: Khi chuyển sang ngôn ngữ Tiếng Anh (`EN`) trên màn hình Tạo yêu cầu thiết kế mới (`/design-requests/new`), banner cảnh báo giao nhận và tiêu đề trang đã chuyển sang Tiếng Anh nhưng nhiều tiêu đề phần, mô tả gợi ý, lựa chọn dropdown và nút bấm vẫn hiển thị cứng Tiếng Việt (`"Xem yêu cầu của tôi"`, `"Mẫu thiết kế nhẫn Feature-012 đính kèm (Tùy chọn)"`, `"-- Không đính kèm mẫu thiết kế --"`, `"Gỡ đính kèm"`, `"Mô tả ý tưởng & Yêu cầu chế tác"`, `"Hình ảnh tham khảo mẫu thiết kế"`...).
+- Nguyên nhân gốc rễ: `ppswbs_frontend/src/features/designreview/workspace/DesignWorkspacePage.jsx` (dòng 375–570) gán cứng chuỗi Tiếng Việt thay vì đọc ngôn ngữ `lang` hoặc khóa dịch từ `messages.js`.
+- Bằng chứng:
+  - Screenshot: ![EN mixed VI on DesignWorkspacePage](../ppswbs-spec/features/004-ai-chatbox-analysis-and-suggestion/test-results/screenshots/BUG-E2E-0071--en-mixed-vi-design-workspace.jpg)
+- Sửa & Kiểm lại (2026-12-13): Bản địa hóa toàn bộ `formatDesignOptionLabel()` và các thẻ/nhãn chưa dịch trong `DesignWorkspacePage.jsx` theo `lang === 'en'`. Kiểm lại trên Chrome chế độ `EN`: tất cả tiêu đề và nút (`View my requests`, `Attached Ring Design (Optional)`, `Design Idea & Crafting Request`, `Reference Images`, `Custom design delivery & pickup scope notice`, `Submit design request`) hiển thị 100% tiếng Anh. Trạng thái: **CLOSED**.
+
+## BUG-E2E-0072 — CLOSED
+
+- Ngày: 2026-12-13
+- Phát hiện bởi: QA Agent — Chrome Real-Browser E2E (`/account/my-custom-orders/{id}/checkout` & `/account/my-custom-orders/{id}`, EN mode)
+- Feature: 004 Custom Order (`CustomOrderCheckoutPage.jsx`, `CustomOrderDetailPage.jsx`)
+- Kịch bản liên quan: Custom Order 2D/3D E2E Bilingual Verification & Payment Simulator
+- Mức độ nghiêm trọng: MAJOR
+- Phân loại / Gán cho: Frontend 004 (i18n / local simulator UX)
+- Mô tả lỗi:
+  1. Khi chuyển sang ngôn ngữ Tiếng Anh (`EN`) tại `/account/my-custom-orders/{id}/checkout`, toàn bộ nội dung trang (`Thanh toán đơn hàng gia công`, `1. Phương thức nhận hàng`, `2. Địa chỉ nhận hàng nội thành`, cảnh báo ngoài vùng, `Thanh toán qua VNPay`, `Hủy đơn`) giữ nguyên Tiếng Việt viết cứng.
+  2. Tại `/account/my-custom-orders/{id}` ở chế độ `EN`, một số nhãn mới (phương thức giao nội thành, nhận tại cửa hàng, hoàn tiền VNPay thủ công, `Tải lại tiến trình`, `Hủy đơn`, `Chờ thanh toán (100%)`) vẫn hiển thị Tiếng Việt viết cứng.
+  3. `CustomOrderCheckoutPage.jsx` chuyển thẳng sang `res.paymentUrl` (`sandbox.vnpayment.vn`), bỏ qua cấu hình `VITE_PAYMENT_SIMULATOR_BASE_URL` của môi trường local (khác với `SettlementWorkspacePage.jsx`), khiến kiểm thử cục bộ bằng trình duyệt bị chặn tại trang lỗi VNPay (`Error.html?code=72`).
+- Nguyên nhân gốc rễ: Các chuỗi giao diện mới bổ sung ở `CustomOrderCheckoutPage.jsx` và `CustomOrderDetailPage.jsx` chưa phân nhánh `useLanguage()` (`en`/`vi`), và luồng redirect thanh toán chưa hỗ trợ helper `VITE_PAYMENT_SIMULATOR_BASE_URL` như `SettlementWorkspacePage`.
+- Sửa & Kiểm lại (2026-12-13): Bổ sung `lang` cho `customOrderStatus.js`, `CustomOrderDetailPage.jsx`, và `CustomOrderCheckoutPage.jsx`, đồng thời thêm `resolveCustomCheckoutRedirectUrl()` dùng `VITE_PAYMENT_SIMULATOR_BASE_URL` kèm unit test `customOrders.test.jsx`. Kiểm lại trên Chrome chế độ `EN`: trang Checkout (`Custom order checkout #CO-E9EBC319`) và Order Detail (`CO-BF248148` `Completed`, `REFUNDED`, `Manual VNPay Refund Request`) hiển thị 100% tiếng Anh, thanh toán qua simulator hoạt động hoàn chỉnh cho cả 5 đơn 2D/3D. Trạng thái: **CLOSED**.
+
+## BUG-E2E-0073 — CLOSED
+
+- Ngày: 2026-12-13
+- Phát hiện bởi: QA Agent — Chrome Real-Browser E2E (`/staff/custom-orders`, `SCHEDULE` modal)
+- Feature: 004 Custom Order (`StaffCustomOrdersPage.jsx`)
+- Kịch bản liên quan: Custom Order 3D Delivery Scheduling (Weekend blocked for `OFFICE_HOURS`)
+- Mức độ nghiêm trọng: MAJOR
+- Phân loại / Gán cho: Frontend 004 (Modal error UX)
+- Mô tả lỗi: Khi Staff thao tác trong popup vận đơn (ví dụ: chọn ngày Chủ Nhật `2026-12-13` cho đơn `OFFICE_HOURS` -> API trả `400 Bad Request`), hộp thoại `Chốt lịch hẹn giao nội thành` vẫn mở (`z-index: 9999`) che kín trang, còn thông báo lỗi lại chỉ render ở `notification` nằm sau backdrop modal nên người dùng không thấy lý do bị từ chối bên trong popup.
+- Nguyên nhân gốc rễ: Handler nút `Xác nhận` trong `StaffCustomOrdersPage.jsx` (dòng 1329–1331) chỉ gọi `setNotification({ type: 'error', ... })` bên ngoài modal và không lưu/hiển thị lỗi trong `shipmentModal`.
+- Sửa & Kiểm lại (2026-12-13): Lưu lỗi vào `shipmentModal.error` và render `[data-testid="shipment-modal-error"]` ngay trong hộp thoại; thêm unit test `staffCustomOrders.test.jsx`. Kiểm lại trên Chrome: chọn Chủ Nhật cho đơn `OFFICE_HOURS` hiện rõ thông báo đỏ ngay trong modal `"Khung giờ hành chính chỉ nhận giao sáng/chiều từ Thứ 2 đến Thứ 6."`. Trạng thái: **CLOSED**.
+
+## BUG-E2E-0074 — CLOSED
+
+- Ngày: 2026-12-13
+- Phát hiện bởi: QA Agent — Chrome Real-Browser E2E (`/staff/custom-orders`, `INSPECTION_FAILED` -> `RETURNING`)
+- Feature: 004 Custom Order (`customOrderStatus.js`, `StaffCustomOrdersPage.jsx`)
+- Kịch bản liên quan: Custom Order 3D Delivery `INSPECTION_FAILED` -> `RECEIVED_BACK`
+- Mức độ nghiêm trọng: BLOCKER
+- Phân loại / Gán cho: Frontend 004 (State classification)
+- Mô tả lỗi: Khi Staff xác nhận `⚠️ Đồng kiểm không đạt` (`INSPECTION_FAILED`), backend đặt `status = 'CANCELLED'` và `fulfilmentStatus = 'RETURNING'`. Tuy nhiên đơn bị phân loại vào tab `Đã hủy` (`CANCELLED`) thay vì `Chờ nhận lại hàng` (`RETURNING`), khiến nút xác nhận đã nhận hàng quay về chi nhánh (`RECEIVED_BACK`) hoàn toàn không hiển thị cho Staff.
+- Nguyên nhân gốc rễ: `getOrderStage()` trong `ppswbs_frontend/src/features/designreview/customOrderStatus.js` (dòng 188–199) kiểm tra `status === 'CANCELLED'` trước `fulfStatus === 'RETURNING' || shipStatus === 'RETURNING'`. Khi chuyển kiểm tra `RETURNING` lên trước `CANCELLED`, đơn giữ ở `RETURNING` cho tới khi Staff bấm `RECEIVED_BACK` (chuyển sang `RETURNED`), sau đó tự động rơi về `CANCELLED`.
+- Sửa & Kiểm lại (2026-12-13): Sửa thứ tự nhánh trong `customOrderStatus.js` và bổ sung test hồi quy `staffCustomOrders.test.jsx`. Kiểm lại trên Chrome với `CO-512BC2B7`: đơn xuất hiện trong `Chờ nhận lại hàng 1`, nút `📥 Xác nhận đã nhận lại hàng tại shop` hoạt động và chuyển sang `Đã hủy 1`. Trạng thái: **CLOSED**.
+
+## BUG-E2E-0075 — CLOSED
+
+- Ngày: 2026-12-13
+- Phát hiện bởi: QA Agent — Chrome Real-Browser E2E (`/manager/custom-refunds`)
+- Feature: 004 Custom Order (`ManagerCustomRefundController.java`, `designReviewApi.js`)
+- Kịch bản liên quan: Manager confirms manual VNPay refund (`INSPECTION_FAILED` 100% / `SWITCHED_TO_PICKUP` 30k)
+- Mức độ nghiêm trọng: BLOCKER
+- Phân loại / Gán cho: Backend 004 (`ManagerCustomRefundController.java`) / Contract Sync
+- Mô tả lỗi: Khi Quản lý nhập mã giao dịch VNPay trên `/manager/custom-refunds` và bấm `Xác nhận đã hoàn tiền`, API trả về **`HTTP 404 Not Found`** và UI hiện thông báo `HTTP_404`.
+- Nguyên nhân gốc rễ: Frontend `designReviewApi.js` (dòng 556) gọi `POST /api/v1/manager/custom-refunds/{refundReference}/confirm`, trong khi Backend `ManagerCustomRefundController.java` (dòng 30) chỉ khai báo `@PostMapping("/{refundId}/refunded")`. Unit test frontend `staffCustomOrders.test.jsx` mock `/confirm` nên không phát hiện lệch path cho tới khi test E2E trình duyệt thật.
+- Sửa & Kiểm lại (2026-12-13): Cập nhật `ManagerCustomRefundController.java` hỗ trợ cả `/{refundId}/confirm` và `/{refundId}/refunded`, khởi động lại backend và kiểm lại trên Chrome tại `/manager/custom-refunds`: xác nhận thành công cả `CORF-DDBE46D8` (`30.000 ₫`, `VNP-REF-E2E-30K`) và `CORF-FC0F1443` (`1.230.000 ₫`, `VNP-REF-E2E-100`), trang Member hiển thị `ĐÃ HOÀN TIỀN` cùng mã giao dịch. Trạng thái: **CLOSED**.

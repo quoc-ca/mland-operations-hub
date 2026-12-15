@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { currentIdToken, endSession, watchSession } from './firebaseSession';
+import { firebaseAuthClient } from '../../features/accountmanagement/auth/FirebaseAuthClient';
 
 // Session state for the whole app: 'loading' | 'unconfigured' | 'signed-out' | 'signed-in'.
 // A route guard or hidden button never replaces the backend's authorization.
@@ -100,6 +101,7 @@ export function AuthProvider({ children, source = firebaseSource }) {
         }
         // Firebase reports no user after having been signed-in
         if (initialResolvedRef.current && prev === 'signed-in') {
+          firebaseAuthClient.clearRedirectResult?.();
           // If explicit sign-out is in progress, USER_SIGN_OUT takes precedence
           if (!isUserSigningOutRef.current && !sessionLostReportedRef.current) {
             sessionLostReportedRef.current = true;
@@ -118,6 +120,7 @@ export function AuthProvider({ children, source = firebaseSource }) {
     terminalOutcomeRef.current = true;
     try {
       await source.signOut();
+      firebaseAuthClient.clearRedirectResult?.();
       setStatus('signed-out');
       setUserId(null);
       prevStatusRef.current = 'signed-out';
@@ -135,6 +138,7 @@ export function AuthProvider({ children, source = firebaseSource }) {
   const clearTransientAuthSession = async () => {
     isUserSigningOutRef.current = true;
     pendingGoogleUserIdRef.current = null;
+    firebaseAuthClient.clearRedirectResult?.();
     try {
       await source.signOut?.();
     } catch {
@@ -153,6 +157,7 @@ export function AuthProvider({ children, source = firebaseSource }) {
     if (sessionLostReportedRef.current) return;
     sessionLostReportedRef.current = true;
     terminalOutcomeRef.current = true;
+    firebaseAuthClient.clearRedirectResult?.();
     setStatus('signed-out');
     setUserId(null);
     prevStatusRef.current = 'signed-out';

@@ -61,7 +61,7 @@ describe('FE-007 R-INV Manual Invitation & Isolation (FR-033, FR-034, T042)', ()
     mockApi.getNotificationRequest.mockResolvedValue(mockDetail);
 
     render(
-      <I18nProvider initialLocale="vi">
+      <I18nProvider initialLanguage="vi">
         <NotificationRequestDetailDrawer
           isOpen={true}
           onClose={() => {}}
@@ -115,7 +115,7 @@ describe('FE-007 R-INV Manual Invitation & Isolation (FR-033, FR-034, T042)', ()
     mockApi.getManualInvitation.mockResolvedValue(mockManualContent);
 
     render(
-      <I18nProvider initialLocale="vi">
+      <I18nProvider initialLanguage="vi">
         <NotificationRequestDetailDrawer
           isOpen={true}
           onClose={() => {}}

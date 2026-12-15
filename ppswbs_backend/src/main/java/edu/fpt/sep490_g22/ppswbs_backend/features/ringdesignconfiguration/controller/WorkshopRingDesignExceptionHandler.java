@@ -3,7 +3,9 @@ package edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.contr
 import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.dto.RingDesignErrorResponseDto;
 import edu.fpt.sep490_g22.ppswbs_backend.features.ringdesignconfiguration.service.RingDesignException;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.catalina.connector.ClientAbortException;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpStatus;
@@ -14,9 +16,12 @@ import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 @Slf4j
@@ -83,11 +88,26 @@ public class WorkshopRingDesignExceptionHandler {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(errorDto);
     }
 
+    @ExceptionHandler({
+            AsyncRequestNotUsableException.class,
+            ClientAbortException.class
+    })
+    public void handleClientAbort(Exception ex, HttpServletRequest request) {
+        log.debug("Client aborted response stream: uri={}, message={}", request.getRequestURI(), ex.getMessage());
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<RingDesignErrorResponseDto> handleGeneralException(
             Exception ex,
-            HttpServletRequest request
+            HttpServletRequest request,
+            HttpServletResponse response
     ) {
+        if (isClientAbortIOException(ex) || response.isCommitted()) {
+            log.debug("Client disconnected or response already committed: uri={}, message={}",
+                    request.getRequestURI(), ex.getMessage());
+            return null;
+        }
+
         String correlationId = resolveCorrelationId(request);
         log.error("Unhandled exception in ring design configuration: correlationId={}", correlationId, ex);
 
@@ -99,6 +119,23 @@ public class WorkshopRingDesignExceptionHandler {
                 .build();
 
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(errorDto);
+    }
+
+    private boolean isClientAbortIOException(Throwable ex) {
+        Throwable current = ex;
+        for (int depth = 0; current != null && depth < 10; depth++) {
+            if (current instanceof ClientAbortException || current instanceof AsyncRequestNotUsableException) {
+                return true;
+            }
+            if (current instanceof IOException && current.getMessage() != null) {
+                String msg = current.getMessage().toLowerCase(Locale.ROOT);
+                if (msg.contains("broken pipe") || msg.contains("connection reset")) {
+                    return true;
+                }
+            }
+            current = current.getCause();
+        }
+        return false;
     }
 
     private String resolveCorrelationId(HttpServletRequest request) {

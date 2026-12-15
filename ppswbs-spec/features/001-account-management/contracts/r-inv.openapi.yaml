@@ -265,7 +265,7 @@ components:
         manualContentEligible: { type: boolean, description: FE-001 observed eligibility hint; FE-007's authoritative durable FAILED/two-attempt guard decides the manual API, so this hint may lag a callback }
         notificationRequestId: { type: integer, format: int64, description: Present after FE-007 event consumption }
 x-existing-route-changes:
-  create-internal-account: Required normalized email for STAFF/MANAGER and CARRIER; no password for STAFF/MANAGER; full-payload idempotency.
+  create-internal-account: Required normalized email for STAFF/MANAGER; no password for STAFF/MANAGER; full-payload idempotency.
   resend-invitation: ADMIN and PENDING_SETUP only; five-minute cooldown; rotate prior link and start fresh 48-hour expiry at new invitation creation.
   direct-auth: Reject reserved PENDING_SETUP identity through /login and /register before MEMBER bootstrap.
   removed: [GET /api/v1/roles, GET /api/v1/admin/roles]

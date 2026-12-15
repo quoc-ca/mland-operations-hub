@@ -6,6 +6,7 @@ import {
 } from '../api/workshops';
 import { useLanguage, useT } from '../shared/i18n/I18nProvider';
 import { messages } from './messages';
+import { limitText } from './limitMessage';
 import { GroupHoldPanel } from './GroupHoldPanel';
 import { GroupTicketList } from './GroupTicketList';
 import {
@@ -47,6 +48,7 @@ export function GroupDetailCard({
   allowRecipientChange = true,
   renderTicketExtra,
   renderTicketAction,
+  hideHeader = false,
 }) {
   const t = useT(messages);
   const { language } = useLanguage();
@@ -70,6 +72,11 @@ export function GroupDetailCard({
   }, [pending, group.paymentDeadlineAt]);
   const deadlinePassed = pending && Boolean(group.paymentDeadlineAt) && Date.parse(group.paymentDeadlineAt) <= clock;
   const confirmed = group.groupStatus === 'CONFIRMED';
+  const ATTENDED_OR_CLOSED_ATTENDANCE = new Set(['ATTENDED', 'CHECKED_IN', 'NO_SHOW', 'NO_SHOW_PENDING']);
+  const hasPendingActiveTicket = !Array.isArray(group.tickets) || group.tickets.length === 0
+    || group.tickets.some(ticket => (
+      ticket.ticketStatus === 'CONFIRMED' && !ATTENDED_OR_CLOSED_ATTENDANCE.has(ticket.attendanceStatus)
+    ));
   const remaining = groupRemainingVnd(group);
 
   const release = async () => {
@@ -94,7 +101,7 @@ export function GroupDetailCard({
         setReleaseError(t('group.release.attemptExists'));
       } else if (error instanceof WorkshopApiError && error.status === 429) {
         // BUG-E2E-0056: the group limit answer is shown in the page language, never the backend text.
-        setReleaseError(t('group.release.rateLimited'));
+        setReleaseError(limitText(t, error, 'group.release.rateLimited'));
       } else {
         setReleaseError(error?.detail || error?.message || t('group.release.failed'));
       }
@@ -116,7 +123,7 @@ export function GroupDetailCard({
       setResendMessage(t('group.resend.accepted'));
     } catch (error) {
       if (error instanceof WorkshopApiError && error.status === 429) {
-        setResendError(t('group.resend.limit'));
+        setResendError(limitText(t, error, 'group.resend.limit'));
       } else {
         setResendError(error?.detail || error?.message || t('group.resend.failed'));
       }
@@ -125,31 +132,42 @@ export function GroupDetailCard({
     }
   };
 
+  const isUnpaidOrCancelled = group.groupStatus === 'EXPIRED' || group.groupStatus === 'CANCELLED';
+
   return (
-    <section className="workspace-card group-detail" style={{ marginTop: '24px', borderTop: '4px solid #002967' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #eee', paddingBottom: '16px', gap: '12px', flexWrap: 'wrap' }}>
-        <div>
-          <span className="muted" style={{ fontSize: '13px' }}>{t('group.code')}</span>
-          <strong style={{ display: 'block', fontSize: '24px', color: '#002967', letterSpacing: '0.05em' }}>
-            {group.groupCode}
-          </strong>
+    <section className="workspace-card group-detail" style={{ marginTop: hideHeader ? 0 : '24px', borderTop: hideHeader ? 'none' : '4px solid #002967', padding: hideHeader ? 0 : undefined, border: hideHeader ? 'none' : undefined, boxShadow: hideHeader ? 'none' : undefined }}>
+      {!hideHeader && (
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #eee', paddingBottom: '16px', gap: '12px', flexWrap: 'wrap' }}>
+          <div>
+            <span className="muted" style={{ fontSize: '13px' }}>{t('group.code')}</span>
+            <strong style={{ display: 'block', fontSize: '24px', color: '#002967', letterSpacing: '0.05em' }}>
+              {group.groupCode}
+            </strong>
+          </div>
+          <div style={{ textAlign: 'right' }}>
+            <span className={`status ${confirmed ? 'ok' : ''}`} style={{ fontSize: '14px', fontWeight: 'bold' }}>
+              {groupStatusLabel(group.groupStatus, language) || group.groupStatus}
+            </span>
+            {!isUnpaidOrCancelled && (
+              <span className="muted" style={{ display: 'block', fontSize: '12px', marginTop: '4px' }}>
+                {t('group.summary', { count: (group.tickets || []).length, amount: vnd(group.groupCollectionVnd, language) })}
+              </span>
+            )}
+          </div>
         </div>
-        <div style={{ textAlign: 'right' }}>
-          <span className={`status ${confirmed ? 'ok' : ''}`} style={{ fontSize: '14px', fontWeight: 'bold' }}>
-            {groupStatusLabel(group.groupStatus, language) || group.groupStatus}
-          </span>
-          <span className="muted" style={{ display: 'block', fontSize: '12px', marginTop: '4px' }}>
-            {t('group.summary', { count: (group.tickets || []).length, amount: vnd(group.groupCollectionVnd, language) })}
-          </span>
-        </div>
-      </div>
+      )}
+
+      {hideHeader && !isUnpaidOrCancelled && (
+        <p className="muted" style={{ margin: '0 0 8px', fontSize: '13px' }}>
+          {t('group.summary', { count: (group.tickets || []).length, amount: vnd(group.groupCollectionVnd, language) })}
+        </p>
+      )}
 
       {Array.isArray(group.lines) && group.lines.length > 0 && (
-        <div style={{ marginTop: '16px' }}>
+        <div style={{ marginTop: hideHeader ? '4px' : '16px' }}>
           {group.lines.map(line => (
-            <p key={line.lineIndex} style={{ margin: '4px 0' }}>
+            <p key={line.lineIndex} style={{ margin: '4px 0', fontSize: '15px' }}>
               {line.packageName || t('group.package', { id: line.packageId })}: <strong>{t('group.ticketCount', { count: line.ticketCount ?? line.participantCount })}</strong>
-              {' · '}{t('group.pricePerTicket', { amount: vnd(line.pricePerParticipantVnd, language) })}
             </p>
           ))}
         </div>
@@ -207,7 +225,7 @@ export function GroupDetailCard({
       </div>
 
       <div className="actions" style={{ marginTop: '18px', display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-        {allowResend && confirmed && (
+        {allowResend && confirmed && hasPendingActiveTicket && (
           <button type="button" className="button outline" onClick={resend} disabled={resending}>
             {resending ? t('group.resend.sending') : t('group.resend.button')}
           </button>

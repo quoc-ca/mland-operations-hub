@@ -89,7 +89,7 @@ class GroupCommandErrorContractTest {
         Path main = Path.of("src/main/java/edu/fpt/sep490_g22/ppswbs_backend/features/workshopbooking");
         for (String file : new String[] {"controller/WorkshopBookingGroupController.java",
                 "service/GroupPaymentService.java", "controller/BookingGroupRecoveryController.java",
-                "controller/LatePaymentReviewController.java", "controller/TicketRecipientController.java"}) {
+                "controller/TicketRecipientController.java"}) {
             assertThat(Files.readString(main.resolve(file))).as(file).contains("acquireClaim");
         }
         String recovery = Files.readString(main.resolve("controller/BookingGroupRecoveryController.java"));

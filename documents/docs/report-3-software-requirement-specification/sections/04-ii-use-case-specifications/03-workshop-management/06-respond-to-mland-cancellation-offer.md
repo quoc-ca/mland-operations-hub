@@ -1,9 +1,5 @@
 ### 3.6 UC-13 Respond to Mland Cancellation Offer
 
-#### UC Name
-
-UC-13 Respond to Mland Cancellation Offer
-
 #### Primary Actors
 
 Guest, Member
@@ -46,7 +42,12 @@ As a Guest or Member buyer whose session Mland cancelled, I want to choose a rep
 1. The system informs the actor that no offer exists for this ticket (MSG180).
 2. The use case ends.
 
-***Step 1.2 Staff or Manager Submits the Buyer's Choice at the Counter***
+***Step 1.2 No Equivalent Session Exists***
+
+1. The system makes no replacement offer and opens a refund for the ticket at once.
+2. The use case continues at step 4 of Step 3.1.
+
+***Step 1.3 Staff or Manager Submits the Buyer's Choice at the Counter***
 
 1. The Staff or Manager opens the offer of the ticket.
 2. The system sends a verification code to the group contact email through the Mail Gateway.
@@ -117,4 +118,4 @@ As a Guest or Member buyer whose session Mland cancelled, I want to choose a rep
 
 #### Business Rule
 
-BR-18, BR-132, BR-91, BR-92, BR-94, BR-97, BR-98, BR-99
+BR-18, BR-91, BR-92, BR-94, BR-97, BR-98, BR-99, BR-132

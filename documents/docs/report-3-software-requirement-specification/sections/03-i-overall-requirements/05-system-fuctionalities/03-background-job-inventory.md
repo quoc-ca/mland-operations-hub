@@ -1,7 +1,5 @@
 ### 5.3 Background Job Inventory
 
-All jobs run inside the application server and are enabled by default. A run that fails is logged, and the next scheduled run picks up the remaining work. Intervals are measured from the end of the previous run.
-
 #### 5.3.1 Release Expired Workshop Booking Holds (JOB-01)
 
 ***Trigger***: Scheduled — every 30 seconds
@@ -11,7 +9,7 @@ All jobs run inside the application server and are enabled by default. A run tha
 ***Processing steps***:
 
 1. Find up to 50 groups in Pending Payment whose hold has expired, oldest first.
-2. Hand any waiting confirmation or mismatched payment evidence to the late-payment review.
+2. Treat any waiting confirmation or mismatched payment as a late payment: confirm the group again when all conditions hold, otherwise open a full refund.
 3. Release the reserved seats and return the voucher and points.
 4. Set the group and its tickets to Expired and close open payment attempts.
 5. Queue the "hold expired" email.
@@ -46,7 +44,7 @@ All jobs run inside the application server and are enabled by default. A run tha
 
 | Scenario | System behavior |
 | --- | --- |
-| VNPay unreachable or answer pending | The answer is ignored and the hold is never extended. An unresolved case goes to the late-payment review after expiry. |
+| VNPay unreachable or answer pending | The answer is ignored and the hold is never extended. A payment verified after expiry is handled as a late payment. |
 | Merchant query settings missing | The query is skipped and a warning is logged. |
 
 :::
@@ -61,7 +59,7 @@ All jobs run inside the application server and are enabled by default. A run tha
 
 1. Find up to 50 waiting retries that are due.
 2. Close the retry if the group is already confirmed.
-3. Hand the payment to the late-payment review if the hold has expired.
+3. Handle the payment as a late payment if the hold has expired.
 4. Otherwise confirm the group again; repeated confirmation has no extra effect.
 5. On failure, schedule the next attempt 1 minute later, up to 10 attempts.
 
@@ -72,7 +70,7 @@ All jobs run inside the application server and are enabled by default. A run tha
 | Scenario | System behavior |
 | --- | --- |
 | Confirmation fails again | The failure reason is recorded and retried 1 minute later. |
-| 10 attempts used | No further attempts; the case moves to the late-payment review when the hold expires. |
+| 10 attempts used | No further attempts; the payment is handled as a late payment when the hold expires. |
 
 :::
 
@@ -436,13 +434,14 @@ All jobs run inside the application server and are enabled by default. A run tha
 
 ***Trigger***: Scheduled — every 15 minutes
 
-***Purpose***: Deletes refund receipt images that were not attached to a recorded transfer within 24 hours.
+***Purpose***: Deletes refund receipt images that were not attached to a recorded transfer within 24 hours, and attached images 5 years after the refund ended.
 
 ***Processing steps***:
 
 1. Mark up to 100 unattached images older than 24 hours for deletion.
-2. Delete up to 100 marked images from cloud storage.
-3. Set each deleted image to Deleted; attached images are never touched.
+2. Mark up to 100 attached images whose refund was completed or closed as unreachable more than 5 years ago.
+3. Delete up to 100 marked images from cloud storage.
+4. Set each deleted image to Deleted; its record is kept.
 
 ***Failure behavior***:
 
@@ -514,8 +513,8 @@ All jobs run inside the application server and are enabled by default. A run tha
 1. Find up to 100 checkouts with expired holds and a started VNPay payment.
 2. Expire the checkout and return the items when a verified failure exists.
 3. Otherwise query VNPay at most once every 5 minutes.
-4. Apply a signed successful answer as payment; expire the checkout on a signed failure.
-5. After 60 minutes without an answer, send the checkout to manual reconciliation.
+4. Expire the checkout on a signed failure; send a signed success that arrives after the hold to manual reconciliation.
+5. Expire the checkout, return the items to the cart and release the benefits when no success is verified within 5 minutes after the hold ended.
 
 ***Failure behavior***:
 
@@ -523,8 +522,8 @@ All jobs run inside the application server and are enabled by default. A run tha
 
 | Scenario | System behavior |
 | --- | --- |
-| VNPay unreachable or error | A warning is logged and the checkout is retried on the next run. |
-| Merchant query settings missing | The query is skipped. |
+| VNPay unreachable or error | A warning is logged and the checkout is retried on the next run; it still expires after the 5 minutes. |
+| Merchant query settings missing | The query is skipped and the checkout expires after the 5 minutes. |
 
 :::
 
@@ -607,14 +606,14 @@ All jobs run inside the application server and are enabled by default. A run tha
 
 ***Trigger***: Scheduled — daily at 2:00 AM
 
-***Purpose***: Deletes Basic AI Support text after 30 days and removes temporary design reference images.
+***Purpose***: Deletes Basic AI Support text after 30 days and closes the records of temporary design images. Images of a submitted design request are never touched.
 
 ***Processing steps***:
 
 1. Delete AI chat records whose 30-day retention has ended.
-2. Find temporary reference images not yet deleted.
-3. Delete each file from storage and mark the image deleted.
-4. Log the number of records and images removed.
+2. Find temporary image records not yet marked deleted.
+3. Mark each record as deleted.
+4. Log the number of records removed.
 
 ***Failure behavior***:
 
@@ -622,7 +621,7 @@ All jobs run inside the application server and are enabled by default. A run tha
 
 | Scenario | System behavior |
 | --- | --- |
-| One image cannot be deleted | A warning is logged and the image is retried the next night. |
+| One image record cannot be updated | A warning is logged and the record is retried the next night. |
 | Database error | The run rolls back and is repeated the next night. |
 
 :::
@@ -631,12 +630,12 @@ All jobs run inside the application server and are enabled by default. A run tha
 
 ***Trigger***: Scheduled — every 1 hour, first run 10 minutes after start-up
 
-***Purpose***: Deletes catalogue images that no product uses.
+***Purpose***: Deletes images in the shared image store that nothing uses, such as product, package, ring model, banner, review and chat images.
 
 ***Processing steps***:
 
 1. Find up to 500 images never attached for 24 hours or unused for 30 days.
-2. Lock each image and confirm no product still uses it.
+2. Lock each image and confirm that nothing still uses it.
 3. Mark it for deletion and record it in the audit log.
 4. Delete it from cloud storage and mark it Deleted.
 
@@ -717,5 +716,149 @@ All jobs run inside the application server and are enabled by default. A run tha
 | --- | --- |
 | Database error | The update rolls back and is repeated on the next run. |
 | No expired session | Job completes immediately with no action. |
+
+:::
+
+#### 5.3.31 Read GHTK Shipment Status (JOB-31)
+
+***Trigger***: Scheduled — every 5 minutes
+
+***Purpose***: Keeps GHTK shipments current when a GHTK notification is missed.
+
+***Processing steps***:
+
+1. Find up to 100 GHTK shipments that are not yet delivered or returned, or whose creation result is unclear.
+2. Read the current status of each shipment from GHTK.
+3. Move the shipment and its branch order forward to the matching status.
+4. Cancel the order and request the goods refund when GHTK returns the parcel.
+
+***Failure behavior***:
+
+::: {.docx-table width="100%" columns="28%,72%" repeat-header="false"}
+
+| Scenario | System behavior |
+| --- | --- |
+| One shipment cannot be read | A warning is logged and that shipment is read again on the next run. |
+| GHTK connection not configured | The job ends without reading any shipment. |
+
+:::
+
+#### 5.3.32 Apply Retail Loyalty Outcome (JOB-32)
+
+***Trigger***: Scheduled — every 15 seconds
+
+***Purpose***: Grants points for delivered or picked-up orders, and returns points and the voucher for orders cancelled after payment.
+
+***Processing steps***:
+
+1. Find up to 100 branch orders with a pending loyalty result, most recent first.
+2. Lock the order and check its state again.
+3. Grant the earned points of a completed order.
+4. Return the used points and voucher of an order cancelled after payment.
+5. Mark the loyalty result as done.
+
+***Failure behavior***:
+
+::: {.docx-table width="100%" columns="28%,72%" repeat-header="false"}
+
+| Scenario | System behavior |
+| --- | --- |
+| One order fails | That order alone rolls back, a warning is logged and it is retried on the next run. The handover or cancellation is kept. |
+| Nothing pending | Job completes immediately with no action. |
+
+:::
+
+#### 5.3.33 Cancel Uncollected Pickup Orders (JOB-33)
+
+***Trigger***: Scheduled — every 1 minute
+
+***Purpose***: Cancels paid pickup orders that the customer did not collect within 72 hours after they became ready.
+
+***Processing steps***:
+
+1. Find up to 100 paid pickup orders past their pickup deadline, oldest deadline first.
+2. Lock each order and check that it has not been picked up or cancelled.
+3. Cancel the order, with "not collected" as the reason.
+4. Create a refund request for the goods amount.
+5. Return the items to the branch stock.
+
+***Failure behavior***:
+
+::: {.docx-table width="100%" columns="28%,72%" repeat-header="false"}
+
+| Scenario | System behavior |
+| --- | --- |
+| One order fails | That order alone rolls back, a warning is logged and it is retried on the next run. |
+| No overdue order | Job completes immediately with no action. |
+
+:::
+
+#### 5.3.34 Cancel Unpaid Custom Orders (JOB-34)
+
+***Trigger***: Scheduled — every 1 minute, first run 30 seconds after start-up
+
+***Purpose***: Cancels custom orders that were not paid before their approved quote expired.
+
+***Processing steps***:
+
+1. Find custom orders still waiting for full payment.
+2. Check the expiry time of the latest quote of each order.
+3. Cancel each overdue order, with "quote expired" as the reason.
+4. Cancel its unpaid quote.
+
+***Failure behavior***:
+
+::: {.docx-table width="100%" columns="28%,72%" repeat-header="false"}
+
+| Scenario | System behavior |
+| --- | --- |
+| Error during the run | A warning is logged and the remaining orders are processed on the next run. An overdue order is also cancelled when it is opened. |
+| No overdue order | Job completes immediately with no action. |
+
+:::
+
+#### 5.3.35 Delete Old Product View History (JOB-35)
+
+***Trigger***: Scheduled — daily at 3:15 AM
+
+***Purpose***: Deletes the product view records used for personalized suggestions after 90 days.
+
+***Processing steps***:
+
+1. Delete every product view record older than 90 days.
+2. Log the number of deleted records without any Member identity.
+
+***Failure behavior***:
+
+::: {.docx-table width="100%" columns="28%,72%" repeat-header="false"}
+
+| Scenario | System behavior |
+| --- | --- |
+| Database error | The deletion rolls back, an error is logged and it runs again the next night. |
+| Nothing old enough | Job completes with no change. |
+
+:::
+
+#### 5.3.36 Finalize Overdue Workshop Sessions (JOB-36)
+
+***Trigger***: Scheduled — every 10 seconds, only when automatic finalization is switched on (off by default)
+
+***Purpose***: Finalizes attendance for sessions still In Progress 2 hours after their scheduled end.
+
+***Processing steps***:
+
+1. Find sessions in In Progress that ended more than 2 hours ago.
+2. Lock each session and check its state again.
+3. Mark every ticket that was not checked in as No-show.
+4. Set the session to Attendance Finalized and record it in the audit log.
+
+***Failure behavior***:
+
+::: {.docx-table width="100%" columns="28%,72%" repeat-header="false"}
+
+| Scenario | System behavior |
+| --- | --- |
+| One session fails | That session alone rolls back, an error is logged and it is retried on the next run. |
+| Automatic finalization is off | The job ends without changing any session; Staff or a Manager finalizes attendance. |
 
 :::

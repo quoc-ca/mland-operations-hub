@@ -1,21 +1,21 @@
 import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
 
 // Shared vi/en mechanism (proposal §5): each feature keeps its own { vi, en } dictionary and reads it with
-// useT(messages). Vietnamese is the default; the chosen language is a per-browser convenience only.
-export const LANGUAGES = ['vi', 'en'];
+// useT(messages). English is the default; the chosen language is a per-browser convenience only.
+export const LANGUAGES = ['en', 'vi'];
 const STORAGE_KEY = 'mland.language';
 const LOCALES = { vi: 'vi-VN', en: 'en-US' };
 
 function storedLanguage() {
   try {
     const value = window.localStorage.getItem(STORAGE_KEY);
-    return LANGUAGES.includes(value) ? value : 'vi';
+    return LANGUAGES.includes(value) ? value : 'en';
   } catch {
-    return 'vi';
+    return 'en';
   }
 }
 
-const I18nContext = createContext({ language: 'vi', setLanguage: () => {} });
+const I18nContext = createContext({ language: 'en', setLanguage: () => {} });
 
 export function I18nProvider({ children, initialLanguage }) {
   const [language, setLanguageState] = useState(() => initialLanguage || storedLanguage());
@@ -34,7 +34,7 @@ export function useLanguage() {
 
 /** Replaces {name} placeholders; a missing key shows the key itself so gaps are visible. */
 export function translate(messages, language, key, params) {
-  const template = messages[language]?.[key] ?? messages.vi?.[key] ?? key;
+  const template = messages[language]?.[key] ?? messages.en?.[key] ?? messages.vi?.[key] ?? key;
   if (!params) return template;
   return template.replace(/\{(\w+)\}/g, (match, name) => (params[name] === undefined ? match : String(params[name])));
 }
@@ -51,7 +51,7 @@ export function useT(messages) {
 export function enumLabel(messages, language, prefix, value) {
   if (value === null || value === undefined || value === '') return '—';
   const key = `${prefix}.${value}`;
-  return messages[language]?.[key] ?? messages.vi?.[key] ?? String(value);
+  return messages[language]?.[key] ?? messages.en?.[key] ?? messages.vi?.[key] ?? String(value);
 }
 
 export function useEnumLabel(messages, prefix) {
@@ -81,7 +81,7 @@ export function formatDateTime(value, language) {
   if (!value) return '—';
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return String(value);
-  return new Intl.DateTimeFormat(LOCALES[language] || LOCALES.vi, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+  return new Intl.DateTimeFormat(LOCALES[language] || LOCALES.en, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
 }
 
 /** A calendar date (yyyy-MM-dd) in the same style as the date part of formatDateTime. */
@@ -89,7 +89,7 @@ export function formatDate(value, language) {
   if (!value) return '—';
   const date = new Date(`${value}T00:00:00Z`);
   if (Number.isNaN(date.getTime())) return String(value);
-  return new Intl.DateTimeFormat(LOCALES[language] || LOCALES.vi, { dateStyle: 'medium', timeZone: 'UTC' }).format(date);
+  return new Intl.DateTimeFormat(LOCALES[language] || LOCALES.en, { dateStyle: 'medium', timeZone: 'UTC' }).format(date);
 }
 
 export function useFormat() {

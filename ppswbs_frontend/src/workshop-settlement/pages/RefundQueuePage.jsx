@@ -3,8 +3,10 @@ import { useUrlFilters } from '../../shared/ui/useUrlFilters';
 import { newCommandId } from '../../shared/api/http';
 import { useHttp } from '../../shared/api/useHttp';
 import { useRole } from '../../shared/auth/useRole';
-import { Loading, SuccessNotice, useCommand, useResource } from '../../shared/ui/components';
+import { ConfirmDialog, Loading, SuccessNotice, useCommand, useResource } from '../../shared/ui/components';
 import { createSettlementApi } from '../api/settlementApi';
+import BankSelect from '../BankSelect';
+import { bankLabel } from '../bankList';
 import { OpsPage } from '../OpsPage';
 import { useEnumLabel, useFormat, useT } from '../../shared/i18n/I18nProvider';
 import { messages } from '../messages';
@@ -44,6 +46,7 @@ export default function RefundQueuePage() {
   const [receiptUrl, setReceiptUrl] = useState(null);
   const [revealed, setRevealed] = useState(null);
   const [closing, setClosing] = useState(false);
+  const [confirmingRefunded, setConfirmingRefunded] = useState(false);
   const [message, setMessage] = useState('');
   const command = useCommand();
   // The waiting list is Manager-only (spec 003.3 FR-040): a Staff who arrives with that filter sees their own list.
@@ -64,6 +67,11 @@ export default function RefundQueuePage() {
     return out;
   };
   const transition = (body, success) => act(key => api.transitionRefund(refund.refundId, body, key), success);
+  const confirmRefunded = async () => {
+    const out = await transition({ action: 'CONFIRM_REFUNDED' }, t('refund.msg.refunded'));
+    setConfirmingRefunded(false);
+    return out;
+  };
 
   const reviewAccount = event => { event.preventDefault(); setConfirmed(false); setReviewing(true); };
   const enterAccount = async () => {
@@ -167,7 +175,7 @@ export default function RefundQueuePage() {
                 pending={command.pending} submitLabel={t('refund.saveAccount')} onSubmit={enterAccount} />
             ) : (
             <form className="wsp-form" aria-label={t('refund.counterAccountAria')} onSubmit={reviewAccount}>
-              <label>{t('refund.bankCode')}<input value={account.bankCode} maxLength={32} onChange={event => setAccount(v => ({ ...v, bankCode: event.target.value }))} /></label>
+              <label>{t('refund.bankCode')}<BankSelect value={account.bankCode} placeholder={t('refund.bankPlaceholder')} onChange={bankCode => setAccount(v => ({ ...v, bankCode }))} /></label>
               <label>{t('refund.accountNumber')}<input inputMode="numeric" autoComplete="off" value={account.accountNumber} maxLength={32} onChange={event => setAccount(v => ({ ...v, accountNumber: event.target.value }))} /></label>
               <label>{t('refund.holderLabel')}<input autoComplete="off" value={account.holderName} maxLength={128} onChange={event => setAccount(v => ({ ...v, holderName: event.target.value }))} /></label>
               <button className="button primary" type="submit" disabled={command.pending || !account.bankCode.trim() || !account.accountNumber.trim() || !account.holderName.trim()}>{t('refund.reviewDetails')}</button>
@@ -184,12 +192,12 @@ export default function RefundQueuePage() {
               <button className="button outline" type="button" disabled={command.pending} onClick={reveal}>{t('refund.showAccount')}</button>
               {RETURNABLE.includes(refund.status) && <button className="button outline" type="button" disabled={command.pending} onClick={() => setReturning(true)}>{t('refund.returnToAccount')}</button>}
               {refund.status === 'PENDING_APPROVAL' && <button className="button primary" type="button" disabled={command.pending} onClick={() => transition({ action: 'APPROVE' }, t('refund.msg.approved'))}>{t('refund.approve')}</button>}
-              {refund.status === 'PENDING_RECONCILIATION' && <button className="button primary" type="button" disabled={command.pending} onClick={() => transition({ action: 'CONFIRM_REFUNDED' }, t('refund.msg.refunded'))}>{t('refund.confirmRefunded')}</button>}
+              {refund.status === 'PENDING_RECONCILIATION' && <button className="button primary" type="button" disabled={command.pending} onClick={() => setConfirmingRefunded(true)}>{t('refund.confirmRefunded')}</button>}
             </div>
           )}
           {revealed && (
             <dl className="ops-facts" aria-label={t('refund.recipientAria')}>
-              <div><dt>{t('refund.bank')}</dt><dd>{revealed.bankCode || '—'}</dd></div>
+              <div><dt>{t('refund.bank')}</dt><dd>{bankLabel(revealed.bankCode) || '—'}</dd></div>
               <div><dt>{t('refund.accountNumberFull')}</dt><dd>{revealed.accountNumber}</dd></div>
               <div><dt>{t('refund.holder')}</dt><dd>{revealed.holderName || '—'}</dd></div>
               <div><dt /><dd><button type="button" className="button outline" onClick={() => setRevealed(null)}>{t('refund.hide')}</button></dd></div>
@@ -224,6 +232,9 @@ export default function RefundQueuePage() {
       <ReasonDialog open={returning} title={t('refund.returnTitle')} confirmLabel={t('refund.returnToAccount')} pending={command.pending} onCancel={() => setReturning(false)} onConfirm={returnToAccount}>
         <p>{t('refund.returnBody')}</p>
       </ReasonDialog>
+      <ConfirmDialog open={confirmingRefunded && Boolean(refund)} title={t('refund.confirmRefundedTitle')} confirmLabel={t('refund.confirmRefunded')} pending={command.pending} onCancel={() => setConfirmingRefunded(false)} onConfirm={confirmRefunded}>
+        {refund && <p>{t('refund.confirmRefundedBody', { amount: fmt.money(refund.amount), account: refund.accountNumberMasked || '—' })}</p>}
+      </ConfirmDialog>
       <ReasonDialog open={closing} title={t('refund.closeTitle')} confirmLabel={t('refund.closeConfirm')} pending={command.pending} onCancel={() => setClosing(false)} onConfirm={closeUnreachable}>
         <p>{t('refund.closeBody')}</p>
       </ReasonDialog>

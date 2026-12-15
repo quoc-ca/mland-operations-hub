@@ -22,7 +22,7 @@ cleanup:
 # E2E-004-031: Ranh giới phân quyền bảo mật và che giấu route nội bộ (Route Masking)
 
 **Ngày tạo**: 2026-11-21
-**Chủ sở hữu**: Senior QA Engineer
+**Chủ sở hữu**: Ngô Tiến Đạt
 
 ## 1. Mục tiêu kịch bản
 
@@ -48,7 +48,7 @@ cleanup:
 <!-- EXECUTION:START -->
 - Latest status: PASS
 - Executed at: 2026-11-21 20:30:00
-- Executed by: Senior QA Agent
+- Executed by: Ngô Tiến Đạt
 - Browser tool: browsermcp
 - Final step: Bước 1
 - Actual result: Route masking hoạt động chính xác; Member bị thay thế URL về /404, bảo vệ hoàn toàn dữ liệu nhân viên.

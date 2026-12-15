@@ -12,7 +12,7 @@ import { I18nProvider } from '../../../shared/i18n/I18nProvider';
 
 const renderWithProviders = (ui: React.ReactElement, initialRoute: string = '/') => {
   return render(
-    <I18nProvider initialLocale="vi">
+    <I18nProvider initialLanguage="vi">
       <MemoryRouter initialEntries={[initialRoute]}>
         {ui}
       </MemoryRouter>
@@ -69,7 +69,7 @@ describe('R-INV Frontend Implementation (T112, T113, T115)', () => {
 
       // Validation errors
       expect(await screen.findByText('Họ và tên là bắt buộc.')).toBeInTheDocument();
-      expect(screen.getByText('Email đăng nhập là bắt buộc đối với Đối tác vận chuyển.')).toBeInTheDocument();
+      expect(screen.getByText('Email là bắt buộc.')).toBeInTheDocument();
     });
   });
 
@@ -105,7 +105,7 @@ describe('R-INV Frontend Implementation (T112, T113, T115)', () => {
       expect(screen.getByRole('link', { name: /Đi đến trang quản trị tài khoản ACC-42/i })).toBeInTheDocument();
     });
 
-    it('rejects with neutral error when collision outcome is BLOCKED_ROLE (ADMIN or CARRIER)', async () => {
+    it('rejects with neutral error when collision outcome is BLOCKED_ROLE (ADMIN)', async () => {
       vi.spyOn(accountManagementApiClient, 'listWorkshopLocations').mockResolvedValue([
         { id: 1, code: 'Q1', name: 'Chi nhánh Quận 1', active: true },
       ]);
@@ -125,10 +125,10 @@ describe('R-INV Frontend Implementation (T112, T113, T115)', () => {
 
       await userEvent.click(screen.getByRole('button', { name: /Khởi tạo tài khoản/i }));
 
-      expect(await screen.findByText(/liên kết với vai trò ADMIN hoặc CARRIER/i)).toBeInTheDocument();
+      expect(await screen.findByText(/liên kết với vai trò ADMIN/i)).toBeInTheDocument();
     });
 
-    it('opens MEMBER review modal with DEMO badge, allows JSON export, and blocks retirement with 409 conflict while DEMO/UNAVAILABLE', async () => {
+    it('opens MEMBER review modal, allows JSON export, and disables retirement while unavailable', async () => {
       vi.spyOn(accountManagementApiClient, 'listWorkshopLocations').mockResolvedValue([
         { id: 1, code: 'Q1', name: 'Chi nhánh Quận 1', active: true },
       ]);
@@ -140,28 +140,51 @@ describe('R-INV Frontend Implementation (T112, T113, T115)', () => {
 
       vi.spyOn(accountManagementApiClient, 'reviewMemberReplacement').mockResolvedValue({
         accountId: 99,
-        loginEmail: 'customer@gmail.com',
-        fullName: 'Trần Khách Hàng',
-        phone: '0909999999',
-        status: 'ACTIVE',
-        dataOrigin: 'DEMO',
-        obligationStatus: 'UNAVAILABLE',
-        reviewVersion: 1,
-        sourceVersion: null,
+        accountVersion: 1,
+        normalizedEmail: 'customer@gmail.com',
+        profile: {
+          fullName: 'Trần Khách Hàng',
+          phone: '0909999999',
+          email: 'customer@gmail.com',
+          status: 'ACTIVE',
+        },
         generatedAt: '2026-11-25T10:00:00Z',
         addresses: [
-          { id: 101, receiverName: 'Trần Khách Hàng', phone: '0909999999', detailAddress: '123 Đường Hoa Lan, P2, Phú Nhuận', isDefault: true },
+          {
+            id: 101,
+            recipientName: 'Trần Khách Hàng',
+            phoneNumber: '0909999999',
+            provinceName: 'TP. Hồ Chí Minh',
+            communeName: 'Phường 2, Phú Nhuận',
+            detailAddress: '123 Đường Hoa Lan',
+            isDefault: true,
+          },
         ],
-        serverStoredRetailCart: [
-          { productReference: 'RING-01', variantReference: 'VAR-18K', displayName: 'Nhẫn Vàng 18K Đính Đá', quantity: 1, updatedAt: '2026-11-24T18:00:00Z' },
-        ],
-        retailPurchaseHistory: [
-          { orderId: 'ORD-101', displayCode: 'ML-ORD-101', acceptedAt: '2026-11-20T10:00:00Z', paymentState: 'PAID', fulfilmentState: 'DELIVERED', itemSummary: '1 sản phẩm' },
-        ],
-        workshopBookingHistory: [
-          { bookingId: 'BKG-202', displayCode: 'ML-WS-202', workshopDate: '2026-11-28', sessionTime: '09:00 - 11:30', locationName: 'Chi nhánh Quận 1', status: 'CONFIRMED', seatCount: 2 },
-        ],
-        obligationBlockers: [],
+        retail: {
+          accountId: 99,
+          status: 'UNAVAILABLE',
+          dataOrigin: 'DEMO',
+          sourceVersion: null,
+          observedAt: '2026-11-25T10:00:00Z',
+          cartLines: [
+            { productReference: 'RING-01', variantReference: 'VAR-18K', displayName: 'Nhẫn Vàng 18K Đính Đá', quantity: 1, updatedAt: '2026-11-24T18:00:00Z' },
+          ],
+          orders: [
+            { orderId: 'ORD-101', displayCode: 'ML-ORD-101', acceptedAt: '2026-11-20T10:00:00Z', paymentState: 'PAID', fulfilmentState: 'DELIVERED', itemSummary: '1 sản phẩm' },
+          ],
+          blockingReferences: [],
+        },
+        workshop: {
+          accountId: 99,
+          status: 'UNAVAILABLE',
+          dataOrigin: 'DEMO',
+          sourceVersion: null,
+          observedAt: '2026-11-25T10:00:00Z',
+          bookings: [
+            { bookingReference: 'ML-WS-202', acceptedAt: '2026-11-24T09:00:00Z', serviceState: 'CONFIRMED', financialState: 'PAID', packageSummary: 'Workshop 2 vé' },
+          ],
+          blockingReferences: [],
+        },
       });
 
       renderWithProviders(<InternalAccountCreatePage />);
@@ -179,12 +202,16 @@ describe('R-INV Frontend Implementation (T112, T113, T115)', () => {
       expect(await screen.findByRole('dialog')).toBeInTheDocument();
       expect(screen.getByText(/Đối soát tài khoản MEMBER xung đột email/i)).toBeInTheDocument();
 
-      // DEMO preview badge is prominently displayed
-      expect(screen.getByTestId('demo-preview-badge')).toBeInTheDocument();
-      expect(screen.getByText(/\[DEMO \/ KHÔNG KHẢ DỤNG\] Bản ghi xem thử/i)).toBeInTheDocument();
+      // DEMO banner & obligation status row are not shown
+      expect(screen.queryByTestId('demo-preview-badge')).not.toBeInTheDocument();
+      expect(screen.queryByText(/Trạng thái nghĩa vụ/i)).not.toBeInTheDocument();
 
       // Displays review details
       expect(screen.getByText('ACC-99')).toBeInTheDocument();
+      expect(screen.getByText('customer@gmail.com')).toBeInTheDocument();
+      expect(screen.getAllByText('Trần Khách Hàng').length).toBeGreaterThanOrEqual(1);
+      expect(screen.getByText('0909999999')).toBeInTheDocument();
+      expect(screen.getByText('ACTIVE')).toBeInTheDocument();
       expect(screen.getByText(/123 Đường Hoa Lan/i)).toBeInTheDocument();
       expect(screen.getByText('Nhẫn Vàng 18K Đính Đá')).toBeInTheDocument();
       expect(screen.getByText('ML-ORD-101')).toBeInTheDocument();
@@ -193,13 +220,9 @@ describe('R-INV Frontend Implementation (T112, T113, T115)', () => {
       // Export JSON button exists
       expect(screen.getByTestId('export-json-btn')).toBeInTheDocument();
 
-      // Attempt retirement -> denied with 409 error message
+      // Retirement button is disabled while unavailable
       const retireBtn = screen.getByTestId('retire-member-btn');
-      await userEvent.click(retireBtn);
-
-      expect(
-        await screen.findByText(/Nguồn dữ liệu là DEMO\/UNAVAILABLE hoặc chưa có hàng rào chấp thuận/i)
-      ).toBeInTheDocument();
+      expect(retireBtn).toBeDisabled();
     });
   });
 

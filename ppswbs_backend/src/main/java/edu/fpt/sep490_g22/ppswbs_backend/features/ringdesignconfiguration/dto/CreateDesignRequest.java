@@ -18,7 +18,11 @@ public class CreateDesignRequest {
     private String sourceModelReference;
 
     @NotBlank
-    @Pattern(regexp = "PUBLISHED_MODEL|BLANK")
+    @Pattern(regexp = "PUBLISHED_MODEL|BLANK|BLANK_3D")
     private String startMode;
+
+    @Pattern(regexp = "2D|3D")
+    @Builder.Default
+    private String renderMode = "2D";
 }
 

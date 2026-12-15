@@ -1,11 +1,14 @@
 package edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.dao.AccountAuditEventRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.dao.AccountLocationAssignmentRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.dao.AccountProfileRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.dao.AccountRepository;
+import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.dao.InternalAccountInvitationRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.dao.InternalAccountProvisioningRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.dto.request.InternalAccountCreateRequest;
+import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.dto.request.InternalProvisionableRole;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.entity.Account;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.entity.enums.AccountRole;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.entity.enums.AccountStatus;
@@ -59,6 +62,12 @@ class InternalAccountAdministrationIT {
     @Autowired
     private InternalAccountProvisioningRepository provisioningRepository;
 
+    @Autowired
+    private InternalAccountInvitationRepository invitationRepository;
+
+    @Autowired
+    private AccountAuditEventRepository auditEventRepository;
+
     private String adminToken;
     private Account adminAccount;
 
@@ -87,7 +96,7 @@ class InternalAccountAdministrationIT {
     @DisplayName("US3-1: Staff creation requires exactly 1 location assignment")
     void whenStaffCreatedWithMultipleLocations_thenFailsValidation() throws Exception {
         InternalAccountCreateRequest request = InternalAccountCreateRequest.builder()
-            .role(AccountRole.STAFF)
+            .role(InternalProvisionableRole.STAFF)
             .fullName("Staff Multi Location")
             .phone("0981112233")
             .locationIds(List.of(101L, 102L)) // 2 locations invalid for STAFF
@@ -106,7 +115,7 @@ class InternalAccountAdministrationIT {
     @DisplayName("US3-2: Manager creation succeeds with multiple locations")
     void whenManagerCreatedWithMultipleLocations_thenSucceeds() throws Exception {
         InternalAccountCreateRequest request = InternalAccountCreateRequest.builder()
-            .role(AccountRole.MANAGER)
+            .role(InternalProvisionableRole.MANAGER)
             .email("manager.multi@mland.vn")
             .fullName("Manager Multi Location")
             .phone("0981112233")
@@ -127,7 +136,7 @@ class InternalAccountAdministrationIT {
     @DisplayName("US3-3: Resending invitation enforces 5-minute cooldown")
     void whenResendingInvitationImmediately_thenFailsCooldown() throws Exception {
         InternalAccountCreateRequest request = InternalAccountCreateRequest.builder()
-            .role(AccountRole.STAFF)
+            .role(InternalProvisionableRole.STAFF)
             .email("staff.cooldown@mland.vn")
             .fullName("Staff Cooldown Test")
             .phone("0981112233")
@@ -149,5 +158,78 @@ class InternalAccountAdministrationIT {
                 .header("Authorization", "Bearer " + adminToken))
             .andExpect(status().isConflict())
             .andExpect(jsonPath("$.code").value("INVITATION_COOLDOWN_ACTIVE"));
+    }
+
+    @Test
+    @DisplayName("T144: Rejects out-of-scope, retired, unknown, empty, and null roles with 400 VALIDATION_ERROR and zero side effects")
+    void whenInvalidRoleProvided_thenReturns400ValidationErrorWithZeroSideEffects() throws Exception {
+        long initialAccounts = accountRepository.count();
+        long initialProvisioning = provisioningRepository.count();
+        long initialInvitations = invitationRepository.count();
+        long initialAudits = auditEventRepository.count();
+
+        String[] endpoints = {"/api/v1/internal-accounts", "/api/v1/admin/accounts/internal"};
+        String[] invalidRoles = {"\"MEMBER\"", "\"ADMIN\"", "\"CARRIER\"", "\"UNKNOWN\"", "\"\"", "null"};
+
+        for (String endpoint : endpoints) {
+            for (String roleJson : invalidRoles) {
+                String payload = """
+                    {
+                      "role": %s,
+                      "email": "invalid.role@mland.vn",
+                      "fullName": "Invalid Role User",
+                      "phone": "0981112233",
+                      "locationIds": [101]
+                    }
+                    """.formatted(roleJson);
+
+                mockMvc.perform(post(endpoint)
+                        .header("Authorization", "Bearer " + adminToken)
+                        .header("Idempotency-Key", UUID.randomUUID().toString())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(payload))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+            }
+        }
+
+        assertThat(accountRepository.count()).isEqualTo(initialAccounts);
+        assertThat(provisioningRepository.count()).isEqualTo(initialProvisioning);
+        assertThat(invitationRepository.count()).isEqualTo(initialInvitations);
+        assertThat(auditEventRepository.count()).isEqualTo(initialAudits);
+    }
+
+    @Test
+    @DisplayName("T144: Non-ADMIN caller with invalid role receives 400 VALIDATION_ERROR before verifyAdmin 403")
+    void whenNonAdminProvidesInvalidRole_thenReturns400BeforeVerifyAdmin() throws Exception {
+        String memberUid = "member-" + UUID.randomUUID();
+        String memberToken = "member-token-" + memberUid;
+        accountRepository.save(Account.builder()
+            .firebaseUid(memberUid)
+            .loginEmail("member@mland.vn")
+            .role(AccountRole.MEMBER)
+            .status(AccountStatus.ACTIVE)
+            .version(0L)
+            .build());
+        when(tokenVerificationService.verify(eq(memberToken)))
+            .thenReturn(new VerifiedIdentity(memberUid, "member@mland.vn", true, Instant.now()));
+
+        String payload = """
+            {
+              "role": "MEMBER",
+              "email": "member.role@mland.vn",
+              "fullName": "Member Role User",
+              "phone": "0981112233",
+              "locationIds": [101]
+            }
+            """;
+
+        mockMvc.perform(post("/api/v1/internal-accounts")
+                .header("Authorization", "Bearer " + memberToken)
+                .header("Idempotency-Key", UUID.randomUUID().toString())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(payload))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
     }
 }

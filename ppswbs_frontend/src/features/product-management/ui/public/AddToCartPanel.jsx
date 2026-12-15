@@ -209,7 +209,6 @@ export function AddToCartPanel({ product, returnPath, onAdded, onSizeChange, onB
 
   return (
     <div className="add-to-cart">
-      {sizes}
       <div className="buy-row">
         <label className="buy-label" htmlFor={branchId}>{t('cart.branch')}</label>
         {/* "Chọn chi nhánh" is only the placeholder: hidden from the open list, it cannot be chosen back. */}
@@ -222,6 +221,7 @@ export function AddToCartPanel({ product, returnPath, onAdded, onSizeChange, onB
           ))}
         </select>
       </div>
+      {sizes}
       <div className="buy-row">
         <span className="buy-label">{t('cart.quantity')}</span>
         <div className="buy-quantity">

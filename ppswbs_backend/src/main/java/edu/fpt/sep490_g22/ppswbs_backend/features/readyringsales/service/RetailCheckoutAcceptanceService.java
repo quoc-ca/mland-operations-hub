@@ -34,6 +34,7 @@ public class RetailCheckoutAcceptanceService {
     private final RetailCheckoutQuoteValidator validator;
     private final RetailCheckoutService views;
     private final RetailShipmentCreationService shipmentCreation;
+    private final RetailDeliveryPolicy delivery;
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public CheckoutDtos.GroupedCheckoutView accept(Long memberId, String idempotencyKey,
@@ -96,6 +97,7 @@ public class RetailCheckoutAcceptanceService {
         RetailCart cart, RetailCheckoutQuote quote, SaleContext context, List<BranchVariant> branchVariants) {
         Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
         validator.validate(quote, cart, request, context, now);
+        delivery.requireSameMethodsAtAcceptance(quote);
         Map<Long, SaleVariantFact> facts = context.variants().stream().collect(Collectors.toMap(SaleVariantFact::variantId, fact -> fact));
         Map<Long, Integer> quantitiesByVariant = new HashMap<>();
         Map<BranchVariant, Integer> quantitiesByBranch = new HashMap<>();
@@ -127,6 +129,7 @@ public class RetailCheckoutAcceptanceService {
             remainingDiscount = remainingDiscount.subtract(branchDiscount);
             var order = new RetailOrder(checkout, branch.getLocationId(), branch.getFulfilmentMethod(), decimal(branch.getSubtotal()),
                 decimal(branch.getShippingCharge()), decimal(branchDiscount));
+            order.useDeliveryWindow(branch.getDeliveryWindow());
             if (branch.getRecipientName() != null) {
                 order.setRecipientSnapshot(branch.getRecipientName(), branch.getRecipientPhone(), branch.getRecipientAddress(),
                     branch.getRecipientProvince(), branch.getRecipientDistrict(), branch.getRecipientWard());
@@ -174,8 +177,9 @@ public class RetailCheckoutAcceptanceService {
                     branch.getLocationId()))).toList();
             var selection = new BenefitSelection(SelectionChoice.valueOf(quote.getSelectionChoice()), quote.getVoucherCode(), quote.getRequestedPoints());
             var trusted = new TrustedSourceContext(SourceKind.RETAIL, memberId, now, lines, null, quote.getShippingTotal());
-            // Cash: one FE-06 settlement part per branch order, paid, cancelled or expired on its own (D-011).
-            List<SettlementPart> parts = checkout.isCounterCash() && !zeroTotal ? settlementParts(checkout, quote) : List.of();
+            // One FE-06 settlement part per branch order for every checkout (D-011, D-016, T109): cash orders are paid,
+            // cancelled or expired on their own; every paid order earns when handed over and gives back when cancelled.
+            List<SettlementPart> parts = settlementParts(checkout, quote);
             var accepted = loyalty.reserveAcceptedTransaction(new AcceptedSourceContext(trusted, checkout.getId(), checkout.getVersion(),
                 true, now, deadline, quote.getId(), quote.getTermsDigest(), parts), selection, key);
             if (!accepted.grossAmount().equals(quote.getMerchandiseSubtotal())
@@ -189,7 +193,7 @@ public class RetailCheckoutAcceptanceService {
                     quote.getProgramDiscount(), accepted.pointDiscount(), quote.getPointsDiscount());
                 throw new RetailConflictException("Ưu đãi của đơn vừa thay đổi. Kiểm tra lại tổng tiền rồi bấm Đặt hàng.");
             }
-            if (!parts.isEmpty()) applyPartShares(checkout, accepted.parts());
+            applyPartShares(checkout, accepted.parts());
             if (zeroTotal) {
                 createdHolds.forEach(holds::settle);
                 checkout.markPaid();
@@ -198,8 +202,8 @@ public class RetailCheckoutAcceptanceService {
                 var outcome = new AuthoritativeOutcome(SourceKind.RETAIL, checkout.getId(), "readyringsales",
                     "zero-" + checkout.getId(), checkout.getVersion(), OutcomeKind.RETAIL_ZERO_ACCEPTED,
                     now, deadline, quote.getId(), true, "zero-total:" + checkout.getId());
+                // The points are earned per branch order when it is handed over (T109, RetailBenefitOutcomeService).
                 loyalty.settleAcceptedBenefits(outcome);
-                loyalty.grantEarnedPoints(outcome);
             }
             quote.accept(checkout.getId(), now);
             // Remove only the lines this checkout bought; unselected lines stay in the cart.
@@ -260,10 +264,7 @@ public class RetailCheckoutAcceptanceService {
             if (choice == null || choice.locationId() == null || choices.putIfAbsent(choice.locationId(), choice) != null) return false;
         }
         for (var branch : quote.getBranches()) {
-            var choice = choices.remove(branch.getLocationId());
-            if (choice == null || !Objects.equals(choice.method(), branch.getFulfilmentMethod())
-                || !Objects.equals(choice.shippingQuoteId(), branch.getShippingQuoteId())
-                || !branch.matchesRecipient(choice.recipient())) return false;
+            if (!RetailCheckoutQuoteValidator.choiceMatchesBranch(choices.remove(branch.getLocationId()), branch)) return false;
         }
         return choices.isEmpty();
     }

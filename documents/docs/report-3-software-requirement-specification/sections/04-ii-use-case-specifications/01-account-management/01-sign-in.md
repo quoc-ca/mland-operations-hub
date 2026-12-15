@@ -1,12 +1,8 @@
 ### 1.1 UC-01 Sign In
 
-#### UC Name
-
-UC-01 Sign In
-
 #### Primary Actors
 
-Guest, Member, Staff, Manager, Admin, Carrier
+Guest, Member, Staff, Manager, Admin
 
 #### Secondary Actors
 
@@ -40,8 +36,8 @@ As a user with a platform account, I want to sign in with email and password or 
 ***Step 3.1 The Actor Signs In with Google***
 
 1. The actor selects Sign in with Google.
-2. The system opens the Google sign-in window through Firebase Authentication.
-3. The actor completes the Google sign-in.
+2. The system takes the actor to the Google sign-in page through Firebase Authentication.
+3. The actor completes the Google sign-in and returns to the system.
 4. The use case continues at step 7.
 
 ***Step 5.1 Sign-In Input Is Invalid***
@@ -98,8 +94,7 @@ As a user with a platform account, I want to sign in with email and password or 
 ***Step 9.1 The Actor Came from a Protected Page***
 
 1. The system returns the actor to the requested page on this site.
-2. The system sends a Carrier to the carrier portal instead.
-3. The use case ends with the actor signed in.
+2. The use case ends with the actor signed in.
 
 #### Postconditions
 
