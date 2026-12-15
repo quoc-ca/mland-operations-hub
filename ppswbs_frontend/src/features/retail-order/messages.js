@@ -209,7 +209,7 @@ export const messages = {
     'zone.signIn': 'Đăng nhập bằng tài khoản Quản lý để xem vùng giao nội thành.',
     'zone.province': 'Tỉnh/thành của chi nhánh',
     'zone.noProvince': 'Chi nhánh chưa được cấu hình tỉnh/thành nên chưa chọn được phường nội thành. Mọi đơn giao của chi nhánh đi GHTK.',
-    // FR-08-087: copy derived by Claude (2026-12-12), see ppswbs_frontend/ERROR-LOG.md.
+    // FR-08-087: the branch province code is missing from the current administrative catalogue.
     'zone.provinceMissing': 'Mã tỉnh/thành {code} của chi nhánh không có trong danh mục hành chính đang dùng nên chưa chọn được phường. Mọi đơn giao của chi nhánh đi GHTK cho tới khi tỉnh/thành của chi nhánh được cấu hình lại.',
     'zone.outdated': 'Danh mục hành chính đã được cập nhật. {count} phường chọn theo danh mục cũ không còn được tính là nội thành; các địa chỉ đó đang đi GHTK cho tới khi bạn chọn lại phường và bấm Lưu.',
     'zone.selected': 'Phường nội thành đang chọn ({count})',
