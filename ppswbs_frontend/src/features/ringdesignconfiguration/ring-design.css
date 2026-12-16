@@ -2037,11 +2037,52 @@
 }
 
 .ring-3d-sub1 {
-  grid-column: 1 / 10;
+  grid-column: 1 / 9;
   height: 100vh;
   position: relative;
   overflow: hidden;
   background: #111318;
+}
+
+.ring-3d-floating-back-btn {
+  position: absolute;
+  top: 0.75rem;
+  left: 0.75rem;
+  z-index: 14;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.42rem 0.85rem;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: #0f172a;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
+}
+
+.ring-3d-floating-back-btn:hover {
+  background: #f8fafc;
+}
+
+.ring-3d-canvas-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.35rem 0.7rem;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(15, 23, 42, 0.78);
+  color: #f8fafc;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ring-3d-canvas-action-btn:hover {
+  background: rgba(30, 41, 59, 0.92);
 }
 
 .ring-3d-drag-blocked-banner {
@@ -2065,7 +2106,7 @@
 .ring-3d-summary-trigger-pill {
   position: absolute;
   left: 0.75rem;
-  bottom: 2.35rem;
+  bottom: 0.75rem;
   z-index: 12;
   padding: 0.42rem 0.95rem;
   border-radius: 999px;
@@ -2077,6 +2118,30 @@
   font-weight: 700;
   cursor: pointer;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+}
+
+.ring-3d-guideline-trigger-pill {
+  position: absolute;
+  right: 0.75rem;
+  bottom: 0.75rem;
+  z-index: 12;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.42rem 0.9rem;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(15, 23, 42, 0.85);
+  backdrop-filter: blur(8px);
+  color: #f8fafc;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+}
+
+.ring-3d-guideline-trigger-pill:hover {
+  background: rgba(30, 41, 59, 0.95);
 }
 
 .ring-3d-summary-trigger-pill:hover {
@@ -2178,7 +2243,7 @@
 }
 
 .ring-3d-sub2 {
-  grid-column: 10 / 13;
+  grid-column: 9 / 13;
   height: 100vh;
   overflow-y: auto;
   overflow-x: hidden;
@@ -2188,6 +2253,32 @@
   flex-direction: column;
   gap: 0.75rem;
   padding-bottom: 1.5rem;
+}
+
+.ring-3d-sub2-end-spacer {
+  min-height: 100px;
+  flex-shrink: 0;
+}
+
+.ring-3d-collapse-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.22s ease;
+}
+
+.ring-3d-collapse-body.is-open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.ring-3d-collapse-inner {
+  overflow: hidden;
+  min-height: 0;
+}
+
+.ring-3d-collapse-body.is-open .ring-3d-collapse-inner {
+  overflow: visible;
 }
 
 .ring-3d-sub0 {
@@ -2250,15 +2341,56 @@
   font-size: 0.78rem;
 }
 
+.ring-3d-save-btn-three-fifths {
+  flex: 0 0 60%;
+  max-width: 60%;
+}
+
+.ring-3d-unsaved-inline {
+  flex: 1 1 0;
+  min-width: 0;
+  text-align: center;
+  justify-content: center;
+}
+
+.ring-3d-guest-hint-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.45rem;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  padding: 0.45rem 0.55rem;
+}
+
 .ring-3d-guest-hint {
   margin: 0;
-  font-size: 0.74rem;
+  font-size: 0.75rem;
+  color: #475569;
+  line-height: 1.4;
+}
+
+.ring-3d-guest-hint-close {
+  border: none;
+  background: transparent;
   color: #64748b;
-  line-height: 1.35;
+  font-size: 1rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0.05rem 0.25rem;
+  border-radius: 4px;
+  flex-shrink: 0;
+}
+
+.ring-3d-guest-hint-close:hover {
+  background: #e2e8f0;
+  color: #0f172a;
 }
 
 .ring-3d-sub-section {
   padding: 1.1rem 0.95rem;
+  scroll-margin-top: 76px;
   background: #ffffff;
   border-top: 1px solid #e2e8f0;
   border-bottom: 1px solid #e2e8f0;
@@ -2426,7 +2558,11 @@
   }
 
   .ring-3d-summary-trigger-pill {
-    bottom: 2.25rem;
+    bottom: 0.75rem;
+  }
+
+  .ring-3d-sub2-end-spacer {
+    display: none;
   }
 
   .ring-3d-sub-section {
@@ -3228,5 +3364,74 @@
   .ring-laser-crop-grid {
     grid-template-columns: minmax(0, 1fr);
     gap: 0.85rem;
+  }
+}
+
+/* 3D Guideline Card Positioning & Live Demo Replay */
+.ring-3d-guide-card--viewport {
+  top: 50%;
+  left: 83.3333%;
+  transform: translate(-50%, -50%);
+  width: min(360px, 31vw);
+}
+
+.ring-tab-help-popover-fixed {
+  position: fixed;
+  right: auto;
+  z-index: 1100;
+}
+
+.ring-3d-guide-card--sidebar {
+  top: 50%;
+  left: 33%;
+  transform: translate(-50%, -50%);
+  width: min(440px, 44vw);
+}
+
+.ring-3d-guide-replay-row {
+  display: flex;
+  align-items: center;
+}
+
+.ring-3d-guide-replay-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.4rem 0.8rem;
+  border-radius: 8px;
+  border: 1px solid #bfdbfe;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ring-3d-guide-replay-btn:disabled {
+  opacity: 0.65;
+  cursor: wait;
+}
+
+@media (max-width: 767px) {
+  .ring-3d-guide-card--viewport {
+    top: calc(46vh + 3.9rem);
+    bottom: 0.75rem;
+    left: 0.75rem;
+    right: 0.75rem;
+    transform: none;
+    width: auto;
+    max-height: calc(54vh - 4.65rem);
+    overflow-y: auto;
+  }
+
+  .ring-3d-guide-card--sidebar {
+    top: 3.75rem;
+    bottom: auto;
+    left: 0.75rem;
+    right: 0.75rem;
+    transform: none;
+    width: auto;
+    max-height: 43vh;
+    overflow-y: auto;
   }
 }

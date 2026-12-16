@@ -125,7 +125,7 @@ export class RingSceneManager3d {
 
     const dom = this.renderer.domElement;
     if (!this.readOnly) {
-      dom.addEventListener('pointerdown', this.handlePointerDown);
+      dom.addEventListener('pointerdown', this.handlePointerDown, { capture: true });
       window.addEventListener('pointermove', this.handlePointerMove);
       window.addEventListener('pointerup', this.handlePointerUp);
       window.addEventListener('pointercancel', this.handlePointerUp);
@@ -456,6 +456,7 @@ export class RingSceneManager3d {
         this.syncEngravings(this.currentConfig);
         this.callbacks.onSelectGemstone?.(hitId);
         e.stopPropagation();
+        e.stopImmediatePropagation?.();
         return;
       }
     }
@@ -482,6 +483,7 @@ export class RingSceneManager3d {
         this.syncEngravings(this.currentConfig);
         this.callbacks.onSelectEngraving?.(engravingKey);
         e.stopPropagation();
+        e.stopImmediatePropagation?.();
       }
     }
   };
@@ -577,6 +579,144 @@ export class RingSceneManager3d {
   }
 
   /**
+   * Plays a single non-destructive camera orbit demo for 3D guidelines:
+   * left 15° -> right 30° -> left 15° (origin), then up 15° -> down 30° -> up 15° (origin).
+   */
+  playOrbitDemo(onComplete) {
+    if (this.isDisposed) return;
+    this.stopOrbitDemo({ reset: true });
+
+    const baseOffset = DEFAULT_CAMERA_POS.clone().sub(DEFAULT_TARGET);
+    const baseSpherical = new THREE.Spherical().setFromVector3(baseOffset);
+    const deg15 = THREE.MathUtils.degToRad(15);
+
+    const segments = [
+      { yawStart: 0, yawEnd: -deg15, pitchStart: 0, pitchEnd: 0, duration: 550 },
+      { yawStart: -deg15, yawEnd: deg15, pitchStart: 0, pitchEnd: 0, duration: 900 },
+      { yawStart: deg15, yawEnd: 0, pitchStart: 0, pitchEnd: 0, duration: 550 },
+      { yawStart: 0, yawEnd: 0, pitchStart: 0, pitchEnd: -deg15, duration: 550 },
+      { yawStart: 0, yawEnd: 0, pitchStart: -deg15, pitchEnd: deg15, duration: 900 },
+      { yawStart: 0, yawEnd: 0, pitchStart: deg15, pitchEnd: 0, duration: 550 },
+    ];
+    const totalMs = segments.reduce((sum, s) => sum + s.duration, 0);
+
+    const prevDamping = this.controls.enableDamping;
+    this.controls.enableDamping = false;
+    this.controls.enabled = false;
+    const startTime = performance.now();
+
+    const step = (now) => {
+      if (this.isDisposed) return;
+      const elapsed = now - startTime;
+      if (elapsed >= totalMs) {
+        this.controls.enableDamping = prevDamping;
+        this.controls.enabled = true;
+        this.demoRafId = null;
+        this.resetCamera();
+        onComplete?.();
+        return;
+      }
+
+      let acc = 0;
+      let activeSeg = segments[segments.length - 1];
+      let localT = 1;
+      for (const seg of segments) {
+        if (elapsed <= acc + seg.duration) {
+          activeSeg = seg;
+          localT = (elapsed - acc) / seg.duration;
+          break;
+        }
+        acc += seg.duration;
+      }
+
+      const eased = 0.5 - 0.5 * Math.cos(Math.PI * localT);
+      const yaw = activeSeg.yawStart + (activeSeg.yawEnd - activeSeg.yawStart) * eased;
+      const pitch = activeSeg.pitchStart + (activeSeg.pitchEnd - activeSeg.pitchStart) * eased;
+
+      const s = new THREE.Spherical(
+        baseSpherical.radius,
+        Math.max(0.2, Math.min(Math.PI - 0.2, baseSpherical.phi + pitch)),
+        baseSpherical.theta + yaw,
+      );
+      const nextPos = new THREE.Vector3().setFromSpherical(s).add(DEFAULT_TARGET);
+      this.camera.position.copy(nextPos);
+      this.controls.target.copy(DEFAULT_TARGET);
+      this.camera.lookAt(DEFAULT_TARGET);
+      this.controls.update();
+
+      this.demoRafId = requestAnimationFrame(step);
+    };
+
+    this.demoRafId = requestAnimationFrame(step);
+  }
+
+  stopOrbitDemo({ reset = true } = {}) {
+    if (this.demoRafId != null) {
+      cancelAnimationFrame(this.demoRafId);
+      this.demoRafId = null;
+    }
+    this.controls.enableDamping = true;
+    this.controls.enabled = true;
+    if (reset && !this.isDisposed) {
+      this.resetCamera();
+    }
+  }
+
+  /**
+   * Smoothly rotates the camera to face the ring surface at angle `theta` (radians).
+   */
+  focusCameraOnTheta(theta) {
+    if (this.isDisposed || typeof theta !== 'number' || Number.isNaN(theta)) return;
+    this.stopOrbitDemo({ reset: false });
+
+    const currentOffset = this.camera.position.clone().sub(this.controls.target);
+    const startSpherical = new THREE.Spherical().setFromVector3(currentOffset);
+    const defaultSpherical = new THREE.Spherical().setFromVector3(
+      DEFAULT_CAMERA_POS.clone().sub(DEFAULT_TARGET),
+    );
+
+    const targetTheta = Math.PI / 2 - theta;
+    const rawDelta = targetTheta - startSpherical.theta;
+    const shortestDelta = Math.atan2(Math.sin(rawDelta), Math.cos(rawDelta));
+    const endTheta = startSpherical.theta + shortestDelta;
+    const endPhi = defaultSpherical.phi;
+    const endRadius = startSpherical.radius || defaultSpherical.radius;
+
+    const prevDamping = this.controls.enableDamping;
+    this.controls.enableDamping = false;
+    this.controls.enabled = false;
+    const duration = 450;
+    const startTime = performance.now();
+
+    const step = (now) => {
+      if (this.isDisposed) return;
+      const t = Math.min(1, (now - startTime) / duration);
+      const eased = 0.5 - 0.5 * Math.cos(Math.PI * t);
+
+      const s = new THREE.Spherical(
+        startSpherical.radius + (endRadius - startSpherical.radius) * eased,
+        startSpherical.phi + (endPhi - startSpherical.phi) * eased,
+        startSpherical.theta + (endTheta - startSpherical.theta) * eased,
+      );
+      const nextPos = new THREE.Vector3().setFromSpherical(s).add(DEFAULT_TARGET);
+      this.camera.position.copy(nextPos);
+      this.controls.target.copy(DEFAULT_TARGET);
+      this.camera.lookAt(DEFAULT_TARGET);
+      this.controls.update();
+
+      if (t < 1) {
+        this.demoRafId = requestAnimationFrame(step);
+      } else {
+        this.controls.enableDamping = prevDamping;
+        this.controls.enabled = true;
+        this.demoRafId = null;
+      }
+    };
+
+    this.demoRafId = requestAnimationFrame(step);
+  }
+
+  /**
    * Captures a compressed 320x240 3D snapshot (<= 150 KB) for history cards & chat hover.
    */
   captureSnapshotDataUrl() {
@@ -616,6 +756,10 @@ export class RingSceneManager3d {
 
   dispose() {
     this.isDisposed = true;
+    if (this.demoRafId != null) {
+      cancelAnimationFrame(this.demoRafId);
+      this.demoRafId = null;
+    }
     if (this.rafId !== null) {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
@@ -623,7 +767,7 @@ export class RingSceneManager3d {
 
     const dom = this.renderer.domElement;
     if (!this.readOnly) {
-      dom.removeEventListener('pointerdown', this.handlePointerDown);
+      dom.removeEventListener('pointerdown', this.handlePointerDown, { capture: true });
       window.removeEventListener('pointermove', this.handlePointerMove);
       window.removeEventListener('pointerup', this.handlePointerUp);
       window.removeEventListener('pointercancel', this.handlePointerUp);

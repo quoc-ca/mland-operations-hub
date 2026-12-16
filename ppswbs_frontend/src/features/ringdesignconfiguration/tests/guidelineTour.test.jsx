@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fakeSession, json, mockFetch, renderRoutes } from '../../../test/render';
 import { ringDesignConfigurationRoutes } from '../routes';
 import { GUIDELINE_STORAGE_KEY } from '../ui/Ring2dGuidelineTour';
+import { GUIDELINE_3D_STORAGE_KEY } from '../ui/Ring3dGuidelineTour';
 
 const testRoutes = [
   ...ringDesignConfigurationRoutes,
@@ -29,12 +30,9 @@ const mockOptionsData = {
 };
 
 function setupFetch() {
-  mockFetch([
-    {
-      match: /\/api\/v1\/workshop-ring-design\/packages\/PKG-COUPLE-01\/options/,
-      respond: () => json(mockOptionsData),
-    },
-  ]);
+  mockFetch({
+    'GET /api/v1/workshop-design-options': json(200, mockOptionsData),
+  });
 }
 
 describe('2D Ring Design Guideline Tour & Tab Help Popover', () => {
@@ -133,5 +131,82 @@ describe('2D Ring Design Guideline Tour & Tab Help Popover', () => {
 
     await user.click(screen.getByTestId('open-size-guide-modal-btn'));
     expect(screen.getByTestId('size-guide-modal')).toBeInTheDocument();
+  });
+});
+
+describe('3D Ring Design Guideline Tour, Layout Cleanup & Tab Help', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+    vi.restoreAllMocks();
+  });
+
+  it('auto-opens 8-step 3D guideline tour, auto-expands each sidebar tab, and restores sections on close', async () => {
+    setupFetch();
+    const user = userEvent.setup();
+    renderRoutes(testRoutes, {
+      path: '/design/rings/configure-3d?packageReference=PKG-COUPLE-01',
+      session: fakeSession('signed-out'),
+    });
+
+    await screen.findByTestId('ring-configuration-3d-page');
+    expect(screen.getByTestId('back-3d-btn')).toBeInTheDocument();
+    expect(screen.getByTestId('open-guideline-tour-3d-btn')).toBeInTheDocument();
+    expect(screen.getByTestId('save-and-evaluate-3d-btn')).toHaveClass('ring-3d-save-btn-three-fifths');
+
+    // Step 1: Intro
+    expect(screen.getByTestId('ring-3d-guide-step-intro')).toBeInTheDocument();
+
+    // Step 2: Viewport + Replay button
+    await user.click(screen.getByTestId('ring-3d-guide-next-btn'));
+    expect(screen.getByTestId('ring-3d-guide-step-viewport')).toBeInTheDocument();
+    expect(screen.getByTestId('ring-3d-replay-demo-btn')).toBeInTheDocument();
+
+    // Step 3: Material
+    await user.click(screen.getByTestId('ring-3d-guide-next-btn'));
+    expect(screen.getByTestId('ring-3d-guide-step-material')).toBeInTheDocument();
+    expect(screen.getByTestId('toggle-section-material')).toHaveAttribute('aria-expanded', 'true');
+
+    // Step 4: Profiles
+    await user.click(screen.getByTestId('ring-3d-guide-next-btn'));
+    expect(screen.getByTestId('ring-3d-guide-step-profiles')).toBeInTheDocument();
+    expect(screen.getByTestId('toggle-section-profiles')).toHaveAttribute('aria-expanded', 'true');
+    expect(screen.getByTestId('toggle-section-material')).toHaveAttribute('aria-expanded', 'false');
+
+    // Step 5: Gemstones (was collapsed by default, auto-expands)
+    await user.click(screen.getByTestId('ring-3d-guide-next-btn'));
+    expect(screen.getByTestId('ring-3d-guide-step-gemstones')).toBeInTheDocument();
+    expect(screen.getByTestId('toggle-section-gemstones')).toHaveAttribute('aria-expanded', 'true');
+
+    // Skip closes tour, saves flag, and restores original openSections
+    await user.click(screen.getByTestId('ring-3d-guide-skip-btn'));
+    await waitFor(() => {
+      expect(screen.queryByTestId('ring-3d-guideline-tour')).not.toBeInTheDocument();
+    });
+    expect(localStorage.getItem(GUIDELINE_3D_STORAGE_KEY)).toBe('1');
+    expect(screen.getByTestId('toggle-section-gemstones')).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.getByTestId('toggle-section-material')).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('dismisses 3D guest hint and opens ? help popover on 3D tabs without toggling collapse', async () => {
+    localStorage.setItem(GUIDELINE_3D_STORAGE_KEY, '1');
+    setupFetch();
+    const user = userEvent.setup();
+    renderRoutes(testRoutes, {
+      path: '/design/rings/configure-3d?packageReference=PKG-COUPLE-01',
+      session: fakeSession('signed-out'),
+    });
+
+    await screen.findByTestId('ring-configuration-3d-page');
+    expect(screen.queryByTestId('ring-3d-guideline-tour')).not.toBeInTheDocument();
+
+    expect(screen.getByTestId('guest-hint-3d')).toBeInTheDocument();
+    await user.click(screen.getByTestId('dismiss-guest-hint-3d-btn'));
+    expect(screen.queryByTestId('guest-hint-3d')).not.toBeInTheDocument();
+
+    const helpBtn = screen.getByTestId('tab-help-btn-3d_material');
+    await user.click(helpBtn);
+    expect(screen.getByTestId('tab-help-popover-3d_material')).toBeInTheDocument();
+    expect(screen.getByTestId('toggle-section-material')).toHaveAttribute('aria-expanded', 'true');
   });
 });

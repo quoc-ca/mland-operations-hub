@@ -182,7 +182,7 @@ function CustomImageCard({ item, onUpdate, onRemove, hasStonesOnOuter = false, t
     renderBwPreview(item.cropX || 0, item.cropY || 0, contrast, clamped);
   };
 
-  const handleMouseDown = (e) => {
+  const handlePointerDown = (e) => {
     e.preventDefault();
     setDragActive(true);
     setDragStart({
@@ -196,22 +196,24 @@ function CustomImageCard({ item, onUpdate, onRemove, hasStonesOnOuter = false, t
   useEffect(() => {
     if (!dragActive) return;
 
-    const handleMouseMove = (e) => {
+    const handlePointerMove = (e) => {
       const dx = e.clientX - dragStart.mouseX;
       const dy = e.clientY - dragStart.mouseY;
       updateCropPosition(dragStart.initialCropX + dx, dragStart.initialCropY + dy);
     };
 
-    const handleMouseUp = () => {
+    const handlePointerUp = () => {
       setDragActive(false);
     };
 
-    window.addEventListener('mousemove', handleMouseMove);
-    window.addEventListener('mouseup', handleMouseUp);
+    window.addEventListener('pointermove', handlePointerMove);
+    window.addEventListener('pointerup', handlePointerUp);
+    window.addEventListener('pointercancel', handlePointerUp);
 
     return () => {
-      window.removeEventListener('mousemove', handleMouseMove);
-      window.removeEventListener('mouseup', handleMouseUp);
+      window.removeEventListener('pointermove', handlePointerMove);
+      window.removeEventListener('pointerup', handlePointerUp);
+      window.removeEventListener('pointercancel', handlePointerUp);
     };
   }, [dragActive, dragStart, updateCropPosition]);
 
@@ -350,7 +352,8 @@ function CustomImageCard({ item, onUpdate, onRemove, hasStonesOnOuter = false, t
             {/* Draggable 160x160 Frame */}
             {isLoaded && !loadError && (
               <div
-                onMouseDown={handleMouseDown}
+                onMouseDown={handlePointerDown}
+                onPointerDown={handlePointerDown}
                 data-testid={`crop-frame-${item.id}`}
                 style={{
                   position: 'absolute',
@@ -361,6 +364,7 @@ function CustomImageCard({ item, onUpdate, onRemove, hasStonesOnOuter = false, t
                   border: '2px solid #ef4444',
                   boxShadow: '0 0 0 9999px rgba(0, 0, 0, 0.45)',
                   cursor: dragActive ? 'grabbing' : 'grab',
+                  touchAction: 'none',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',

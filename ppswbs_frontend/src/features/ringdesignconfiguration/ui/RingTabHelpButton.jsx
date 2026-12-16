@@ -2,15 +2,32 @@ import React, { useEffect, useRef, useState } from 'react';
 import RingGuidelineDemo from './RingGuidelineDemo';
 
 /**
- * Interactive ? help popover for each of the 6 drawer tabs.
- * Shows concise purpose, optional fee note, and auto-playing sandboxed demo when supported.
+ * Interactive ? help popover for each tab.
+ * Uses fixed viewport positioning clamped to screen bounds so parent overflow never clips it.
  */
 export default function RingTabHelpButton({ tabId, tabLabel, feeText, demoVariant, tFn }) {
   const [open, setOpen] = useState(false);
+  const [popoverPos, setPopoverPos] = useState(null);
   const wrapRef = useRef(null);
+  const btnRef = useRef(null);
 
   useEffect(() => {
     if (!open) return undefined;
+
+    const updatePosition = () => {
+      const btn = btnRef.current;
+      if (!btn) return;
+      const rect = btn.getBoundingClientRect();
+      const popWidth = Math.min(320, Math.max(220, window.innerWidth - 16));
+      const left = Math.max(8, Math.min(rect.right - popWidth, window.innerWidth - popWidth - 8));
+      const top = Math.min(rect.bottom + 8, window.innerHeight - 180);
+      setPopoverPos({ top, left, width: popWidth });
+    };
+
+    updatePosition();
+    window.addEventListener('resize', updatePosition);
+    window.addEventListener('scroll', updatePosition, true);
+
     const handleOutside = (e) => {
       if (wrapRef.current && !wrapRef.current.contains(e.target)) {
         setOpen(false);
@@ -22,6 +39,8 @@ export default function RingTabHelpButton({ tabId, tabLabel, feeText, demoVarian
     document.addEventListener('mousedown', handleOutside);
     window.addEventListener('keydown', handleKey);
     return () => {
+      window.removeEventListener('resize', updatePosition);
+      window.removeEventListener('scroll', updatePosition, true);
       document.removeEventListener('mousedown', handleOutside);
       window.removeEventListener('keydown', handleKey);
     };
@@ -31,11 +50,15 @@ export default function RingTabHelpButton({ tabId, tabLabel, feeText, demoVarian
   const demoCaption = demoVariant ? tFn(`guide.tab.${tabId}.demoCaption`) : null;
 
   return (
-    <span ref={wrapRef} className="ring-price-tooltip-wrap ring-tab-help-wrap">
+    <span ref={wrapRef} className="ring-price-tooltip-wrap ring-tab-help-wrap" onClick={(e) => e.stopPropagation()}>
       <button
+        ref={btnRef}
         type="button"
         className={`ring-tooltip-trigger ring-tab-help-btn${open ? ' is-open' : ''}`}
-        onClick={() => setOpen((prev) => !prev)}
+        onClick={(e) => {
+          e.stopPropagation();
+          setOpen((prev) => !prev);
+        }}
         aria-expanded={open}
         aria-label={tFn('guide.tab.helpAria', { tab: tabLabel })}
         data-testid={`tab-help-btn-${tabId}`}
@@ -45,7 +68,8 @@ export default function RingTabHelpButton({ tabId, tabLabel, feeText, demoVarian
 
       {open && (
         <div
-          className="ring-tab-help-popover"
+          className="ring-tab-help-popover ring-tab-help-popover-fixed"
+          style={popoverPos ? { top: `${popoverPos.top}px`, left: `${popoverPos.left}px`, width: `${popoverPos.width}px` } : undefined}
           role="dialog"
           aria-label={tFn('guide.tab.helpAria', { tab: tabLabel })}
           data-testid={`tab-help-popover-${tabId}`}

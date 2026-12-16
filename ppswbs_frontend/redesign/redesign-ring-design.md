@@ -127,8 +127,10 @@
 - `height`: `100vh; overflow: hidden`.
 
 #### Sub Div 1 (3D Viewport & Floating Summary)
-- `width`: col 1 - col 9 (`height: 100vh; position: relative; overflow: hidden`).
-- **Canvas 3D (`RingCanvas3D`)**: chiếm `100%` chiều rộng và `100%` chiều cao `Sub Div 1` (`100vh`, bỏ bo góc), nền Three.js tối (`#111318`).
+- `width`: col 1 - col 8 (`height: 100vh; position: relative; overflow: hidden`).
+- **Nút Quay lại (`Back`) nổi góc trên-trái**: nền trắng, bo góc gọn, nằm nổi trên viewport 3D (trên Phone giữ ở `sub div 0`).
+- **Canvas 3D (`RingCanvas3D`)**: chiếm `100%` chiều rộng và `100%` chiều cao `Sub Div 1` (`100vh`, bỏ bo góc), nền Three.js tối (`#111318`). Bỏ dòng chữ chú thích tương tác ở góc dưới-trái (đã chuyển vào Guidelines).
+- **Nút `Hướng dẫn` (`Guidelines`)**: đặt nổi ở góc dưới-phải của viewport 3D.
 - **Nét đứt chia Sector & Đánh số trên mô hình 3D**:
   - Khi `sectorCount > 1`, luôn vẽ các vòng nét đứt màu vàng đậm/dày (`#facc15`, dạng đoạn 3D nổi rõ) ôm sát mặt cắt vòng nhẫn tại từng góc ranh giới `theta_i = i * 2π / N`, **vuông góc với mặt phẳng nằm của nhẫn** (mặt phẳng XZ).
   - Đánh ký tự trực tiếp lên bề mặt ngoài mỗi sector (`S1`, `S2`, `S3`, ...) tại trung điểm góc của sector đó; làm nổi bật sector đang chọn (`selectedSectorIndices`).
@@ -141,19 +143,24 @@
   - **Specs** (số lượng đá, decor, khắc chữ/ảnh)
 
 #### Sub Div 2 (Control Sidebar)
-- `width`: col 10 - col 12 (`height: 100vh; overflow-y: auto; overflow-x: hidden`).
-- Bản thân `Sub Div 2` cuộn dọc độc lập bên trong (không cuộn cả trang); các `sub div` con được giãn cách rõ ràng (`gap` / nền trắng trên nền xám nhạt) và hiển thị đúng 1 ngôn ngữ đang chọn (`en` hoặc `vi`, chuẩn hóa tên option không lẫn Việt–Anh).
-- **Collapse 2 cấp**:
-  - Cấp 1: mỗi `sub div 1..6` đều có nút thu gọn/mở rộng trên header (mặc định mở `Material` và `Ring Size & Profiles`; mặc định thu gọn `Gemstones`, `Decoratives`, `Engraving`, `Laser Images`).
+- `width`: col 9 - col 12 (`4 cols`, `height: 100vh; overflow-y: auto; overflow-x: hidden`).
+- Bản thân `Sub Div 2` cuộn dọc độc lập bên trong (không cuộn cả trang); các `sub div` con được giãn cách rõ ràng (`gap` / nền trắng trên nền xám nhạt) và hiển thị đúng 1 ngôn ngữ đang chọn (`en` hoặc `vi`, chuẩn hóa tên option không lẫn Việt–Anh). Cuối `Sub Div 2` (trên Laptop/Tablet `>= 768px`) có khoảng trắng `250px` sau tab `Laser Images` để báo hiệu hết danh sách điều khiển.
+- **Collapse 2 cấp + Transition mượt**:
+  - Cấp 1: mỗi `sub div 1..6` đều có nút thu gọn/mở rộng trên header kèm transition mượt (mặc định mở `Material` và `Ring Size & Profiles`; mặc định thu gọn `Gemstones`, `Decoratives`, `Engraving`, `Laser Images`) và icon `?` tooltip giải thích tab là gì + cách sử dụng cơ bản.
   - Cấp 2: bên trong `Laser Images`, từng ảnh đã tải lên có nút thu gọn/mở rộng riêng trên header của ảnh (ảnh mới tải lên mặc định mở).
-- Các tooltip `?` giải thích phí/cách tính bung hợp lý để không bị mép trên/phải che khuất.
+- Các tooltip `?` bung hợp lý để không bị mép trên/phải che khuất.
 
 ##### sub div 0 (Sticky Action & Status Bar)
 - `position: sticky; top: 0; z-index: 20` ở đỉnh `Sub Div 2`.
-- Gồm hàng nút:
-  - `Quay lại` (`Back`)
-  - `Save & Evaluate` (disable khi `!clientValidation.isValid` hoặc đang `saving`)
-- Kèm badge `Unsaved` (khi `isDirty`), thông báo lỗi `commandError` / `firstValidationMsg`, và `guestSaveHint` (khi chưa đăng nhập).
+- Nút `Save & Evaluate` kéo **full-width** (disable khi `!clientValidation.isValid` hoặc đang `saving`); bỏ badge `3D Studio · N phần`.
+- Kèm badge `Unsaved` (khi `isDirty`), thông báo lỗi `commandError` / `firstValidationMsg`, và `guestSaveHint` (khi chưa đăng nhập, **cho phép bấm `×` để tắt**).
+
+### Guideline & Live Demo (3D Design)
+- **Trigger**: Tự động bật lần đầu (lưu `localStorage`, ví dụ `ppswbs_3d_guideline_seen_v1`) và mở lại qua nút `Hướng dẫn` (`Guidelines`) ở góc dưới-phải viewport 3D.
+- **Luồng 8 bước**:
+  - **Bước 1 — Giới thiệu**: Mở đầu `Hướng dẫn sử dụng Thiết kế 3D`.
+  - **Bước 2 — 3D Viewport & Live Demo**: Khoanh sáng viewport 3D và chạy **live demo** camera 1 lần: xoay trái `15°` → xoay phải `30°` → xoay trái `15°` về vị trí ban đầu; tiếp tục xoay lên `15°` → xuống `30°` → lên `15°` về vị trí ban đầu. Có nút `Phát lại` (`Replay`) để xem lại; nếu user bỏ qua/đóng/chuyển bước giữa chừng thì dừng demo và reset camera về góc nhìn ban đầu.
+  - **Bước 3–8 — 6 Tab Control Sidebar**: Đi tuần tự qua `Material`, `Ring Size & Profiles`, `Gemstones`, `Decoratives`, `Engraving`, `Laser Images` — tự động scroll sidebar tới từng tab, tự động mở (expand) tab đang giới thiệu và thu gọn lại khi sang bước kế (khôi phục trạng thái ban đầu khi đóng tour).
 
 ##### sub div 1 — Material
 - H3: `Material`

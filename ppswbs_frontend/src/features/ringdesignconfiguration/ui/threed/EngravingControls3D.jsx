@@ -170,37 +170,6 @@ export default function EngravingControls3D({
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(145px, 1fr))', gap: '0.55rem' }}>
           <label style={{ fontSize: '0.75rem', color: '#475569' }}>
-            {t('threed.engTheta', { deg: thetaDeg })}
-            <input
-              type="range"
-              min="0"
-              max="359"
-              value={(thetaDeg + 360) % 360}
-              onChange={(e) =>
-                onMoveEngravingTransform(entry.id, isCustomImage, {
-                  theta: (Number(e.target.value) * Math.PI) / 180,
-                })
-              }
-              data-testid={`engraving-theta-${entry.id}`}
-              style={{ width: '100%' }}
-            />
-          </label>
-          <label style={{ fontSize: '0.75rem', color: '#475569' }}>
-            {t('threed.engVOffset', { v: Number(tr.vOffset || 0).toFixed(2) })}
-            <input
-              type="range"
-              min="-0.38"
-              max="0.38"
-              step="0.02"
-              value={Number(tr.vOffset) || 0}
-              onChange={(e) =>
-                onMoveEngravingTransform(entry.id, isCustomImage, { vOffset: parseFloat(e.target.value) })
-              }
-              data-testid={`engraving-v-${entry.id}`}
-              style={{ width: '100%' }}
-            />
-          </label>
-          <label style={{ fontSize: '0.75rem', color: '#475569' }}>
             {t('threed.engRotation', { deg: Math.round(Number(tr.rotationDeg) || 0) })}
             <input
               type="range"
@@ -251,17 +220,13 @@ export default function EngravingControls3D({
 
       {showEngravingSection && (
         <>
-          <div style={{ fontSize: '0.82rem', color: '#475569', background: '#f8fafc', padding: '0.6rem 0.85rem', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-            ℹ️ {t('threed.engBanner')}
-          </div>
-
           {showSurfaceTextureWarning && (
             <div role="note" data-testid="surface-texture-warning-3d" style={{ padding: '0.65rem 0.85rem', borderRadius: '8px', background: '#fffbeb', border: '1px solid #fcd34d', color: '#92400e', fontSize: '0.82rem' }}>
               {t('threed.engRoughWarning')}
             </div>
           )}
 
-      {/* Standard Text/Symbol Engraving */}
+      {/* Standard Text Engraving */}
       <div style={{ border: '1px solid #e2e8f0', borderRadius: '10px', padding: '0.9rem' }}>
         <label style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', fontWeight: 700, cursor: 'pointer' }}>
           <input
@@ -272,8 +237,8 @@ export default function EngravingControls3D({
           />
           <span>
             {lang === 'en'
-              ? `Standard text & symbol engraving (${items.length}/2)`
-              : `Khắc chữ & ký hiệu chuẩn (${items.length}/2)`}
+              ? `Standard text engraving (${items.length}/2)`
+              : `Khắc chữ tiêu chuẩn (${items.length}/2)`}
           </span>
         </label>
 
@@ -289,16 +254,6 @@ export default function EngravingControls3D({
                 style={{ fontSize: '0.8rem', padding: '0.35rem 0.7rem' }}
               >
                 {t('threed.engAddText', { count: textCount })}
-              </button>
-              <button
-                type="button"
-                className="ring-btn-secondary"
-                disabled={items.length >= 2 || symbolCount >= 2}
-                onClick={() => addItem('SYMBOL', '❤️')}
-                data-testid="add-symbol-engraving-3d"
-                style={{ fontSize: '0.8rem', padding: '0.35rem 0.7rem' }}
-              >
-                {t('threed.engAddSymbol', { count: symbolCount })}
               </button>
             </div>
 

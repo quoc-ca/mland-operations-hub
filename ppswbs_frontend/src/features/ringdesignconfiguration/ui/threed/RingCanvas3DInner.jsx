@@ -36,6 +36,7 @@ export default function RingCanvas3DInner({
   onEngravingMove,
   onDragBlockedChange,
   captureSnapshotRef,
+  demoControllerRef,
   fallbackImageUrl = null,
   height = 460,
 }) {
@@ -51,6 +52,13 @@ export default function RingCanvas3DInner({
     const onFsChange = () => {
       const active = document.fullscreenElement === wrapperRef.current;
       setIsFullscreen(active);
+      if (!active) {
+        try {
+          window.screen?.orientation?.unlock?.();
+        } catch {
+          // Ignore orientation unlock errors
+        }
+      }
       setTimeout(() => managerRef.current?.handleResize(), 50);
     };
     document.addEventListener('fullscreenchange', onFsChange);
@@ -62,14 +70,32 @@ export default function RingCanvas3DInner({
     if (!el) return;
     try {
       if (document.fullscreenElement === el) {
+        try {
+          window.screen?.orientation?.unlock?.();
+        } catch {
+          // Ignore
+        }
         await document.exitFullscreen();
       } else if (el.requestFullscreen) {
         await el.requestFullscreen();
+        try {
+          await window.screen?.orientation?.lock?.('landscape');
+        } catch {
+          // Orientation lock is only supported on some mobile browsers
+        }
       } else {
-        setIsFullscreen((prev) => !prev);
+        setIsFullscreen((prev) => {
+          const next = !prev;
+          setTimeout(() => managerRef.current?.handleResize(), 50);
+          return next;
+        });
       }
     } catch {
-      setIsFullscreen((prev) => !prev);
+      setIsFullscreen((prev) => {
+        const next = !prev;
+        setTimeout(() => managerRef.current?.handleResize(), 50);
+        return next;
+      });
     }
   };
 
@@ -123,6 +149,13 @@ export default function RingCanvas3DInner({
       managerRef.current = manager;
       if (captureSnapshotRef) {
         captureSnapshotRef.current = () => managerRef.current?.captureSnapshotDataUrl() || null;
+      }
+      if (demoControllerRef) {
+        demoControllerRef.current = {
+          play: (onComplete) => managerRef.current?.playOrbitDemo(onComplete),
+          stop: () => managerRef.current?.stopOrbitDemo({ reset: true }),
+          focusTheta: (theta) => managerRef.current?.focusCameraOnTheta(theta),
+        };
       }
       setWebglError(false);
     } catch (err) {
@@ -221,54 +254,14 @@ export default function RingCanvas3DInner({
         <button
           type="button"
           onClick={toggleFullscreen}
-          style={{
-            padding: '0.35rem 0.7rem',
-            borderRadius: '8px',
-            border: '1px solid rgba(255,255,255,0.2)',
-            background: 'rgba(15, 23, 42, 0.78)',
-            color: '#f8fafc',
-            fontSize: '0.78rem',
-            fontWeight: 600,
-            cursor: 'pointer',
-          }}
+          className="ring-3d-canvas-action-btn"
           data-testid="fullscreen-3d-btn"
         >
-          {isFullscreen ? (t('threed.canvasExitFullscreen') || 'Thu nhỏ') : (t('threed.canvasFullscreen') || 'Toàn màn hình')}
+          <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: '1rem' }}>
+            {isFullscreen ? 'fullscreen_exit' : 'fullscreen'}
+          </span>
+          <span>{isFullscreen ? (t('threed.canvasExitFullscreen') || 'Thu nhỏ') : (t('threed.canvasFullscreen') || 'Toàn màn hình')}</span>
         </button>
-        <button
-          type="button"
-          onClick={() => managerRef.current?.resetCamera()}
-          style={{
-            padding: '0.35rem 0.7rem',
-            borderRadius: '8px',
-            border: '1px solid rgba(255,255,255,0.2)',
-            background: 'rgba(15, 23, 42, 0.78)',
-            color: '#f8fafc',
-            fontSize: '0.78rem',
-            fontWeight: 600,
-            cursor: 'pointer',
-          }}
-          data-testid="reset-3d-camera-btn"
-        >
-          {t('threed.canvasReset')}
-        </button>
-      </div>
-      <div
-        style={{
-          position: 'absolute',
-          bottom: '0.55rem',
-          left: '0.65rem',
-          padding: '0.25rem 0.6rem',
-          borderRadius: '6px',
-          background: 'rgba(15, 23, 42, 0.72)',
-          color: '#cbd5e1',
-          fontSize: '0.72rem',
-          pointerEvents: 'none',
-        }}
-      >
-        {readOnly
-          ? t('threed.canvasHintReadOnly')
-          : t('threed.canvasHintInteractive')}
       </div>
     </div>
   );
