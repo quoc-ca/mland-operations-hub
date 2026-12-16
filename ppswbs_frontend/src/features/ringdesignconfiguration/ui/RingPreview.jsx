@@ -39,9 +39,9 @@ export function RingDimensionSliders({
           data-testid="thickness-slider"
         />
         <div className="ring-slider-ticks">
-          <span>1.0 mm ({t('preview.thin')})</span>
+          <span>1.0 mm</span>
           <span>2.0 mm ({t('preview.standard')})</span>
-          <span>3.0 mm ({t('preview.thick')})</span>
+          <span>3.0 mm</span>
         </div>
       </div>
 
@@ -69,9 +69,9 @@ export function RingDimensionSliders({
           data-testid="bandwidth-slider"
         />
         <div className="ring-slider-ticks">
-          <span>1.5 mm ({t('preview.slender')})</span>
-          <span>3.5 mm ({t('preview.medium')})</span>
-          <span>6.0 mm ({t('preview.wide')})</span>
+          <span>1.5 mm</span>
+          <span>3.5 mm</span>
+          <span>6.0 mm</span>
         </div>
       </div>
     </div>

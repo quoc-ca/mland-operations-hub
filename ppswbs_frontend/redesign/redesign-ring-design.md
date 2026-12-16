@@ -6,7 +6,7 @@
 ### Div 0 (Top Action & Status Bar)
 - `width`: col 1 - col 12.
 - Bố cục thanh ngang:
-  - **Bên trái**: nút `Back`, badge trạng thái `DRAFT`, badge `Advisory Estimate`, và badge ngắn `Unsaved` (chỉ hiện khi `isDirty`).
+  - **Bên trái**: nút `Back`, badge trạng thái `DRAFT`, và badge ngắn `Unsaved` (chỉ hiện khi `isDirty`). Bỏ badge `Giá tham khảo` (`Advisory Estimate`).
   - **Bên phải** (`right-align`, 1 dòng không xuống hàng):
     - `Save & Evaluate`
     - `Save & View in Saved Designs`
@@ -40,8 +40,8 @@
   - **Band Shape**
   - **Estimated Weight** (`~g`, kèm chi tiết vượt định mức `3.0 g` hoặc badge đạt định mức)
   - **Gemstones**
-  - **Engraving** (text/symbol + ảnh khắc laser nếu có; ẩn dòng phụ `(+80.000 đ)` khi chưa có nội dung khắc)
-- Kèm dòng **Tổng chi phí ước tính** nổi bật và ghi chú advisory.
+  - **Engraving** (text/symbol + ảnh khắc laser nếu có)
+- Không hiển thị các dòng giá tham khảo/ước tính và **Tổng chi phí ước tính** trên màn thiết kế 2D; giá chỉ hiển thị sau khi bấm **Lưu & Thẩm định** (`Save & Evaluate`).
 
 ### Div 3 (Floating Edge Trigger, 6-Tab Selector Drawer & 6-Col Tab Content Drawer)
 - Không dùng thanh tab dính ở đáy màn hình nữa; `Div 3` hoạt động theo cơ chế **nút trigger nổi cạnh phải + drawer trượt từ phải sang trái** (tương tự cơ chế drawer của `redesign-review-design-request.md`):
@@ -85,7 +85,24 @@
 
 #### Sub div 6 — Tab 6: Laser
 - H3: `Laser` + icon `?` tooltip giải thích phí `+100.000đ/ảnh` (không hiện pill giá).
-- Khắc ảnh Laser (`LaserEngravingImageCropper`): rộng `100%` trong drawer 6-col để dễ crop, chỉnh `contrast` / `sharpness` (`0..100`), chọn `INNER_BAND` / `OUTER_BAND` (tối đa 2 ảnh; chặn đặt `OUTER_BAND` khi nhẫn đang có đá ngoài).
+- **Khắc ảnh Laser (`LaserEngravingImageCropper`)**: rộng `100%` trong drawer 6-col để dễ crop, chỉnh `contrast` / `sharpness` (`0..100`), chọn `INNER_BAND` / `OUTER_BAND` (tối đa 2 ảnh; chặn đặt `OUTER_BAND` khi nhẫn đang có đá ngoài).
+
+### Guideline & Onboarding (2D Design)
+- **Trigger & Persistence**:
+  - Tự động bật lần đầu khi user truy cập trang thiết kế 2D (lưu trạng thái đã xem/bỏ qua vào `localStorage`, ví dụ `ppswbs_2d_guideline_seen_v1`).
+  - Có nút `Bỏ qua` / `×` (hoặc phím `Esc`) để đóng bất kỳ lúc nào; thêm nút icon `?` (`Hướng dẫn` / `Guide`) ở `Div 0` (cạnh badge trạng thái) để user mở lại tour bất cứ lúc nào.
+  - Hỗ trợ song ngữ `vi` / `en` theo `useLanguage()`.
+- **Tour Spotlight 4 bước (màn hình chính)**:
+  - **Bước 1 — Giới thiệu**: Phủ nền tối toàn màn hình (`backdrop`), hiển thị thẻ chào mừng `Guideline sử dụng 2D Design` (mô tả ngắn quy trình thiết kế nhẫn 2D từ khung nhìn -> thông số -> tùy chỉnh trong drawer) cùng nút `Bắt đầu` / `Next` và `Bỏ qua`.
+  - **Bước 2 — Top / Front View & Side View**: Khoanh sáng với viền **nét đứt** quanh khối `Top / Front View` (`Div 1`) và/hoặc `Side View` (`Div 2 > Sub div 1`), phần còn lại giữ nền tối; mô tả chức năng quan sát nhẫn từ trên xuống / mặt cắt và kéo thả vị trí từng viên đá quanh vòng nhẫn. Kèm mini-demo SVG mô phỏng thao tác kéo thả đá (không làm thay đổi `draft` / `isDirty`).
+  - **Bước 3 — Sliders & Ring Size**: Khoanh sáng viền nét đứt quanh `Div 2 > Sub div 2` (tự động `scrollIntoView` nếu đang bị khuất trong vùng cuộn `Div 2`), mô tả chức năng chỉnh độ dày (`Thickness`), bản rộng (`Band Width`), chọn `Ring Size` (`6–29`) và xem quy đổi `Ø / C mm` + bảng Size Guide. Kèm mini-demo mô phỏng thanh trượt (không làm thay đổi `draft` / `isDirty`).
+  - **Bước 4 — Drawer tùy chỉnh 6 Tab**:
+    - Trên **Laptop / Tablet**: khoanh sáng viền nét đứt quanh nút trigger nổi cạnh phải (`Div 3`).
+    - Trên **Phone (`< 768px`)**: khoanh sáng viền nét đứt quanh **Hamburger Menu Bar** ngay dưới `Div 0`.
+    - Mô tả đây là nơi mở 6 tab tùy chỉnh chi tiết (`Materials`, `Band Shape`, `Gemstones`, `Decorative Attachments`, `Engraving`, `Laser`) và nút `Hoàn tất` (`Done`).
+- **Hướng dẫn theo ngữ cảnh trong 6 Tab (Header `?` Tooltip + Demo)**:
+  - Ở header H3 của cả 6 tab trong Drawer (`Materials`, `Band Shape`, `Gemstones`, `Decorative Attachments`, `Engraving`, `Laser`), gắn icon `?` (tích hợp gọn với tooltip phí nếu tab đã có `?`).
+  - Khi bấm/mở `?`: hiển thị tooltip/popover bung xuống dưới mô tả ngắn gọn tab đó là gì, dùng để làm gì (và thông tin phí nếu có), kèm nút **`Xem demo` (`Watch demo`)** cho các tab có tương tác/hiệu ứng minh họa được (`Gemstones`, `Engraving`, `Laser`, `Band Shape`) để phát mini-animation SVG mô phỏng ngay trong popover — hoàn toàn sandboxed, **không** sửa state `draft` hay kích hoạt `isDirty`.
 
 
 ## Tablet (768px - 1023px)

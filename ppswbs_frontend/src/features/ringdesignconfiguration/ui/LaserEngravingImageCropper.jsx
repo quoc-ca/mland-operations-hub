@@ -280,11 +280,11 @@ function CustomImageCard({ item, onUpdate, onRemove, hasStonesOnOuter = false, t
 
       {!isCollapsed && (
         <>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '1rem', alignItems: 'start' }}>
+          <div className="ring-laser-crop-grid">
         {/* Interactive Image Frame selector */}
         <div style={{ minWidth: 0 }}>
-          <div style={{ fontSize: '0.82rem', color: '#64748b', marginBottom: '0.5rem' }}>
-            {t.dragFrameHelp || 'Kéo thả khung viền đỏ 160px x 160px để chọn vùng khắc:'}
+          <div style={{ fontSize: '0.82rem', fontWeight: 600, color: '#334155', marginBottom: '0.4rem' }}>
+            160 × 160 px
           </div>
           <div
             ref={containerRef}
@@ -402,8 +402,8 @@ function CustomImageCard({ item, onUpdate, onRemove, hasStonesOnOuter = false, t
 
         {/* P2: 160x160 Black & White Laser Preview Box */}
         <div style={{ minWidth: 0 }}>
-          <div style={{ fontSize: '0.82rem', fontWeight: 600, color: '#334155', marginBottom: '0.5rem' }}>
-            {t.laserPreviewTitle || 'Bản xem trước khắc laser (Trắng - Đen 160px x 160px):'}
+          <div style={{ fontSize: '0.82rem', fontWeight: 600, color: '#334155', marginBottom: '0.4rem' }}>
+            Laser (160 × 160)
           </div>
 
           <div
@@ -454,9 +454,6 @@ function CustomImageCard({ item, onUpdate, onRemove, hasStonesOnOuter = false, t
               style={{ width: '100%', cursor: 'pointer' }}
               data-testid={`contrast-slider-${item.id}`}
             />
-            <div style={{ fontSize: '0.7rem', color: '#64748b' }}>
-              {t.contrastHelper || '0 - 100, mặc định 50'}
-            </div>
           </div>
 
           {/* Sharpness Slider */}
@@ -475,9 +472,6 @@ function CustomImageCard({ item, onUpdate, onRemove, hasStonesOnOuter = false, t
               style={{ width: '100%', cursor: 'pointer' }}
               data-testid={`sharpness-slider-${item.id}`}
             />
-            <div style={{ fontSize: '0.7rem', color: '#64748b' }}>
-              {t.sharpnessHelper || '0 - 100, mặc định 50'}
-            </div>
           </div>
 
           {/* Placement Picker */}
@@ -711,32 +705,21 @@ export default function LaserEngravingImageCropper({
   };
 
   return (
-    <div style={{ marginTop: '1.25rem', paddingTop: '1.25rem', borderTop: '1px dashed #cbd5e1' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <h3 style={{ fontSize: '1rem', fontWeight: 600, color: '#1e293b', margin: 0 }}>
-              {t.customImageSectionTitle || 'Khắc hình ảnh cá nhân hóa'}
-            </h3>
-            <span
-              style={{
-                fontSize: '0.8rem',
-                background: isImageLimitReached ? '#fee2e2' : '#f1f5f9',
-                color: isImageLimitReached ? '#e11d48' : '#475569',
-                padding: '0.15rem 0.5rem',
-                borderRadius: '999px',
-                fontWeight: 600,
-              }}
-              data-testid="engraving-image-counter"
-            >
-              {(t.imageEngravingCounter || 'Ảnh laser: {count}/2').replace('{count}', customImages.length)}
-            </span>
-          </div>
-          <p style={{ fontSize: '0.85rem', color: '#64748b', margin: '0.25rem 0 0 0' }}>
-            {t.customImageSectionDesc ||
-              'Tải lên ảnh mẫu (chữ ký, logo). Hệ thống chuyển sang màu đen trắng và đóng khung 160px x 160px để bạn chọn vị trí khắc đẹp nhất (tối đa 2 ảnh).'}
-          </p>
-        </div>
+    <div style={{ marginTop: '0.5rem' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem' }}>
+        <span
+          style={{
+            fontSize: '0.8rem',
+            background: isImageLimitReached ? '#fee2e2' : '#f1f5f9',
+            color: isImageLimitReached ? '#e11d48' : '#475569',
+            padding: '0.15rem 0.5rem',
+            borderRadius: '999px',
+            fontWeight: 600,
+          }}
+          data-testid="engraving-image-counter"
+        >
+          {(t.imageEngravingCounter || 'Ảnh laser: {count}/2').replace('{count}', customImages.length)}
+        </span>
       </div>
 
       {/* Hidden file input */}
