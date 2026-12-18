@@ -107,7 +107,7 @@ describe('F11 Member reviews page (/reviews, tabs Chưa đánh giá / Đã đán
 
   it('lists what is left to review with the product name and size, never the internal reference', async () => {
     mockFetch({ [PROFILE]: json(200, { role: 'MEMBER' }), [SOURCES]: json(200, { items: [pendingRing, reviewedRing] }) });
-    open('/reviews');
+    open('/member/reviews');
     expect(await screen.findByText('Nhẫn bạc đính đá Topaz')).toBeInTheDocument();
     expect(screen.getByText('Size 12')).toBeInTheDocument();
     expect(screen.queryByText('ITEM-888')).toBeNull();
@@ -118,7 +118,7 @@ describe('F11 Member reviews page (/reviews, tabs Chưa đánh giá / Đã đán
   it('opens the order review screen from "Đánh giá" on a retail line', async () => {
     const user = userEvent.setup();
     mockFetch({ [PROFILE]: json(200, { role: 'MEMBER' }), [SOURCES]: json(200, { items: [pendingRing] }) });
-    open('/reviews');
+    open('/member/reviews');
     await user.click(await screen.findByRole('button', { name: 'Đánh giá' }));
     expect(await screen.findByRole('heading', { name: 'Đánh giá sản phẩm' })).toBeInTheDocument();
   });
@@ -126,7 +126,7 @@ describe('F11 Member reviews page (/reviews, tabs Chưa đánh giá / Đã đán
   it('shows the Member own reviews in "Đã đánh giá" with the sort, type and star filters', async () => {
     const user = userEvent.setup();
     mockFetch({ [PROFILE]: json(200, { role: 'MEMBER' }), [SOURCES]: json(200, { items: [pendingRing, reviewedRing, reviewedWorkshop] }) });
-    open('/reviews?tab=reviewed');
+    open('/member/reviews?tab=reviewed');
     expect(await screen.findByText('Vàng đẹp')).toBeInTheDocument();
     expect(screen.getByText('Hơi đông')).toBeInTheDocument();
     expect(screen.queryByText('Nhẫn bạc đính đá Topaz')).toBeNull();

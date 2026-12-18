@@ -87,7 +87,7 @@ export default function ReviewDetailPage() {
         <ReviewCard review={review} />
 
         <div className="review-detail-actions">
-          <Link className="button outline" to={canEdit ? '/reviews?tab=reviewed' : '/reviews'}>
+          <Link className="button outline" to={canEdit ? '/member/reviews?tab=reviewed' : '/reviews'}>
             &larr; {t('back')}
           </Link>
           {canEdit && (

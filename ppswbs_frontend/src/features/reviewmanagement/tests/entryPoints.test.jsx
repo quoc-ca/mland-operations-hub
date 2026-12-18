@@ -16,12 +16,20 @@ const open = (path, options) => renderRoutes(reviewManagementRoutes, { path, ...
 describe('who is offered which way into reviewing', () => {
   beforeEach(() => clearRoleCache());
 
-  it('offers a signed-in Member their own sources and no email/phone lookup', async () => {
-    mockFetch({ [PROFILE]: json(200, { role: 'MEMBER' }), [LIST]: empty, [SOURCES]: json(200, { items: [] }) });
+  it('shows public reviews on /reviews for a signed-in Member with a link to /member/reviews', async () => {
+    mockFetch({ [PROFILE]: json(200, { role: 'MEMBER' }), [LIST]: empty });
     open('/reviews');
 
-    // Session 2026-11-23: the Member's /reviews is their own "Chưa đánh giá / Đã đánh giá" page.
-    expect(await screen.findByRole('tab', { name: /Chưa đánh giá/ })).toBeInTheDocument();
+    expect(await screen.findByText('Đánh giá từ khách hàng')).toBeInTheDocument();
+    expect(screen.getByTestId('member-write-review-btn')).toHaveAttribute('href', '/member/reviews');
+  });
+
+  it('offers a signed-in Member their own sources on /member/reviews and no email/phone lookup', async () => {
+    mockFetch({ [PROFILE]: json(200, { role: 'MEMBER' }), [SOURCES]: json(200, { items: [] }) });
+    open('/member/reviews');
+
+    expect(await screen.findByRole('heading', { name: 'Đánh giá của tôi' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /Chưa đánh giá/ })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /Đã đánh giá/ })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Tìm giao dịch đủ điều kiện' })).toBeNull();
   });
@@ -31,7 +39,7 @@ describe('who is offered which way into reviewing', () => {
     open('/reviews', { session: fakeSession('signed-out') });
 
     expect(await screen.findByRole('link', { name: 'Viết đánh giá' })).toBeInTheDocument();
-    expect(screen.getByTestId('guest-write-review-btn')).toHaveAttribute('href', '/login?returnTo=/reviews');
+    expect(screen.getByTestId('guest-write-review-btn')).toHaveAttribute('href', '/login?returnTo=/member/reviews');
     expect(screen.queryByRole('link', { name: 'Tìm giao dịch đủ điều kiện' })).toBeNull();
   });
 
@@ -45,11 +53,11 @@ describe('who is offered which way into reviewing', () => {
     expect(screen.queryByRole('link', { name: 'Viết đánh giá' })).toBeNull();
   });
 
-  it('sends a signed-in Member who opens the Guest lookup to their own list', async () => {
+  it('redirects /reviews/eligible-sources to /member/reviews for a signed-in Member', async () => {
     mockFetch({ [PROFILE]: json(200, { role: 'MEMBER' }), [SOURCES]: json(200, { items: [] }) });
-    open('/reviews/guest/lookup');
+    const { router } = open('/reviews/eligible-sources');
 
-    await waitFor(() => expect(screen.queryByText('Tìm giao dịch đủ điều kiện')).toBeNull());
+    await waitFor(() => expect(router.state.location.pathname).toBe('/member/reviews'));
     expect(await screen.findByText('Bạn không còn sản phẩm hay trải nghiệm nào chờ đánh giá.')).toBeInTheDocument();
   });
 

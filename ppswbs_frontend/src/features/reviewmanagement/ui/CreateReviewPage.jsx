@@ -25,7 +25,7 @@ export default function CreateReviewPage() {
           <Link className="button outline" to="/reviews">
             {t('back')}
           </Link>
-          <Link className="button primary" to="/reviews">
+          <Link className="button primary" to="/member/reviews">
             {t('tabPending')}
           </Link>
         </div>

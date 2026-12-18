@@ -334,7 +334,7 @@ function OrdersContent() {
           {/* Session 2026-11-23: "Đánh giá" opens one review screen for every product of the order; once all are
               reviewed it becomes "Xem đánh giá" (the Member's "Đã đánh giá" tab). */}
           {current === 'COMPLETED' && (reviewLines.get(String(order.id))?.total && !reviewLines.get(String(order.id)).pending
-            ? <Link className="button outline" to="/reviews?tab=reviewed">{t('orders.viewReviews')}</Link>
+            ? <Link className="button outline" to="/member/reviews?tab=reviewed">{t('orders.viewReviews')}</Link>
             : <Link className="button primary" to={`/reviews/orders/${encodeURIComponent(order.id)}`}>{t('orders.review')}</Link>)}
         </div>}
       </article>;

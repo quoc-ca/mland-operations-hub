@@ -86,7 +86,7 @@ export default function OrderReviewPage() {
       resource.reload();
       return;
     }
-    navigate('/reviews?tab=reviewed', { state: { notice: t('orderReviewDone') } });
+    navigate('/member/reviews?tab=reviewed', { state: { notice: t('orderReviewDone') } });
   }
 
   return (
@@ -101,7 +101,7 @@ export default function OrderReviewPage() {
       {resource.data && pending.length === 0 && (
         <div className="empty-state">
           <p>{t('orderReviewNothing')}</p>
-          <Link className="button outline" to="/reviews?tab=reviewed">{t('seeMyReviews')}</Link>
+          <Link className="button outline" to="/member/reviews?tab=reviewed">{t('seeMyReviews')}</Link>
         </div>
       )}
 

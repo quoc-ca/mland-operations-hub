@@ -2,6 +2,7 @@ export const reviewManagementMessages = {
   vi: {
     // Tiêu đề & phụ đề
     publicTitle: 'Đánh giá từ khách hàng',
+    myReviewsTitle: 'Đánh giá của tôi',
     publicSubtitle: 'Chỉ đánh giá PUBLIC được hiển thị và tính vào điểm tổng hợp.',
     lookupTitle: 'Tìm giao dịch đủ điều kiện',
     lookupSubtitle: 'Nhập email hoặc số điện thoại để tìm trải nghiệm có thể đánh giá.',
@@ -196,6 +197,7 @@ export const reviewManagementMessages = {
     closePhotoPreview: 'Close photo',
     // Titles & Subtitles
     publicTitle: 'Customer reviews',
+    myReviewsTitle: 'My reviews',
     publicSubtitle: 'Only PUBLIC reviews are shown and included in the aggregate.',
     lookupTitle: 'Find an eligible transaction',
     lookupSubtitle: 'Enter an email or phone number to find a reviewable experience.',
