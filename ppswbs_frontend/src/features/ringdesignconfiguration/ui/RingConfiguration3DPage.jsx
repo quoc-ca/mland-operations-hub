@@ -3,6 +3,7 @@ import { useParams, useSearchParams, useNavigate } from 'react-router';
 import { useLanguage, useT, useFormat } from '../../../shared/i18n/I18nProvider';
 import { useWorkshopDesignOptions } from '../application/useWorkshopDesignOptions';
 import { useWorkshopDesign3dDraft } from '../application/useWorkshopDesign3dDraft';
+import { useCtrlZShortcut } from '../application/useDraftHistory';
 import { useWorkshopDesignCommand } from '../application/useWorkshopDesignCommand';
 import { useWorkshopRingDesignApi } from '../api/useWorkshopRingDesignApi';
 import { useAuth } from '../../../shared/auth/AuthProvider';
@@ -11,6 +12,11 @@ import {
   useEmailVerificationGate,
 } from '../../accountmanagement';
 import { getStoredGuestSession } from '../api/workshopRingDesignApi';
+import {
+  clearLocalTempDraft,
+  readLocalTempDraft,
+  saveLocalTempDraft,
+} from '../domain/localTempDraftStorage';
 import { getRingCircumferenceMm, getRingDiameterMm, materialCardBackground, MATERIAL_PALETTES } from '../domain/designPreview';
 import { localizeBilingualName, wholeMoney } from '../domain/designFormat';
 import { messages } from '../messages';
@@ -64,8 +70,11 @@ export default function RingConfiguration3DPage() {
   const toggleSection = (key) => setOpenSections((prev) => ({ ...prev, [key]: !prev[key] }));
   const [sizeInput, setSizeInput] = useState('10');
   const [sizeInputError, setSizeInputError] = useState('');
-  const [dismissedGuestHint, setDismissedGuestHint] = useState(false);
   const [showGuidelineTour, setShowGuidelineTour] = useState(false);
+  const [restoredDraftNotice, setRestoredDraftNotice] = useState(false);
+  const [undoAnnouncement, setUndoAnnouncement] = useState('');
+  const hasRestoredTempDraftRef = useRef(false);
+  const restoredForKeyRef = useRef(null);
 
   useEffect(() => {
     try {
@@ -116,6 +125,9 @@ export default function RingConfiguration3DPage() {
   const {
     draft,
     isDirty,
+    canUndo,
+    undo,
+    restoreDraft,
     previewModel,
     clientValidation,
     updateMaterial,
@@ -186,8 +198,65 @@ export default function RingConfiguration3DPage() {
     updateRingSize(String(next));
   };
 
+  // Restore temporary 3D draft saved before login / reload (when not editing an existing saved designId)
   useEffect(() => {
-    if (!options || mode !== 'MODEL' || !modelRef || targetDesignId) return;
+    if (targetDesignId) {
+      hasRestoredTempDraftRef.current = false;
+      setRestoredDraftNotice(false);
+      return;
+    }
+    const scopeKey = `3D:${mode === 'MODEL' && modelRef ? modelRef : 'BLANK'}`;
+    if (restoredForKeyRef.current === scopeKey) return;
+    restoredForKeyRef.current = scopeKey;
+    const stored = readLocalTempDraft({
+      renderMode: '3D',
+      modelRef: mode === 'MODEL' ? modelRef : null,
+    });
+    if (stored?.draft) {
+      hasRestoredTempDraftRef.current = true;
+      restoreDraft(stored.draft, { markDirty: true });
+      setRestoredDraftNotice(true);
+    } else {
+      hasRestoredTempDraftRef.current = false;
+      setRestoredDraftNotice(false);
+    }
+  }, [targetDesignId, mode, modelRef, restoreDraft]);
+
+  // Persist working 3D draft automatically while editing unsaved designs (survives Guest -> Login -> Return)
+  useEffect(() => {
+    if (targetDesignId || !isDirty) return undefined;
+    const timer = setTimeout(() => {
+      saveLocalTempDraft(
+        { renderMode: '3D', modelRef: mode === 'MODEL' ? modelRef : null },
+        draft,
+      );
+    }, 180);
+    return () => clearTimeout(timer);
+  }, [draft, isDirty, targetDesignId, mode, modelRef]);
+
+  const handleUndo = () => {
+    if (!canUndo) return false;
+    const ok = undo();
+    if (ok) {
+      setUndoAnnouncement(`${t.undoAnnounced} (${Date.now() % 1000})`);
+    }
+    return ok;
+  };
+
+  useCtrlZShortcut(handleUndo, !showSizeGuideModal && !showGuidelineTour);
+
+  const handleResetTempDraft = () => {
+    const selectedModel = mode === 'MODEL' && modelRef
+      ? options?.models?.find((m) => m.modelReference === modelRef)
+      : null;
+    hasRestoredTempDraftRef.current = false;
+    clearLocalTempDraft({ renderMode: '3D', modelRef: mode === 'MODEL' ? modelRef : null });
+    resetDraftFromModel(selectedModel && selectedModel.renderMode === '3D' ? selectedModel : null);
+    setRestoredDraftNotice(false);
+  };
+
+  useEffect(() => {
+    if (!options || mode !== 'MODEL' || !modelRef || targetDesignId || hasRestoredTempDraftRef.current) return;
     const selectedModel = options.models?.find((m) => m.modelReference === modelRef);
     if (!selectedModel) return;
     if (selectedModel.renderMode !== '3D') {
@@ -225,6 +294,12 @@ export default function RingConfiguration3DPage() {
 
   const handleSaveAndEvaluate = async () => {
     if (!isAuthenticated) {
+      if (!targetDesignId) {
+        saveLocalTempDraft(
+          { renderMode: '3D', modelRef: mode === 'MODEL' ? modelRef : null },
+          draft,
+        );
+      }
       const returnUrl = `${window.location.pathname}${window.location.search}`;
       navigate(`/login?returnTo=${encodeURIComponent(returnUrl)}`);
       return;
@@ -255,7 +330,10 @@ export default function RingConfiguration3DPage() {
       const snapshotUrl = captureSnapshotRef.current ? captureSnapshotRef.current() : null;
       const payload = getPayloadForSave(snapshotUrl);
       const saved = await executeSave(currentDesignId, payload, currentVersion, true);
-      navigate(`/design/rings/${encodeURIComponent(saved.designId)}`);
+      if (!targetDesignId) {
+        clearLocalTempDraft({ renderMode: '3D', modelRef: mode === 'MODEL' ? modelRef : null });
+      }
+      navigate(`/design/rings/${encodeURIComponent(saved.designId)}?saved=true`);
     } catch (err) {
       if (isEmailNotVerifiedError(err)) {
         openVerificationRequiredNotice();
@@ -388,7 +466,9 @@ export default function RingConfiguration3DPage() {
             <div className="ring-3d-summary-row">
               <span className="ring-3d-summary-label">{t('threed.summaryStructure')}</span>
               <span className="ring-3d-summary-value">
-                {t('threed.summaryStructureValue', { count: draft.sectorCount, size: draft.ringSize, circ: previewModel.circumferenceMm })}
+                {lang === 'en' && draft.sectorCount === 1
+                  ? `1 sector · Size ${draft.ringSize} (${previewModel.circumferenceMm} mm)`
+                  : t('threed.summaryStructureValue', { count: draft.sectorCount, size: draft.ringSize, circ: previewModel.circumferenceMm })}
               </span>
             </div>
             <div className="ring-3d-summary-row">
@@ -416,7 +496,27 @@ export default function RingConfiguration3DPage() {
       <aside className="ring-3d-sub2" data-testid="ring-3d-sub2">
         {/* sub div 0: Sticky Action & Status Bar */}
         <div className="ring-3d-sub0" data-testid="ring-3d-sub0">
-          <div className="ring-3d-sub0-actions">
+          <div
+            className="ring-3d-sub0-actions"
+            role="toolbar"
+            aria-label={lang === 'en' ? '3D design toolbar actions' : 'Thanh công cụ thiết kế 3D'}
+          >
+            <button
+              type="button"
+              className="ring-btn-secondary ring-undo-btn ring-3d-undo-btn"
+              aria-disabled={!canUndo}
+              onClick={() => {
+                if (canUndo) handleUndo();
+              }}
+              aria-label={t.undoAria}
+              title={t.undoAria}
+              data-testid="undo-design-3d-btn"
+            >
+              <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: '1.05rem', lineHeight: 1 }}>
+                undo
+              </span>
+              <span className="ring-3d-undo-label">{t.undoAction}</span>
+            </button>
             <button
               type="button"
               className="ring-btn-primary ring-3d-save-btn ring-3d-save-btn-three-fifths"
@@ -426,12 +526,35 @@ export default function RingConfiguration3DPage() {
             >
               {saving ? t.saving : t.saveAndEvaluate}
             </button>
-            {isDirty && (
-              <span className="ring-status-badge ring-unsaved-badge ring-3d-unsaved-inline" role="status" data-testid="unsaved-badge-3d">
-                {lang === 'en' ? 'Unsaved' : 'Chưa lưu'}
-              </span>
-            )}
           </div>
+          <span className="ring-visually-hidden" role="status" aria-live="polite" data-testid="undo-status-live-3d">
+            {undoAnnouncement ? t.undoAnnounced : ''}
+          </span>
+
+          {restoredDraftNotice && (
+            <div className="ring-thin-banner ring-thin-banner-info ring-temp-draft-banner ring-3d-temp-draft-banner" role="status" data-testid="temp-draft-restored-3d-banner">
+              <span>{t.tempDraftRestored}</span>
+              <div className="ring-temp-draft-banner-actions">
+                <button
+                  type="button"
+                  className="ring-temp-draft-reset-btn"
+                  onClick={handleResetTempDraft}
+                  data-testid="reset-temp-draft-3d-btn"
+                >
+                  {t.resetTempDraft}
+                </button>
+                <button
+                  type="button"
+                  className="ring-thin-banner-close"
+                  onClick={() => setRestoredDraftNotice(false)}
+                  aria-label={tFn('guide.close')}
+                  data-testid="dismiss-restored-draft-3d-btn"
+                >
+                  ×
+                </button>
+              </div>
+            </div>
+          )}
 
           {commandError && (
             <div className="ring-3d-inline-alert" role="alert">
@@ -442,23 +565,6 @@ export default function RingConfiguration3DPage() {
           {firstValidationMsg && (
             <div className="ring-3d-inline-alert" role="alert">
               {firstValidationMsg}
-            </div>
-          )}
-
-          {!isAuthenticated && !dismissedGuestHint && (
-            <div className="ring-3d-guest-hint-row" data-testid="guest-hint-3d">
-              <p className="ring-3d-guest-hint">
-                {t('threed.guestSaveHint')}
-              </p>
-              <button
-                type="button"
-                className="ring-3d-guest-hint-close"
-                onClick={() => setDismissedGuestHint(true)}
-                aria-label={tFn('guide.close')}
-                data-testid="dismiss-guest-hint-3d-btn"
-              >
-                ×
-              </button>
             </div>
           )}
         </div>

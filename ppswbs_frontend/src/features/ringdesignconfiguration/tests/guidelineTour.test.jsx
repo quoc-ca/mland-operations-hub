@@ -112,7 +112,7 @@ describe('2D Ring Design Guideline Tour & Tab Help Popover', () => {
     expect(screen.queryByTestId('unsaved-badge')).not.toBeInTheDocument();
   });
 
-  it('allows dismissing guest login notice and shows updated history button label', async () => {
+  it('keeps guest temp-save silent (no banner or unsaved badge) and shows updated save button label', async () => {
     localStorage.setItem(GUIDELINE_STORAGE_KEY, '1');
     setupFetch();
     const user = userEvent.setup();
@@ -122,12 +122,12 @@ describe('2D Ring Design Guideline Tour & Tab Help Popover', () => {
     });
 
     await screen.findByTestId('ring-configuration-page');
-    expect(screen.getByTestId('save-and-go-history-btn')).toHaveTextContent('Lưu & Xem lịch sử');
+    expect(screen.queryByTestId('save-and-go-history-btn')).not.toBeInTheDocument();
+    expect(screen.getByTestId('save-and-evaluate-btn')).toHaveTextContent('Lưu & Thẩm định');
+    expect(screen.getByTestId('undo-design-btn')).toBeInTheDocument();
 
-    const guestBanner = screen.getByTestId('guest-preview-banner');
-    expect(guestBanner).toBeInTheDocument();
-    await user.click(screen.getByTestId('dismiss-guest-banner-btn'));
     expect(screen.queryByTestId('guest-preview-banner')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('unsaved-badge')).not.toBeInTheDocument();
 
     await user.click(screen.getByTestId('open-size-guide-modal-btn'));
     expect(screen.getByTestId('size-guide-modal')).toBeInTheDocument();
@@ -188,7 +188,7 @@ describe('3D Ring Design Guideline Tour, Layout Cleanup & Tab Help', () => {
     expect(screen.getByTestId('toggle-section-material')).toHaveAttribute('aria-expanded', 'true');
   });
 
-  it('dismisses 3D guest hint and opens ? help popover on 3D tabs without toggling collapse', async () => {
+  it('keeps 3D guest temp-save silent (no guest hint or unsaved tag) and opens ? help popover without toggling collapse', async () => {
     localStorage.setItem(GUIDELINE_3D_STORAGE_KEY, '1');
     setupFetch();
     const user = userEvent.setup();
@@ -200,9 +200,10 @@ describe('3D Ring Design Guideline Tour, Layout Cleanup & Tab Help', () => {
     await screen.findByTestId('ring-configuration-3d-page');
     expect(screen.queryByTestId('ring-3d-guideline-tour')).not.toBeInTheDocument();
 
-    expect(screen.getByTestId('guest-hint-3d')).toBeInTheDocument();
-    await user.click(screen.getByTestId('dismiss-guest-hint-3d-btn'));
+    // Mutate ring size and verify neither guest-hint-3d nor unsaved-badge-3d is displayed
+    await user.click(screen.getByTestId('ring-size-increase-3d'));
     expect(screen.queryByTestId('guest-hint-3d')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('unsaved-badge-3d')).not.toBeInTheDocument();
 
     const helpBtn = screen.getByTestId('tab-help-btn-3d_material');
     await user.click(helpBtn);

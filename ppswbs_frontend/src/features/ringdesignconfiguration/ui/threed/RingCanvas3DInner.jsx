@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { useT } from '../../../../shared/i18n/I18nProvider';
+import { useLanguage, useT } from '../../../../shared/i18n/I18nProvider';
 import { useHttp } from '../../../../shared/api/useHttp';
 import ProtectedMediaImg from '../../../../shared/ui/ProtectedMediaImg';
 import { messages } from '../../messages';
@@ -40,6 +40,8 @@ export default function RingCanvas3DInner({
   fallbackImageUrl = null,
   height = 460,
 }) {
+  const { language } = useLanguage();
+  const lang = language === 'en' ? 'en' : 'vi';
   const t = useT(messages);
   const request = useHttp();
   const wrapperRef = useRef(null);
@@ -217,7 +219,12 @@ export default function RingCanvas3DInner({
           <div style={{ fontSize: '2.5rem', marginBottom: '0.5rem' }}>💍</div>
         )}
         <p style={{ fontSize: '0.85rem', marginTop: '0.5rem', color: '#94a3b8' }}>
-          {t('threed.canvasFallback', { count: config?.sectors?.length || config?.sectorCount || 1 })}
+          {(() => {
+            const count = config?.sectors?.length || config?.sectorCount || 1;
+            return lang === 'en' && count === 1
+              ? '3D Ring Model (1 sector)'
+              : t('threed.canvasFallback', { count });
+          })()}
         </p>
       </div>
     );

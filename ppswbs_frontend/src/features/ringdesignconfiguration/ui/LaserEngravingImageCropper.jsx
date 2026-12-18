@@ -1,4 +1,5 @@
 import React, { useRef, useState, useEffect, useCallback } from 'react';
+import { useLanguage } from '../../../shared/i18n/I18nProvider';
 
 /**
  * Converts a 160x160 slice of an image to high-contrast black-and-white (monochrome laser engraving)
@@ -104,6 +105,8 @@ export function generateBwLaserPreview(imgElement, cropX, cropY, frameSize = 160
  * Single image crop card with draggable 160x160 selector and B&W laser preview.
  */
 function CustomImageCard({ item, onUpdate, onRemove, hasStonesOnOuter = false, t, hidePriceBadge = false, collapsible = false }) {
+  const { language } = useLanguage();
+  const lang = language === 'en' ? 'en' : 'vi';
   const imgRef = useRef(null);
   const containerRef = useRef(null);
   const [isCollapsed, setIsCollapsed] = useState(false);
@@ -259,7 +262,9 @@ function CustomImageCard({ item, onUpdate, onRemove, hasStonesOnOuter = false, t
             style={{ fontWeight: 600, color: '#1e293b', fontSize: '0.86rem', cursor: collapsible ? 'pointer' : 'default' }}
             onClick={() => collapsible && setIsCollapsed((prev) => !prev)}
           >
-            {t.imageItemPrefix ? `${t.imageItemPrefix} #${item.id}` : `Ảnh khắc #${item.id}`}
+            {t?.imageItemPrefix
+              ? `${t.imageItemPrefix} #${item.id}`
+              : (lang === 'en' ? `Laser Image #${item.id}` : `Ảnh khắc #${item.id}`)}
           </span>
         </div>
         <button
@@ -276,7 +281,7 @@ function CustomImageCard({ item, onUpdate, onRemove, hasStonesOnOuter = false, t
           }}
           data-testid={`remove-image-${item.id}`}
         >
-          {t.deleteCustomImageBtn || 'Xóa ảnh'}
+          {t?.deleteCustomImageBtn || (lang === 'en' ? 'Remove image' : 'Xóa ảnh')}
         </button>
       </div>
 
@@ -314,7 +319,7 @@ function CustomImageCard({ item, onUpdate, onRemove, hasStonesOnOuter = false, t
                 }}
                 data-testid={`image-error-${item.id}`}
               >
-                <div>{t.imageLoadError || 'Không thể tải ảnh khắc.'}</div>
+                <div>{t?.imageLoadError || (lang === 'en' ? 'Could not load engraving image.' : 'Không thể tải ảnh khắc.')}</div>
                 <button
                   type="button"
                   onClick={handleRetry}
@@ -328,7 +333,7 @@ function CustomImageCard({ item, onUpdate, onRemove, hasStonesOnOuter = false, t
                   }}
                   data-testid={`retry-load-image-${item.id}`}
                 >
-                  {t.imageRetry || 'Thử lại'}
+                  {t?.imageRetry || (lang === 'en' ? 'Retry' : 'Thử lại')}
                 </button>
               </div>
             ) : (
@@ -426,7 +431,9 @@ function CustomImageCard({ item, onUpdate, onRemove, hasStonesOnOuter = false, t
             data-testid={`laser-preview-${item.id}`}
           >
             {loadError ? (
-              <span style={{ fontSize: '0.75rem', color: '#e11d48' }}>Lỗi tải ảnh</span>
+              <span style={{ fontSize: '0.75rem', color: '#e11d48' }}>
+                {lang === 'en' ? 'Image load error' : 'Lỗi tải ảnh'}
+              </span>
             ) : previewUrl ? (
               <img
                 src={previewUrl}
@@ -434,7 +441,9 @@ function CustomImageCard({ item, onUpdate, onRemove, hasStonesOnOuter = false, t
                 style={{ width: '160px', height: '160px', imageRendering: 'pixelated' }}
               />
             ) : (
-              <span style={{ fontSize: '0.75rem', color: '#94a3b8' }}>Đang tải...</span>
+              <span style={{ fontSize: '0.75rem', color: '#94a3b8' }}>
+                {lang === 'en' ? 'Loading...' : 'Đang tải...'}
+              </span>
             )}
           </div>
         </div>
@@ -445,7 +454,7 @@ function CustomImageCard({ item, onUpdate, onRemove, hasStonesOnOuter = false, t
           {/* Contrast Slider */}
           <div data-testid={`contrast-slider-container-${item.id}`}>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem', fontWeight: 500, color: '#334155', marginBottom: '0.25rem' }}>
-              <span>{t.contrastLabel || 'Độ tương phản'}</span>
+              <span>{t?.contrastLabel || (lang === 'en' ? 'Contrast' : 'Độ tương phản')}</span>
               <span data-testid={`contrast-value-${item.id}`}>{contrast}</span>
             </div>
             <input
@@ -463,7 +472,7 @@ function CustomImageCard({ item, onUpdate, onRemove, hasStonesOnOuter = false, t
           {/* Sharpness Slider */}
           <div style={{ marginTop: '0.5rem' }} data-testid={`sharpness-slider-container-${item.id}`}>
             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem', fontWeight: 500, color: '#334155', marginBottom: '0.25rem' }}>
-              <span>{t.sharpnessLabel || 'Độ sắc nét'}</span>
+              <span>{t?.sharpnessLabel || (lang === 'en' ? 'Sharpness' : 'Độ sắc nét')}</span>
               <span data-testid={`sharpness-value-${item.id}`}>{sharpness}</span>
             </div>
             <input
@@ -481,7 +490,7 @@ function CustomImageCard({ item, onUpdate, onRemove, hasStonesOnOuter = false, t
           {/* Placement Picker */}
           <div style={{ marginTop: '0.75rem' }}>
             <div style={{ fontSize: '0.8rem', fontWeight: 500, color: '#475569', marginBottom: '0.35rem' }}>
-              {t.engravingPlacementLabel || 'Vị trí khắc'}
+              {t?.engravingPlacementLabel || (lang === 'en' ? 'Engraving placement' : 'Vị trí khắc')}
             </div>
             <div className="ring-pills-row" style={{ gap: '0.5rem', alignItems: 'center' }}>
               <button
@@ -491,7 +500,7 @@ function CustomImageCard({ item, onUpdate, onRemove, hasStonesOnOuter = false, t
                 style={{ padding: '0.35rem 0.65rem', fontSize: '0.8rem' }}
                 data-testid={`placement-inner-${item.id}`}
               >
-                {t.innerBand || 'Lòng trong'}
+                {t?.innerBand || (lang === 'en' ? 'Inner band' : 'Lòng trong')}
               </button>
               <button
                 type="button"
@@ -509,18 +518,20 @@ function CustomImageCard({ item, onUpdate, onRemove, hasStonesOnOuter = false, t
                 }}
                 data-testid={`placement-outer-${item.id}`}
               >
-                {t.outerBand || 'Mặt ngoài'}
+                {t?.outerBand || (lang === 'en' ? 'Outer band' : 'Mặt ngoài')}
               </button>
               {hasStonesOnOuter && (
                 <span
                   className="ring-tooltip-trigger"
                   tabIndex={0}
-                  aria-label="Do mẫu thiết kế có đính đá ở ngoài nên không thể khắc lazer"
+                  aria-label={lang === 'en' ? 'Outer band laser engraving is unavailable when stones are placed outside' : 'Do mẫu thiết kế có đính đá ở ngoài nên không thể khắc lazer'}
                   data-testid={`custom-img-outer-blocked-${item.id}`}
                 >
                   i
                   <span className="ring-tooltip-box">
-                    Do mẫu thiết kế có đính đá ở ngoài nên không thể khắc lazer
+                    {lang === 'en'
+                      ? 'Outer band laser engraving is unavailable when stones are placed outside.'
+                      : 'Do mẫu thiết kế có đính đá ở ngoài nên không thể khắc lazer'}
                   </span>
                 </span>
               )}
@@ -537,36 +548,42 @@ const SAMPLE_PRESETS = [
   {
     id: 'clover',
     label: 'Cỏ 4 lá',
+    labelEn: 'Four-leaf clover',
     icon: 'eco',
     svg: `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160"><rect width="160" height="160" fill="#FFFFFF"/><path d="M80,80 C60,40 30,50 40,75 C48,90 70,85 80,80 C60,120 30,110 40,85 C48,70 70,75 80,80 C100,120 130,110 120,85 C112,70 90,75 80,80 C100,40 130,50 120,75 C112,90 90,85 80,80 Z" fill="#000000"/><path d="M80,80 Q84,125 76,145 Q80,145 84,125 Z" fill="#000000"/></svg>`,
   },
   {
     id: 'heart',
     label: 'Trái tim',
+    labelEn: 'Heart',
     icon: 'favorite',
     svg: `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160"><rect width="160" height="160" fill="#FFFFFF"/><path d="M80,135 C25,95 20,48 55,38 C72,33 80,52 80,52 C80,52 88,33 105,38 C140,48 135,95 80,135 Z" fill="#000000"/></svg>`,
   },
   {
     id: 'sun',
     label: 'Mặt trời',
+    labelEn: 'Sun',
     icon: 'light_mode',
     svg: `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160"><rect width="160" height="160" fill="#FFFFFF"/><circle cx="80" cy="80" r="28" fill="#000000"/><g stroke="#000000" stroke-width="7" stroke-linecap="round"><line x1="80" y1="22" x2="80" y2="40"/><line x1="80" y1="120" x2="80" y2="138"/><line x1="22" y1="80" x2="40" y2="80"/><line x1="120" y1="80" x2="138" y2="80"/><line x1="39" y1="39" x2="52" y2="52"/><line x1="108" y1="108" x2="121" y2="121"/><line x1="39" y1="121" x2="52" y2="108"/><line x1="108" y1="52" x2="121" y2="39"/></g></svg>`,
   },
   {
     id: 'moon',
     label: 'Mặt trăng',
+    labelEn: 'Crescent moon',
     icon: 'dark_mode',
     svg: `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160"><rect width="160" height="160" fill="#FFFFFF"/><path d="M92,30 C52,38 38,76 48,110 C58,132 84,138 108,128 C76,120 68,76 92,30 Z" fill="#000000"/></svg>`,
   },
   {
     id: 'star',
     label: 'Ngôi sao',
+    labelEn: 'Star',
     icon: 'star',
     svg: `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160"><rect width="160" height="160" fill="#FFFFFF"/><polygon points="80,26 96,65 138,67 105,92 117,132 80,108 43,132 55,92 22,67 64,65" fill="#000000"/></svg>`,
   },
   {
     id: 'infinity',
     label: 'Vô cực',
+    labelEn: 'Infinity',
     icon: 'all_inclusive',
     svg: `<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160"><rect width="160" height="160" fill="#FFFFFF"/><path d="M80,80 C60,52 32,52 32,80 C32,108 60,108 80,80 C100,52 128,52 128,80 C128,108 100,108 80,80 Z" fill="none" stroke="#000000" stroke-width="14" stroke-linecap="round"/></svg>`,
   },
@@ -609,6 +626,8 @@ export default function LaserEngravingImageCropper({
   hidePriceBadge = false,
   collapsibleItems = false,
 }) {
+  const { language } = useLanguage();
+  const lang = language === 'en' ? 'en' : 'vi';
   const fileInputRef = useRef(null);
   const isImageLimitReached = customImages.length >= 2;
 
@@ -616,7 +635,7 @@ export default function LaserEngravingImageCropper({
     const newId = `img-${Date.now().toString().slice(-4)}`;
     const newItem = {
       id: newId,
-      name: label || `Ảnh khắc #${customImages.length + 1}`,
+      name: label || (lang === 'en' ? `Laser image #${customImages.length + 1}` : `Ảnh khắc #${customImages.length + 1}`),
       imageUrl: finalUrl,
       previewDataUrl: finalUrl,
       processedPreviewReference: finalUrl,
@@ -639,7 +658,7 @@ export default function LaserEngravingImageCropper({
   const handleSelectPreset = (preset) => {
     if (isImageLimitReached) return;
     convertSvgToPngDataUrl(preset.svg, (dataUrl) => {
-      appendCustomImage(dataUrl, preset.label);
+      appendCustomImage(dataUrl, lang === 'en' ? preset.labelEn : preset.label);
     });
   };
 
@@ -648,7 +667,11 @@ export default function LaserEngravingImageCropper({
     if (!file) return;
 
     if (file.size > 5 * 1024 * 1024) {
-      alert('Kích thước ảnh vượt quá giới hạn 5 MB. Vui lòng chọn tệp nhỏ hơn 5 MB.');
+      alert(
+        lang === 'en'
+          ? 'Image size exceeds the 5 MB limit. Please choose a file smaller than 5 MB.'
+          : 'Kích thước ảnh vượt quá giới hạn 5 MB. Vui lòng chọn tệp nhỏ hơn 5 MB.'
+      );
       if (fileInputRef.current) {
         fileInputRef.current.value = '';
       }
@@ -739,36 +762,41 @@ export default function LaserEngravingImageCropper({
       {/* Preset sample icons gallery */}
       <div style={{ marginTop: '0.75rem', marginBottom: '0.75rem', background: '#f8fafc', padding: '0.75rem', borderRadius: 8, border: '1px solid #e2e8f0' }}>
         <div style={{ fontSize: '0.82rem', fontWeight: 600, color: '#475569', marginBottom: '0.5rem' }}>
-          Hoặc chọn biểu tượng mẫu có sẵn (Khắc nhanh):
+          {lang === 'en'
+            ? 'Or choose a preset symbol (Quick engrave):'
+            : 'Hoặc chọn biểu tượng mẫu có sẵn (Khắc nhanh):'}
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem' }}>
-          {SAMPLE_PRESETS.map((preset) => (
-            <button
-              type="button"
-              key={preset.id}
-              onClick={() => handleSelectPreset(preset)}
-              disabled={isImageLimitReached}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '0.35rem',
-                padding: '0.35rem 0.65rem',
-                background: '#ffffff',
-                border: '1px solid #cbd5e1',
-                borderRadius: 6,
-                fontSize: '0.85rem',
-                color: '#1e293b',
-                cursor: isImageLimitReached ? 'not-allowed' : 'pointer',
-                opacity: isImageLimitReached ? 0.5 : 1,
-                transition: 'all 0.15s ease',
-              }}
-              data-testid={`preset-engraving-${preset.id}`}
-              title={`Khắc laser mẫu ${preset.label}`}
-            >
-              <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: '1rem', lineHeight: 1 }}>{preset.icon}</span>
-              <span>{preset.label}</span>
-            </button>
-          ))}
+          {SAMPLE_PRESETS.map((preset) => {
+            const presetLabel = lang === 'en' ? preset.labelEn : preset.label;
+            return (
+              <button
+                type="button"
+                key={preset.id}
+                onClick={() => handleSelectPreset(preset)}
+                disabled={isImageLimitReached}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.35rem',
+                  padding: '0.35rem 0.65rem',
+                  background: '#ffffff',
+                  border: '1px solid #cbd5e1',
+                  borderRadius: 6,
+                  fontSize: '0.85rem',
+                  color: '#1e293b',
+                  cursor: isImageLimitReached ? 'not-allowed' : 'pointer',
+                  opacity: isImageLimitReached ? 0.5 : 1,
+                  transition: 'all 0.15s ease',
+                }}
+                data-testid={`preset-engraving-${preset.id}`}
+                title={lang === 'en' ? `Quick laser engrave: ${presetLabel}` : `Khắc laser mẫu ${presetLabel}`}
+              >
+                <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: '1rem', lineHeight: 1 }}>{preset.icon}</span>
+                <span>{presetLabel}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -794,7 +822,7 @@ export default function LaserEngravingImageCropper({
           data-testid="upload-engraving-image-btn"
         >
           <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: '1.05rem', lineHeight: 1 }}>add_a_photo</span>
-          <span>{t.uploadCustomImageBtn || 'Tải ảnh lên để khắc laser'}</span>
+          <span>{t?.uploadCustomImageBtn || (lang === 'en' ? 'Upload image for laser engraving' : 'Tải ảnh lên để khắc laser')}</span>
         </button>
 
         {isImageLimitReached && (
@@ -802,7 +830,7 @@ export default function LaserEngravingImageCropper({
             style={{ color: '#e11d48', fontSize: '0.85rem', marginTop: '0.25rem', fontWeight: 500 }}
             data-testid="image-engraving-limit-message"
           >
-            {t.imageEngravingLimitReached || 'Đã đạt tối đa 2 ảnh khắc laser.'}
+            {t?.imageEngravingLimitReached || (lang === 'en' ? 'Maximum of 2 laser images reached.' : 'Đã đạt tối đa 2 ảnh khắc laser.')}
           </div>
         )}
       </div>

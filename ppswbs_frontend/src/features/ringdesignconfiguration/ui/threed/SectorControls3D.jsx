@@ -91,7 +91,7 @@ export default function SectorControls3D({
                 fontSize: '0.85rem',
               }}
             >
-              {t('threed.sectorUnit', { n })}
+              {n === 1 && lang === 'en' ? '1 sector' : t('threed.sectorUnit', { n })}
             </button>
           ))}
         </div>
