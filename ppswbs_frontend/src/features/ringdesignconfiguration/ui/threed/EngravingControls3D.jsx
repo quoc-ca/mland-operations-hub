@@ -332,53 +332,50 @@ export default function EngravingControls3D({
           <LaserEngravingImageCropper
             customImages={customImages}
             onChangeCustomImages={(nextImages) => {
-              const normalized = (nextImages || []).map((im, idx) => ({
-                ...im,
-                transform: im.transform || {
-                  theta: idx === 0 ? Math.PI : Math.PI / 2,
-                  vOffset: 0,
-                  rotationDeg: 0,
-                  scale: 1.0,
-                },
-              }));
+              setPlacementNotice('');
+              const prevById = new Map(customImages.map((im) => [im.id, im]));
+              const normalized = (nextImages || []).map((im, idx) => {
+                const prev = prevById.get(im.id);
+                const base = {
+                  ...im,
+                  transform: im.transform || prev?.transform || {
+                    theta: idx === 0 ? Math.PI : Math.PI / 2,
+                    vOffset: 0,
+                    rotationDeg: 0,
+                    scale: 1.0,
+                  },
+                };
+                const switchedToOuter =
+                  base.placement === 'OUTER_BAND' && (!prev || prev.placement !== 'OUTER_BAND');
+                if (switchedToOuter && hasStones) {
+                  const validSlot = onAutoPlaceOuterEngraving(base, true);
+                  if (!validSlot) {
+                    setPlacementNotice(t('threed.engNoOuterImgSlot'));
+                    return { ...base, placement: prev?.placement || 'INNER_BAND' };
+                  }
+                  return { ...base, transform: validSlot };
+                }
+                return base;
+              });
               onUpdateEngraving({ customImages: normalized });
               if (normalized.length > customImages.length) {
                 const last = normalized[normalized.length - 1];
                 if (last?.id) onSelectEngraving?.(`image:${last.id}`);
               }
             }}
-            hasStonesOnOuter={hasStones}
+            hasStonesOnOuter={false}
             t={cropperT}
             hidePriceBadge={true}
             collapsibleItems={true}
+            renderItemFooter={(img, idx) => (
+              <div
+                onClick={() => onSelectEngraving?.(`image:${img.id}`)}
+                data-testid={`custom-image-3d-item-${idx}`}
+              >
+                {renderTransformControls(img, true)}
+              </div>
+            )}
           />
-
-          {customImages.length > 0 && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
-              {customImages.map((img, idx) => (
-                <div
-                  key={img.id}
-                  onClick={() => onSelectEngraving?.(`image:${img.id}`)}
-                  data-testid={`custom-image-3d-item-${idx}`}
-                  style={{
-                    padding: '0.6rem 0.7rem',
-                    borderRadius: '8px',
-                    border: selectedEngravingKey === `image:${img.id}` ? '2px solid #b45309' : '1px solid #cbd5e1',
-                    background: '#f8fafc',
-                  }}
-                >
-                  <div style={{ fontSize: '0.8rem', fontWeight: 700, marginBottom: '0.25rem' }}>
-                    {t('threed.engImgLabel', { idx: idx + 1 })}
-                  </div>
-                  {renderTransformControls(img, true)}
-                </div>
-              ))}
-            </div>
-          )}
-
-          <div style={{ fontSize: '0.78rem', color: '#64748b' }}>
-            {t('threed.engFingerprintTip')}
-          </div>
         </>
       )}
     </div>

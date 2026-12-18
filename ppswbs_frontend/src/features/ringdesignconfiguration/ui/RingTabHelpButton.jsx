@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import RingGuidelineDemo from './RingGuidelineDemo';
 
 /**
@@ -10,6 +11,7 @@ export default function RingTabHelpButton({ tabId, tabLabel, feeText, demoVarian
   const [popoverPos, setPopoverPos] = useState(null);
   const wrapRef = useRef(null);
   const btnRef = useRef(null);
+  const popoverRef = useRef(null);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -29,7 +31,9 @@ export default function RingTabHelpButton({ tabId, tabLabel, feeText, demoVarian
     window.addEventListener('scroll', updatePosition, true);
 
     const handleOutside = (e) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target)) {
+      const inWrap = wrapRef.current && wrapRef.current.contains(e.target);
+      const inPopover = popoverRef.current && popoverRef.current.contains(e.target);
+      if (!inWrap && !inPopover) {
         setOpen(false);
       }
     };
@@ -66,24 +70,28 @@ export default function RingTabHelpButton({ tabId, tabLabel, feeText, demoVarian
         ?
       </button>
 
-      {open && (
-        <div
-          className="ring-tab-help-popover ring-tab-help-popover-fixed"
-          style={popoverPos ? { top: `${popoverPos.top}px`, left: `${popoverPos.left}px`, width: `${popoverPos.width}px` } : undefined}
-          role="dialog"
-          aria-label={tFn('guide.tab.helpAria', { tab: tabLabel })}
-          data-testid={`tab-help-popover-${tabId}`}
-        >
-          <p className="ring-tab-help-desc">{desc}</p>
-          {feeText && <p className="ring-tab-help-fee">{feeText}</p>}
+      {open &&
+        createPortal(
+          <div
+            ref={popoverRef}
+            className="ring-tab-help-popover ring-tab-help-popover-fixed"
+            style={popoverPos ? { top: `${popoverPos.top}px`, left: `${popoverPos.left}px`, width: `${popoverPos.width}px` } : undefined}
+            role="dialog"
+            aria-label={tFn('guide.tab.helpAria', { tab: tabLabel })}
+            data-testid={`tab-help-popover-${tabId}`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <p className="ring-tab-help-desc">{desc}</p>
+            {feeText && <p className="ring-tab-help-fee">{feeText}</p>}
 
-          {demoVariant && (
-            <div className="ring-tab-help-demo-area">
-              <RingGuidelineDemo variant={demoVariant} caption={demoCaption} />
-            </div>
-          )}
-        </div>
-      )}
+            {demoVariant && (
+              <div className="ring-tab-help-demo-area">
+                <RingGuidelineDemo variant={demoVariant} caption={demoCaption} />
+              </div>
+            )}
+          </div>,
+          document.body,
+        )}
     </span>
   );
 }

@@ -4,7 +4,7 @@ import { evalContinuousSurfaceSlice, normalizeTheta } from './ringGeometry3d';
 export const ENGRAVING_MIN_SPACING_MM = 5.0;
 export const ENGRAVING_MAX_V = 0.40;
 export const ENGRAVING_SAFE_HEIGHT_RATIO = 0.78;
-export const ENGRAVING_OFFSET_MM = 0.028;
+export const ENGRAVING_OFFSET_MM = 0.05;
 
 export function estimateTextAspectRatio(content) {
   const safe = String(content || '★').trim() || '★';
@@ -278,10 +278,10 @@ function createImageEngravingTexture(imgItem, isSelected, hasConflict, onReady, 
  * Guaranteed single-face isolation: clamps vertices within |v| <= 0.40 and orients facing
  * exclusively outward (OUTER_BAND) or inward toward the ring center (INNER_BAND).
  */
-export function createEngravingDecalMesh(item, config, { isCustomImage = false, isSelected = false, hasConflict = false, onReady, resolveImageUrl = null } = {}) {
+export function buildEngravingDecalGeometry(item, config, isCustomImage = false) {
   const metrics = computeAutoFittedEngravingMetrics(item, config, isCustomImage);
-  const segX = 12;
-  const segY = 6;
+  const segX = 16;
+  const segY = 20;
   const cols = segX + 1;
   const rows = segY + 1;
 
@@ -337,6 +337,11 @@ export function createEngravingDecalMesh(item, config, { isCustomImage = false, 
   geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
   geo.setIndex(indices);
   geo.computeVertexNormals();
+  return { geo, metrics };
+}
+
+export function createEngravingDecalMesh(item, config, { isCustomImage = false, isSelected = false, hasConflict = false, onReady, resolveImageUrl = null } = {}) {
+  const { geo, metrics } = buildEngravingDecalGeometry(item, config, isCustomImage);
 
   const texture = isCustomImage
     ? createImageEngravingTexture(item, isSelected, hasConflict, onReady, resolveImageUrl)

@@ -93,13 +93,20 @@ export default function RingPreview({
   onThicknessChange,
   onBandWidthChange,
   onGemstoneMove,
+  onGemstoneSwap,
   readOnly = false,
   viewMode = 'both',
 }) {
   const [draggingStoneId, setDraggingStoneId] = React.useState(null);
+  const [dragPreview, setDragPreview] = React.useState(null);
   const svgRef = React.useRef(null);
   const onGemstoneMoveRef = React.useRef(onGemstoneMove);
   onGemstoneMoveRef.current = onGemstoneMove;
+  const onGemstoneSwapRef = React.useRef(onGemstoneSwap);
+  onGemstoneSwapRef.current = onGemstoneSwap;
+  const dragOriginAngleRef = React.useRef(0);
+  const lastValidAngleRef = React.useRef(0);
+  const dragPreviewRef = React.useRef(null);
   const activePointerRef = React.useRef({ target: null, pointerId: null });
   const t = useT(messages);
   const {
@@ -120,6 +127,25 @@ export default function RingPreview({
   } = previewModel || {};
 
   const stonesToRender = stones.length > 0 ? stones : gemstones;
+  const MIN_SEPARATION_DEG = 16;
+  const SWAP_CENTER_DEG = 6;
+  const minSpacingSvgPx = Math.round(2 * TOP_RING_RADIUS * Math.sin(((MIN_SEPARATION_DEG * Math.PI) / 180) / 2) * 10) / 10;
+
+  const getStoneAngleDeg = (gem) => (
+    gem.angleDeg !== undefined
+      ? gem.angleDeg
+      : gem.placement === 'ACCENT_LEFT'
+        ? 245
+        : gem.placement === 'ACCENT_RIGHT'
+          ? 295
+          : 270
+  );
+
+  const angleDiffDeg = (aDeg, bDeg) => {
+    let diff = Math.abs(aDeg - bDeg) % 360;
+    if (diff > 180) diff = 360 - diff;
+    return diff;
+  };
 
   const innerEngravings = (engravingItems && engravingItems.length > 0)
     ? engravingItems.filter((it) => !it.placement || it.placement === 'INNER_BAND')
@@ -147,7 +173,7 @@ export default function RingPreview({
   const sideEndX = 286;
   const sideWidth = sideEndX - sideStartX;
 
-  const handlePointerDown = (id, e) => {
+  const handlePointerDown = (id, currentAngleDeg, e) => {
     if (readOnly || !onGemstoneMoveRef.current) return;
     e.stopPropagation();
     e.preventDefault();
@@ -157,6 +183,18 @@ export default function RingPreview({
     } catch {
       activePointerRef.current = { target: null, pointerId: null };
     }
+    dragOriginAngleRef.current = currentAngleDeg;
+    lastValidAngleRef.current = currentAngleDeg;
+    const initPreview = {
+      stoneId: id,
+      angleDeg: currentAngleDeg,
+      isValid: true,
+      isViolating: false,
+      swapTargetId: null,
+      swapTargetAngle: null,
+    };
+    dragPreviewRef.current = initPreview;
+    setDragPreview(initPreview);
     setDraggingStoneId(id);
   };
 
@@ -175,9 +213,56 @@ export default function RingPreview({
 
       let angleDeg = (Math.atan2(dy, dx) * 180) / Math.PI;
       if (angleDeg < 0) angleDeg += 360;
-
       const roundedAngle = Math.round(angleDeg * 10) / 10;
-      onGemstoneMoveRef.current(draggingStoneId, roundedAngle);
+
+      let closestId = null;
+      let closestAngle = null;
+      let minDiffDeg = Infinity;
+      stonesToRender.forEach((g, idx) => {
+        const gId = g.id || `gem-${g.reference || 'stone'}-${idx}`;
+        if (gId === draggingStoneId) return;
+        const gAngle = getStoneAngleDeg(g);
+        const d = angleDiffDeg(roundedAngle, gAngle);
+        if (d < minDiffDeg) {
+          minDiffDeg = d;
+          closestId = gId;
+          closestAngle = gAngle;
+        }
+      });
+
+      let nextPreview;
+      if (closestId && minDiffDeg <= SWAP_CENTER_DEG) {
+        nextPreview = {
+          stoneId: draggingStoneId,
+          angleDeg: closestAngle,
+          isValid: true,
+          isViolating: false,
+          swapTargetId: closestId,
+          swapTargetAngle: closestAngle,
+        };
+      } else if (minDiffDeg < MIN_SEPARATION_DEG) {
+        nextPreview = {
+          stoneId: draggingStoneId,
+          angleDeg: roundedAngle,
+          isValid: false,
+          isViolating: true,
+          swapTargetId: null,
+          swapTargetAngle: null,
+        };
+      } else {
+        lastValidAngleRef.current = roundedAngle;
+        nextPreview = {
+          stoneId: draggingStoneId,
+          angleDeg: roundedAngle,
+          isValid: true,
+          isViolating: false,
+          swapTargetId: null,
+          swapTargetAngle: null,
+        };
+      }
+
+      dragPreviewRef.current = nextPreview;
+      setDragPreview(nextPreview);
     };
 
     const onUp = () => {
@@ -192,6 +277,23 @@ export default function RingPreview({
         }
       }
       activePointerRef.current = { target: null, pointerId: null };
+
+      const finalPreview = dragPreviewRef.current;
+      if (finalPreview?.swapTargetId && onGemstoneSwapRef.current) {
+        onGemstoneSwapRef.current(
+          draggingStoneId,
+          finalPreview.swapTargetId,
+          dragOriginAngleRef.current,
+          finalPreview.swapTargetAngle,
+        );
+      } else if (finalPreview?.isValid) {
+        onGemstoneMoveRef.current?.(draggingStoneId, finalPreview.angleDeg);
+      } else if (finalPreview && !finalPreview.isValid) {
+        onGemstoneMoveRef.current?.(draggingStoneId, lastValidAngleRef.current);
+      }
+
+      dragPreviewRef.current = null;
+      setDragPreview(null);
       setDraggingStoneId(null);
     };
 
@@ -374,22 +476,55 @@ export default function RingPreview({
               />
             )}
 
+            {/* 5mm Exclusion Rings while dragging a gemstone in Top View */}
+            {draggingStoneId && dragPreview && (
+              <g pointerEvents="none" data-testid="top-view-exclusion-rings">
+                {stonesToRender.map((gem, idx) => {
+                  const gId = gem.id || `gem-${gem.reference || 'stone'}-${idx}`;
+                  if (gId === draggingStoneId) return null;
+                  const gAngle = getStoneAngleDeg(gem);
+                  const rad = (gAngle * Math.PI) / 180;
+                  const gx = Math.round((TOP_CENTER_X + TOP_RING_RADIUS * Math.cos(rad)) * 10) / 10;
+                  const gy = Math.round((TOP_CENTER_Y + TOP_RING_RADIUS * Math.sin(rad)) * 10) / 10;
+                  const isSwapTarget = dragPreview.swapTargetId === gId;
+                  const isViolated = !isSwapTarget && angleDiffDeg(dragPreview.angleDeg, gAngle) < MIN_SEPARATION_DEG;
+                  return (
+                    <circle
+                      key={`excl-${gId}`}
+                      cx={gx}
+                      cy={gy}
+                      r={isSwapTarget ? 15 : minSpacingSvgPx}
+                      fill="none"
+                      stroke={isSwapTarget ? '#10B981' : isViolated ? '#EF4444' : '#F59E0B'}
+                      strokeWidth={isSwapTarget || isViolated ? 1.8 : 1.1}
+                      strokeDasharray={isSwapTarget ? 'none' : '3 3'}
+                      opacity={isSwapTarget || isViolated ? 0.95 : 0.6}
+                    />
+                  );
+                })}
+              </g>
+            )}
+
             {/* Mounted Gemstones (Drag & Drop along the ring circle) */}
             {stonesToRender.map((gem, idx) => {
               const stoneId = gem.id || `gem-${gem.reference || 'stone'}-${idx}`;
               const isDragging = draggingStoneId === stoneId;
-              const angleDeg = gem.angleDeg !== undefined
-                ? gem.angleDeg
-                : gem.placement === 'ACCENT_LEFT'
-                  ? 245
-                  : gem.placement === 'ACCENT_RIGHT'
-                    ? 295
-                    : 270;
+              const baseAngleDeg = getStoneAngleDeg(gem);
+              const angleDeg = isDragging && dragPreview ? dragPreview.angleDeg : baseAngleDeg;
 
               const rad = (angleDeg * Math.PI) / 180;
-              const cx = gem.cx !== undefined ? gem.cx : Math.round((TOP_CENTER_X + TOP_RING_RADIUS * Math.cos(rad)) * 10) / 10;
-              const cy = gem.cy !== undefined ? gem.cy : Math.round((TOP_CENTER_Y + TOP_RING_RADIUS * Math.sin(rad)) * 10) / 10;
+              const cx = (isDragging && dragPreview) || gem.cx === undefined
+                ? Math.round((TOP_CENTER_X + TOP_RING_RADIUS * Math.cos(rad)) * 10) / 10
+                : gem.cx;
+              const cy = (isDragging && dragPreview) || gem.cy === undefined
+                ? Math.round((TOP_CENTER_Y + TOP_RING_RADIUS * Math.sin(rad)) * 10) / 10
+                : gem.cy;
               const size = gem.reference === 'GEM-MOISSANITE-3MM' ? 9.5 : 7.5;
+              const haloColor = isDragging && dragPreview?.swapTargetId
+                ? '#10B981'
+                : isDragging && dragPreview?.isViolating
+                  ? '#EF4444'
+                  : '#3B82F6';
 
               return (
                 <g
@@ -400,7 +535,7 @@ export default function RingPreview({
                     cursor: readOnly ? 'default' : isDragging ? 'grabbing' : 'grab',
                     touchAction: 'none',
                   }}
-                  onPointerDown={(e) => handlePointerDown(stoneId, e)}
+                  onPointerDown={(e) => handlePointerDown(stoneId, baseAngleDeg, e)}
                   tabIndex={readOnly ? -1 : 0}
                   role={readOnly ? 'presentation' : 'button'}
                   aria-label={t('preview.gemAria', { label: gem.label || '', angle: Math.round(angleDeg) })}
@@ -447,8 +582,8 @@ export default function RingPreview({
                       cy={cy}
                       r={size + 6}
                       fill="none"
-                      stroke="#3B82F6"
-                      strokeWidth="1.5"
+                      stroke={haloColor}
+                      strokeWidth="1.7"
                       strokeDasharray="4 2"
                       className="ring-gem-drag-halo"
                     />
@@ -505,48 +640,6 @@ export default function RingPreview({
             {/* Side Ambient Shadow */}
             <ellipse cx="170" cy={sideBottomY + 11} rx="115" ry="5" fill="rgba(0, 0, 0, 0.07)" />
 
-            {/* Mounted Gemstones Profile in Side View (projected from Front View angleDeg) */}
-            {stonesToRender.length > 0 && (
-              <g>
-                {stonesToRender
-                  .map((gem, idx) => {
-                    const angleDeg = gem.angleDeg !== undefined
-                      ? gem.angleDeg
-                      : gem.placement === 'ACCENT_LEFT'
-                        ? 245
-                        : gem.placement === 'ACCENT_RIGHT'
-                          ? 295
-                          : 270;
-                    const rad = (angleDeg * Math.PI) / 180;
-                    const isBackHalf = Math.sin(rad) > 0;
-                    const offsetX = Math.round((170 + (sideWidth / 2 - 14) * Math.cos(rad)) * 10) / 10;
-                    return { gem, idx, offsetX, isBackHalf };
-                  })
-                  .sort((a, b) => Number(b.isBackHalf) - Number(a.isBackHalf))
-                  .map(({ gem, idx, offsetX, isBackHalf }) => (
-                    <g key={`side-gem-${gem.id || idx}`} opacity={isBackHalf ? 0.42 : 1}>
-                      {/* Crown Setting Prongs */}
-                      <path
-                        d={`M ${offsetX - 7},${sideTopY} L ${offsetX - 9},${sideTopY - 14} L ${offsetX + 9},${sideTopY - 14} L ${offsetX + 7},${sideTopY} Z`}
-                        fill={shadowColor}
-                      />
-                      {/* Gemstone Profile */}
-                      <polygon
-                        points={`
-                          ${offsetX},${sideTopY - 18}
-                          ${offsetX + 10},${sideTopY - 12}
-                          ${offsetX + 7},${sideTopY - 6}
-                          ${offsetX - 7},${sideTopY - 6}
-                          ${offsetX - 10},${sideTopY - 12}
-                        `}
-                        fill={gem.fill || '#FFFFFF'}
-                        stroke={gem.stroke || '#94A3B8'}
-                        strokeWidth="0.8"
-                      />
-                    </g>
-                  ))}
-              </g>
-            )}
 
             {/* Main Side Cylindrical Band */}
             {shape?.style === 'wave' ? (
@@ -700,6 +793,65 @@ export default function RingPreview({
                   </text>
                 </g>
               ))}
+
+            {/* Mounted Gemstones on Side Band Surface (only visible top/front half, circular) */}
+            {stonesToRender.length > 0 && (
+              <g data-testid="side-view-gemstones">
+                {stonesToRender
+                  .map((gem, idx) => {
+                    const stoneId = gem.id || `gem-${gem.reference || 'stone'}-${idx}`;
+                    const baseAngleDeg = getStoneAngleDeg(gem);
+                    const angleDeg = draggingStoneId === stoneId && dragPreview
+                      ? dragPreview.angleDeg
+                      : baseAngleDeg;
+                    const rad = (angleDeg * Math.PI) / 180;
+                    if (Math.sin(rad) > -0.18) return null;
+                    const offsetX = Math.round((170 + (sideWidth / 2 - 14) * Math.cos(rad)) * 10) / 10;
+                    const r = Math.min(8.5, Math.max(4.5, sideBandHeight * 0.28));
+                    const rx = Math.round(r * 10) / 10;
+                    const ry = rx;
+                    return { gem, idx, offsetX, rx, ry };
+                  })
+                  .filter(Boolean)
+                  .map(({ gem, idx, offsetX, rx, ry }) => (
+                    <g key={`side-gem-${gem.id || idx}`}>
+                      {/* Bezel / Prong Setting Ring */}
+                      <ellipse
+                        cx={offsetX}
+                        cy={sideCenterY}
+                        rx={rx + 1.6}
+                        ry={ry + 1.6}
+                        fill={shadowColor}
+                        opacity="0.85"
+                      />
+                      {/* Gemstone Face */}
+                      <ellipse
+                        cx={offsetX}
+                        cy={sideCenterY}
+                        rx={rx}
+                        ry={ry}
+                        fill={gem.fill || '#FFFFFF'}
+                        stroke={gem.stroke || '#94A3B8'}
+                        strokeWidth="0.9"
+                      />
+                      {/* Inner Table Facet */}
+                      <polygon
+                        points={`
+                          ${offsetX},${sideCenterY - ry * 0.55}
+                          ${offsetX + rx * 0.55},${sideCenterY - ry * 0.18}
+                          ${offsetX + rx * 0.34},${sideCenterY + ry * 0.45}
+                          ${offsetX - rx * 0.34},${sideCenterY + ry * 0.45}
+                          ${offsetX - rx * 0.55},${sideCenterY - ry * 0.18}
+                        `}
+                        fill="none"
+                        stroke={gem.stroke || '#94A3B8'}
+                        strokeWidth="0.7"
+                        opacity="0.85"
+                      />
+                    </g>
+                  ))}
+              </g>
+            )}
 
             {/* Dimension Callout - Độ rộng bề mặt nhẫn (Height Indicator) */}
             <g>

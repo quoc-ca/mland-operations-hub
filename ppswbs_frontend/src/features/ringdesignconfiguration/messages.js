@@ -238,7 +238,7 @@ export const messages = {
     thicknessHelper: 'Min 1.0 mm — Max 3.0 mm (Step 0.1 mm)',
     bandWidthLabel: 'Surface Width (Band Width)',
     bandWidthHelper: 'Min 1.5 mm — Max 6.0 mm (Step 0.1 mm)',
-    topViewLabel: 'Top / Front View',
+    topViewLabel: 'Top View',
     sideViewLabel: 'Side Profile View',
     circumferenceLabel: 'Circumference',
     thicknessSummary: 'Thickness',

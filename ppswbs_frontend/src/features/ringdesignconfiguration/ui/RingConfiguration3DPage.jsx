@@ -396,10 +396,17 @@ export default function RingConfiguration3DPage() {
           selectedGemstoneId={selectedGemstoneId}
           selectedEngravingKey={selectedEngravingKey}
           selectedSectorIndices={selectedSectorIndices}
-          onSelectGemstone={setSelectedGemstoneId}
-          onSelectEngraving={setSelectedEngravingKey}
+          onSelectGemstone={(id) => {
+            setSelectedGemstoneId(id);
+            if (id) setSelectedEngravingKey(null);
+          }}
+          onSelectEngraving={(key) => {
+            setSelectedEngravingKey(key);
+            if (key) setSelectedGemstoneId(null);
+          }}
           onGemstoneMove={moveGemstone}
           onEngravingMove={(id, isCustom, theta, vOffset) => moveEngravingTransform(id, isCustom, { theta, vOffset })}
+          onEngravingTransform={moveEngravingTransform}
           onDragBlockedChange={setDragBlocked}
           captureSnapshotRef={captureSnapshotRef}
           demoControllerRef={demoControllerRef}

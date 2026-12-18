@@ -106,6 +106,7 @@ export default function RingConfigurationPage() {
     setComponentQuantity,
     updateComponentQuantity,
     moveGemstone,
+    swapGemstones,
     toggleAttachment,
     updateEngraving,
     resetDraftFromModel,
@@ -591,6 +592,7 @@ export default function RingConfigurationPage() {
           <RingPreview
             previewModel={previewModel}
             onGemstoneMove={moveGemstone}
+            onGemstoneSwap={swapGemstones}
             viewMode="front"
           />
         </section>

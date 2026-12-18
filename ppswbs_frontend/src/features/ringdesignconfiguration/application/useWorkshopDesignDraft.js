@@ -189,6 +189,38 @@ export function useWorkshopDesignDraft(packageReference, initialModel = null, t 
     }, `gemstone-drag-${stoneId}`);
   }, [commitDraft]);
 
+  const swapGemstones = useCallback((stoneIdA, stoneIdB, angleA, angleB) => {
+    if (!stoneIdA || !stoneIdB || stoneIdA === stoneIdB) return;
+    commitDraft((prev) => {
+      const positions = prev.gemstonePositions ? [...prev.gemstonePositions] : [];
+      const normA = (Math.round(angleA * 10) / 10 + 360) % 360;
+      const normB = (Math.round(angleB * 10) / 10 + 360) % 360;
+
+      const upsert = (id, angleDeg) => {
+        const idx = positions.findIndex((p) => p.id === id);
+        if (idx >= 0) {
+          positions[idx] = { ...positions[idx], angleDeg };
+        } else {
+          const match = id.match(/^gem-(.+)-(\d+)$/);
+          positions.push({
+            id,
+            reference: match ? match[1] : '',
+            index: match ? parseInt(match[2], 10) : 0,
+            angleDeg,
+          });
+        }
+      };
+
+      upsert(stoneIdA, normB);
+      upsert(stoneIdB, normA);
+
+      return {
+        ...prev,
+        gemstonePositions: positions,
+      };
+    }, `gemstone-swap-${stoneIdA}-${stoneIdB}`);
+  }, [commitDraft]);
+
   const toggleAttachment = useCallback((attachmentReference) => {
     commitDraft((prev) => {
       const existing = prev.attachments.find((a) => a.reference === attachmentReference);
@@ -309,6 +341,7 @@ export function useWorkshopDesignDraft(packageReference, initialModel = null, t 
     setComponentQuantity,
     updateComponentQuantity,
     moveGemstone,
+    swapGemstones,
     toggleAttachment,
     updateEngraving,
     resetDraftFromModel,

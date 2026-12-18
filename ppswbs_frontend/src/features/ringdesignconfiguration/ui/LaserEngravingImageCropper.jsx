@@ -104,7 +104,7 @@ export function generateBwLaserPreview(imgElement, cropX, cropY, frameSize = 160
 /**
  * Single image crop card with draggable 160x160 selector and B&W laser preview.
  */
-function CustomImageCard({ item, onUpdate, onRemove, hasStonesOnOuter = false, t, hidePriceBadge = false, collapsible = false }) {
+function CustomImageCard({ item, onUpdate, onRemove, hasStonesOnOuter = false, t, hidePriceBadge = false, collapsible = false, renderFooter = null }) {
   const { language } = useLanguage();
   const lang = language === 'en' ? 'en' : 'vi';
   const imgRef = useRef(null);
@@ -538,6 +538,7 @@ function CustomImageCard({ item, onUpdate, onRemove, hasStonesOnOuter = false, t
             </div>
           </div>
       </div>
+          {renderFooter && renderFooter(item)}
         </>
       )}
     </div>
@@ -625,6 +626,7 @@ export default function LaserEngravingImageCropper({
   t,
   hidePriceBadge = false,
   collapsibleItems = false,
+  renderItemFooter = null,
 }) {
   const { language } = useLanguage();
   const lang = language === 'en' ? 'en' : 'vi';
@@ -836,7 +838,7 @@ export default function LaserEngravingImageCropper({
       </div>
 
       {/* List of uploaded custom image crop cards */}
-      {customImages.map((item) => (
+      {customImages.map((item, idx) => (
         <CustomImageCard
           key={item.id}
           item={item}
@@ -846,6 +848,7 @@ export default function LaserEngravingImageCropper({
           t={t}
           hidePriceBadge={hidePriceBadge}
           collapsible={collapsibleItems}
+          renderFooter={renderItemFooter ? (it) => renderItemFooter(it, idx) : null}
         />
       ))}
 

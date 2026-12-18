@@ -56,7 +56,7 @@
   - Header có nút **Quay lại (`←`)** để thu drawer nội dung và mở lại drawer chọn 6 tab, kèm nút `×` (hoặc bấm backdrop / nhấn `Esc`) để đóng hẳn.
   - Nội dung của tất cả 6 tab bên trong drawer đều **trình bày 1 cột dọc xuống (`100% width`)**, không dùng cuộn ngang.
   - Bỏ hoàn toàn hiệu ứng `transform` / `transition` khi hover trên các card option ở tất cả các tab.
-  - Các tooltip `?` bung xuống dưới để không bị mép trên drawer che khuất.
+  - Các tooltip `?` bung xuống dưới (render qua Portal ra `document.body` để không bị `transform` của drawer làm lệch vị trí hoặc che khuất).
 
 #### Sub div 1 — Tab 1: Ring Materials
 - H3: `Ring Materials`
@@ -135,7 +135,11 @@
   - Khi `sectorCount > 1`, luôn vẽ các vòng nét đứt màu vàng đậm/dày (`#facc15`, dạng đoạn 3D nổi rõ) ôm sát mặt cắt vòng nhẫn tại từng góc ranh giới `theta_i = i * 2π / N`, **vuông góc với mặt phẳng nằm của nhẫn** (mặt phẳng XZ).
   - Đánh ký tự trực tiếp lên bề mặt ngoài mỗi sector (`S1`, `S2`, `S3`, ...) tại trung điểm góc của sector đó; làm nổi bật sector đang chọn (`selectedSectorIndices`).
   - Tự động ẩn toàn bộ nét đứt và nhãn `S1..SN` khi gọi `captureSnapshotDataUrl()` để ảnh snapshot lưu thiết kế không bị dính ký hiệu phụ trợ.
-- **Banner `dragBlocked`**: hiển thị nổi ở góc trên-giữa trên nền canvas khi kéo thả đá hoặc chữ khắc bị chặn do vi phạm khoảng cách tối thiểu `5 mm`.
+- **Kéo thả, Align & Vùng giới hạn `5 mm` trên 3D**:
+  - **Hiệu năng kéo thả**: Cập nhật trực tiếp transform của mesh 3D theo `requestAnimationFrame` trong lúc kéo (không clone draft / không rebuild texture ở mỗi frame); chỉ commit state + undo snapshot khi `pointerup`.
+  - **Align kiểu Canva**: Khi kéo đá hoặc khắc chữ/ảnh đến gần **đường cắt ngang giữa đai nhẫn** (`vOffset = 0`) hoặc **đường vuông góc chia đôi từng sector**, hiển thị đường gióng trên bề mặt 3D và hút nhẹ (magnetic snap) vào trục đó.
+  - **Vượt qua đá khác & Vòng giới hạn `5 mm`**: Cho phép kéo đá A mượt xuyên qua vùng cấm `< 5.0 mm` của đá B để sang phía bên kia (hiện cảnh báo đỏ khi đang đè `< 5 mm`; nếu thả tay ngay chỗ vi phạm thì bật về vị trí hợp lệ cuối cùng). Trong lúc đang kéo, hiển thị vòng giới hạn bán kính `5.0 mm` quanh các đá/khắc lân cận trên bề mặt nhẫn 3D (không hiện badge số đo).
+- **Banner `dragBlocked`**: hiển thị nổi ở góc trên-giữa trên nền canvas khi đang kéo vào vùng vi phạm khoảng cách tối thiểu `5 mm`.
 - **Summary Drawer (trái)**: nút pill `Summary` cố định ở góc dưới-trái trên nền canvas; bấm vào sẽ trượt mở **drawer từ trái qua phải** (`width: 4 cols`), có backdrop mờ, nút `×` và phím `Esc` để đóng, hiển thị:
   - **Material**
   - **Structure** (`sectorCount` sectors · Size `X` · `C Y mm`)
@@ -187,11 +191,11 @@
 
 ##### sub div 5 — Engraving
 - H3: `Engraving` + icon `?` tooltip giải thích phí `+80.000đ` (không ghi giá tiền ở ngoài tooltip).
-- Tách riêng khỏi Laser Images: bật/tắt khắc chữ & ký hiệu, thêm/sửa/xóa tối đa 2 item (`TEXT` / `SYMBOL`), chọn `INNER_BAND` / `OUTER_BAND`, quick symbols, điều khiển vị trí 3D (`theta`, `vOffset`, auto-place), cảnh báo bề mặt gồ ghề nếu cần.
+- Tách riêng khỏi Laser Images: bật/tắt khắc chữ & ký hiệu, thêm/sửa/xóa tối đa 2 item (`TEXT` / `SYMBOL`), chọn `INNER_BAND` / `OUTER_BAND` (trên 3D cho phép chọn `OUTER_BAND` kể cả khi đã có đá ngoài miễn còn slot trống cách đá `>= 5.0 mm`; nếu kín hết chỗ thì báo lỗi hết khoảng trống), quick symbols, điều khiển vị trí 3D (`theta`, `vOffset`, auto-place), cảnh báo bề mặt gồ ghề nếu cần.
 
 ##### sub div 6 — Laser Images
 - H3: `Laser Images` + icon `?` tooltip giải thích phí `+100.000đ/ảnh` (không ghi giá tiền ở ngoài tooltip).
-- Tách riêng thành khối độc lập: dùng `LaserEngravingImageCropper` (upload ảnh, crop `160×160`, `contrast`/`sharpness`, `INNER_BAND`/`OUTER_BAND`, tối đa 2 ảnh) kèm thanh chỉnh vị trí/xoay/scale 3D bên dưới cho từng ảnh.
+- Tách riêng thành khối độc lập: dùng `LaserEngravingImageCropper` (upload ảnh, crop `160×160`, `contrast`/`sharpness`, `INNER_BAND`/`OUTER_BAND`, tối đa 2 ảnh) kèm thanh chỉnh vị trí/xoay/scale 3D bên dưới cho từng ảnh. Khác với 2D, trên 3D cho phép chọn `OUTER_BAND` kể cả khi đã có đá mặt ngoài, tự động tìm slot trống cách đá `>= 5.0 mm`; chỉ chặn và báo lỗi nếu vòng nhẫn kín đá không còn đủ khoảng trống.
 
 ## Tablet (768px - 1023px)
 - Giữ bố cục **2 cột** cao `100vh`: `Sub Div 1` (Canvas 3D + Summary nổi) chiếm `col 1 - col 7`, `Sub Div 2` (Sidebar cuộn dọc) chiếm `col 8 - col 12`.

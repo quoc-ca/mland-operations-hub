@@ -34,6 +34,7 @@ export default function RingCanvas3DInner({
   onSelectEngraving,
   onGemstoneMove,
   onEngravingMove,
+  onEngravingTransform,
   onDragBlockedChange,
   captureSnapshotRef,
   demoControllerRef,
@@ -106,6 +107,7 @@ export default function RingCanvas3DInner({
     onSelectEngraving,
     onGemstoneMove,
     onEngravingMove,
+    onEngravingTransform,
     onDragBlockedChange,
   });
 
@@ -115,9 +117,10 @@ export default function RingCanvas3DInner({
       onSelectEngraving,
       onGemstoneMove,
       onEngravingMove,
+      onEngravingTransform,
       onDragBlockedChange,
     };
-  }, [onSelectGemstone, onSelectEngraving, onGemstoneMove, onEngravingMove, onDragBlockedChange]);
+  }, [onSelectGemstone, onSelectEngraving, onGemstoneMove, onEngravingMove, onEngravingTransform, onDragBlockedChange]);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -136,6 +139,7 @@ export default function RingCanvas3DInner({
           onSelectEngraving: (key) => callbacksRef.current.onSelectEngraving?.(key),
           onGemstoneMove: (id, theta, v) => callbacksRef.current.onGemstoneMove?.(id, theta, v),
           onEngravingMove: (id, isCustom, theta, v) => callbacksRef.current.onEngravingMove?.(id, isCustom, theta, v),
+          onEngravingTransform: (id, isCustom, patch) => callbacksRef.current.onEngravingTransform?.(id, isCustom, patch),
           onDragBlockedChange: (b) => callbacksRef.current.onDragBlockedChange?.(b),
         },
         {
