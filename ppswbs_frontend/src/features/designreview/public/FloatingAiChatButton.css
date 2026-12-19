@@ -94,6 +94,79 @@
   line-height: 1.3;
 }
 
+/* Expandable Zalo & WhatsApp floating bubbles (expand left on hover to reveal phone) */
+.floating-social-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.floating-social-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  height: 48px;
+  border-radius: 999px;
+  color: #ffffff;
+  text-decoration: none;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.22);
+  overflow: hidden;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.floating-social-pill--whatsapp {
+  background-color: #25d366;
+}
+
+.floating-social-pill--zalo {
+  background-color: #0068ff;
+}
+
+.floating-social-phone {
+  max-width: 0;
+  opacity: 0;
+  padding-left: 0;
+  padding-right: 0;
+  white-space: nowrap;
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  overflow: hidden;
+  transition: max-width 0.28s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.2s ease,
+    padding 0.24s ease;
+}
+
+.floating-social-pill:hover .floating-social-phone,
+.floating-social-pill:focus-visible .floating-social-phone {
+  max-width: 180px;
+  opacity: 1;
+  padding-left: 16px;
+  padding-right: 4px;
+}
+
+.floating-social-pill:hover,
+.floating-social-pill:focus-visible {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.28);
+}
+
+.floating-social-icon {
+  width: 48px;
+  height: 48px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.floating-social-icon--zalo {
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
 .floating-ai-chat-btn {
   position: relative;
   width: 56px;
