@@ -7,6 +7,7 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.dto.MemberAfter
 import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.dto.MemberDeliveryFacts;
 import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.dto.RetailOrderHistoryView;
 import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.entity.RetailOrder;
+import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.entity.RetailShipment;
 import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.entity.RetailShipmentStatusHistory;
 import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.facade.RetailCataloguePort;
 import java.math.BigDecimal;
@@ -71,10 +72,11 @@ public class RetailOrderQueryService {
         if (!"SHOP_DELIVERY".equals(method) && !"GHTK".equals(method)) return null;
         String fee = money(order.getShippingCharge());
         if ("GHTK".equals(method)) {
-            // FR-08-085: a live GHTK order shows its GHTK label and GHTK's estimated delivery.
+            // FR-08-085: a live GHTK order shows its GHTK label, GHTK's estimated delivery and its latest GHTK status.
             var live = shipments.findWithHistoryByBranchOrderId(order.getId()).filter(found -> found.getGhtkLabel() != null);
             return new MemberDeliveryFacts(method, fee, null, null, null, null, null, null, List.of(), 0,
-                live.map(found -> found.getGhtkLabel()).orElse(null), live.map(found -> found.getGhtkEstimatedDelivery()).orElse(null));
+                live.map(RetailShipment::getGhtkLabel).orElse(null), live.map(RetailShipment::getGhtkEstimatedDelivery).orElse(null),
+                live.map(RetailShipment::getGhtkStatusCode).orElse(null), live.map(RetailShipment::getGhtkStatusAt).orElse(null));
         }
         var shipment = shipments.findWithHistoryByBranchOrderId(order.getId()).orElse(null);
         if (shipment == null) {

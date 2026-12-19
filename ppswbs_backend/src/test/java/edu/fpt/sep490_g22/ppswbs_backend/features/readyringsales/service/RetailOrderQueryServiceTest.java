@@ -103,6 +103,25 @@ class RetailOrderQueryServiceTest {
         assertThat(delivery.shipperName()).isNull();
         assertThat(delivery.attempt()).isNull();
         assertThat(delivery.failures()).isEmpty();
+        assertThat(delivery.ghtkStatusCode()).isNull();
+        assertThat(delivery.ghtkStatusAt()).isNull();
+    }
+
+    // Session 2026-12-19: the Member sees what GHTK reports now, even when the order status stays the same.
+    @Test void liveGhtkOrderShowsItsLabelAndTheLatestGhtkStatus() {
+        var order = deliveryOrder("GHTK");
+        var shipment = new RetailShipment(order.getGroupedCheckout(), order, "S900000001", "Người nhận", "0900000000",
+            "12 Lý Thường Kiệt", "Thành phố Hà Nội", null, "Phường Cửa Nam");
+        shipment.ghtkCreated("S1.A1.100", BigDecimal.valueOf(20_000), "Sáng 2026-12-19", "Chiều 2026-12-20", 2,
+            Instant.parse("2026-12-19T01:00:00Z"), 21L, "STAFF#21");
+        shipment.ghtkReported(9, "135", Instant.parse("2026-12-19T08:00:00Z"), Instant.parse("2026-12-19T08:01:00Z"));
+
+        var delivery = deliveryOf(order, shipment);
+
+        assertThat(delivery.trackingNumber()).isEqualTo("S1.A1.100");
+        assertThat(delivery.estimatedDelivery()).isEqualTo("Chiều 2026-12-20");
+        assertThat(delivery.ghtkStatusCode()).isEqualTo(9);
+        assertThat(delivery.ghtkStatusAt()).isEqualTo(Instant.parse("2026-12-19T08:00:00Z"));
     }
 
     @Test void shopDeliveryBeforeItsShipmentShowsTheWindowOnly() {

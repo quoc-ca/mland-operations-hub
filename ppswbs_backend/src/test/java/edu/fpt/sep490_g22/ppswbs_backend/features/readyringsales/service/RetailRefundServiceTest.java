@@ -185,7 +185,7 @@ class RetailRefundServiceTest {
         verify(repo, times(2)).findManagerRefunds(scope.capture(), state.capture(), paging.capture());
         assertThat(scope.getAllValues()).containsExactly(List.of(BRANCH, 6L), List.of(BRANCH));
         assertThat(state.getAllValues()).containsExactly(RetailRefundState.PENDING, RetailRefundState.REFUNDED);
-        assertThat(paging.getAllValues().get(0).getSort()).isEqualTo(Sort.by("createdAt").ascending());
+        assertThat(paging.getAllValues().get(0).getSort()).isEqualTo(Sort.by("createdAt").descending());
         assertThat(paging.getAllValues().get(1).getSort()).isEqualTo(Sort.by("refundedAt").descending());
         assertThat(paging.getAllValues().get(1).getPageSize()).isEqualTo(20);
     }

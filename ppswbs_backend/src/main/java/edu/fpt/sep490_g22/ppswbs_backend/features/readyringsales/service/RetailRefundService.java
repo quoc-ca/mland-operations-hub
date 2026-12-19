@@ -73,7 +73,7 @@ public class RetailRefundService {
         int safePage = Math.max(page, 0);
         int safeSize = size < 1 ? 20 : Math.min(size, 50);
         if (scope.isEmpty()) return new RetailRefundDtos.RefundPage(List.of(), safePage, safeSize, 0, 0, 0, 0);
-        Sort sort = wanted == RetailRefundState.PENDING ? Sort.by("createdAt").ascending() : Sort.by("refundedAt").descending();
+        Sort sort = wanted == RetailRefundState.PENDING ? Sort.by("createdAt").descending() : Sort.by("refundedAt").descending();
         var found = refunds.findManagerRefunds(scope, wanted, PageRequest.of(safePage, safeSize, sort));
         return new RetailRefundDtos.RefundPage(found.map(RetailRefundService::view).getContent(), safePage, safeSize,
             found.getTotalElements(), found.getTotalPages(),

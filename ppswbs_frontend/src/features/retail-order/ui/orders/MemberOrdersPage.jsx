@@ -12,6 +12,7 @@ import {
 import { useReviewManagementApi } from '../../../reviewmanagement/api/useReviewManagementApi';
 import { orderCode, OrderMoneyRows, useDisplayTime } from '../orderCode';
 import { ProductThumb } from '../ProductThumb';
+import { useAutoRefresh } from '../useAutoRefresh';
 import { MemberAfterSaleLines, MemberDeliveryLines } from '../shopDelivery';
 import { messages as retailMessages } from '../../messages';
 
@@ -182,6 +183,9 @@ function OrdersContent() {
       : { kind: 'warn', text: t('orders.noPaymentResultFromVnpay') });
     return undefined;
   }, [orders.data]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Session 2026-12-19: the order states (GHTK included) refresh on their own; paused while an action is saved.
+  useAutoRefresh(orders.reload, !busyId);
 
   // The "Chờ thanh toán" countdown ticks only while such an order exists.
   const anyAwaitingPayment = values.some(order => orderTab(order) === 'AWAITING_PAYMENT' && order.paymentDeadline);

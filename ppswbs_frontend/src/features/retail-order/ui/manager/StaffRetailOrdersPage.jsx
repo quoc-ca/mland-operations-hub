@@ -11,6 +11,7 @@ import { newCommandId } from '../../../../shared/api/http';
 import { useRetailApi } from '../../application/useRetailApi';
 import { cardToggleProps, orderCode, OrderMoneyRows, useDisplayTime } from '../orderCode';
 import { ProductThumb } from '../ProductThumb';
+import { useAutoRefresh } from '../useAutoRefresh';
 import { messages as retailMessages } from '../../messages';
 import { sharedMessages } from '../../../../shared/ui/messages';
 
@@ -138,6 +139,8 @@ export function StaffOrders({ initialTab }) {
   const colleagues = tab === 'MY_DELIVERIES' ? inTab('COLLEAGUE_DELIVERIES') : [];
 
   const reloadAll = () => Promise.all([desk.reload(), shipments.reload()]);
+  // Session 2026-12-19: what GHTK reports shows up without pressing "Làm mới"; paused while an action is saved.
+  useAutoRefresh(reloadAll, !busyId);
   const run = async (key, action) => {
     setBusyId(key); setError(null); setNotice('');
     try { await action(); await reloadAll(); } catch (e) { setError(e); } finally { setBusyId(null); }
@@ -335,6 +338,25 @@ function ShipmentCard({ item, open, onToggle, busy, format, branchName, detail, 
     {next && <div className="order-actions"><button type="button" className="button primary" disabled={busy} onClick={() => onAdvance(item)}>{busy ? t('common.saving') : t(`staff.nextAction.${row.status}`)}</button></div>}
     {/* FR-08-073: GHTK returned the parcel; Staff confirm it is back, asked again. */}
     {staff && row.status === 'RETURNING' && <div className="order-actions"><button type="button" className="button primary" disabled={busy} onClick={() => onAct(item, { action: 'RECEIVED_BACK' }, 'RETURNED', true)}>{busy ? t('common.saving') : t('delivery.action.RECEIVED_BACK')}</button></div>}
-    {COURIER_WAITING.includes(row.status) && <p className="order-hint">{t(`staff.courierWaiting.${row.status}`)}</p>}
+    {COURIER_WAITING.includes(row.status) && <CourierNote row={row} />}
   </article>;
+}
+
+const GHTK_TROUBLE = [7, 8, 9, 10];
+
+/**
+ * The line under a parcel GHTK has (Session 2026-12-19): what GHTK reports now, so "Không giao được hàng" no longer reads
+ * as "GHTK đang giao hàng"; a pickup or delivery problem is a warning with what happens next. Without a GHTK status
+ * (simulated carrier, or not read yet) the stage's own line stays.
+ */
+function CourierNote({ row }) {
+  const t = useT(retailMessages);
+  const time = useDisplayTime();
+  const ghtk = row.ghtk;
+  if (!ghtk?.label || ghtk.statusCode == null) return <p className="order-hint">{t(`staff.courierWaiting.${row.status}`)}</p>;
+  const trouble = GHTK_TROUBLE.includes(ghtk.statusCode);
+  return <p className={`order-hint${trouble ? ' warn' : ''}`}>
+    {t('staff.ghtk.now', { status: ghtkStatus(ghtk.statusCode, t), at: ghtk.statusAt ? ` · ${time(ghtk.statusAt)}` : '' })}
+    {trouble ? ` ${t(`staff.ghtk.hint.${ghtk.statusCode}`)}` : ''}
+  </p>;
 }
