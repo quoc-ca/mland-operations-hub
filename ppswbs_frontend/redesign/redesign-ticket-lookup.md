@@ -21,11 +21,9 @@ Kế thừa Navbar, Drawer, Notification Stack, `FloatingAiChatButton`, Shared F
 ### 2. `Div 2` — `Vé của tôi` (Member) / Form tra cứu (Guest) (`col 1 → col 12`)
 - **Với Member (`<h2>`: `Vé của tôi`):**
   - Danh sách card nhóm vé (`width: col 1 → col 12`), mỗi card gồm:
-    - Hàng 1: `<h3>` `<Mã nhóm>` (trái) | `<Status nhóm vé>` (phải, cùng dòng).
-    - Tên workshop (`packageNames`).
-    - Số lượng vé (`X vé`).
-    - Chi tiết thời gian các vé bên trong (hiển thị giờ – thứ – ngày tháng năm).
-    - Tiền đặt cọc (`groupCollectionVnd`).
+    - Hàng 1: `<h3>` `Nhóm vé <3 ký tự sau GRP-> - <dd/mm> - <N> vé` (nếu thiếu `createdAt` thì bỏ `<dd/mm>`; trái) | `<Status nhóm vé>` (phải, cùng dòng). Mã nhóm đầy đủ vẫn hiển thị trong popup chi tiết và `aria-label`.
+    - Hàng 2: `<h4>` Danh sách tên các workshop được đặt trong nhóm, cách nhau bằng dấu `; `.
+    - Hàng 3: Tiền thanh toán khi đặt — ghi `Đã cọc:` khi đơn là đặt cọc (`DEPOSIT`), còn lại ghi `Thanh toán khi đặt:` (`groupCollectionVnd`).
     - Nút **`Xem chi tiết`**.
   - **Phân trang:** Tối đa **10 nhóm vé mỗi trang**, thanh điều hướng `‹ Trước | Trang X / Y | Sau ›` (chỉ hiện khi `> 10` nhóm).
 - **Với Guest:**
@@ -33,21 +31,24 @@ Kế thừa Navbar, Drawer, Notification Stack, `FloatingAiChatButton`, Shared F
 
 ### 3. Popup Chi tiết nhóm vé (`col 2 → col 11` Laptop/Tablet, `col 1 → col 12` Phone)
 Mở khi Member bấm `Xem chi tiết` hoặc Guest tra cứu thành công; khóa scroll nền (`body { overflow: hidden }`), đóng bằng nút `×`, phím `Escape` hoặc backdrop; giữ auto-polling khi Popup đang mở:
-- **`Div 1`:** `<Mã nhóm vé>` + `<Status nhóm vé>` + nút đóng `×` (right-aligned; ẩn header lặp lại bên trong `GroupDetailCard`).
+- **`Div 1`:**
+  - Hàng 1: `<Nhóm vé <3 ký tự sau GRP-> - <dd/mm> - <N> vé>` + `<Status nhóm vé>` + nút đóng `×` (right-aligned; ẩn header lặp lại bên trong `GroupDetailCard`).
+  - Hàng 2: `<h3>` `<Mã ID nhóm vé đầy đủ>` (`GRP-...`).
 - **`Div 2`:** `<Tên workshop> – <Số lượng vé>` (không hiển thị đơn giá ở đây vì giá chi tiết đã nằm ở từng vé; ẩn dòng `Thanh toán khi đặt` nếu nhóm ở trạng thái `EXPIRED` hoặc `CANCELLED`), kèm các **hành động cấp nhóm**:
   - Khi `PENDING_PAYMENT`: đồng hồ đếm ngược 10 phút + nút `Thanh toán qua VNPay` (`GroupHoldPanel`) + nút `Hủy giữ chỗ`.
   - Khi `CONFIRMED`: nút `Gửi lại email xác nhận`; khi hết hạn/hủy: nút `Đặt lại`.
 - **`Div 3` — Lưới các box vé (tối đa 3 box ngang trên Laptop):**
   Mỗi box vé gồm:
-  - `div 1`: **Mã vé** (chỉ hiển thị mã, không ghi chú nhỏ).
-  - `div 2`: **Status vé** có màu phân biệt theo trạng thái (xanh lá: `CONFIRMED`, xanh dương: `COMPLETED`/`ATTENDED`, vàng: `PENDING_PAYMENT`, đỏ: `EXPIRED`/`CANCELLED`/`NO_SHOW`).
-  - `div 3`: Dòng 1 — Tên gói workshop; Dòng 2 — `<Giờ bắt đầu> - <Thứ>, <dd>/<mm>/<yyyy>` (cỡ chữ to rõ `14px` in đậm).
-  - `div 4` & `div 5`:
-    - Nếu nhóm/vé **chưa thanh toán hoặc đã hủy** (`EXPIRED`, `PENDING_PAYMENT`, `CANCELLED` chưa thu tiền): chỉ hiển thị **`Giá vé`** (ẩn `Đã thanh toán`, `Còn lại`, `Hình thức`, `Người nhận vé`).
-    - Nếu **đã thanh toán** (`CONFIRMED`, `COMPLETED` hoặc có folio): hiển thị đầy đủ `Giá vé`, `Đã thanh toán`, `Dịch vụ thêm` (khi `> 0`), `Còn lại`, `Hình thức` và `Email người nhận`.
+  - `div 1`: `<h2>` **`Vé <mã từ L0-...>`** (cạnh phải là **Status vé** có màu phân biệt theo trạng thái: xanh lá `CONFIRMED`, xanh dương `COMPLETED`/`ATTENDED`, vàng `PENDING_PAYMENT`, đỏ `EXPIRED`/`CANCELLED`/`NO_SHOW`); bên dưới là `<h4>` mã đầy đủ của vé.
+  - `div 2`: `<h2>` **`<tên gói workshop>`** (không chữ `"Gói:"`, không gắn `Người X`); nếu có chi nhánh thì dòng `<h3>` **`<Chi nhánh>`** nằm riêng trước thời gian và dưới tên gói; dòng `<h3>` **`<Giờ bắt đầu> - <Thứ>, <dd>/<mm>/<yyyy>`**.
+  - `div 3`:
+    - Nếu nhóm/vé **chưa thanh toán hoặc đã hủy** (`EXPIRED`, `PENDING_PAYMENT`, `CANCELLED` chưa thu tiền): chỉ hiển thị **`Giá vé`** (ẩn `Đã cọc`/`Đã thanh toán`, `Còn trả`, `Người nhận vé`).
+    - Nếu **đã thanh toán** (`CONFIRMED`, `COMPLETED` hoặc có folio): 3 dòng chính **`Giá vé`**, **`Đã cọc`** (hoặc **`Đã thanh toán`** nếu không phải cọc), **`Còn trả`** (kèm **`Dịch vụ thêm`** chỉ khi `> 0`); bỏ dòng `Hình thức`; giữ dòng `Người nhận vé` trước QR.
   - `div 6`: **Mã QR check-in** (`TicketQrCode`).
   - `div 7`: **Link xem hóa đơn chi tiết** (`/workshop-tickets/{ticketCode}/folio`), **mở sang tab/trang mới** (`target="_blank"`).
-  - `div 8` *(cụm nút thao tác chia đều trong div)*: Chứa các nút hành động khả dụng của vé (`Viết đánh giá`, `Đổi người nhận`, `Đổi ca`, `Hủy vé` — bấm vào mới xổ form/OTP ngay bên dưới để không làm dài box mặc định). Kèm cảnh báo `mlandRemedyPending` nếu có.
+  - `div 8` *(lưới nút thao tác vé)*: Sắp xếp từ trái qua phải, trên xuống dưới, **tối đa 3 nút mỗi dòng** (`align-items: start`), chứa các nút hành động khả dụng của vé (`Đổi lịch`, `Hủy vé`, `Gửi vé` / `Quản lý vé đã gửi`). Khi vé đang có `mlandRemedyPending === true`, hiển thị cảnh báo remedy + link `/remedy` ngay phía trên và **`disabled`** toàn bộ các nút trong `div 8`.
+  - `div 8.5` *(panel mở rộng full-width bên trong card vé)*: Nằm ngay bên dưới `div 8`. Khi bấm một nút thao tác cần lựa chọn/nhập thêm (`Đổi ca`, `Hủy vé`, `Quản lý vé đã gửi`), `div 8.5` mở ra chứa form tương ứng. Tại một thời điểm trên mỗi card vé chỉ mở tối đa **1 form** (bấm nút khác chuyển form, bấm lại nút đang mở thì đóng). Lưới `.wkl-ticket-grid` dùng `align-items: start` để các card cùng hàng không bị kéo giãn cao theo.
+  - `div 9` *(vùng đánh giá riêng)*: Nằm dưới cùng card vé, chứa riêng nút **`Đánh giá workshop`** (`renderTicketAction`) khi vé đủ điều kiện đánh giá.
 
 ---
 

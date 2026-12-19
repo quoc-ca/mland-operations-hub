@@ -29,17 +29,17 @@ describe('ticket card money position', () => {
       ...baseTicket, currentTotalVnd: 825000, currentAddOnVnd: 100000, currentPaidVnd: 825000, currentBalanceDueVnd: 0,
     })} authorization="Bearer member-token" onTicketUpdated={() => {}} /></I18nProvider>);
 
-    expect(rowValue('Còn phải trả')).toMatch(/^0\s?₫$/);
+    expect(rowValue('Còn trả')).toMatch(/^0\s?₫$/);
     expect(screen.getByText('Dịch vụ thêm đã xác nhận')).toBeTruthy();
-    expect(rowValue('Đã thanh toán')).toContain('825.000');
+    expect(rowValue('Đã cọc')).toContain('825.000');
     expect(screen.queryByText('Đã trả khi đặt')).toBeNull();
   });
 
   it('without a folio it keeps the booking-time figures', () => {
     render(<I18nProvider initialLanguage="vi"><GroupDetailCard group={group(baseTicket)} authorization="Bearer member-token" onTicketUpdated={() => {}} /></I18nProvider>);
 
-    expect(rowValue('Còn phải trả')).toContain('525.000');
-    expect(screen.getByText('Đã trả khi đặt')).toBeTruthy();
+    expect(rowValue('Còn trả')).toContain('525.000');
+    expect(screen.getByText('Đã cọc')).toBeTruthy();
     expect(screen.queryByText('Dịch vụ thêm đã xác nhận')).toBeNull();
   });
 
@@ -50,6 +50,6 @@ describe('ticket card money position', () => {
     render(<I18nProvider initialLanguage="vi"><GroupDetailCard group={group({ ...baseTicket, ...money, ticketStatus: 'CANCELLED' })}
       authorization="Bearer member-token" onTicketUpdated={() => {}} /></I18nProvider>);
 
-    expect(rowValue('Còn phải trả')).toBe('Không phải thu');
+    expect(rowValue('Còn trả')).toBe('Không phải thu');
   });
 });
