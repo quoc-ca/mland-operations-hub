@@ -426,7 +426,7 @@ describe('Feature-012 Workshop Ring Design Configuration Screens', () => {
       expect(screen.getByText('350.000 ₫')).toBeInTheDocument();
       expect(screen.getByText('3.5')).toBeInTheDocument();
       expect(screen.getByTestId('difficulty-badge')).toHaveTextContent('Trung bình');
-      expect(screen.getByTestId('difficulty-note')).toHaveTextContent('Trung bình');
+      expect(screen.queryByTestId('difficulty-note')).not.toBeInTheDocument();
       expect(screen.getByTestId('proceed-booking-btn')).toBeInTheDocument();
     });
 
@@ -447,8 +447,8 @@ describe('Feature-012 Workshop Ring Design Configuration Screens', () => {
       expect(await screen.findByTestId('design-evaluation-page')).toBeInTheDocument();
       expect(screen.getByText('9.4')).toBeInTheDocument();
       expect(screen.getByTestId('difficulty-badge')).toHaveTextContent('Rất khó');
-      expect(screen.getByTestId('difficulty-note')).toHaveTextContent('Khuyến cáo người dùng đổi lại mẫu thiết kế');
-      expect(screen.getByTestId('difficulty-very-hard-warning')).toBeInTheDocument();
+      expect(screen.queryByTestId('difficulty-note')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('difficulty-very-hard-warning')).not.toBeInTheDocument();
     });
 
     it('navigates to workshops page when clicking proceed to booking', async () => {
