@@ -1,5 +1,7 @@
 import React, { useRef, useState, useEffect, useCallback } from 'react';
 import { useLanguage } from '../../../shared/i18n/I18nProvider';
+import { useHttp } from '../../../shared/api/useHttp';
+import ProtectedMediaImg from '../../../shared/ui/ProtectedMediaImg';
 
 /**
  * Converts a 160x160 slice of an image to high-contrast black-and-white (monochrome laser engraving)
@@ -106,15 +108,51 @@ export function generateBwLaserPreview(imgElement, cropX, cropY, frameSize = 160
  */
 function CustomImageCard({ item, onUpdate, onRemove, hasStonesOnOuter = false, t, hidePriceBadge = false, collapsible = false, renderFooter = null }) {
   const { language } = useLanguage();
+  const http = useHttp();
   const lang = language === 'en' ? 'en' : 'vi';
   const imgRef = useRef(null);
   const containerRef = useRef(null);
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isLoaded, setIsLoaded] = useState(false);
   const [loadError, setLoadError] = useState(false);
+  const [retryCount, setRetryCount] = useState(0);
+  const [resolvedImageUrl, setResolvedImageUrl] = useState(() => (
+    typeof item.imageUrl === 'string' && item.imageUrl.startsWith('/api/') ? '' : (item.imageUrl || '')
+  ));
   const [dragActive, setDragActive] = useState(false);
   const [dragStart, setDragStart] = useState({ mouseX: 0, mouseY: 0, initialCropX: 0, initialCropY: 0 });
   const [previewUrl, setPreviewUrl] = useState(item.previewDataUrl || item.processedPreviewReference || '');
+
+  useEffect(() => {
+    const rawUrl = item.imageUrl || '';
+    if (!rawUrl || !rawUrl.startsWith('/api/')) {
+      setResolvedImageUrl(rawUrl);
+      return undefined;
+    }
+    let active = true;
+    let objectUrl = null;
+    setResolvedImageUrl('');
+    setLoadError(false);
+    setIsLoaded(false);
+    http(rawUrl, { method: 'GET', responseType: 'blob', auth: true })
+      .then((res) => {
+        if (!active) return;
+        const blob = res?.blob || res;
+        if (blob instanceof Blob) {
+          objectUrl = URL.createObjectURL(blob);
+          setResolvedImageUrl(objectUrl);
+        } else {
+          setLoadError(true);
+        }
+      })
+      .catch(() => {
+        if (active) setLoadError(true);
+      });
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [http, item.imageUrl, retryCount]);
 
   const frameSize = 160;
   const contrast = item.contrast !== undefined ? Number(item.contrast) : 50;
@@ -155,6 +193,10 @@ function CustomImageCard({ item, onUpdate, onRemove, hasStonesOnOuter = false, t
 
   const handleRetry = () => {
     setLoadError(false);
+    if (typeof item.imageUrl === 'string' && item.imageUrl.startsWith('/api/')) {
+      setRetryCount(c => c + 1);
+      return;
+    }
     if (imgRef.current) {
       imgRef.current.src = item.imageUrl;
     }
@@ -339,7 +381,7 @@ function CustomImageCard({ item, onUpdate, onRemove, hasStonesOnOuter = false, t
             ) : (
               <img
                 ref={imgRef}
-                src={item.imageUrl}
+                src={resolvedImageUrl || undefined}
                 alt="Custom uploaded"
                 onLoad={handleImageLoad}
                 onError={handleImageError}
@@ -435,7 +477,7 @@ function CustomImageCard({ item, onUpdate, onRemove, hasStonesOnOuter = false, t
                 {lang === 'en' ? 'Image load error' : 'Lỗi tải ảnh'}
               </span>
             ) : previewUrl ? (
-              <img
+              <ProtectedMediaImg
                 src={previewUrl}
                 alt="Laser preview"
                 style={{ width: '160px', height: '160px', imageRendering: 'pixelated' }}
