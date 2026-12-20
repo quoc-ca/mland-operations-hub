@@ -1,9 +1,10 @@
 import React from 'react';
-import { vi, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, vi, describe, expect, it } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { fakeSession, json, mockFetch, renderRoutes } from '../../test/render';
 import { settlementRoutes } from '../routes';
+import { saveGuestContact } from '../../workshops/guestContactSession';
 import { PROFILE, asRole, useFreshRole } from './helpers';
 
 vi.mock('../../shared/auth/RouteAccessGuard', () => import('../../test/passThroughGuard'));
@@ -107,7 +108,7 @@ describe('Staff ticket cancellation and change', () => {
     await user.click(screen.getByRole('button', { name: 'Show sessions' }));
     await waitFor(() => expect(document.querySelector('select[name^="to-"]')).toBeTruthy());
     expect(await screen.findByText(/4 seats left/)).toBeInTheDocument();
-    expect(screen.getByText(/Needs a Manager to approve/)).toBeInTheDocument();
+    expect(screen.getByText(/Needs approval by Staff or a Manager/)).toBeInTheDocument();
     const second = (await screen.findAllByRole('combobox')).find(item => item.getAttribute('name') === 'to-TK-2');
     await user.selectOptions(second, Array.from(second.options).find(option => option.value && !option.disabled).value);
     expect(screen.getByRole('note')).toHaveTextContent('queued');
@@ -420,6 +421,29 @@ describe('Customer ticket folio', () => {
     expect(calls[0].path).toBe('/api/v1/workshop-tickets/TK-1/folio-lookups');
     expect(calls[0].query).toEqual({});
     expect(calls[0].headers.Authorization).toBeUndefined();
+  });
+
+  describe('with the contact this tab already proved the booking with', () => {
+    const CODE = 'GRP-9-L0-T1';
+    const open = () => renderRoutes(settlementRoutes, { language: 'en', path: `/workshop-tickets/${CODE}/folio`, session: fakeSession('signed-out') });
+    beforeEach(() => saveGuestContact('GRP-9', { contactPhone: '+84900000000' }));
+    afterEach(() => window.sessionStorage.clear());
+
+    it('opens the bill at once, without asking the Guest again', async () => {
+      const calls = mockFetch({ [`POST /api/v1/workshop-tickets/${CODE}/folio-lookups`]: json(200, FOLIO) });
+      open();
+      expect(await screen.findByLabelText('Ticket bill')).toBeInTheDocument();
+      expect(calls).toHaveLength(1);
+      expect(calls[0].body).toEqual({ contactPhone: '+84900000000' });
+      expect(screen.queryByRole('button', { name: 'Show my ticket' })).not.toBeInTheDocument();
+    });
+
+    it('falls back to the form when the kept contact is refused', async () => {
+      mockFetch({ [`POST /api/v1/workshop-tickets/${CODE}/folio-lookups`]: json(404, { code: 'RESOURCE_NOT_FOUND', correlationId: 'c' }) });
+      open();
+      expect(await screen.findByRole('button', { name: 'Show my ticket' })).toBeInTheDocument();
+      expect(screen.getByText('We could not find a ticket with this code and contact.')).toBeInTheDocument();
+    });
   });
 
   it('answers the same for a wrong ticket and a wrong contact (404) and explains the rate limit (429)', async () => {

@@ -15,7 +15,7 @@ const todayLocal = () => {
 describe('Session board date filter', () => {
   beforeEach(() => clearRoleCache());
 
-  it('opens with From set to today and clears every filter on demand', async () => {
+  it('opens with From set to today and goes back to today when the filters are cleared', async () => {
     mockFetch({
       'GET /api/v1/accounts/me/profile': json(200, { role: 'MANAGER', fullName: 'M' }),
       'GET /api/v1/workshop-sessions': json(200, []),
@@ -26,7 +26,9 @@ describe('Session board date filter', () => {
     expect(from).toHaveValue(todayLocal());
     expect(screen.getByLabelText('To')).toHaveValue('');
 
+    fireEvent.change(from, { target: { value: '2026-01-05' } });
+    expect(screen.getByLabelText('From')).toHaveValue('2026-01-05');
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
-    expect(screen.getByLabelText('From')).toHaveValue('');
+    expect(screen.getByLabelText('From')).toHaveValue(todayLocal());
   });
 });

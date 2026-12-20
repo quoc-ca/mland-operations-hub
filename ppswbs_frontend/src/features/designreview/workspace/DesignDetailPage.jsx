@@ -1407,6 +1407,7 @@ export default function DesignDetailPage() {
                     >
                       📁 Chọn ảnh từ thiết bị ({totalActiveImagesCount}/{LIMITS.maxImages})
                     </button>
+                    <span className="muted small" style={{ display: 'block', marginTop: '0.35rem' }}>Được gửi ảnh tối đa 3 lần trong 5 phút.</span>
                   </div>
 
                   {imageError && (

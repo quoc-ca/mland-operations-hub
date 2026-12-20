@@ -1007,6 +1007,11 @@ through an approved boundary.
 
 ## Clarifications
 
+### Session 2026-12-20 Guest bill link and visible limits (owner Hồ Hoàng Quốc)
+
+- Q: Must the Guest type the email/phone again to open the payment bill of a ticket from their ticket list? → A: No. The contact that proved the booking is kept in the tab's `sessionStorage` (never in the URL) when the bill link is used, and the bill page (003.3 FR-048) sends it in the request body on its own. The form shows only when nothing is kept or the server refuses it. It is cleared when the tab closes.
+- Q: Does the customer see the numbers of a sending limit before reaching it? → A: Yes. The screens that resend the confirmation email or a sent ticket, or send a verification code, state the limit beside the button. This replaces "Only when refused" (2026-12-01) for sending; the lookup, hold release and payment limits are still stated only when refused.
+
 ### Session 2026-12-01 Guest feedback (owner Hồ Hoàng Quốc)
 
 - Q: When is the Guest lookup contact value (email/phone) checked? → A: When the field loses focus, the same way as the cart quote panel, as well as on "Tra cứu". Frontend only.

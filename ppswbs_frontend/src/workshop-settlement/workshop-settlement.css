@@ -30,14 +30,16 @@
 .fl-subtitle { margin: 28px 0 4px; font-size: 15px; }
 
 /* Add-ons and charges: full width, catalogue add-on and variable charge side by side; options are rows, not stacked columns. */
-.settlement-grid .wsp-panel.settlement-addons { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 40px; align-items: start; }
-.settlement-addons > .wsp-panel-head { grid-column: 1 / -1; }
+.settlement-grid .wsp-panel.settlement-addons { grid-column: 1 / -1; }
+.settlement-addons .settlement-form { max-width: 720px; }
+.settlement-other-charge { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding-left: 28px; }
+.settlement-other-charge label:last-child { grid-column: 1 / -1; }
 .settlement-addon-options { display: flex; flex-direction: column; gap: 8px; border: 1px solid #e5e7eb; border-radius: 8px; padding: 12px 14px; margin: 0; }
 .wsp-form label.settlement-addon-option, .wsp-form label.settlement-addon-consent { flex-direction: row; align-items: center; gap: 10px; cursor: pointer; }
 .settlement-addon-option input, .settlement-addon-consent input { flex: 0 0 auto; width: 18px; height: 18px; margin: 0; }
 .settlement-addon-option span { flex: 1 1 auto; font-weight: 600; color: #374151; }
 .settlement-addon-option strong { flex: 0 0 auto; color: #111827; }
-@media (max-width: 900px) { .settlement-grid .wsp-panel.settlement-addons { grid-template-columns: 1fr; } }
+@media (max-width: 600px) { .settlement-other-charge { grid-template-columns: 1fr; padding-left: 0; } }
 
 .cr-session { display: flex; flex-direction: column; gap: 2px; white-space: normal; }
 .cr-table td { white-space: normal; }

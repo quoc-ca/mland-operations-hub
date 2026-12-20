@@ -44,13 +44,14 @@ describe('Bill buttons follow the bill state', () => {
     expect(await screen.findByText(/The customer is not checked in/)).toBeInTheDocument();
     // Everything else the buttons need is filled in, so only the missing check-in keeps them disabled.
     await user.type(within(screen.getByRole('form', { name: 'Record collection' })).getByLabelText('Amount (VND)'), '{selectall}10000');
-    const charge = within(screen.getByRole('button', { name: 'Add charge' }).closest('form'));
+    const charge = within(screen.getByRole('form', { name: 'Add-ons and charges' }));
+    await user.click(charge.getByRole('checkbox', { name: /Other charge/ }));
     const [description, amount, reason] = charge.getAllByRole('textbox');
     await user.type(description, 'Extra stone');
     await user.type(amount, '50000');
     await user.type(reason, 'Asked');
-    await user.click(screen.getByRole('checkbox'));
-    for (const name of ['Finalize bill', 'Record collection', 'Add charge']) {
+    await user.click(charge.getByRole('checkbox', { name: /Customer agreed/ }));
+    for (const name of ['Finalize bill', 'Record collection', 'Add to bill']) {
       expect(screen.getByRole('button', { name })).toBeDisabled();
     }
     expect(screen.getByRole('button', { name: 'Checked in, reload' })).toBeEnabled();

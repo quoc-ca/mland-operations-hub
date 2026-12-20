@@ -8,7 +8,7 @@ const FIELDS = {
     { name: 'action', placeholder: 'action' },
     { name: 'outcome', options: OUTCOMES },
     { name: 'actorId', placeholder: 'actorId', numeric: true },
-    { name: 'sessionId', placeholder: 'sessionId', numeric: true },
+    { name: 'sessionId', placeholder: 'sessionId' },
     { name: 'from', datetime: true },
     { name: 'to', datetime: true },
   ],

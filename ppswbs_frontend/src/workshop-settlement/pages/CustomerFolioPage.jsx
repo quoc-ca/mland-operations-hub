@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { useAuth } from '../../shared/auth/AuthProvider';
 import { useHttp } from '../../shared/api/useHttp';
@@ -10,6 +10,7 @@ import { messages } from '../messages';
 import { ProblemNotice, VoucherNotRestoredNotice } from '../ui';
 import { buildContactProof, EMPTY_CONTACT } from '../../workshops/contactValidation';
 import { PhoneInput } from '../../workshops/PhoneInput';
+import { groupCodeOfTicket, readGuestContact } from '../../workshops/guestContactSession';
 
 function folioStatusTone(status) {
   if (status === 'FINALIZED') return 'is-ok';
@@ -63,7 +64,8 @@ function FolioView({ folio }) {
 /**
  * Customer view of one ticket folio (FR-048). A signed-in Member reads it with the bearer; a Guest sends one contact of the
  * booking in the request body (never in the URL), and the contact is dropped from the screen as soon as the answer arrives.
- * A wrong ticket or a wrong contact gives the same answer.
+ * A wrong ticket or a wrong contact gives the same answer. The contact this tab already proved the booking with is used
+ * first (003.1 Clarifications 2026-12-20), so a Guest coming from their tickets is not asked again.
  */
 export default function CustomerFolioPage() {
   const t = useT(messages);
@@ -75,6 +77,22 @@ export default function CustomerFolioPage() {
   const [guestFolio, setGuestFolio] = useState(null);
   const command = useCommand();
   const own = useResource(() => (member ? api.getFolio(ticketCode, { suppressAccessDenied: true }) : Promise.resolve(null)), [ticketCode, member]);
+
+  const kept = member ? null : readGuestContact(groupCodeOfTicket(ticketCode));
+  const [readingKept, setReadingKept] = useState(Boolean(kept));
+  useEffect(() => {
+    if (status === 'loading') return undefined;
+    if (!kept) { setReadingKept(false); return undefined; }
+    let stopped = false;
+    setReadingKept(true);
+    command.run(() => api.lookupFolio(ticketCode, kept)).then(out => {
+      if (stopped) return;
+      if (out.ok) setGuestFolio(out.result);
+      setReadingKept(false);
+    });
+    return () => { stopped = true; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status, ticketCode]);
 
   if (status === 'loading') return <CustomerPage title={t('cf.title')}><Loading /></CustomerPage>;
 
@@ -104,8 +122,8 @@ export default function CustomerFolioPage() {
   }
   const error = command.error;
   return (
-    <CustomerPage title={t('cf.title')} intro={t('cf.intro')}>
-      {guestFolio ? <FolioView folio={guestFolio} /> : (
+    <CustomerPage title={t('cf.title')} intro={guestFolio || readingKept ? undefined : t('cf.intro')}>
+      {readingKept ? <Loading /> : guestFolio ? <FolioView folio={guestFolio} /> : (
         <>
           {error?.status === 404
             ? <div className="notice error" role="alert"><p>{t('cf.notFoundGuest')}</p></div>

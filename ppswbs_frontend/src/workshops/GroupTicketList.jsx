@@ -18,6 +18,7 @@ import {
 import { useFormat, useLanguage, useT } from '../shared/i18n/I18nProvider';
 import { messages } from './messages';
 import { formatDuration, limitDetails } from './limitMessage';
+import { saveGuestContact } from './guestContactSession';
 import { TicketSessionPicker } from '../shared/ui/TicketSessionPicker';
 import { ConfirmDialog } from '../shared/ui/components';
 import { emailError, isValidEmail, normalizeEmail } from './contactValidation';
@@ -202,6 +203,7 @@ function BuyerVerification({ groupCode, proof, onVerified, onStart, purpose = 's
           </div>
         </>
       )}
+      <p className="muted" style={{ margin: '8px 0 0', fontSize: '13px' }}>{t('ticket.verify.limitHint')}</p>
       {error && <p role="alert" style={{ color: '#b00', margin: '8px 0 0', fontSize: '13px' }}>{error}</p>}
     </div>
   );
@@ -702,6 +704,7 @@ function RecipientForm({ ticket, groupCode, authorization, proof, onUpdated, ope
           </button>
         </div>
       )}
+      {sent && <p className="muted" style={{ margin: '6px 0 0', fontSize: '13px' }}>{t('ticket.recipient.resendHint')}</p>}
 
       {sent && confirmRevoke && (
         <div role="alertdialog" aria-label={t('ticket.recipient.revoke')} style={{ marginTop: '10px', padding: '12px', background: '#fff8e1', border: '1px solid #f0d58c', fontSize: '13px' }}>
@@ -952,7 +955,8 @@ export function GroupTicketList({ group, authorization, proof, onTicketUpdated, 
 
             {(ticket.ticketStatus === 'CONFIRMED' || ticket.ticketStatus === 'COMPLETED') && (
               <p style={{ margin: '10px 0 0' }}>
-                <a className="text-link" href={`/workshop-tickets/${encodeURIComponent(ticket.ticketCode)}/folio`} target="_blank" rel="noopener noreferrer">{t('ticket.folioLink')}</a>
+                {/* rel="opener" (same site) gives the new tab a copy of sessionStorage, so a Guest is not asked for the contact again. */}
+                <a className="text-link" href={`/workshop-tickets/${encodeURIComponent(ticket.ticketCode)}/folio`} target="_blank" rel="opener" onClick={() => saveGuestContact(group.groupCode, proof)}>{t('ticket.folioLink')}</a>
               </p>
             )}
 

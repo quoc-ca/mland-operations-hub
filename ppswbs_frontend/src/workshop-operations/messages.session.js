@@ -3,6 +3,7 @@ export const messagesSession = {
   vi: {
     'ses.signIn': 'Yêu cầu đăng nhập.',
     'ses.eyebrow': 'ĐIỀU KHIỂN CA',
+    'ses.history': 'Xem lịch sử thao tác',
     'ses.title': 'Buổi workshop ngày {date}{time}',
     'ses.title.fallback': 'Buổi workshop',
     'ses.missingStaff': 'Ca này đã mở check-in nhưng chưa có Staff nào được phân công. Hãy phân công Staff cho ca (Manager vẫn check-in được).',
@@ -161,7 +162,7 @@ export const messagesSession = {
     'ses.reason.recovery.OTHER_REQUIRES_NOTE': 'Lý do khác (yêu cầu điền chi tiết ở ô ghi chú)',
     // Ticket delivery
     'ses.delivery.title': 'Gửi vé',
-    'ses.delivery.intro': 'Gửi lại toàn bộ vé điện tử qua email/kênh đăng ký của đơn đặt chỗ. Hệ thống áp dụng giới hạn tần suất gửi.',
+    'ses.delivery.intro': 'Nhập mã đặt chỗ hoặc mã vé. Hệ thống gửi lại mọi vé còn dùng được của cả đơn đến email người mua; vé đã gửi cho người khác không kèm mã QR. Mỗi đơn được gửi lại tối đa 3 lần trong 15 phút.',
     'ses.delivery.placeholder': 'GRP-… (Mã đặt chỗ hoặc mã vé)',
     'ses.delivery.resend': 'Gửi lại vé',
     'ses.ok.resend': 'Đã yêu cầu gửi lại vé.',
@@ -204,6 +205,7 @@ export const messagesSession = {
   en: {
     'ses.signIn': 'Authentication required.',
     'ses.eyebrow': 'SESSION CONTROL',
+    'ses.history': 'View activity history',
     'ses.title': 'Workshop session on {date}{time}',
     'ses.title.fallback': 'Workshop session',
     'ses.missingStaff': 'Check-in is open for this session but no Staff is assigned. Assign Staff to the session (a Manager can still check in).',
@@ -356,7 +358,7 @@ export const messagesSession = {
     'ses.reason.recovery.CUSTOMER_REQUESTED_NEW_LINK': 'Customer asked for a new access link',
     'ses.reason.recovery.OTHER_REQUIRES_NOTE': 'Other reason (details required in the note box)',
     'ses.delivery.title': 'Ticket delivery',
-    'ses.delivery.intro': 'Resend all e-tickets through the email / channel registered for the booking. The system limits how often tickets can be sent.',
+    'ses.delivery.intro': 'Enter a booking or ticket code. Every ticket of the booking that can still be used is sent again to the buyer\'s email; a ticket sent to someone else comes without its QR. A booking can be resent at most 3 times in 15 minutes.',
     'ses.delivery.placeholder': 'GRP-… (Booking or ticket code)',
     'ses.delivery.resend': 'Resend ticket',
     'ses.ok.resend': 'Ticket resend requested.',

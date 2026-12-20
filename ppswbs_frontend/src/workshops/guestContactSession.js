@@ -1,6 +1,6 @@
 // 003.1 Clarifications 2026-12-01: the contact a Guest used to start a payment is kept in this tab's sessionStorage
 // (never in the URL, FR-048) so the payment return page can read the group without asking again. It goes away
-// when the tab closes. Storage may be unavailable (private mode, blocked); every access is guarded.
+// when the tab closes. The bill link of a ticket keeps it too (2026-12-20), so the bill opens without asking again. Storage may be unavailable (private mode, blocked); every access is guarded.
 
 const KEY = 'mland.workshop.guestContact.v1';
 
@@ -27,6 +27,11 @@ export function saveGuestContact(groupCode, proof) {
   } catch {
     // Nothing kept: the Guest types the contact on the return page as before.
   }
+}
+
+/** The group code a ticket code starts with (GRP-…-L0-T1 → GRP-…), or null when it has no such shape. */
+export function groupCodeOfTicket(ticketCode) {
+  return /^(.+)-L\d+-T\d+$/.exec(String(ticketCode || '').trim())?.[1] || null;
 }
 
 /** The proof kept for this group in this tab, or null. */

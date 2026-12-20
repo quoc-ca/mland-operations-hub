@@ -52,6 +52,7 @@ export const messagesUi = {
     'reason.label': 'Lý do (bắt buộc)',
     'reason.missing': 'Cần nhập lý do.',
     // BuyerProof
+    'proof.limitHint': 'Mỗi lần xin mã cách nhau ít nhất 60 giây, tối đa 15 mã trong 1 giờ cho mỗi đơn.',
     'proof.tooMany': 'Quá nhiều lần thử. Hãy đợi một lát rồi thử lại.',
     'proof.sendFailed': 'Không gửi được mã. Hãy kiểm tra thông tin liên hệ rồi thử lại.',
     'proof.notAccepted': 'Mã không được chấp nhận.',
@@ -163,6 +164,7 @@ export const messagesUi = {
     'problem.OVERCHARGE_EXCEEDS_FOLIO_TOTAL': 'The overcharge is more than the bill total.',
     'reason.label': 'Reason (required)',
     'reason.missing': 'A reason is required.',
+    'proof.limitHint': 'Wait at least 60 seconds between codes; at most 15 codes in 1 hour per booking.',
     'proof.tooMany': 'Too many attempts. Wait a moment before trying again.',
     'proof.sendFailed': 'The code could not be sent. Check the contact and try again.',
     'proof.notAccepted': 'The code was not accepted.',
