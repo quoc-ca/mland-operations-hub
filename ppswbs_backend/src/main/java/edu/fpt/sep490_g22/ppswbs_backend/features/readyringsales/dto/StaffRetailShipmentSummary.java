@@ -90,7 +90,8 @@ public record StaffRetailShipmentSummary(
     /**
      * A Staff-recorded step. GHTK: {@code nextStatus} (packing only). Shop delivery (Session 2026-12-09):
      * {@code action} PACKED, TAKE, SCHEDULE, RESCHEDULE_CUSTOMER, RESCHEDULE_SHOP, DEPART, DELIVERED or FAIL with the
-     * facts that step needs; PACKED also packs a GHTK shipment.
+     * facts that step needs; PACKED also packs a GHTK shipment. DELIVERED, INSPECTION_FAILED and FAIL of a shop delivery
+     * carry {@code proofPhotoIds} (Session 2026-12-19).
      */
     public record TransitionRequest(
         RetailShipmentStatus nextStatus,
@@ -103,10 +104,20 @@ public record StaffRetailShipmentSummary(
         Boolean inspectionConfirmed,
         Boolean receivedByRecipient,
         @Size(max = 255) String receiverName,
-        @Size(max = 64) String orderCode
+        @Size(max = 64) String orderCode,
+        /** Session 2026-12-19 (FR-08-088): media ids of the step's proof photos, at most 3. */
+        @Size(max = 3) java.util.List<java.util.UUID> proofPhotoIds
     ) {
         public TransitionRequest(RetailShipmentStatus nextStatus, Integer expectedVersion, String note) {
-            this(nextStatus, expectedVersion, note, null, null, null, null, null, null, null, null);
+            this(nextStatus, expectedVersion, note, null, null, null, null, null, null, null, null, null);
+        }
+
+        /** A step without proof photos (before Session 2026-12-19). */
+        public TransitionRequest(RetailShipmentStatus nextStatus, Integer expectedVersion, String note, String action,
+                                 java.time.LocalDate date, String slot, String reason, Boolean inspectionConfirmed,
+                                 Boolean receivedByRecipient, String receiverName, String orderCode) {
+            this(nextStatus, expectedVersion, note, action, date, slot, reason, inspectionConfirmed, receivedByRecipient,
+                receiverName, orderCode, null);
         }
 
         /** A step is either a GHTK {@code nextStatus} or an {@code action}; neither is a 400. */

@@ -162,6 +162,32 @@ class RetailOrderQueryServiceTest {
             .doesNotContain("shipperAccountId", "actorId", "note");
     }
 
+    // FR-08-095, Session 2026-12-20: the order journey comes with the order, from one read of the shipment.
+    @Test void theOrderCarriesItsJourneyAndReadsItsShipmentOnce() {
+        var order = deliveryOrder("SHOP_DELIVERY");
+        org.springframework.test.util.ReflectionTestUtils.setField(order.getGroupedCheckout(), "createdAt", Instant.parse("2026-12-20T01:00:00Z"));
+        order.markPaid();
+        var shipment = new RetailShipment(order.getGroupedCheckout(), order, "S900000001", "Người nhận", "0900000000",
+            "12 Lý Thường Kiệt", "Thành phố Hà Nội", null, "Phường Cửa Nam");
+        var repository = mock(RetailOrderRepository.class);
+        var shipments = mock(RetailShipmentRepository.class);
+        when(repository.findOwnedOrder(1L, "order")).thenReturn(Optional.of(order));
+        when(shipments.findWithHistoryByBranchOrderId(any())).thenReturn(Optional.of(shipment));
+
+        var view = new RetailOrderQueryService(repository, mock(RetailCataloguePort.class), shipments, refunds).find(1L, "order");
+
+        assertThat(view.journey()).extracting("kind").containsExactly("PAID", "ORDERED");
+        verify(shipments, times(1)).findWithHistoryByBranchOrderId(any());
+    }
+
+    @Test void aPickupOrderReadsNoShipmentForItsJourney() {
+        var shipments = mock(RetailShipmentRepository.class);
+        var repository = mock(RetailOrderRepository.class);
+        when(repository.findOwnedOrder(1L, "order")).thenReturn(Optional.of(deliveryOrder("PICKUP")));
+        new RetailOrderQueryService(repository, mock(RetailCataloguePort.class), shipments, refunds).find(1L, "order");
+        verifyNoInteractions(shipments);
+    }
+
     // FR-08-071/075, Session 2026-12-10: what happened after payment, without the Manager who refunded.
 
     private static MemberAfterSaleFacts afterSaleOf(RetailOrder order, RetailRefundRequestRepository refundRows) {

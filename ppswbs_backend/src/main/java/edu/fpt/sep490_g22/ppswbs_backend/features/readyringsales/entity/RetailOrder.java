@@ -33,6 +33,8 @@ public class RetailOrder {
     @Enumerated(EnumType.STRING) @Column(name = "payment_state", nullable = false, length = 32) private PaymentState paymentState = PaymentState.ACCEPTED_UNPAID;
     @Column(name = "fulfilment_state", nullable = false, length = 32) private String fulfilmentState;
     @Column(name = "pickup_ready_confirmed", nullable = false) private boolean pickupReadyConfirmed;
+    /** When Staff marked the pickup order ready, or a packed parcel was switched to pickup (V241, FR-08-095). */
+    @Column(name = "pickup_ready_at") private Instant pickupReadyAt;
     /** When this branch order became PAID (verified VNPay, zero total, or Staff cash confirmation); FE-10 period key. */
     @Column(name = "paid_at") private Instant paidAt;
     /** When the Member received it: picked up at the counter or delivered by GHTK (Session 2026-11-20). */
@@ -93,7 +95,13 @@ public class RetailOrder {
         this.payableAmount = payable;
     }
     public BigDecimal getDiscountAmount() { return subtotal.add(shippingCharge).subtract(payableAmount); }
-    public void markPickupReady() { fulfilmentState = "READY_FOR_PICKUP"; pickupReadyConfirmed = true; }
+    public void markPickupReady() { markPickupReady(Instant.now()); }
+    /** Ready at the counter at {@code at}; the first ready time is kept for the Member's journey (FR-08-095). */
+    public void markPickupReady(Instant at) {
+        fulfilmentState = "READY_FOR_PICKUP";
+        pickupReadyConfirmed = true;
+        if (pickupReadyAt == null) pickupReadyAt = at;
+    }
     /** FR-08-069: how long a paid pickup order waits at the counter once it is ready. */
     public static final java.time.Duration PICKUP_WINDOW = java.time.Duration.ofHours(72);
 
@@ -120,7 +128,7 @@ public class RetailOrder {
         this.switchedToPickupAt = at;
         this.fulfilmentState = "READY_FOR_PICKUP";
         if (packed) {
-            markPickupReady();
+            markPickupReady(at);
             startPickupDeadline(at);
         } else {
             this.pickupReadyConfirmed = false;

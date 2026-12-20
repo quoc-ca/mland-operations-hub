@@ -13,6 +13,7 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.entity.RetailIn
 import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.entity.RetailRefundCause;
 import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.entity.RetailShipment;
 import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.entity.RetailShipmentStatus;
+import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.entity.RetailShipmentStatusHistory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -46,12 +47,13 @@ public class StaffShopDeliveryService {
     private final RetailRefundService refunds;
     private final RetailStockReturnService stock;
     private final GhtkShipmentService ghtk;
+    private final RetailProofPhotoService proofs;
     private final Clock clock;
 
     @Autowired
     public StaffShopDeliveryService(RetailShipmentRepository shipments, StaffContactFacade contacts, RetailRefundService refunds,
-                                    RetailStockReturnService stock, GhtkShipmentService ghtk) {
-        this(shipments, contacts, refunds, stock, ghtk, Clock.systemUTC());
+                                    RetailStockReturnService stock, GhtkShipmentService ghtk, RetailProofPhotoService proofs) {
+        this(shipments, contacts, refunds, stock, ghtk, proofs, Clock.systemUTC());
     }
 
     /** Tests without live GHTK (Session 2026-12-11). */
@@ -63,6 +65,14 @@ public class StaffShopDeliveryService {
     /** Tests fix the time; the appointment rules read it in Vietnam time. */
     StaffShopDeliveryService(RetailShipmentRepository shipments, StaffContactFacade contacts, RetailRefundService refunds,
                              RetailStockReturnService stock, GhtkShipmentService ghtk, Clock clock) {
+        this(shipments, contacts, refunds, stock, ghtk, null, clock);
+    }
+
+    /** Tests with proof photos (Session 2026-12-19). */
+    StaffShopDeliveryService(RetailShipmentRepository shipments, StaffContactFacade contacts, RetailRefundService refunds,
+                             RetailStockReturnService stock, GhtkShipmentService ghtk, RetailProofPhotoService proofs,
+                             Clock clock) {
+        this.proofs = proofs;
         this.shipments = shipments;
         this.contacts = contacts;
         this.refunds = refunds;
@@ -86,6 +96,8 @@ public class StaffShopDeliveryService {
         if (shipment.getVersion() != body.expectedVersion()) {
             throw new RetailConflictException("RETAIL_SHIPMENT_STALE", "Đơn vừa được cập nhật, hãy tải lại rồi thử lại.");
         }
+        // FR-08-088: the photo count is checked before the step changes anything.
+        RetailProofPhotoService.requireCount(action, shipment.isShopDelivery(), shipment.nextFailureReturns(), body.proofPhotoIds());
         String label = actorLabel(actor);
         try {
             if ("RECEIVED_BACK".equals(action)) {
@@ -102,8 +114,9 @@ public class StaffShopDeliveryService {
                 if (!"PACKED".equals(action) && actor.role() != ActorRole.STAFF) {
                     throw new RetailAccessDeniedException("Chỉ Nhân viên của chi nhánh ghi nhận các bước giao hàng.");
                 }
-                shopStep(action, actor, shipment, body, label);
+                RetailShipmentStatusHistory step = shopStep(action, actor, shipment, body, label);
                 cancelWhenReturning(action, shipment);
+                attachProofPhotos(actor, shipment, step, body.proofPhotoIds());
             }
         } catch (IllegalStateException | IllegalArgumentException ex) {
             throw new RetailConflictException("RETAIL_SHIPMENT_STEP_REFUSED", ex.getMessage());
@@ -114,15 +127,29 @@ public class StaffShopDeliveryService {
             shipment.getUpdatedAt());
     }
 
-    private void shopStep(String action, CurrentAccountActor actor, RetailShipment shipment,
+    /**
+     * FR-08-090: the step's photos are attached in this transaction after its history entry is written; a failure
+     * throws and rolls the whole step back.
+     */
+    private void attachProofPhotos(CurrentAccountActor actor, RetailShipment shipment, RetailShipmentStatusHistory step,
+                                   java.util.List<java.util.UUID> ids) {
+        if (ids == null || ids.isEmpty()) return;
+        if (proofs == null || step == null) throw new IllegalStateException("Proof photos cannot be attached to this step");
+        shipments.flush();
+        proofs.attach(actor, shipment, step, ids, Instant.now(clock));
+    }
+
+    /** Records the step; returns its history entry (null for TAKE, whose entry is not needed for photos). */
+    private RetailShipmentStatusHistory shopStep(String action, CurrentAccountActor actor, RetailShipment shipment,
                           StaffRetailShipmentSummary.TransitionRequest body, String label) {
         Long actorId = actor.accountId();
+        RetailShipmentStatusHistory step = null;
         switch (action) {
-            case "PACKED" -> shipment.pack(actorId, label, body.note());
+            case "PACKED" -> step = shipment.pack(actorId, label, body.note());
             case "TAKE" -> take(actor, shipment, label);
             case "SCHEDULE" -> {
                 RetailDeliverySlot slot = bookable(shipment, body);
-                shipment.schedule(body.date(), slot, actorId, label, body.note());
+                step = shipment.schedule(body.date(), slot, actorId, label, body.note());
             }
             case "RESCHEDULE_CUSTOMER" -> {
                 if (shipment.getStatus() == RetailShipmentStatus.SCHEDULED && shipment.getCustomerReschedules() >= 2) {
@@ -130,7 +157,7 @@ public class StaffShopDeliveryService {
                         "Khách đã dời lịch 2 lần; lần xin dời thứ 3 phải ghi là giao thất bại.");
                 }
                 RetailDeliverySlot slot = bookable(shipment, body);
-                shipment.reschedule(true, null, body.date(), slot, actorId, label, body.note());
+                step = shipment.reschedule(true, null, body.date(), slot, actorId, label, body.note());
             }
             case "RESCHEDULE_SHOP" -> {
                 String reason = body.reason() == null ? "" : body.reason().strip().toUpperCase(Locale.ROOT);
@@ -138,14 +165,15 @@ public class StaffShopDeliveryService {
                     throw new RetailConflictException("RETAIL_REASON_REQUIRED", "Vui lòng chọn lý do đổi lịch từ phía shop.");
                 }
                 RetailDeliverySlot slot = bookable(shipment, body);
-                shipment.reschedule(false, reason, body.date(), slot, actorId, label, body.note());
+                step = shipment.reschedule(false, reason, body.date(), slot, actorId, label, body.note());
             }
-            case "DEPART" -> shipment.depart(actorId, label, body.note());
-            case "DELIVERED" -> shipment.deliver(receiver(shipment, body), actorId, label, body.note());
-            case "FAIL" -> shipment.fail(failureReason(body.reason()), actorId, label, body.note());
-            case "INSPECTION_FAILED" -> shipment.failInspection(inspectionReason(body.reason()), actorId, label, body.note());
+            case "DEPART" -> step = shipment.depart(actorId, label, body.note());
+            case "DELIVERED" -> step = shipment.deliver(receiver(shipment, body), actorId, label, body.note());
+            case "FAIL" -> step = shipment.fail(failureReason(body.reason()), actorId, label, body.note());
+            case "INSPECTION_FAILED" -> step = shipment.failInspection(inspectionReason(body.reason()), actorId, label, body.note());
             default -> throw new RetailConflictException("Unknown shipment action");
         }
+        return step;
     }
 
     /**

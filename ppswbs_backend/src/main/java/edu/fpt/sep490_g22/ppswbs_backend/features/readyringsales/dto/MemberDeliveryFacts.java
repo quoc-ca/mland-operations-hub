@@ -25,8 +25,19 @@ public record MemberDeliveryFacts(
     String trackingNumber,
     String estimatedDelivery,
     Integer ghtkStatusCode,
-    Instant ghtkStatusAt
+    Instant ghtkStatusAt,
+    /** Session 2026-12-19 (FR-08-092): proof photos of this shop delivery; 0 for GHTK. */
+    int proofPhotoCount
 ) {
+    /** Facts without proof photos (before Session 2026-12-19). */
+    public MemberDeliveryFacts(String method, String fee, String deliveryWindow, String shipperName, String shipperPhone,
+                               LocalDate appointmentDate, String appointmentSlot, Integer attempt, List<Failure> failures,
+                               int customerReschedules, String trackingNumber, String estimatedDelivery,
+                               Integer ghtkStatusCode, Instant ghtkStatusAt) {
+        this(method, fee, deliveryWindow, shipperName, shipperPhone, appointmentDate, appointmentSlot, attempt, failures,
+            customerReschedules, trackingNumber, estimatedDelivery, ghtkStatusCode, ghtkStatusAt, 0);
+    }
+
     /** Facts without live GHTK tracking (before Session 2026-12-11). */
     public MemberDeliveryFacts(String method, String fee, String deliveryWindow, String shipperName, String shipperPhone,
                                LocalDate appointmentDate, String appointmentSlot, Integer attempt, List<Failure> failures,

@@ -5,7 +5,7 @@ description: "Dependency-ordered implementation tasks for FE-08"
 # Tasks: Retail Order and Fulfillment
 
 **Date created**: 2026-10-24
-**Date updated**: 2026-12-12
+**Date updated**: 2026-12-19
 **Author**: thinh
 **Last updated by**: thinh
 
@@ -272,3 +272,82 @@ are replaced by this phase for staging; production gates stay with T006.
 - [x] T129 Review fixes 2026-12-14 for the switch to pickup (spec Session 2026-12-14; FR-08-081). Done 2026-12-14: `releaseForSwitch` reads GHTK first and refuses `RETAIL_SWITCH_NOT_ALLOWED` without a cancel when GHTK already has the parcel; when the cancel is not shown yet it records `SWITCH_REQUESTED` (`RetailShipment.switchCancelRequested`) and throws `RetailSwitchPendingException` with `noRollbackFor` on both transactions; `GhtkShipmentService.apply` finishes that switch on GHTK's -1 (`SWITCHED_TO_PICKUP`, ready for pickup, `SWITCHED_TO_PICKUP` refund) instead of `ghtkCancelled`. Staff card shows "GHTK đã huỷ đơn. Bấm “Đã chuẩn bị xong” để gửi lại cho GHTK." for a cancel the shop did not ask for (`staff.ghtk.cancelled`). Tests: `GhtkShipmentServiceTest` (3 new), Vitest `liveGhtk.test.jsx` (1 new).
 - [x] T130 Second review fixes 2026-12-14 (spec Session 2026-12-14; FR-08-072, FR-08-081). Done 2026-12-14: `GhtkShipmentService.releaseForSwitch` looks a GHTK order up by partner order id when the shipment has no label, so an order the status job marked failed but GHTK showed later is cancelled on a switch; `RetailCheckoutQuotePreviewService` answers `RETAIL_DELIVERY_METHOD_CHANGED` for a shop-delivery window on an address now outside the zone; `StaffRetailOrdersPage` reads every page of each open shipment state (at most 20 × 50), the newest 50 only for `DELIVERED`/`RETURNED`; OpenAPI `/manager/retail-refunds/{refundId}/refunded` says a repeated confirmation is a 200 no-op. Spec copy of `RETAIL_SWITCH_PENDING` aligned with the shipped message. Tests: `GhtkShipmentServiceTest#aSwitchCancelsAnOrderGhtkShowedOnlyAfterTheJobMarkedItFailed`, `RetailDeliveryCheckoutTest#shopDeliveryWindowForAnOutOfZoneAddressMeansTheZoneChanged`, Vitest `staffShopDelivery.test.jsx` 17/17 (one new).
 - [x] T131 GHTK status on both sides and refund list order 2026-12-19 (spec Session 2026-12-19; FR-08-072, FR-08-085). Done 2026-12-19: `RetailRefundService.list` sorts pending refunds newest first; `MemberDeliveryFacts` adds `ghtkStatusCode` and `ghtkStatusAt` for a live GHTK order; the Member card shows "Trạng thái GHTK" in plain words (`ghtk.member.*`); the Staff card line under a parcel says what GHTK reports, 7/8/9/10 as a warning; `useAutoRefresh` reads the Staff and Member orders pages every 30 s while visible and on focus. Tests: `RetailRefundServiceTest`, `RetailOrderQueryServiceTest`, `liveGhtk.test.jsx`.
+
+## Phase 15: Session 2026-12-19 — Proof photos on shop delivery (spec FR-08-088 to FR-08-094) (`APPROVED FOR IMPLEMENTATION T132 — Tech Lead: Phan Sơn`)
+
+Design: spec.md Session 2026-12-19 (proof photos), data-model.md "Proof photos"
+(V240), OpenAPI `/staff/retail-shipments/{shipmentId}/proof-photos`,
+`/members/me/ready-ring-orders/{orderId}/proof-photos` and `proofPhotoIds`.
+
+- [x] T132 Proof photos on shop delivery (FR-08-088 to FR-08-094), in this order:
+  1. V240 `retail_shipment_proof_photos` with its checks and unique keys; entity and repository; MySQL IT for the table.
+  2. Upload endpoint (Staff of the branch, shop delivery in SCHEDULING/SCHEDULED/OUT_FOR_DELIVERY, `Idempotency-Key`, `SharedMediaFacade.upload`, error mapping); controller and service tests.
+  3. `proofPhotoIds` on the transitions: counts per action, refusals, `attachOwned` and rows in the step's transaction, rollback on any failure; `StaffShopDeliveryServiceTest` and a MySQL IT (step and photos saved together, a foreign or reused photo rolls back the step).
+  4. Read endpoints for Staff/Manager and the Member with the 404 rule and `Cache-Control: private, no-store`; `proofPhotoCount` on history entries and `MemberDeliveryFacts`; access tests.
+  5. `ShopDeliveryCard`: picker with hints per step and reason, shrink to 1600 px, upload on selection with progress/retry/remove, confirm gated by the count; Vitest.
+  6. Photos with the overlay in the Staff history (Staff and Manager) and in the Member order details; Vitest.
+  7. OpenAPI recheck against the DTOs, `ModulithArchitectureTests`, readyringsales unit tests and the retail-order Vitest folder.
+
+  Done 2026-12-20 (not committed; not checked in a browser yet; derived copy in ERROR-LOG FE-COPY 2026-12-20 waits for Thinh):
+  V240 `retail_shipment_proof_photos` (unique step+position and media, position 1–3, FKs to shipment and history);
+  `RetailProofPhotoService` (upload through `SharedMediaFacade.upload` with 400/403/404/409/413/503 codes,
+  `requireCount`, `attach` with `attachOwned` in the step transaction, Staff/Manager/Member reads with the 404 rule);
+  `StaffShopDeliveryService` checks the count before any change and attaches after the step row;
+  `StaffRetailShipmentController` POST/GET `proof-photos` and `content`, `RetailOrderQueryController` Member reads,
+  `Cache-Control: no-store, private`; `proofPhotoCount` on history entries and `MemberDeliveryFacts`.
+  Frontend: `ProofPhotos.jsx` (picker, upload on choice with its own `Idempotency-Key`, retry with the same key,
+  remove, gallery with the overlay), `shrinkProofPhoto.js` (1600 px JPEG), `ShopDeliveryCard` and `MemberOrdersPage`.
+  Tests: `RetailProofPhotoServiceTest` 10/10, `StaffShopDeliveryServiceTest` 19/19, `StaffRetailShipmentControllerTest`
+  13/13, `RetailOrderQueryControllerTest` 3/3, `StaffRetailShipmentServiceTest` 14/14, `RetailOrderQueryServiceTest`
+  10/10; MySQL `RetailMigrationMySqlIT` 3/3, `RetailShopDeliveryMySqlIT` 9/9 (V240 constraints, step and photos saved
+  together and shown to the owner, a foreign or reused photo rolls the step back), `RetailStockReturnMySqlIT` 4/4;
+  all readyringsales tests 364 run, 0 failures (1 skipped: opt-in `GhtkStagingSmokeTest`);
+  `ModulithArchitectureTests` 9/9; Vitest `proofPhotos.test.jsx` 10/10, `staffShopDelivery.test.jsx` 17/17
+  (DELIVERED and INSPECTION_FAILED now upload their photos), retail-order + shared 248/248. OpenAPI: schemas
+  `ProofPhotoUploadResult`, `ProofPhoto`, `ProofPhotoList`, `proofPhotoIds`, `proofPhotoCount` and every
+  `RETAIL_PROOF_PHOTO*` code match the DTOs and the handler; YAML parses and every `$ref` resolves.
+  Review fixes 2026-12-20:
+  - the picker holds at most 3 photos even when a second choice comes while photos are still being shrunk;
+  - photos sent with a `nextStatus` step get 409 `RETAIL_PROOF_PHOTOS_NOT_ALLOWED` instead of being dropped;
+  - a closed form stops shrinking and uploading;
+  - a failed photo list shows one notice;
+  - an image without a type is sent as `application/octet-stream`.
+
+  FR-08-093 amended 2026-12-20 (accepted by Phan Sơn): the overlay names the step ("Giao thành công lúc",
+  "Đồng kiểm không đạt lúc", "Giao không thành công lúc"), and a Staff without a name is stored as `#<id>`.
+  Copy reworded so it reads less ambiguously (ERROR-LOG FE-COPY 2026-12-20).
+  Tests after these changes: `RetailProofPhotoServiceTest` 11/11, `StaffRetailShipmentControllerTest` 13/13,
+  Vitest retail-order + shared 248/248.
+
+  Browser trial 2026-12-20 on dev data (VNPay does not confirm a local payment, so a delivered shop order
+  was set back to `OUT_FOR_DELIVERY` with a `DEV_RESET` history row). Changes after the trial:
+  - a photo opens in its own viewer (×, Escape, a click outside, ‹ › between the photos of a step) with a
+    larger caption, instead of growing in the history;
+  - FR-08-088 amended (Thinh): a first or second failure takes no photo; only the third, which sends the
+    goods back, needs 1–3 (`RetailShipment.nextFailureReturns`, `proofMinimum`).
+
+  Tests: `StaffShopDeliveryServiceTest` 19/19, `RetailProofPhotoServiceTest` 11/11,
+  `StaffRetailShipmentControllerTest` 13/13, MySQL `RetailShopDeliveryMySqlIT` 9/9, `RetailStockReturnMySqlIT`
+  4/4 and `RetailRefundMySqlIT` 6/6; Vitest retail-order + shared 249/249.
+  Then: "Xem ảnh giao hàng" beside the delivered line of the Member card opens the "Giao thành công" photos
+  (`MemberDeliveryPhotosLink`); a click in the viewer no longer folds the Staff card behind it. Vitest 250/250.
+
+## Phase 16: Session 2026-12-20 — Order journey for the Member (spec FR-08-095) (`APPROVED FOR IMPLEMENTATION T133 — Tech Lead: Phan Sơn`)
+
+Design: spec.md Session 2026-12-20 (order journey), data-model.md "Pickup ready time" (V241), OpenAPI `journey` on
+`RetailOrderHistoryView` and `MemberJourneyStep`.
+
+- [x] T133 "Hành trình đơn hàng" in the Member's order details, for pickup, GHTK and shop delivery orders (FR-08-095):
+  - Backend: `V241__retail_order_pickup_ready_at.sql` (column + backfill from the `PREPARED` evidence, else the switch
+    time); `RetailOrder.markPickupReady(at)` keeps the first ready time, called by `RetailPickupOrderFacadeImpl.markPrepared`
+    and the switch of a packed parcel; `MemberJourneyStep` DTO; `MemberOrderJourney` builds the steps (order, checkout,
+    shipment history, switch, ready, pickup, cancellation, refunds), newest first, without Staff or GHTK reason codes;
+    `RetailOrderQueryService` reads the shipment and the refunds once for the delivery facts, the after-sale facts and
+    the journey; `RetailOrderHistoryView.journey` (older constructors give an empty journey).
+  - Frontend: `ui/orders/OrderJourney.jsx` in the details of `MemberOrdersPage` (newest highlighted, failures in red,
+    "Xem ảnh giao hàng" on the delivered step of a shop delivery with photos, unknown kinds hidden); `journey.*` copy
+    in vi and en; `.order-journey` styles.
+  - Tests: `MemberOrderJourneyTest` 6/6, `RetailOrderQueryServiceTest` 12/12; all `readyringsales` and `fulfilment`
+    tests with MySQL 418 run, 0 failures, 1 skipped (opt-in GHTK), V241 applied on `ppswbs_test`; Vitest
+    `orderJourney.test.jsx` 4/4, retail-order + shared 254/254. OpenAPI parses with every `$ref` resolved.
+  - Open: Thinh to confirm the copy (ERROR-LOG FE-COPY 2026-12-20); browser trial on the dev data.

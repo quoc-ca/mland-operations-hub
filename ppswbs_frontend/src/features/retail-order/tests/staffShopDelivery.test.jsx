@@ -6,6 +6,11 @@ import { StaffOrders } from '../ui/manager/StaffRetailOrdersPage';
 import { shipmentTab } from '../ui/manager/staffTabs';
 import { bookableDates, bookableSlots, failureReasons } from '../ui/shopDelivery';
 
+// T132: jsdom has no canvas, so the photo is sent as chosen.
+vi.mock('../ui/shrinkProofPhoto', () => ({ shrinkProofPhoto: async file => ({ blob: file, name: file.name }) }));
+URL.createObjectURL = () => 'blob:preview';
+URL.revokeObjectURL = () => {};
+
 // FE-08 T100 (FR-08-059 to FR-08-064, FR-08-077) with the wording and the "Đồng nghiệp đang giao" section of
 // Session 2026-12-10.
 let role = 'STAFF';
@@ -29,16 +34,24 @@ function renderPage(shipments, { actor = 'STAFF', tab, transition } = {}) {
   role = actor;
   const steps = Object.fromEntries(shipments.map(row => [`POST /api/v1/staff/retail-shipments/${row.id}/transitions`,
     call => (transition ? transition(call) : json(200, { id: row.id, status: 'SCHEDULING', version: 4 }))]));
+  // T132: each chosen photo is uploaded at once and answers with its media id m-1, m-2, …
+  let uploaded = 0;
+  const uploads = Object.fromEntries(shipments.map(row => [`POST /api/v1/staff/retail-shipments/${row.id}/proof-photos`,
+    () => json(201, { mediaId: `m-${++uploaded}`, contentType: 'image/jpeg', byteCount: 1 })]));
   const calls = mockFetch({
     'GET /api/v1/staff/retail-pickups': json(200, []),
     'GET /api/v1/staff/retail-shipments': call => json(200, { items: shipments.filter(row => row.status === call.query.status) }),
     'GET /api/v1/product-selling-locations': json(200, []),
     ...steps,
+    ...uploads,
   });
   renderRoutes([{ path: '/staff/retail-orders', element: <StaffOrders initialTab={tab} /> }], { path: '/staff/retail-orders' });
   return calls;
 }
-const sent = calls => calls.find(call => call.method === 'POST')?.body;
+const sent = calls => calls.find(call => call.method === 'POST' && call.path.endsWith('/transitions'))?.body;
+const choosePhotos = (form, count) => fireEvent.change(within(form).getByLabelText('Chọn ảnh'), {
+  target: { files: Array.from({ length: count }, (_, index) => new File(['x'], `p${index + 1}.jpg`, { type: 'image/jpeg' })) },
+});
 const labels = scope => within(scope).getAllByRole('radio').map(radio => radio.closest('label').textContent);
 
 describe('Shop delivery on the Staff page', () => {
@@ -192,11 +205,14 @@ describe('Shop delivery on the Staff page', () => {
     expect(within(form).queryByRole('radio')).toBeNull();
     expect(within(form).queryByRole('textbox')).toBeNull();
     fireEvent.click(within(form).getByRole('checkbox', { name: 'Khách đã đồng kiểm và ký nhận' }));
-    expect(submit).toBeEnabled();
+    // T132 (FR-08-088): and with at least one uploaded photo.
+    expect(submit).toBeDisabled();
+    choosePhotos(form, 1);
+    await waitFor(() => expect(submit).toBeEnabled());
     fireEvent.click(submit);
 
     await waitFor(() => expect(sent(calls)).toEqual({
-      action: 'DELIVERED', inspectionConfirmed: true, receivedByRecipient: true, expectedVersion: 3,
+      action: 'DELIVERED', inspectionConfirmed: true, receivedByRecipient: true, expectedVersion: 3, proofPhotoIds: ['m-1'],
     }));
   });
 
@@ -236,9 +252,15 @@ describe('Shop delivery on the Staff page', () => {
     const submit = within(form).getByRole('button', { name: 'Đồng kiểm không đạt' });
     expect(submit).toBeDisabled();
     fireEvent.click(within(form).getByRole('radio', { name: 'Sai size' }));
+    // T132 (FR-08-088): and with the parcel label and the fault.
+    expect(submit).toBeDisabled();
+    choosePhotos(form, 2);
+    await waitFor(() => expect(submit).toBeEnabled());
     fireEvent.click(submit);
 
-    await waitFor(() => expect(sent(calls)).toEqual({ action: 'INSPECTION_FAILED', reason: 'WRONG_SIZE', expectedVersion: 3 }));
+    await waitFor(() => expect(sent(calls)).toEqual({
+      action: 'INSPECTION_FAILED', reason: 'WRONG_SIZE', expectedVersion: 3, proofPhotoIds: ['m-1', 'm-2'],
+    }));
   });
 
   it('offers no failed inspection before the shipper leaves', async () => {
@@ -284,6 +306,8 @@ describe('Shop delivery on the Staff page', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Giao thành công' }));
     const form = screen.getByRole('form', { name: 'Giao thành công' });
     fireEvent.click(within(form).getByRole('checkbox', { name: 'Khách đã đồng kiểm và ký nhận' }));
+    choosePhotos(form, 1);
+    await waitFor(() => expect(within(form).getByRole('button', { name: 'Giao thành công' })).toBeEnabled());
     fireEvent.click(within(form).getByRole('button', { name: 'Giao thành công' }));
 
     expect(await screen.findByText('Đơn vừa được cập nhật, hãy tải lại rồi thử lại.')).toBeInTheDocument();

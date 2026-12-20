@@ -1,4 +1,4 @@
-import React, { useId, useMemo, useState } from 'react';
+import React, { useCallback, useId, useMemo, useState } from 'react';
 import { useEnumLabel, useLanguage, useT } from '../../../../shared/i18n/I18nProvider';
 import { cardToggleProps, useDisplayTime } from '../orderCode';
 import {
@@ -7,6 +7,8 @@ import {
 } from '../shopDelivery';
 import { messages as retailMessages } from '../../messages';
 import { sharedMessages } from '../../../../shared/ui/messages';
+import { useRetailApi } from '../../application/useRetailApi';
+import { ProofPhotoGallery, ProofPhotoPicker, proofMinimum, useProofPhotos } from '../ProofPhotos';
 
 const APPOINTMENT_STEPS = ['SCHEDULE', 'RESCHEDULE_CUSTOMER', 'RESCHEDULE_SHOP'];
 /** History moves whose new state alone does not say what happened. */
@@ -27,6 +29,12 @@ export function ShopDeliveryCard({ item, open, onToggle, busy, format, branchNam
   const [form, setForm] = useState(null);
   const { row } = item;
   const facts = row.shopDelivery || {};
+  // T132 (FR-08-092): the proof photos are read when the open card's history has any; a new step reads them again.
+  const api = useRetailApi();
+  const photoCount = (detail?.history || []).reduce((sum, entry) => sum + (entry.proofPhotoCount || 0), 0);
+  const loadPhotos = useCallback(() => api.listStaffProofPhotos(row.id), [api, row.id]);
+  const openPhoto = useCallback(photoId => api.staffProofPhoto(row.id, photoId), [api, row.id]);
+  const proof = useProofPhotos(loadPhotos, open && photoCount > 0, photoCount);
   // A one-press step asks first; a form step is confirmed by the form's own button.
   const press = (action, next) => onAct(item, { action }, next, true);
   const submit = async body => { if (await onAct(item, body, null, false)) setForm(null); };
@@ -85,7 +93,12 @@ export function ShopDeliveryCard({ item, open, onToggle, busy, format, branchNam
       {detail ? <>
         <div><dt>{t('staff.phone')}</dt><dd>{detail.recipientPhone || '—'}</dd></div>
         <div className="wide"><dt>{t('staff.address')}</dt><dd>{[detail.recipientAddress, detail.wardName, detail.districtName, detail.provinceName].filter(Boolean).join(', ')}</dd></div>
-        <div className="wide"><dt>{t('staff.history')}</dt><dd><ol className="order-timeline">{(detail.history || []).map((entry, index) => <li key={index}>{historyLine(entry)}</li>)}</ol></dd></div>
+        <div className="wide"><dt>{t('staff.history')}</dt><dd><ol className="order-timeline">{(detail.history || []).map((entry, index) => <li key={index}>
+          {historyLine(entry)}
+          {entry.proofPhotoCount > 0 && !proof.error
+            && <ProofPhotoGallery photos={proof.photos.filter(photo => photo.historyId === entry.id)} open={openPhoto} />}
+        </li>)}</ol>
+        {photoCount > 0 && proof.error && <p className="proof-notice" role="alert">{t('proof.loadFailed')}</p>}</dd></div>
       </> : <div className="wide"><dt>{t('staff.details')}</dt><dd>{ts('loading')}</dd></div>}
     </dl>}
     <div className="order-card-bottom">
@@ -124,11 +137,18 @@ function DeliveryForm({ kind, row, busy, onSubmit, onCancel }) {
     : kind === 'RESCHEDULE_SHOP' ? SHOP_CHANGE_REASONS : kind === 'INSPECTION_FAILED' ? INSPECTION_REASONS : [];
   const [reason, setReason] = useState(reasons.length === 1 ? reasons[0] : '');
   const [inspected, setInspected] = useState(false);
+  // T132 (FR-08-088 amended 2026-12-20, FR-08-091): "Giao thành công" 1–3 photos, "Đồng kiểm không đạt" 2–3, the
+  // third failure (the goods go back to the shop) 1–3; a first or second failure takes none.
+  const minimum = proofMinimum(kind, facts.failedAttempts);
+  const takesPhotos = minimum !== undefined;
+  const [photos, setPhotos] = useState({ ids: [], ready: !minimum });
+  // A failed inspection shows the photos of its reason once one is chosen.
+  const photoHint = !takesPhotos ? '' : t(`proof.hint.${kind === 'INSPECTION_FAILED' && reason ? reason : kind}`);
   const weekday = useMemo(() => new Intl.DateTimeFormat(language === 'en' ? 'en-GB' : 'vi-VN', { weekday: 'long', timeZone: 'UTC' }), [language]);
   const dayLabel = isoDate => `${weekday.format(new Date(`${isoDate}T00:00:00Z`))} ${dayMonth(isoDate)}`;
-  const ready = kind === 'DELIVERED'
+  const ready = (kind === 'DELIVERED'
     ? inspected
-    : (!appointment || chosenSlot !== '') && (reasons.length === 0 || reason !== '');
+    : (!appointment || chosenSlot !== '') && (reasons.length === 0 || reason !== '')) && (!takesPhotos || photos.ready);
   const send = event => {
     event.preventDefault();
     if (!ready || busy) return;
@@ -138,6 +158,7 @@ function DeliveryForm({ kind, row, busy, onSubmit, onCancel }) {
     if (kind === 'DELIVERED') {
       Object.assign(body, { inspectionConfirmed: true, receivedByRecipient: true });
     }
+    if (photos.ids.length) body.proofPhotoIds = photos.ids;
     onSubmit(body);
   };
   const group = `${kind}-${row.id}`;
@@ -154,6 +175,7 @@ function DeliveryForm({ kind, row, busy, onSubmit, onCancel }) {
       {reasons.map(value => radio(`${group}-reason`, reason === value, () => setReason(value), t(`${kind === 'FAIL' ? 'delivery.failure' : REASON_GROUP[kind]}.${value}`)))}
     </fieldset>}
     {kind === 'DELIVERED' && <label><input type="checkbox" checked={inspected} onChange={event => setInspected(event.target.checked)} />{t('delivery.inspectionConfirmed')}</label>}
+    {takesPhotos && <ProofPhotoPicker shipmentId={row.id} minimum={minimum} hint={photoHint} onChange={setPhotos} />}
     <div className="order-actions">
       <button type="button" className="button outline" disabled={busy} onClick={onCancel}>{ts('cancel')}</button>
       <button type="submit" className="button primary" disabled={!ready || busy}>{busy ? t('common.saving') : t(`delivery.action.${kind}`)}</button>

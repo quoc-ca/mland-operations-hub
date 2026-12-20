@@ -28,6 +28,7 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -50,6 +51,11 @@ class StaffShopDeliveryServiceTest {
     private final RetailRefundRequestRepository refundRows = mock(RetailRefundRequestRepository.class);
     private final RetailRefundService refunds = new RetailRefundService(refundRows, contacts, NINE_AM);
     private final RetailStockReturnService stockReturns = mock(RetailStockReturnService.class);
+    private final RetailProofPhotoService proofs = mock(RetailProofPhotoService.class);
+    private static final UUID PHOTO_1 = UUID.fromString("00000000-0000-0000-0000-000000000001");
+    private static final UUID PHOTO_2 = UUID.fromString("00000000-0000-0000-0000-000000000002");
+    private static final UUID PHOTO_3 = UUID.fromString("00000000-0000-0000-0000-000000000003");
+    private static final UUID PHOTO_4 = UUID.fromString("00000000-0000-0000-0000-000000000004");
     private StaffShopDeliveryService service;
     private RetailShipment shipment;
     private RetailOrder order;
@@ -65,7 +71,7 @@ class StaffShopDeliveryServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new StaffShopDeliveryService(repository, contacts, refunds, stockReturns, NINE_AM);
+        service = new StaffShopDeliveryService(repository, contacts, refunds, stockReturns, null, proofs, NINE_AM);
         when(refundRows.save(any(RetailRefundRequest.class))).thenAnswer(call -> call.getArgument(0));
         shipment = shopShipment("ANY_TIME");
         when(repository.lockById("ship-1")).thenReturn(Optional.of(shipment));
@@ -102,7 +108,8 @@ class StaffShopDeliveryServiceTest {
     }
 
     private static TransitionRequest delivered(Boolean inspected, Boolean byRecipient, String receiver, String code) {
-        return new TransitionRequest(null, 0, null, "DELIVERED", null, null, null, inspected, byRecipient, receiver, code);
+        return new TransitionRequest(null, 0, null, "DELIVERED", null, null, null, inspected, byRecipient, receiver, code,
+            List.of(PHOTO_1));
     }
 
     /** PREPARING → AWAITING_SHIPPER → SCHEDULING (taken by Staff 21) → SCHEDULED tomorrow afternoon. */
@@ -243,7 +250,8 @@ class StaffShopDeliveryServiceTest {
         act(staff(22L), appointment("SCHEDULE", TODAY.plusDays(1), "MORNING", null));
         act(staff(22L), step("DEPART"));
         assertThat(shipment.getHistory().get(shipment.getHistory().size() - 1).getAttemptNumber()).isEqualTo(3);
-        act(staff(22L), fail("CUSTOMER_POSTPONED"));
+        // FR-08-088 (amended 2026-12-20): the third failure sends the goods back, so it needs a photo.
+        act(staff(22L), withPhotos("FAIL", "CUSTOMER_POSTPONED", List.of(PHOTO_1)));
         assertThat(shipment.getFailedAttempts()).isEqualTo(3);
         assertThat(shipment.getStatus()).isEqualTo(RetailShipmentStatus.RETURNING);
         assertThat(order.getFulfilmentState()).isEqualTo("RETURNING");
@@ -338,7 +346,8 @@ class StaffShopDeliveryServiceTest {
     }
 
     private static TransitionRequest inspection(String reason) {
-        return new TransitionRequest(null, 0, "ghi chú", "INSPECTION_FAILED", null, null, reason, null, null, null, null);
+        return new TransitionRequest(null, 0, "ghi chú", "INSPECTION_FAILED", null, null, reason, null, null, null, null,
+            List.of(PHOTO_1, PHOTO_2));
     }
 
     // T103 (FR-08-065, Session 2026-12-10): "Đồng kiểm không đạt" with its reason, the shop's fault.
@@ -394,5 +403,109 @@ class StaffShopDeliveryServiceTest {
         // RETURNED is the end: a second confirmation is refused and returns nothing more.
         assertThatThrownBy(() -> act(staff(22L), step("RECEIVED_BACK"))).isInstanceOf(RetailConflictException.class);
         verify(stockReturns, times(1)).returnStock(order);
+    }
+
+    // T132 (FR-08-088, FR-08-090, Session 2026-12-19): proof photos per step, checked before anything changes.
+    private static TransitionRequest withPhotos(String action, String reason, List<UUID> photos) {
+        return new TransitionRequest(null, 0, null, action, null, null, reason, "DELIVERED".equals(action) ? true : null,
+            "DELIVERED".equals(action) ? true : null, null, null, photos);
+    }
+
+    @Test
+    void deliveredNeedsOnePhotoAndInspectionTwoWithoutAnyChangeWhenTooFew() {
+        scheduled();
+        act(staff(21L), step("DEPART"));
+        int entries = shipment.getHistory().size();
+
+        assertThatThrownBy(() -> act(staff(21L), withPhotos("DELIVERED", null, null)))
+            .satisfies(error -> assertThat(code(error)).isEqualTo("RETAIL_PROOF_PHOTOS_REQUIRED"));
+        assertThatThrownBy(() -> act(staff(21L), withPhotos("INSPECTION_FAILED", "WRONG_ITEM", List.of(PHOTO_1))))
+            .satisfies(error -> assertThat(code(error)).isEqualTo("RETAIL_PROOF_PHOTOS_REQUIRED"));
+
+        assertThat(shipment.getStatus()).isEqualTo(RetailShipmentStatus.OUT_FOR_DELIVERY);
+        assertThat(shipment.getHistory()).hasSize(entries);
+        verify(proofs, never()).attach(any(), any(), any(), any(), any());
+        verify(refundRows, never()).save(any());
+    }
+
+    @Test
+    void moreThanThreeOrARepeatedPhotoIsABadRequest() {
+        scheduled();
+        act(staff(21L), step("DEPART"));
+        assertThatThrownBy(() -> act(staff(21L), withPhotos("DELIVERED", null, List.of(PHOTO_1, PHOTO_2, PHOTO_3, PHOTO_4))))
+            .isInstanceOfSatisfying(RetailProofPhotoException.class,
+                error -> assertThat(error.status()).isEqualTo(org.springframework.http.HttpStatus.BAD_REQUEST));
+        assertThatThrownBy(() -> act(staff(21L), withPhotos("DELIVERED", null, List.of(PHOTO_1, PHOTO_1))))
+            .isInstanceOf(RetailProofPhotoException.class);
+        assertThat(shipment.getStatus()).isEqualTo(RetailShipmentStatus.OUT_FOR_DELIVERY);
+    }
+
+    @Test
+    void photosOnAnotherStepOrOnGhtkAreRefused() {
+        scheduled();
+        assertThatThrownBy(() -> act(staff(21L), withPhotos("DEPART", null, List.of(PHOTO_1))))
+            .satisfies(error -> assertThat(code(error)).isEqualTo("RETAIL_PROOF_PHOTOS_NOT_ALLOWED"));
+        assertThat(shipment.getStatus()).isEqualTo(RetailShipmentStatus.SCHEDULED);
+
+        var ghtkCheckout = new GroupedCheckout(1L, "key", 0, BigDecimal.valueOf(200), BigDecimal.ZERO, BigDecimal.ZERO);
+        var ghtkOrder = new RetailOrder(ghtkCheckout, 5L, "GHTK", BigDecimal.valueOf(200), BigDecimal.ZERO, BigDecimal.ZERO);
+        var ghtk = new RetailShipment(ghtkCheckout, ghtkOrder, "S0000000002", "A", "0900", "x", "Hà Nội", null, "Cửa Nam");
+        when(repository.lockById("ship-1")).thenReturn(Optional.of(ghtk));
+        assertThatThrownBy(() -> act(staff(21L), withPhotos("PACKED", null, List.of(PHOTO_1))))
+            .satisfies(error -> assertThat(code(error)).isEqualTo("RETAIL_PROOF_PHOTOS_NOT_ALLOWED"));
+    }
+
+    @Test
+    void theStepAttachesItsPhotosToItsOwnHistoryEntryAfterFlushing() {
+        scheduled();
+        act(staff(21L), step("DEPART"));
+        act(staff(22L), withPhotos("DELIVERED", null, List.of(PHOTO_1, PHOTO_2)));
+
+        ArgumentCaptor<RetailShipmentStatusHistory> step = ArgumentCaptor.forClass(RetailShipmentStatusHistory.class);
+        var inOrder = org.mockito.Mockito.inOrder(repository, proofs);
+        inOrder.verify(repository).flush();
+        inOrder.verify(proofs).attach(any(), org.mockito.ArgumentMatchers.eq(shipment), step.capture(),
+            org.mockito.ArgumentMatchers.eq(List.of(PHOTO_1, PHOTO_2)), any());
+        assertThat(step.getValue().getAction()).isEqualTo("DELIVERED");
+        assertThat(step.getValue().getActorId()).isEqualTo(22L);
+    }
+
+    // FR-08-088 (amended 2026-12-20): a first or second failure takes no photo; the third, which sends the goods back,
+    // needs one to three.
+    @Test
+    void onlyTheFailureThatSendsTheGoodsBackTakesPhotosAndNeedsOne() {
+        scheduled();
+        assertThatThrownBy(() -> act(staff(21L), withPhotos("FAIL", "NO_ANSWER", List.of(PHOTO_1))))
+            .satisfies(error -> assertThat(code(error)).isEqualTo("RETAIL_PROOF_PHOTOS_NOT_ALLOWED"));
+        assertThat(shipment.getFailedAttempts()).isZero();
+        act(staff(21L), fail("NO_ANSWER"));
+        act(staff(21L), fail("NO_ANSWER"));
+        verify(proofs, never()).attach(any(), any(), any(), any(), any());
+        assertThat(shipment.getFailedAttempts()).isEqualTo(2);
+
+        act(staff(21L), appointment("SCHEDULE", TODAY.plusDays(1), "AFTERNOON", null));
+        act(staff(21L), step("DEPART"));
+        assertThatThrownBy(() -> act(staff(21L), fail("CUSTOMER_ABSENT")))
+            .satisfies(error -> assertThat(code(error)).isEqualTo("RETAIL_PROOF_PHOTOS_REQUIRED"));
+        assertThat(shipment.getStatus()).isEqualTo(RetailShipmentStatus.OUT_FOR_DELIVERY);
+        assertThat(shipment.getFailedAttempts()).isEqualTo(2);
+
+        act(staff(21L), withPhotos("FAIL", "CUSTOMER_ABSENT", List.of(PHOTO_3)));
+        ArgumentCaptor<RetailShipmentStatusHistory> step = ArgumentCaptor.forClass(RetailShipmentStatusHistory.class);
+        verify(proofs).attach(any(), any(), step.capture(), org.mockito.ArgumentMatchers.eq(List.of(PHOTO_3)), any());
+        assertThat(step.getValue().getAction()).isEqualTo("FAIL");
+        assertThat(step.getValue().getReason()).isEqualTo("CUSTOMER_ABSENT");
+        assertThat(shipment.getStatus()).isEqualTo(RetailShipmentStatus.RETURNING);
+    }
+
+    @Test
+    void aPhotoThatCannotBeAttachedFailsTheStep() {
+        scheduled();
+        act(staff(21L), step("DEPART"));
+        org.mockito.Mockito.doThrow(new RetailConflictException("RETAIL_PROOF_PHOTO_INVALID", "x"))
+            .when(proofs).attach(any(), any(), any(), any(), any());
+        // The transaction rolls the in-memory move back in production; here the refusal reaches the caller.
+        assertThatThrownBy(() -> act(staff(21L), withPhotos("DELIVERED", null, List.of(PHOTO_1))))
+            .satisfies(error -> assertThat(code(error)).isEqualTo("RETAIL_PROOF_PHOTO_INVALID"));
     }
 }

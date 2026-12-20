@@ -440,6 +440,11 @@ public class RetailShipment {
         return entry;
     }
 
+    /** Whether the next counted failure is the third, which sends the goods back (FR-08-063; its photos, FR-08-088). */
+    public boolean nextFailureReturns() {
+        return failedAttempts + 1 >= 3;
+    }
+
     /**
      * A counted failure (FR-08-063): the first and second go back to SCHEDULING without an appointment, the third
      * to RETURNING, where the service cancels the branch order and requests the goods-only refund (T103).
@@ -451,7 +456,7 @@ public class RetailShipment {
             throw new IllegalStateException(reason.refusal());
         }
         int attempt = failedAttempts + 1;
-        RetailShipmentStatus next = attempt >= 3 ? RetailShipmentStatus.RETURNING : RetailShipmentStatus.SCHEDULING;
+        RetailShipmentStatus next = nextFailureReturns() ? RetailShipmentStatus.RETURNING : RetailShipmentStatus.SCHEDULING;
         RetailShipmentStatusHistory entry = shopMove(status, next, "FAIL", actorId, actorLabel, reason.name(), note, attempt,
             appointmentDate, appointmentSlot);
         failedAttempts = attempt;

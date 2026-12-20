@@ -512,6 +512,12 @@ paths:
         also answers 503 (no simulated path), except that an order whose
         creation is UNKNOWN is still looked up and adopted; the courier steps
         of a GHTK shipment are always refused (409).
+        Session 2026-12-19 (FR-08-088, FR-08-090): DELIVERED, INSPECTION_FAILED
+        and FAIL of a shop delivery carry proofPhotoIds, attached in the same
+        transaction; 409 RETAIL_PROOF_PHOTOS_REQUIRED (too few),
+        RETAIL_PROOF_PHOTOS_NOT_ALLOWED (photos on another action or a GHTK
+        shipment), RETAIL_PROOF_PHOTO_INVALID (unknown, expired, uploaded by
+        someone else or already used); the whole step is rolled back.
       security:
         - firebaseBearer: []
       parameters:
@@ -545,6 +551,203 @@ paths:
           $ref: '#/components/responses/Conflict'
         '503':
           $ref: '#/components/responses/ProviderUnavailable'
+  /staff/retail-shipments/{shipmentId}/proof-photos:
+    post:
+      summary: Upload one proof photo for a later shop delivery step
+      description: >-
+        Session 2026-12-19 (FR-08-089). Active Staff of the branch only (a
+        Manager gets 403); SHOP_DELIVERY shipment in SCHEDULING, SCHEDULED or
+        OUT_FOR_DELIVERY, otherwise 409 RETAIL_SHIPMENT_STEP_REFUSED. The image
+        (JPEG, PNG or WebP, at most 5,000,000 bytes, shrunk by the browser to
+        1600 px on the long edge) is stored through FE-02 SharedMediaFacade and
+        attached to nothing; an image not used by a step within 24 hours is
+        deleted. The same Idempotency-Key with the same file returns the same
+        mediaId.
+      security:
+        - firebaseBearer: []
+      parameters:
+        - name: shipmentId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          description: Image stored, not attached yet
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProofPhotoUploadResult'
+        '400':
+          description: RETAIL_PROOF_PHOTO_INVALID (empty file, unsupported or unreadable image, Idempotency-Key not a UUID)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: RETAIL_SHIPMENT_STEP_REFUSED (not a shop delivery in an allowed state) or RETAIL_PROOF_PHOTO_IDEMPOTENCY_CONFLICT (key reused for another file)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '413':
+          description: RETAIL_PROOF_PHOTO_TOO_LARGE
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: RETAIL_PROOF_PHOTO_STORAGE_UNAVAILABLE
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    get:
+      summary: Proof photos of a shipment
+      description: >-
+        Session 2026-12-19 (FR-08-092). Active Staff of the branch or a Manager
+        delegated to it; 404 for a shipment outside the actor's branches.
+      security:
+        - firebaseBearer: []
+      parameters:
+        - name: shipmentId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Photos, oldest step first
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProofPhotoList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /staff/retail-shipments/{shipmentId}/proof-photos/{photoId}/content:
+    get:
+      summary: Image of one proof photo
+      description: Same access as the list (FR-08-092); Cache-Control private, no-store.
+      security:
+        - firebaseBearer: []
+      parameters:
+        - name: shipmentId
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: photoId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Image bytes
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /members/me/ready-ring-orders/{orderId}/proof-photos:
+    get:
+      summary: Proof photos of the Member's own branch order
+      description: >-
+        Session 2026-12-19 (FR-08-092). Only the Member who placed the order;
+        anyone else gets 404.
+      security:
+        - firebaseBearer: []
+      parameters:
+        - $ref: '#/components/parameters/OrderId'
+      responses:
+        '200':
+          description: Photos, oldest step first
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProofPhotoList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /members/me/ready-ring-orders/{orderId}/proof-photos/{photoId}/content:
+    get:
+      summary: Image of one proof photo of the Member's own order
+      description: Same access as the list (FR-08-092); Cache-Control private, no-store.
+      security:
+        - firebaseBearer: []
+      parameters:
+        - $ref: '#/components/parameters/OrderId'
+        - name: photoId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Image bytes
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+            image/png:
+              schema:
+                type: string
+                format: binary
+            image/webp:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /ready-ring-orders/{orderId}/pickup-switches:
     post:
       summary: Member switches a paid delivery branch order to store pickup (FR-08-068)
@@ -1320,6 +1523,55 @@ components:
             - $ref: '#/components/schemas/MemberDeliveryFacts'
           nullable: true
           description: Delivery facts of FR-08-075; null for a pickup order.
+        journey:
+          type: array
+          description: >-
+            FR-08-095 (Session 2026-12-20): the order journey, newest first, for every retail order. Empty when
+            nothing has a time yet. Steps at the same time keep their recorded order.
+          items:
+            $ref: '#/components/schemas/MemberJourneyStep'
+    MemberJourneyStep:
+      type: object
+      description: >-
+        One step of the Member's order journey (FR-08-095). Never carries a Staff account, a Staff name, an internal
+        note or a GHTK reason code. A client shows no line for a kind it does not know.
+      required: [kind, at]
+      properties:
+        kind:
+          type: string
+          enum: [ORDERED, PAID, PAYMENT_EXPIRED, PAYMENT_CANCELLED, PREPARING, READY_FOR_CARRIER, HANDED_TO_CARRIER,
+                 IN_TRANSIT, AWAITING_SHIPPER, SCHEDULING, SCHEDULED, RESCHEDULED, OUT_FOR_DELIVERY, DELIVERY_FAILED,
+                 INSPECTION_FAILED, CARRIER_CANCELLED, DELIVERED, RETURNING, RETURNED, SWITCHED_TO_PICKUP,
+                 READY_FOR_PICKUP, PICKED_UP, CANCELLED, REFUND_REQUESTED, REFUNDED]
+        at:
+          type: string
+          format: date-time
+        reason:
+          type: string
+          nullable: true
+          description: >-
+            DELIVERY_FAILED the failure reason (FR-08-063), INSPECTION_FAILED the inspection reason (FR-08-064),
+            CANCELLED the cancellation cause, REFUND_REQUESTED and REFUNDED the refund cause; null otherwise.
+        attempt:
+          type: integer
+          minimum: 1
+          maximum: 3
+          nullable: true
+          description: The attempt n of 3 of OUT_FOR_DELIVERY and DELIVERY_FAILED.
+        appointmentDate:
+          type: string
+          format: date
+          nullable: true
+          description: The agreed date of SCHEDULED and RESCHEDULED.
+        appointmentSlot:
+          type: string
+          enum: [MORNING, AFTERNOON, EVENING, null]
+          nullable: true
+        amount:
+          allOf:
+            - $ref: '#/components/schemas/DecimalString'
+          nullable: true
+          description: The refund amount of REFUND_REQUESTED and REFUNDED.
     RetailOrderHistoryItem:
       type: object
       required: [variantId, quantity, unitPrice, lineTotal]
@@ -1689,6 +1941,13 @@ components:
       type: object
       required: [status, createdAt]
       properties:
+        id:
+          type: string
+          description: Session 2026-12-19; matches ProofPhoto.historyId.
+        proofPhotoCount:
+          type: integer
+          minimum: 0
+          description: Session 2026-12-19 (FR-08-092); 0 for a step without photos.
         status:
           $ref: '#/components/schemas/RetailShipmentStatus'
         previousStatus:
@@ -1891,6 +2150,20 @@ components:
           type: string
           maxLength: 64
           nullable: true
+        proofPhotoIds:
+          type: array
+          maxItems: 3
+          uniqueItems: true
+          nullable: true
+          description: >-
+            Session 2026-12-19 (FR-08-088, FR-08-090): media ids returned by
+            POST .../proof-photos, uploaded by the same Staff. DELIVERED needs 1
+            to 3, INSPECTION_FAILED 2 to 3, the third FAIL (goods go back) 1 to 3
+            (amended 2026-12-20); a first or second FAIL, any other action
+            or a GHTK shipment takes none. Attached in the step's transaction.
+          items:
+            type: string
+            format: uuid
     StaffShipmentTransitionResult:
       type: object
       required: [id, status, version, updatedAt]
@@ -1980,6 +2253,69 @@ components:
           format: date-time
           nullable: true
           description: When GHTK reported that status; null when unknown.
+        proofPhotoCount:
+          type: integer
+          minimum: 0
+          description: >-
+            Session 2026-12-19 (FR-08-092): number of proof photos of this
+            shop delivery; 0 for GHTK. The photos are read from
+            /members/me/ready-ring-orders/{orderId}/proof-photos.
+    ProofPhotoUploadResult:
+      type: object
+      required: [mediaId, contentType, byteCount]
+      properties:
+        mediaId:
+          type: string
+          format: uuid
+          description: Sent back in proofPhotoIds of the step (FR-08-090).
+        contentType:
+          type: string
+          enum: [image/jpeg, image/png, image/webp]
+        byteCount:
+          type: integer
+          format: int64
+    ProofPhoto:
+      type: object
+      description: >-
+        One proof photo (FR-08-092). The screen draws the overlay "<orderCode> ·
+        <step> lúc <recordedAt> · Nhân viên <recordedByName>", <step> named from
+        action: Giao thành công, Đồng kiểm không đạt or Giao không thành công
+        (FR-08-093, amended 2026-12-20); a Staff without a name is "#<accountId>";
+        recordedAt is when the step was recorded.
+      required: [id, historyId, action, position, orderCode, recordedAt, recordedByName]
+      properties:
+        id:
+          type: string
+        historyId:
+          type: string
+          description: The history entry of the step (StaffShipmentHistoryEntry.id).
+        action:
+          type: string
+          enum: [DELIVERED, INSPECTION_FAILED, FAIL]
+        reason:
+          type: string
+          nullable: true
+          description: Failure or inspection reason of the step; null for DELIVERED.
+        position:
+          type: integer
+          minimum: 1
+          maximum: 3
+        orderCode:
+          type: string
+        recordedAt:
+          type: string
+          format: date-time
+        recordedByName:
+          type: string
+    ProofPhotoList:
+      type: object
+      required: [photos]
+      properties:
+        photos:
+          type: array
+          description: Oldest step first, then by position.
+          items:
+            $ref: '#/components/schemas/ProofPhoto'
     ErrorResponse:
       type: object
       required: [code, message, correlationId]
