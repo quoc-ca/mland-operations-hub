@@ -21,6 +21,7 @@ public final class TicketFolioDtos {
             List<ChargeDto> charges,
             TicketRemedyDtos.VoucherRestorationDto voucherRestoration,
             boolean sessionStarted,
+            boolean checkedIn,
             java.time.Instant handoverApprovedAt
     ) {
         public TicketFolioDto(String ticketCode, String status, String totalAmount, String paidAmount,
@@ -28,7 +29,7 @@ public final class TicketFolioDtos {
                               List<ChargeDto> charges, TicketRemedyDtos.VoucherRestorationDto voucherRestoration,
                               boolean sessionStarted) {
             this(ticketCode, status, totalAmount, paidAmount, pendingAmount, balanceDue, collections, charges,
-                    voucherRestoration, sessionStarted, null);
+                    voucherRestoration, sessionStarted, true, null);
         }
 
         public TicketFolioDto(String ticketCode, String status, String totalAmount, String paidAmount,

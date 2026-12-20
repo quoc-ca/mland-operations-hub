@@ -1,6 +1,6 @@
 import React from 'react';
 import { vi, beforeEach, describe, expect, it } from 'vitest';
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { json, mockFetch, renderRoutes } from '../../test/render';
 import { clearRoleCache } from '../../shared/auth/useRole';
@@ -88,6 +88,29 @@ describe('003.2 retry, publish, retire and add-on scope', () => {
 
     expect(screen.queryByDisplayValue('Gift box')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Create draft' })).toBeInTheDocument();
+  });
+
+  it('asks before an add-on stops selling, because it cannot be put back on sale', async () => {
+    const user = userEvent.setup();
+    const path = `${PACKAGES}/1/locations/4/add-ons`;
+    const calls = [];
+    mockFetch({
+      [PROFILE]: json(200, { role: 'MANAGER' }),
+      [`GET ${PACKAGES}`]: json(200, [{ packageId: 1, name: 'Silver', state: 'PUBLISHED' }]),
+      'GET /api/v1/workshop-locations': json(200, [{ id: 4, name: 'Q1' }]),
+      [`GET ${path}`]: json(200, [{ addOnReference: 'ADD-1', description: 'Gift box', priceVnd: 5000, state: 'ACTIVE' }]),
+      ['POST /api/v1/workshop-packages/1/locations/4/add-ons/ADD-1/lifecycle-transitions']: call => { calls.push(call.body); return json(200, {}); },
+    });
+    renderRoutes(operationsRoutes, { language: 'en', path: '/operations/package-add-ons' });
+    await user.click(await screen.findByRole('button', { name: 'Stop selling' }));
+    const dialog = screen.getByRole('dialog', { name: 'Stop selling this add-on?' });
+    expect(dialog).toHaveTextContent(/Gift box.*cannot be put back on sale/);
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(calls).toHaveLength(0);
+    await user.click(screen.getByRole('button', { name: 'Stop selling' }));
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Stop selling' }));
+    await waitFor(() => expect(calls).toEqual([expect.objectContaining({ targetState: 'RETIRED' })]));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 
   it('shows the customer ticket code in the booking lookup', async () => {

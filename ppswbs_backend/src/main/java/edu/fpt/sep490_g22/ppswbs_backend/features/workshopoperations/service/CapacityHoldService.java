@@ -376,6 +376,22 @@ public class CapacityHoldService {
         return Math.max(0, session.getCapacity() - activeHolds - confirmedSeats);
     }
 
+    /**
+     * Seats of confirmed bookings per session, counted as in {@link #getRemainingCapacity} (unexpired holds excluded).
+     * Every requested session has an entry.
+     */
+    @Transactional(readOnly = true)
+    public java.util.Map<Long, Integer> confirmedSeatsBySession(java.util.Collection<Long> sessionIds) {
+        java.util.Map<Long, Integer> seats = new java.util.HashMap<>();
+        if (sessionIds == null || sessionIds.isEmpty()) return seats;
+        sessionIds.forEach(id -> seats.put(id, 0));
+        capacityHoldRepository.sumConfirmedHoldsBySession(sessionIds)
+                .forEach(row -> seats.merge(row.getSessionId(), row.getSeats().intValue(), Math::max));
+        entitlementRepository.countActiveConfirmedSeatsBySession(sessionIds)
+                .forEach(row -> seats.merge(row.getSessionId(), row.getSeats().intValue(), Math::max));
+        return seats;
+    }
+
     private void recordBusinessAudit(String action, String correlationReference, String outcome, Long sessionId) {
         try {
             OperationsAuditEvent event = OperationsAuditEvent.builder()

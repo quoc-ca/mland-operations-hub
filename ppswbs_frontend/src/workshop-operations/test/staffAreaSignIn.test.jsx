@@ -43,6 +43,7 @@ describe('Staff/Manager pages for a signed-in actor (003.2 and 003.3 browser all
     ['ADMIN', settlementRoutes, '/settlement/change-requests'],
     ['MEMBER', settlementRoutes, '/settlement'],
     ['STAFF', operationsRoutes, '/operations/audit'],
+    ['STAFF', operationsRoutes, '/operations/booking-lookup'],
     ['STAFF', operationsRoutes, '/operations/packages'],
     ['STAFF', operationsRoutes, '/workshop-packages'],
     ['STAFF', operationsRoutes, '/operations/package-add-ons'],

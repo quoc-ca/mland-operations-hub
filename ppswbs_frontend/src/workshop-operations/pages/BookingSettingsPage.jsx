@@ -97,7 +97,7 @@ export default function BookingSettingsPage() {
   return (
     <div className="wsp-workspace">
       <main className="wsp-main">
-        <div className="wsp-topline">{t('topline.operations')} <span>● {t('authorized')}</span></div>
+        <div className="wsp-topline">{t('topline.operations')}</div>
         <header className="wsp-page-heading"><div><p>{t('bks.intro')}</p></div></header>
         <section className="wsp-panel">
           <div className="wsp-panel-head"><div><h2>{t('bks.title')}</h2></div></div>

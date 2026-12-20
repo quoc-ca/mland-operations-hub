@@ -29,6 +29,12 @@ public class SessionResponse {
 
     private Integer capacity;
 
+    /**
+     * Seats of confirmed bookings, as the capacity check counts them; unexpired payment holds are not included.
+     * Set when sessions are read (list and detail); null in the answer of a command that does not count it.
+     */
+    private Integer bookedSeats;
+
     /** Optimistic-lock version; send it back on PATCH so a stale edit is refused (T112). */
     private Long version;
 

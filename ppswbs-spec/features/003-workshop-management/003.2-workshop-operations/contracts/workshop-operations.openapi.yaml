@@ -166,7 +166,7 @@ paths:
         - { name: action, in: query, required: false, schema: { type: string, maxLength: 80 } }
         - { name: outcome, in: query, required: false, schema: { type: string, enum: [SUCCESS, FAILURE, DENIED, SENT] } }
         - { name: actorId, in: query, required: false, schema: { type: integer, format: int64 } }
-        - { name: sessionId, in: query, required: false, schema: { type: integer, format: int64 } }
+        - { name: sessionId, in: query, required: false, description: 'Session code (UUID) or the internal session number shown on a row; an unknown code gives an empty page (2026-12-20)', schema: { type: string, maxLength: 36 } }
         - { name: from, in: query, required: false, schema: { type: string, format: date-time } }
         - { name: to, in: query, required: false, schema: { type: string, format: date-time } }
         - { $ref: '#/components/parameters/AuditCursor' }
@@ -1032,6 +1032,14 @@ components:
               type: array
               description: Accounts of the Staff currently assigned to the session; empty when none.
               items: { type: integer, format: int64 }
+            bookedSeats:
+              type: integer
+              minimum: 0
+              nullable: true
+              description: >-
+                2026-12-20 (additive, owner decision). Seats of confirmed bookings, as the capacity check counts them;
+                unexpired payment holds are not included. Set by the list and detail reads; may be null in the answer
+                of a command.
             missingStaff:
               type: boolean
               description: >-

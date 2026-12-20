@@ -82,7 +82,6 @@ export const GROUPS = [
       },
       {
         id: 'locations', vi: 'Chi nhánh và lịch ca', en: 'Locations & schedule', to: '/operations/admin?tab=locations', match: ['/operations/admin*', '/operations/locations', '/operations/slots'], visible: manager,
-        actions: [{ id: 'new-slot', vi: 'Thêm khung giờ', en: 'Add slot', to: '/operations/admin?tab=slots', primary: true }],
       },
       {
         id: 'packages', vi: 'Gói workshop', en: 'Workshop packages', to: '/operations/packages', match: ['/operations/packages*', '/workshop-packages*'], visible: manager,
@@ -104,8 +103,8 @@ export const GROUPS = [
       { id: 'change-requests', vi: 'Yêu cầu đổi vé', en: 'Change requests', to: '/settlement/change-requests?status=PENDING', match: ['/settlement/change-requests*'], visible: notAdmin },
       { id: 'ticket-actions', vi: 'Hỗ trợ đổi vé và hủy', en: 'Change & cancellation support', to: '/settlement/ticket-actions', match: ['/settlement/ticket-actions*'], visible: staffOrManager },
       { id: 'refunds', vi: 'Hàng đợi hoàn tiền', en: 'Refund queue', to: '/settlement/refunds?status=WAITING', toStaff: '/settlement/refunds', match: ['/settlement/refunds*'], visible: staffOrManager },
-      { id: 'cases', vi: 'Hồ sơ quyết toán', en: 'Settlement cases', to: '/settlement/cases?tab=cases', match: ['/settlement/cases*'], visible: manager },
       { id: 'refund-key', vi: 'Thay khóa hoàn tiền', en: 'Refund key', to: '/settlement/refund-account-key', match: ['/settlement/refund-account-key*'], visible: manager },
+      { id: 'booking-lookup', vi: 'Tra cứu đặt chỗ', en: 'Booking lookup', to: '/operations/booking-lookup', match: ['/operations/booking-lookup*'], visible: manager },
     ],
   },
   {

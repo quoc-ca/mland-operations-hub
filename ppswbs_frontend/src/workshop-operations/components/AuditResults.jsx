@@ -5,6 +5,15 @@ import { actorLabel, formatTime, shortRef } from './auditReviewModel';
 
 const Ref = ({ value }) => <span className="mono" title={value || undefined}>{shortRef(value)}</span>;
 
+/** Name of the action, with its code below (the filter takes the code); a code without a name is shown as it is. */
+function ActionName({ code }) {
+  const t = useT(messages);
+  const actionLabel = useEnumLabel(messages, 'auditAction');
+  const name = String(code).startsWith('DENIED_') ? t('audit.denied') : actionLabel(code);
+  if (name === code) return <span className="mono">{code}</span>;
+  return <>{name}<small className="audit-code mono">{code}</small></>;
+}
+
 function OutcomePill({ outcome }) {
   const outcomeLabel = useEnumLabel(messages, 'auditOutcome');
   // Colour and text together, never colour alone.
@@ -37,7 +46,7 @@ export function OperationsRows({ rows }) {
               <tr className={open ? 'is-open' : undefined}>
                 <td data-label={t('audit.col.time')}>{formatTime(row.occurredAt)}</td>
                 <td data-label={t('audit.col.actor')}>{actorLabel(row.actor) || t('audit.system')}</td>
-                <td data-label={t('audit.col.action')} className="mono">{row.action}</td>
+                <td data-label={t('audit.col.action')}><ActionName code={row.action} /></td>
                 <td data-label={t('audit.col.outcome')}><OutcomePill outcome={row.outcome} /></td>
                 <td data-label={t('audit.col.session')} className="mono">{row.sessionId ? `#${row.sessionId}` : '—'}</td>
                 <td data-label={t('audit.col.correlation')}><Ref value={row.correlationId} /></td>
@@ -91,7 +100,7 @@ export function SettlementRows({ rows }) {
             <tr key={row.id}>
               <td data-label={t('audit.col.time')}>{formatTime(row.occurredAt)}</td>
               <td data-label={t('audit.col.actor')}>{actorLabel(row.actor) || row.actorReference || '—'}</td>
-              <td data-label={t('audit.col.actionCode')} className="mono">{row.actionCode}</td>
+              <td data-label={t('audit.col.actionCode')}><ActionName code={row.actionCode} /></td>
               <td data-label={t('audit.col.aggregate')} className="mono">{row.aggregateType}<br />{row.aggregateReference}</td>
               <td data-label={t('audit.col.evidence')} className="mono">{row.evidenceReference || '—'}</td>
               <td data-label={t('audit.col.reason')} className="audit-reason">{row.reasonText || '—'}</td>

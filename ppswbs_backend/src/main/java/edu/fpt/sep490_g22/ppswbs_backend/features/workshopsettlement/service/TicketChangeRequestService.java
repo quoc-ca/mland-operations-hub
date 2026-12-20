@@ -41,6 +41,9 @@ public class TicketChangeRequestService {
             SettlementTicketChangeRequest.APPROVED, SettlementTicketChangeRequest.REJECTED,
             SettlementTicketChangeRequest.EXPIRED);
 
+    /** List filter only, never a stored status: every request, newest first (owner decision 2026-12-20). */
+    private static final String ALL_STATUSES = "ALL";
+
     private final SettlementTicketChangeRequestRepository requests;
     private final TicketChangeService changes;
     private final WorkshopSettlementAuthorizationService authorization;
@@ -86,13 +89,16 @@ public class TicketChangeRequestService {
         authorization.requireManagerOrAnyStaff(actor);
         String wanted = status == null || status.isBlank() ? SettlementTicketChangeRequest.PENDING
                 : status.trim().toUpperCase(java.util.Locale.ROOT);
-        if (!STATUSES.contains(wanted)) {
+        boolean everyStatus = ALL_STATUSES.equals(wanted);
+        if (!everyStatus && !STATUSES.contains(wanted)) {
             throw new WorkshopSettlementValidationException("STATUS_INVALID");
         }
         Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
         requests.findByStatusAndExpiresAtLessThanEqual(SettlementTicketChangeRequest.PENDING, now)
                 .forEach(stale -> changes.expireIfDue(stale.getRequestReference(), now));
-        return requests.findByStatusOrderByCreatedAtAsc(wanted).stream()
+        List<SettlementTicketChangeRequest> found = everyStatus
+                ? requests.findAllByOrderByCreatedAtDesc() : requests.findByStatusOrderByCreatedAtAsc(wanted);
+        return found.stream()
                 .filter(request -> actor.role() == ActorRole.MANAGER
                         || (request.getLocationReference() != null && actor.activeLocationIds() != null
                         && actor.activeLocationIds().contains(request.getLocationReference())))

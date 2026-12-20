@@ -119,6 +119,8 @@ paths:
         over must reach the next whole thousand (default when cashReceived is
         omitted), otherwise 422 CASH_RECEIVED_BELOW_APPLIED_AMOUNT. Only the
         balance is applied; the difference is returned as roundingKept.
+        FR-067 (2026-12-20): refused with 409 TICKET_NOT_CHECKED_IN until the
+        ticket is checked in to at least one session.
       security: [{bearerAuth: []}]
       parameters: [{$ref: '#/components/parameters/TicketCode'}, {$ref: '#/components/parameters/IdempotencyKey'}]
       requestBody: {required: true, content: {application/json: {schema: {$ref: '#/components/schemas/CollectionRequest'}}}}
@@ -257,7 +259,8 @@ paths:
         priced by the server from the 003.2 catalogue (D17–D18). Refused with
         FINAL_BILL_NOT_OPEN after FINALIZED: no add-on is ever added, changed or
         removed then, and the folio is never reopened (D7–D10, confirmed
-        2026-11-14).
+        2026-11-14). FR-067 (2026-12-20): 409 TICKET_NOT_CHECKED_IN until the
+        ticket is checked in to at least one session.
       security: [{bearerAuth: []}]
       parameters: [{$ref: '#/components/parameters/TicketCode'}, {$ref: '#/components/parameters/IdempotencyKey'}]
       requestBody:
@@ -292,6 +295,8 @@ paths:
         Runs the same rule as automatic finalization: balance 0 and no pending
         collection. Needed when nothing new is collected, for example a ticket
         paid in full at booking. Idempotent; a finalized folio returns as is.
+        FR-067 (2026-12-20): 409 TICKET_NOT_CHECKED_IN until the ticket is
+        checked in to at least one session.
       security: [{bearerAuth: []}]
       parameters: [{$ref: '#/components/parameters/TicketCode'}, {$ref: '#/components/parameters/IdempotencyKey'}]
       responses:
@@ -1022,7 +1027,8 @@ paths:
       summary: The Staff/Manager queue of changes a Staff member or a Manager may allow (FR-045a, T117; Staff decide since 2026-11-17)
       description: >-
         Manager sees every request; Staff only those of their locations. status
-        defaults to PENDING (PENDING, APPROVED, REJECTED, EXPIRED). A pending
+        defaults to PENDING (PENDING, APPROVED, REJECTED, EXPIRED). ALL lists
+        every status, newest first (owner decision 2026-12-20). A pending
         request whose time ran out is marked EXPIRED when listed. Spec FR-045a
         (clarified 2026-11-15): expiresAt is the earliest of the start of the
         session being changed and the start of any requested target session;
@@ -1031,9 +1037,9 @@ paths:
         T130 fixes it.
       security: [{bearerAuth: []}]
       parameters:
-        - {name: status, in: query, required: false, schema: {type: string, enum: [PENDING, APPROVED, REJECTED, EXPIRED]}}
+        - {name: status, in: query, required: false, schema: {type: string, enum: [PENDING, APPROVED, REJECTED, EXPIRED, ALL]}}
       responses:
-        '200': {description: Requests, oldest first, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/ChangeRequest'}}}}}
+        '200': {description: 'Requests, oldest first (newest first with status=ALL)', content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/ChangeRequest'}}}}}
         '401': {$ref: '#/components/responses/Problem'}
         '403': {$ref: '#/components/responses/Problem'}
         '422': {$ref: '#/components/responses/Problem'}
@@ -1278,6 +1284,7 @@ components:
         voucherRestoration: {allOf: [{$ref: '#/components/schemas/VoucherRestoration'}], nullable: true, description: "T155/T163 (2026-11-16, additive): what the group voucher did when this ticket was Mland-cancelled and its refund request opened or its answer recorded; absent or null when nothing was triggered. The customer folio shows the expired-voucher notice only when reason is EXPIRED."}
         handoverApprovedAt: {type: string, format: date-time, nullable: true, description: "Legacy since 2026-12-01: never set again (handover exception removed). 2026-11-29 (additive, FR-035): when a Manager approved handover before verification; operator view only."}
         sessionStarted: {type: boolean, description: "2026-11-29 (additive): a session of the booking line is IN_PROGRESS or ATTENDANCE_FINALIZED; false means the folio cannot be finalized yet (FR-035, 409 SESSION_NOT_STARTED)."}
+        checkedIn: {type: boolean, description: "2026-12-20 (additive, FR-067): the ticket is checked in to at least one of its sessions; false means nothing can be collected, added or finalized yet (409 TICKET_NOT_CHECKED_IN)."}
         charges:
           type: array
           description: Add-on and variable lines of the folio (as TicketFolioDtos.ChargeDto serves them); chargeReference is the lineId of the line void route (FR-053).
@@ -1311,6 +1318,7 @@ components:
         accountNumberMasked: {type: string, nullable: true}
         holderName: {type: string, nullable: true}
         unreachableClosableAt: {type: string, format: date-time, nullable: true, description: '2026-11-29 (additive, FR-040): from when CLOSE_UNREACHABLE is accepted (30 days after creation); set only while PENDING_ACCOUNT.'}
+        createdAt: {type: string, format: date-time, nullable: true, description: '2026-12-20 (additive, owner decision): when the refund request was opened.'}
         receiptImageAttached: {type: boolean, description: 'PROPOSED 2026-11-15 (plan O-1, T154): true when the recorded transfer has a receipt image; read it through GET .../receipt-image. No URL is exposed.'}
     RefundReceiptImage:
       type: object

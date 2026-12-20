@@ -541,3 +541,7 @@ Mapping: FR-040 (amended), FR-040a (removed) → T225–T227.
 - [x] T228 **Done 2026-12-20** [BE] The HTML part of the buyer confirmation, its resend and the ticket recipient email no longer prints the raw QR reference next to the image; the plain-text part keeps it. Traces to FR-063 (amended 2026-12-20). Check: `TicketQrMailTest`.
 
 Mapping: FR-063 (amended 2026-12-20) → T228.
+
+- [x] T229 **Done 2026-12-20** [BE/FE] Name the automatic discount: `autoProgramId` on the cart quote; programme name on the cart, quote and benefit breakdown; the offer dialogs of a package list the automatic discount. Traces to FR-052a. Check: `WorkshopCartBookingTest`, `autoDiscount.test.jsx`.
+
+Mapping: FR-052a (clarified 2026-12-20) → T229.

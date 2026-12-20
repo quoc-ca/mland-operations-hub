@@ -75,7 +75,8 @@ session-assignment access")". A Manager remains global.
   T106; the server-priced rule stands.)*
 - **Session started**: an add-on or a variable charge may be recorded only once
   at least one session of the booking is `IN_PROGRESS` or `ATTENDANCE_FINALIZED`
-  (`SESSION_NOT_STARTED` otherwise) and only while the folio is OPEN.
+  (`SESSION_NOT_STARTED` otherwise) and only while the folio is OPEN. Since
+  2026-12-20 the ticket must also be checked in (FR-067).
 - **Customer-agreed confirmation**: both need the operator to state that the
   customer agreed (`customerConsentConfirmed = true`, else
   `CUSTOMER_CONSENT_REQUIRED`). The backend generates `CONSENT-<id>` and stores
@@ -284,7 +285,8 @@ self-service (FR-018 and Scope); whole-booking Mland remedy (FR-020, FR-021).
   this point)* A ticket folio MUST NOT be finalized, by hand or automatically,
   until a session of its booking line is `IN_PROGRESS` or
   `ATTENDANCE_FINALIZED`; a manual attempt is refused with
-  `SESSION_NOT_STARTED`. Collecting money before then stays allowed. A folio
+  `SESSION_NOT_STARTED`. Collecting money before then stays allowed
+  *(superseded 2026-12-20: only after check-in, FR-067)*. A folio
   paid in full before the start stays `OPEN` until an operator finalizes it.
   *(2026-11-29)* The operator folio view (Staff, Manager) shows the recorded
   debt (amount, when recorded, when closed), the handover exception and
@@ -1139,7 +1141,8 @@ rescheduling, or serve external sales channels.
   1. its lifecycle is `OPEN`;
   2. the service of its ticket has started: at least one active session of the ticket's booking line is
      `IN_PROGRESS` or `ATTENDANCE_FINALIZED` (the same check as finalization, FR-035), with no date limit;
-  3. the operator has something to do: the balance due is greater than the parts waiting for verification
+  3. *(2026-12-20, FR-067)* the ticket is checked in to at least one of its sessions;
+  4. the operator has something to do: the balance due is greater than the parts waiting for verification
      (`PENDING_VERIFICATION`, which do not lower the balance, FR-032), or the balance due is 0 and no part is
      waiting (ready to finalize).
 
@@ -1164,6 +1167,22 @@ rescheduling, or serve external sales channels.
   the location filter for a Manager only, and previous/next paging. Choosing a row opens that folio (`?ticket=`),
   and closing the folio returns to the list. An empty list says there is nothing waiting; a failed read says so
   and keeps the lookup usable.
+
+### Session 2026-12-20 counter work only after check-in (owner Hồ Hoàng Quốc)
+
+- Q: A ticket is not checked in yet. May the counter collect its balance, add services or finalize its bill? → A: No. All three wait until the ticket is checked in (FR-067). Until then only the bill can be read.
+- Q: May a customer settle the rest at the counter before the workshop day? → A: No. The rest is collected on the day, after check-in; the booking-time payment is not affected (FR-067).
+
+- **FR-067** *(check-in before counter work, decided 2026-12-20, owner Hồ Hoàng Quốc; task T250)*: On a ticket folio,
+  starting a collection (VNPay or cash, FR-031), adding a catalogue add-on or a variable charge (FR-037) and
+  finalizing, by hand or automatically (FR-035), MUST be refused with 409 `TICKET_NOT_CHECKED_IN` (automatic
+  finalization simply does not happen) until the ticket is checked in to at least one of its sessions in 003.2. A
+  check-in a Manager corrects to no-show no longer counts. The started-session rule stays for add-ons, charges and
+  finalization, in addition. Reading the folio, reconciling or failing an existing VNPay part, confirming signed VNPay
+  evidence (FR-032), voids and refunds are not limited. The folio view returns `checkedIn`; the ticket bill page
+  says that the customer must be checked in first and keeps the three actions disabled. A folio that is not checked in
+  is not waiting work, so FR-066 and FR-066a leave it out. This replaces "collecting money before then stays allowed"
+  of FR-035 (2026-11-29).
 
 ### Session 2026-11-30 cancellation notice and late-cancellation confirmation (owner Hồ Hoàng Quốc)
 
@@ -2453,7 +2472,7 @@ T103 on MySQL):
   earn or cash figure; it is refused on a folio that is not `FINALIZED`.
 - **SC-015**: every 003.3 screen and recovery state (folio, collection, cash
   close, refund queue and account link, ticket cancellation/change, remedy,
-  change requests, customer folio, settlement case list, reconciliation list, undercharge record) meets WCAG 2.2 AA and is verified on
+  change requests, customer folio, settlement case list (screen removed 2026-12-20), reconciliation list, undercharge record) meets WCAG 2.2 AA and is verified on
   the two latest major desktop versions of Chrome, Edge and Firefox.
 - **SC-016** *(FR-052 to FR-054, FR-035, FR-057; checklist CHK037)*: in 100% of
   contract tests every Manager-only operation (line void, collection void,

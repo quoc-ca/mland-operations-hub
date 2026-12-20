@@ -25,10 +25,10 @@ function open(rows, handlers = {}) {
   return calls;
 }
 
-describe('Booking recovery: revoke or rotate the magic link', () => {
+describe('Booking recovery: revoke or rotate the booking link', () => {
   it.each([
-    ['REVOKE', 'Revoke magic link', 'Confirm revocation', 'was revoked'],
-    ['ROTATE', 'Rotate magic link', 'Confirm rotation', 'was rotated'],
+    ['REVOKE', 'Revoke booking link', 'Confirm revocation', 'was revoked'],
+    ['ROTATE', 'Rotate booking link', 'Confirm rotation', 'was rotated'],
   ])('asks before %s and reports the outcome in words', async (action, button, confirm, done) => {
     const calls = open([ticket('TK-1', 'GRP-A-L0', 1)], {
       [INCIDENT]: json(200, { groupCode: 'GRP-A', action: `MAGIC_LINK_${action}`, outcome: `${action}D`, correlationId: 'c-1' }),
@@ -53,7 +53,7 @@ describe('Booking recovery: revoke or rotate the magic link', () => {
     expect(screen.queryByText(/correlationId|MAGIC_LINK_/)).not.toBeInTheDocument();
   });
 
-  it('offers only the magic link reasons and sends the first one by default', async () => {
+  it('offers only the booking link reasons and sends the first one by default', async () => {
     const calls = open([ticket('TK-1', 'GRP-A-L0', 1)], { [INCIDENT]: json(200, { groupCode: 'GRP-A' }) });
     const user = userEvent.setup();
     await screen.findByRole('option', { name: 'GRP-A' });
@@ -61,7 +61,7 @@ describe('Booking recovery: revoke or rotate the magic link', () => {
     expect(within(reason).getAllByRole('option').map(option => option.value))
       .toEqual(['LINK_COMPROMISED_SECURITY', 'CUSTOMER_REQUESTED_NEW_LINK', 'OTHER_REQUIRES_NOTE']);
     await user.selectOptions(screen.getByLabelText('Booking code to handle *'), 'GRP-A');
-    await user.click(screen.getByRole('button', { name: 'Revoke magic link' }));
+    await user.click(screen.getByRole('button', { name: 'Revoke booking link' }));
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Confirm revocation' }));
     await screen.findByText(/GRP-A was revoked/);
     expect(calls.find(call => call.path.endsWith('/magic-link-incidents')).body.reason).toBe('LINK_COMPROMISED_SECURITY');
@@ -79,8 +79,8 @@ describe('Booking recovery: revoke or rotate the magic link', () => {
     open([]);
     expect(await screen.findByText('No booking is on the attendance roster of this session yet.')).toBeInTheDocument();
     expect(screen.getByLabelText('Booking code to handle *')).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Revoke magic link' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Rotate magic link' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Revoke booking link' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Rotate booking link' })).toBeDisabled();
   });
 
   it('does not call a failed roster read an empty roster', async () => {

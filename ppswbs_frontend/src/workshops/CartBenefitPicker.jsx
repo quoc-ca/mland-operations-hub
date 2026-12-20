@@ -15,7 +15,7 @@ export const usableOffers = (offers, savedVouchers) => offers.filter(offer => of
 /**
  * Voucher and points for a cart quote (003.1 FR-033, FR-034).
  */
-export function CartBenefitPicker({ selection, onChange, savedVouchers = [], offers = [], packageIds = [], account, quote, pending }) {
+export function CartBenefitPicker({ selection, onChange, savedVouchers = [], offers = [], packageIds = [], account, quote, autoDiscountName = '', pending }) {
   const format = useFormat();
   const { language } = useLanguage();
   const isEn = language === 'en';
@@ -207,7 +207,7 @@ export function CartBenefitPicker({ selection, onChange, savedVouchers = [], off
         <div className="retail-benefit-quote breakdown wkc-benefit-breakdown" aria-live="polite">
           <dl>
             <div className="wkc-bd-base"><dt>{tw('benefit.fee')}</dt><dd>{format.money(quote.grossVnd)}</dd></div>
-            <div className="wkc-bd-auto"><dt>{tw('benefit.auto')}</dt><dd>−{format.money(quote.autoDiscountVnd ?? 0)}</dd></div>
+            <div className="wkc-bd-auto"><dt>{autoDiscountName ? tw('quote.autoNamed', { name: autoDiscountName }) : tw('benefit.auto')}</dt><dd>−{format.money(quote.autoDiscountVnd ?? 0)}</dd></div>
             <div className="wkc-bd-voucher"><dt>{tw('benefit.voucherRow')}</dt><dd>−{format.money(quote.voucherDiscountVnd)}</dd></div>
             <div className="wkc-bd-points"><dt>{tw('benefit.byPoints', { count: format.number(quote.pointsUsed ?? '0') })}</dt><dd>−{format.money(quote.pointDiscountVnd)}</dd></div>
             <div className="wkc-bd-after"><dt>{tw('benefit.afterOffers')}</dt><dd>{format.money(quote.finalTotalVnd)}</dd></div>

@@ -6,6 +6,7 @@ import { buildCheckoutPath, parseSelection, selectionProblem } from './bookingSe
 import { useFormat, useLanguage, useT } from '../shared/i18n/I18nProvider';
 import { messages } from './messages';
 import { PackageImage } from './PackageImage';
+import { VoucherUseHint } from './VoucherUseHint';
 import { addCartLine, cartTicketsBySession, readCart } from './cartStorage';
 import { formatSessionWindow } from './groupDisplay';
 import { offersForPackage, usePublicWorkshopPrograms, WorkshopOfferPrice } from '../features/loyalty-promotion/publicOffers';
@@ -409,10 +410,13 @@ export function WorkshopDetailPage({ packageId }) {
   );
 
   const offerEntries = [
-    ...(offers?.auto?.program ? [{ kind: 'auto', program: offers.auto.program }] : []),
+    ...(offers?.auto ? [{ kind: 'auto', program: offers.auto }] : []),
     ...(offers?.autoForBiggerOrder || []).map(program => ({ kind: 'auto', program })),
     ...(offers?.vouchers || []).map(program => ({ kind: 'voucher', program })),
   ];
+
+  // The page has room for two labels: offers the customer still has to act on come before the discount already in the price.
+  const offerLabels = [...offerEntries.filter(entry => entry.program !== offers?.auto), ...offerEntries.filter(entry => entry.program === offers?.auto)];
 
   const minParticipants = Math.max(1, Number(pkg.minParticipants) || 1);
   const effectiveMax = getEffectiveParticipantMax(pkg, sessions, chosenRefs);
@@ -657,7 +661,7 @@ export function WorkshopDetailPage({ packageId }) {
             <h3 className="wkd-h3">{t('detail.offersHeading')}</h3>
             <div className="wkd-offer-row">
               <div className="wkd-offer-cards">
-                {offerEntries.slice(0, 2).map(entry => (
+                {offerLabels.slice(0, 2).map(entry => (
                   <button
                     key={`${entry.kind}-${entry.program.id}`}
                     type="button"
@@ -1089,6 +1093,9 @@ export function WorkshopDetailPage({ packageId }) {
                         ? t('list.popupMinSpend', { amount: format.money(program.minimumEligibleAmount) })
                         : t('list.popupNoMin')}
                     </span>
+                    {entry.kind === 'voucher' && (
+                      <VoucherUseHint program={program} saved={isSaved(program.id)} style={{ fontSize: '13px', color: '#374151' }} />
+                    )}
                     {isClaim && (
                       <div style={{ marginTop: '6px' }}>
                         <SaveVoucherButton promotion={program} saved={isSaved(program.id)} onSaved={markSaved} />

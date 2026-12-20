@@ -18,7 +18,6 @@ export function createSettlementApi(http) {
     requestBuyerVerification: code => http(`${group(code)}/buyer-verifications`, { method: 'POST', body: {} }),
 
     // Manager case list (route that is still served).
-    listCases: (query = {}) => http('/api/v1/workshop-settlement-cases', { query }),
 
     // Ticket folio (operator view with the bearer; Guest customer view through folio-lookups).
     getFolio: (code, opts) => http(`${ticket(code)}/folio`, opts),

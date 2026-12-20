@@ -252,6 +252,7 @@ class WorkshopCartBookingTest {
         assertThat(quote.pointValueVnd()).isZero();
         assertThat(quote.reasons()).isEmpty();
         assertThat(quote.appliedDiscount()).isEqualTo("NONE");
+        assertThat(quote.autoProgramId()).isNull();
     }
 
     // ---- Session 2026-11-22: the automatic discount and a voucher stack ----
@@ -275,6 +276,7 @@ class WorkshopCartBookingTest {
                 cart(line(7L, first, 1), line(8L, second, 1)));
 
         assertThat(quote.autoDiscountVnd()).isEqualTo(100_000);
+        assertThat(quote.autoProgramId()).isEqualTo(9L); // the automatic discount, not the voucher (5)
         assertThat(quote.voucherDiscountVnd()).isEqualTo(72_000);
         assertThat(quote.appliedDiscount()).isEqualTo("VOUCHER");
         assertThat(quote.finalTotalVnd()).isEqualTo(828_000);

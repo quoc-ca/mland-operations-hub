@@ -31,6 +31,7 @@ import { messages } from './messages';
 import { getEffectiveParticipantMax } from './bookingCapacity';
 import { SignInLink } from '../shared/auth/SignInLink';
 import { offersForPackage, usePublicWorkshopPrograms } from '../features/loyalty-promotion/publicOffers';
+import { quotedAutoDiscountLabel } from './autoDiscount';
 import './figmaPublicShell.css';
 import './workshopCheckout.css';
 
@@ -604,6 +605,7 @@ export function WorkshopBookingPage({ packageId }) {
                 packageIds={[packageId]}
                 account={loyaltyAccount}
                 quote={quote}
+                autoDiscountName={quotedAutoDiscountLabel(quote, publicPrograms, format)}
                 pending={quoting || confirming}
               />
             </div>
@@ -650,6 +652,7 @@ export function WorkshopBookingPage({ packageId }) {
         {/* DIV 4: Confirm tickets, Totals & Contact */}
         <CartQuotePanel
           quote={quote}
+          autoDiscountName={quotedAutoDiscountLabel(quote, publicPrograms, format)}
           contact={contact}
           onContactChange={setContact}
           onConfirm={confirmQuote}

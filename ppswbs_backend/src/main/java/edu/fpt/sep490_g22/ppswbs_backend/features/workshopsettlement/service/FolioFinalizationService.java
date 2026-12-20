@@ -47,7 +47,8 @@ public class FolioFinalizationService {
             return folio;
         }
         FolioBalanceService.FolioBalance balance = balances.balanceOf(folio);
-        if (balance.balanceDue() != 0 || balance.hasPendingPart() || !serviceStarted(folio.getBookingReference())) {
+        if (balance.balanceDue() != 0 || balance.hasPendingPart() || !serviceStarted(folio.getBookingReference())
+                || !checkedIn(folio.getBookingReference())) {
             return folio;
         }
         folio.setLifecycleStatus(SettlementFinalBillLifecycleStatus.FINALIZED.name());
@@ -67,6 +68,25 @@ public class FolioFinalizationService {
         return booking.getTicketFolioContext(bookingReference)
                 .map(context -> operations.serviceStarted(context.lineReference()))
                 .orElse(true);
+    }
+
+    /**
+     * FR-067: the counter works on a ticket folio only once the customer is checked in to at least one session.
+     * A folio that is not a ticket's has no attendance to wait for.
+     */
+    @Transactional(readOnly = true)
+    public boolean checkedIn(String bookingReference) {
+        return booking.getTicketFolioContext(bookingReference)
+                .map(context -> operations.ticketCheckedIn(context.operationsTicketReference()))
+                .orElse(true);
+    }
+
+    /** Refuses counter work (collect, add a charge, finalize) on a ticket that is not checked in (FR-067). */
+    @Transactional(readOnly = true)
+    public void requireCheckedIn(String bookingReference) {
+        if (!checkedIn(bookingReference)) {
+            throw new WorkshopSettlementConflictException("TICKET_NOT_CHECKED_IN");
+        }
     }
 
     /**

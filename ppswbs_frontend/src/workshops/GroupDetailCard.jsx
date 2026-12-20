@@ -246,6 +246,9 @@ export function GroupDetailCard({
         )}
       </div>
 
+      {allowResend && confirmed && hasPendingActiveTicket && (
+        <p className="muted" style={{ margin: '8px 0 0', fontSize: '13px' }}>{t('group.resend.hint')}</p>
+      )}
       {resendMessage && <p role="status" style={{ color: '#0b5c34', marginTop: '8px' }}>{resendMessage}</p>}
       {resendError && <p role="alert" style={{ color: '#b00', marginTop: '8px' }}>{resendError}</p>}
 

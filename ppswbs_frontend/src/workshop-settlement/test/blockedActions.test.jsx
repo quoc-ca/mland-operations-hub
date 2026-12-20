@@ -1,6 +1,6 @@
 import React from 'react';
 import { vi, describe, expect, it } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { json, mockFetch, renderRoutes } from '../../test/render';
 import { I18nProvider } from '../../shared/i18n/I18nProvider';
@@ -36,6 +36,35 @@ describe('Bill buttons follow the bill state', () => {
     expect(await screen.findByText('(reversed)')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /reverse cash/i })).not.toBeInTheDocument();
     expect(screen.getByText(/only once the session of the ticket has started/)).toBeInTheDocument();
+  });
+
+  it('locks collecting, adding services and finalizing until the ticket is checked in', async () => {
+    const user = userEvent.setup();
+    openFolio(folio({ checkedIn: false, balanceDue: '0' }));
+    expect(await screen.findByText(/The customer is not checked in/)).toBeInTheDocument();
+    // Everything else the buttons need is filled in, so only the missing check-in keeps them disabled.
+    await user.type(within(screen.getByRole('form', { name: 'Record collection' })).getByLabelText('Amount (VND)'), '{selectall}10000');
+    const charge = within(screen.getByRole('form', { name: 'Add-ons and charges' }));
+    await user.click(charge.getByRole('checkbox', { name: /Other charge/ }));
+    const [description, amount, reason] = charge.getAllByRole('textbox');
+    await user.type(description, 'Extra stone');
+    await user.type(amount, '50000');
+    await user.type(reason, 'Asked');
+    await user.click(charge.getByRole('checkbox', { name: /Customer agreed/ }));
+    for (const name of ['Finalize bill', 'Record collection', 'Add to bill']) {
+      expect(screen.getByRole('button', { name })).toBeDisabled();
+    }
+    expect(screen.getByRole('button', { name: 'Checked in, reload' })).toBeEnabled();
+  });
+
+  it('allows collecting once the ticket is checked in', async () => {
+    openFolio(folio({ checkedIn: true, pendingAmount: '0' }));
+    const collect = await screen.findByRole('button', { name: 'Record collection' });
+    await waitFor(() => expect(collect).toBeEnabled());
+    // Money is still owed, so finalizing waits and says why.
+    expect(screen.getByRole('button', { name: 'Finalize bill' })).toBeDisabled();
+    expect(screen.getByText(/Collect it in full before finalizing/)).toBeInTheDocument();
+    expect(screen.queryByText(/The customer is not checked in/)).not.toBeInTheDocument();
   });
 });
 

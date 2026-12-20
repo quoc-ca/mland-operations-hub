@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
-import { useT } from '../../shared/i18n/I18nProvider';
+import { useEnumLabel, useT } from '../../shared/i18n/I18nProvider';
 import { messages } from '../messages';
 
 const MOBILE_QUERY = '(max-width: 767.98px)';
+
+const isRetired = pkg => pkg.lifecycleState === 'RETIRED';
 
 export const cellKey = (packageId, locationId) => `${packageId}:${locationId}`;
 
@@ -31,6 +33,12 @@ function LocationBadge({ active }) {
   );
 }
 
+/** Column title of a package; a retired one says so, because its boxes are locked. */
+function PackageName({ pkg }) {
+  const stateLabel = useEnumLabel(messages, 'packageState');
+  return <>{pkg.name}{isRetired(pkg) && <span className="pam-badge is-inactive">{stateLabel(pkg.lifecycleState)}</span>}</>;
+}
+
 function CellBox({ pkg, location, cell, saving, error, onToggle }) {
   const t = useT(messages);
   const ticked = cell?.state === 'ACTIVE';
@@ -47,6 +55,7 @@ function CellBox({ pkg, location, cell, saving, error, onToggle }) {
       <input
         type="checkbox"
         checked={ticked}
+        disabled={isRetired(pkg)}
         aria-label={label}
         aria-disabled={saving ? 'true' : undefined}
         aria-invalid={error ? 'true' : undefined}
@@ -66,6 +75,7 @@ function CellBox({ pkg, location, cell, saving, error, onToggle }) {
 /**
  * Package x location matrix. A pair missing from `cells` is shown unticked with version 0.
  * Inactive locations stay visible and their cells stay tickable (approved decision 2026-11-17).
+ * A retired package is never sold again, so its cells are read only (owner decision 2026-12-20).
  */
 export default function PackageAvailabilityMatrix({
   packages, locations, cells, onToggle, savingCells = {}, cellErrors = {}, layout,
@@ -100,7 +110,7 @@ export default function PackageAvailabilityMatrix({
             <ul>
               {packages.map(pkg => (
                 <li key={pkg.id}>
-                  <span>{pkg.name}</span>
+                  <span><PackageName pkg={pkg} /></span>
                   {box(pkg, location)}
                 </li>
               ))}
@@ -117,7 +127,7 @@ export default function PackageAvailabilityMatrix({
         <thead>
           <tr>
             <th scope="col">{t('pam.corner')}</th>
-            {packages.map(pkg => <th scope="col" key={pkg.id}>{pkg.name}</th>)}
+            {packages.map(pkg => <th scope="col" key={pkg.id}><PackageName pkg={pkg} /></th>)}
           </tr>
         </thead>
         <tbody>

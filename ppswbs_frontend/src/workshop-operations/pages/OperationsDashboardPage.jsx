@@ -26,6 +26,24 @@ export const sessionTimeRange = item => {
   return start && end ? `${start} – ${end}` : start;
 };
 
+const STAFFED_STATES = ['PUBLISHED', 'SALES_PAUSED', 'IN_PROGRESS'];
+
+/** Booked seats next to the capacity; only the capacity when the server did not count the seats. */
+function Seats({ session }) {
+  const t = useT(messages);
+  const { bookedSeats: booked, capacity } = session;
+  if (booked === null || booked === undefined) return capacity ?? '—';
+  return <>{booked} / {capacity ?? '—'}{capacity > 0 && booked >= capacity && <small>{t('board.full')}</small>}</>;
+}
+
+/** For a Manager: red once check-in is open without any Staff (the server's flag), a plain note before that. */
+function StaffingNote({ session }) {
+  const t = useT(messages);
+  if (session.missingStaff) return <span className="ops-status is-danger ops-staffing" title={t('board.missingStaffHint')}>{t('board.missingStaff')}</span>;
+  const unassigned = Array.isArray(session.assignedStaffAccountIds) && session.assignedStaffAccountIds.length === 0;
+  return unassigned && STAFFED_STATES.includes(session.state) ? <small>{t('board.noStaffYet')}</small> : null;
+}
+
 export default function OperationsDashboardPage() {
   const t = useT(messages);
   const stateLabel = useEnumLabel(messages, 'sessionState');
@@ -48,7 +66,6 @@ export default function OperationsDashboardPage() {
   const loaded = useMemo(() => (Array.isArray(resource.data) ? resource.data : resource.data?.content || resource.data?.items || []), [resource.data]);
   const byTab = useMemo(() => Object.fromEntries(BOARD_TABS.map(id => [id, sessionsOfTab(loaded, id, filters.from, filters.to)])), [loaded, filters.from, filters.to]);
   const sessions = byTab[tab];
-  const everything = byTab.all;
   const paged = usePaged(sessions, 15, sessions);
   // BUG-E2E-0035: a row is named by its time slot. A slot list that cannot be read leaves the short code.
   const slotLocations = [...new Set(loaded.map(item => item.locationId).filter(Boolean))].sort().join(',');
@@ -68,18 +85,16 @@ export default function OperationsDashboardPage() {
       />
     );
   }
-  const counts = everything.reduce((acc, item) => { acc[item.state] = (acc[item.state] || 0) + 1; return acc; }, {});
   return <div className="wsp-workspace">
     
-    <main className="wsp-main"><div className="wsp-topline">{t('topline.operations')} <span>● {t('authorized')}</span></div><header className="wsp-page-heading"><div><p>{isStaff ? t('board.staffIntro') : t('board.managerIntro')}</p>{isStaff && (
+    <main className="wsp-main"><div className="wsp-topline">{t('topline.operations')}</div><header className="wsp-page-heading"><div><p>{isStaff ? t('board.staffIntro') : t('board.managerIntro')}</p>{isStaff && (
         <p className="muted" style={{ marginTop: '6px' }}>
           {t('board.yourBranches')} <strong>{locationsResource.loading ? t('board.loadingLower') : (locations.length ? locations.map(item => item.name).join(', ') : t('board.noBranch'))}</strong>
         </p>
       )}</div></header>
-      <section className="ops-metrics"><div><span>{t('board.metric.all')}</span><strong>{everything.length}</strong></div><div><span>{stateLabel('PUBLISHED')}</span><strong>{counts.PUBLISHED || 0}</strong></div><div><span>{stateLabel('IN_PROGRESS')}</span><strong>{counts.IN_PROGRESS || 0}</strong></div><div><span>{t('board.metric.finalized')}</span><strong>{byTab.done.length}</strong></div></section>
       <div className="roster-tabs" role="tablist" aria-label={t('board.tabs')}>{BOARD_TABS.filter(id => id !== 'draft' || tab === 'draft' || byTab.draft.length > 0).map(id => <button key={id} type="button" role="tab" aria-selected={tab === id} className={`roster-tab${tab === id ? ' active' : ''}`} onClick={() => setFilters({ ...filters, tab: id })}>{t(`board.tab.${id}`)} ({byTab[id].length})</button>)}</div>
-      <section className="wsp-panel"><form className="wsp-inline-form ops-filter-form" onSubmit={e => { e.preventDefault(); resource.reload(); }}><label>{t('admin.from')}<input type="date" value={fromShown} onChange={e => setFilters({ ...filters, from: e.target.value })} /></label><label>{t('admin.to')}<input type="date" value={filters.to} onChange={e => setFilters({ ...filters, to: e.target.value })} /></label><label>{t('admin.location')}<select value={filters.locationId} onChange={e => setFilters({ ...filters, locationId: e.target.value })}><option value="">{t('admin.allLocations')}</option>{locations.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label><button className="button outline" type="button" onClick={() => setFilters({ tab: 'all', locationId: '', from: '', to: '' })}>{t('admin.clearFilters')}</button></form></section>
-      <ErrorNotice error={resource.error} onRetry={resource.reload} onReload={resource.reload} />{resource.loading ? <Loading /> : sessions.length === 0 ? <div className="empty-state"><p>{isStaff ? t('board.emptyStaff') : t('board.emptyManager')}</p></div> : <section className="wsp-panel"><div className="wsp-panel-head"><h2>{t('admin.sessionQueue')}</h2><span>{t('records', { count: sessions.length })}</span></div><div className="ops-table-wrap"><table className="ops-table"><thead><tr><th>{t('admin.col.date')}</th><th>{t('admin.col.time')}</th><th>{t('admin.col.session')}</th><th>{t('admin.col.location')}</th><th>{t('admin.col.capacity')}</th><th>{t('admin.state')}</th><th /></tr></thead><tbody>{paged.pageItems.map((item, index) => {
+      <section className="wsp-panel"><form className="wsp-inline-form ops-filter-form" onSubmit={e => { e.preventDefault(); resource.reload(); }}><label>{t('admin.from')}<input type="date" value={fromShown} onChange={e => setFilters({ ...filters, from: e.target.value })} /></label><label>{t('admin.to')}<input type="date" value={filters.to} onChange={e => setFilters({ ...filters, to: e.target.value })} /></label><label>{t('admin.location')}<select value={filters.locationId} onChange={e => setFilters({ ...filters, locationId: e.target.value })}><option value="">{t('admin.allLocations')}</option>{locations.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label><button className="button outline" type="button" onClick={() => setFilters({ tab: 'all', locationId: '', from: 'auto', to: '' })}>{t('admin.clearFilters')}</button></form></section>
+      <ErrorNotice error={resource.error} onRetry={resource.reload} onReload={resource.reload} />{resource.loading ? <Loading /> : sessions.length === 0 ? <div className="empty-state"><p>{isStaff ? t('board.emptyStaff') : t('board.emptyManager')}</p></div> : <section className="wsp-panel"><div className="wsp-panel-head"><h2>{t('admin.sessionQueue')}</h2><span>{t('records', { count: sessions.length })}</span></div><div className="ops-table-wrap"><table className="ops-table"><thead><tr><th>{t('admin.col.date')}</th><th>{t('admin.col.time')}</th><th>{t('admin.col.session')}</th><th>{t('admin.col.location')}</th><th>{t('board.col.seats')}</th><th>{t('admin.state')}</th><th /></tr></thead><tbody>{paged.pageItems.map((item, index) => {
         const prev = index > 0 ? paged.pageItems[index - 1] : null;
         const isNewDate = Boolean(prev && (prev.workshopDate || '') !== (item.workshopDate || ''));
         return (
@@ -94,8 +109,8 @@ export default function OperationsDashboardPage() {
               <td><strong>{sessionTimeRange(item) || '—'}</strong></td>
               <td title={item.id}>{slotName(item.slotId) ? <strong>{slotName(item.slotId)}</strong> : <code>{String(item.id).slice(0, 8)}</code>}</td>
               <td>{item.locationName || locationName(item.locationId)}</td>
-              <td>{item.capacity ?? '—'}</td>
-              <td><span className={`ops-status session-state session-state-${String(item.state).toLowerCase()}`}>{stateLabel(item.state)}</span></td>
+              <td><Seats session={item} /></td>
+              <td><span className={`ops-status session-state session-state-${String(item.state).toLowerCase()}`}>{stateLabel(item.state)}</span>{!isStaff && <StaffingNote session={item} />}</td>
               <td><Link className="button outline small" to={`/operations/sessions/${item.id}`}>{t('board.open')}</Link></td>
             </tr>
           </React.Fragment>

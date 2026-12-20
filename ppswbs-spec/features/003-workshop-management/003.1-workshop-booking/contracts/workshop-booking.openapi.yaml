@@ -499,6 +499,14 @@ components:
             Session 2026-11-22 (006 FR-015, FR-047). The group's share of the
             best automatic workshop discount, which every cart receives, Guest
             included. Split per ticket exactly as 006 gave it.
+        autoProgramId:
+          type: integer
+          format: int64
+          nullable: true
+          description: >-
+            2026-12-20. The automatic discount in the price, the `id` of 006's
+            public `GET /api/v1/promotions`, so the screen names it. Null when
+            `autoDiscountVnd` is 0.
         voucherDiscountVnd:
           allOf: [{$ref: '#/components/schemas/Vnd'}]
           description: >-

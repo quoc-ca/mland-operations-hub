@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { useAuth } from '../../shared/auth/AuthProvider';
 import { useHttp } from '../../shared/api/useHttp';
@@ -7,21 +7,11 @@ import { createSettlementApi } from '../api/settlementApi';
 import { CustomerPage } from '../OpsPage';
 import { useEnumLabel, useFormat, useT } from '../../shared/i18n/I18nProvider';
 import { messages } from '../messages';
+import { statusTone } from '../../shared/ui/statusTone';
 import { ProblemNotice, VoucherNotRestoredNotice } from '../ui';
 import { buildContactProof, EMPTY_CONTACT } from '../../workshops/contactValidation';
 import { PhoneInput } from '../../workshops/PhoneInput';
-
-function folioStatusTone(status) {
-  if (status === 'FINALIZED') return 'is-ok';
-  if (status === 'CLOSED') return 'is-neutral';
-  return 'is-warn';
-}
-
-function collectionStatusTone(status) {
-  if (status === 'CONFIRMED') return 'is-ok';
-  if (status === 'VOIDED' || status === 'FAILED' || status === 'REVERSED') return 'is-danger';
-  return 'is-warn';
-}
+import { groupCodeOfTicket, readGuestContact } from '../../workshops/guestContactSession';
 
 function FolioView({ folio }) {
   const t = useT(messages);
@@ -32,7 +22,7 @@ function FolioView({ folio }) {
   const charges = (folio.charges || []).filter(line => line.status !== 'VOIDED');
   return (
     <section className="wsp-panel" aria-label={t('cf.folioAria')}>
-      <div className="wsp-panel-head"><h2>{folio.ticketCode}</h2><span className={`ops-status ${folioStatusTone(folio.status)}`}>{folioStatus(folio.status)}</span></div>
+      <div className="wsp-panel-head"><h2>{folio.ticketCode}</h2><span className={`ops-status ${statusTone(folio.status)}`}>{folioStatus(folio.status)}</span></div>
       <dl className="ops-facts">
         <div><dt>{t('cf.total')}</dt><dd>{fmt.money(folio.totalAmount)}</dd></div>
         <div><dt>{t('cf.paid')}</dt><dd>{fmt.money(folio.paidAmount)}</dd></div>
@@ -52,7 +42,7 @@ function FolioView({ folio }) {
         <table className="ops-table">
           <thead><tr><th>{t('cf.col.method')}</th><th>{t('cf.col.amount')}</th><th>{t('cf.col.status')}</th></tr></thead>
           <tbody>
-            {folio.collections.map(item => <tr key={item.collectionId}><td>{methodLabel(item.method)}</td><td>{fmt.money(item.amount)}</td><td><span className={`ops-status ${collectionStatusTone(item.status)}`}>{collectionStatus(item.status)}</span></td></tr>)}
+            {folio.collections.map(item => <tr key={item.collectionId}><td>{methodLabel(item.method)}</td><td>{fmt.money(item.amount)}</td><td><span className={`ops-status ${statusTone(item.status)}`}>{collectionStatus(item.status)}</span></td></tr>)}
           </tbody>
         </table>
       )}
@@ -63,7 +53,8 @@ function FolioView({ folio }) {
 /**
  * Customer view of one ticket folio (FR-048). A signed-in Member reads it with the bearer; a Guest sends one contact of the
  * booking in the request body (never in the URL), and the contact is dropped from the screen as soon as the answer arrives.
- * A wrong ticket or a wrong contact gives the same answer.
+ * A wrong ticket or a wrong contact gives the same answer. The contact this tab already proved the booking with is used
+ * first (003.1 Clarifications 2026-12-20), so a Guest coming from their tickets is not asked again.
  */
 export default function CustomerFolioPage() {
   const t = useT(messages);
@@ -75,6 +66,22 @@ export default function CustomerFolioPage() {
   const [guestFolio, setGuestFolio] = useState(null);
   const command = useCommand();
   const own = useResource(() => (member ? api.getFolio(ticketCode, { suppressAccessDenied: true }) : Promise.resolve(null)), [ticketCode, member]);
+
+  const kept = member ? null : readGuestContact(groupCodeOfTicket(ticketCode));
+  const [readingKept, setReadingKept] = useState(Boolean(kept));
+  useEffect(() => {
+    if (status === 'loading') return undefined;
+    if (!kept) { setReadingKept(false); return undefined; }
+    let stopped = false;
+    setReadingKept(true);
+    command.run(() => api.lookupFolio(ticketCode, kept)).then(out => {
+      if (stopped) return;
+      if (out.ok) setGuestFolio(out.result);
+      setReadingKept(false);
+    });
+    return () => { stopped = true; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status, ticketCode]);
 
   if (status === 'loading') return <CustomerPage title={t('cf.title')}><Loading /></CustomerPage>;
 
@@ -104,8 +111,8 @@ export default function CustomerFolioPage() {
   }
   const error = command.error;
   return (
-    <CustomerPage title={t('cf.title')} intro={t('cf.intro')}>
-      {guestFolio ? <FolioView folio={guestFolio} /> : (
+    <CustomerPage title={t('cf.title')} intro={guestFolio || readingKept ? undefined : t('cf.intro')}>
+      {readingKept ? <Loading /> : guestFolio ? <FolioView folio={guestFolio} /> : (
         <>
           {error?.status === 404
             ? <div className="notice error" role="alert"><p>{t('cf.notFoundGuest')}</p></div>

@@ -158,10 +158,13 @@ class CrossLocationRealModulesMySqlIT {
         var bill = bills.findByBookingReference(moving.getTicketCode()).orElseThrow();
         bill.setRemainingAmountVnd(100_000L);
         bills.save(bill);
+        // Counter work needs a checked-in ticket (FR-067); the check-in is taken back so the ticket can still move.
+        attendance(moving, "CHECKED_IN");
         collectionService.recordGatewayAttempt(moving.getTicketCode(), 10_000L, "127.0.0.1", 300L, "CORR");
         // Paid, so the next VNPay part is not held by a pending one.
         collectionService.confirmGatewayCollection(collections.findByBookingReferenceOrderByIdAsc(moving.getTicketCode())
                 .get(0).getExternalReference(), 10_000L, "CORR");
+        attendance(moving, "NOT_CHECKED_IN");
 
         ChangeResultDto result = changeService.changeTicketSessions(moving.getTicketCode(), request(
                 List.of(UUID.fromString(atB.getReference())), List.of(UUID.fromString(atA.getReference()))),
@@ -176,11 +179,18 @@ class CrossLocationRealModulesMySqlIT {
             assertThat(a.getActionCode()).isEqualTo("TICKET_LOCATION_CHANGED");
             assertThat(a.getReasonReference()).isEqualTo("from=" + locationA.getId() + ";to=" + locationB.getId());
         });
+        attendance(moving, "CHECKED_IN");
         collectionService.recordGatewayAttempt(moving.getTicketCode(), 20_000L, "127.0.0.1", 300L, "CORR");
         var rows = collections.findByBookingReferenceOrderByIdAsc(moving.getTicketCode());
         assertThat(rows).hasSize(2);
         assertThat(rows.get(0).getBranchId()).as("collected before the move").isEqualTo(locationA.getId());
         assertThat(rows.get(1).getBranchId()).as("collected after the move").isEqualTo(locationB.getId());
+    }
+
+    private void attendance(TicketBooking ticket, String state) {
+        assertThat(jdbc.update("UPDATE ticket_session_entitlements e JOIN attendance_tickets t ON t.id = e.ticket_id "
+                + "SET e.attendance_state = ? WHERE t.reference = ?", state,
+                ticket.getOperationsTicketReference())).isEqualTo(1);
     }
 
     @Test

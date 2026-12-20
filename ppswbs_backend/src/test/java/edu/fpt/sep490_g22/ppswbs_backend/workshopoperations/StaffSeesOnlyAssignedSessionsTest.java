@@ -24,6 +24,7 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 /** Owner decision 2026-11-06: a Staff member sees and opens only the sessions they are assigned to. */
@@ -34,8 +35,9 @@ class StaffSeesOnlyAssignedSessionsTest {
     private final WorkshopLocationService locations = mock(WorkshopLocationService.class);
     private final SessionStaffAssignmentRepository assignments = mock(SessionStaffAssignmentRepository.class);
     private final OperationsAuditEventRepository audits = mock(OperationsAuditEventRepository.class);
+    private final CapacityHoldService capacity = mock(CapacityHoldService.class);
     private final WorkshopSessionService service = new WorkshopSessionService(sessions, locations, mock(WorkshopSlotService.class),
-            authorization, audits, mock(CapacityHoldService.class),
+            authorization, audits, capacity,
             mock(edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.service.StaffAutoAssignmentService.class),
             assignments);
 
@@ -97,6 +99,12 @@ class StaffSeesOnlyAssignedSessionsTest {
         when(authorization.isManager(manager)).thenReturn(true);
 
         assertThat(service.searchSessions("Bearer manager", null, null, null, null)).extracting(SessionResponse::getId).containsExactlyInAnyOrder("S-1", "S-2");
+
+        // The booked seats of the whole list come from one count.
+        clearInvocations(capacity);
+        when(capacity.confirmedSeatsBySession(List.of(1L, 2L))).thenReturn(java.util.Map.of(1L, 3, 2L, 0));
+        assertThat(service.searchSessions("Bearer manager", null, null, null, null)).extracting(SessionResponse::getBookedSeats).containsExactly(3, 0);
+        verify(capacity, times(1)).confirmedSeatsBySession(any());
     }
 
     @Test

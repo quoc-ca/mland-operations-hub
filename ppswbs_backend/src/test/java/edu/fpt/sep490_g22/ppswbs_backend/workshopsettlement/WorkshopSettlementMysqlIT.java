@@ -145,6 +145,10 @@ class WorkshopSettlementMysqlIT {
     void commonStubs() {
         // A folio finalizes only once its session has started (FR-035).
         doReturn(true).when(operationsFacade).hasBookingServiceStarted(any());
+        // Counter work needs a checked-in ticket (FR-067).
+        doReturn(edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.facade.TicketAttendanceOutcome.pending(null,
+                edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.facade.TicketAttendanceOutcome.Live.CHECKED_IN))
+                .when(operationsFacade).getTicketAttendanceOutcome(any());
         doReturn(FinalBalanceResolutionOutcome.accepted()).when(bookingFacade).recordTicketFinalBalanceResolved(any());
         doReturn(ConsumeBuyerProofResult.accepted()).when(bookingFacade).consumeBuyerProof(any());
         when(checkout.createFinalPaymentUrl(anyString(), anyString(), org.mockito.ArgumentMatchers.anyLong(), any(), any(),

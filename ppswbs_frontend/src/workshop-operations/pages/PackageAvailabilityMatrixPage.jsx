@@ -40,7 +40,7 @@ function Shell({ children }) {
     <div className="wsp-workspace">
       
       <main className="wsp-main">
-        <div className="wsp-topline">{t('topline.operations')} <span>● {t('authorized')}</span></div>
+        <div className="wsp-topline">{t('topline.operations')}</div>
         {children}
       </main>
     </div>

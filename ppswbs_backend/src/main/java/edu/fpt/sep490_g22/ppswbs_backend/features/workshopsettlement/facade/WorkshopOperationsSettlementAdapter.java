@@ -36,6 +36,20 @@ public class WorkshopOperationsSettlementAdapter {
                 new edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.facade.TicketAttendanceOutcomeQuery(
                         ticketReference));
     }
+
+    /**
+     * FR-067: whether the ticket is checked in to at least one of its sessions. A check-in corrected to no-show no
+     * longer counts; a ticket Operations does not know is not checked in.
+     */
+    public boolean ticketCheckedIn(String ticketReference) {
+        TicketAttendanceOutcome attendance = ticketAttendanceOutcome(ticketReference);
+        if (attendance == null) return false;
+        return attendance.live() == TicketAttendanceOutcome.Live.CHECKED_IN
+                || attendance.live() == TicketAttendanceOutcome.Live.ATTENDED
+                || attendance.outcome() == TicketAttendanceOutcome.Outcome.ATTENDED
+                || attendance.outcome() == TicketAttendanceOutcome.Outcome.PARTIAL;
+    }
+
     public java.util.List<WorkshopAddOnPriceSnapshot> listAddOns(String packageReference, Long locationReference) {
         return operations.listWorkshopAddOns(new WorkshopAddOnListQuery(packageReference, locationReference));
     }
