@@ -49,6 +49,7 @@
 .ops-exceptions[open]>summary::before{transform:rotate(90deg)}
 .ops-exceptions>summary small{display:block;margin:4px 0 0 20px;color:#6b7280;font-weight:400;font-size:12px}
 .ops-exceptions[open]{padding-bottom:8px}
+.ops-exceptions .ops-resend-code{flex:1 1 280px;min-width:0;max-width:520px}
 @media(max-width:1100px){.ops-detail-grid{grid-template-columns:1fr}.ops-detail-grid .wsp-panel:last-child{grid-column:auto}.roster-row{grid-template-columns:1fr 1fr}.ops-facts{grid-template-columns:1fr}}
 
 /* ---- Attendance roster polish ---- */
