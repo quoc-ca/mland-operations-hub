@@ -260,6 +260,13 @@
   color: #4b5563;
 }
 
+.wkc-quote-line-branch {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: #4b5563;
+}
+
 .wkc-quote-sessions {
   margin: 0;
   padding-left: 18px;

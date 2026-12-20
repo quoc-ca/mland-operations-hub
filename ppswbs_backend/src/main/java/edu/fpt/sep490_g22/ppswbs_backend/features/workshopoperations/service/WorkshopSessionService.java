@@ -241,14 +241,16 @@ public class WorkshopSessionService {
                         .collect(java.util.stream.Collectors.toSet());
 
         List<WorkshopSession> sessions = sessionRepository.findAll();
-        return sessions.stream()
+        List<WorkshopSession> found = sessions.stream()
                 .filter(session -> assignedSessionIds == null || assignedSessionIds.contains(session.getId()))
                 .filter(s -> allowedLocationIds == null || allowedLocationIds.contains(s.getLocation().getId()))
                 .filter(s -> from == null || !s.getWorkshopDate().isBefore(from))
                 .filter(s -> to == null || !s.getWorkshopDate().isAfter(to))
                 .filter(s -> state == null || s.getState() == state)
-                .map(this::toSessionResponse)
                 .toList();
+        java.util.Map<Long, Integer> bookedSeats = capacityHoldService.confirmedSeatsBySession(
+                found.stream().map(WorkshopSession::getId).toList());
+        return found.stream().map(session -> toSessionResponse(session, bookedSeats)).toList();
     }
 
     @Transactional(readOnly = true)
@@ -438,6 +440,10 @@ public class WorkshopSessionService {
     }
 
     private SessionResponse toSessionResponse(WorkshopSession session) {
+        return toSessionResponse(session, capacityHoldService.confirmedSeatsBySession(List.of(session.getId())));
+    }
+
+    private SessionResponse toSessionResponse(WorkshopSession session, java.util.Map<Long, Integer> bookedSeats) {
         List<Long> assignedStaff = staffAssignmentRepository.findBySessionIdAndActiveTrue(session.getId()).stream().map(edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.entity.SessionStaffAssignment::getAccountId).sorted().toList();
         return SessionResponse.builder()
                 .id(session.getReference())
@@ -450,6 +456,7 @@ public class WorkshopSessionService {
                 .checkInOpensAt(session.getCheckInOpensAt())
                 .checkInOpeningSource(session.getCheckInOpeningSource())
                 .capacity(session.getCapacity())
+                .bookedSeats(bookedSeats.getOrDefault(session.getId(), 0))
                 .version(session.getVersion())
                 .state(session.getState())
                 .rescheduleQuota(session.effectiveRescheduleQuota())

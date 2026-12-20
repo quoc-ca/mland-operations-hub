@@ -57,6 +57,11 @@ public interface TicketSessionEntitlementRepository extends JpaRepository<Ticket
     @Query("SELECT COUNT(tse) FROM TicketSessionEntitlement tse WHERE tse.session.id = :sessionId AND tse.ticket.validityState = 'ACTIVE'")
     int countActiveConfirmedSeatsForSession(@Param("sessionId") Long sessionId);
 
+    /** {@link #countActiveConfirmedSeatsForSession} for many sessions at once; a session without a ticket has no row. */
+    @Query("SELECT tse.session.id AS sessionId, COUNT(tse) AS seats FROM TicketSessionEntitlement tse "
+            + "WHERE tse.session.id IN :sessionIds AND tse.ticket.validityState = 'ACTIVE' GROUP BY tse.session.id")
+    List<SessionSeatCount> countActiveConfirmedSeatsBySession(@Param("sessionIds") java.util.Collection<Long> sessionIds);
+
     /** Locking read of a session's entitlements on active tickets; see CapacityHoldRepository (003.2 FR-030 race). */
     @Lock(LockModeType.PESSIMISTIC_READ)
     @Query("SELECT tse FROM TicketSessionEntitlement tse JOIN tse.ticket t WHERE tse.session.id = :sessionId "

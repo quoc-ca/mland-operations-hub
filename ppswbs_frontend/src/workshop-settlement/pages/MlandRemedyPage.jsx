@@ -12,6 +12,7 @@ import { sharedMessages } from '../../shared/ui/messages';
 import { messages } from '../messages';
 import { BuyerProof, ProblemNotice, VoucherNotRestoredNotice } from '../ui';
 
+const REFUND_TEXT = { REFUNDED: 'mr.outcomeRefunded', NOT_REQUIRED: 'mr.outcomeNoRefund' };
 // The text of each refusal is mr.problem.<CODE>.
 const KNOWN_CODES = ['REPLACEMENT_SESSION_UNAVAILABLE', 'REPLACEMENT_SESSION_NOT_OFFERED', 'ANSWER_DEADLINE_EXPIRED'];
 
@@ -59,7 +60,8 @@ export default function MlandRemedyPage() {
   const places = [...new Set(selectable.map(session => session.locationName).filter(Boolean))];
   // Default to the first available branch so every Time x Date matrix cell holds a single dot.
   const activePlace = places.includes(place) ? place : (places[0] || '');
-  const shown = selectable.filter(session => !activePlace || session.locationName === activePlace);
+  // A session without a location name (an old offer) belongs to no branch, so every branch keeps it choosable.
+  const shown = selectable.filter(session => !activePlace || !session.locationName || session.locationName === activePlace);
   // A choice the location filter hides is no longer the visible answer.
   const changePlace = value => { setPlace(value); setChoice(''); };
   const refund = mode === 'REFUND';
@@ -83,7 +85,7 @@ export default function MlandRemedyPage() {
       <section className="wsp-panel">
         <p>{t('mr.ticket', { code: data.ticketCode })}</p>
         {pending ? <p>{t('mr.answerBefore')}<strong>{fmt.dateTime(data.answerDeadlineAt)}</strong>{t('mr.answerAfter')}</p>
-          : <p role="status">{t(data.outcome === 'MOVED' ? 'mr.outcomeMoved' : 'mr.outcomeRefund')}</p>}
+          : <p role="status">{t(data.outcome === 'MOVED' ? 'mr.outcomeMoved' : REFUND_TEXT[data.refundState] || 'mr.outcomeRefund')}</p>}
         <VoucherNotRestoredNotice voucherRestoration={data.voucherRestoration} />
         {pending && (
           <fieldset className="rmd-options">

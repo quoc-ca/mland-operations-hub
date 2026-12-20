@@ -82,7 +82,7 @@ describe('003.2 T136 Manager location edit', () => {
     const form = await openEditor(user);
     await user.click(within(form).getByLabelText('Active'));
     await user.click(within(form).getByRole('button', { name: 'Save location' }));
-    expect(await screen.findByText(/while a session that has not ended/)).toBeInTheDocument();
+    expect(await screen.findByText(/neither finalized nor cancelled/)).toBeInTheDocument();
     expect(screen.getByRole('form', { name: 'Edit location Q1' })).toBeInTheDocument();
     expect(within(form).getByLabelText('Active')).not.toBeChecked();
   });

@@ -31,7 +31,7 @@ describe('Session board language', () => {
     expect(screen.getByRole('button', { name: 'Clear filters' })).toBeInTheDocument();
     expect(within(table).getByText('Sales paused')).toBeInTheDocument();
     expect(within(table).queryByText('SALES_PAUSED')).not.toBeInTheDocument();
-    expect(within(table).getByRole('columnheader', { name: 'Capacity' })).toBeInTheDocument();
+    expect(within(table).getByRole('columnheader', { name: 'Booked / capacity' })).toBeInTheDocument();
   });
 
   it('shows Vietnamese labels and the Vietnamese state label in vi', async () => {
@@ -40,7 +40,7 @@ describe('Session board language', () => {
     expect(screen.getByRole('button', { name: 'Xóa lọc' })).toBeInTheDocument();
     expect(within(table).getByText('Tạm dừng bán')).toBeInTheDocument();
     expect(within(table).queryByText('SALES_PAUSED')).not.toBeInTheDocument();
-    expect(within(table).getByRole('columnheader', { name: 'Sức chứa' })).toBeInTheDocument();
+    expect(within(table).getByRole('columnheader', { name: 'Đã đặt / sức chứa' })).toBeInTheDocument();
   });
 });
 

@@ -33,25 +33,25 @@ describe('Account entry confirmation', () => {
   }
 
   it('shows the details back, will not send until they are confirmed, lets the payer edit, and sends accountDetailsConfirmed', async () => {
-    const calls = mockFetch({ [`POST ${LINK}`]: new Response(null, { status: 204 }) });
+    const calls = mockFetch({ [`GET ${LINK}`]: json(200, { state: 'OPEN' }), [`POST ${LINK}`]: new Response(null, { status: 204 }) });
     const user = userEvent.setup();
     renderRoutes(settlementRoutes, { path: '/refund-account#tok-1', language: 'en' });
     await fill(user);
     const review = screen.getByRole('form', { name: 'Review account details' });
     expect(within(review).getByText('12345678901')).toBeInTheDocument();
     expect(within(review).getByRole('button', { name: 'Send account' })).toBeDisabled();
-    expect(calls).toHaveLength(0);
+    expect(calls.filter(call => call.method === 'POST')).toHaveLength(0);
     await user.click(within(review).getByRole('button', { name: 'Edit details' }));
     expect(screen.getByLabelText('Account number')).toHaveValue('12345678901');
     await user.click(screen.getByRole('button', { name: 'Review details' }));
     await user.click(screen.getByRole('checkbox', { name: 'These details are correct' }));
     await user.click(screen.getByRole('button', { name: 'Send account' }));
     expect(await screen.findByText(/Your bank account was received/)).toBeInTheDocument();
-    expect(calls[0].body).toEqual({ bankCode: 'BIDV', accountNumber: '12345678901', holderName: 'NGUYEN VAN A', accountDetailsConfirmed: true });
+    expect(calls.find(call => call.method === 'POST').body).toEqual({ bankCode: 'BIDV', accountNumber: '12345678901', holderName: 'NGUYEN VAN A', accountDetailsConfirmed: true });
   });
 
   it('keeps the payer on the review step with the values after 422 ACCOUNT_CONFIRMATION_REQUIRED', async () => {
-    mockFetch({ [`POST ${LINK}`]: json(422, { code: 'ACCOUNT_CONFIRMATION_REQUIRED', correlationId: 'c-1' }) });
+    mockFetch({ [`GET ${LINK}`]: json(200, { state: 'OPEN' }), [`POST ${LINK}`]: json(422, { code: 'ACCOUNT_CONFIRMATION_REQUIRED', correlationId: 'c-1' }) });
     const user = userEvent.setup();
     renderRoutes(settlementRoutes, { path: '/refund-account#tok-1', language: 'en' });
     await fill(user);
@@ -152,7 +152,7 @@ describe('Return to account entry and the optional receipt image (refund queue)'
     await user.upload(await screen.findByLabelText(/Receipt image/), png('r.pdf', 'application/pdf'));
     expect(await screen.findByText(/must be a JPEG, PNG or WebP image/)).toBeInTheDocument();
     await user.upload(screen.getByLabelText(/Receipt image/), png('big.png', 'image/png', 5000001));
-    expect(await screen.findByText(/larger than 5,000,000 bytes/)).toBeInTheDocument();
+    expect(await screen.findByText(/larger than 5 MB/)).toBeInTheDocument();
     expect(calls.some(call => call.path.endsWith('/receipt-images'))).toBe(false);
   });
 

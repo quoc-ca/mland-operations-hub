@@ -15,8 +15,10 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -49,6 +51,25 @@ class RefundAccountLinkControllerTest {
         mvc.perform(post("/api/v1/refund-account-links/tok-1").header("Idempotency-Key", KEY)
                         .contentType(MediaType.APPLICATION_JSON).content(BODY))
                 .andExpect(status().isNoContent()).andExpect(content().string(""));
+    }
+
+    @Test
+    void openingALinkTellsOnlyItsStateAndIsNeverCached() throws Exception {
+        when(bankRefunds.accountLinkState("tok-1")).thenReturn(BankRefundService.AccountLinkState.REFUNDED);
+
+        mvc.perform(get("/api/v1/refund-account-links/tok-1"))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(content().json("{\"state\":\"REFUNDED\"}", true));
+    }
+
+    @Test
+    void openingAnUnknownLinkIs404() throws Exception {
+        when(bankRefunds.accountLinkState("secret-token-xyz")).thenThrow(new WorkshopSettlementNotFoundException());
+
+        mvc.perform(get("/api/v1/refund-account-links/secret-token-xyz"))
+                .andExpect(status().isNotFound())
+                .andExpect(content().string(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("secret-token-xyz"))));
     }
 
     @Test

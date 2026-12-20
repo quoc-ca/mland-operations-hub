@@ -537,3 +537,11 @@ Mapping: FR-065 → 003.2 T220, T221, T223; FR-066/FR-067 → 003.2 T222, this f
 - [x] T227 **Done 2026-12-09 (staging):** `GET /api/v1/late-payment-reviews` as Manager on staging (backend still on the pre-T225 build, default filter `PENDING_MANAGER`) answered 200 `[]`, so no review waits for a decision; the local database has no row either. Re-check only if a late payment arrives before the T225 build is deployed. [Ops] Before deploy: no `late_payment_reviews` row may still be `PENDING_MANAGER`; there is no screen left to decide it. Check on each environment: `SELECT r.review_reference, g.group_code, r.amount_vnd, r.arrived_at FROM late_payment_reviews r JOIN booking_groups g ON g.id = r.group_id WHERE r.outcome = 'PENDING_MANAGER';` Since T225 the service never leaves a new row in that state; an old row found there needs an owner decision (open the bank refund by hand, or mark it decided) before deploy.
 
 Mapping: FR-040 (amended), FR-040a (removed) → T225–T227.
+
+- [x] T228 **Done 2026-12-20** [BE] The HTML part of the buyer confirmation, its resend and the ticket recipient email no longer prints the raw QR reference next to the image; the plain-text part keeps it. Traces to FR-063 (amended 2026-12-20). Check: `TicketQrMailTest`.
+
+Mapping: FR-063 (amended 2026-12-20) → T228.
+
+- [x] T229 **Done 2026-12-20** [BE/FE] Name the automatic discount: `autoProgramId` on the cart quote; programme name on the cart, quote and benefit breakdown; the offer dialogs of a package list the automatic discount. Traces to FR-052a. Check: `WorkshopCartBookingTest`, `autoDiscount.test.jsx`.
+
+Mapping: FR-052a (clarified 2026-12-20) → T229.

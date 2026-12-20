@@ -1,9 +1,10 @@
 import React from 'react';
-import { vi, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, vi, describe, expect, it } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { fakeSession, json, mockFetch, renderRoutes } from '../../test/render';
 import { settlementRoutes } from '../routes';
+import { saveGuestContact } from '../../workshops/guestContactSession';
 import { PROFILE, asRole, useFreshRole } from './helpers';
 
 vi.mock('../../shared/auth/RouteAccessGuard', () => import('../../test/passThroughGuard'));
@@ -107,10 +108,26 @@ describe('Staff ticket cancellation and change', () => {
     await user.click(screen.getByRole('button', { name: 'Show sessions' }));
     await waitFor(() => expect(document.querySelector('select[name^="to-"]')).toBeTruthy());
     expect(await screen.findByText(/4 seats left/)).toBeInTheDocument();
-    expect(screen.getByText(/Needs a Manager to approve/)).toBeInTheDocument();
+    expect(screen.getByText(/Needs approval by Staff or a Manager/)).toBeInTheDocument();
     const second = (await screen.findAllByRole('combobox')).find(item => item.getAttribute('name') === 'to-TK-2');
     await user.selectOptions(second, Array.from(second.options).find(option => option.value && !option.disabled).value);
     expect(screen.getByRole('note')).toHaveTextContent('queued');
+  });
+
+  it('drops the buyer verification when the booking code changes', async () => {
+    mockFetch({ [PROFILE]: asRole('STAFF'), ...verifyHandlers });
+    const user = userEvent.setup();
+    renderRoutes(settlementRoutes, { language: 'en', path: '/settlement/ticket-actions' });
+    await user.type(await screen.findByLabelText('Booking code'), 'GRP-1');
+    await user.type(screen.getByLabelText(/Ticket codes?/), 'GRP-1-L0-T1');
+    await user.type(screen.getByLabelText(/Reason/), 'Asked');
+    await verifyBuyer(user);
+    expect(screen.getByRole('button', { name: 'Cancel selected tickets' })).toBeEnabled();
+
+    await user.type(screen.getByLabelText('Booking code'), '2');
+    expect(screen.queryByText(/Buyer verified/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: "Send code to the buyer's email" })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Cancel selected tickets' })).toBeDisabled();
   });
 
   it('cancels several tickets of a group all or none after verification, a reason and a confirmation', async () => {
@@ -249,7 +266,7 @@ describe('Staff ticket cancellation and change', () => {
 
 describe('Customer refund-account page', () => {
   it('sends the account through the single-use link, keeps the token out of the page, and never shows the account again', async () => {
-    const calls = mockFetch({ 'POST /api/v1/refund-account-links/tok123': new Response(null, { status: 204 }) });
+    const calls = mockFetch({ 'GET /api/v1/refund-account-links/tok123': json(200, { state: 'OPEN' }), 'POST /api/v1/refund-account-links/tok123': new Response(null, { status: 204 }) });
     const user = userEvent.setup();
     const { container } = renderRoutes(settlementRoutes, { language: 'en', path: '/refund-account#tok123', session: fakeSession('signed-out') });
     await user.selectOptions(await screen.findByLabelText('Bank'), 'VCB');
@@ -259,14 +276,14 @@ describe('Customer refund-account page', () => {
     await user.click(screen.getByRole('checkbox', { name: 'These details are correct' }));
     await user.click(screen.getByRole('button', { name: 'Send account' }));
     expect(await screen.findByText(/Your bank account was received/)).toBeInTheDocument();
-    expect(calls[0].body).toEqual({ bankCode: 'VCB', accountNumber: '0123456789', holderName: 'NGUYEN VAN A', accountDetailsConfirmed: true });
-    expect(calls[0].headers.Authorization).toBeUndefined();
+    expect(calls.find(call => call.method === 'POST').body).toEqual({ bankCode: 'VCB', accountNumber: '0123456789', holderName: 'NGUYEN VAN A', accountDetailsConfirmed: true });
+    expect(calls.every(call => call.headers.Authorization === undefined)).toBe(true);
     expect(container.textContent).not.toContain('0123456789');
     expect(container.textContent).not.toContain('tok123');
   });
 
   it('says a used or expired link needs a new one (410) and an unknown link is invalid (404)', async () => {
-    mockFetch({ 'POST /api/v1/refund-account-links/old': json(410, { code: 'REFUND_ACCOUNT_LINK_NOT_USABLE', correlationId: 'c' }) });
+    mockFetch({ 'GET /api/v1/refund-account-links/old': json(200, { state: 'OPEN' }), 'POST /api/v1/refund-account-links/old': json(410, { code: 'REFUND_ACCOUNT_LINK_NOT_USABLE', correlationId: 'c' }) });
     const user = userEvent.setup();
     renderRoutes(settlementRoutes, { language: 'en', path: '/refund-account#old', session: fakeSession('signed-out') });
     await user.selectOptions(await screen.findByLabelText('Bank'), 'VCB');
@@ -294,6 +311,17 @@ describe('Customer Mland remedy page', () => {
     ],
   };
 
+  it.each([
+    ['IN_PROGRESS', 'Your ticket is being refunded.'],
+    ['REFUNDED', 'Your ticket has been refunded.'],
+    ['NOT_REQUIRED', /nothing to refund/],
+  ])('shows an answered refund in state %s with no way to answer again', async (refundState, text) => {
+    mockFetch({ 'GET /api/v1/workshop-tickets/TK-1/mland-remedy': json(200, { ...OFFER, outcome: 'REFUND', refundState }) });
+    renderRoutes(settlementRoutes, { language: 'en', path: '/workshop-tickets/TK-1/remedy', session: fakeSession('signed-out') });
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+  });
+
   it('lets a Guest pick an offered session after buyer verification, without a bearer', async () => {
     const calls = mockFetch({
       'GET /api/v1/workshop-tickets/TK-1/mland-remedy': json(200, OFFER), ...verifyHandlers,
@@ -302,10 +330,13 @@ describe('Customer Mland remedy page', () => {
     const user = userEvent.setup();
     renderRoutes(settlementRoutes, { language: 'en', path: '/workshop-tickets/TK-1/remedy', session: fakeSession('signed-out') });
     const radios = await screen.findAllByRole('radio');
-    expect(radios).toHaveLength(2); // the refund first; the session that cannot be chosen is not listed
+    expect(radios).toHaveLength(2); // the refund first, then the replacement with its calendar
     expect(radios[0]).toHaveAttribute('value', 'REFUND');
     const send = screen.getByRole('button', { name: 'Send my answer' });
     await user.click(radios[1]);
+    const slots = screen.getAllByRole('button', { name: /^\d{2}:\d{2}.*\d{2}\/\d{2}\/\d{4}/ });
+    expect(slots).toHaveLength(1); // the session that cannot be chosen is not listed
+    await user.click(slots[0]);
     expect(send).toBeDisabled(); // a Guest still needs the buyer proof
     await verifyBuyer(user, { guest: true });
     await user.click(send);
@@ -406,6 +437,29 @@ describe('Customer ticket folio', () => {
     expect(calls[0].path).toBe('/api/v1/workshop-tickets/TK-1/folio-lookups');
     expect(calls[0].query).toEqual({});
     expect(calls[0].headers.Authorization).toBeUndefined();
+  });
+
+  describe('with the contact this tab already proved the booking with', () => {
+    const CODE = 'GRP-9-L0-T1';
+    const open = () => renderRoutes(settlementRoutes, { language: 'en', path: `/workshop-tickets/${CODE}/folio`, session: fakeSession('signed-out') });
+    beforeEach(() => saveGuestContact('GRP-9', { contactPhone: '+84900000000' }));
+    afterEach(() => window.sessionStorage.clear());
+
+    it('opens the bill at once, without asking the Guest again', async () => {
+      const calls = mockFetch({ [`POST /api/v1/workshop-tickets/${CODE}/folio-lookups`]: json(200, FOLIO) });
+      open();
+      expect(await screen.findByLabelText('Ticket bill')).toBeInTheDocument();
+      expect(calls).toHaveLength(1);
+      expect(calls[0].body).toEqual({ contactPhone: '+84900000000' });
+      expect(screen.queryByRole('button', { name: 'Show my ticket' })).not.toBeInTheDocument();
+    });
+
+    it('falls back to the form when the kept contact is refused', async () => {
+      mockFetch({ [`POST /api/v1/workshop-tickets/${CODE}/folio-lookups`]: json(404, { code: 'RESOURCE_NOT_FOUND', correlationId: 'c' }) });
+      open();
+      expect(await screen.findByRole('button', { name: 'Show my ticket' })).toBeInTheDocument();
+      expect(screen.getByText('We could not find a ticket with this code and contact.')).toBeInTheDocument();
+    });
   });
 
   it('answers the same for a wrong ticket and a wrong contact (404) and explains the rate limit (429)', async () => {

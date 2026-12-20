@@ -12,7 +12,8 @@ export function useCartAvailability(lines, reload) {
 
 /**
  * As {@link useCartAvailability}, plus `remaining`: the free seats read per session reference (Clarifications
- * 2026-12-01), so the cart can warn when lines of one session add up beyond them.
+ * 2026-12-01), so the cart can warn when lines of one session add up beyond them, and `sessions`: the sessions read,
+ * per reference, so a line shows the current time of its session in the current language.
  */
 export function useCartAvailabilityDetails(lines, reload) {
   const [reads, setReads] = useState({});
@@ -39,10 +40,12 @@ export function useCartAvailabilityDetails(lines, reload) {
     return problem ? [[line.lineId, problem]] : [];
   }));
   const remaining = {};
+  const sessions = {};
   Object.values(reads).forEach(read => (read.sessions || []).forEach(item => {
     remaining[item.sessionReference] = Number(item.remainingCapacity);
+    sessions[item.sessionReference] = item;
   }));
-  return { blocked, remaining };
+  return { blocked, remaining, sessions };
 }
 
 function problemOf(line, read) {

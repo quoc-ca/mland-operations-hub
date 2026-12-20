@@ -1,9 +1,10 @@
 import React from 'react';
 import { vi, beforeEach, describe, expect, it } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { json, mockFetch, renderRoutes } from '../../test/render';
 import { clearRoleCache } from '../../shared/auth/useRole';
+import { localDay } from '../sessionBoard';
 import { operationsRoutes } from '../routes';
 
 vi.mock('../../shared/auth/RouteAccessGuard', () => import('../../test/passThroughGuard'));
@@ -269,7 +270,7 @@ describe('003.2 Session queue filters and columns', () => {
     openAdmin('MANAGER', { 'GET /api/v1/workshop-sessions': json(200, [{ ...SESSION, locationName: 'MLAND Quận 1' }]) });
     const table = await screen.findByRole('table');
     const headers = within(table).getAllByRole('columnheader').map(cell => cell.textContent);
-    expect(headers).toEqual(['Date', 'Time', 'Session', 'Location', 'Capacity', 'Status', 'Transition', 'Edit']);
+    expect(headers).toEqual(['Date', 'Time', 'Location', 'Capacity', 'Status', 'Transition', 'Action']);
     const row = within(table).getAllByRole('row')[1];
     expect(within(row).getByText('2026-12-05')).toBeInTheDocument();
     expect(within(row).getByText(/^\d{2}:\d{2} – \d{2}:\d{2}$/)).toBeInTheDocument();
@@ -290,7 +291,7 @@ describe('003.2 Session queue filters and columns', () => {
     await within(filter).findByRole('option', { name: 'MLAND Quận 1' });
     await user.selectOptions(within(filter).getByLabelText('State'), 'DRAFT');
     await user.selectOptions(within(filter).getByLabelText('Location'), '4');
-    await user.type(within(filter).getByLabelText('From'), '2026-12-01');
+    fireEvent.change(within(filter).getByLabelText('From'), { target: { value: '2026-12-01' } });
     await user.type(within(filter).getByLabelText('To'), '2026-12-31');
     const listCalls = () => calls.filter(call => call.method === 'GET' && call.path === '/api/v1/workshop-sessions');
     await waitFor(() => expect(listCalls().pop().query).toEqual({ state: 'DRAFT', locationId: '4', from: '2026-12-01', to: '2026-12-31' }));
@@ -298,6 +299,6 @@ describe('003.2 Session queue filters and columns', () => {
     await user.click(within(filter).getByRole('button', { name: 'Clear filters' }));
     expect(within(filter).getByLabelText('State')).toHaveValue('');
     expect(within(filter).getByLabelText('Location')).toHaveValue('');
-    expect(within(filter).getByLabelText('From')).toHaveValue('');
+    expect(within(filter).getByLabelText('From')).toHaveValue(localDay());
   });
 });

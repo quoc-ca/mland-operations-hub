@@ -252,6 +252,7 @@ class WorkshopCartBookingTest {
         assertThat(quote.pointValueVnd()).isZero();
         assertThat(quote.reasons()).isEmpty();
         assertThat(quote.appliedDiscount()).isEqualTo("NONE");
+        assertThat(quote.autoProgramId()).isNull();
     }
 
     // ---- Session 2026-11-22: the automatic discount and a voucher stack ----
@@ -275,6 +276,7 @@ class WorkshopCartBookingTest {
                 cart(line(7L, first, 1), line(8L, second, 1)));
 
         assertThat(quote.autoDiscountVnd()).isEqualTo(100_000);
+        assertThat(quote.autoProgramId()).isEqualTo(9L); // the automatic discount, not the voucher (5)
         assertThat(quote.voucherDiscountVnd()).isEqualTo(72_000);
         assertThat(quote.appliedDiscount()).isEqualTo("VOUCHER");
         assertThat(quote.finalTotalVnd()).isEqualTo(828_000);
@@ -507,6 +509,40 @@ class WorkshopCartBookingTest {
         assertThat(accepted.getValue().trusted().workshop().tickets()).hasSize(2);
         assertThat(response.tickets()).extracting(dto -> dto.finalPriceVnd())
                 .containsExactly(250_000L, 250_000L);
+    }
+
+    /** FR-031: a voucher that ended or ran out, or points spent elsewhere, is a typed 409 and never an untyped 500. */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(value = LoyaltyErrorCode.class, names = {"QUOTE_CHANGED",
+            "POINTS_LIMIT_CHANGED", "PROMOTION_INELIGIBLE", "PROMOTION_NOT_FOUND", "POINTS_USE_NOT_ALLOWED",
+            "WORKSHOP_NET_AMOUNT_INVALID"})
+    void aBenefitLoyaltyRefusesAtConfirmationIsRefusedAsQuoteChanged(LoyaltyErrorCode code) {
+        assertThatThrownBy(() -> confirmWithLoyaltyRefusal(code))
+                .isInstanceOfSatisfying(BookingCreationRejectedException.class,
+                        ex -> assertThat(ex.getCode()).isEqualTo("QUOTE_CHANGED"));
+        verify(groups, never()).save(any());
+    }
+
+    @Test
+    void aLoyaltyRefusalThatIsNotAChangedBenefitPassesThroughAtConfirmation() {
+        assertThatThrownBy(() -> confirmWithLoyaltyRefusal(LoyaltyErrorCode.IDEMPOTENCY_CONFLICT))
+                .isInstanceOfSatisfying(LoyaltyException.class,
+                        ex -> assertThat(ex.code()).isEqualTo(LoyaltyErrorCode.IDEMPOTENCY_CONFLICT));
+        verify(groups, never()).save(any());
+    }
+
+    private void confirmWithLoyaltyRefusal(LoyaltyErrorCode code) {
+        UUID clay = publishedLine("7", 300_000, 1, 6, 1, "Clay Workshop");
+        givenMember(42L);
+        givenPreview(100_000, 0, 0, 0, List.of(0, 1));
+        WorkshopCartQuoteResponse quote = quoteService.quote("Bearer token", cartWithVoucher(line(7L, clay, 2)));
+        openQuote(quote.quoteRef());
+        when(operations.reserveGroupCapacity(anyString(), any(), anyString(), anyString()))
+                .thenReturn(GroupCapacityOutcome.accepted(List.of(List.of(UUID.randomUUID())), HOLD_EXPIRY));
+        when(loyalty.reserveAcceptedTransaction(any(), any(), anyString()))
+                .thenThrow(new LoyaltyException(code, "refused"));
+        creationService.create(new CreateBookingGroupRequest(quote.quoteRef(), "buyer@example.com", "0901234567"),
+                42L, "corr-refused", null);
     }
 
     @Test

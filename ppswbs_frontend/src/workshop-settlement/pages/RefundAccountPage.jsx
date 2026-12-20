@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useLocation } from 'react-router';
 import { useHttp } from '../../shared/api/useHttp';
-import { Field, useCommand } from '../../shared/ui/components';
+import { Field, Loading, useCommand, useResource } from '../../shared/ui/components';
 import { createSettlementApi } from '../api/settlementApi';
 import BankSelect from '../BankSelect';
 import { CustomerPage } from '../OpsPage';
@@ -19,6 +19,7 @@ import { AccountReviewStep, ProblemNotice } from '../ui';
  * Customer refund-account page (FR-040). The single-use link from email 7 is /refund-account#TOKEN: the token stays in the
  * URL fragment, is sent only in the request path, and is never stored or logged. The page asks for the payer's own account;
  * the holder name is not compared with the payer, and the account number is never shown again after it is sent.
+ * The link's state is read first, so a link already answered or no longer usable never shows an empty form.
  */
 export default function RefundAccountPage() {
   const t = useT(messages);
@@ -31,6 +32,7 @@ export default function RefundAccountPage() {
   const [reviewing, setReviewing] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const command = useCommand();
+  const link = useResource(() => (token ? api.getRefundAccountLink(token) : Promise.resolve(null)), [token]);
   const ready = form.bankCode.trim()
     && isValidAccountNumber(form.accountNumber)
     && isValidHolderName(form.holderName);
@@ -75,13 +77,21 @@ export default function RefundAccountPage() {
     return <CustomerPage title={t('ra.title')}><div className="notice success" role="status"><p>{t('ra.thanks')}</p></div></CustomerPage>;
   }
   const error = command.error;
+  const notice = (kind, key) => (
+    <CustomerPage title={t('ra.title')}>
+      <div className={`notice ${kind}`} role={kind === 'error' ? 'alert' : 'status'}><p>{t(key)}</p></div>
+    </CustomerPage>
+  );
+  if (link.loading) return <CustomerPage title={t('ra.title')}><Loading /></CustomerPage>;
+  if (link.error?.status === 404 || error?.status === 404) return notice('error', 'ra.invalid');
+  if (link.error) return <CustomerPage title={t('ra.title')}><ProblemNotice error={link.error} onRetry={link.reload} /></CustomerPage>;
+  if (link.data?.state === 'REFUNDED') return notice('success', 'ra.refunded');
+  if (link.data?.state === 'ACCOUNT_RECEIVED') return notice('success', 'ra.received');
+  // 410: the link was spent or replaced after this page was opened.
+  if (link.data?.state !== 'OPEN' || error?.status === 410) return notice('error', 'ra.used');
   return (
     <CustomerPage title={t('ra.titleAsk')} intro={t('ra.intro')}>
-      {error?.status === 410 ? (
-        <div className="notice error" role="alert"><p>{t('ra.used')}</p></div>
-      ) : error?.status === 404 ? (
-        <div className="notice error" role="alert"><p>{t('ra.invalid')}</p></div>
-      ) : <ProblemNotice error={error} onRetry={retry} />}
+      <ProblemNotice error={error} onRetry={retry} />
       {reviewing ? (
         <AccountReviewStep details={form} confirmed={confirmed} onConfirmedChange={setConfirmed} onEdit={edit} pending={command.pending} submitLabel={t('ra.sendAccount')} onSubmit={submit} />
       ) : (

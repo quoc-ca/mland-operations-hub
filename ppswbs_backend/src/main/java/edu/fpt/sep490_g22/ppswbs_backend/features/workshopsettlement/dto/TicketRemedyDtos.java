@@ -91,6 +91,13 @@ public final class TicketRemedyDtos {
         }
     }
 
+    /** Where the refund of an offer answered REFUND stands; NOT_REQUIRED when nothing had been collected. */
+    public enum RemedyRefundState {
+        IN_PROGRESS,
+        REFUNDED,
+        NOT_REQUIRED
+    }
+
     /** The current Mland offer of a ticket with every offered session (T112, FR-043). */
     public record TicketRemedyOfferDto(
             String remedyReference,
@@ -101,13 +108,15 @@ public final class TicketRemedyDtos {
             Instant answerDeadlineAt,
             List<OfferedSessionDto> offeredSessions,
             String selectedReplacementSessionReference,
-            VoucherRestorationDto voucherRestoration
+            VoucherRestorationDto voucherRestoration,
+            /** Null unless the outcome is REFUND. */
+            RemedyRefundState refundState
     ) {
         public TicketRemedyOfferDto(String remedyReference, String ticketCode, String groupCode,
                                     String cancelledSessionReference, String outcome, Instant answerDeadlineAt,
                                     List<OfferedSessionDto> offeredSessions, String selectedReplacementSessionReference) {
             this(remedyReference, ticketCode, groupCode, cancelledSessionReference, outcome, answerDeadlineAt,
-                    offeredSessions, selectedReplacementSessionReference, null);
+                    offeredSessions, selectedReplacementSessionReference, null, null);
         }
 
         public TicketRemedyOfferDto {

@@ -18,6 +18,7 @@ import {
 import { useFormat, useLanguage, useT } from '../shared/i18n/I18nProvider';
 import { messages } from './messages';
 import { formatDuration, limitDetails } from './limitMessage';
+import { saveGuestContact } from './guestContactSession';
 import { TicketSessionPicker } from '../shared/ui/TicketSessionPicker';
 import { ConfirmDialog } from '../shared/ui/components';
 import { emailError, isValidEmail, normalizeEmail } from './contactValidation';
@@ -202,6 +203,7 @@ function BuyerVerification({ groupCode, proof, onVerified, onStart, purpose = 's
           </div>
         </>
       )}
+      <p className="muted" style={{ margin: '8px 0 0', fontSize: '13px' }}>{t('ticket.verify.limitHint')}</p>
       {error && <p role="alert" style={{ color: '#b00', margin: '8px 0 0', fontSize: '13px' }}>{error}</p>}
     </div>
   );
@@ -702,6 +704,7 @@ function RecipientForm({ ticket, groupCode, authorization, proof, onUpdated, ope
           </button>
         </div>
       )}
+      {sent && <p className="muted" style={{ margin: '6px 0 0', fontSize: '13px' }}>{t('ticket.recipient.resendHint')}</p>}
 
       {sent && confirmRevoke && (
         <div role="alertdialog" aria-label={t('ticket.recipient.revoke')} style={{ marginTop: '10px', padding: '12px', background: '#fff8e1', border: '1px solid #f0d58c', fontSize: '13px' }}>
@@ -801,6 +804,13 @@ function isDepositTicket(ticket, group) {
   return ticket?.collectionKind === 'DEPOSIT' || group?.paymentMode === 'DEPOSIT';
 }
 
+/** The folio still holds only the deposit: nothing was paid after booking and something is left to pay. */
+function onlyDepositPaid(ticket, group) {
+  return isDepositTicket(ticket, group)
+    && Number(ticket.currentPaidVnd) <= Number(ticket.collectedAtBookingVnd)
+    && (ticket.ticketStatus === 'CANCELLED' || Number(ticket.currentBalanceDueVnd) > 0);
+}
+
 export function GroupTicketList({ group, authorization, proof, onTicketUpdated, allowRecipientChange = true, allowCancel = true, allowChange = allowCancel, renderTicketAction }) {
   const t = useT(messages);
   const { language } = useLanguage();
@@ -808,7 +818,11 @@ export function GroupTicketList({ group, authorization, proof, onTicketUpdated, 
   // read (a new `group`), so a failed or rate-limited reload never leaves the old recipient on the card.
   const [patches, setPatches] = useState({});
   const [activeActions, setActiveActions] = useState({});
-  useEffect(() => { setPatches({}); setActiveActions({}); }, [group]);
+  // Tickets cancelled on this screen: their result notice stays after the group is read again.
+  const [cancelledCodes, setCancelledCodes] = useState({});
+  useEffect(() => { setPatches({}); }, [group]);
+  // The page reads the group again by itself; only another group closes a form the buyer is filling in.
+  useEffect(() => { setActiveActions({}); setCancelledCodes({}); }, [group?.groupCode]);
   const toggleAction = (ticketCode, actionKey) => {
     setActiveActions(prev => ({ ...prev, [ticketCode]: prev[ticketCode] === actionKey ? null : actionKey }));
   };
@@ -840,6 +854,7 @@ export function GroupTicketList({ group, authorization, proof, onTicketUpdated, 
   // reload (a Guest read counts against the lookup limit) never leaves recipient or change actions on a cancelled ticket.
   const onTicketCancelled = ticketCode => {
     setPatches(prev => ({ ...prev, [ticketCode]: { ...prev[ticketCode], cancelledHere: true } }));
+    setCancelledCodes(prev => ({ ...prev, [ticketCode]: true }));
   };
   const tickets = (group?.tickets || []).map(ticket => {
     const patch = patches[ticket.ticketCode];
@@ -916,7 +931,7 @@ export function GroupTicketList({ group, authorization, proof, onTicketUpdated, 
                   {Number(ticket.currentAddOnVnd) > 0 && (
                     <><dt>{t('ticket.addOn')}</dt><dd>{vnd(ticket.currentAddOnVnd, language)}</dd></>
                   )}
-                  <dt>{isDepositTicket(ticket, group) ? t('ticket.deposited') : t('ticket.paidSoFar')}</dt><dd>{vnd(ticket.currentPaidVnd, language)}</dd>
+                  <dt>{onlyDepositPaid(ticket, group) ? t('ticket.deposited') : t('ticket.paidSoFar')}</dt><dd>{vnd(ticket.currentPaidVnd, language)}</dd>
                   <dt>{t('ticket.remaining')}</dt><dd>{ticket.ticketStatus === 'CANCELLED' ? t('ticket.notCollected') : vnd(ticket.currentBalanceDueVnd, language)}</dd>
                 </>
               ) : (
@@ -952,7 +967,8 @@ export function GroupTicketList({ group, authorization, proof, onTicketUpdated, 
 
             {(ticket.ticketStatus === 'CONFIRMED' || ticket.ticketStatus === 'COMPLETED') && (
               <p style={{ margin: '10px 0 0' }}>
-                <a className="text-link" href={`/workshop-tickets/${encodeURIComponent(ticket.ticketCode)}/folio`} target="_blank" rel="noopener noreferrer">{t('ticket.folioLink')}</a>
+                {/* rel="opener" (same site) gives the new tab a copy of sessionStorage, so a Guest is not asked for the contact again. */}
+                <a className="text-link" href={`/workshop-tickets/${encodeURIComponent(ticket.ticketCode)}/folio`} target="_blank" rel="opener" onClick={() => saveGuestContact(group.groupCode, proof)}>{t('ticket.folioLink')}</a>
               </p>
             )}
 
@@ -1023,7 +1039,7 @@ export function GroupTicketList({ group, authorization, proof, onTicketUpdated, 
                       />
                     )}
 
-                    {allowCancel && (ticket.ticketStatus === 'CONFIRMED' || ticket.cancelledHere) && !noShow && !ticket.attendanceStatus && (
+                    {allowCancel && (ticket.ticketStatus === 'CONFIRMED' || cancelledCodes[ticket.ticketCode]) && !noShow && !ticket.attendanceStatus && (
                       <CancelTicketForm
                         ticket={ticket}
                         groupCode={group.groupCode}

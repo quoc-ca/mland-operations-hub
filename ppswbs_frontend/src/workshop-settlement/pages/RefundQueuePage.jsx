@@ -10,15 +10,19 @@ import { bankLabel } from '../bankList';
 import { OpsPage } from '../OpsPage';
 import { useEnumLabel, useFormat, useT } from '../../shared/i18n/I18nProvider';
 import { messages } from '../messages';
+import { statusTone } from '../../shared/ui/statusTone';
 import {
   isValidAccountNumber,
   isValidHolderName,
   sanitizeAccountNumber,
   sanitizeHolderName,
 } from '../refundAccountValidation';
+import { Paginator, usePaged } from '../../shared/ui/Paginator';
 import { AccountReviewStep, ProblemNotice, ReasonDialog, asList } from '../ui';
 
-const RETURNABLE = ['PENDING_APPROVAL', 'PENDING_TRANSFER'];
+/** "REFUND-1a2b3c4d" for the list; the detail panel and the tooltip keep the whole code. */
+const shortRefundId = id => String(id).replace(/-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, '');
+const RETURNABLE = ['PENDING_APPROVAL', 'PENDING_TRANSFER', 'PENDING_RECONCILIATION'];
 const RECEIPT_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const RECEIPT_MAX_BYTES = 5000000;
 const RECEIPT_PROBLEMS = ['RECEIPT_IMAGE_TYPE_UNSUPPORTED', 'RECEIPT_IMAGE_TOO_LARGE', 'RECEIPT_STORAGE_UNAVAILABLE'];
@@ -60,6 +64,7 @@ export default function RefundQueuePage() {
   const filter = isStaff && status === 'WAITING' ? '' : status;
   const queue = useResource(() => api.listRefunds(filter === 'WAITING' ? { waiting: true } : filter ? { status: filter } : undefined), [filter]);
   const refunds = useMemo(() => asList(queue.data), [queue.data]);
+  const paged = usePaged(refunds, 15, filter);
   const refund = refunds.find(item => item.refundId === selected) || null;
   const closableAt = refund?.unreachableClosableAt || null;
   const tooEarlyToClose = Boolean(closableAt) && new Date(closableAt).getTime() > Date.now();
@@ -175,27 +180,29 @@ export default function RefundQueuePage() {
           <button className="button secondary" type="button" onClick={() => queue.reload()}>{t('refund.refresh')}</button>
         </div>
         {queue.loading ? <Loading /> : queue.error ? null : refunds.length === 0 ? <div className="empty-state"><p>{t('refund.empty')}</p></div> : (
-          <table className="ops-table">
-            <thead><tr><th>{t('refund.col.refund')}</th><th>{t('refund.col.ticket')}</th><th>{t('refund.col.reason')}</th><th>{t('refund.col.amount')}</th><th>{t('refund.col.status')}</th><th>{t('refund.col.account')}</th></tr></thead>
+          <div className="ops-table-wrap"><table className="ops-table">
+            <thead><tr><th>{t('refund.col.refund')}</th><th>{t('refund.col.created')}</th><th>{t('refund.col.ticket')}</th><th>{t('refund.col.reason')}</th><th>{t('refund.col.amount')}</th><th>{t('refund.col.status')}</th><th>{t('refund.col.account')}</th></tr></thead>
             <tbody>
-              {refunds.map(item => (
+              {paged.pageItems.map(item => (
                 <tr key={item.refundId} className={selected === item.refundId ? 'selected' : ''} style={{ cursor: 'pointer' }} onClick={() => { setSelected(item.refundId); setRevealed(null); }}>
-                  <td>{item.refundId}</td>
-                  <td>{item.ticketCode || item.groupCode || '—'}</td>
-                  <td>{sourceLabel(item.source)}</td>
+                  <td title={item.refundId}>{shortRefundId(item.refundId)}</td>
+                  <td>{fmt.dateTime(item.createdAt)}</td>
+                  <td className="refund-wrap">{item.ticketCode || item.groupCode || '—'}</td>
+                  <td className="refund-wrap">{sourceLabel(item.source)}</td>
                   <td>{fmt.money(item.amount)}</td>
-                  <td><span className="ops-status">{statusLabel(item.status)}</span></td>
-                  <td>{item.accountNumberMasked ? `${item.accountNumberMasked}${item.holderName ? ` · ${item.holderName}` : ''}` : '—'}</td>
+                  <td><span className={`ops-status ${statusTone(item.status)}`}>{statusLabel(item.status)}</span></td>
+                  <td className="refund-wrap">{item.accountNumberMasked ? `${item.accountNumberMasked}${item.holderName ? ` · ${item.holderName}` : ''}` : '—'}</td>
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></div>
         )}
+        {!queue.loading && !queue.error && <Paginator page={paged.page} pageCount={paged.pageCount} onChange={page => { paged.setPage(page); setSelected(null); setRevealed(null); }} label={t('refund.pagination')} />}
       </section>
 
       {refund && (
         <section className="wsp-panel" aria-label={t('refund.actionsAria')}>
-          <div className="wsp-panel-head"><h2>{refund.refundId}</h2><span className="ops-status">{statusLabel(refund.status)}</span></div>
+          <div className="wsp-panel-head"><h2>{refund.refundId}</h2><span className={`ops-status ${statusTone(refund.status)}`}>{statusLabel(refund.status)}</span></div>
           {refund.status === 'PENDING_ACCOUNT' && (<>
             <p className="muted">{t('refund.pendingAccountNote')}</p>
             {!refund.ticketCode ? <p className="muted" role="note">{t('refund.groupNoCounter')}</p> : reviewing ? (

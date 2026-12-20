@@ -10,6 +10,7 @@ import OperationsAdministrationPage from './pages/OperationsAdministrationPage';
 import PackageAddOnCataloguePage from './pages/PackageAddOnCataloguePage';
 import PackageAvailabilityMatrixPage from './pages/PackageAvailabilityMatrixPage';
 import AuditReviewPage from './pages/AuditReviewPage';
+import BookingLookupPage from './pages/BookingLookupPage';
 import BookingSettingsPage from './pages/BookingSettingsPage';
 installStackedTableLabels();
 
@@ -42,6 +43,7 @@ export const operationsRoutes = [
   { path: '/operations/package-add-ons', element: <ManagerArea><PackageAddOnCataloguePage /></ManagerArea> },
   { path: '/operations/package-availability', element: <ManagerArea><PackageAvailabilityMatrixPage /></ManagerArea> },
   { path: '/operations/booking-settings', element: <ManagerArea><BookingSettingsPage /></ManagerArea> },
+  { path: '/operations/booking-lookup', element: <ManagerArea><BookingLookupPage /></ManagerArea> },
   { path: '/operations/audit', element: <ManagerArea><AuditReviewPage /></ManagerArea> },
 ];
 

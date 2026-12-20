@@ -28,6 +28,8 @@ describe('Manager-only panels on the session page', () => {
     expect(screen.getByText('Ticket delivery')).toBeInTheDocument();
     // Give the profile time to arrive, then confirm nothing of the Manager's appeared.
     await new Promise(resolve => setTimeout(resolve, 50));
+    // The section names only what this role can do in it.
+    expect(screen.getByText('ticket resend')).toBeInTheDocument();
     for (const hidden of ['Staff assignment', 'Manager booking recovery', 'Cancel session']) {
       expect(screen.queryByText(hidden)).not.toBeInTheDocument();
     }
@@ -37,6 +39,7 @@ describe('Manager-only panels on the session page', () => {
     open('MANAGER');
 
     expect(await screen.findByText('Staff assignment')).toBeInTheDocument();
+    expect(screen.getByText('ticket resend, booking recovery, session cancellation')).toBeInTheDocument();
     for (const shown of ['Manager booking recovery', 'Cancel session']) {
       expect(screen.getByText(shown)).toBeInTheDocument();
     }

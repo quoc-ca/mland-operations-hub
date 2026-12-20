@@ -71,7 +71,7 @@ describe('Staff ticket change across locations', () => {
     const select = await pickTarget(user);
     await user.selectOptions(select, HN);
     await user.click(screen.getByRole('button', { name: 'Add ticket to the change' }));
-    expect(await screen.findByText(/TK-1: one session moved to Mland Hà Nội/)).toBeInTheDocument();
+    expect(await screen.findByText(/TK-1: one session will move to Mland Hà Nội/)).toBeInTheDocument();
   });
 
   it('shows each session of a pair with its location, seats and changes left', async () => {
@@ -138,9 +138,11 @@ describe('Mland remedy across locations', () => {
     const user = userEvent.setup();
     renderRoutes(settlementRoutes, { language: 'en', path: '/workshop-tickets/TK-1/remedy' });
     const radios = await screen.findAllByRole('radio');
-    expect(screen.getByText(/^Mland Hà Nội – /)).toBeInTheDocument();
+    await user.click(radios[1]); // radios[0] is the refund; radios[1] opens the calendar of sessions
+    expect(screen.getByRole('button', { name: '09:00, 26/11/2026' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Send my answer' })).toBeDisabled(); // no session chosen yet
+    await user.click(screen.getByRole('button', { name: '09:00, 25/11/2026 · Mland Hà Nội' }));
     expect(screen.queryByText(/null/)).toBeNull();
-    await user.click(radios[1]); // radios[0] is the refund
     await user.click(screen.getByRole('button', { name: 'Send my answer' }));
     expect(within(screen.getByRole('dialog')).getByText(/moves to the chosen session at Mland Hà Nội\./)).toBeInTheDocument();
   });

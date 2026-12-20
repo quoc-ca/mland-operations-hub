@@ -45,9 +45,12 @@ describe('Ticket resend refusals', () => {
       [RESEND]: json(429, { code: 'REDELIVERY_THROTTLED' }, { 'Retry-After': 'Wed, 21 Oct 2026 07:28:00 GMT' }),
     });
     const user = userEvent.setup();
-    await user.click(await openAndType(user));
+    const button = await openAndType(user);
+    expect(screen.getByText(/at most 3 times in 15 minutes/)).toBeInTheDocument(); // stated before anything is sent
+    await user.click(button);
 
-    const alert = await screen.findByText(/3 times in 15 minutes/);
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent('3 times in 15 minutes');
     expect(alert).not.toHaveTextContent('seconds');
     expect(alert).toHaveTextContent('check in by ticket code');
   });

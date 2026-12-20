@@ -81,6 +81,8 @@ function useTargetAvailability(request, api) {
 import { useEnumLabel, useFormat, useT } from '../../shared/i18n/I18nProvider';
 import { sharedMessages } from '../../shared/ui/messages';
 import { messages } from '../messages';
+import { statusTone } from '../../shared/ui/statusTone';
+import { Paginator, usePaged } from '../../shared/ui/Paginator';
 import { ProblemNotice, ReasonDialog, asList } from '../ui';
 
 
@@ -178,6 +180,8 @@ export default function ChangeRequestsPage() {
   // Nothing is read until the role is known to be Staff or Manager.
   const queue = useResource(() => (canDecide ? api.listChangeRequests({ status }) : Promise.resolve([])), [status, canDecide]);
   const requests = useMemo(() => asList(queue.data), [queue.data]);
+  // Each row reads its sessions, so only one page of rows is rendered at a time.
+  const paged = usePaged(requests, 15, status);
 
   const decide = async reason => {
     const { request, decision } = deciding;
@@ -194,6 +198,7 @@ export default function ChangeRequestsPage() {
         <div className="wsp-inline-form cr-filter">
           <label>{t('cr.status')}
             <select value={status} onChange={event => setStatus(event.target.value)}>
+              <option value="ALL">{t('cr.all')}</option>
               {['PENDING', 'APPROVED', 'REJECTED', 'EXPIRED'].map(value => <option key={value} value={value}>{statusLabel(value)}</option>)}
             </select>
           </label>
@@ -203,7 +208,7 @@ export default function ChangeRequestsPage() {
           <div className="ops-table-wrap"><table className="ops-table cr-table">
             <thead><tr><th>{t('cr.col.ticket')}</th><th>{t('cr.col.type')}</th><th>{t('cr.col.current')}</th><th>{t('cr.col.requested')}</th><th>{t('cr.col.blocked')}</th><th>{t('cr.col.increase')}</th><th>{t('cr.col.expires')}</th><th>{t('cr.col.status')}</th><th>{t('cr.col.decision')}</th></tr></thead>
             <tbody>
-              {requests.map(request => (
+              {paged.pageItems.map(request => (
                 <Fragment key={request.requestReference}>
                 <tr>
                   <td className="cr-wrap">{request.ticketCode}</td>
@@ -213,7 +218,7 @@ export default function ChangeRequestsPage() {
                   <td className="cr-wrap">{blockedText(request, t)}</td>
                   <td>{Number(request.priceIncreaseAmount) === 0 ? t('cr.noIncrease') : <>{fmt.money(request.priceIncreaseAmount)}{request.buyerConfirmedIncrease ? t('cr.buyerConfirmed') : ''}</>}</td>
                   <td>{fmt.dateTime(request.expiresAt)}</td>
-                  <td><span className="ops-status">{statusLabel(request.status)}</span></td>
+                  <td><span className={`ops-status ${statusTone(request.status)}`}>{statusLabel(request.status)}</span></td>
                   <td>
                     <div className="cr-actions">
                       <button type="button" className="button outline" aria-expanded={openDetails === request.requestReference} onClick={() => setOpenDetails(v => (v === request.requestReference ? null : request.requestReference))}>{openDetails === request.requestReference ? t('cr.hideDetails') : t('cr.details')}</button>
@@ -233,6 +238,7 @@ export default function ChangeRequestsPage() {
             </tbody>
           </table></div>
         )}
+        {!queue.loading && !queue.error && <Paginator page={paged.page} pageCount={paged.pageCount} onChange={paged.setPage} label={t('cr.pagination')} />}
       </section>
       <ConfirmDialog open={deciding?.decision === 'APPROVE'} title={t('cr.approveTitle')} confirmLabel={t('cr.approve')}
         pending={command.pending} onCancel={() => setDeciding(null)} onConfirm={() => decide()}>

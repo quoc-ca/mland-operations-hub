@@ -1,6 +1,6 @@
 import React from 'react';
 import { vi, describe, expect, it } from 'vitest';
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { json, mockFetch, renderRoutes } from '../../test/render';
 import { operationsRoutes } from '../routes';
@@ -46,5 +46,31 @@ describe('Check-in desk: booking lookup', () => {
     expect(screen.queryByDisplayValue('TK-1')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Select this ticket' }));
     expect(screen.getAllByDisplayValue('TK-1').length).toBeGreaterThan(0);
+  });
+
+  it('shows the new status in the lookup result after a check-in, and leaves another session of the ticket alone', async () => {
+    let checkedIn = false;
+    mockFetch({
+      'GET /api/v1/workshop-sessions/session-1': json(200, { id: 'session-1', state: 'IN_PROGRESS', locationId: 4, capacity: 10 }),
+      'GET /api/v1/workshop-sessions/session-1/attendance-roster': () => json(200, [
+        { ticketCode: 'TK-1', bookingReference: 'GRP-1-L0', ticketSequence: 1, attendanceState: checkedIn ? 'CHECKED_IN' : 'NOT_CHECKED_IN' }]),
+      'GET /api/v1/workshop-sessions/session-1/booking-lookups/GRP-1': json(200, [
+        { ticketCode: 'TK-1', sessionId: 'session-1', attendanceState: 'NOT_CHECKED_IN', validityState: 'ACTIVE' },
+        { ticketCode: 'TK-1', sessionId: 'session-2', attendanceState: 'NOT_CHECKED_IN', validityState: 'ACTIVE' }]),
+      'POST /api/v1/workshop-sessions/session-1/check-ins': () => { checkedIn = true; return json(200, { ticketCode: 'TK-1', checkInResult: 'CHECKED_IN' }); },
+    });
+    const user = userEvent.setup();
+    renderRoutes(operationsRoutes, { language: 'en', path: '/operations/sessions/session-1' });
+    await user.type((await screen.findAllByPlaceholderText('GRP-…'))[0], 'GRP-1');
+    await user.click(screen.getByRole('button', { name: 'Look up' }));
+    const picks = await screen.findAllByRole('button', { name: 'Select this ticket' });
+    const status = index => picks[index].parentElement.querySelector('.roster-state');
+    expect(status(0)).toHaveClass('roster-not_checked_in');
+
+    await user.click(picks[0]);
+    await user.click(screen.getByRole('button', { name: 'Check in' }));
+
+    await waitFor(() => expect(status(0)).toHaveClass('roster-checked_in'));
+    expect(status(1)).toHaveClass('roster-not_checked_in');
   });
 });

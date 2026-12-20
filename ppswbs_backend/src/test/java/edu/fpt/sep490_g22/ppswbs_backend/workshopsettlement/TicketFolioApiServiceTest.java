@@ -194,6 +194,29 @@ class TicketFolioApiServiceTest {
     }
 
     @Test
+    void addChargeAndFinalize_beforeCheckIn_areRefusedWithoutWriting() {
+        TicketFolioContext ctx = new TicketFolioContext("TK-1", "GRP-1", "LINE-1", "PKG-1", 1L, List.of("SES-1"), 30L);
+        SettlementFinalBill folio = SettlementFinalBill.builder().billReference("BILL-1").bookingReference("TK-1")
+                .lifecycleStatus("OPEN").postPromotionAmountVnd(100_000L).acceptedDepositAmountVnd(100_000L)
+                .remainingAmountVnd(0L).build();
+        when(booking.getTicketFolioContext("TK-1")).thenReturn(Optional.of(ctx));
+        when(bills.findByBookingReferenceForUpdate("TK-1")).thenReturn(Optional.of(folio));
+        when(operations.serviceStarted("LINE-1")).thenReturn(true);
+        when(folioBalances.balanceOf(folio)).thenReturn(new FolioBalanceService.FolioBalance(0L, 0L, 0L));
+        org.mockito.Mockito.doThrow(new WorkshopSettlementConflictException("TICKET_NOT_CHECKED_IN"))
+                .when(folioFinalizationService).requireCheckedIn("TK-1");
+
+        assertThatThrownBy(() -> service.addCharge("TK-1", "KEY-not-checked-in-01", "CORR-1",
+                new edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dto.ChargeCommandDto(
+                        null, null, null, "Extra stone", 50_000L, "asked at the counter", true), staff))
+                .isInstanceOf(WorkshopSettlementConflictException.class).hasMessageContaining("TICKET_NOT_CHECKED_IN");
+        assertThatThrownBy(() -> service.finalizeFolio("TK-1", "KEY-not-checked-in-02", "CORR-1", manager))
+                .isInstanceOf(WorkshopSettlementConflictException.class).hasMessageContaining("TICKET_NOT_CHECKED_IN");
+        verify(charges, never()).saveAndFlush(any());
+        assertThat(folio.getLifecycleStatus()).isEqualTo("OPEN");
+    }
+
+    @Test
     void readFolioStatuses_refusesAMember() {
         assertThatThrownBy(() -> service.readFolioStatuses(List.of("TK-1"), memberBuyer))
                 .isInstanceOf(WorkshopSettlementAuthorizationException.class);

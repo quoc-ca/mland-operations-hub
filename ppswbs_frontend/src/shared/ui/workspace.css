@@ -57,6 +57,14 @@
   transition: all 0.2s ease;
 }
 
+/* A tab that is a button, not a link, looks the same. */
+button.wsp-nav-tab {
+  background: none;
+  border-width: 0 0 2px;
+  font-family: inherit;
+  cursor: pointer;
+}
+
 .wsp-nav-tab:hover {
   color: #002967;
 }

@@ -15,7 +15,7 @@ export const usableOffers = (offers, savedVouchers) => offers.filter(offer => of
 /**
  * Voucher and points for a cart quote (003.1 FR-033, FR-034).
  */
-export function CartBenefitPicker({ selection, onChange, savedVouchers = [], offers = [], packageIds = [], account, quote, pending }) {
+export function CartBenefitPicker({ selection, onChange, savedVouchers = [], offers = [], packageIds = [], account, quote, autoDiscountName = '', pending }) {
   const format = useFormat();
   const { language } = useLanguage();
   const isEn = language === 'en';
@@ -33,6 +33,7 @@ export function CartBenefitPicker({ selection, onChange, savedVouchers = [], off
     return limited.length === 0 || cartPackages.length === 0 || limited.some(id => cartPackages.includes(id));
   };
   const usable = savedVouchers.filter(item => item.availability === 'ACTIVE' && appliesHere(item));
+  const openOffers = usableOffers(offers, savedVouchers).filter(appliesHere);
   const benefitParts = offer => {
     const discount = offer?.discount;
     if (!discount) return { headline: '', capText: '' };
@@ -56,7 +57,7 @@ export function CartBenefitPicker({ selection, onChange, savedVouchers = [], off
       const parts = benefitParts(offerByCode[item.code]);
       return { code: item.code, name: item.name, ...parts, saved: true };
     }),
-    ...usableOffers(offers, savedVouchers).filter(offer => !usable.some(item => item.code === offer.code))
+    ...openOffers.filter(offer => !usable.some(item => item.code === offer.code))
       .map(offer => {
         const parts = benefitParts(offer);
         return { code: offer.code, name: offer.name, ...parts, saved: false };
@@ -113,16 +114,26 @@ export function CartBenefitPicker({ selection, onChange, savedVouchers = [], off
       setDraftCode(found.code);
       setSearchNotice({ ok: true, text: tw('benefit.codeFound', { name: found.name }) });
     } else {
-      setSearchNotice({ ok: false, text: tw('benefit.codeNotFound') });
+      // Not one of the suggestions: the server decides when it is applied (FR-033), never this list.
+      setDraftCode(clean);
+      setSearchNotice({ ok: false, text: tw('benefit.codeNotListed', { code: clean }) });
     }
   };
 
   const toggleDraftCard = code => {
+    setTypedCode('');
+    setSearchNotice(null);
     setDraftCode(current => (current === code ? '' : code));
   };
 
   const commitVoucher = () => {
-    const clean = String(draftCode || '').trim();
+    // A code typed without pressing "Tìm mã" counts too.
+    const typed = searchNotice ? '' : String(typedCode || '').trim().toUpperCase();
+    const clean = typed || String(draftCode || '').trim();
+    if (clean === (voucherChosen ? selection.voucherCode : '')) {
+      setPickerOpen(false); // nothing changed: the points stay as they are
+      return;
+    }
     onChange({
       ...selection,
       choice: clean ? 'VOUCHER' : 'NONE',
@@ -207,7 +218,7 @@ export function CartBenefitPicker({ selection, onChange, savedVouchers = [], off
         <div className="retail-benefit-quote breakdown wkc-benefit-breakdown" aria-live="polite">
           <dl>
             <div className="wkc-bd-base"><dt>{tw('benefit.fee')}</dt><dd>{format.money(quote.grossVnd)}</dd></div>
-            <div className="wkc-bd-auto"><dt>{tw('benefit.auto')}</dt><dd>−{format.money(quote.autoDiscountVnd ?? 0)}</dd></div>
+            <div className="wkc-bd-auto"><dt>{autoDiscountName ? tw('quote.autoNamed', { name: autoDiscountName }) : tw('benefit.auto')}</dt><dd>−{format.money(quote.autoDiscountVnd ?? 0)}</dd></div>
             <div className="wkc-bd-voucher"><dt>{tw('benefit.voucherRow')}</dt><dd>−{format.money(quote.voucherDiscountVnd)}</dd></div>
             <div className="wkc-bd-points"><dt>{tw('benefit.byPoints', { count: format.number(quote.pointsUsed ?? '0') })}</dt><dd>−{format.money(quote.pointDiscountVnd)}</dd></div>
             <div className="wkc-bd-after"><dt>{tw('benefit.afterOffers')}</dt><dd>{format.money(quote.finalTotalVnd)}</dd></div>

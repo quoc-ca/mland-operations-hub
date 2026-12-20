@@ -103,6 +103,8 @@ public class FolioWaitingCountService {
                         key -> authorization.staffMayOpenFolio(actor, ctx.locationReference(), key))) continue;
             }
             if (!started.computeIfAbsent(line, operations::serviceStarted)) continue;
+            // FR-067: nothing can be done on the folio until the customer is checked in, so it is nobody's work yet.
+            if (!operations.ticketCheckedIn(ctx.operationsTicketReference())) continue;
             FolioBalanceService.FolioBalance balance = balances.balanceOf(folio);
             if (needsOperator(balance)) {
                 waiting.add(new Waiting(folio, ctx, balance,

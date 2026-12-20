@@ -605,8 +605,8 @@ export default function DesignWorkspacePage() {
             </label>
             <span className="muted small" style={{ display: 'block', marginTop: '0.35rem' }}>
               {lang === 'en'
-                ? `Selected: ${selectedImages.length}/${LIMITS.maxImages} image(s). Max 5 MB/image. Each image is checked automatically for sharpness.`
-                : `Đã chọn: ${selectedImages.length}/${LIMITS.maxImages} ảnh. Dung lượng tối đa 5 MB/ảnh. Hệ thống tự động kiểm tra độ sắc nét từng ảnh ngay khi chọn.`}
+                ? `Selected: ${selectedImages.length}/${LIMITS.maxImages} image(s). Max 5 MB/image. Each image is checked automatically for sharpness. Members can send images at most 3 times in 5 minutes.`
+                : `Đã chọn: ${selectedImages.length}/${LIMITS.maxImages} ảnh. Dung lượng tối đa 5 MB/ảnh. Hệ thống tự động kiểm tra độ sắc nét từng ảnh ngay khi chọn. Thành viên được gửi ảnh tối đa 3 lần trong 5 phút.`}
             </span>
             {errors.images && <span className="field-error" style={{ display: 'block', marginTop: '0.5rem' }}>{errors.images}</span>}
           </div>

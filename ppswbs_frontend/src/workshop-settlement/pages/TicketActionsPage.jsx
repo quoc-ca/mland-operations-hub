@@ -59,10 +59,12 @@ export default function TicketActionsPage() {
   const [selection, setSelection] = useState(null);
   const [changeType, setChangeType] = useState(tab === 'change' && params.get('type') === 'LATE_ARRIVAL' ? 'LATE_ARRIVAL' : 'ADVANCE');
   const [reason, setReason] = useState('');
-  const [proof, setProof] = useState(null);
+  // The proof belongs to the booking it was made for: another booking code needs a new verification.
+  const [verified, setVerified] = useState(null);
+  const proof = verified?.groupCode === groupCode.trim() ? verified.reference : null;
   // A committed action uses the proof up: a new round remounts the verification form.
   const [proofRound, setProofRound] = useState(0);
-  const spendProof = () => { setProof(null); setProofRound(round => round + 1); };
+  const spendProof = () => { setVerified(null); setProofRound(round => round + 1); };
   const [confirmCancel, setConfirmCancel] = useState(false);
   // FR-042b/FR-042c (2026-11-30): late tickets of the pending cancellation; null = preview not available.
   const [lateTickets, setLateTickets] = useState([]);
@@ -157,7 +159,7 @@ export default function TicketActionsPage() {
       <section className="wsp-panel">
         <div className="wsp-form">
           <Field label={t('ta.groupCode')} hint={t(needsGroup ? 'ta.groupHintMulti' : 'ta.groupHintOne')}>
-            <input value={groupCode} onChange={event => setGroupCode(event.target.value)} />
+            <input value={groupCode} onChange={event => { if (event.target.value.trim() !== groupCode.trim()) setVerified(null); setGroupCode(event.target.value); }} />
           </Field>
           {tab === 'cancel' ? (
             <Field label={t('ta.ticketCodes')} hint={t('ta.ticketCodesHint')}>
@@ -202,7 +204,7 @@ export default function TicketActionsPage() {
             )}
           </>)}
           <Field label={t('ta.reason')}><textarea value={reason} maxLength={1000} onChange={event => setReason(event.target.value)} /></Field>
-          <BuyerProof key={proofRound} groupCode={groupCode.trim()} onReference={setProof} staffRequest={code => api.requestBuyerVerification(code)} />
+          <BuyerProof key={`${proofRound}:${groupCode.trim()}`} groupCode={groupCode.trim()} onReference={reference => setVerified(reference ? { groupCode: groupCode.trim(), reference } : null)} staffRequest={code => api.requestBuyerVerification(code)} />
           {tab === 'cancel'
             ? <button className="button danger" type="button" disabled={command.pending || previewing || !cancelReady || !proof} onClick={openCancel}>{t('ta.cancelSelected')}</button>
             : <button className="button primary" type="button" disabled={command.pending || !changeReady || !proof} onClick={() => change(false)}>{t('ta.changeTickets')}</button>}

@@ -46,6 +46,9 @@ class TicketQrMailTest {
         assertThat(decode(message.images().get(1).png())).isEqualTo(QR_2);
         assertThat(message.html()).contains("cid:ticket-qr-1", "cid:ticket-qr-2");
         assertThat(message.text()).contains(QR_1, QR_2);
+        // The picture replaces the long reference in the HTML; the rest of the ticket line stays.
+        assertThat(message.html()).doesNotContain(QR_1, QR_2, "QR: ")
+                .contains("<strong>GRP-1-L0-T1 · Nến · 01/12/2026 09:00 · Còn lại khi checkout: 0đ</strong>");
     }
 
     @Test
@@ -67,6 +70,9 @@ class TicketQrMailTest {
         MailMessage recipient = compose("GROUP_TICKET_RECIPIENT", List.of("Mã vé: GRP-1-L0-T1", "QR: " + QR_1));
         assertThat(recipient.images()).hasSize(1);
         assertThat(decode(recipient.images().get(0).png())).isEqualTo(QR_1);
+        assertThat(recipient.html()).doesNotContain(QR_1)
+                .contains("<strong>Mã vé: GRP-1-L0-T1</strong>", "<strong>Mã QR check-in</strong>");
+        assertThat(recipient.text()).contains(QR_1);
 
         assertThat(compose("GROUP_TICKET_RECIPIENT_REVOKED", List.of()).images()).isEmpty();
     }

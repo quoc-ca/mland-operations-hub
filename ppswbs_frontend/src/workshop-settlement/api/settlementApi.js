@@ -18,7 +18,6 @@ export function createSettlementApi(http) {
     requestBuyerVerification: code => http(`${group(code)}/buyer-verifications`, { method: 'POST', body: {} }),
 
     // Manager case list (route that is still served).
-    listCases: (query = {}) => http('/api/v1/workshop-settlement-cases', { query }),
 
     // Ticket folio (operator view with the bearer; Guest customer view through folio-lookups).
     getFolio: (code, opts) => http(`${ticket(code)}/folio`, opts),
@@ -57,6 +56,7 @@ export function createSettlementApi(http) {
     },
     getReceiptImage: refundId => http(`/api/v1/workshop-refund-requests/${enc(refundId)}/receipt-image`, { responseType: 'blob', headers: { Accept: 'image/*' } }),
     getRefundAccountNumber: refundId => http(`/api/v1/workshop-refund-requests/${enc(refundId)}/account-number`),
+    getRefundAccountLink: token => http(`/api/v1/refund-account-links/${enc(token)}`, { auth: false }),
     submitRefundAccount: (token, body, key) => http(`/api/v1/refund-account-links/${enc(token)}`, { method: 'POST', body, auth: false, idempotencyKey: key || newCommandId() }),
 
     // Cancellation and change (buyer proof: bearer for a Member, buyerVerificationReference otherwise).

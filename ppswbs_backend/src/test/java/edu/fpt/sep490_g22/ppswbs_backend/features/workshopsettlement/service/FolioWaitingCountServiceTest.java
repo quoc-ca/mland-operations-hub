@@ -52,6 +52,7 @@ class FolioWaitingCountServiceTest {
     void setUp() {
         when(bills.findByLifecycleStatusInOrderByIdAsc(List.of("OPEN"))).thenReturn(open);
         when(operations.serviceStarted(anyString())).thenReturn(true);
+        when(operations.ticketCheckedIn(any())).thenReturn(true);
         when(operations.staffAssignedToBooking(anyLong(), anyString())).thenReturn(true);
     }
 
@@ -90,6 +91,17 @@ class FolioWaitingCountServiceTest {
         folio("TK-FUTURE", "LINE-FUTURE", BRANCH, owes(200_000));
         folio("TK-NOW", "LINE-NOW", BRANCH, owes(200_000));
         when(operations.serviceStarted("LINE-FUTURE")).thenReturn(false);
+
+        assertThat(service.countWaiting(manager)).isEqualTo(1);
+    }
+
+    @Test
+    void aFolioWhoseTicketIsNotCheckedInIsNotCounted() {
+        folio("TK-ABSENT", "LINE-1", BRANCH, owes(200_000));
+        folio("TK-HERE", "LINE-1", BRANCH, owes(200_000));
+        when(booking.getTicketFolioContext("TK-ABSENT")).thenReturn(Optional.of(new TicketFolioContext("TK-ABSENT", "GRP-1",
+                "LINE-1", "PKG-1", BRANCH, List.of("S-1"), null, "OPS-ABSENT", DAY, 0L, null, 0L)));
+        when(operations.ticketCheckedIn("OPS-ABSENT")).thenReturn(false);
 
         assertThat(service.countWaiting(manager)).isEqualTo(1);
     }

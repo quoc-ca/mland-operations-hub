@@ -160,7 +160,7 @@ describe('deposit in force (003.1 FR-069)', () => {
   it('shows no number when the settings cannot be read', async () => {
     renderPage(1, { 'GET /api/v1/workshop-booking-settings': json(503, { code: 'DEPENDENCY_UNAVAILABLE' }) });
 
-    expect(await screen.findByText(/đặt cọc mỗi vé giữ chỗ/)).toBeInTheDocument();
+    expect(await screen.findByText(/đặt cọc mỗi vé khi giữ chỗ/)).toBeInTheDocument();
     expect(screen.queryByText(/200\.000/)).toBeNull();
   });
 });

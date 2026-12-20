@@ -21,7 +21,8 @@ import {
   cartLineMax,
   cartTicketsBySession,
 } from './cartStorage';
-import { failingLinesOf } from './groupDisplay';
+import { failingLinesOf, formatSessionWindow } from './groupDisplay';
+import { TicketCountInput } from './TicketCountInput';
 import { useCartAvailabilityDetails } from './useCartAvailability';
 import { ConfirmDialog } from '../shared/ui/components';
 import { GroupResultHeading } from './GroupResultHeading';
@@ -34,12 +35,14 @@ import { useHttp } from '../shared/api/useHttp';
 import { useFormat, useLanguage, useT } from '../shared/i18n/I18nProvider';
 import { messages } from './messages';
 import { offersForPackage, usePublicWorkshopPrograms } from '../features/loyalty-promotion/publicOffers';
+import { autoDiscountLabel, quotedAutoDiscountLabel } from './autoDiscount';
+import { requoteAfterChange } from './requoteAfterChange';
 import { SignInLink } from '../shared/auth/SignInLink';
 import './figmaPublicShell.css';
 import './cartShopee.css';
 import './workshopCart.css';
 
-const CART_ERROR_CODES = new Set(["PACKAGE_NOT_AVAILABLE_AT_LOCATION","CART_HOLD_REJECTED","CART_LINE_UNAVAILABLE","INSUFFICIENT_CAPACITY","QUOTE_EXPIRED","DEPENDENCY_UNAVAILABLE","CART_BENEFITS_NEED_A_MEMBER"]);
+const CART_ERROR_CODES = new Set(["PACKAGE_NOT_AVAILABLE_AT_LOCATION","CART_HOLD_REJECTED","CART_LINE_UNAVAILABLE","INSUFFICIENT_CAPACITY","QUOTE_EXPIRED","QUOTE_CHANGED","DEPENDENCY_UNAVAILABLE","CART_BENEFITS_NEED_A_MEMBER","PACKAGE_SELECTION_INVALID","QUOTE_ALREADY_ACCEPTED","NETWORK_ERROR"]);
 
 // The message is a dictionary key (translated when shown) unless the server sent its own text.
 const describe = error => {
@@ -74,24 +77,31 @@ export function WorkshopCartPage() {
   // Nothing is ticked when the cart opens: the customer picks the lines to book.
   const [selectedIds, setSelectedIds] = useState([]);
   const [availabilityReload, setAvailabilityReload] = useState(0);
-  const { blocked, remaining: seatsLeft } = useCartAvailabilityDetails(lines, availabilityReload);
+  const { blocked, remaining: seatsLeft, sessions: liveSessions } = useCartAvailabilityDetails(lines, availabilityReload);
   const selectableLines = lines.filter(line => !blocked[line.lineId]);
   const selectedLines = selectableLines.filter(line => selectedIds.includes(line.lineId));
   const allSelected = selectableLines.length > 0 && selectedLines.length === selectableLines.length;
   // Clarifications 2026-12-01: ticked lines of one session share its free seats; warn before the quote when they add
   // up beyond them. Only a warning: the hold step stays the final check (FR-031).
+  // The label stored with the line is only the fallback: the session may have moved, or the language changed, since.
+  const sessionLabelsOf = line => (line.sessionReferences || []).map((reference, position) => {
+    const live = liveSessions[reference];
+    return (live && formatSessionWindow(live.scheduledStart, live.scheduledEnd, language)) || line.sessionLabels?.[position];
+  }).filter(Boolean);
   const selectedBySession = cartTicketsBySession(selectedLines);
   const sharedSeatWarnings = Object.entries(selectedBySession)
     .filter(([reference, total]) => Number.isFinite(seatsLeft[reference]) && total > seatsLeft[reference]
       && selectedLines.filter(line => line.sessionReferences.includes(reference)).length > 1)
     .map(([reference, total]) => {
       const owner = selectedLines.find(line => line.sessionReferences.includes(reference));
-      const label = owner?.sessionLabels?.[owner.sessionReferences.indexOf(reference)] || reference;
+      const label = sessionLabelsOf(owner)[owner.sessionReferences.indexOf(reference)] || reference;
       return { reference, label, total, left: seatsLeft[reference] };
     });
   const [clearOpen, setClearOpen] = useState(false);
   const [preview, setPreview] = useState(null);
   const [autoPicking, setAutoPicking] = useState(false);
+  const [previewing, setPreviewing] = useState(false);
+  const quoteRun = useRef(0);
   const previewRun = useRef(0);
   const userPicked = useRef(false);
   const [benefitSelection, setBenefitSelection] = useState({ choice: 'NONE', voucherCode: '', requestedPoints: '0' });
@@ -179,13 +189,15 @@ export function WorkshopCartPage() {
         })).filter(item => item.code));
       })
       .catch(() => { if (active) setSavedVouchers([]); });
-    // The cart holds several packages, so the offers are not filtered by one package here.
+    // The cart holds several packages: each offer keeps its package limit and is matched with the ticked lines.
     http('/api/v1/promotions?scope=WORKSHOP&limit=50')
       .then(result => {
         if (!active) return;
         setWorkshopOffers((result?.items || [])
           .filter(item => item.kind === 'VOUCHER' && item.code)
-          .map(item => ({ code: item.code, name: item.name || item.code, discount: item.discount, availability: item.availability })));
+          .map(item => ({
+            code: item.code, name: item.name || item.code, discount: item.discount, availability: item.availability, packageIds: item.targets?.packageIds || [],
+          })));
       })
       .catch(() => { if (active) setWorkshopOffers([]); });
     http('/api/v1/members/me/loyalty-accounts/current')
@@ -195,6 +207,8 @@ export function WorkshopCartPage() {
   }, [bookingMode, http]);
 
   const invalidateQuote = () => {
+    quoteRun.current += 1; // a quote still on its way answers for the old choice
+    setQuoting(false);
     setQuote(null);
     setQuoteError(null);
     setConfirmError(null);
@@ -225,7 +239,7 @@ export function WorkshopCartPage() {
     };
     const codes = [
       ...savedVouchers.filter(item => item.availability === 'ACTIVE' && fits(item)).map(item => item.code),
-      ...usableOffers(workshopOffers, savedVouchers).map(item => item.code),
+      ...usableOffers(workshopOffers, savedVouchers).filter(fits).map(item => item.code),
     ];
     return [...new Set(codes)].slice(0, 5);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -234,6 +248,7 @@ export function WorkshopCartPage() {
 
   const memberUnverified = bookingMode === 'MEMBER' && profile?.emailVerified === false;
 
+  // A choice the Member made is kept when the lines change: the same voucher is quoted again for the new lines.
   // Auto pick (Shopee-style): quote the cart with each candidate voucher, keep the one with the largest voucher
   // discount, then ask for the most points the quote allows. Every figure is 006's quote; nothing is computed here.
   useEffect(() => {
@@ -241,9 +256,13 @@ export function WorkshopCartPage() {
       previewRun.current += 1;
       setPreview(null);
       setAutoPicking(false);
+      setPreviewing(false);
       return undefined;
     }
-    if (userPicked.current) return undefined;
+    if (userPicked.current) {
+      requotePicked();
+      return () => { previewRun.current += 1; };
+    }
     const run = ++previewRun.current;
     const current = () => run === previewRun.current;
     setAutoPicking(true);
@@ -260,12 +279,11 @@ export function WorkshopCartPage() {
             if (discount > best.discount) best = { selection, result, discount };
           } catch { /* a voucher the quote refuses is simply not a candidate */ }
         }
-        const max = wholeBig(best.result.maxPoints);
-        const min = wholeBig(best.result.minRedeemPoints);
+        const points = pointsOf(best.result);
         let final = best;
-        if (max > 0n && max >= min) {
+        if (points !== '0') {
           try {
-            const selection = { ...best.selection, requestedPoints: String(max) };
+            const selection = { ...best.selection, requestedPoints: points };
             final = { selection, result: await quoteFor(selection, authorization) };
           } catch { /* keep the voucher-only quote */ }
         }
@@ -288,17 +306,46 @@ export function WorkshopCartPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bookingMode, memberUnverified, selectionKey, candidateKey]);
 
-  const runPreview = async selection => {
+  /** Quotes for the figures on the page. The proceed button waits, so an amount of an earlier choice never opens. */
+  const previewWith = async ask => {
     if (bookingMode !== 'MEMBER' || selectedLines.length === 0) return;
     const run = ++previewRun.current;
+    const current = () => run === previewRun.current;
+    setAutoPicking(false);
+    setPreviewing(true);
     try {
       const authorization = await memberAuthorization();
-      const result = await quoteFor(selection, authorization);
-      if (run === previewRun.current) setPreview(result);
-    } catch {
-      if (run === previewRun.current) setPreview(null);
+      const next = await ask(authorization);
+      if (!current()) return;
+      setBenefitSelection(next.selection);
+      setPreview(next.result);
+    } catch (error) {
+      if (!current()) return;
+      setPreview(null);
+      setQuoteError(describe(error));
+      markFailingLines(error);
+    } finally {
+      if (current()) setPreviewing(false);
     }
   };
+  const runPreview = selection => previewWith(async authorization => ({
+    selection, result: await quoteFor(selection, authorization),
+  }));
+  const pointsOf = result => {
+    const max = wholeBig(result.maxPoints);
+    return max > 0n && max >= wholeBig(result.minRedeemPoints) ? String(max) : '0';
+  };
+  /** The lines changed under a choice the Member made: same voucher, and the most points again when points were on. */
+  function requotePicked() {
+    return previewWith(async authorization => {
+      const voucherOnly = { ...benefitSelection, requestedPoints: '0' };
+      const result = await quoteFor(voucherOnly, authorization);
+      const points = wholeBig(benefitSelection.requestedPoints) > 0n ? pointsOf(result) : '0';
+      if (points === '0') return { selection: voucherOnly, result };
+      const selection = { ...voucherOnly, requestedPoints: points };
+      return { selection, result: await quoteFor(selection, authorization) };
+    });
+  }
 
   // The auto-picked preview is already 006's quote for exactly these lines and benefits, so while it is still valid
   // the button opens the confirmation at once; otherwise (Guest, expired, refused) it quotes as before.
@@ -323,28 +370,24 @@ export function WorkshopCartPage() {
 
   const toggleLine = lineId => {
     setSelectedIds(ids => (ids.includes(lineId) ? ids.filter(id => id !== lineId) : [...ids, lineId]));
-    userPicked.current = false;
     setPreview(null);
     invalidateQuote();
   };
   const toggleAll = () => {
     setSelectedIds(allSelected ? [] : selectableLines.map(line => line.lineId));
-    userPicked.current = false;
     setPreview(null);
     invalidateQuote();
   };
 
 
-  const changeParticipants = (lineId, participantCount) => {
-    setLines(updateCartLineParticipants(lineId, participantCount));
-    userPicked.current = false;
+  const changeParticipants = (line, participantCount) => {
+    setLines(updateCartLineParticipants(line.lineId, participantCount, liveMaxForLine(line)));
     setPreview(null);
     invalidateQuote();
   };
 
   const remove = lineId => {
     setLines(removeCartLine(lineId));
-    userPicked.current = false;
     setPreview(null);
     invalidateQuote();
   };
@@ -356,6 +399,7 @@ export function WorkshopCartPage() {
     setSelectedIds([]);
     setClearOpen(false);
     userPicked.current = false;
+    setBenefitSelection(noBenefit);
     setPreview(null);
     invalidateQuote();
   };
@@ -381,6 +425,8 @@ export function WorkshopCartPage() {
       });
       if (!verified) return;
     }
+    const run = ++quoteRun.current;
+    const current = () => run === quoteRun.current;
     setQuoting(true);
     setQuoteError(null);
     setConfirmError(null);
@@ -392,8 +438,9 @@ export function WorkshopCartPage() {
         benefitSelection: bookingMode === 'MEMBER' ? (selectionOverride || benefitSelection) : undefined,
         authorization: authorization || undefined,
       });
-      setQuote(result);
+      if (current()) setQuote(result);
     } catch (error) {
+      if (!current()) return;
       setQuote(null);
       if (isEmailNotVerifiedError(error)) {
         openVerificationRequiredNotice({ accountId: profile?.id });
@@ -402,7 +449,7 @@ export function WorkshopCartPage() {
       setQuoteError(describe(error));
       markFailingLines(error);
     } finally {
-      setQuoting(false);
+      if (current()) setQuoting(false);
     }
   };
 
@@ -418,6 +465,26 @@ export function WorkshopCartPage() {
       runPreview(next);
     }
     if (hadQuote) requestQuote(next);
+  };
+
+  /** FR-031: shows the new amounts in the open window; the customer reviews them and confirms again. */
+  const replaceChangedQuote = async () => {
+    try {
+      const authorization = await memberAuthorization();
+      const next = await requoteAfterChange(
+        selection => quoteFor(selection, authorization),
+        bookingMode === 'MEMBER' ? benefitSelection : undefined,
+      );
+      userPicked.current = true;
+      if (next.selection) setBenefitSelection(next.selection);
+      if (bookingMode === 'MEMBER') setPreview(next.result);
+      setQuote(next.result);
+    } catch (error) {
+      setQuote(null);
+      setPreview(null);
+      setQuoteError(describe(error));
+      markFailingLines(error);
+    }
   };
 
   const confirm = async () => {
@@ -456,12 +523,14 @@ export function WorkshopCartPage() {
       setSelectedIds([]);
     } catch (error) {
       markFailingLines(error);
-      setConfirmKey(null);
+      // No answer came back, so the booking may exist: trying again with the same key returns it instead of a second one.
+      if (Number(error?.status) !== 0) setConfirmKey(null);
       if (isEmailNotVerifiedError(error)) {
         openVerificationRequiredNotice({ accountId: profile?.id });
         return;
       }
       setConfirmError(describe(error));
+      if (error?.code === 'QUOTE_CHANGED') await replaceChangedQuote();
     } finally {
       setConfirming(false);
     }
@@ -488,7 +557,7 @@ export function WorkshopCartPage() {
     const known = (line.sessionReferences || [])
       .map(ref => seatsLeft[ref])
       .filter(val => Number.isFinite(val));
-    if (known.length > 0) return Math.min(...known);
+    if (known.length > 0) return Math.max(0, Math.min(...known));
     return cartLineMax(line);
   };
 
@@ -510,45 +579,13 @@ export function WorkshopCartPage() {
         </div>
       ) : (
         <>
-          {/* DIV 2: Ưu đãi & Điểm thưởng (above Div 3, shown for Guest & Member) */}
-          <section className="wkca-card" aria-label={t('cart.benefitsAria')}>
-            <h2 className="wkca-h2">{t('cart.benefitsTitle')}</h2>
-            {bookingMode === 'MEMBER' ? (
-              <div className="wkc-benefits-wrap">
-                <CartBenefitPicker
-                  selection={benefitSelection}
-                  onChange={changeBenefitSelection}
-                  savedVouchers={savedVouchers}
-                  offers={workshopOffers}
-                  packageIds={selectedLines.map(line => line.packageId)}
-                  account={loyaltyAccount}
-                  quote={quote || preview}
-                  pending={quoting || confirming || autoPicking}
-                />
-              </div>
-            ) : (
-              <div className="wkc-guest-box">
-                <span>{t('booking.guestBenefitsPrompt')}</span>
-                <SignInLink className="wkc-btn-dark">{t('booking.signInBenefits')}</SignInLink>
-              </div>
-            )}
-          </section>
-
           {/* DIV 3: 5-column Table + Sticky Summary Bar */}
           <section className="wkca-card" aria-label={t('cart.linesAria')}>
             <div className="wkca-table-wrap">
               <table className="wkca-table">
                 <thead>
                   <tr>
-                    <th className="wkca-check-col">
-                      <input
-                        type="checkbox"
-                        aria-label={t('cart.selectAllAria')}
-                        checked={allSelected}
-                        onChange={toggleAll}
-                        disabled={selectableLines.length === 0 || quoting || confirming}
-                      />
-                    </th>
+                    <th className="wkca-check-col" aria-label={t('cart.th.select')} />
                     <th>{t('cart.th.package')}</th>
                     <th>{t('cart.th.qty')}</th>
                     <th>{t('cart.th.total')}</th>
@@ -568,6 +605,7 @@ export function WorkshopCartPage() {
                       ? { gross: sumOf('packagePriceVnd'), final: sumOf('finalPriceVnd'), auto: sumOf('autoDiscountVnd'), voucher: sumOf('voucherDiscountVnd'), points: sumOf('pointDiscountVnd') }
                       : null;
                     const liveMax = liveMaxForLine(line);
+                    const sessionLabels = sessionLabelsOf(line);
                     const branchName = locationNames[`${line.packageId}:${line.locationId}`];
 
                     return (
@@ -583,13 +621,13 @@ export function WorkshopCartPage() {
                         </td>
 
                         <td className="wkca-pkg-col">
-                          <p className="wkca-pkg-name">{line.packageName || t('quote.package', { id: line.packageId })}</p>
-                          <p className="wkca-pkg-branch">
-                            {branchName || t('cart.lineN', { n: index + 1 })}
+                          <p className="wkca-pkg-name">
+                            <Link to={`/workshops/${line.packageId}`}>{line.packageName || t('quote.package', { id: line.packageId })}</Link>
                           </p>
-                          {line.sessionLabels?.length > 0 && (
+                          {branchName && <p className="wkca-pkg-branch">{branchName}</p>}
+                          {sessionLabels.length > 0 && (
                             <ul className="wkca-pkg-sessions">
-                              {line.sessionLabels.map((label, position) => (
+                              {sessionLabels.map((label, position) => (
                                 <li key={`${line.lineId}-${position}`}>{label}</li>
                               ))}
                             </ul>
@@ -613,34 +651,36 @@ export function WorkshopCartPage() {
                               type="button"
                               aria-label={t('cart.decreaseAria', { n: index + 1 })}
                               disabled={line.participantCount <= (line.minParticipants || 1) || quoting || confirming}
-                              onClick={() => changeParticipants(line.lineId, line.participantCount - 1)}
+                              onClick={() => changeParticipants(line, line.participantCount - 1)}
                             >
                               −
                             </button>
-                            <input
-                              type="number"
+                            <TicketCountInput
                               min={line.minParticipants || 1}
-                              max={liveMax || undefined}
+                              max={liveMax}
                               value={line.participantCount}
                               aria-label={t('cart.qtyAria', { n: index + 1 })}
-                              onChange={event => changeParticipants(line.lineId, Number(event.target.value))}
+                              onCommit={count => changeParticipants(line, count)}
                               disabled={quoting || confirming}
                             />
                             <button
                               type="button"
                               aria-label={t('cart.increaseAria', { n: index + 1 })}
-                              disabled={Boolean(liveMax) && line.participantCount >= liveMax}
-                              onClick={() => changeParticipants(line.lineId, line.participantCount + 1)}
+                              disabled={quoting || confirming || (liveMax !== null && line.participantCount >= liveMax)}
+                              onClick={() => changeParticipants(line, line.participantCount + 1)}
                             >
                               +
                             </button>
                           </div>
-                          {liveMax && (
+                          {liveMax > 0 && (
                             <small className="wkca-qty-hint">{t('cart.qtyMaxLive', { max: liveMax })}</small>
                           )}
                         </td>
 
                         <td className="wkca-total-col">
+                          {line.pricePerParticipantVnd > 0 && line.participantCount > 1 && (
+                            <small className="wkca-unit-price">{t('cart.unitPrice', { price: vnd(line.pricePerParticipantVnd) })}</small>
+                          )}
                           {lineQuoted ? (
                             <>
                               {lineQuoted.final < lineQuoted.gross && <s className="wkca-price-was">{vnd(lineQuoted.gross)}</s>}
@@ -648,7 +688,9 @@ export function WorkshopCartPage() {
                               {(lineQuoted.auto > 0 || lineQuoted.voucher > 0 || lineQuoted.points > 0) && (
                                 <div className="wkca-discount-lines">
                                   {lineQuoted.auto > 0 && (
-                                    <span className="wkca-dl-auto">{t('cart.saved.auto', { amount: vnd(lineQuoted.auto) })}</span>
+                                    <span className="wkca-dl-auto">{quotedAutoDiscountLabel(shownQuote, publicPrograms, format)
+                                      ? t('cart.saved.autoNamed', { name: quotedAutoDiscountLabel(shownQuote, publicPrograms, format), amount: vnd(lineQuoted.auto) })
+                                      : t('cart.saved.auto', { amount: vnd(lineQuoted.auto) })}</span>
                                   )}
                                   {lineQuoted.voucher > 0 && (
                                     <span className="wkca-dl-voucher">{t('cart.saved.voucher', { amount: vnd(lineQuoted.voucher) })}</span>
@@ -665,6 +707,11 @@ export function WorkshopCartPage() {
                                 <s className="wkca-price-was">{vnd(Number(line.pricePerParticipantVnd) * line.participantCount)}</s>
                               )}
                               <span className="wkca-price-now">{line.pricePerParticipantVnd ? vnd(unit * line.participantCount) : '—'}</span>
+                              {offers?.discounted && line.pricePerParticipantVnd && (
+                                <div className="wkca-discount-lines">
+                                  <span className="wkca-dl-auto">{t('quote.autoNamed', { name: autoDiscountLabel(offers.auto, format) })}</span>
+                                </div>
+                              )}
                             </>
                           )}
                         </td>
@@ -699,15 +746,40 @@ export function WorkshopCartPage() {
 
             {quoteError && (
               <div role="alert" className="wkc-error-text">
-                <strong>{quoteError.code}</strong>
+                <strong>{t('quote.cannotQuote')}</strong>
                 <p style={{ margin: '4px 0 0' }}>{quoteError.messageKey ? t(quoteError.messageKey) : quoteError.message}</p>
               </div>
             )}
 
+            {/* Offers of the ticked lines: below them, right above the total they change (shown for Guest & Member) */}
+            <section className="wkca-benefits" aria-label={t('cart.benefitsAria')}>
+              <h2 className="wkca-h2">{t('cart.benefitsTitle')}</h2>
+              {bookingMode === 'MEMBER' ? (
+                <div className="wkc-benefits-wrap">
+                  <CartBenefitPicker
+                    selection={benefitSelection}
+                    onChange={changeBenefitSelection}
+                    savedVouchers={savedVouchers}
+                    offers={workshopOffers}
+                    packageIds={selectedLines.map(line => line.packageId)}
+                    account={loyaltyAccount}
+                    quote={quote || preview}
+                    autoDiscountName={quotedAutoDiscountLabel(quote || preview, publicPrograms, format)}
+                    pending={quoting || confirming || autoPicking || previewing}
+                  />
+                </div>
+              ) : (
+                <div className="wkc-guest-box">
+                  <span>{t('booking.guestBenefitsPrompt')}</span>
+                  <SignInLink className="wkc-btn-dark">{t('booking.signInBenefits')}</SignInLink>
+                </div>
+              )}
+            </section>
+
             <div ref={barSentinelRef} aria-hidden="true" style={{ height: '1px' }} />
             <div className={`wkca-bar${barReached ? ' is-sticky' : ''}`}>
               <label className="wkca-bar-all">
-                <input type="checkbox" checked={allSelected} onChange={toggleAll} disabled={selectableLines.length === 0 || quoting || confirming} />
+                <input type="checkbox" aria-label={t('cart.selectAllAria')} checked={allSelected} onChange={toggleAll} disabled={selectableLines.length === 0 || quoting || confirming} />
                 <span>{t('cart.selectAll', { count: selectableLines.length })}</span>
               </label>
 
@@ -717,14 +789,18 @@ export function WorkshopCartPage() {
                     <span className="muted" style={{ fontSize: '13px' }}>{t('cart.totalAfter', { count: totalTickets })}</span>
                     <strong>{vnd((quote || preview).finalTotalVnd)}</strong>
                     <small className="wkca-bar-breakdown">
-                      {Number((quote || preview).autoDiscountVnd || 0) > 0 ? `${t('cart.saved.auto', { amount: vnd((quote || preview).autoDiscountVnd) })} · ` : ''}
-                      {Number((quote || preview).voucherDiscountVnd || 0) > 0 ? t('cart.saved.voucher', { amount: vnd((quote || preview).voucherDiscountVnd) }) : t('cart.noVoucher')}
-                      {Number((quote || preview).pointDiscountVnd || 0) > 0 ? ` · ${t('cart.saved.pointsFull', { amount: vnd((quote || preview).pointDiscountVnd), points: format.number(String((quote || preview).pointsUsed || 0)) })}` : ''}
+                      {[
+                        Number((quote || preview).autoDiscountVnd || 0) > 0 && t('cart.saved.auto', { amount: vnd((quote || preview).autoDiscountVnd) }),
+                        Number((quote || preview).voucherDiscountVnd || 0) > 0
+                          ? t('cart.saved.voucher', { amount: vnd((quote || preview).voucherDiscountVnd) })
+                          : bookingMode === 'MEMBER' && t('cart.noVoucher'),
+                        Number((quote || preview).pointDiscountVnd || 0) > 0 && t('cart.saved.pointsFull', { amount: vnd((quote || preview).pointDiscountVnd), points: format.number(String((quote || preview).pointsUsed || 0)) }),
+                      ].filter(Boolean).join(' · ')}
                     </small>
                   </>
                 ) : (
                   <>
-                    <span className="muted" style={{ fontSize: '13px' }}>{autoPicking ? t('cart.picking') : t('cart.estimate', { count: totalTickets })}</span>
+                    <span className="muted" style={{ fontSize: '13px' }}>{autoPicking ? t('cart.picking') : previewing ? t('booking.quoting') : t('cart.estimate', { count: totalTickets })}</span>
                     <strong>{vnd(estimatedTotal)}</strong>
                     <small className="wkca-bar-breakdown">{t('cart.estimateNote')}</small>
                   </>
@@ -735,7 +811,7 @@ export function WorkshopCartPage() {
                 type="button"
                 className="wkca-btn-dark wkca-proceed-btn"
                 onClick={proceed}
-                disabled={quoting || confirming || autoPicking || selectedLines.length === 0 || bookingMode === null || profileLoading}
+                disabled={quoting || confirming || autoPicking || previewing || selectedLines.length === 0 || bookingMode === null || profileLoading}
               >
                 {quoting ? t('booking.quoting') : t('cart.proceed')}
               </button>
@@ -747,6 +823,7 @@ export function WorkshopCartPage() {
       <CartQuoteDialog open={Boolean(quote)} title={t('cart.dialogTitle')} busy={confirming} onClose={invalidateQuote}>
         <CartQuotePanel
           quote={quote}
+          autoDiscountName={quotedAutoDiscountLabel(quote, publicPrograms, format)}
           contact={contact}
           onContactChange={setContact}
           onConfirm={confirm}
@@ -756,6 +833,10 @@ export function WorkshopCartPage() {
           failingLines={failingLines}
           failingCode={failingCode}
           onCancel={invalidateQuote}
+          branchNameOf={line => {
+            const picked = selectedLines[line.lineIndex];
+            return picked ? locationNames[`${picked.packageId}:${picked.locationId}`] : '';
+          }}
           packageHrefOf={index => `/workshops/${lines[index]?.packageId}`}
           title={t('cart.dialogTitle')}
         />

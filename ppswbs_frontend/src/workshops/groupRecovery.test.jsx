@@ -221,7 +221,9 @@ describe('003.1 FR-042/FR-049 Guest lookup of a booking group', () => {
     await user.type(screen.getByLabelText(/Email khi đặt/i), 'guest@mland.vn');
     await user.click(screen.getByRole('button', { name: 'Tra cứu nhóm đặt chỗ' }));
 
-    await user.click(await screen.findByRole('button', { name: 'Gửi lại email xác nhận' }));
+    const resendButton = await screen.findByRole('button', { name: 'Gửi lại email xác nhận' });
+    expect(screen.getByText(/tối đa 10 lần trong 1 giờ/)).toBeInTheDocument();
+    await user.click(resendButton);
     const resend = await waitFor(() => {
       const call = calls.find(item => item.path.endsWith('/confirmation-deliveries'));
       expect(call).toBeTruthy();
@@ -269,6 +271,7 @@ describe('003.1 FR-041 sending one ticket to a recipient', () => {
     expect(screen.queryByText(/không bị trừ/i)).not.toBeInTheDocument();
 
     await user.type(screen.getByLabelText(/Email người nhận vé/i), 'friend@mland.vn');
+    expect(screen.getByText(/cách nhau ít nhất 60 giây, tối đa 15 mã trong 1 giờ/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Gửi mã xác minh' }));
     const challenge = await waitFor(() => {
       const call = calls.find(item => item.path.endsWith('/buyer-verifications'));

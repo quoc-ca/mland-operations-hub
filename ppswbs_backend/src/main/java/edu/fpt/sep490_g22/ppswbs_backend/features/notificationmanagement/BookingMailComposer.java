@@ -86,11 +86,14 @@ final class BookingMailComposer {
         if (!artifacts.isEmpty()) {
             html.append("<ul>");
             for (String item : artifacts) {
-                html.append("<li><strong>").append(escape(item)).append("</strong>");
                 Matcher qr = TICKET_QR.matcher(item);
-                if (qr.find()) {
+                String reference = qr.find() ? qr.group(1) : null;
+                // The picture replaces the long reference here; only the plain-text part still spells it out (FR-063).
+                String label = reference != null ? qr.replaceFirst("").strip() : item;
+                html.append("<li><strong>").append(escape(label.isEmpty() ? "Mã QR check-in" : label)).append("</strong>");
+                if (reference != null) {
                     String contentId = "ticket-qr-" + (images.size() + 1);
-                    images.add(new MailMessage.InlineImage(contentId, TicketQrImage.png(qr.group(1))));
+                    images.add(new MailMessage.InlineImage(contentId, TicketQrImage.png(reference)));
                     html.append("<br><img src=\"cid:").append(contentId).append("\" width=\"")
                             .append(TicketQrImage.SIZE).append("\" height=\"").append(TicketQrImage.SIZE)
                             .append("\" alt=\"Mã QR check-in\" style=\"display:block;margin:8px 0 16px\">");

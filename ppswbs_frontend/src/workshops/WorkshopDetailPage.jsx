@@ -2,10 +2,13 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { getBookingSettings, getWorkshopPackage, listWorkshopLocations, listWorkshopSessions } from '../api/workshops';
 import { getEffectiveParticipantMax } from './bookingCapacity';
-import { buildCheckoutPath, parseSelection, selectionProblem } from './bookingSelection';
+import { buildCheckoutPath, foundryGapTooShort, parseSelection, sameDaySlotsTooClose, selectionProblem } from './bookingSelection';
 import { useFormat, useLanguage, useT } from '../shared/i18n/I18nProvider';
 import { messages } from './messages';
 import { PackageImage } from './PackageImage';
+import { VoucherUseHint } from './VoucherUseHint';
+import { TicketCountInput } from './TicketCountInput';
+import { offerValueText } from './offerValue';
 import { addCartLine, cartTicketsBySession, readCart } from './cartStorage';
 import { formatSessionWindow } from './groupDisplay';
 import { offersForPackage, usePublicWorkshopPrograms, WorkshopOfferPrice } from '../features/loyalty-promotion/publicOffers';
@@ -97,10 +100,14 @@ function localTimeKey(iso) {
   return `${hh}:${mm}`;
 }
 
-function formatDiscountValue(discount, format) {
-  if (!discount) return '';
-  if (discount.kind === 'PERCENT') return `${discount.percentage}%`;
-  return format.money(discount.amount);
+/** "2,5" or "2,5–3": the length in hours of the sessions read; '' until there are any. */
+function sessionHours(sessions, locale) {
+  const hours = sessions
+    .map(session => (new Date(session.scheduledEnd) - new Date(session.scheduledStart)) / 3600000)
+    .filter(value => Number.isFinite(value) && value > 0);
+  if (hours.length === 0) return '';
+  const text = value => value.toLocaleString(locale, { maximumFractionDigits: 1 });
+  return [...new Set([text(Math.min(...hours)), text(Math.max(...hours))])].join('–');
 }
 
 export function WorkshopDetailPage({ packageId }) {
@@ -287,15 +294,20 @@ export function WorkshopDetailPage({ packageId }) {
     return () => { active = false; };
   }, [packageId, pkg, from, to, locationsReload]);
 
+  // Only the answer of the last branch and dates asked for is shown.
+  const sessionsRun = useRef(0);
   const fetchSessions = () => {
     if (!packageId || !locationId) return;
+    const run = ++sessionsRun.current;
+    const current = () => run === sessionsRun.current;
     setLoadingSessions(true);
     setSessionsError(null);
     listWorkshopSessions(packageId, { locationId, from, to })
       .then(data => {
-        setSessions(Array.isArray(data) ? data : []);
+        if (current()) setSessions(Array.isArray(data) ? data : []);
       })
       .catch(err => {
+        if (!current()) return;
         if (err?.code === 'PACKAGE_NOT_AVAILABLE_AT_LOCATION') {
           skipAutoSelect.current = true;
           setSessions([]);
@@ -308,7 +320,7 @@ export function WorkshopDetailPage({ packageId }) {
         setSessionsError(err?.detail || err?.message ? { text: err?.detail || err?.message } : { key: 'detail.sessionsError' });
       })
       .finally(() => {
-        setLoadingSessions(false);
+        if (current()) setLoadingSessions(false);
       });
   };
 
@@ -316,6 +328,8 @@ export function WorkshopDetailPage({ packageId }) {
     if (pkg && locationId && locationsLoaded) {
       fetchSessions();
     } else {
+      sessionsRun.current += 1;
+      setLoadingSessions(false);
       setSessions([]);
     }
   }, [pkg, locationId, from, to, locationsLoaded]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -370,6 +384,15 @@ export function WorkshopDetailPage({ packageId }) {
     }
   }, [sessionSelectionComplete]);
 
+  // "Đặt chỗ" on the list and "Đặt lại" on an expired booking open this page at its schedule (?focus=schedule).
+  const scheduleRef = useRef(null);
+  const focusSchedule = useRef(searchParams.get('focus') === 'schedule');
+  useEffect(() => {
+    if (!focusSchedule.current || !sessionsKnown) return;
+    focusSchedule.current = false;
+    scheduleRef.current?.scrollIntoView?.({ block: 'start' });
+  }, [sessionsKnown]);
+
   if (loadingPkg) {
     return (
       <main className="wkd-page">
@@ -409,14 +432,22 @@ export function WorkshopDetailPage({ packageId }) {
   );
 
   const offerEntries = [
-    ...(offers?.auto?.program ? [{ kind: 'auto', program: offers.auto.program }] : []),
+    ...(offers?.auto ? [{ kind: 'auto', program: offers.auto }] : []),
     ...(offers?.autoForBiggerOrder || []).map(program => ({ kind: 'auto', program })),
     ...(offers?.vouchers || []).map(program => ({ kind: 'voucher', program })),
   ];
 
+  // The page has room for two labels: offers the customer still has to act on come before the discount already in the price.
+  const offerLabels = [...offerEntries.filter(entry => entry.program !== offers?.auto), ...offerEntries.filter(entry => entry.program === offers?.auto)];
+
   const minParticipants = Math.max(1, Number(pkg.minParticipants) || 1);
   const effectiveMax = getEffectiveParticipantMax(pkg, sessions, chosenRefs);
-  const canChooseCount = sessionSelectionComplete && effectiveMax >= minParticipants;
+  const foundryDays = Number(pkg.requiredFoundryWorkingDaysBetweenSessions) || 0;
+  const chosenSessions = chosenRefs.map(ref => sessions.find(item => item.sessionReference === ref)).filter(Boolean);
+  const slotGap = Number(pkg.minimumSameDaySlotGap) || 0;
+  const foundryGapShort = sessionSelectionComplete && foundryGapTooShort(chosenSessions, foundryDays);
+  const gapTooShort = foundryGapShort || (sessionSelectionComplete && sameDaySlotsTooClose(chosenSessions, slotGap, sessions));
+  const canChooseCount = sessionSelectionComplete && !gapTooShort && effectiveMax >= minParticipants;
   const ticketCount = canChooseCount ? Math.min(Math.max(minParticipants, participantCount), effectiveMax) : minParticipants;
   const problem = selectionProblem({
     requiredSessions,
@@ -426,7 +457,7 @@ export function WorkshopDetailPage({ packageId }) {
     participantCount: ticketCount,
   }, language);
 
-  const durationHours = requiredSessions * 2;
+  const durationHours = sessionHours(sessions, locale);
   const soldNowhere = locationsLoaded && !loadingLocations && !locationsError && locations.length === 0;
 
   const dateCols = enumerateDates(from, to, furthestBookingDays);
@@ -566,7 +597,7 @@ export function WorkshopDetailPage({ packageId }) {
   };
 
   const formatOfferCardLabel = entry => {
-    const val = formatDiscountValue(entry.program.discount, format);
+    const val = offerValueText(entry.program.discount, format, t);
     if (entry.kind === 'auto') return t('detail.offerAutoBadge', { value: val, name: entry.program.name });
     if (needsSaving(entry.program)) return t('detail.offerClaimBadge', { value: val, name: entry.program.name });
     return t('detail.offerVoucherBadge', { value: val, name: entry.program.name });
@@ -621,10 +652,12 @@ export function WorkshopDetailPage({ packageId }) {
 
           <p className="wkd-info-line">
             <strong>{t('detail.durationLabel')}</strong>{' '}
-            {t('detail.durationValue', { count: requiredSessions, hours: durationHours })}
+            {durationHours
+              ? t('detail.durationValue', { count: requiredSessions, hours: durationHours })
+              : t('detail.rules.sessionsValue', { count: requiredSessions })}
           </p>
 
-          {(minParticipants > 1 || requiredSessions > 1 || pkg.minimumSameDaySlotGap > 0) && (
+          {(minParticipants > 1 || requiredSessions > 1 || pkg.minimumSameDaySlotGap > 0 || foundryDays > 0) && (
             <div className="wkd-rule-chips">
               {minParticipants > 1 && (
                 <span className="wkd-rule-chip">{t('detail.rules.ticketsValue', { min: minParticipants })}</span>
@@ -636,6 +669,9 @@ export function WorkshopDetailPage({ packageId }) {
               )}
               {pkg.minimumSameDaySlotGap > 0 && (
                 <span className="wkd-rule-chip">{t('detail.rules.gapValue', { count: pkg.minimumSameDaySlotGap })}</span>
+              )}
+              {foundryDays > 0 && (
+                <span className="wkd-rule-chip">{t('detail.rules.foundryValue', { count: foundryDays })}</span>
               )}
             </div>
           )}
@@ -657,7 +693,7 @@ export function WorkshopDetailPage({ packageId }) {
             <h3 className="wkd-h3">{t('detail.offersHeading')}</h3>
             <div className="wkd-offer-row">
               <div className="wkd-offer-cards">
-                {offerEntries.slice(0, 2).map(entry => (
+                {offerLabels.slice(0, 2).map(entry => (
                   <button
                     key={`${entry.kind}-${entry.program.id}`}
                     type="button"
@@ -806,7 +842,7 @@ export function WorkshopDetailPage({ packageId }) {
 
         {/* Sub div 3: Available Schedule Matrix (only when branch & date filter active) */}
         {!soldNowhere && locationId && from && to && (
-          <section className="wkd-section-card">
+          <section className="wkd-section-card" ref={scheduleRef}>
             <div className="wkd-schedule-head">
               <h3 className="wkd-h3" id="session-choice-label">{t('detail.scheduleTitle')}</h3>
               <span className="wkd-picked-badge">{t('detail.picked', { chosen: chosenRefs.length, count: requiredSessions })}</span>
@@ -816,6 +852,7 @@ export function WorkshopDetailPage({ packageId }) {
               <span className="wkd-legend-item"><span className="wkd-dot-sample is-available" /> {t('detail.legendAvailable')}</span>
               <span className="wkd-legend-item"><span className="wkd-dot-sample is-selected" /> {t('detail.legendSelected')}</span>
               <span className="wkd-legend-item"><span className="wkd-dot-sample is-full" /> {t('detail.legendFull')}</span>
+              <span className="wkd-legend-item">{t('detail.legendSeats')}</span>
             </div>
 
             {loadingSessions && (
@@ -881,6 +918,7 @@ export function WorkshopDetailPage({ packageId }) {
                                     >
                                       {s.locationName && <small className="wkd-sr-only">{s.locationName}</small>}
                                       <span className="wkd-sr-only">{ariaText}</span>
+                                      {open && <span className="wkd-slot-seats" aria-hidden="true">{s.remainingCapacity}</span>}
                                     </button>
                                   );
                                 })}
@@ -906,6 +944,9 @@ export function WorkshopDetailPage({ packageId }) {
                 ))}
               </div>
             )}
+            {gapTooShort && (
+              <p role="alert" className="wkd-error-text" style={{ margin: 0, fontSize: '14px' }}>{foundryGapShort ? t('detail.foundryGapShort', { count: foundryDays }) : t('detail.slotGapShort', { count: slotGap })}</p>
+            )}
           </section>
         )}
 
@@ -924,17 +965,13 @@ export function WorkshopDetailPage({ packageId }) {
                 >
                   −
                 </button>
-                <input
-                  type="number"
+                <TicketCountInput
                   min={minParticipants}
                   max={canChooseCount ? effectiveMax : minParticipants}
                   value={ticketCount}
                   disabled={!canChooseCount}
                   aria-labelledby="participant-label"
-                  onChange={e => {
-                    const next = Number(e.target.value);
-                    if (Number.isFinite(next)) changeCount(next);
-                  }}
+                  onCommit={changeCount}
                 />
                 <button
                   type="button"
@@ -953,7 +990,7 @@ export function WorkshopDetailPage({ packageId }) {
             {!sessionSelectionComplete && (
               <p className="wkd-qty-hint" style={{ margin: 0 }}>{t('detail.hint.pickFirst', { count: requiredSessions })}</p>
             )}
-            {sessionSelectionComplete && !canChooseCount && (
+            {sessionSelectionComplete && !gapTooShort && !canChooseCount && (
               <p className="wkd-qty-hint" style={{ margin: 0 }}>{t('detail.hint.notEnough')}</p>
             )}
             {selectionError && (
@@ -976,13 +1013,13 @@ export function WorkshopDetailPage({ packageId }) {
       <section className="wkd-div4" aria-labelledby="wkd-reviews-heading">
         <h2 id="wkd-reviews-heading" className="wkd-h2">{t('detail.reviewsTitle')}</h2>
 
-        <div className="wkd-reviews-summary">
+        {totalReviews > 0 && <div className="wkd-reviews-summary">
           <div className="wkd-reviews-score">
             <h2 className="wkd-reviews-avg">{avgRating.toFixed(1)} /</h2>
             <p className="wkd-reviews-scale">5</p>
           </div>
           <p className="wkd-reviews-total">{t('detail.reviewsCount', { count: totalReviews })}</p>
-        </div>
+        </div>}
 
         {reviewsState.loading && (
           <div className="wkd-state-box" role="status" aria-live="polite">
@@ -1076,7 +1113,7 @@ export function WorkshopDetailPage({ packageId }) {
                       <span className="wkd-modal-tag">
                         {entry.kind === 'auto' ? t('list.popupAuto') : t('list.popupVoucher')}
                       </span>
-                      <strong>{formatDiscountValue(program.discount, format)}</strong>
+                      <strong>{offerValueText(program.discount, format, t)}</strong>
                     </div>
                     <strong>{program.name}</strong>
                     {program.code && (
@@ -1089,6 +1126,9 @@ export function WorkshopDetailPage({ packageId }) {
                         ? t('list.popupMinSpend', { amount: format.money(program.minimumEligibleAmount) })
                         : t('list.popupNoMin')}
                     </span>
+                    {entry.kind === 'voucher' && (
+                      <VoucherUseHint program={program} saved={isSaved(program.id)} style={{ fontSize: '13px', color: '#374151' }} />
+                    )}
                     {isClaim && (
                       <div style={{ marginTop: '6px' }}>
                         <SaveVoucherButton promotion={program} saved={isSaved(program.id)} onSaved={markSaved} />

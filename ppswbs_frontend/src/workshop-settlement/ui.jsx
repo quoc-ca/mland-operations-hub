@@ -121,6 +121,7 @@ export function BuyerProof({ groupCode, onReference, staffRequest }) {
   return (
     <fieldset className="settlement-proof">
       <legend>{t('proof.legend')}</legend>
+      <p className="muted small">{t('proof.limitHint')}</p>
       {!verificationId && staffRequest ? (
         <>
           <p className="muted small">{t('proof.staffHint')}</p>
