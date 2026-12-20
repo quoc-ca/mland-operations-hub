@@ -13,6 +13,15 @@ import {
   isGemstonePositionValid,
 } from '../engine3d/gemstones3d';
 import { isOuterEngravingPositionValid } from '../engine3d/engraving3d';
+import { cloneDraftSnapshot, useDraftUndoHistory } from './useDraftHistory';
+
+function serializeDraftState(d) {
+  try {
+    return JSON.stringify(d);
+  } catch {
+    return '';
+  }
+}
 
 function recomputeComponentsFromGems(gemstones3d) {
   const counts = new Map();
@@ -32,31 +41,44 @@ export function useWorkshopDesign3dDraft(
 ) {
   const [draft, setDraftState] = useState(() => createDefault3dDraft(packageReference));
   const draftRef = useRef(draft);
-  const setDraft = useCallback((updaterOrValue) => {
-    setDraftState((prev) => {
-      const next = typeof updaterOrValue === 'function' ? updaterOrValue(prev) : updaterOrValue;
-      draftRef.current = next;
-      return next;
-    });
-  }, []);
+  const baselineSerializedRef = useRef(serializeDraftState(draft));
   const [isDirty, setIsDirty] = useState(false);
+
+  const {
+    canUndo,
+    undoCount,
+    recordSnapshot,
+    popUndoSnapshot,
+    clearHistory,
+  } = useDraftUndoHistory();
+
+  const commitDraft = useCallback((updaterOrValue, groupKey = null) => {
+    const prev = draftRef.current;
+    const next = typeof updaterOrValue === 'function' ? updaterOrValue(prev) : updaterOrValue;
+    if (next === prev || serializeDraftState(next) === serializeDraftState(prev)) {
+      return false;
+    }
+    recordSnapshot(prev, groupKey);
+    draftRef.current = next;
+    setDraftState(next);
+    setIsDirty(serializeDraftState(next) !== baselineSerializedRef.current);
+    return true;
+  }, [recordSnapshot]);
 
   const previewModel = useMemo(() => derive3dPreviewModel(draft, t), [draft, t]);
   const clientValidation = useMemo(() => validate3dDraftClient(draft, t), [draft, t]);
 
   const updateMaterial = useCallback((materialReference) => {
-    setDraft((prev) => ({ ...prev, materialReference }));
-    setIsDirty(true);
-  }, []);
+    commitDraft((prev) => ({ ...prev, materialReference }));
+  }, [commitDraft]);
 
   const updateRingSize = useCallback((ringSize) => {
-    setDraft((prev) => ({ ...prev, ringSize: String(ringSize) }));
-    setIsDirty(true);
-  }, []);
+    commitDraft((prev) => ({ ...prev, ringSize: String(ringSize) }));
+  }, [commitDraft]);
 
   const setSectorCount = useCallback((rawCount) => {
     const count = Math.max(1, Math.min(8, Number(rawCount) || 1));
-    setDraft((prev) => {
+    commitDraft((prev) => {
       const current = prev.sectors || [];
       const template = current[current.length - 1] || {
         bandWidthMm: 3.5,
@@ -70,11 +92,13 @@ export function useWorkshopDesign3dDraft(
       }));
       return { ...prev, sectorCount: count, sectors: nextSectors };
     });
-    setIsDirty(true);
-  }, []);
+  }, [commitDraft]);
 
   const updateSectorsBatch = useCallback((sectorIndices, patch) => {
-    setDraft((prev) => {
+    const patchKeys = Object.keys(patch || {});
+    const isDimensionOnly = patchKeys.every((k) => k === 'thicknessMm' || k === 'bandWidthMm');
+    const groupKey = isDimensionOnly ? `sector-slider-${patchKeys.join('-')}` : null;
+    commitDraft((prev) => {
       const targets = new Set(sectorIndices);
       const nextSectors = (prev.sectors || []).map((s, idx) => {
         if (!targets.has(idx)) return s;
@@ -88,9 +112,8 @@ export function useWorkshopDesign3dDraft(
         return merged;
       });
       return { ...prev, sectors: nextSectors };
-    });
-    setIsDirty(true);
-  }, []);
+    }, groupKey);
+  }, [commitDraft]);
 
   const addGemstone = useCallback((reference, maxQuantityForRef = 10) => {
     const prev = draftRef.current;
@@ -118,14 +141,12 @@ export function useWorkshopDesign3dDraft(
       gemstones3d: nextGems,
       components: recomputeComponentsFromGems(nextGems),
     };
-    draftRef.current = nextDraft;
-    setDraftState(nextDraft);
-    setIsDirty(true);
+    commitDraft(nextDraft);
     return { added: true, reason: null, gemstone: newGem };
-  }, []);
+  }, [commitDraft]);
 
   const moveGemstone = useCallback((gemId, theta, vOffset) => {
-    setDraft((prev) => {
+    commitDraft((prev) => {
       if (!isGemstonePositionValid(prev, gemId, theta, vOffset)) {
         return prev;
       }
@@ -133,12 +154,11 @@ export function useWorkshopDesign3dDraft(
         g.id === gemId ? { ...g, theta, vOffset } : g,
       );
       return { ...prev, gemstones3d: nextGems };
-    });
-    setIsDirty(true);
-  }, []);
+    }, `gemstone-drag-${gemId}`);
+  }, [commitDraft]);
 
   const updateGemstoneReference = useCallback((gemId, newReference, maxQuantityForRef = 10) => {
-    setDraft((prev) => {
+    commitDraft((prev) => {
       const target = (prev.gemstones3d || []).find((g) => g.id === gemId);
       if (!target || target.reference === newReference) return prev;
       const countNew = (prev.gemstones3d || []).filter((g) => g.reference === newReference).length;
@@ -152,11 +172,10 @@ export function useWorkshopDesign3dDraft(
         components: recomputeComponentsFromGems(nextGems),
       };
     });
-    setIsDirty(true);
-  }, []);
+  }, [commitDraft]);
 
   const removeGemstone = useCallback((gemId) => {
-    setDraft((prev) => {
+    commitDraft((prev) => {
       const nextGems = (prev.gemstones3d || []).filter((g) => g.id !== gemId);
       return {
         ...prev,
@@ -164,30 +183,29 @@ export function useWorkshopDesign3dDraft(
         components: recomputeComponentsFromGems(nextGems),
       };
     });
-    setIsDirty(true);
-  }, []);
+  }, [commitDraft]);
 
   const toggleAttachment = useCallback((attachmentReference) => {
-    setDraft((prev) => {
+    commitDraft((prev) => {
       const exists = (prev.attachments || []).some((a) => a.reference === attachmentReference);
       const nextAtts = exists
         ? prev.attachments.filter((a) => a.reference !== attachmentReference)
         : [...(prev.attachments || []), { reference: attachmentReference, quantity: 1, placement: 'OUTER_SURFACE' }];
       return { ...prev, attachments: nextAtts };
     });
-    setIsDirty(true);
-  }, []);
+  }, [commitDraft]);
 
   const updateEngraving = useCallback((engravingPatch) => {
-    setDraft((prev) => ({
+    const patchKeys = Object.keys(engravingPatch || {});
+    const isTextOnly = patchKeys.length === 1 && patchKeys[0] === 'text';
+    commitDraft((prev) => ({
       ...prev,
       engraving: { ...prev.engraving, ...engravingPatch },
-    }));
-    setIsDirty(true);
-  }, []);
+    }), isTextOnly ? 'engraving-text' : null);
+  }, [commitDraft]);
 
   const moveEngravingTransform = useCallback((id, isCustomImage, patch) => {
-    setDraft((prev) => {
+    commitDraft((prev) => {
       const eng = prev.engraving || {};
       const key = isCustomImage ? 'customImages' : 'items';
       const list = eng[key] || [];
@@ -202,7 +220,6 @@ export function useWorkshopDesign3dDraft(
           ...patch,
         };
         const candidate = { ...entry, transform: nextTransform };
-        // Enforce >= 5.0mm clearance when placed OUTER_BAND alongside stones
         if (candidate.placement === 'OUTER_BAND' && !isOuterEngravingPositionValid(candidate, prev, isCustomImage)) {
           return entry;
         }
@@ -212,22 +229,66 @@ export function useWorkshopDesign3dDraft(
         ...prev,
         engraving: { ...eng, [key]: nextList },
       };
-    });
-    setIsDirty(true);
-  }, []);
+    }, `engraving-drag-${isCustomImage ? 'img' : 'txt'}-${id}`);
+  }, [commitDraft]);
 
   const autoPlaceOuterEngraving = useCallback((entry, isCustomImage = false) => {
-    if (isOuterEngravingPositionValid({ ...entry, placement: 'OUTER_BAND' }, draft, isCustomImage)) {
+    const current = draftRef.current;
+    if (isOuterEngravingPositionValid({ ...entry, placement: 'OUTER_BAND' }, current, isCustomImage)) {
       return entry.transform || { theta: Math.PI, vOffset: 0, rotationDeg: 0, scale: 1.0 };
     }
-    const slot = findValidOuterEngravingSlot(draft, entry, isCustomImage);
+    const slot = findValidOuterEngravingSlot(current, entry, isCustomImage);
     return slot
       ? { ...(entry.transform || {}), theta: slot.theta, vOffset: slot.vOffset }
       : null;
-  }, [draft]);
+  }, []);
+
+  const undo = useCallback(() => {
+    const previous = popUndoSnapshot();
+    if (!previous) return false;
+    draftRef.current = previous;
+    setDraftState(previous);
+    setIsDirty(serializeDraftState(previous) !== baselineSerializedRef.current);
+    return true;
+  }, [popUndoSnapshot]);
+
+  const restoreDraft = useCallback((savedDraft, { markDirty = true } = {}) => {
+    if (!savedDraft || typeof savedDraft !== 'object') return false;
+    const defaults = createDefault3dDraft(packageReference);
+    const merged = {
+      ...defaults,
+      ...cloneDraftSnapshot(savedDraft),
+      renderMode: '3D',
+      sectors: Array.isArray(savedDraft.sectors) && savedDraft.sectors.length > 0
+        ? cloneDraftSnapshot(savedDraft.sectors)
+        : defaults.sectors,
+      gemstones3d: Array.isArray(savedDraft.gemstones3d) ? cloneDraftSnapshot(savedDraft.gemstones3d) : [],
+      attachments: Array.isArray(savedDraft.attachments) ? cloneDraftSnapshot(savedDraft.attachments) : [],
+      engraving: {
+        ...defaults.engraving,
+        ...(savedDraft.engraving || {}),
+        items: Array.isArray(savedDraft.engraving?.items) ? cloneDraftSnapshot(savedDraft.engraving.items) : [],
+        customImages: Array.isArray(savedDraft.engraving?.customImages) ? cloneDraftSnapshot(savedDraft.engraving.customImages) : [],
+      },
+    };
+    draftRef.current = merged;
+    setDraftState(merged);
+    clearHistory();
+    setIsDirty(Boolean(markDirty));
+    return true;
+  }, [clearHistory, packageReference]);
 
   const resetDraftFromModel = useCallback((model) => {
-    if (!model || model.renderMode !== '3D') return;
+    if (!model) {
+      const blank = createDefault3dDraft(packageReference);
+      baselineSerializedRef.current = serializeDraftState(blank);
+      draftRef.current = blank;
+      setDraftState(blank);
+      clearHistory();
+      setIsDirty(false);
+      return;
+    }
+    if (model.renderMode !== '3D') return;
     const sectors = Array.isArray(model.sectors) && model.sectors.length > 0
       ? model.sectors.map((s, idx) => ({
           sectorIndex: s.sectorIndex ?? idx,
@@ -238,7 +299,7 @@ export function useWorkshopDesign3dDraft(
         }))
       : createDefault3dDraft(null).sectors;
 
-    setDraft({
+    const next = {
       renderMode: '3D',
       packageReference: null,
       sourceModelReference: model.modelReference || null,
@@ -258,9 +319,13 @@ export function useWorkshopDesign3dDraft(
         customImages: [],
       },
       previewImageUrl: null,
-    });
+    };
+    baselineSerializedRef.current = serializeDraftState(next);
+    draftRef.current = next;
+    setDraftState(next);
+    clearHistory();
     setIsDirty(false);
-  }, []);
+  }, [clearHistory]);
 
   const resetFromSavedDesign = useCallback((designResponse) => {
     if (!designResponse) return;
@@ -299,7 +364,7 @@ export function useWorkshopDesign3dDraft(
       transform: { theta: 0, vOffset: 0, rotationDeg: 0, scale: 1.0, ...(img.transform || {}) },
     }));
 
-    setDraft({
+    const next = {
       renderMode: '3D',
       packageReference: designResponse.packageReference,
       sourceModelReference: snap.sourceModelReference || null,
@@ -319,13 +384,21 @@ export function useWorkshopDesign3dDraft(
         customImages: restoredImages,
       },
       previewImageUrl: snap.previewImageUrl || null,
-    });
+    };
+    baselineSerializedRef.current = serializeDraftState(next);
+    draftRef.current = next;
+    setDraftState(next);
+    clearHistory();
     setIsDirty(false);
-  }, []);
+  }, [clearHistory]);
 
   return {
     draft,
     isDirty,
+    canUndo,
+    undoCount,
+    undo,
+    restoreDraft,
     previewModel,
     clientValidation,
     updateMaterial,
@@ -342,6 +415,6 @@ export function useWorkshopDesign3dDraft(
     autoPlaceOuterEngraving,
     resetDraftFromModel,
     resetFromSavedDesign,
-    getPayloadForSave: (previewImageUrl) => normalize3dDraftForSave(draft, previewImageUrl),
+    getPayloadForSave: (previewImageUrl) => normalize3dDraftForSave(draftRef.current, previewImageUrl),
   };
 }

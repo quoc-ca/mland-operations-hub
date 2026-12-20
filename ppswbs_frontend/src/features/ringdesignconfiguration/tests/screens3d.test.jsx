@@ -20,7 +20,8 @@ vi.mock('../../../shared/i18n/I18nProvider', async () => {
 });
 
 describe('3D Entry, Detail Modal & Chat Hover Recap Integration', () => {
-  it('renders 3 starting mode cards including Interactive 3D Studio on EntryPage', () => {
+  it('renders 3D & 2D mode cards on EntryPage when environment preference is stored', () => {
+    window.localStorage.setItem('ppswbs_ring_entry_env_pref_v1', '3D');
     render(
       <MemoryRouter initialEntries={['/design/rings']}>
         <RingDesignEntryPage />
@@ -31,6 +32,7 @@ describe('3D Entry, Detail Modal & Chat Hover Recap Integration', () => {
     expect(screen.getByTestId('entry-2d-card')).toBeTruthy();
     expect(screen.getByTestId('entry-3d-card')).toBeTruthy();
     expect(screen.getByTestId('entry-3d-start-btn')).toBeTruthy();
+    window.localStorage.removeItem('ppswbs_ring_entry_env_pref_v1');
   });
 
   it('renders Design3dDetailModal with a 3D snapshot cleanly without WebGL crash', async () => {

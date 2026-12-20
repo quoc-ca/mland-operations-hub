@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { useT } from '../../../../shared/i18n/I18nProvider';
+import { useLanguage, useT } from '../../../../shared/i18n/I18nProvider';
 import { useHttp } from '../../../../shared/api/useHttp';
 import ProtectedMediaImg from '../../../../shared/ui/ProtectedMediaImg';
 import { messages } from '../../messages';
@@ -34,11 +34,15 @@ export default function RingCanvas3DInner({
   onSelectEngraving,
   onGemstoneMove,
   onEngravingMove,
+  onEngravingTransform,
   onDragBlockedChange,
   captureSnapshotRef,
+  demoControllerRef,
   fallbackImageUrl = null,
   height = 460,
 }) {
+  const { language } = useLanguage();
+  const lang = language === 'en' ? 'en' : 'vi';
   const t = useT(messages);
   const request = useHttp();
   const wrapperRef = useRef(null);
@@ -51,6 +55,13 @@ export default function RingCanvas3DInner({
     const onFsChange = () => {
       const active = document.fullscreenElement === wrapperRef.current;
       setIsFullscreen(active);
+      if (!active) {
+        try {
+          window.screen?.orientation?.unlock?.();
+        } catch {
+          // Ignore orientation unlock errors
+        }
+      }
       setTimeout(() => managerRef.current?.handleResize(), 50);
     };
     document.addEventListener('fullscreenchange', onFsChange);
@@ -62,14 +73,32 @@ export default function RingCanvas3DInner({
     if (!el) return;
     try {
       if (document.fullscreenElement === el) {
+        try {
+          window.screen?.orientation?.unlock?.();
+        } catch {
+          // Ignore
+        }
         await document.exitFullscreen();
       } else if (el.requestFullscreen) {
         await el.requestFullscreen();
+        try {
+          await window.screen?.orientation?.lock?.('landscape');
+        } catch {
+          // Orientation lock is only supported on some mobile browsers
+        }
       } else {
-        setIsFullscreen((prev) => !prev);
+        setIsFullscreen((prev) => {
+          const next = !prev;
+          setTimeout(() => managerRef.current?.handleResize(), 50);
+          return next;
+        });
       }
     } catch {
-      setIsFullscreen((prev) => !prev);
+      setIsFullscreen((prev) => {
+        const next = !prev;
+        setTimeout(() => managerRef.current?.handleResize(), 50);
+        return next;
+      });
     }
   };
 
@@ -78,6 +107,7 @@ export default function RingCanvas3DInner({
     onSelectEngraving,
     onGemstoneMove,
     onEngravingMove,
+    onEngravingTransform,
     onDragBlockedChange,
   });
 
@@ -87,9 +117,10 @@ export default function RingCanvas3DInner({
       onSelectEngraving,
       onGemstoneMove,
       onEngravingMove,
+      onEngravingTransform,
       onDragBlockedChange,
     };
-  }, [onSelectGemstone, onSelectEngraving, onGemstoneMove, onEngravingMove, onDragBlockedChange]);
+  }, [onSelectGemstone, onSelectEngraving, onGemstoneMove, onEngravingMove, onEngravingTransform, onDragBlockedChange]);
 
   useEffect(() => {
     const el = containerRef.current;
@@ -108,6 +139,7 @@ export default function RingCanvas3DInner({
           onSelectEngraving: (key) => callbacksRef.current.onSelectEngraving?.(key),
           onGemstoneMove: (id, theta, v) => callbacksRef.current.onGemstoneMove?.(id, theta, v),
           onEngravingMove: (id, isCustom, theta, v) => callbacksRef.current.onEngravingMove?.(id, isCustom, theta, v),
+          onEngravingTransform: (id, isCustom, patch) => callbacksRef.current.onEngravingTransform?.(id, isCustom, patch),
           onDragBlockedChange: (b) => callbacksRef.current.onDragBlockedChange?.(b),
         },
         {
@@ -123,6 +155,13 @@ export default function RingCanvas3DInner({
       managerRef.current = manager;
       if (captureSnapshotRef) {
         captureSnapshotRef.current = () => managerRef.current?.captureSnapshotDataUrl() || null;
+      }
+      if (demoControllerRef) {
+        demoControllerRef.current = {
+          play: (onComplete) => managerRef.current?.playOrbitDemo(onComplete),
+          stop: () => managerRef.current?.stopOrbitDemo({ reset: true }),
+          focusTheta: (theta) => managerRef.current?.focusCameraOnTheta(theta),
+        };
       }
       setWebglError(false);
     } catch (err) {
@@ -184,7 +223,12 @@ export default function RingCanvas3DInner({
           <div style={{ fontSize: '2.5rem', marginBottom: '0.5rem' }}>💍</div>
         )}
         <p style={{ fontSize: '0.85rem', marginTop: '0.5rem', color: '#94a3b8' }}>
-          {t('threed.canvasFallback', { count: config?.sectors?.length || config?.sectorCount || 1 })}
+          {(() => {
+            const count = config?.sectors?.length || config?.sectorCount || 1;
+            return lang === 'en' && count === 1
+              ? '3D Ring Model (1 sector)'
+              : t('threed.canvasFallback', { count });
+          })()}
         </p>
       </div>
     );
@@ -221,54 +265,14 @@ export default function RingCanvas3DInner({
         <button
           type="button"
           onClick={toggleFullscreen}
-          style={{
-            padding: '0.35rem 0.7rem',
-            borderRadius: '8px',
-            border: '1px solid rgba(255,255,255,0.2)',
-            background: 'rgba(15, 23, 42, 0.78)',
-            color: '#f8fafc',
-            fontSize: '0.78rem',
-            fontWeight: 600,
-            cursor: 'pointer',
-          }}
+          className="ring-3d-canvas-action-btn"
           data-testid="fullscreen-3d-btn"
         >
-          {isFullscreen ? (t('threed.canvasExitFullscreen') || 'Thu nhỏ') : (t('threed.canvasFullscreen') || 'Toàn màn hình')}
+          <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: '1rem' }}>
+            {isFullscreen ? 'fullscreen_exit' : 'fullscreen'}
+          </span>
+          <span>{isFullscreen ? (t('threed.canvasExitFullscreen') || 'Thu nhỏ') : (t('threed.canvasFullscreen') || 'Toàn màn hình')}</span>
         </button>
-        <button
-          type="button"
-          onClick={() => managerRef.current?.resetCamera()}
-          style={{
-            padding: '0.35rem 0.7rem',
-            borderRadius: '8px',
-            border: '1px solid rgba(255,255,255,0.2)',
-            background: 'rgba(15, 23, 42, 0.78)',
-            color: '#f8fafc',
-            fontSize: '0.78rem',
-            fontWeight: 600,
-            cursor: 'pointer',
-          }}
-          data-testid="reset-3d-camera-btn"
-        >
-          {t('threed.canvasReset')}
-        </button>
-      </div>
-      <div
-        style={{
-          position: 'absolute',
-          bottom: '0.55rem',
-          left: '0.65rem',
-          padding: '0.25rem 0.6rem',
-          borderRadius: '6px',
-          background: 'rgba(15, 23, 42, 0.72)',
-          color: '#cbd5e1',
-          fontSize: '0.72rem',
-          pointerEvents: 'none',
-        }}
-      >
-        {readOnly
-          ? t('threed.canvasHintReadOnly')
-          : t('threed.canvasHintInteractive')}
       </div>
     </div>
   );

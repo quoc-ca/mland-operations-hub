@@ -634,7 +634,7 @@ paths:
   /manager/retail-refunds:
     get:
       summary: Refund requests of the Manager's branches (FR-08-072, FR-08-078)
-      description: PENDING oldest first, REFUNDED newest first; both tab counts are returned.
+      description: PENDING newest first by creation, REFUNDED newest first by refund time; both tab counts are returned.
       security:
         - firebaseBearer: []
       parameters:
@@ -1971,6 +1971,15 @@ components:
           type: string
           nullable: true
           description: GHTK's estimated delivery text of a live shipment; null otherwise.
+        ghtkStatusCode:
+          type: integer
+          nullable: true
+          description: GHTK's latest status code of a live shipment (Session 2026-12-19), shown to the Member in plain words; null otherwise.
+        ghtkStatusAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: When GHTK reported that status; null when unknown.
     ErrorResponse:
       type: object
       required: [code, message, correlationId]

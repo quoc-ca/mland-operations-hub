@@ -3,6 +3,7 @@ import { useParams, useSearchParams, useNavigate } from 'react-router';
 import { useLanguage, useT } from '../../../shared/i18n/I18nProvider';
 import { useWorkshopDesignOptions } from '../application/useWorkshopDesignOptions';
 import { useWorkshopDesignDraft } from '../application/useWorkshopDesignDraft';
+import { useCtrlZShortcut } from '../application/useDraftHistory';
 import { useWorkshopDesignCommand } from '../application/useWorkshopDesignCommand';
 import { useWorkshopRingDesignApi } from '../api/useWorkshopRingDesignApi';
 import { useAuth } from '../../../shared/auth/AuthProvider';
@@ -11,9 +12,16 @@ import {
   useEmailVerificationGate,
 } from '../../accountmanagement';
 import { setStoredGuestSession, getStoredGuestSession } from '../api/workshopRingDesignApi';
+import {
+  clearLocalTempDraft,
+  readLocalTempDraft,
+  saveLocalTempDraft,
+} from '../domain/localTempDraftStorage';
 import RingPreview, { RingDimensionSliders } from './RingPreview';
 import DesignControlField from './DesignControlField';
 import LaserEngravingImageCropper from './LaserEngravingImageCropper';
+import Ring2dGuidelineTour, { GUIDELINE_STORAGE_KEY } from './Ring2dGuidelineTour';
+import RingTabHelpButton from './RingTabHelpButton';
 import { getRingCircumferenceMm, getRingDiameterMm, materialCardBackground, MATERIAL_PALETTES } from '../domain/designPreview';
 import { messages } from '../messages';
 import '../ring-design.css';
@@ -48,13 +56,45 @@ export default function RingConfigurationPage() {
   const pageRef = useRef(null);
   const div3Ref = useRef(null);
   const mobileMenuRef = useRef(null);
+  const phoneDrawerRef = useRef(null);
+  const tabMenuBackdropRef = useRef(null);
+  const tabDrawerRef = useRef(null);
   const [sizeInput, setSizeInput] = useState('10');
   const [sizeInputError, setSizeInputError] = useState('');
+  const [showGuidelineTour, setShowGuidelineTour] = useState(false);
+  const [restoredDraftNotice, setRestoredDraftNotice] = useState(false);
+  const [undoAnnouncement, setUndoAnnouncement] = useState('');
+  const hasRestoredTempDraftRef = useRef(false);
+  const restoredForKeyRef = useRef(null);
+
+  useEffect(() => {
+    try {
+      if (typeof window !== 'undefined' && window.localStorage && !window.localStorage.getItem(GUIDELINE_STORAGE_KEY)) {
+        setShowGuidelineTour(true);
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+  }, []);
+
+  const closeGuidelineTour = () => {
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        window.localStorage.setItem(GUIDELINE_STORAGE_KEY, '1');
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+    setShowGuidelineTour(false);
+  };
 
   const { options, loading: optionsLoading, error: optionsError } = useWorkshopDesignOptions(packageReference);
   const {
     draft,
     isDirty,
+    canUndo,
+    undo,
+    restoreDraft,
     previewModel,
     clientValidation,
     updateMaterial,
@@ -66,6 +106,7 @@ export default function RingConfigurationPage() {
     setComponentQuantity,
     updateComponentQuantity,
     moveGemstone,
+    swapGemstones,
     toggleAttachment,
     updateEngraving,
     resetDraftFromModel,
@@ -84,6 +125,24 @@ export default function RingConfigurationPage() {
 
   useEffect(() => {
     if (activeTab) setRenderedTab(activeTab);
+  }, [activeTab]);
+
+  useEffect(() => {
+    if (!mobileMenuOpen && phoneDrawerRef.current?.contains(document.activeElement)) {
+      document.activeElement?.blur?.();
+    }
+  }, [mobileMenuOpen]);
+
+  useEffect(() => {
+    if (!isTabMenuOpen && tabMenuBackdropRef.current?.contains(document.activeElement)) {
+      document.activeElement?.blur?.();
+    }
+  }, [isTabMenuOpen]);
+
+  useEffect(() => {
+    if (!activeTab && tabDrawerRef.current?.contains(document.activeElement)) {
+      document.activeElement?.blur?.();
+    }
   }, [activeTab]);
 
   useEffect(() => {
@@ -152,15 +211,73 @@ export default function RingConfigurationPage() {
     return () => document.removeEventListener('mousedown', handleOutside);
   }, [activeTab]);
 
-  // Initialize draft when model is selected (block cross-mode 3D model into 2D configurator)
+  // Restore temporary draft saved before login / reload (when not editing an existing saved designId)
   useEffect(() => {
+    if (targetDesignId) {
+      hasRestoredTempDraftRef.current = false;
+      setRestoredDraftNotice(false);
+      return;
+    }
+    const scopeKey = `2D:${mode === 'MODEL' && modelRef ? modelRef : 'BLANK'}`;
+    if (restoredForKeyRef.current === scopeKey) return;
+    restoredForKeyRef.current = scopeKey;
+    const stored = readLocalTempDraft({
+      renderMode: '2D',
+      modelRef: mode === 'MODEL' ? modelRef : null,
+    });
+    if (stored?.draft) {
+      hasRestoredTempDraftRef.current = true;
+      restoreDraft(stored.draft, { markDirty: true });
+      setRestoredDraftNotice(true);
+    } else {
+      hasRestoredTempDraftRef.current = false;
+      setRestoredDraftNotice(false);
+    }
+  }, [targetDesignId, mode, modelRef, restoreDraft]);
+
+  // Persist working draft automatically while editing unsaved designs (survives Guest -> Login -> Return)
+  useEffect(() => {
+    if (targetDesignId || !isDirty) return undefined;
+    const timer = setTimeout(() => {
+      saveLocalTempDraft(
+        { renderMode: '2D', modelRef: mode === 'MODEL' ? modelRef : null },
+        draft,
+      );
+    }, 180);
+    return () => clearTimeout(timer);
+  }, [draft, isDirty, targetDesignId, mode, modelRef]);
+
+  const handleUndo = () => {
+    if (!canUndo) return false;
+    const ok = undo();
+    if (ok) {
+      setUndoAnnouncement(`${t.undoAnnounced} (${Date.now() % 1000})`);
+    }
+    return ok;
+  };
+
+  useCtrlZShortcut(handleUndo, !showSizeGuideModal && !showGuidelineTour);
+
+  const handleResetTempDraft = () => {
+    const selectedModel = mode === 'MODEL' && modelRef
+      ? options?.models?.find((m) => m.modelReference === modelRef)
+      : null;
+    hasRestoredTempDraftRef.current = false;
+    clearLocalTempDraft({ renderMode: '2D', modelRef: mode === 'MODEL' ? modelRef : null });
+    resetDraftFromModel(selectedModel && selectedModel.renderMode !== '3D' ? selectedModel : null);
+    setRestoredDraftNotice(false);
+  };
+
+  // Initialize draft when model is selected (skip if we already restored a modified temp draft)
+  useEffect(() => {
+    if (targetDesignId || hasRestoredTempDraftRef.current) return;
     if (options && mode === 'MODEL' && modelRef) {
       const selectedModel = options.models?.find((m) => m.modelReference === modelRef);
       if (selectedModel && selectedModel.renderMode !== '3D') {
         resetDraftFromModel(selectedModel);
       }
     }
-  }, [options, mode, modelRef, resetDraftFromModel]);
+  }, [options, mode, modelRef, targetDesignId, resetDraftFromModel]);
 
   // Load existing design when editing an already saved design
   useEffect(() => {
@@ -186,8 +303,14 @@ export default function RingConfigurationPage() {
     };
   }, [targetDesignId, api, isAuthenticated, resetFromSavedDesign]);
 
-  const handleSaveAndEvaluate = async (destination = 'evaluate') => {
+  const handleSaveAndEvaluate = async () => {
     if (!isAuthenticated) {
+      if (!targetDesignId) {
+        saveLocalTempDraft(
+          { renderMode: '2D', modelRef: mode === 'MODEL' ? modelRef : null },
+          draft,
+        );
+      }
       navigate(`/login?returnTo=${encodeURIComponent(window.location.pathname + window.location.search)}`);
       return;
     }
@@ -222,12 +345,10 @@ export default function RingConfigurationPage() {
         setLoadedDesign(saveRes);
       }
 
-      // Navigate based on chosen destination
-      if (destination === 'history') {
-        navigate('/my/designs');
-      } else {
-        navigate(`/design/rings/${encodeURIComponent(targetId)}?saved=true`);
+      if (!targetDesignId) {
+        clearLocalTempDraft({ renderMode: '2D', modelRef: mode === 'MODEL' ? modelRef : null });
       }
+      navigate(`/design/rings/${encodeURIComponent(targetId)}?saved=true`);
     } catch (err) {
       if (isEmailNotVerifiedError(err)) {
         openVerificationRequiredNotice();
@@ -246,25 +367,6 @@ export default function RingConfigurationPage() {
 
   const hasStonesOnOuter = (draft.components || []).some((c) => (Number(c.quantity) || 1) > 0);
   const totalStones = (draft.components || []).reduce((sum, c) => sum + (Number(c.quantity) || 1), 0);
-  const selectedShapeOption = (options?.shapes || []).find((s) => s.reference === draft.shapeReference);
-  const shapeAdjustmentCost = Number(selectedShapeOption?.priceAdjustment) || 0;
-  const stonesCost = (draft.components || []).reduce((sum, c) => {
-    const qty = Number(c.quantity) || 1;
-    const opt = (options?.components || []).find((o) => o.reference === c.reference);
-    return sum + qty * (Number(opt?.unitPrice) || 50000);
-  }, 0);
-  const attachmentsCost = (draft.attachments || []).reduce((sum, a) => {
-    const opt = (options?.attachments || []).find((o) => o.reference === a.reference);
-    return sum + (Number(opt?.unitPrice) || 100000);
-  }, 0);
-  const customImagesCost = (previewModel.customImages?.length || 0) * 100000;
-  const totalEstimatedCost =
-    (previewModel.totalMaterialCost || 0) +
-    shapeAdjustmentCost +
-    stonesCost +
-    attachmentsCost +
-    (previewModel.standardEngravingCost || 0) +
-    customImagesCost;
 
   const parsedSize = Number(sizeInput);
   const isSizeInputValid = sizeInput !== '' && Number.isInteger(parsedSize) && parsedSize >= 6 && parsedSize <= 29;
@@ -345,20 +447,46 @@ export default function RingConfigurationPage() {
             <span className="ring-btn-text"> {tFn('back')}</span>
           </button>
           <span className="ring-status-badge draft">{tFn('status.DRAFT')}</span>
-          <span className="ring-advisory-badge">{t.advisoryBadge}</span>
-          {isDirty && (
-            <span className="ring-status-badge ring-unsaved-badge" role="status" data-testid="unsaved-badge">
-              {lang === 'en' ? 'Unsaved' : 'Chưa lưu'}
-            </span>
-          )}
+          <button
+            type="button"
+            className="ring-guide-trigger-btn"
+            onClick={() => setShowGuidelineTour(true)}
+            aria-label={tFn('guide.openAria')}
+            title={tFn('guide.openAria')}
+            data-testid="open-guideline-tour-btn"
+          >
+            <span className="ring-guide-trigger-icon" aria-hidden="true">?</span>
+            <span className="ring-btn-text">{tFn('guide.openBtn')}</span>
+          </button>
         </div>
 
-        <div className="ring-div0-actions">
+        <div
+          className="ring-div0-actions"
+          role="toolbar"
+          aria-label={lang === 'en' ? 'Design toolbar actions' : 'Thanh công cụ thiết kế'}
+        >
+          <button
+            type="button"
+            className="ring-btn-secondary ring-undo-btn"
+            aria-disabled={!canUndo}
+            onClick={() => {
+              if (canUndo) handleUndo();
+            }}
+            aria-label={t.undoAria}
+            title={t.undoAria}
+            data-testid="undo-design-btn"
+          >
+            <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: '1.05rem', lineHeight: 1 }}>
+              undo
+            </span>
+            <span className="ring-btn-text">{t.undoAction}</span>
+            <kbd className="ring-kbd-hint" aria-hidden="true">Ctrl+Z</kbd>
+          </button>
           <button
             type="button"
             className="ring-btn-primary"
             disabled={!effectiveCanSave}
-            onClick={() => handleSaveAndEvaluate('evaluate')}
+            onClick={handleSaveAndEvaluate}
             aria-label={saving ? t.saving : t.saveAndEvaluate}
             title={saving ? t.saving : t.saveAndEvaluate}
             data-testid="save-and-evaluate-btn"
@@ -366,19 +494,10 @@ export default function RingConfigurationPage() {
             <span className="ring-btn-icon" aria-hidden="true">✓</span>
             <span className="ring-btn-text">{saving ? t.saving : t.saveAndEvaluate}</span>
           </button>
-          <button
-            type="button"
-            className="ring-btn-secondary ring-btn-history"
-            disabled={!effectiveCanSave}
-            onClick={() => handleSaveAndEvaluate('history')}
-            aria-label={t.saveAndGoToHistory}
-            title={t.saveAndGoToHistory}
-            data-testid="save-and-go-history-btn"
-          >
-            <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: '1.05rem', lineHeight: 1 }}>save</span>
-            <span className="ring-btn-text"> {t.saveAndGoToHistory}</span>
-          </button>
         </div>
+        <span className="ring-visually-hidden" role="status" aria-live="polite" data-testid="undo-status-live-2d">
+          {undoAnnouncement ? t.undoAnnounced : ''}
+        </span>
       </div>
 
       {/* PHONE HAMBURGER BAR (sticky below Div 0 on < 768px) */}
@@ -398,8 +517,10 @@ export default function RingConfigurationPage() {
         </div>
 
         <div
+          ref={phoneDrawerRef}
           className={`ring-phone-menu-drawer ${mobileMenuOpen ? 'is-open' : ''}`}
           aria-hidden={!mobileMenuOpen}
+          inert={!mobileMenuOpen}
           data-testid="phone-hamburger-drawer"
         >
           <div className="ring-phone-menu-list">
@@ -427,11 +548,28 @@ export default function RingConfigurationPage() {
       </div>
 
       {/* Thin status/error banners right below Div 0 */}
-      {!isAuthenticated && (
-        <div className="ring-thin-banner ring-thin-banner-info" role="note">
-          {lang === 'en'
-            ? 'You are previewing as a Guest. Sign in to save or submit this design for evaluation.'
-            : 'Bạn đang xem trước với tư cách Khách. Vui lòng đăng nhập để lưu hoặc thẩm định thiết kế này.'}
+      {restoredDraftNotice && (
+        <div className="ring-thin-banner ring-thin-banner-info ring-temp-draft-banner" role="status" data-testid="temp-draft-restored-banner">
+          <span>{t.tempDraftRestored}</span>
+          <div className="ring-temp-draft-banner-actions">
+            <button
+              type="button"
+              className="ring-temp-draft-reset-btn"
+              onClick={handleResetTempDraft}
+              data-testid="reset-temp-draft-btn"
+            >
+              {t.resetTempDraft}
+            </button>
+            <button
+              type="button"
+              className="ring-thin-banner-close"
+              onClick={() => setRestoredDraftNotice(false)}
+              aria-label={tFn('guide.close')}
+              data-testid="dismiss-restored-draft-btn"
+            >
+              ×
+            </button>
+          </div>
         </div>
       )}
       {optionsError && (
@@ -454,6 +592,7 @@ export default function RingConfigurationPage() {
           <RingPreview
             previewModel={previewModel}
             onGemstoneMove={moveGemstone}
+            onGemstoneSwap={swapGemstones}
             viewMode="front"
           />
         </section>
@@ -461,12 +600,12 @@ export default function RingConfigurationPage() {
         {/* DIV 2: Side View + Sliders/Size + Summary */}
         <section className="ring-div2-card" data-testid="ring-div2-panel">
           {/* Sub div 1: Side View */}
-          <div className="ring-div2-sub1">
+          <div className="ring-div2-sub1" data-testid="ring-div2-sub1">
             <RingPreview previewModel={previewModel} viewMode="side" />
           </div>
 
           {/* Sub div 2: 2 Sliders + Ring Size input & Size Guide */}
-          <div className="ring-div2-sub2">
+          <div className="ring-div2-sub2" data-testid="ring-div2-sub2">
             <RingDimensionSliders
               thicknessMm={previewModel.thicknessMm}
               bandWidthMm={previewModel.bandWidthMm}
@@ -558,7 +697,7 @@ export default function RingConfigurationPage() {
                   ~{previewModel.estimatedWeightGrams?.toFixed(2)} g
                   {previewModel.excessWeightGrams > 0 ? (
                     <span className="ring-summary-sub ring-summary-sub-warn">
-                      (+{previewModel.excessWeightGrams.toFixed(2)}g: +{previewModel.excessMaterialCost?.toLocaleString('vi-VN')} đ)
+                      (+{previewModel.excessWeightGrams.toFixed(2)}g)
                     </span>
                   ) : (
                     <span className="ring-summary-sub ring-summary-sub-ok">
@@ -583,18 +722,9 @@ export default function RingConfigurationPage() {
                   {previewModel.engravingText ? `"${previewModel.engravingText}"` : t.none}
                   {previewModel.customImages?.length > 0 && (
                     <span className="ring-summary-sub ring-summary-sub-info" data-testid="summary-custom-images">
-                      {previewModel.customImages.length} {lang === 'en' ? 'laser image(s)' : 'ảnh laser'} (+{(previewModel.customImages.length * 100000).toLocaleString('vi-VN')} đ)
+                      {previewModel.customImages.length} {lang === 'en' ? 'laser image(s)' : 'ảnh laser'}
                     </span>
                   )}
-                </span>
-              </div>
-              <div className="ring-summary-item ring-summary-total" data-testid="summary-total-cost">
-                <span className="ring-summary-label">
-                  {tFn('totalEstimatedCostSummary')}
-                  <span className="ring-summary-advisory-note"> ({t.advisoryBadge})</span>
-                </span>
-                <span className="ring-summary-total-value">
-                  {totalEstimatedCost.toLocaleString('vi-VN')} đ
                 </span>
               </div>
             </div>
@@ -629,6 +759,7 @@ export default function RingConfigurationPage() {
 
         {/* 6-Tab Selector Drawer (100vh, right-aligned) */}
         <div
+          ref={tabMenuBackdropRef}
           className={`ring-tab-menu-backdrop${isTabMenuOpen ? ' is-open' : ''}`}
           onClick={(e) => {
             if (e.target === e.currentTarget) {
@@ -637,6 +768,7 @@ export default function RingConfigurationPage() {
             }
           }}
           aria-hidden={!isTabMenuOpen}
+          inert={!isTabMenuOpen}
         >
           <aside
             className="ring-tab-menu-drawer"
@@ -705,9 +837,11 @@ export default function RingConfigurationPage() {
           }}
         >
         <div
+          ref={tabDrawerRef}
           className={`ring-tab-drawer ${activeTab ? 'is-open' : ''}`}
           role="tabpanel"
           aria-hidden={!activeTab}
+          inert={!activeTab}
           data-testid="ring-tab-drawer"
           onTransitionEnd={(e) => {
             if (e.target === e.currentTarget && !activeTab) {
@@ -751,7 +885,10 @@ export default function RingConfigurationPage() {
           {/* Sub div 1 — Tab 1: Ring Materials (3-col grid: 4 cols/card) */}
           {renderedTab === 'materials' && (
             <div className="ring-subdiv" data-testid="tab-panel-materials">
-              <h3 className="ring-section-title">{tFn('tab.materials')}</h3>
+              <div className="ring-tab-header-row">
+                <h3 className="ring-section-title" style={{ margin: 0 }}>{tFn('tab.materials')}</h3>
+                <RingTabHelpButton tabId="materials" tabLabel={tFn('tab.materials')} tFn={tFn} />
+              </div>
               <div className="ring-materials-grid">
                 {(options?.materials || []).map((mat) => {
                   const isSelected = draft.materialReference === mat.reference;
@@ -775,19 +912,6 @@ export default function RingConfigurationPage() {
                       <div style={{ width: '100%' }}>
                         <div className="ring-material-head" style={{ justifyContent: 'space-between', width: '100%' }}>
                           <h4 className="ring-option-name" style={{ margin: 0 }}>{mat.name}</h4>
-                          {mat.unitPrice && (
-                            <span
-                              className="ring-tooltip-trigger"
-                              tabIndex={0}
-                              aria-label={`${Number(mat.unitPrice).toLocaleString('vi-VN')} ${mat.currency || 'đ'}`}
-                              onClick={(e) => e.stopPropagation()}
-                            >
-                              i
-                              <span className="ring-tooltip-box">
-                                {Number(mat.unitPrice).toLocaleString('vi-VN')} {mat.currency || 'đ'}
-                              </span>
-                            </span>
-                          )}
                         </div>
                         {isDisabled && mat.unavailableReason === 'DIFFICULTY_SCORE_PENDING' && (
                           <div style={{ fontSize: '0.75rem', color: '#b45309', marginTop: '0.25rem' }} data-testid={`option-pending-${mat.reference}`}>
@@ -805,7 +929,10 @@ export default function RingConfigurationPage() {
           {/* Sub div 2 — Tab 2: Band Shape (1 horizontal scrollable row) */}
           {renderedTab === 'shapes' && (
             <div className="ring-subdiv" data-testid="tab-panel-shapes">
-              <h3 className="ring-section-title">{tFn('tab.shapes')}</h3>
+              <div className="ring-tab-header-row">
+                <h3 className="ring-section-title" style={{ margin: 0 }}>{tFn('tab.shapes')}</h3>
+                <RingTabHelpButton tabId="shapes" tabLabel={tFn('tab.shapes')} demoVariant="shapes" tFn={tFn} />
+              </div>
               {clientValidation.errors.shapeReference && (
                 <div className="ring-field-error" role="alert">{clientValidation.errors.shapeReference}</div>
               )}
@@ -846,12 +973,12 @@ export default function RingConfigurationPage() {
             <div className="ring-subdiv" data-testid="tab-panel-gemstones">
               <div className="ring-tab-header-row">
                 <h3 className="ring-section-title" style={{ margin: 0 }}>{tFn('tab.gemstones')}</h3>
-                <span className="ring-price-tooltip-wrap">
-                  <span className="ring-tooltip-trigger" tabIndex={0} aria-label={tFn('gemstoneFeeTooltip')}>
-                    ?
-                    <span className="ring-tooltip-box" role="tooltip">{tFn('gemstoneFeeTooltip')}</span>
-                  </span>
-                </span>
+                <RingTabHelpButton
+                  tabId="gemstones"
+                  tabLabel={tFn('tab.gemstones')}
+                  demoVariant="gemstones"
+                  tFn={tFn}
+                />
               </div>
 
               <div className="ring-horizontal-scroll-row">
@@ -931,12 +1058,11 @@ export default function RingConfigurationPage() {
             <div className="ring-subdiv" data-testid="tab-panel-attachments">
               <div className="ring-tab-header-row">
                 <h3 className="ring-section-title" style={{ margin: 0 }}>{tFn('tab.attachments')}</h3>
-                <span className="ring-price-tooltip-wrap">
-                  <span className="ring-tooltip-trigger" tabIndex={0} aria-label={tFn('attachmentFeeTooltip')}>
-                    ?
-                    <span className="ring-tooltip-box" role="tooltip">{tFn('attachmentFeeTooltip')}</span>
-                  </span>
-                </span>
+                <RingTabHelpButton
+                  tabId="attachments"
+                  tabLabel={tFn('tab.attachments')}
+                  tFn={tFn}
+                />
               </div>
 
               <div className="ring-horizontal-scroll-row">
@@ -993,12 +1119,12 @@ export default function RingConfigurationPage() {
 
               <div className="ring-tab-header-row">
                 <h3 className="ring-section-title" style={{ margin: 0 }}>{tFn('tab.engraving')}</h3>
-                <span className="ring-price-tooltip-wrap">
-                  <span className="ring-tooltip-trigger" tabIndex={0} aria-label={tFn('engravingFeeTooltip')}>
-                    ?
-                    <span className="ring-tooltip-box" role="tooltip">{tFn('engravingFeeTooltip')}</span>
-                  </span>
-                </span>
+                <RingTabHelpButton
+                  tabId="engraving"
+                  tabLabel={tFn('tab.engraving')}
+                  demoVariant="engraving"
+                  tFn={tFn}
+                />
               </div>
 
               <div>
@@ -1233,12 +1359,12 @@ export default function RingConfigurationPage() {
             <div className="ring-subdiv" data-testid="tab-panel-laser">
               <div className="ring-tab-header-row">
                 <h3 className="ring-section-title" style={{ margin: 0 }}>{tFn('tab.laser')}</h3>
-                <span className="ring-price-tooltip-wrap">
-                  <span className="ring-tooltip-trigger" tabIndex={0} aria-label={tFn('laserImageFeeTooltip')}>
-                    ?
-                    <span className="ring-tooltip-box" role="tooltip">{tFn('laserImageFeeTooltip')}</span>
-                  </span>
-                </span>
+                <RingTabHelpButton
+                  tabId="laser"
+                  tabLabel={tFn('tab.laser')}
+                  demoVariant="laser"
+                  tFn={tFn}
+                />
               </div>
               <LaserEngravingImageCropper
                 customImages={draft.engraving?.customImages || []}
@@ -1396,11 +1522,6 @@ export default function RingConfigurationPage() {
                         const isCurrent = draft.ringSize === String(size);
                         const circ = getRingCircumferenceMm(size);
                         const diam = getRingDiameterMm(size);
-                        const isItemEmpty = !(item.content || '').trim();
-                        const isItemTooLong = (item.content || '').length > 50;
-                        const itemErrorText = clientValidation.errors.engravingText
-                          ? (isItemTooLong || isItemEmpty ? clientValidation.errors.engravingText : undefined)
-                          : undefined;
 
                         return (
                           <tr
@@ -1482,6 +1603,12 @@ export default function RingConfigurationPage() {
           </div>
         </div>
       )}
+
+      <Ring2dGuidelineTour
+        isOpen={showGuidelineTour}
+        onClose={closeGuidelineTour}
+        tFn={tFn}
+      />
     </div>
   );
 }

@@ -22,7 +22,7 @@ export default function GuestLookupPage() {
   // The email/phone lookup is for Guests. A signed-in Member already has their own list of reviewable sources.
   const { status: authStatus } = useAuth();
   const role = useRole();
-  if (authStatus === 'signed-in' && role === 'MEMBER') return <Navigate to="/reviews" replace />;
+  if (authStatus === 'signed-in' && role === 'MEMBER') return <Navigate to="/member/reviews" replace />;
 
   async function submit(event) {
     event.preventDefault();

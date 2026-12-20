@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useLanguage, useT } from '../shared/i18n/I18nProvider';
 import { messages } from './messages';
-import { formatSessionWindow, groupStatusLabel, vnd } from './groupDisplay';
+import { groupStatusLabel, vnd } from './groupDisplay';
 
 const PAGE_SIZE = 10;
 
@@ -12,14 +12,29 @@ function packageNames(group, t) {
   return [...names].filter(Boolean);
 }
 
-function sessionLabels(group, language) {
-  const seen = new Map();
-  (group?.tickets || []).forEach(ticket => (ticket.sessions || []).forEach(session => {
-    if (!seen.has(session.sessionReference)) {
-      seen.set(session.sessionReference, formatSessionWindow(session.scheduledStart, session.scheduledEnd, language));
-    }
-  }));
-  return [...seen.values()];
+export function shortGroupCode(groupCode) {
+  const raw = String(groupCode || '').trim();
+  const withoutPrefix = raw.startsWith('GRP-') ? raw.slice(4) : raw;
+  return withoutPrefix.slice(0, 3) || raw;
+}
+
+export function bookingDayMonth(iso) {
+  if (!iso) return '';
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return '';
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    day: '2-digit',
+    month: '2-digit',
+    timeZone: 'Asia/Ho_Chi_Minh',
+  }).formatToParts(date);
+  const dd = parts.find(part => part.type === 'day')?.value;
+  const mm = parts.find(part => part.type === 'month')?.value;
+  return dd && mm ? `${dd}/${mm}` : '';
+}
+
+function isDepositGroup(group) {
+  if (group?.paymentMode === 'DEPOSIT') return true;
+  return (group?.tickets || []).some(ticket => ticket.collectionKind === 'DEPOSIT');
 }
 
 /**
@@ -70,28 +85,29 @@ export function MyBookingGroupsList({ groups, loading, error, onRetry, onOpen, s
           <ul className="wkl-groups-list">
             {pagedGroups.map(group => {
               const selected = selectedCode === group.groupCode;
-              const sessions = sessionLabels(group, language);
+              const shortCode = shortGroupCode(group.groupCode);
+              const dateLabel = bookingDayMonth(group.createdAt);
+              const ticketCount = (group.tickets || []).length;
+              const heading = dateLabel
+                ? t('mybookings.groupHeading', { shortCode, date: dateLabel, count: ticketCount })
+                : t('mybookings.groupHeadingNoDate', { shortCode, count: ticketCount });
+              const workshops = packageNames(group, t).join('; ');
+              const moneyLabel = isDepositGroup(group) ? t('mybookings.deposited') : t('mybookings.paidAtBooking');
               return (
                 <li key={group.groupCode} className={`wkl-group-item${selected ? ' is-selected' : ''}`}>
                   <div className="wkl-group-top">
-                    <h3 className="wkl-group-code">{group.groupCode}</h3>
+                    <h3 className="wkl-group-code" title={group.groupCode}>{heading}</h3>
                     <span className={`wkl-status-pill${group.groupStatus === 'CONFIRMED' ? ' ok' : ''}`}>
                       {groupStatusLabel(group.groupStatus, language) || group.groupStatus}
                     </span>
                   </div>
 
-                  <p className="wkl-group-meta">
-                    <strong>{packageNames(group, t).join(' · ')}</strong> · {t('mybookings.tickets', { count: (group.tickets || []).length })}
-                  </p>
-
-                  {sessions.length > 0 && (
-                    <p className="wkl-group-sub">
-                      {sessions.length > 1 ? t('mybookings.sessions') : t('mybookings.session')}{sessions.join(' · ')}
-                    </p>
+                  {workshops && (
+                    <h4 className="wkl-group-workshops">{workshops}</h4>
                   )}
 
                   <p className="wkl-group-sub">
-                    {t('mybookings.paidAtBooking')} <strong>{vnd(group.groupCollectionVnd, language)}</strong>
+                    {moneyLabel} <strong>{vnd(group.groupCollectionVnd, language)}</strong>
                   </p>
 
                   <div className="wkl-group-actions">

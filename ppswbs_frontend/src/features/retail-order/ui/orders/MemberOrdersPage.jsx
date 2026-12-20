@@ -12,6 +12,7 @@ import {
 import { useReviewManagementApi } from '../../../reviewmanagement/api/useReviewManagementApi';
 import { orderCode, OrderMoneyRows, useDisplayTime } from '../orderCode';
 import { ProductThumb } from '../ProductThumb';
+import { useAutoRefresh } from '../useAutoRefresh';
 import { MemberAfterSaleLines, MemberDeliveryLines } from '../shopDelivery';
 import { messages as retailMessages } from '../../messages';
 
@@ -183,6 +184,9 @@ function OrdersContent() {
     return undefined;
   }, [orders.data]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Session 2026-12-19: the order states (GHTK included) refresh on their own; paused while an action is saved.
+  useAutoRefresh(orders.reload, !busyId);
+
   // The "Chờ thanh toán" countdown ticks only while such an order exists.
   const anyAwaitingPayment = values.some(order => orderTab(order) === 'AWAITING_PAYMENT' && order.paymentDeadline);
   useEffect(() => {
@@ -334,7 +338,7 @@ function OrdersContent() {
           {/* Session 2026-11-23: "Đánh giá" opens one review screen for every product of the order; once all are
               reviewed it becomes "Xem đánh giá" (the Member's "Đã đánh giá" tab). */}
           {current === 'COMPLETED' && (reviewLines.get(String(order.id))?.total && !reviewLines.get(String(order.id)).pending
-            ? <Link className="button outline" to="/reviews?tab=reviewed">{t('orders.viewReviews')}</Link>
+            ? <Link className="button outline" to="/member/reviews?tab=reviewed">{t('orders.viewReviews')}</Link>
             : <Link className="button primary" to={`/reviews/orders/${encodeURIComponent(order.id)}`}>{t('orders.review')}</Link>)}
         </div>}
       </article>;

@@ -3,6 +3,7 @@ import { useParams, useSearchParams, useNavigate } from 'react-router';
 import { useLanguage, useT, useFormat } from '../../../shared/i18n/I18nProvider';
 import { useWorkshopDesignOptions } from '../application/useWorkshopDesignOptions';
 import { useWorkshopDesign3dDraft } from '../application/useWorkshopDesign3dDraft';
+import { useCtrlZShortcut } from '../application/useDraftHistory';
 import { useWorkshopDesignCommand } from '../application/useWorkshopDesignCommand';
 import { useWorkshopRingDesignApi } from '../api/useWorkshopRingDesignApi';
 import { useAuth } from '../../../shared/auth/AuthProvider';
@@ -11,6 +12,11 @@ import {
   useEmailVerificationGate,
 } from '../../accountmanagement';
 import { getStoredGuestSession } from '../api/workshopRingDesignApi';
+import {
+  clearLocalTempDraft,
+  readLocalTempDraft,
+  saveLocalTempDraft,
+} from '../domain/localTempDraftStorage';
 import { getRingCircumferenceMm, getRingDiameterMm, materialCardBackground, MATERIAL_PALETTES } from '../domain/designPreview';
 import { localizeBilingualName, wholeMoney } from '../domain/designFormat';
 import { messages } from '../messages';
@@ -19,6 +25,8 @@ import SectorControls3D from './threed/SectorControls3D';
 import GemstoneControls3D from './threed/GemstoneControls3D';
 import AttachmentControls3D from './threed/AttachmentControls3D';
 import EngravingControls3D from './threed/EngravingControls3D';
+import RingTabHelpButton from './RingTabHelpButton';
+import Ring3dGuidelineTour, { GUIDELINE_3D_STORAGE_KEY } from './Ring3dGuidelineTour';
 import '../ring-design.css';
 
 export default function RingConfiguration3DPage() {
@@ -39,6 +47,8 @@ export default function RingConfiguration3DPage() {
   const targetDesignId = searchParams.get('designId') || null;
   const api = useWorkshopRingDesignApi();
   const captureSnapshotRef = useRef(null);
+  const demoControllerRef = useRef(null);
+  const savedOpenSectionsRef = useRef(null);
   const [crossModeError, setCrossModeError] = useState(null);
 
   const [loadedDesign, setLoadedDesign] = useState(null);
@@ -60,11 +70,64 @@ export default function RingConfiguration3DPage() {
   const toggleSection = (key) => setOpenSections((prev) => ({ ...prev, [key]: !prev[key] }));
   const [sizeInput, setSizeInput] = useState('10');
   const [sizeInputError, setSizeInputError] = useState('');
+  const [showGuidelineTour, setShowGuidelineTour] = useState(false);
+  const [restoredDraftNotice, setRestoredDraftNotice] = useState(false);
+  const [undoAnnouncement, setUndoAnnouncement] = useState('');
+  const hasRestoredTempDraftRef = useRef(false);
+  const restoredForKeyRef = useRef(null);
+
+  useEffect(() => {
+    try {
+      if (typeof window !== 'undefined' && window.localStorage && !window.localStorage.getItem(GUIDELINE_3D_STORAGE_KEY)) {
+        setShowGuidelineTour(true);
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+  }, []);
+
+  const closeGuidelineTour = () => {
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        window.localStorage.setItem(GUIDELINE_3D_STORAGE_KEY, '1');
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+    setShowGuidelineTour(false);
+  };
+
+  const handleFocusTourSection = (sectionKey) => {
+    setOpenSections((prev) => {
+      if (!savedOpenSectionsRef.current) {
+        savedOpenSectionsRef.current = prev;
+      }
+      return {
+        material: false,
+        profiles: false,
+        gemstones: false,
+        decoratives: false,
+        engraving: false,
+        laser: false,
+        [sectionKey]: true,
+      };
+    });
+  };
+
+  const handleRestoreTourSections = () => {
+    if (savedOpenSectionsRef.current) {
+      setOpenSections(savedOpenSectionsRef.current);
+      savedOpenSectionsRef.current = null;
+    }
+  };
 
   const { options, loading: optionsLoading, error: optionsError } = useWorkshopDesignOptions(packageReference);
   const {
     draft,
     isDirty,
+    canUndo,
+    undo,
+    restoreDraft,
     previewModel,
     clientValidation,
     updateMaterial,
@@ -135,8 +198,65 @@ export default function RingConfiguration3DPage() {
     updateRingSize(String(next));
   };
 
+  // Restore temporary 3D draft saved before login / reload (when not editing an existing saved designId)
   useEffect(() => {
-    if (!options || mode !== 'MODEL' || !modelRef || targetDesignId) return;
+    if (targetDesignId) {
+      hasRestoredTempDraftRef.current = false;
+      setRestoredDraftNotice(false);
+      return;
+    }
+    const scopeKey = `3D:${mode === 'MODEL' && modelRef ? modelRef : 'BLANK'}`;
+    if (restoredForKeyRef.current === scopeKey) return;
+    restoredForKeyRef.current = scopeKey;
+    const stored = readLocalTempDraft({
+      renderMode: '3D',
+      modelRef: mode === 'MODEL' ? modelRef : null,
+    });
+    if (stored?.draft) {
+      hasRestoredTempDraftRef.current = true;
+      restoreDraft(stored.draft, { markDirty: true });
+      setRestoredDraftNotice(true);
+    } else {
+      hasRestoredTempDraftRef.current = false;
+      setRestoredDraftNotice(false);
+    }
+  }, [targetDesignId, mode, modelRef, restoreDraft]);
+
+  // Persist working 3D draft automatically while editing unsaved designs (survives Guest -> Login -> Return)
+  useEffect(() => {
+    if (targetDesignId || !isDirty) return undefined;
+    const timer = setTimeout(() => {
+      saveLocalTempDraft(
+        { renderMode: '3D', modelRef: mode === 'MODEL' ? modelRef : null },
+        draft,
+      );
+    }, 180);
+    return () => clearTimeout(timer);
+  }, [draft, isDirty, targetDesignId, mode, modelRef]);
+
+  const handleUndo = () => {
+    if (!canUndo) return false;
+    const ok = undo();
+    if (ok) {
+      setUndoAnnouncement(`${t.undoAnnounced} (${Date.now() % 1000})`);
+    }
+    return ok;
+  };
+
+  useCtrlZShortcut(handleUndo, !showSizeGuideModal && !showGuidelineTour);
+
+  const handleResetTempDraft = () => {
+    const selectedModel = mode === 'MODEL' && modelRef
+      ? options?.models?.find((m) => m.modelReference === modelRef)
+      : null;
+    hasRestoredTempDraftRef.current = false;
+    clearLocalTempDraft({ renderMode: '3D', modelRef: mode === 'MODEL' ? modelRef : null });
+    resetDraftFromModel(selectedModel && selectedModel.renderMode === '3D' ? selectedModel : null);
+    setRestoredDraftNotice(false);
+  };
+
+  useEffect(() => {
+    if (!options || mode !== 'MODEL' || !modelRef || targetDesignId || hasRestoredTempDraftRef.current) return;
     const selectedModel = options.models?.find((m) => m.modelReference === modelRef);
     if (!selectedModel) return;
     if (selectedModel.renderMode !== '3D') {
@@ -174,6 +294,12 @@ export default function RingConfiguration3DPage() {
 
   const handleSaveAndEvaluate = async () => {
     if (!isAuthenticated) {
+      if (!targetDesignId) {
+        saveLocalTempDraft(
+          { renderMode: '3D', modelRef: mode === 'MODEL' ? modelRef : null },
+          draft,
+        );
+      }
       const returnUrl = `${window.location.pathname}${window.location.search}`;
       navigate(`/login?returnTo=${encodeURIComponent(returnUrl)}`);
       return;
@@ -204,7 +330,10 @@ export default function RingConfiguration3DPage() {
       const snapshotUrl = captureSnapshotRef.current ? captureSnapshotRef.current() : null;
       const payload = getPayloadForSave(snapshotUrl);
       const saved = await executeSave(currentDesignId, payload, currentVersion, true);
-      navigate(`/design/rings/${encodeURIComponent(saved.designId)}`);
+      if (!targetDesignId) {
+        clearLocalTempDraft({ renderMode: '3D', modelRef: mode === 'MODEL' ? modelRef : null });
+      }
+      navigate(`/design/rings/${encodeURIComponent(saved.designId)}?saved=true`);
     } catch (err) {
       if (isEmailNotVerifiedError(err)) {
         openVerificationRequiredNotice();
@@ -223,7 +352,7 @@ export default function RingConfiguration3DPage() {
   if (optionsError || crossModeError) {
     return (
       <div className="ring-design-container">
-        <div className="ring-error-card" role="alert">{crossModeError || optionsError}</div>
+        <div className="ring-error-card" role="alert">{crossModeError || optionsError?.message || String(optionsError)}</div>
       </div>
     );
   }
@@ -238,8 +367,20 @@ export default function RingConfiguration3DPage() {
 
   return (
     <div className="ring-3d-redesign" data-testid="ring-configuration-3d-page">
-      {/* Sub Div 1: 3D Preview (col 1 - col 9 on Laptop) */}
+      {/* Sub Div 1: 3D Preview (col 1 - col 8 on Laptop) */}
       <div className="ring-3d-sub1" data-testid="ring-3d-sub1">
+        <button
+          type="button"
+          className="ring-3d-floating-back-btn"
+          onClick={() => navigate(`/workshops/${encodeURIComponent(packageReference)}/design`)}
+          data-testid="back-3d-btn"
+        >
+          <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: '1.05rem' }}>
+            arrow_back
+          </span>
+          <span>{tFn('back')}</span>
+        </button>
+
         {dragBlocked && (
           <div
             role="alert"
@@ -255,12 +396,20 @@ export default function RingConfiguration3DPage() {
           selectedGemstoneId={selectedGemstoneId}
           selectedEngravingKey={selectedEngravingKey}
           selectedSectorIndices={selectedSectorIndices}
-          onSelectGemstone={setSelectedGemstoneId}
-          onSelectEngraving={setSelectedEngravingKey}
+          onSelectGemstone={(id) => {
+            setSelectedGemstoneId(id);
+            if (id) setSelectedEngravingKey(null);
+          }}
+          onSelectEngraving={(key) => {
+            setSelectedEngravingKey(key);
+            if (key) setSelectedGemstoneId(null);
+          }}
           onGemstoneMove={moveGemstone}
-          onEngravingMove={moveEngravingTransform}
+          onEngravingMove={(id, isCustom, theta, vOffset) => moveEngravingTransform(id, isCustom, { theta, vOffset })}
+          onEngravingTransform={moveEngravingTransform}
           onDragBlockedChange={setDragBlocked}
           captureSnapshotRef={captureSnapshotRef}
+          demoControllerRef={demoControllerRef}
           height="100%"
         />
 
@@ -271,6 +420,19 @@ export default function RingConfiguration3DPage() {
           data-testid="open-summary-drawer-3d"
         >
           {lang === 'en' ? 'Summary' : 'Tóm tắt'}
+        </button>
+
+        <button
+          type="button"
+          className="ring-3d-guideline-trigger-pill"
+          onClick={() => setShowGuidelineTour(true)}
+          aria-label={tFn('guide3d.openAria')}
+          data-testid="open-guideline-tour-3d-btn"
+        >
+          <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: '1rem' }}>
+            help
+          </span>
+          <span>{tFn('guide3d.openBtn')}</span>
         </button>
 
         {summaryDrawerOpen && (
@@ -311,7 +473,9 @@ export default function RingConfiguration3DPage() {
             <div className="ring-3d-summary-row">
               <span className="ring-3d-summary-label">{t('threed.summaryStructure')}</span>
               <span className="ring-3d-summary-value">
-                {t('threed.summaryStructureValue', { count: draft.sectorCount, size: draft.ringSize, circ: previewModel.circumferenceMm })}
+                {lang === 'en' && draft.sectorCount === 1
+                  ? `1 sector · Size ${draft.ringSize} (${previewModel.circumferenceMm} mm)`
+                  : t('threed.summaryStructureValue', { count: draft.sectorCount, size: draft.ringSize, circ: previewModel.circumferenceMm })}
               </span>
             </div>
             <div className="ring-3d-summary-row">
@@ -335,21 +499,34 @@ export default function RingConfiguration3DPage() {
         </div>
       </div>
 
-      {/* Sub Div 2: Control Sidebar (col 10 - col 12 on Laptop) */}
+      {/* Sub Div 2: Control Sidebar (col 9 - col 12 on Laptop) */}
       <aside className="ring-3d-sub2" data-testid="ring-3d-sub2">
         {/* sub div 0: Sticky Action & Status Bar */}
         <div className="ring-3d-sub0" data-testid="ring-3d-sub0">
-          <div className="ring-3d-sub0-actions">
+          <div
+            className="ring-3d-sub0-actions"
+            role="toolbar"
+            aria-label={lang === 'en' ? '3D design toolbar actions' : 'Thanh công cụ thiết kế 3D'}
+          >
             <button
               type="button"
-              className="ring-btn-secondary ring-3d-back-btn"
-              onClick={() => navigate(`/workshops/${encodeURIComponent(packageReference)}/design`)}
+              className="ring-btn-secondary ring-undo-btn ring-3d-undo-btn"
+              aria-disabled={!canUndo}
+              onClick={() => {
+                if (canUndo) handleUndo();
+              }}
+              aria-label={t.undoAria}
+              title={t.undoAria}
+              data-testid="undo-design-3d-btn"
             >
-              ← {tFn('back')}
+              <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: '1.05rem', lineHeight: 1 }}>
+                undo
+              </span>
+              <span className="ring-3d-undo-label">{t.undoAction}</span>
             </button>
             <button
               type="button"
-              className="ring-btn-primary ring-3d-save-btn"
+              className="ring-btn-primary ring-3d-save-btn ring-3d-save-btn-three-fifths"
               disabled={saving || !clientValidation.isValid}
               onClick={handleSaveAndEvaluate}
               data-testid="save-and-evaluate-3d-btn"
@@ -357,17 +534,34 @@ export default function RingConfiguration3DPage() {
               {saving ? t.saving : t.saveAndEvaluate}
             </button>
           </div>
+          <span className="ring-visually-hidden" role="status" aria-live="polite" data-testid="undo-status-live-3d">
+            {undoAnnouncement ? t.undoAnnounced : ''}
+          </span>
 
-          <div className="ring-3d-sub0-meta">
-            <span className="ring-3d-studio-badge">
-              {t('threed.studioBadge', { count: draft.sectorCount })}
-            </span>
-            {isDirty && (
-              <span className="ring-status-badge ring-unsaved-badge" role="status" data-testid="unsaved-badge-3d">
-                {lang === 'en' ? 'Unsaved' : 'Chưa lưu'}
-              </span>
-            )}
-          </div>
+          {restoredDraftNotice && (
+            <div className="ring-thin-banner ring-thin-banner-info ring-temp-draft-banner ring-3d-temp-draft-banner" role="status" data-testid="temp-draft-restored-3d-banner">
+              <span>{t.tempDraftRestored}</span>
+              <div className="ring-temp-draft-banner-actions">
+                <button
+                  type="button"
+                  className="ring-temp-draft-reset-btn"
+                  onClick={handleResetTempDraft}
+                  data-testid="reset-temp-draft-3d-btn"
+                >
+                  {t.resetTempDraft}
+                </button>
+                <button
+                  type="button"
+                  className="ring-thin-banner-close"
+                  onClick={() => setRestoredDraftNotice(false)}
+                  aria-label={tFn('guide.close')}
+                  data-testid="dismiss-restored-draft-3d-btn"
+                >
+                  ×
+                </button>
+              </div>
+            </div>
+          )}
 
           {commandError && (
             <div className="ring-3d-inline-alert" role="alert">
@@ -377,14 +571,8 @@ export default function RingConfiguration3DPage() {
 
           {firstValidationMsg && (
             <div className="ring-3d-inline-alert" role="alert">
-              ⚠️ {firstValidationMsg}
+              {firstValidationMsg}
             </div>
-          )}
-
-          {!isAuthenticated && (
-            <p className="ring-3d-guest-hint">
-              {t('threed.guestSaveHint')}
-            </p>
           )}
         </div>
 
@@ -403,8 +591,10 @@ export default function RingConfiguration3DPage() {
               <span className="ring-3d-collapse-chevron" aria-hidden="true">{openSections.material ? '▾' : '▸'}</span>
               <h3 className="ring-3d-sub-heading">{lang === 'en' ? 'Material' : 'Chất liệu'}</h3>
             </div>
+            <RingTabHelpButton tabId="3d_material" tabLabel={lang === 'en' ? 'Material' : 'Chất liệu'} tFn={tFn} />
           </div>
-          {openSections.material && (
+          <div className={`ring-3d-collapse-body ${openSections.material ? 'is-open' : ''}`}>
+          <div className="ring-3d-collapse-inner">
           <div className="ring-3d-1col-list">
             {materials.map((m) => {
               const selected = draft.materialReference === m.reference;
@@ -442,7 +632,8 @@ export default function RingConfiguration3DPage() {
               );
             })}
           </div>
-          )}
+          </div>
+          </div>
         </section>
 
         {/* sub div 2: Ring Size & Profiles */}
@@ -460,18 +651,22 @@ export default function RingConfiguration3DPage() {
               <span className="ring-3d-collapse-chevron" aria-hidden="true">{openSections.profiles ? '▾' : '▸'}</span>
               <h3 className="ring-3d-sub-heading">{lang === 'en' ? 'Ring Size & Profiles' : 'Cỡ nhẫn & Dáng đai'}</h3>
             </div>
-            <button
-              type="button"
-              className="ring-size-guide-btn"
-              onClick={(e) => { e.stopPropagation(); setShowSizeGuideModal(true); }}
-              data-testid="open-size-guide-3d"
-            >
-              📏 {lang === 'en' ? 'Ring Size Guide' : 'Bảng quy đổi cỡ nhẫn'}
-            </button>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
+              <button
+                type="button"
+                className="ring-size-guide-btn"
+                onClick={(e) => { e.stopPropagation(); setShowSizeGuideModal(true); }}
+                data-testid="open-size-guide-3d"
+              >
+                <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: '0.95rem' }}>straighten</span>
+                <span>{lang === 'en' ? 'Size Guide' : 'Bảng size'}</span>
+              </button>
+              <RingTabHelpButton tabId="3d_profiles" tabLabel={lang === 'en' ? 'Ring Size & Profiles' : 'Cỡ nhẫn & Dáng đai'} tFn={tFn} />
+            </div>
           </div>
 
-          {openSections.profiles && (
-            <>
+          <div className={`ring-3d-collapse-body ${openSections.profiles ? 'is-open' : ''}`}>
+            <div className="ring-3d-collapse-inner">
               <div className="ring-3d-size-block">
                 <div className="ring-size-stepper-row">
                   <div className="ring-size-stepper">
@@ -525,12 +720,18 @@ export default function RingConfiguration3DPage() {
                 sectorCount={draft.sectorCount}
                 sectors={draft.sectors}
                 selectedIndices={selectedSectorIndices}
-                onSelectIndices={setSelectedSectorIndices}
+                onSelectIndices={(nextIndices) => {
+                  setSelectedSectorIndices(nextIndices);
+                  if (Array.isArray(nextIndices) && nextIndices.length === 1 && draft.sectorCount > 1) {
+                    const midTheta = ((nextIndices[0] + 0.5) * 2 * Math.PI) / draft.sectorCount;
+                    demoControllerRef.current?.focusTheta?.(midTheta);
+                  }
+                }}
                 onSetSectorCount={setSectorCount}
                 onUpdateSectors={updateSectorsBatch}
               />
-            </>
-          )}
+            </div>
+          </div>
         </section>
 
         {/* sub div 3: Gemstones */}
@@ -548,24 +749,28 @@ export default function RingConfiguration3DPage() {
               <span className="ring-3d-collapse-chevron" aria-hidden="true">{openSections.gemstones ? '▾' : '▸'}</span>
               <h3 className="ring-3d-sub-heading">{lang === 'en' ? 'Gemstones' : 'Đá quý'}</h3>
             </div>
-            <span className="ring-tooltip-trigger" tabIndex={0} aria-label={lang === 'en' ? 'Gemstone pricing info' : 'Thông tin giá đá quý'} onClick={(e) => e.stopPropagation()}>
-              ?
-              <span className="ring-tooltip-box ring-3d-tooltip-box">
-                {lang === 'en' ? 'Each gemstone adds 50,000 VND (max 10 stones, >= 5 mm apart).' : 'Mỗi viên đá tính thêm 50.000đ (tối đa 10 viên, cách nhau >= 5 mm).'}
-              </span>
-            </span>
+            <RingTabHelpButton tabId="3d_gemstones" tabLabel={lang === 'en' ? 'Gemstones' : 'Đá quý'} tFn={tFn} />
           </div>
-          {openSections.gemstones && (
-            <GemstoneControls3D
-              componentsOptions={components}
-              draft={draft}
-              selectedGemstoneId={selectedGemstoneId}
-              onSelectGemstone={setSelectedGemstoneId}
-              onAddGemstone={addGemstone}
-              onUpdateGemstoneRef={updateGemstoneReference}
-              onRemoveGemstone={removeGemstone}
-            />
-          )}
+          <div className={`ring-3d-collapse-body ${openSections.gemstones ? 'is-open' : ''}`}>
+            <div className="ring-3d-collapse-inner">
+              <GemstoneControls3D
+                componentsOptions={components}
+                draft={draft}
+                selectedGemstoneId={selectedGemstoneId}
+                onSelectGemstone={setSelectedGemstoneId}
+                onAddGemstone={(reference, maxQty) => {
+                  const res = addGemstone(reference, maxQty);
+                  if (res?.added && res?.gemstone) {
+                    setSelectedGemstoneId(res.gemstone.id);
+                    demoControllerRef.current?.focusTheta?.(res.gemstone.theta);
+                  }
+                  return res;
+                }}
+                onUpdateGemstoneRef={updateGemstoneReference}
+                onRemoveGemstone={removeGemstone}
+              />
+            </div>
+          </div>
         </section>
 
         {/* sub div 4: Decoratives */}
@@ -583,20 +788,17 @@ export default function RingConfiguration3DPage() {
               <span className="ring-3d-collapse-chevron" aria-hidden="true">{openSections.decoratives ? '▾' : '▸'}</span>
               <h3 className="ring-3d-sub-heading">{lang === 'en' ? 'Decoratives' : 'Chi tiết trang trí'}</h3>
             </div>
-            <span className="ring-tooltip-trigger" tabIndex={0} aria-label={lang === 'en' ? 'Decorative pricing info' : 'Thông tin giá chi tiết trang trí'} onClick={(e) => e.stopPropagation()}>
-              ?
-              <span className="ring-tooltip-box ring-3d-tooltip-box">
-                {lang === 'en' ? 'Each decorative attachment adds 100,000 VND.' : 'Mỗi chi tiết trang trí tính thêm 100.000đ.'}
-              </span>
-            </span>
+            <RingTabHelpButton tabId="3d_decoratives" tabLabel={lang === 'en' ? 'Decoratives' : 'Chi tiết trang trí'} tFn={tFn} />
           </div>
-          {openSections.decoratives && (
-            <AttachmentControls3D
-              attachmentOptions={attachments}
-              selectedAttachments={draft.attachments}
-              onToggleAttachment={toggleAttachment}
-            />
-          )}
+          <div className={`ring-3d-collapse-body ${openSections.decoratives ? 'is-open' : ''}`}>
+            <div className="ring-3d-collapse-inner">
+              <AttachmentControls3D
+                attachmentOptions={attachments}
+                selectedAttachments={draft.attachments}
+                onToggleAttachment={toggleAttachment}
+              />
+            </div>
+          </div>
         </section>
 
         {/* sub div 5: Engraving */}
@@ -612,27 +814,24 @@ export default function RingConfiguration3DPage() {
           >
             <div className="ring-3d-sub-heading-left">
               <span className="ring-3d-collapse-chevron" aria-hidden="true">{openSections.engraving ? '▾' : '▸'}</span>
-              <h3 className="ring-3d-sub-heading">{lang === 'en' ? 'Engraving' : 'Khắc chữ & Ký hiệu'}</h3>
+              <h3 className="ring-3d-sub-heading">{lang === 'en' ? 'Text Engraving' : 'Khắc chữ'}</h3>
             </div>
-            <span className="ring-tooltip-trigger" tabIndex={0} aria-label={lang === 'en' ? 'Engraving pricing info' : 'Thông tin giá khắc chữ'} onClick={(e) => e.stopPropagation()}>
-              ?
-              <span className="ring-tooltip-box ring-3d-tooltip-box">
-                {lang === 'en' ? 'Standard text/symbol engraving adds +80,000 VND.' : 'Khắc chữ & ký hiệu chuẩn tính phí +80.000đ.'}
-              </span>
-            </span>
+            <RingTabHelpButton tabId="3d_engraving" tabLabel={lang === 'en' ? 'Text Engraving' : 'Khắc chữ'} tFn={tFn} />
           </div>
-          {openSections.engraving && (
-            <EngravingControls3D
-              mode="engraving"
-              draft={draft}
-              selectedEngravingKey={selectedEngravingKey}
-              onSelectEngraving={setSelectedEngravingKey}
-              onUpdateEngraving={updateEngraving}
-              onMoveEngravingTransform={moveEngravingTransform}
-              onAutoPlaceOuterEngraving={autoPlaceOuterEngraving}
-              showSurfaceTextureWarning={previewModel.showSurfaceTextureWarning}
-            />
-          )}
+          <div className={`ring-3d-collapse-body ${openSections.engraving ? 'is-open' : ''}`}>
+            <div className="ring-3d-collapse-inner">
+              <EngravingControls3D
+                mode="engraving"
+                draft={draft}
+                selectedEngravingKey={selectedEngravingKey}
+                onSelectEngraving={setSelectedEngravingKey}
+                onUpdateEngraving={updateEngraving}
+                onMoveEngravingTransform={moveEngravingTransform}
+                onAutoPlaceOuterEngraving={autoPlaceOuterEngraving}
+                showSurfaceTextureWarning={previewModel.showSurfaceTextureWarning}
+              />
+            </div>
+          </div>
         </section>
 
         {/* sub div 6: Laser Images */}
@@ -650,26 +849,24 @@ export default function RingConfiguration3DPage() {
               <span className="ring-3d-collapse-chevron" aria-hidden="true">{openSections.laser ? '▾' : '▸'}</span>
               <h3 className="ring-3d-sub-heading">{lang === 'en' ? 'Laser Images' : 'Khắc ảnh Laser'}</h3>
             </div>
-            <span className="ring-tooltip-trigger" tabIndex={0} aria-label={lang === 'en' ? 'Laser image pricing info' : 'Thông tin giá khắc ảnh laser'} onClick={(e) => e.stopPropagation()}>
-              ?
-              <span className="ring-tooltip-box ring-3d-tooltip-box">
-                {lang === 'en' ? 'Custom laser image engraving adds +100,000 VND per image (max 2).' : 'Khắc ảnh laser tính phí +100.000đ/ảnh (tối đa 2 ảnh).'}
-              </span>
-            </span>
+            <RingTabHelpButton tabId="3d_laser" tabLabel={lang === 'en' ? 'Laser Images' : 'Khắc ảnh Laser'} tFn={tFn} />
           </div>
-          {openSections.laser && (
-            <EngravingControls3D
-              mode="laser"
-              draft={draft}
-              selectedEngravingKey={selectedEngravingKey}
-              onSelectEngraving={setSelectedEngravingKey}
-              onUpdateEngraving={updateEngraving}
-              onMoveEngravingTransform={moveEngravingTransform}
-              onAutoPlaceOuterEngraving={autoPlaceOuterEngraving}
-              showSurfaceTextureWarning={previewModel.showSurfaceTextureWarning}
-            />
-          )}
+          <div className={`ring-3d-collapse-body ${openSections.laser ? 'is-open' : ''}`}>
+            <div className="ring-3d-collapse-inner">
+              <EngravingControls3D
+                mode="laser"
+                draft={draft}
+                selectedEngravingKey={selectedEngravingKey}
+                onSelectEngraving={setSelectedEngravingKey}
+                onUpdateEngraving={updateEngraving}
+                onMoveEngravingTransform={moveEngravingTransform}
+                onAutoPlaceOuterEngraving={autoPlaceOuterEngraving}
+                showSurfaceTextureWarning={previewModel.showSurfaceTextureWarning}
+              />
+            </div>
+          </div>
         </section>
+        <div className="ring-3d-sub2-end-spacer" aria-hidden="true" />
       </aside>
 
       {/* Size Guide Modal */}
@@ -714,6 +911,15 @@ export default function RingConfiguration3DPage() {
           </div>
         </div>
       )}
+
+      <Ring3dGuidelineTour
+        isOpen={showGuidelineTour}
+        onClose={closeGuidelineTour}
+        demoControllerRef={demoControllerRef}
+        onFocusSection={handleFocusTourSection}
+        onRestoreSections={handleRestoreTourSections}
+        tFn={tFn}
+      />
     </div>
   );
 }

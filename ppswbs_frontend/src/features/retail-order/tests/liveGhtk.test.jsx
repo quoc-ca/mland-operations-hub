@@ -83,4 +83,50 @@ describe('Live GHTK shipments (Session 2026-12-11)', () => {
     await waitFor(() => expect(screen.getByText('Mã vận đơn GHTK: S23174273.HN4-A8.1')).toBeInTheDocument());
     expect(screen.getByText('GHTK dự kiến giao: Chiều 2026-12-11')).toBeInTheDocument();
   });
+
+  // Session 2026-12-19: what GHTK reports is shown on both sides, and the Staff page reads it again on its own.
+
+  it('tells Staff that GHTK could not deliver instead of saying GHTK is delivering', async () => {
+    renderStaff([ghtkRow('HANDED_TO_CARRIER', { live: true, label: 'S1.A1.9', statusCode: 9, statusAt: '2026-12-19T08:00:00Z',
+      creationState: 'CREATED' })]);
+
+    const card = (await screen.findByText('ML-g1')).closest('article');
+    const note = within(card).getByText(/GHTK báo: Không giao được hàng/);
+    expect(note).toHaveClass('warn');
+    expect(note).toHaveTextContent('GHTK sẽ giao lại hoặc hoàn hàng về shop');
+    expect(within(card).queryByText('GHTK đang giao hàng.')).toBeNull();
+  });
+
+  it('keeps the stage line when there is no GHTK status (simulated carrier)', async () => {
+    renderStaff([ghtkRow('HANDED_TO_CARRIER', null)]);
+
+    const card = (await screen.findByText('ML-g1')).closest('article');
+    expect(within(card).getByText('GHTK đang giao hàng.')).toBeInTheDocument();
+  });
+
+  it('reads the parcels again when Staff come back to the tab and shows GHTK\'s new status', async () => {
+    const rows = [ghtkRow('HANDED_TO_CARRIER', { live: true, label: 'S1.A1.9', statusCode: 4, creationState: 'CREATED' })];
+    const calls = renderStaff(rows);
+    const card = (await screen.findByText('ML-g1')).closest('article');
+    expect(within(card).getByText(/GHTK báo: Đang giao hàng/)).toBeInTheDocument();
+    const reads = () => calls.filter(call => call.path === '/api/v1/staff/retail-pickups').length;
+    const before = reads();
+
+    rows[0] = ghtkRow('HANDED_TO_CARRIER', { live: true, label: 'S1.A1.9', statusCode: 9, creationState: 'CREATED' });
+    fireEvent.focus(window);
+
+    expect(await screen.findByText(/GHTK báo: Không giao được hàng/)).toBeInTheDocument();
+    expect(reads()).toBe(before + 1);
+  });
+
+  it('gives the Member GHTK\'s status in plain words and leaves out a code it does not know', async () => {
+    const { rerender } = render(<I18nProvider initialLanguage="vi"><MemberDeliveryLines delivery={{ method: 'GHTK', fee: '30000',
+      trackingNumber: 'S1.A1.9', ghtkStatusCode: 9, ghtkStatusAt: '2026-12-19T08:00:00Z', failures: [] }} /></I18nProvider>);
+    await waitFor(() => expect(screen.getByText(/Trạng thái GHTK: Chưa giao được hàng, GHTK sẽ giao lại hoặc hoàn về cửa hàng/)).toBeInTheDocument());
+
+    rerender(<I18nProvider initialLanguage="vi"><MemberDeliveryLines delivery={{ method: 'GHTK', fee: '30000',
+      trackingNumber: 'S1.A1.9', ghtkStatusCode: 45, failures: [] }} /></I18nProvider>);
+    await waitFor(() => expect(screen.queryByText(/Trạng thái GHTK/)).toBeNull());
+    expect(screen.getByText('Mã vận đơn GHTK: S1.A1.9')).toBeInTheDocument();
+  });
 });

@@ -80,7 +80,7 @@ describe('Member order card review action', () => {
     renderWithSources([order('A1', 'DELIVERED')], [line('A1', { alreadyReviewed: true, reviewId: 'r1' })]);
 
     const card = (await screen.findByText('Nhẫn bạc cành lá citrine')).closest('article');
-    expect(await within(card).findByRole('link', { name: 'Xem đánh giá' })).toHaveAttribute('href', '/reviews?tab=reviewed');
+    expect(await within(card).findByRole('link', { name: 'Xem đánh giá' })).toHaveAttribute('href', '/member/reviews?tab=reviewed');
     expect(within(card).queryByRole('link', { name: 'Đánh giá' })).toBeNull();
   });
 

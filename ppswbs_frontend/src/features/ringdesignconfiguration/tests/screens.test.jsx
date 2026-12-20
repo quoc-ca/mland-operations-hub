@@ -120,32 +120,54 @@ describe('Feature-012 Workshop Ring Design Configuration Screens', () => {
   };
 
   describe('RingDesignEntryPage (/design/rings)', () => {
-    it('renders disclaimer banner and 3 starting option cards', async () => {
+    it('asks 2D vs 3D familiarity on first visit, persists choice to localStorage, and orders boxes with labels', async () => {
+      window.localStorage.removeItem('ppswbs_ring_entry_env_pref_v1');
+      const user = userEvent.setup();
       open('/design/rings', { session: fakeSession('signed-out') });
 
       expect(await screen.findByTestId('ring-design-entry-page')).toBeInTheDocument();
-      expect(screen.getByText(/Thiết kế nhẫn áp dụng cho buổi chế tác Workshop/)).toBeInTheDocument();
-      expect(screen.getByTestId('entry-models-card')).toBeInTheDocument();
+      expect(screen.getByText('Chào mừng tới Thiết kế nhẫn')).toBeInTheDocument();
+      expect(screen.getByTestId('entry-env-question')).toBeInTheDocument();
+      expect(screen.queryByTestId('entry-2d-card')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('entry-history-link')).not.toBeInTheDocument();
+
+      await user.click(screen.getByTestId('entry-env-choice-2d'));
+      await waitFor(() => {
+        expect(screen.getByTestId('entry-cards-container')).toBeInTheDocument();
+      });
+      expect(window.localStorage.getItem('ppswbs_ring_entry_env_pref_v1')).toBe('2D');
+      expect(screen.getByTestId('entry-slot-label-0')).toHaveTextContent('Chúng tôi gợi ý bạn');
+      expect(screen.getByTestId('entry-slot-label-1')).toHaveTextContent('Có thể trải nghiệm thêm');
       expect(screen.getByTestId('entry-2d-card')).toBeInTheDocument();
       expect(screen.getByTestId('entry-3d-card')).toBeInTheDocument();
     });
 
-    it('navigates to model selection page with 2D/3D tabs when clicking suggested models card', async () => {
+    it('skips question when preference is saved, shows ring design history link when signed in, and navigates to /design/rings/models', async () => {
+      window.localStorage.setItem('ppswbs_ring_entry_env_pref_v1', '3D');
       const user = userEvent.setup();
-      const { router } = open('/design/rings', { session: fakeSession('signed-out') });
+      const { router } = open('/design/rings', { session: fakeSession('signed-in') });
 
-      await user.click(screen.getByTestId('entry-models-start-btn'));
+      expect(await screen.findByTestId('entry-cards-container')).toBeInTheDocument();
+      expect(screen.queryByTestId('entry-env-question')).not.toBeInTheDocument();
+      expect(screen.getByTestId('entry-slot-label-0')).toHaveTextContent('Chúng tôi gợi ý bạn');
+      expect(screen.getByTestId('entry-slot-label-1')).toHaveTextContent('Có thể trải nghiệm thêm');
+      expect(screen.getByTestId('entry-history-link')).toHaveAttribute('href', '/my/designs');
+
+      await user.click(screen.getByTestId('entry-models-card'));
       expect(router.state.location.pathname).toBe('/design/rings/models');
+      window.localStorage.removeItem('ppswbs_ring_entry_env_pref_v1');
     });
 
     it('navigates to blank configurator when selecting 2D Design card', async () => {
+      window.localStorage.setItem('ppswbs_ring_entry_env_pref_v1', '2D');
       const user = userEvent.setup();
       const { router } = open('/design/rings', { session: fakeSession('signed-out') });
 
-      await user.click(screen.getByTestId('entry-2d-start-btn'));
+      await user.click(await screen.findByTestId('entry-2d-start-btn'));
 
       expect(router.state.location.pathname).toBe('/design/rings/configure');
       expect(router.state.location.search).toBe('?mode=BLANK');
+      window.localStorage.removeItem('ppswbs_ring_entry_env_pref_v1');
     });
   });
 
@@ -404,7 +426,7 @@ describe('Feature-012 Workshop Ring Design Configuration Screens', () => {
       expect(screen.getByText('350.000 ₫')).toBeInTheDocument();
       expect(screen.getByText('3.5')).toBeInTheDocument();
       expect(screen.getByTestId('difficulty-badge')).toHaveTextContent('Trung bình');
-      expect(screen.getByTestId('difficulty-note')).toHaveTextContent('Trung bình');
+      expect(screen.queryByTestId('difficulty-note')).not.toBeInTheDocument();
       expect(screen.getByTestId('proceed-booking-btn')).toBeInTheDocument();
     });
 
@@ -425,8 +447,8 @@ describe('Feature-012 Workshop Ring Design Configuration Screens', () => {
       expect(await screen.findByTestId('design-evaluation-page')).toBeInTheDocument();
       expect(screen.getByText('9.4')).toBeInTheDocument();
       expect(screen.getByTestId('difficulty-badge')).toHaveTextContent('Rất khó');
-      expect(screen.getByTestId('difficulty-note')).toHaveTextContent('Khuyến cáo người dùng đổi lại mẫu thiết kế');
-      expect(screen.getByTestId('difficulty-very-hard-warning')).toBeInTheDocument();
+      expect(screen.queryByTestId('difficulty-note')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('difficulty-very-hard-warning')).not.toBeInTheDocument();
     });
 
     it('navigates to workshops page when clicking proceed to booking', async () => {

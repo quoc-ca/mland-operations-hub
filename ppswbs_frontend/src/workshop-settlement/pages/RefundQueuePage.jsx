@@ -10,9 +10,15 @@ import { bankLabel } from '../bankList';
 import { OpsPage } from '../OpsPage';
 import { useEnumLabel, useFormat, useT } from '../../shared/i18n/I18nProvider';
 import { messages } from '../messages';
+import {
+  isValidAccountNumber,
+  isValidHolderName,
+  sanitizeAccountNumber,
+  sanitizeHolderName,
+} from '../refundAccountValidation';
 import { AccountReviewStep, ProblemNotice, ReasonDialog, asList } from '../ui';
 
-const RETURNABLE = ['PENDING_APPROVAL', 'PENDING_TRANSFER', 'PENDING_RECONCILIATION'];
+const RETURNABLE = ['PENDING_APPROVAL', 'PENDING_TRANSFER'];
 const RECEIPT_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const RECEIPT_MAX_BYTES = 5000000;
 const RECEIPT_PROBLEMS = ['RECEIPT_IMAGE_TYPE_UNSUPPORTED', 'RECEIPT_IMAGE_TOO_LARGE', 'RECEIPT_STORAGE_UNAVAILABLE'];
@@ -36,6 +42,7 @@ export default function RefundQueuePage() {
   const setStatus = value => setUrlFilters({ status: value });
   const [selected, setSelected] = useState(null);
   const [account, setAccount] = useState({ bankCode: '', accountNumber: '', holderName: '' });
+  const [accountErrors, setAccountErrors] = useState({ accountNumber: '', holderName: '' });
   const [transfer, setTransfer] = useState({ bankTransactionReference: '', proofReference: '' });
   const [receiptFile, setReceiptFile] = useState(null);
   const [receiptError, setReceiptError] = useState('');
@@ -73,13 +80,34 @@ export default function RefundQueuePage() {
     return out;
   };
 
-  const reviewAccount = event => { event.preventDefault(); setConfirmed(false); setReviewing(true); };
+  const handleAccountNumberChange = event => {
+    const { value, rejected } = sanitizeAccountNumber(event.target.value);
+    setAccount(v => ({ ...v, accountNumber: value }));
+    setAccountErrors(e => ({ ...e, accountNumber: rejected ? t('ra.err.accountDigitsOnly') : '' }));
+  };
+  const handleHolderNameChange = event => {
+    const { value, rejected } = sanitizeHolderName(event.target.value);
+    setAccount(v => ({ ...v, holderName: value }));
+    setAccountErrors(e => ({ ...e, holderName: rejected ? t('ra.err.holderAsciiOnly') : '' }));
+  };
+  const accountReady = account.bankCode.trim()
+    && isValidAccountNumber(account.accountNumber)
+    && isValidHolderName(account.holderName);
+  const reviewAccount = event => {
+    event.preventDefault();
+    const accountErr = isValidAccountNumber(account.accountNumber) ? '' : t('ra.err.accountDigitsOnly');
+    const holderErr = isValidHolderName(account.holderName) ? '' : t('ra.err.holderAsciiOnly');
+    setAccountErrors({ accountNumber: accountErr, holderName: holderErr });
+    if (accountErr || holderErr || !account.bankCode.trim()) return;
+    setConfirmed(false);
+    setReviewing(true);
+  };
   const enterAccount = async () => {
     const out = await act(key => api.putRefundAccount(refund.refundId, {
       bankCode: account.bankCode.trim(), accountNumber: account.accountNumber.trim(), holderName: account.holderName.trim(),
       accountDetailsConfirmed: confirmed,
     }, key), t('refund.msg.accountRecorded'));
-    if (out.ok) { setAccount({ bankCode: '', accountNumber: '', holderName: '' }); setReviewing(false); setConfirmed(false); }
+    if (out.ok) { setAccount({ bankCode: '', accountNumber: '', holderName: '' }); setAccountErrors({ accountNumber: '', holderName: '' }); setReviewing(false); setConfirmed(false); }
   };
 
   const reveal = async () => {
@@ -176,9 +204,11 @@ export default function RefundQueuePage() {
             ) : (
             <form className="wsp-form" aria-label={t('refund.counterAccountAria')} onSubmit={reviewAccount}>
               <label>{t('refund.bankCode')}<BankSelect value={account.bankCode} placeholder={t('refund.bankPlaceholder')} onChange={bankCode => setAccount(v => ({ ...v, bankCode }))} /></label>
-              <label>{t('refund.accountNumber')}<input inputMode="numeric" autoComplete="off" value={account.accountNumber} maxLength={32} onChange={event => setAccount(v => ({ ...v, accountNumber: event.target.value }))} /></label>
-              <label>{t('refund.holderLabel')}<input autoComplete="off" value={account.holderName} maxLength={128} onChange={event => setAccount(v => ({ ...v, holderName: event.target.value }))} /></label>
-              <button className="button primary" type="submit" disabled={command.pending || !account.bankCode.trim() || !account.accountNumber.trim() || !account.holderName.trim()}>{t('refund.reviewDetails')}</button>
+              <label>{t('refund.accountNumber')}<input inputMode="numeric" pattern="[0-9]*" autoComplete="off" value={account.accountNumber} maxLength={32} aria-invalid={accountErrors.accountNumber ? 'true' : undefined} onChange={handleAccountNumberChange} /></label>
+              {accountErrors.accountNumber && <p className="field-error" role="alert">{accountErrors.accountNumber}</p>}
+              <label>{t('refund.holderLabel')}<input autoComplete="off" value={account.holderName} maxLength={128} aria-invalid={accountErrors.holderName ? 'true' : undefined} onChange={handleHolderNameChange} /></label>
+              {accountErrors.holderName && <p className="field-error" role="alert">{accountErrors.holderName}</p>}
+              <button className="button primary" type="submit" disabled={command.pending || !accountReady}>{t('refund.reviewDetails')}</button>
             </form>
             )}
             <div className="ops-actions">

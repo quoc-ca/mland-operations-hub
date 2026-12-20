@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useMemo } from 'react';
-import { useParams, useNavigate } from 'react-router';
+import { useParams, useNavigate, useSearchParams } from 'react-router';
 import { useWorkshopRingDesignApi, getStoredGuestSession } from '../api/useWorkshopRingDesignApi';
 import { useWorkshopDesignCommand } from '../application/useWorkshopDesignCommand';
 import { useAuth } from '../../../shared/auth/AuthProvider';
@@ -20,8 +20,21 @@ import { getErrorMessage } from '../domain/designErrors';
 import { messages } from '../messages';
 import '../ring-design.css';
 
+function hasVietnameseDiacritics(value) {
+  return typeof value === 'string' && /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i.test(value);
+}
+
+function localizeRecommendationText(text, lang, enFallback) {
+  if (lang !== 'en') return text || '';
+  if (!text) return enFallback;
+  if (hasVietnameseDiacritics(text)) return enFallback;
+  return text;
+}
+
 export default function DesignEvaluationPage() {
   const { packageReference, designId } = useParams();
+  const [searchParams] = useSearchParams();
+  const isJustSaved = searchParams.get('saved') === 'true';
   const navigate = useNavigate();
   const { status, userId } = useAuth();
   const isAuthenticated = status === 'signed-in' || Boolean(userId);
@@ -88,8 +101,20 @@ export default function DesignEvaluationPage() {
         packageName: null,
         isTooRisky: true,
         noMappedPackage: false,
-        reason: evalData.recommendationReason || 'Mẫu nhẫn quá rủi ro để người dùng tự tay chế tạo',
-        note: evalData.materialDisclosure || 'Độ khó kỹ thuật vượt quá khả năng thực hiện an toàn tại workshop thủ công. Quý khách vui lòng gửi yêu cầu thiết kế riêng để nghệ nhân Mland gia công chuyên nghiệp.',
+        reason: localizeRecommendationText(
+          evalData.recommendationReason,
+          lang,
+          lang === 'en'
+            ? 'This ring design is too complex to craft safely in a self-guided manual workshop.'
+            : 'Mẫu nhẫn quá rủi ro để người dùng tự tay chế tạo'
+        ),
+        note: localizeRecommendationText(
+          evalData.materialDisclosure,
+          lang,
+          lang === 'en'
+            ? 'Technical complexity exceeds manual workshop safety thresholds. Please submit a custom design request so Mland artisans can craft it for you.'
+            : 'Độ khó kỹ thuật vượt quá khả năng thực hiện an toàn tại workshop thủ công. Quý khách vui lòng gửi yêu cầu thiết kế riêng để nghệ nhân Mland gia công chuyên nghiệp.'
+        ),
       };
     }
 
@@ -100,8 +125,22 @@ export default function DesignEvaluationPage() {
         packageName: null,
         isTooRisky: false,
         noMappedPackage: true,
-        reason: evalData.recommendationReason || 'Hiện chưa có gói workshop tự làm được cấu hình cho mức độ khó này.',
-        note: evalData.materialDisclosure || null,
+        reason: localizeRecommendationText(
+          evalData.recommendationReason,
+          lang,
+          lang === 'en'
+            ? 'This difficulty level does not currently have a mapped workshop package open for booking; please explore our general workshop packages.'
+            : 'Hiện chưa có gói workshop tự làm được cấu hình cho mức độ khó này.'
+        ),
+        note: evalData.materialDisclosure
+          ? localizeRecommendationText(
+              evalData.materialDisclosure,
+              lang,
+              lang === 'en'
+                ? 'Material weight or crafting difficulty advisory applies to this configuration.'
+                : evalData.materialDisclosure
+            )
+          : null,
       };
     }
 
@@ -122,10 +161,24 @@ export default function DesignEvaluationPage() {
       packageName: matched?.name || ref,
       isTooRisky: false,
       noMappedPackage: false,
-      reason: matched?.description || evalData.recommendationReason || '',
-      note: evalData.materialDisclosure || null,
+      reason: localizeRecommendationText(
+        matched?.description || evalData.recommendationReason || '',
+        lang,
+        lang === 'en'
+          ? `Recommended workshop package matching difficulty level ${difficultyLevel}.`
+          : (matched?.description || evalData.recommendationReason || '')
+      ),
+      note: evalData.materialDisclosure
+        ? localizeRecommendationText(
+            evalData.materialDisclosure,
+            lang,
+            lang === 'en'
+              ? 'Material weight or crafting difficulty advisory applies to this configuration.'
+              : evalData.materialDisclosure
+          )
+        : null,
     };
-  }, [design, publishedPackages]);
+  }, [design, publishedPackages, lang]);
 
   const handleArchive = async () => {
     if (isAuthenticated) {
@@ -158,7 +211,13 @@ export default function DesignEvaluationPage() {
   if (!isAuthenticated && status !== 'loading') {
     return (
       <div className="ring-design-container">
-        <RequireSession requiredText="Vui lòng đăng nhập để xem thông tin mẫu thiết kế đã lưu." />
+        <RequireSession
+          requiredText={
+            lang === 'en'
+              ? 'Please sign in to view your saved ring design.'
+              : 'Vui lòng đăng nhập để xem thông tin mẫu thiết kế đã lưu.'
+          }
+        />
       </div>
     );
   }
@@ -166,7 +225,7 @@ export default function DesignEvaluationPage() {
   if (loading) {
     return (
       <div className="ring-design-container" style={{ textAlign: 'center', padding: '4rem' }}>
-        <p>Đang tải kết quả thẩm định thiết kế...</p>
+        <p>{lang === 'en' ? 'Loading design evaluation results...' : 'Đang tải kết quả thẩm định thiết kế...'}</p>
       </div>
     );
   }
@@ -193,8 +252,8 @@ export default function DesignEvaluationPage() {
   const evaluationMetricsBlock = (
     <div className="ring-section-card">
       <h2 className="ring-section-title">{t('eval.metricsHeading')}</h2>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '1rem', marginTop: '1rem' }}>
-        <div style={{ background: '#f8fafc', padding: '1.25rem', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(180px, 100%), 1fr))', gap: '1rem', marginTop: '1rem' }}>
+        <div style={{ background: '#f8fafc', padding: '1.25rem', borderRadius: '8px', border: '1px solid #e2e8f0', minWidth: 0 }}>
           <div style={{ fontSize: '0.85rem', color: '#64748b', marginBottom: '0.35rem' }}>
             {t.estimatedPriceLabel}
           </div>
@@ -211,7 +270,7 @@ export default function DesignEvaluationPage() {
         {(() => {
           const effExcessCost = Number(evalData.excessMaterialCost || previewModel.excessMaterialCost || 0);
           return (
-            <div style={{ background: '#f8fafc', padding: '1.25rem', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
+            <div style={{ background: '#f8fafc', padding: '1.25rem', borderRadius: '8px', border: '1px solid #e2e8f0', minWidth: 0 }}>
               <div style={{ fontSize: '0.85rem', color: '#64748b', marginBottom: '0.35rem' }}>
                 {t.weightSummary}
               </div>
@@ -231,17 +290,19 @@ export default function DesignEvaluationPage() {
 
         {(() => {
           const diffMeta = getDifficultyMeta(evalData.difficultyScore, t);
-          const levelLabel = evalData.difficultyLevel ? (t(`difficulty.${evalData.difficultyLevel}`) || diffMeta.label) : diffMeta.label;
+          const rawDiffKey = evalData.difficultyLevel ? `difficulty.${evalData.difficultyLevel}` : '';
+          const translatedDiff = rawDiffKey ? t(rawDiffKey) : '';
+          const levelLabel = translatedDiff && translatedDiff !== rawDiffKey ? translatedDiff : diffMeta.label;
           return (
             <div
-              style={{ background: '#f8fafc', padding: '1.25rem', borderRadius: '8px', border: '1px solid #e2e8f0' }}
+              style={{ background: '#f8fafc', padding: '1.25rem', borderRadius: '8px', border: '1px solid #e2e8f0', minWidth: 0 }}
               data-testid="evaluation-difficulty-card"
             >
               <div style={{ fontSize: '0.85rem', color: '#64748b', marginBottom: '0.35rem' }}>
                 {t.difficultyLabel}
               </div>
-              <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.5rem' }}>
-                <span style={{ fontSize: '1.5rem', fontWeight: 700, color: '#0f172a' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '0.4rem' }}>
+                <span style={{ fontSize: '1.5rem', fontWeight: 700, color: '#0f172a', lineHeight: 1.15 }}>
                   {diffMeta.score}
                 </span>
                 <span
@@ -250,7 +311,7 @@ export default function DesignEvaluationPage() {
                     fontWeight: 600,
                     color: diffMeta.badgeColor,
                     backgroundColor: diffMeta.badgeBg,
-                    padding: '0.15rem 0.5rem',
+                    padding: '0.2rem 0.55rem',
                     borderRadius: '4px',
                   }}
                   data-testid="difficulty-badge"
@@ -258,37 +319,6 @@ export default function DesignEvaluationPage() {
                   {levelLabel}
                 </span>
               </div>
-              <div style={{ fontSize: '0.75rem', color: '#475569', marginTop: '0.35rem', lineHeight: 1.4 }} data-testid="difficulty-note">
-                {diffMeta.isVeryHard ? (
-                  <span style={{ color: '#b91c1c', fontWeight: 600 }}>
-                    ⚠️ {t('eval.note')}: {diffMeta.note}
-                  </span>
-                ) : (
-                  <span>{t('eval.note')}: {diffMeta.note}</span>
-                )}
-              </div>
-              {evalData.rulesVersion && (
-                <div style={{ fontSize: '0.7rem', color: '#94a3b8', marginTop: '0.25rem' }}>
-                  {t.rulesVersionLabel}: {evalData.rulesVersion}
-                </div>
-              )}
-              {diffMeta.isVeryHard && (
-                <div
-                  style={{
-                    marginTop: '0.6rem',
-                    padding: '0.5rem 0.75rem',
-                    background: '#fef2f2',
-                    border: '1px solid #fecaca',
-                    borderRadius: '6px',
-                    color: '#991b1b',
-                    fontSize: '0.75rem',
-                    lineHeight: 1.4,
-                  }}
-                  data-testid="difficulty-very-hard-warning"
-                >
-                  💡 <strong>{t('eval.advicePrefix')}</strong> {diffMeta.advice}
-                </div>
-              )}
             </div>
           );
         })()}
@@ -300,19 +330,31 @@ export default function DesignEvaluationPage() {
     <div className="ring-design-container ring-eval-page" data-testid="design-evaluation-page">
       {/* DIV 0: Header */}
       <div className="ring-design-header">
-        <div style={{ marginBottom: '0.75rem' }}>
+        <div className="ring-eval-top-nav">
           <button
             type="button"
             className="ring-back-btn"
             onClick={() => navigate('/my/designs')}
             data-testid="eval-back-to-list-btn"
           >
-            <span aria-hidden="true">←</span>{' '}
+            <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: '1.05rem', lineHeight: 1 }}>
+              arrow_back
+            </span>
             <span>{lang === 'en' ? 'Back to Designs List' : 'Quay lại danh sách'}</span>
           </button>
         </div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}>
-          <div>
+        {isJustSaved && (
+          <div className="ring-eval-just-saved-banner" role="status" data-testid="eval-just-saved-banner">
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem' }}>
+              <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: '1.1rem', lineHeight: 1 }}>
+                check_circle
+              </span>
+              <span>{t.designSavedSuccess}</span>
+            </span>
+          </div>
+        )}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem', minWidth: 0, maxWidth: '100%' }}>
+          <div style={{ minWidth: 0, maxWidth: '100%' }}>
             <h1 className="ring-design-title">{t.evaluationTitle}</h1>
             <p className="ring-design-subtitle">
               {t('eval.designCode')}: <strong>{design?.designId}</strong> · {t('versionLabel')} {design?.designVersion}
@@ -323,10 +365,6 @@ export default function DesignEvaluationPage() {
               {statusLabel(design?.status)}
             </span>
           </div>
-        </div>
-        <div className="ring-notice-banner" role="note">
-          <span>ℹ️</span>
-          <span>{t.advisoryWarning}</span>
         </div>
       </div>
 
@@ -415,44 +453,43 @@ export default function DesignEvaluationPage() {
             }}
             data-testid="too-risky-recommendation-card"
           >
-            <div style={{ fontWeight: 700, fontSize: '1rem', color: '#991b1b', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-              ⚠️ Cảnh báo độ khó chế tác
+            <div style={{ fontWeight: 700, fontSize: '1rem', color: '#991b1b', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+              <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: '1.15rem', lineHeight: 1 }}>
+                warning
+              </span>
+              <span>{lang === 'en' ? 'Craftsmanship Difficulty Warning' : 'Cảnh báo độ khó chế tác'}</span>
             </div>
             <div
               style={{
                 fontSize: '0.9rem',
                 color: '#991b1b',
-                fontWeight: 600,
+                fontWeight: 500,
                 lineHeight: 1.45,
               }}
               data-testid="recommended-workshop-reason"
             >
-              {recommendation.reason}
+              {recommendation.reason || (lang === 'en'
+                ? 'This design exceeds the safe difficulty threshold for self-crafting; please submit a custom request.'
+                : 'Thiết kế vượt ngưỡng độ khó an toàn của workshop tự chế tác; vui lòng gửi yêu cầu chế tác riêng.')}
             </div>
-            {recommendation.note && (
-              <div
-                style={{
-                  fontSize: '0.8rem',
-                  color: '#7f1d1d',
-                  lineHeight: 1.4,
-                }}
-                data-testid="recommended-workshop-note"
-              >
-                {recommendation.note}
-              </div>
-            )}
             <div>
               <button
                 type="button"
                 className="ring-btn-secondary"
                 style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.35rem',
                   color: '#0284c7',
                   borderColor: '#bae6fd',
                   backgroundColor: '#ffffff',
                 }}
                 onClick={() => navigate(`/design-requests/new?designReference=${encodeURIComponent(designId)}`)}
               >
-                Gửi yêu cầu thiết kế cho mẫu này →
+                <span>{lang === 'en' ? 'Submit custom design request for this ring' : 'Gửi yêu cầu thiết kế cho mẫu này'}</span>
+                <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: '1rem', lineHeight: 1 }}>
+                  arrow_forward
+                </span>
               </button>
             </div>
           </div>
@@ -494,7 +531,7 @@ export default function DesignEvaluationPage() {
                 }}
                 data-testid="recommended-workshop-note"
               >
-                ⚠️ Ghi chú: {recommendation.note}
+                {lang === 'en' ? '⚠️ Note:' : '⚠️ Ghi chú:'} {recommendation.note}
               </p>
             )}
           </div>
@@ -541,7 +578,7 @@ export default function DesignEvaluationPage() {
                 }}
                 data-testid="recommended-workshop-note"
               >
-                ⚠️ Ghi chú: {recommendation.note}
+                {lang === 'en' ? '⚠️ Note:' : '⚠️ Ghi chú:'} {recommendation.note}
               </p>
             )}
           </div>
@@ -559,7 +596,9 @@ export default function DesignEvaluationPage() {
               <span className="ring-summary-label">{t.shapeSummary}</span>
               <span className="ring-summary-value">
                 {is3dMode
-                  ? t('eval.design3dBadge', { count: previewModel.sectorCount })
+                  ? (lang === 'en' && previewModel.sectorCount === 1
+                    ? '3D Design (1 sector)'
+                    : t('eval.design3dBadge', { count: previewModel.sectorCount }))
                   : previewModel.shape?.label}
               </span>
             </div>
@@ -655,7 +694,7 @@ export default function DesignEvaluationPage() {
                 )}
                 {previewModel.standardEngravingCost > 0 && (
                   <span style={{ fontSize: '0.8rem', color: '#0369a1', display: 'block', fontWeight: 500, marginTop: '0.25rem' }}>
-                    (+80.000 đ)
+                    (+{wholeMoney(fmt, 80000)})
                   </span>
                 )}
               </div>
@@ -667,7 +706,7 @@ export default function DesignEvaluationPage() {
                   <span>
                     {previewModel.customImages.length} {lang === 'en' ? 'image(s)' : 'ảnh'}
                     <span style={{ fontSize: '0.8rem', color: '#0369a1', display: 'block', fontWeight: 500 }}>
-                      (+{(previewModel.customImages.length * 100000).toLocaleString('vi-VN')} đ)
+                      (+{wholeMoney(fmt, previewModel.customImages.length * 100000)})
                     </span>
                   </span>
                   <div style={{ display: 'flex', gap: '0.5rem', marginTop: '0.5rem', flexWrap: 'wrap' }}>

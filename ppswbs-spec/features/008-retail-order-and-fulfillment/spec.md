@@ -836,6 +836,27 @@ carriage part (insurance 0.5% of a declared value from 1,000,000 VND).
   refund unchanged, as FR-08-072 says; the contract no longer lists
   `RETAIL_REFUND_STATE_INVALID` for it (Thinh, 2026-12-14, review).
 
+### Session 2026-12-19 (GHTK status on both sides, refund list order)
+
+- Q: In what order does the Manager see pending refunds? → A: Newest first
+  (Thinh, 2026-12-19, staging demo). A refund that GHTK's return just created
+  sat at the bottom of an oldest-first list; "Đã hoàn tiền" stays newest first
+  by refund time.
+- Q: GHTK changed its status but the order status did not move (for example
+  9 "Không giao được hàng" keeps `HANDED_TO_CARRIER`); what do Staff and the
+  Member see? → A: GHTK's latest status with its time on both sides (Thinh,
+  2026-12-19). The Staff card line under the parcel says "GHTK báo: <status>"
+  instead of "GHTK đang giao hàng.", and 7, 8, 9, 10 show as a warning with
+  what happens next. The Member card adds "Trạng thái GHTK: ..." in plain
+  words (5 and 6 both read "Đã giao hàng"; no reconciliation terms); a code
+  the shop does not know is left out. `MemberDeliveryFacts` carries
+  `ghtkStatusCode` and `ghtkStatusAt`.
+- Q: Must Staff press "Làm mới" to see GHTK's update? → A: No (Thinh,
+  2026-12-19). The Staff orders page and the Member orders page read their
+  list again every 30 seconds while the tab is visible, and right away when
+  the tab is shown or the window regains focus; paused while an action is
+  being saved. The shown list stays while it reads.
+
 ### Session 2026-12-13 (Retirement of simulated `CARRIER` role, `/carrier*` portal & legacy `GHTK` custom orders — Migrations `V237`, `V238`)
 
 - Following FE-008 migration to live GHTK API & webhook integration (`FR-08-079..086`) and FE-004 migration to `PICKUP` + inner-city `SHOP_DELIVERY`, the `CARRIER` account role, `CustomShipmentCarrierPort`, `/api/v1/carrier/shipments`, and browser routes `/carrier`, `/carrier/orders`, `/carrier/stats` are permanently removed across backend, DB (`V237__remove_carrier_role.sql`), frontend, and OpenAPI contracts. In `V238__remove_legacy_ghtk_custom_orders.sql`, any remaining legacy `GHTK` custom-order / `READY_FOR_CARRIER` / `HANDED_TO_CARRIER` records and UI/backend compatibility paths are also deleted.
@@ -1741,7 +1762,8 @@ Refunds, stock and benefits
   MUST make a repeated confirmation a no-op, and MUST NOT call any VNPay refund
   API or change the amount. Staff, Members and Managers of other branches MUST be
   refused. *(Session 2026-12-11: on the VNPay sandbox, which has no portal refund,
-  the Manager records a demo code such as `DEMO-0001`.)*
+  the Manager records a demo code such as `DEMO-0001`. Session 2026-12-19: the
+  pending list is newest first.)*
 - **FR-08-073**: Staff of the branch MUST confirm "Đã nhận lại hàng" for a
   `RETURNING` shipment; the confirmation moves it to `RETURNED` and returns its
   quantities to the branch's sellable stock exactly once.
@@ -1854,7 +1876,8 @@ Live GHTK shipments (Session 2026-12-11, approved by Tech Lead Phan Sơn)
 - **FR-08-085** *(amended Session 2026-12-13, Migration `V237`)*: The simulated partner portal has been permanently removed across backend, database, frontend, and OpenAPI (only real GHTK API/Webhook shipments exist for GHTK orders). The Staff card MUST
   show the GHTK label, GHTK status, last update and any creation error. The
   Member card MUST show the GHTK label as tracking number and GHTK's estimated
-  delivery (FR-08-030). Whether a shipment is live is fixed when it is created
+  delivery (FR-08-030), and since Session 2026-12-19 GHTK's latest status in
+  plain words with its time. Whether a shipment is live is fixed when it is created
   at GHTK; the switch only decides new creations.
 - **FR-08-086**: Live shipments MUST be configured on the server only:
   `GHTK_SHIPMENT_ENABLED` (default off), `GHTK_WEBHOOK_SECRET`,

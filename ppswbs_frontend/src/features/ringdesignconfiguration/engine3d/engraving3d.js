@@ -4,7 +4,7 @@ import { evalContinuousSurfaceSlice, normalizeTheta } from './ringGeometry3d';
 export const ENGRAVING_MIN_SPACING_MM = 5.0;
 export const ENGRAVING_MAX_V = 0.40;
 export const ENGRAVING_SAFE_HEIGHT_RATIO = 0.78;
-export const ENGRAVING_OFFSET_MM = 0.028;
+export const ENGRAVING_OFFSET_MM = 0.05;
 
 export function estimateTextAspectRatio(content) {
   const safe = String(content || '★').trim() || '★';
@@ -176,6 +176,43 @@ function createTextEngravingTexture(item, isSelected, hasConflict) {
   return tex;
 }
 
+const loadedImageCache = new Map();
+
+function drawEtchedImageToCanvas(img, imgItem, ctx, isSelected, hasConflict, tex, onReady) {
+  if (!ctx) return;
+  ctx.clearRect(0, 0, 160, 160);
+  ctx.drawImage(img, 0, 0, 160, 160);
+  try {
+    const imgData = ctx.getImageData(0, 0, 160, 160);
+    const d = imgData.data;
+    const contrast = Number.isFinite(imgItem?.contrast) ? imgItem.contrast : 50;
+    const factor = (contrast - 50) * 0.02 + 1;
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] < 20) continue;
+      const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+      const adj = Math.max(0, Math.min(255, (lum - 128) * factor + 128));
+      if (adj < 145) {
+        d[i] = 28;
+        d[i + 1] = 32;
+        d[i + 2] = 40;
+        d[i + 3] = Math.round(235 * (1 - adj / 180));
+      } else {
+        d[i + 3] = 0;
+      }
+    }
+    ctx.putImageData(imgData, 0, 0);
+  } catch {
+    // Cross-origin fallback: draw as-is
+  }
+  if (isSelected || hasConflict) {
+    ctx.strokeStyle = hasConflict ? 'rgba(239, 68, 68, 0.95)' : 'rgba(251, 191, 36, 0.95)';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(2, 2, 156, 156);
+  }
+  tex.needsUpdate = true;
+  onReady?.();
+}
+
 function createImageEngravingTexture(imgItem, isSelected, hasConflict, onReady, resolveImageUrl) {
   const canvas = document.createElement('canvas');
   canvas.width = 160;
@@ -195,13 +232,19 @@ function createImageEngravingTexture(imgItem, isSelected, hasConflict, onReady, 
     onReady?.();
   };
 
+  const src = imgItem?.previewDataUrl || imgItem?.processedPreviewReference || imgItem?.imageUrl;
+  const cachedImg = src ? loadedImageCache.get(src) : null;
+  if (cachedImg && cachedImg.complete && cachedImg.naturalWidth > 0) {
+    drawEtchedImageToCanvas(cachedImg, imgItem, ctx, isSelected, hasConflict, tex, onReady);
+    return tex;
+  }
+
   if (ctx) {
     ctx.fillStyle = 'rgba(40, 45, 55, 0.25)';
     ctx.fillRect(0, 0, 160, 160);
     drawFrame();
   }
 
-  const src = imgItem?.previewDataUrl || imgItem?.processedPreviewReference || imgItem?.imageUrl;
   if (src && typeof Image !== 'undefined') {
     const img = new Image();
     const isExternalHttp = /^https?:\/\//i.test(src) && (typeof window === 'undefined' || !src.startsWith(window.location.origin));
@@ -209,33 +252,8 @@ function createImageEngravingTexture(imgItem, isSelected, hasConflict, onReady, 
       img.crossOrigin = 'anonymous';
     }
     img.onload = () => {
-      if (!ctx) return;
-      ctx.clearRect(0, 0, 160, 160);
-      ctx.drawImage(img, 0, 0, 160, 160);
-      try {
-        const imgData = ctx.getImageData(0, 0, 160, 160);
-        const d = imgData.data;
-        const contrast = Number.isFinite(imgItem?.contrast) ? imgItem.contrast : 50;
-        const factor = (contrast - 50) * 0.02 + 1;
-        for (let i = 0; i < d.length; i += 4) {
-          if (d[i + 3] < 20) continue;
-          const lum = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-          const adj = Math.max(0, Math.min(255, (lum - 128) * factor + 128));
-          // Dark etched foreground, transparent light background
-          if (adj < 145) {
-            d[i] = 28;
-            d[i + 1] = 32;
-            d[i + 2] = 40;
-            d[i + 3] = Math.round(235 * (1 - adj / 180));
-          } else {
-            d[i + 3] = 0;
-          }
-        }
-        ctx.putImageData(imgData, 0, 0);
-      } catch {
-        // Cross-origin fallback: draw as-is
-      }
-      drawFrame();
+      loadedImageCache.set(src, img);
+      drawEtchedImageToCanvas(img, imgItem, ctx, isSelected, hasConflict, tex, onReady);
     };
     const isProtectedApiUrl =
       typeof src === 'string' &&
@@ -260,10 +278,10 @@ function createImageEngravingTexture(imgItem, isSelected, hasConflict, onReady, 
  * Guaranteed single-face isolation: clamps vertices within |v| <= 0.40 and orients facing
  * exclusively outward (OUTER_BAND) or inward toward the ring center (INNER_BAND).
  */
-export function createEngravingDecalMesh(item, config, { isCustomImage = false, isSelected = false, hasConflict = false, onReady, resolveImageUrl = null } = {}) {
+export function buildEngravingDecalGeometry(item, config, isCustomImage = false) {
   const metrics = computeAutoFittedEngravingMetrics(item, config, isCustomImage);
-  const segX = 12;
-  const segY = 6;
+  const segX = 16;
+  const segY = 20;
   const cols = segX + 1;
   const rows = segY + 1;
 
@@ -319,6 +337,11 @@ export function createEngravingDecalMesh(item, config, { isCustomImage = false, 
   geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
   geo.setIndex(indices);
   geo.computeVertexNormals();
+  return { geo, metrics };
+}
+
+export function createEngravingDecalMesh(item, config, { isCustomImage = false, isSelected = false, hasConflict = false, onReady, resolveImageUrl = null } = {}) {
+  const { geo, metrics } = buildEngravingDecalGeometry(item, config, isCustomImage);
 
   const texture = isCustomImage
     ? createImageEngravingTexture(item, isSelected, hasConflict, onReady, resolveImageUrl)

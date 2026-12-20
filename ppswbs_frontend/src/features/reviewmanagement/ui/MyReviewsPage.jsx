@@ -60,7 +60,7 @@ export default function MyReviewsPage() {
   return (
     <div className="review-container review-theme review-mine-page">
       <header className="page-header">
-        <h1>{t('publicTitle')}</h1>
+        <h1>{t('myReviewsTitle')}</h1>
       </header>
       <SuccessNotice>{location.state?.notice}</SuccessNotice>
 

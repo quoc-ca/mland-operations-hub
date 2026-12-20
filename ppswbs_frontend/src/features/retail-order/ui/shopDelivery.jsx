@@ -92,6 +92,12 @@ export function MemberDeliveryLines({ delivery }) {
     const ghtkLines = [];
     if (delivery.trackingNumber) ghtkLines.push(<li key="tracking">{t('delivery.ghtkTracking', { label: delivery.trackingNumber })}</li>);
     if (delivery.estimatedDelivery) ghtkLines.push(<li key="estimate">{t('delivery.ghtkEstimate', { text: delivery.estimatedDelivery })}</li>);
+    // Session 2026-12-19: GHTK's latest status in plain words, with its time; an unknown code is left out.
+    const statusKey = `ghtk.member.${delivery.ghtkStatusCode}`;
+    const status = delivery.trackingNumber && delivery.ghtkStatusCode != null ? t(statusKey) : statusKey;
+    if (status !== statusKey) {
+      ghtkLines.push(<li key="status">{t('delivery.ghtkStatus', { status })}{delivery.ghtkStatusAt ? ` · ${time(delivery.ghtkStatusAt)}` : ''}</li>);
+    }
     return ghtkLines.length ? <ul className="order-delivery">{ghtkLines}</ul> : null;
   }
   if (!delivery || delivery.method !== 'SHOP_DELIVERY') return null;

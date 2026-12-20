@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { useFormat, useT } from '../shared/i18n/I18nProvider';
+import { useFormat, useLanguage, useT } from '../shared/i18n/I18nProvider';
 import { messages } from '../features/loyalty-promotion/ui/messages';
 import { messages as workshopMessages } from './messages';
 import { reasonTexts } from '../features/loyalty-promotion/ui/checkout/BenefitSelector';
+import { VoucherTicketCard } from '../shared/ui/VoucherTicketCard';
 import '../features/retail-order/ui/readyringsales.css';
 
 const isWhole = value => /^(0|[1-9][0-9]*)$/.test(String(value ?? ''));
@@ -16,6 +17,8 @@ export const usableOffers = (offers, savedVouchers) => offers.filter(offer => of
  */
 export function CartBenefitPicker({ selection, onChange, savedVouchers = [], offers = [], packageIds = [], account, quote, pending }) {
   const format = useFormat();
+  const { language } = useLanguage();
+  const isEn = language === 'en';
   const t = useT(messages);
   const tw = useT(workshopMessages);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -30,17 +33,34 @@ export function CartBenefitPicker({ selection, onChange, savedVouchers = [], off
     return limited.length === 0 || cartPackages.length === 0 || limited.some(id => cartPackages.includes(id));
   };
   const usable = savedVouchers.filter(item => item.availability === 'ACTIVE' && appliesHere(item));
-  const benefitText = offer => {
+  const benefitParts = offer => {
     const discount = offer?.discount;
-    if (!discount) return '';
-    const cap = discount.maxDiscountAmount ? tw('benefit.discount.cap', { amount: format.money(discount.maxDiscountAmount) }) : '';
-    return discount.kind === 'PERCENT' ? tw('benefit.discount.percent', { percent: discount.percentage, cap }) : tw('benefit.discount.amount', { amount: format.money(discount.amount) });
+    if (!discount) return { headline: '', capText: '' };
+    if (discount.kind === 'PERCENT') {
+      const percent = Number(discount.percentage);
+      const label = Number.isFinite(percent) ? `${Number(percent.toFixed(2))}%` : `${discount.percentage}%`;
+      const headline = isEn ? `${label} off` : `Giảm ${label}`;
+      const capText = discount.maxDiscountAmount
+        ? (isEn ? `Max ${format.money(discount.maxDiscountAmount)}` : `Tối đa ${format.money(discount.maxDiscountAmount)}`)
+        : '';
+      return { headline, capText };
+    }
+    return {
+      headline: isEn ? `${format.money(discount.amount)} off` : `Giảm ${format.money(discount.amount)}`,
+      capText: '',
+    };
   };
   const offerByCode = Object.fromEntries(offers.map(offer => [offer.code, offer]));
   const suggestions = [
-    ...usable.map(item => ({ code: item.code, name: item.name, benefit: benefitText(offerByCode[item.code]), saved: true })),
+    ...usable.map(item => {
+      const parts = benefitParts(offerByCode[item.code]);
+      return { code: item.code, name: item.name, ...parts, saved: true };
+    }),
     ...usableOffers(offers, savedVouchers).filter(offer => !usable.some(item => item.code === offer.code))
-      .map(offer => ({ code: offer.code, name: offer.name, benefit: benefitText(offer), saved: false })),
+      .map(offer => {
+        const parts = benefitParts(offer);
+        return { code: offer.code, name: offer.name, ...parts, saved: false };
+      }),
   ];
 
   const voucherChosen = selection.choice === 'VOUCHER' && Boolean(selection.voucherCode);
@@ -200,74 +220,65 @@ export function CartBenefitPicker({ selection, onChange, savedVouchers = [], off
 
       {pickerOpen && (
         <div
-          className="wkc-vp-backdrop"
+          className="vtm-backdrop"
           role="presentation"
           onClick={event => {
             if (event.target === event.currentTarget) setPickerOpen(false);
           }}
         >
-          <section className="wkc-vp-modal" role="dialog" aria-modal="true" aria-label={tw('benefit.dialogAria')}>
-            {/* Div 1: h1 + close icon right-aligned */}
-            <div className="wkc-vp-div1">
-              <h1 className="wkc-vp-h1">{tw('benefit.pickerTitle')}</h1>
-              <button type="button" className="wkc-vp-close" aria-label={tw('benefit.close')} onClick={() => setPickerOpen(false)}>
-                ×
+          <section className="vtm-modal" role="dialog" aria-modal="true" aria-label={tw('benefit.dialogAria')}>
+            <div className="vtm-head">
+              <h1 className="vtm-title">{tw('benefit.pickerTitle')}</h1>
+              <button type="button" className="vtm-close" aria-label={tw('benefit.close')} onClick={() => setPickerOpen(false)}>
+                <span className="material-symbols-outlined" aria-hidden="true" style={{ fontSize: '20px' }}>close</span>
               </button>
             </div>
 
-            {/* Div 2: Input code + Find button on next line */}
-            <div className="wkc-vp-div2">
+            <div className="vtm-entry">
               <input
                 type="text"
-                className="wkc-vp-input"
+                className="vtm-input"
                 value={typedCode}
                 maxLength={128}
                 placeholder={tw('benefit.codePlaceholder')}
                 onChange={event => { setTypedCode(event.target.value); setSearchNotice(null); }}
                 onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); handleFindCode(); } }}
               />
-              <button type="button" className="wkc-btn-outline wkc-vp-find-btn" onClick={handleFindCode}>
+              <button type="button" className="vtm-find-btn" onClick={handleFindCode}>
                 {tw('benefit.findCode')}
               </button>
               {searchNotice && (
-                <p role="status" className={`wkc-vp-search-msg ${searchNotice.ok ? 'is-ok' : 'is-err'}`}>
+                <p role="status" className={`vtm-search-msg ${searchNotice.ok ? 'is-ok' : 'is-err'}`}>
                   {searchNotice.text}
                 </p>
               )}
             </div>
 
-            {/* Div 3: Voucher cards (2-col MLAND stamp + info, light green when selected) */}
-            <div className="wkc-vp-div3">
-              <h3 className="wkc-vp-sub">{tw('benefit.suggested')}</h3>
+            <div className="vtm-list-wrap">
+              <h3 className="vtm-subhead">{tw('benefit.suggested')}</h3>
               {orderedSuggestions.length === 0 && (
                 <p className="muted" style={{ margin: 0 }}>{tw('benefit.noneSuggested')}</p>
               )}
-              <div className="wkc-vp-list">
-                {orderedSuggestions.map(item => {
-                  const isSelected = draftCode === item.code;
-                  return (
-                    <button
-                      type="button"
-                      key={item.code}
-                      className={`wkc-vp-card${isSelected ? ' is-selected' : ''}`}
-                      aria-pressed={isSelected}
-                      onClick={() => toggleDraftCard(item.code)}
-                    >
-                      <span className="wkc-vp-stamp">MLAND</span>
-                      <span className="wkc-vp-info">
-                        <strong>{item.name}</strong>
-                        <small>{item.code}{item.benefit ? ` · ${item.benefit}` : ''}{item.saved ? ` · ${tw('benefit.savedTag')}` : ''}</small>
-                      </span>
-                      <span className="wkc-vp-check" aria-hidden="true">{isSelected ? '✓' : '○'}</span>
-                    </button>
-                  );
-                })}
+              <div className="vtm-list">
+                {orderedSuggestions.map(item => (
+                  <VoucherTicketCard
+                    key={item.code}
+                    stampTitle="MLAND"
+                    stampSubtitle={item.saved ? tw('benefit.savedTag') : ''}
+                    headline={item.headline}
+                    capText={item.capText}
+                    name={item.name}
+                    code={item.code}
+                    selected={draftCode === item.code}
+                    role="button"
+                    onClick={() => toggleDraftCard(item.code)}
+                  />
+                ))}
               </div>
             </div>
 
-            {/* Footer: Apply button */}
-            <div className="wkc-vp-foot">
-              <button type="button" className="wkc-btn-dark wkc-vp-apply-btn" onClick={commitVoucher}>
+            <div className="vtm-foot">
+              <button type="button" className="vtm-apply-btn" onClick={commitVoucher}>
                 {tw('benefit.apply')}
               </button>
             </div>

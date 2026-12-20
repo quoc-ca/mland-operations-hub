@@ -5,17 +5,20 @@ import { buildRingGeometry, buildSectorBoundaryLoops, evalContinuousSurfaceSlice
 import { ProceduralMaterialLibrary } from './proceduralTextures3d';
 import { buildAttachmentGroup, hasSatinAttachment } from './attachments3d';
 import {
+  GEMSTONE_MIN_SPACING_MM,
   computeGemstoneTransform,
   createGemstoneMaterial,
   createRoundBrilliantGeometry,
   createSelectionHaloGeometry,
+  evaluateOuterSurfacePoint,
   findViolatingGemstoneIds,
   getGemstoneDiameterMm,
-  getMinDistanceToOtherGemstones,
   isGemstonePositionValid,
   worldPointToSurfaceCoords,
 } from './gemstones3d';
 import {
+  buildEngravingDecalGeometry,
+  computeAutoFittedEngravingMetrics,
   createEngravingDecalMesh,
   isOuterEngravingPositionValid,
 } from './engraving3d';
@@ -104,19 +107,32 @@ export class RingSceneManager3d {
     this.engravingGroup = new THREE.Group();
     this.engravingMeshes = new Map();
     this.sectorDividerGroup = new THREE.Group();
+    this.alignGuideGroup = new THREE.Group();
+    this.exclusionRingGroup = new THREE.Group();
+    this.engravingHandlesGroup = new THREE.Group();
     this.selectedSectorIndices = [0];
     this.ringMesh = null;
+    this.lastRingKey = null;
+    this.lastAttachmentKey = null;
+    this.lastDividerKey = null;
 
     this.selectedGemstoneId = null;
     this.selectedEngravingKey = null;
     this.draggingTarget = null; // { kind: 'gem'|'engraving', id, isCustomImage?, key? }
     this.lastValidCoords = null;
+    this.latestDragState = null;
+    this.dragRafId = null;
+    this.pendingDragClientX = 0;
+    this.pendingDragClientY = 0;
     this.isDisposed = false;
     this.rafId = null;
 
     this.scene.add(this.gemGroup);
     this.scene.add(this.engravingGroup);
     this.scene.add(this.sectorDividerGroup);
+    this.scene.add(this.alignGuideGroup);
+    this.scene.add(this.exclusionRingGroup);
+    this.scene.add(this.engravingHandlesGroup);
 
     this.updateRing(initialConfig);
 
@@ -125,7 +141,7 @@ export class RingSceneManager3d {
 
     const dom = this.renderer.domElement;
     if (!this.readOnly) {
-      dom.addEventListener('pointerdown', this.handlePointerDown);
+      dom.addEventListener('pointerdown', this.handlePointerDown, { capture: true });
       window.addEventListener('pointermove', this.handlePointerMove);
       window.addEventListener('pointerup', this.handlePointerUp);
       window.addEventListener('pointercancel', this.handlePointerUp);
@@ -179,36 +195,60 @@ export class RingSceneManager3d {
     if (this.isDisposed) return;
     this.currentConfig = config;
 
-    const geometry = buildRingGeometry(config);
     const satinFinish = hasSatinAttachment(config);
     const sectors = config.sectors && config.sectors.length > 0
       ? config.sectors
       : [{ thicknessMm: 1.8, bandWidthMm: 3.5, profileShape: 'domed', surfaceTexture: 'polished' }];
-    const materials = sectors.map((sector) =>
-      this.materialLib.createSectorMaterial(config.materialReference, sector.surfaceTexture, { satinFinish }),
-    );
+    const ringKey = JSON.stringify({
+      ringSize: config.ringSize,
+      materialReference: config.materialReference,
+      sectors,
+      satinFinish,
+    });
 
-    if (this.ringMesh) {
-      this.ringMesh.geometry.dispose();
-      const oldMats = Array.isArray(this.ringMesh.material) ? this.ringMesh.material : [this.ringMesh.material];
-      for (const m of oldMats) m.dispose();
-      this.ringMesh.geometry = geometry;
-      this.ringMesh.material = materials;
-    } else {
-      this.ringMesh = new THREE.Mesh(geometry, materials);
-      this.scene.add(this.ringMesh);
+    if (!this.ringMesh || ringKey !== this.lastRingKey) {
+      this.lastRingKey = ringKey;
+      const geometry = buildRingGeometry(config);
+      const materials = sectors.map((sector) =>
+        this.materialLib.createSectorMaterial(config.materialReference, sector.surfaceTexture, { satinFinish }),
+      );
+
+      if (this.ringMesh) {
+        this.ringMesh.geometry.dispose();
+        const oldMats = Array.isArray(this.ringMesh.material) ? this.ringMesh.material : [this.ringMesh.material];
+        for (const m of oldMats) m.dispose();
+        this.ringMesh.geometry = geometry;
+        this.ringMesh.material = materials;
+      } else {
+        this.ringMesh = new THREE.Mesh(geometry, materials);
+        this.scene.add(this.ringMesh);
+      }
     }
 
-    this.syncAttachments(config);
+    const attachmentKey = JSON.stringify(config.attachments || []);
+    if (attachmentKey !== this.lastAttachmentKey) {
+      this.lastAttachmentKey = attachmentKey;
+      this.syncAttachments(config);
+    }
+
     this.syncGemstones(config);
     this.syncEngravings(config);
-    this.syncSectorDividers(config);
+
+    const dividerKey = JSON.stringify({
+      ringSize: config.ringSize,
+      sectors,
+      selectedSectorIndices: this.selectedSectorIndices,
+    });
+    if (dividerKey !== this.lastDividerKey) {
+      this.lastDividerKey = dividerKey;
+      this.syncSectorDividers(config);
+    }
   }
 
-  clearSectorDividers() {
-    while (this.sectorDividerGroup.children.length > 0) {
-      const child = this.sectorDividerGroup.children[0];
-      this.sectorDividerGroup.remove(child);
+  clearGroupChildren(group) {
+    while (group.children.length > 0) {
+      const child = group.children[0];
+      group.remove(child);
       child.geometry?.dispose();
       const mats = Array.isArray(child.material) ? child.material : [child.material];
       for (const m of mats) {
@@ -217,6 +257,10 @@ export class RingSceneManager3d {
         m.dispose();
       }
     }
+  }
+
+  clearSectorDividers() {
+    this.clearGroupChildren(this.sectorDividerGroup);
   }
 
   createSectorLabelTexture(label, isSelected) {
@@ -426,6 +470,107 @@ export class RingSceneManager3d {
       this.engravingGroup.add(mesh);
       this.engravingMeshes.set(key, mesh);
     }
+
+    this.syncEngravingHandles(config);
+  }
+
+  createHandleTexture(kind) {
+    if (typeof document === 'undefined') return null;
+    const canvas = document.createElement('canvas');
+    canvas.width = 64;
+    canvas.height = 64;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+
+    ctx.clearRect(0, 0, 64, 64);
+    ctx.beginPath();
+    ctx.arc(32, 32, 26, 0, Math.PI * 2);
+    ctx.fillStyle = kind === 'rotate' ? '#0284c7' : '#d97706';
+    ctx.fill();
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#ffffff';
+    ctx.stroke();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 30px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(kind === 'rotate' ? '↻' : '⤡', 32, 33);
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  syncEngravingHandles(config, overrideEntry = null) {
+    this.clearGroupChildren(this.engravingHandlesGroup);
+    if (this.readOnly || !this.selectedEngravingKey) return;
+
+    const eng = config.engraving;
+    if (!eng) return;
+
+    let entry = overrideEntry;
+    let isCustomImage = false;
+    if (this.selectedEngravingKey.startsWith('image:')) {
+      isCustomImage = true;
+      const targetId = this.selectedEngravingKey.slice(6);
+      if (!entry) {
+        entry = (eng.customImages || []).find((im) => im.id === targetId) || null;
+      }
+    } else if (this.selectedEngravingKey.startsWith('item:')) {
+      const targetId = this.selectedEngravingKey.slice(5);
+      if (!entry && eng.enabled) {
+        entry = (eng.items || []).find((it) => it.id === targetId) || null;
+      }
+    }
+    if (!entry) return;
+
+    const metrics = computeAutoFittedEngravingMetrics(entry, config, isCustomImage);
+    const isInner = metrics.face === 'INNER_BAND';
+    const alpha = (metrics.rotationDeg * Math.PI) / 180;
+    const cosA = Math.cos(alpha);
+    const sinA = Math.sin(alpha);
+    const halfW = metrics.effectiveWidthMm / 2;
+    const halfH = metrics.effectiveHeightMm / 2;
+    const zAxis = new THREE.Vector3(0, 0, 1);
+
+    const corners = [
+      { handleKind: 'rotate', lx: halfW, ly: halfH },
+      { handleKind: 'scale', lx: halfW, ly: -halfH },
+    ];
+
+    for (const { handleKind, lx, ly } of corners) {
+      const rx = lx * cosA - ly * sinA;
+      const ry = lx * sinA + ly * cosA;
+      const sTheta = isInner
+        ? metrics.theta + rx / metrics.surfaceRadius
+        : metrics.theta - rx / metrics.surfaceRadius;
+      const sV = Math.max(-0.44, Math.min(0.44, metrics.clampedVOffset + ry / metrics.bandWidthAtTheta));
+      const slice = evalContinuousSurfaceSlice(config, sTheta, sV, metrics.face);
+      const r = isInner ? slice.r - 0.14 : slice.r + 0.14;
+
+      const tex = this.createHandleTexture(handleKind);
+      const mat = new THREE.MeshBasicMaterial({
+        map: tex,
+        transparent: true,
+        depthTest: false,
+        side: THREE.DoubleSide,
+      });
+      const geo = new THREE.PlaneGeometry(1.15, 1.15);
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(r * Math.cos(sTheta), slice.y, r * Math.sin(sTheta));
+      mesh.quaternion.copy(this.camera.quaternion);
+      mesh.renderOrder = 12;
+      mesh.userData = {
+        handleKind,
+        engravingId: entry.id,
+        isCustomImage,
+        engravingKey: this.selectedEngravingKey,
+        placement: metrics.face,
+      };
+      this.engravingHandlesGroup.add(mesh);
+    }
   }
 
   updatePointerNdc(clientX, clientY) {
@@ -434,11 +579,161 @@ export class RingSceneManager3d {
     this.pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
   }
 
+  applyCanvaAlignSnap(config, rawTheta, rawVOffset, face = 'OUTER_BAND') {
+    let theta = rawTheta;
+    let vOffset = rawVOffset;
+    let snappedHorizontal = false;
+    let snappedSectorTheta = null;
+
+    if (Math.abs(vOffset) <= 0.045) {
+      vOffset = 0;
+      snappedHorizontal = true;
+    }
+
+    const sectorCount = Math.max(1, config.sectors?.length || 1);
+    let bestDiff = 0.055;
+    for (let i = 0; i < sectorCount; i++) {
+      const bisector = ((i + 0.5) / sectorCount) * Math.PI * 2;
+      const diff = Math.abs(Math.atan2(Math.sin(theta - bisector), Math.cos(theta - bisector)));
+      if (diff <= bestDiff) {
+        bestDiff = diff;
+        theta = bisector;
+        snappedSectorTheta = bisector;
+      }
+    }
+
+    this.renderAlignGuides(config, face, snappedHorizontal, snappedSectorTheta);
+    return { theta, vOffset };
+  }
+
+  renderAlignGuides(config, face, showHorizontal, sectorTheta) {
+    this.clearGroupChildren(this.alignGuideGroup);
+    if (!showHorizontal && sectorTheta === null) return;
+
+    const isInner = face === 'INNER_BAND';
+    const radialOffset = isInner ? -0.09 : 0.09;
+    const guideMat = new THREE.LineBasicMaterial({
+      color: 0x38bdf8,
+      transparent: true,
+      opacity: 0.95,
+      depthTest: true,
+    });
+
+    if (showHorizontal) {
+      const pts = [];
+      const steps = 96;
+      for (let i = 0; i < steps; i++) {
+        const t = (i / steps) * Math.PI * 2;
+        const slice = evalContinuousSurfaceSlice(config, t, 0, face);
+        const r = slice.r + radialOffset;
+        pts.push(new THREE.Vector3(r * Math.cos(t), slice.y, r * Math.sin(t)));
+      }
+      const geo = new THREE.BufferGeometry().setFromPoints(pts);
+      const line = new THREE.LineLoop(geo, guideMat);
+      line.renderOrder = 8;
+      this.alignGuideGroup.add(line);
+    }
+
+    if (sectorTheta !== null) {
+      const pts = [];
+      const steps = 16;
+      for (let i = 0; i <= steps; i++) {
+        const v = -0.46 + (i / steps) * 0.92;
+        const slice = evalContinuousSurfaceSlice(config, sectorTheta, v, face);
+        const r = slice.r + radialOffset;
+        pts.push(new THREE.Vector3(r * Math.cos(sectorTheta), slice.y, r * Math.sin(sectorTheta)));
+      }
+      const geo = new THREE.BufferGeometry().setFromPoints(pts);
+      const line = new THREE.Line(geo, showHorizontal ? guideMat.clone() : guideMat);
+      line.renderOrder = 8;
+      this.alignGuideGroup.add(line);
+    }
+  }
+
+  buildExclusionRingsForDrag(config, target) {
+    this.clearGroupChildren(this.exclusionRingGroup);
+    if (!target) return;
+    const isGemDrag = target.kind === 'gem';
+    const isOuterEngDrag = target.kind === 'engraving' && target.placement === 'OUTER_BAND';
+    if (!isGemDrag && !isOuterEngDrag) return;
+
+    const gems = config.gemstones3d || [];
+    const steps = 36;
+    for (const gem of gems) {
+      if (isGemDrag && gem.id === target.id) continue;
+      const gTheta = gem.theta || 0;
+      const gV = gem.vOffset || 0;
+      const centerSlice = evalContinuousSurfaceSlice(config, gTheta, gV, 'OUTER_BAND');
+      const centerPos = evaluateOuterSurfacePoint(config, gTheta, gV).position;
+      const pts = [];
+      for (let i = 0; i < steps; i++) {
+        const phi = (i / steps) * Math.PI * 2;
+        const dTheta = (GEMSTONE_MIN_SPACING_MM * Math.cos(phi)) / Math.max(1, centerSlice.r);
+        const dV = (GEMSTONE_MIN_SPACING_MM * Math.sin(phi)) / Math.max(1, centerSlice.bandWidthAtTheta);
+        const sTheta = gTheta + dTheta;
+        const sV = Math.max(-0.46, Math.min(0.46, gV + dV));
+        const slice = evalContinuousSurfaceSlice(config, sTheta, sV, 'OUTER_BAND');
+        const r = slice.r + 0.07;
+        pts.push(new THREE.Vector3(r * Math.cos(sTheta), slice.y, r * Math.sin(sTheta)));
+      }
+      const geo = new THREE.BufferGeometry().setFromPoints(pts);
+      const mat = new THREE.LineBasicMaterial({
+        color: 0xfbbf24,
+        transparent: true,
+        opacity: 0.6,
+      });
+      const loop = new THREE.LineLoop(geo, mat);
+      loop.renderOrder = 7;
+      loop.userData.centerPos = centerPos;
+      this.exclusionRingGroup.add(loop);
+    }
+  }
+
+  updateExclusionRingColors(candidatePos) {
+    for (const child of this.exclusionRingGroup.children) {
+      const centerPos = child.userData.centerPos;
+      if (!centerPos || !child.material) continue;
+      const violated = candidatePos.distanceTo(centerPos) < GEMSTONE_MIN_SPACING_MM - 1e-4;
+      child.material.color.setHex(violated ? 0xef4444 : 0xfbbf24);
+      child.material.opacity = violated ? 0.95 : 0.6;
+    }
+  }
+
   handlePointerDown = (e) => {
     if (this.isDisposed || this.readOnly || e.button !== 0) return;
 
     this.updatePointerNdc(e.clientX, e.clientY);
     this.raycaster.setFromCamera(this.pointerNdc, this.camera);
+
+    // 0. Check selected engraving corner handles (top-right rotate, bottom-right scale)
+    const handleHits = this.raycaster.intersectObjects(this.engravingHandlesGroup.children, false);
+    if (handleHits.length > 0) {
+      const { handleKind, engravingId, isCustomImage, engravingKey, placement } = handleHits[0].object.userData;
+      const sourceList = isCustomImage
+        ? (this.currentConfig.engraving?.customImages || [])
+        : (this.currentConfig.engraving?.items || []);
+      const found = sourceList.find((x) => x.id === engravingId);
+      if (found) {
+        const startRot = Number(found.transform?.rotationDeg) || 0;
+        const startScale = Number(found.transform?.scale) || 1.0;
+        this.draggingTarget = {
+          kind: 'engravingHandle',
+          handleKind,
+          id: engravingId,
+          isCustomImage,
+          key: engravingKey,
+          placement,
+        };
+        this.lastValidCoords = { rotationDeg: startRot, scale: startScale };
+        this.latestDragState = { rotationDeg: startRot, scale: startScale, isValid: true };
+        this.controls.enabled = false;
+        this.renderer.domElement.style.cursor = 'grabbing';
+        this.buildExclusionRingsForDrag(this.currentConfig, { kind: 'engraving', placement });
+        e.stopPropagation();
+        e.stopImmediatePropagation?.();
+        return;
+      }
+    }
 
     // 1. Check gemstones first
     const gemHits = this.raycaster.intersectObjects(Array.from(this.gemMeshes.values()), false);
@@ -450,12 +745,15 @@ export class RingSceneManager3d {
         this.selectedGemstoneId = hitId;
         this.selectedEngravingKey = null;
         this.lastValidCoords = { theta: gem.theta, vOffset: gem.vOffset };
+        this.latestDragState = { theta: gem.theta, vOffset: gem.vOffset, isValid: true };
         this.controls.enabled = false;
         this.renderer.domElement.style.cursor = 'grabbing';
         this.syncGemstones(this.currentConfig);
         this.syncEngravings(this.currentConfig);
+        this.buildExclusionRingsForDrag(this.currentConfig, this.draggingTarget);
         this.callbacks.onSelectGemstone?.(hitId);
         e.stopPropagation();
+        e.stopImmediatePropagation?.();
         return;
       }
     }
@@ -469,19 +767,21 @@ export class RingSceneManager3d {
         : (this.currentConfig.engraving?.items || []);
       const found = sourceList.find((x) => x.id === engravingId);
       if (found) {
+        const startTheta = Number(found.transform?.theta) || 0;
+        const startV = Number(found.transform?.vOffset) || 0;
         this.draggingTarget = { kind: 'engraving', id: engravingId, isCustomImage, key: engravingKey, placement };
         this.selectedEngravingKey = engravingKey;
         this.selectedGemstoneId = null;
-        this.lastValidCoords = {
-          theta: Number(found.transform?.theta) || 0,
-          vOffset: Number(found.transform?.vOffset) || 0,
-        };
+        this.lastValidCoords = { theta: startTheta, vOffset: startV };
+        this.latestDragState = { theta: startTheta, vOffset: startV, isValid: true };
         this.controls.enabled = false;
         this.renderer.domElement.style.cursor = 'grabbing';
         this.syncGemstones(this.currentConfig);
         this.syncEngravings(this.currentConfig);
+        this.buildExclusionRingsForDrag(this.currentConfig, this.draggingTarget);
         this.callbacks.onSelectEngraving?.(engravingKey);
         e.stopPropagation();
+        e.stopImmediatePropagation?.();
       }
     }
   };
@@ -492,13 +792,28 @@ export class RingSceneManager3d {
     if (!this.draggingTarget || !this.ringMesh || !this.lastValidCoords) {
       this.updatePointerNdc(e.clientX, e.clientY);
       this.raycaster.setFromCamera(this.pointerNdc, this.camera);
-      const interactive = [...this.gemMeshes.values(), ...this.engravingMeshes.values()];
+      const interactive = [
+        ...this.engravingHandlesGroup.children,
+        ...this.gemMeshes.values(),
+        ...this.engravingMeshes.values(),
+      ];
       const hits = this.raycaster.intersectObjects(interactive, false);
       this.renderer.domElement.style.cursor = hits.length > 0 ? 'pointer' : 'grab';
       return;
     }
 
-    this.updatePointerNdc(e.clientX, e.clientY);
+    this.pendingDragClientX = e.clientX;
+    this.pendingDragClientY = e.clientY;
+    if (this.dragRafId === null) {
+      this.dragRafId = requestAnimationFrame(this.processDragFrame);
+    }
+  };
+
+  processDragFrame = () => {
+    this.dragRafId = null;
+    if (this.isDisposed || !this.draggingTarget || !this.ringMesh || !this.lastValidCoords) return;
+
+    this.updatePointerNdc(this.pendingDragClientX, this.pendingDragClientY);
     this.raycaster.setFromCamera(this.pointerNdc, this.camera);
     const ringHits = this.raycaster.intersectObject(this.ringMesh, false);
     if (ringHits.length === 0) return;
@@ -506,35 +821,44 @@ export class RingSceneManager3d {
     const hitPoint = ringHits[0].point;
 
     if (this.draggingTarget.kind === 'gem') {
-      const { theta, vOffset } = worldPointToSurfaceCoords(this.currentConfig, hitPoint);
+      const raw = worldPointToSurfaceCoords(this.currentConfig, hitPoint);
+      const { theta, vOffset } = this.applyCanvaAlignSnap(this.currentConfig, raw.theta, raw.vOffset, 'OUTER_BAND');
       const isValid = isGemstonePositionValid(this.currentConfig, this.draggingTarget.id, theta, vOffset);
-      const prevMinDist = getMinDistanceToOtherGemstones(
-        this.currentConfig,
-        this.draggingTarget.id,
-        this.lastValidCoords.theta,
-        this.lastValidCoords.vOffset,
-      );
-      const nextMinDist = getMinDistanceToOtherGemstones(
-        this.currentConfig,
-        this.draggingTarget.id,
-        theta,
-        vOffset,
-      );
-      if (isValid || nextMinDist > prevMinDist) {
-        this.lastValidCoords = { theta, vOffset };
-        this.callbacks.onDragBlockedChange?.(false);
-        this.callbacks.onGemstoneMove?.(this.draggingTarget.id, theta, vOffset);
-      } else {
-        this.callbacks.onDragBlockedChange?.(true);
+
+      const gem = (this.currentConfig.gemstones3d || []).find((g) => g.id === this.draggingTarget.id);
+      const mesh = this.gemMeshes.get(this.draggingTarget.id);
+      if (gem && mesh) {
+        const { position, quaternion } = computeGemstoneTransform(this.currentConfig, { ...gem, theta, vOffset });
+        mesh.position.copy(position);
+        mesh.quaternion.copy(quaternion);
+        const halo = mesh.getObjectByName('halo');
+        if (halo) {
+          halo.visible = true;
+          halo.material = isValid ? this.selectionHaloMat : this.warningHaloMat;
+        }
+        const candidatePos = evaluateOuterSurfacePoint(this.currentConfig, theta, vOffset).position;
+        this.updateExclusionRingColors(candidatePos);
       }
+
+      if (isValid) {
+        this.lastValidCoords = { theta, vOffset };
+      }
+      this.latestDragState = { theta, vOffset, isValid, didMove: true };
+      this.callbacks.onDragBlockedChange?.(!isValid);
       return;
     }
 
     if (this.draggingTarget.kind === 'engraving') {
-      const theta = normalizeTheta(Math.atan2(hitPoint.z, hitPoint.x));
-      const slice = evalContinuousSurfaceSlice(this.currentConfig, theta, 0, this.draggingTarget.placement);
+      const rawTheta = normalizeTheta(Math.atan2(hitPoint.z, hitPoint.x));
+      const slice = evalContinuousSurfaceSlice(this.currentConfig, rawTheta, 0, this.draggingTarget.placement);
       const bandH = slice.bandWidthAtTheta || 3.5;
-      const vOffset = Math.max(-0.4, Math.min(0.4, bandH > 0 ? hitPoint.y / bandH : 0));
+      const rawV = Math.max(-0.4, Math.min(0.4, bandH > 0 ? hitPoint.y / bandH : 0));
+      const { theta, vOffset } = this.applyCanvaAlignSnap(
+        this.currentConfig,
+        rawTheta,
+        rawV,
+        this.draggingTarget.placement,
+      );
 
       const sourceList = this.draggingTarget.isCustomImage
         ? (this.currentConfig.engraving?.customImages || [])
@@ -546,28 +870,126 @@ export class RingSceneManager3d {
         ...orig,
         transform: { ...(orig.transform || {}), theta, vOffset },
       };
-      if (isOuterEngravingPositionValid(candidate, this.currentConfig, this.draggingTarget.isCustomImage)) {
-        this.lastValidCoords = { theta, vOffset };
-        this.callbacks.onDragBlockedChange?.(false);
-        this.callbacks.onEngravingMove?.(
-          this.draggingTarget.id,
-          this.draggingTarget.isCustomImage,
-          theta,
-          vOffset,
-        );
-      } else {
-        this.callbacks.onDragBlockedChange?.(true);
+      const isValid = isOuterEngravingPositionValid(candidate, this.currentConfig, this.draggingTarget.isCustomImage);
+      const mesh = this.engravingMeshes.get(this.draggingTarget.key);
+      if (mesh) {
+        const { geo } = buildEngravingDecalGeometry(candidate, this.currentConfig, this.draggingTarget.isCustomImage);
+        mesh.geometry?.dispose();
+        mesh.geometry = geo;
+        if (mesh.material) {
+          mesh.material.color.setHex(isValid ? 0xffffff : 0xfca5a5);
+        }
       }
+      this.syncEngravingHandles(this.currentConfig, candidate);
+
+      if (isValid) {
+        this.lastValidCoords = { theta, vOffset };
+      }
+      this.latestDragState = { theta, vOffset, isValid, didMove: true };
+      this.callbacks.onDragBlockedChange?.(!isValid);
+      return;
+    }
+
+    if (this.draggingTarget.kind === 'engravingHandle') {
+      const sourceList = this.draggingTarget.isCustomImage
+        ? (this.currentConfig.engraving?.customImages || [])
+        : (this.currentConfig.engraving?.items || []);
+      const orig = sourceList.find((x) => x.id === this.draggingTarget.id);
+      if (!orig) return;
+
+      const metrics = computeAutoFittedEngravingMetrics(orig, this.currentConfig, this.draggingTarget.isCustomImage);
+      const isInner = metrics.face === 'INNER_BAND';
+      const hitTheta = normalizeTheta(Math.atan2(hitPoint.z, hitPoint.x));
+      const dTheta = Math.atan2(Math.sin(hitTheta - metrics.theta), Math.cos(hitTheta - metrics.theta));
+      const dx = (isInner ? dTheta : -dTheta) * metrics.surfaceRadius;
+      const centerSlice = evalContinuousSurfaceSlice(this.currentConfig, metrics.theta, metrics.clampedVOffset, metrics.face);
+      const dy = hitPoint.y - centerSlice.y;
+
+      let nextRot = Number(orig.transform?.rotationDeg) || 0;
+      let nextScale = Number(orig.transform?.scale) || 1.0;
+
+      if (this.draggingTarget.handleKind === 'rotate') {
+        const cornerAngle = Math.atan2(metrics.effectiveHeightMm / 2, metrics.effectiveWidthMm / 2);
+        let deg = ((Math.atan2(dy, dx) - cornerAngle) * 180) / Math.PI;
+        while (deg > 180) deg -= 360;
+        while (deg < -180) deg += 360;
+        for (const snapDeg of [0, 90, -90, 180, -180]) {
+          if (Math.abs(deg - snapDeg) <= 4) {
+            deg = snapDeg;
+            break;
+          }
+        }
+        nextRot = Math.round(deg);
+      } else {
+        const dist = Math.hypot(dx, dy);
+        const baseHalfDiag = Math.hypot(metrics.effectiveWidthMm / 2, metrics.effectiveHeightMm / 2) / Math.max(0.1, metrics.effectiveScale || nextScale);
+        nextScale = Math.round(Math.max(0.4, Math.min(2.0, dist / Math.max(0.4, baseHalfDiag))) * 20) / 20;
+      }
+
+      const candidate = {
+        ...orig,
+        transform: {
+          ...(orig.transform || {}),
+          rotationDeg: nextRot,
+          scale: nextScale,
+        },
+      };
+      const isValid = isOuterEngravingPositionValid(candidate, this.currentConfig, this.draggingTarget.isCustomImage);
+      const mesh = this.engravingMeshes.get(this.draggingTarget.key);
+      if (mesh) {
+        const { geo } = buildEngravingDecalGeometry(candidate, this.currentConfig, this.draggingTarget.isCustomImage);
+        mesh.geometry?.dispose();
+        mesh.geometry = geo;
+        if (mesh.material) {
+          mesh.material.color.setHex(isValid ? 0xffffff : 0xfca5a5);
+        }
+      }
+      this.syncEngravingHandles(this.currentConfig, candidate);
+
+      if (isValid) {
+        this.lastValidCoords = { rotationDeg: nextRot, scale: nextScale };
+      }
+      this.latestDragState = { rotationDeg: nextRot, scale: nextScale, isValid, didMove: true };
+      this.callbacks.onDragBlockedChange?.(!isValid);
     }
   };
 
   handlePointerUp = () => {
     if (!this.draggingTarget) return;
+    if (this.dragRafId !== null) {
+      cancelAnimationFrame(this.dragRafId);
+      this.dragRafId = null;
+    }
+
+    const target = this.draggingTarget;
+    const finalState = this.latestDragState;
+    const fallback = this.lastValidCoords;
+
     this.draggingTarget = null;
     this.lastValidCoords = null;
+    this.latestDragState = null;
     this.controls.enabled = true;
     this.renderer.domElement.style.cursor = 'grab';
+    this.clearGroupChildren(this.alignGuideGroup);
+    this.clearGroupChildren(this.exclusionRingGroup);
+    this.clearGroupChildren(this.engravingHandlesGroup);
     this.callbacks.onDragBlockedChange?.(false);
+
+    if (finalState?.isValid && finalState.didMove) {
+      if (target.kind === 'gem') {
+        this.callbacks.onGemstoneMove?.(target.id, finalState.theta, finalState.vOffset);
+      } else if (target.kind === 'engraving') {
+        this.callbacks.onEngravingMove?.(target.id, target.isCustomImage, finalState.theta, finalState.vOffset);
+      } else if (target.kind === 'engravingHandle') {
+        const patch = target.handleKind === 'rotate'
+          ? { rotationDeg: finalState.rotationDeg }
+          : { scale: finalState.scale };
+        this.callbacks.onEngravingTransform?.(target.id, target.isCustomImage, patch);
+      }
+    } else if (fallback && finalState?.didMove) {
+      this.syncGemstones(this.currentConfig);
+      this.syncEngravings(this.currentConfig);
+    }
   };
 
   resetCamera() {
@@ -577,14 +999,161 @@ export class RingSceneManager3d {
   }
 
   /**
+   * Plays a single non-destructive camera orbit demo for 3D guidelines:
+   * left 15° -> right 30° -> left 15° (origin), then up 15° -> down 30° -> up 15° (origin).
+   */
+  playOrbitDemo(onComplete) {
+    if (this.isDisposed) return;
+    this.stopOrbitDemo({ reset: true });
+
+    const baseOffset = DEFAULT_CAMERA_POS.clone().sub(DEFAULT_TARGET);
+    const baseSpherical = new THREE.Spherical().setFromVector3(baseOffset);
+    const deg15 = THREE.MathUtils.degToRad(15);
+
+    const segments = [
+      { yawStart: 0, yawEnd: -deg15, pitchStart: 0, pitchEnd: 0, duration: 550 },
+      { yawStart: -deg15, yawEnd: deg15, pitchStart: 0, pitchEnd: 0, duration: 900 },
+      { yawStart: deg15, yawEnd: 0, pitchStart: 0, pitchEnd: 0, duration: 550 },
+      { yawStart: 0, yawEnd: 0, pitchStart: 0, pitchEnd: -deg15, duration: 550 },
+      { yawStart: 0, yawEnd: 0, pitchStart: -deg15, pitchEnd: deg15, duration: 900 },
+      { yawStart: 0, yawEnd: 0, pitchStart: deg15, pitchEnd: 0, duration: 550 },
+    ];
+    const totalMs = segments.reduce((sum, s) => sum + s.duration, 0);
+
+    const prevDamping = this.controls.enableDamping;
+    this.controls.enableDamping = false;
+    this.controls.enabled = false;
+    const startTime = performance.now();
+
+    const step = (now) => {
+      if (this.isDisposed) return;
+      const elapsed = now - startTime;
+      if (elapsed >= totalMs) {
+        this.controls.enableDamping = prevDamping;
+        this.controls.enabled = true;
+        this.demoRafId = null;
+        this.resetCamera();
+        onComplete?.();
+        return;
+      }
+
+      let acc = 0;
+      let activeSeg = segments[segments.length - 1];
+      let localT = 1;
+      for (const seg of segments) {
+        if (elapsed <= acc + seg.duration) {
+          activeSeg = seg;
+          localT = (elapsed - acc) / seg.duration;
+          break;
+        }
+        acc += seg.duration;
+      }
+
+      const eased = 0.5 - 0.5 * Math.cos(Math.PI * localT);
+      const yaw = activeSeg.yawStart + (activeSeg.yawEnd - activeSeg.yawStart) * eased;
+      const pitch = activeSeg.pitchStart + (activeSeg.pitchEnd - activeSeg.pitchStart) * eased;
+
+      const s = new THREE.Spherical(
+        baseSpherical.radius,
+        Math.max(0.2, Math.min(Math.PI - 0.2, baseSpherical.phi + pitch)),
+        baseSpherical.theta + yaw,
+      );
+      const nextPos = new THREE.Vector3().setFromSpherical(s).add(DEFAULT_TARGET);
+      this.camera.position.copy(nextPos);
+      this.controls.target.copy(DEFAULT_TARGET);
+      this.camera.lookAt(DEFAULT_TARGET);
+      this.controls.update();
+
+      this.demoRafId = requestAnimationFrame(step);
+    };
+
+    this.demoRafId = requestAnimationFrame(step);
+  }
+
+  stopOrbitDemo({ reset = true } = {}) {
+    if (this.demoRafId != null) {
+      cancelAnimationFrame(this.demoRafId);
+      this.demoRafId = null;
+    }
+    this.controls.enableDamping = true;
+    this.controls.enabled = true;
+    if (reset && !this.isDisposed) {
+      this.resetCamera();
+    }
+  }
+
+  /**
+   * Smoothly rotates the camera to face the ring surface at angle `theta` (radians).
+   */
+  focusCameraOnTheta(theta) {
+    if (this.isDisposed || typeof theta !== 'number' || Number.isNaN(theta)) return;
+    this.stopOrbitDemo({ reset: false });
+
+    const currentOffset = this.camera.position.clone().sub(this.controls.target);
+    const startSpherical = new THREE.Spherical().setFromVector3(currentOffset);
+    const defaultSpherical = new THREE.Spherical().setFromVector3(
+      DEFAULT_CAMERA_POS.clone().sub(DEFAULT_TARGET),
+    );
+
+    const targetTheta = Math.PI / 2 - theta;
+    const rawDelta = targetTheta - startSpherical.theta;
+    const shortestDelta = Math.atan2(Math.sin(rawDelta), Math.cos(rawDelta));
+    const endTheta = startSpherical.theta + shortestDelta;
+    const endPhi = defaultSpherical.phi;
+    const endRadius = startSpherical.radius || defaultSpherical.radius;
+
+    const prevDamping = this.controls.enableDamping;
+    this.controls.enableDamping = false;
+    this.controls.enabled = false;
+    const duration = 450;
+    const startTime = performance.now();
+
+    const step = (now) => {
+      if (this.isDisposed) return;
+      const t = Math.min(1, (now - startTime) / duration);
+      const eased = 0.5 - 0.5 * Math.cos(Math.PI * t);
+
+      const s = new THREE.Spherical(
+        startSpherical.radius + (endRadius - startSpherical.radius) * eased,
+        startSpherical.phi + (endPhi - startSpherical.phi) * eased,
+        startSpherical.theta + (endTheta - startSpherical.theta) * eased,
+      );
+      const nextPos = new THREE.Vector3().setFromSpherical(s).add(DEFAULT_TARGET);
+      this.camera.position.copy(nextPos);
+      this.controls.target.copy(DEFAULT_TARGET);
+      this.camera.lookAt(DEFAULT_TARGET);
+      this.controls.update();
+
+      if (t < 1) {
+        this.demoRafId = requestAnimationFrame(step);
+      } else {
+        this.controls.enableDamping = prevDamping;
+        this.controls.enabled = true;
+        this.demoRafId = null;
+      }
+    };
+
+    this.demoRafId = requestAnimationFrame(step);
+  }
+
+  /**
    * Captures a compressed 320x240 3D snapshot (<= 150 KB) for history cards & chat hover.
    */
   captureSnapshotDataUrl() {
     if (this.isDisposed) return null;
     const prevDividerVisible = this.sectorDividerGroup.visible;
+    const prevAlignVisible = this.alignGuideGroup.visible;
+    const prevExclVisible = this.exclusionRingGroup.visible;
+    const prevHandlesVisible = this.engravingHandlesGroup.visible;
     this.sectorDividerGroup.visible = false;
+    this.alignGuideGroup.visible = false;
+    this.exclusionRingGroup.visible = false;
+    this.engravingHandlesGroup.visible = false;
     this.renderer.render(this.scene, this.camera);
     this.sectorDividerGroup.visible = prevDividerVisible;
+    this.alignGuideGroup.visible = prevAlignVisible;
+    this.exclusionRingGroup.visible = prevExclVisible;
+    this.engravingHandlesGroup.visible = prevHandlesVisible;
     const thumbCanvas = document.createElement('canvas');
     thumbCanvas.width = 320;
     thumbCanvas.height = 240;
@@ -611,11 +1180,22 @@ export class RingSceneManager3d {
     if (this.isDisposed) return;
     this.rafId = requestAnimationFrame(this.animate);
     this.controls.update();
+    for (const handle of this.engravingHandlesGroup.children) {
+      handle.quaternion.copy(this.camera.quaternion);
+    }
     this.renderer.render(this.scene, this.camera);
   };
 
   dispose() {
     this.isDisposed = true;
+    if (this.dragRafId !== null) {
+      cancelAnimationFrame(this.dragRafId);
+      this.dragRafId = null;
+    }
+    if (this.demoRafId != null) {
+      cancelAnimationFrame(this.demoRafId);
+      this.demoRafId = null;
+    }
     if (this.rafId !== null) {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
@@ -623,7 +1203,7 @@ export class RingSceneManager3d {
 
     const dom = this.renderer.domElement;
     if (!this.readOnly) {
-      dom.removeEventListener('pointerdown', this.handlePointerDown);
+      dom.removeEventListener('pointerdown', this.handlePointerDown, { capture: true });
       window.removeEventListener('pointermove', this.handlePointerMove);
       window.removeEventListener('pointerup', this.handlePointerUp);
       window.removeEventListener('pointercancel', this.handlePointerUp);
@@ -642,6 +1222,9 @@ export class RingSceneManager3d {
 
     this.syncAttachments({ attachments: [] });
     this.clearSectorDividers();
+    this.clearGroupChildren(this.alignGuideGroup);
+    this.clearGroupChildren(this.exclusionRingGroup);
+    this.clearGroupChildren(this.engravingHandlesGroup);
     for (const mesh of this.engravingMeshes.values()) {
       this.engravingGroup.remove(mesh);
       this.disposeEngravingMesh(mesh);

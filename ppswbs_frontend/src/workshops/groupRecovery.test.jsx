@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { fakeSession, json, mockFetch, renderRoutes } from '../test/render';
 import { I18nProvider } from '../shared/i18n/I18nProvider';
@@ -85,7 +85,7 @@ describe('003.1 FR-042/FR-049 Guest lookup of a booking group', () => {
     expect(await screen.findByText('WT-1')).toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'Mã QR check-in của vé WT-1' })).toBeInTheDocument();
     expect(screen.queryByText('QR-OPAQUE-1')).not.toBeInTheDocument();
-    expect(screen.getAllByText('Cọc').length).toBe(2);
+    expect(screen.getAllByText('Đã cọc').length).toBe(2);
     // Per-ticket recipient and attendance (FR-042, FR-050).
     expect(screen.getByText(/Người nhận vé: f\*\*\*@mland\.vn/)).toBeInTheDocument();
     expect(screen.getByText('Vắng mặt')).toBeInTheDocument();
@@ -285,7 +285,8 @@ describe('003.1 FR-041 sending one ticket to a recipient', () => {
     await user.click(screen.getByRole('button', { name: 'Xác minh' }));
     await waitFor(() => expect(calls.some(call => call.path.endsWith('/confirmations'))).toBe(true));
 
-    await user.click(screen.getByRole('button', { name: 'Gửi vé' }));
+    const panel = document.querySelector('.wkl-ticket-action-panel');
+    await user.click(within(panel).getByRole('button', { name: 'Gửi vé' }));
     const change = await waitFor(() => {
       const call = calls.find(item => item.path === '/api/v1/workshop-tickets/WT-1/recipient');
       expect(call).toBeTruthy();
@@ -315,7 +316,7 @@ describe('003.1 FR-046/FR-048 the Member list and the group Magic Link', () => {
     });
     renderRoutes(workshopRoutes, { path: '/workshop-booking/lookup', session: fakeSession('signed-in') });
 
-    expect(await screen.findByText('WG-20261113-ABCD')).toBeInTheDocument();
+    expect(await screen.findByText(/Nhóm vé WG-/)).toBeInTheDocument();
     const listCall = calls.find(call => call.path === '/api/v1/members/me/workshop-booking-groups');
     expect(listCall.headers.Authorization).toBe('Bearer test-token');
 
@@ -546,12 +547,13 @@ describe('003.1 FR-041b–FR-041f ticket transfer per ticket', () => {
     await user.type(field, 'buyer@mland.vn');
     await user.tab();
     expect(await screen.findByText('Vé đang là của bạn.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Gửi vé' })).toBeDisabled();
+    const panel = document.querySelector('.wkl-ticket-action-panel');
+    expect(within(panel).getByRole('button', { name: 'Gửi vé' })).toBeDisabled();
 
     await user.clear(field);
     await user.type(field, 'buyer2@mland.vn');
     await user.tab();
-    const send = screen.getByRole('button', { name: 'Gửi vé' });
+    const send = within(panel).getByRole('button', { name: 'Gửi vé' });
     await waitFor(() => expect(send).toBeEnabled());
     await user.click(send);
     expect(await screen.findByText('Vé đang là của bạn.')).toBeInTheDocument();
@@ -574,7 +576,8 @@ describe('003.1 FR-041b–FR-041f ticket transfer per ticket', () => {
     mockFetch({});
     await openTransfer(user, transferTicket({ recipientEmailMasked: null, onlineRecipientChangesRemaining: 0, qrReference: 'QR-9' }));
     expect(screen.getByText('Đã hết lượt gửi online; vui lòng ra cửa hàng.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Gửi vé' })).toBeDisabled();
+    const panel = document.querySelector('.wkl-ticket-action-panel');
+    expect(within(panel).getByRole('button', { name: 'Gửi vé' })).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Gửi lại' })).not.toBeInTheDocument();
   });
 

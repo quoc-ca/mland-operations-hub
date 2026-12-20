@@ -111,12 +111,12 @@ export default function PublicReviewListPage() {
 
         <div className="review-actions" style={{ margin: 0 }}>
           {isGuest && (
-            <Link className="button primary" to="/login?returnTo=/reviews" data-testid="guest-write-review-btn">
+            <Link className="button primary" to="/login?returnTo=/member/reviews" data-testid="guest-write-review-btn">
               {t('writeReview')}
             </Link>
           )}
           {isMember && (
-            <Link className="button primary" to="/reviews" data-testid="member-write-review-btn">
+            <Link className="button primary" to="/member/reviews" data-testid="member-write-review-btn">
               {t('writeReview')}
             </Link>
           )}

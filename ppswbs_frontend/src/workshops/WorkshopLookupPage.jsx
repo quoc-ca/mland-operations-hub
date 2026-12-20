@@ -10,7 +10,7 @@ import { useLanguage, useT } from '../shared/i18n/I18nProvider';
 import { messages } from './messages';
 import { limitText } from './limitMessage';
 import { GroupDetailCard } from './GroupDetailCard';
-import { MyBookingGroupsList } from './MyBookingGroupsList';
+import { bookingDayMonth, MyBookingGroupsList, shortGroupCode } from './MyBookingGroupsList';
 import { ReviewCta } from './ReviewCta';
 import {
   buildContactProof, DEFAULT_PHONE_COUNTRY, emailError, isValidEmail, isValidPhone, phoneError,
@@ -338,11 +338,23 @@ export function WorkshopLookupPage() {
             aria-labelledby="wkl-modal-group-code"
           >
             <div className="wkl-modal-head">
-              <div className="wkl-modal-head-left">
-                <h2 id="wkl-modal-group-code">{group.groupCode}</h2>
-                <span className={`wkl-status-pill${group.groupStatus === 'CONFIRMED' ? ' ok' : ''}`}>
-                  {groupStatusLabel(group.groupStatus, language) || group.groupStatus}
-                </span>
+              <div className="wkl-modal-head-stack">
+                <div className="wkl-modal-head-left">
+                  <h2 id="wkl-modal-group-code">
+                    {(() => {
+                      const shortCode = shortGroupCode(group.groupCode);
+                      const dateLabel = bookingDayMonth(group.createdAt);
+                      const ticketCount = (group.tickets || []).length;
+                      return dateLabel
+                        ? t('mybookings.groupHeading', { shortCode, date: dateLabel, count: ticketCount })
+                        : t('mybookings.groupHeadingNoDate', { shortCode, count: ticketCount });
+                    })()}
+                  </h2>
+                  <span className={`wkl-status-pill${group.groupStatus === 'CONFIRMED' ? ' ok' : ''}`}>
+                    {groupStatusLabel(group.groupStatus, language) || group.groupStatus}
+                  </span>
+                </div>
+                <h3 className="wkl-modal-group-id">{group.groupCode}</h3>
               </div>
               <button
                 type="button"

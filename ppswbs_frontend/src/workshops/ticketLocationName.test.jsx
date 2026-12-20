@@ -37,10 +37,10 @@ describe('location of each ticket session', () => {
     await user.type(screen.getByLabelText(/Email khi đặt/i), 'guest@mland.vn');
     await user.click(screen.getByRole('button', { name: 'Tra cứu nhóm đặt chỗ' }));
 
-    const withName = await screen.findByText(/^\d{2}:\d{2} - .*· MLAND Tây Hồ/);
-    expect(withName.tagName).toBe('LI');
+    const locationLine = await screen.findByText('MLAND Tây Hồ');
+    expect(locationLine.tagName).toBe('H3');
     const lines = screen.getAllByText(/^\d{2}:\d{2} - /);
     expect(lines).toHaveLength(2);
-    expect(lines.filter(item => item.textContent.includes('·'))).toHaveLength(1);
+    expect(lines.every(item => !item.textContent.includes('·'))).toBe(true);
   });
 });
