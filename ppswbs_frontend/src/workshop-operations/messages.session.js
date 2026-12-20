@@ -145,6 +145,7 @@ export const messagesSession = {
     // Exceptions
     'ses.exceptions': 'Xử lý ngoại lệ',
     'ses.exceptionsHint': 'gửi lại vé, khôi phục đặt chỗ, hủy ca',
+    'ses.exceptionsHintStaff': 'gửi lại vé',
     'ses.corr.reasonCode': 'Lý do *',
     'ses.corr.reasonNote': 'Ghi chú lý do (bắt buộc)',
     'ses.ok.correction': 'Đã ghi nhận điều chỉnh điểm danh.',
@@ -340,6 +341,7 @@ export const messagesSession = {
     'ses.notEligible.default': 'This Staff member could not be assigned to the session.',
     'ses.exceptions': 'Exception handling',
     'ses.exceptionsHint': 'ticket resend, booking recovery, session cancellation',
+    'ses.exceptionsHintStaff': 'ticket resend',
     'ses.corr.reasonCode': 'Reason *',
     'ses.corr.reasonNote': 'Reason note (required)',
     'ses.ok.correction': 'Attendance correction recorded.',

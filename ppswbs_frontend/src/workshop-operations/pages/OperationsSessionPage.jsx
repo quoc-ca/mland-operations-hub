@@ -686,13 +686,14 @@ export default function OperationsSessionPage() {
       </article>
       </>)}
       <details className="ops-exceptions" open={exceptionsOpen} onToggle={e => setExceptionsOpen(e.currentTarget.open)}>
-        <summary>{t('ses.exceptions')} <small>{t('ses.exceptionsHint')}</small></summary>
+        <summary>{t('ses.exceptions')} <small>{t(isManager ? 'ses.exceptionsHint' : 'ses.exceptionsHintStaff')}</small></summary>
         <div className="ops-detail-grid">
       <article className="wsp-panel">
         <div className="wsp-panel-head"><h2>{t('ses.delivery.title')}</h2></div>
         <p className="muted">{t('ses.delivery.intro')}</p>
         <div className="wsp-inline-form">
           <input
+            className="ops-resend-code"
             value={resendBookingCode}
             onChange={e => setResendBookingCode(e.target.value)}
             placeholder={t('ses.delivery.placeholder')}

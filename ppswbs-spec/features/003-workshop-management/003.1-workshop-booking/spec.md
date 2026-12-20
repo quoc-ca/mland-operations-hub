@@ -1042,6 +1042,9 @@ through an approved boundary.
   reference" now excludes a ticket that has a recipient: the web and the
   confirmation resend show "Đã gửi vé cho a***@…" for it instead of a QR. The
   recipient email (send, change, resend) carries the recipient's current QR.
+  *(Amended 2026-12-20, Hồ Hoàng Quốc)* The HTML part of these emails shows the
+  QR image without its raw reference; only the plain-text part, which has no
+  image, still carries the reference. The ticket code stays in both parts.
 
 ### Session 2026-11-30 — Member Email Verification Gate (`APPROVED 2026-11-30 — Tech Lead: Phan Sơn`)
 
