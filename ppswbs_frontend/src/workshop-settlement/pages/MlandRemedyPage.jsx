@@ -12,6 +12,7 @@ import { sharedMessages } from '../../shared/ui/messages';
 import { messages } from '../messages';
 import { BuyerProof, ProblemNotice, VoucherNotRestoredNotice } from '../ui';
 
+const REFUND_TEXT = { REFUNDED: 'mr.outcomeRefunded', NOT_REQUIRED: 'mr.outcomeNoRefund' };
 // The text of each refusal is mr.problem.<CODE>.
 const KNOWN_CODES = ['REPLACEMENT_SESSION_UNAVAILABLE', 'REPLACEMENT_SESSION_NOT_OFFERED', 'ANSWER_DEADLINE_EXPIRED'];
 
@@ -83,7 +84,7 @@ export default function MlandRemedyPage() {
       <section className="wsp-panel">
         <p>{t('mr.ticket', { code: data.ticketCode })}</p>
         {pending ? <p>{t('mr.answerBefore')}<strong>{fmt.dateTime(data.answerDeadlineAt)}</strong>{t('mr.answerAfter')}</p>
-          : <p role="status">{t(data.outcome === 'MOVED' ? 'mr.outcomeMoved' : 'mr.outcomeRefund')}</p>}
+          : <p role="status">{t(data.outcome === 'MOVED' ? 'mr.outcomeMoved' : REFUND_TEXT[data.refundState] || 'mr.outcomeRefund')}</p>}
         <VoucherNotRestoredNotice voucherRestoration={data.voucherRestoration} />
         {pending && (
           <fieldset className="rmd-options">

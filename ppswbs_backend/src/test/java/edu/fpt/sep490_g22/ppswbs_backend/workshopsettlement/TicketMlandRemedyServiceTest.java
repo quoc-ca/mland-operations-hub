@@ -60,6 +60,8 @@ class TicketMlandRemedyServiceTest {
     private SettlementIdempotencyService idempotency;
     @Mock
     private CancellationHandoffCompletionService handoffCompletion;
+    @Mock
+    private TicketChangeNotifier changeNotifier;
 
     private TicketMlandRemedyService service;
 
@@ -89,7 +91,8 @@ class TicketMlandRemedyServiceTest {
                         audits, operations),
                 handoffCompletion,
                 new MlandCancelledFolioCloser(remedyRepository,
-                        refundRequests, collections, bills, audits)
+                        refundRequests, collections, bills, audits),
+                changeNotifier
         );
         lenient().when(idempotency.findOutcomeReference(anyString(), anyString())).thenReturn(Optional.empty());
         lenient().when(idempotency.execute(anyString(), anyString(), any())).thenAnswer(invocation -> {
@@ -172,6 +175,7 @@ class TicketMlandRemedyServiceTest {
 
         verify(notifier).notifyMlandRemedyOffer(eq(TICKET_CODE), eq(cancelledSession), anyString(), eq(result.getAnswerDeadlineAt()), eq("CORR-01"));
         verify(audits).save(argThat(a -> "MLAND_REMEDY_OFFER_CREATED".equals(a.getActionCode())));
+        verify(notifier).notifyMlandRemedyRecipientOf(TICKET_CODE, result.getAnswerDeadlineAt(), "CORR-01");
     }
 
     @Test
@@ -250,6 +254,9 @@ class TicketMlandRemedyServiceTest {
         assertThat(response.selectedReplacementSessionReference()).isEqualTo(OFFERED_SESSION);
         verifyNoInteractions(bankRefunds);
         verify(audits).save(argThat(a -> "MLAND_REMEDY_ACCEPTED_REPLACEMENT".equals(a.getActionCode())));
+        verify(changeNotifier).mlandMoved(TICKET_CODE, ctx, List.of(UUID.fromString(OFFERED_SESSION)),
+                offer.getRemedyReference(), "CORR-01");
+        verify(notifier, never()).notifyMlandRemedyTicketCancelledRecipient(any(), any(), any());
     }
 
     @Test
@@ -317,6 +324,8 @@ class TicketMlandRemedyServiceTest {
         // T113: money goes back, so the folio stays open until the bank refund is REFUNDED.
         verify(bills, never()).save(argThat(b -> SettlementFinalBillLifecycleStatus.CLOSED.name().equals(b.getLifecycleStatus())));
         verify(audits).save(argThat(a -> "MLAND_REMEDY_CHOSEN_REFUND".equals(a.getActionCode())));
+        verifyNoInteractions(changeNotifier);
+        verify(notifier).notifyMlandRemedyTicketCancelledRecipient(eq(TICKET_CODE), anyString(), anyString());
     }
 
     @Test
@@ -573,6 +582,7 @@ class TicketMlandRemedyServiceTest {
         // T113: money goes back, so the folio stays open until the bank refund is REFUNDED.
         verify(bills, never()).save(argThat(b -> SettlementFinalBillLifecycleStatus.CLOSED.name().equals(b.getLifecycleStatus())));
         verify(audits).save(argThat(a -> "MLAND_REMEDY_DEFAULTED_TO_REFUND".equals(a.getActionCode())));
+        verify(notifier).notifyMlandRemedyTicketCancelledRecipient(eq(TICKET_CODE), anyString(), anyString());
     }
 
     @Test
@@ -602,6 +612,7 @@ class TicketMlandRemedyServiceTest {
         assertThat(response.outcome()).isEqualTo("MOVED");
         verifyNoInteractions(operations);
         verifyNoInteractions(bankRefunds);
+        verifyNoInteractions(changeNotifier);
     }
 
     // ---- T113: the folio closes only when the bank refund is REFUNDED ----
@@ -885,6 +896,7 @@ class TicketMlandRemedyServiceTest {
                 .hasMessageContaining("REPLACEMENT_SESSION_UNAVAILABLE");
         assertThat(offer.getOutcome()).isEqualTo("PENDING_ANSWER");
         verify(remedyRepository, never()).save(any());
+        verifyNoInteractions(changeNotifier);
     }
 
     @Test
@@ -938,6 +950,33 @@ class TicketMlandRemedyServiceTest {
         verify(notifier).notifyMlandDirectRefund(TICKET_CODE, "cancelled-1", "CORR-DIRECT");
         verify(notifier, never()).notifyMlandRemedyOffer(any(), any(), any(), any(), any());
         verify(audits).save(argThat(a -> "MLAND_REMEDY_DIRECT_REFUND_OPENED".equals(a.getActionCode())));
+        verify(notifier).notifyMlandRemedyTicketCancelledRecipient(eq(TICKET_CODE), anyString(), anyString());
+        verify(notifier, never()).notifyMlandRemedyRecipientOf(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("getOffer: an offer answered REFUND says whether the money is back")
+    void getOffer_refundState() {
+        when(booking.getTicketFolioContext(TICKET_CODE))
+                .thenReturn(Optional.of(createContext(TICKET_CODE, OPS_TICKET_REF, 0L, "L1-T1")));
+        SettlementTicketMlandRemedy remedy = createPendingRemedy(TICKET_CODE, Instant.now().plus(48, ChronoUnit.HOURS));
+        when(remedyRepository.findByTicketCodeAndOutcome(TICKET_CODE, "PENDING_ANSWER")).thenReturn(Optional.empty());
+        when(remedyRepository.findByTicketCodeOrderByCreatedAtDesc(TICKET_CODE)).thenReturn(List.of(remedy));
+
+        remedy.setOutcome("MOVED");
+        assertThat(service.getOffer(TICKET_CODE, null).refundState()).isNull();
+
+        remedy.setOutcome("REFUND");
+        assertThat(service.getOffer(TICKET_CODE, null).refundState()).isEqualTo(RemedyRefundState.NOT_REQUIRED);
+
+        remedy.setRefundRequestReference("REFUND-1");
+        SettlementRefundRequest request = SettlementRefundRequest.builder().requestReference("REFUND-1")
+                .sourceReference(remedy.getRemedyReference()).status(RefundRequestStatus.PENDING_TRANSFER).build();
+        when(refundRequests.findByRequestReference("REFUND-1")).thenReturn(Optional.of(request));
+        assertThat(service.getOffer(TICKET_CODE, null).refundState()).isEqualTo(RemedyRefundState.IN_PROGRESS);
+
+        request.setStatus(RefundRequestStatus.REFUNDED);
+        assertThat(service.getOffer(TICKET_CODE, null).refundState()).isEqualTo(RemedyRefundState.REFUNDED);
     }
 
     @Test

@@ -450,7 +450,10 @@ self-service (FR-018 and Scope); whole-booking Mland remedy (FR-020, FR-021).
   channel and time, a Manager approves every refund transition, and the full
   account number is revealed only to that Manager and the transferring actor,
   audited and `no-store`.
-- **FR-040**: The system MUST collect the recipient account through a single-use
+- **FR-040**: *(Amended 2026-12-20, owner decision Hồ Hoàng Quốc: opening the account link first shows its state. The
+  form appears only while the account can still be entered; otherwise the page says the account was received, the
+  refund was paid, or the link no longer works and the shop must send a new one. The Mland remedy page likewise says
+  whether an accepted refund is in progress or paid.)* The system MUST collect the recipient account through a single-use
   link sent to the payer (valid 7 days, resendable, a resend revokes the old
   link) or Staff entry at the counter (recording actor, channel and time): bank,
   account number and holder name. The system does not compare the holder with the payer
@@ -542,7 +545,16 @@ self-service (FR-018 and Scope); whole-booking Mland remedy (FR-020, FR-021).
 
 ### Mland cancellation per ticket
 
-- **FR-043**: *(Amended 2026-12-09, owner decision Hồ Hoàng Quốc: the remedy-offer email lists only sessions that
+- **FR-043**: *(Amended 2026-12-20, owner decision Hồ Hoàng Quốc: when the buyer accepts a replacement session, the
+  buyer and the ticket's own recipient, if any, are emailed the old and new schedule with the location; kinds
+  `MLAND_REMEDY_MOVED` and `MLAND_REMEDY_MOVED_RECIPIENT`, link `/workshop-booking/lookup`. The code and QR are
+  unchanged. Recipients, replay and failure follow FR-045b (d)–(e).
+  Only the buyer decides, also for a ticket sent to someone else. The offer email then asks the buyer to check with
+  the recipient first; the recipient is told the answer deadline and to contact the buyer
+  (`MLAND_REMEDY_RECIPIENT`), and, when the remedy ends in a refund (chosen, unanswered, or no equivalent session),
+  that the ticket is cancelled and its QR no longer works, without any refund detail
+  (`MLAND_REMEDY_CANCELLED_RECIPIENT`). With no equivalent session only that last email is sent.)*
+  *(Amended 2026-12-09, owner decision Hồ Hoàng Quốc: the remedy-offer email lists only sessions that
   start at least 24 hours after it is sent, at most the 10 earliest, each as start-end time and location without any
   internal session reference, followed by "và N ca khác" when more exist; the answer deadline is shown in Vietnam time.
   The stored offer and the answer page still hold every offered session.)*

@@ -249,7 +249,7 @@ describe('Staff ticket cancellation and change', () => {
 
 describe('Customer refund-account page', () => {
   it('sends the account through the single-use link, keeps the token out of the page, and never shows the account again', async () => {
-    const calls = mockFetch({ 'POST /api/v1/refund-account-links/tok123': new Response(null, { status: 204 }) });
+    const calls = mockFetch({ 'GET /api/v1/refund-account-links/tok123': json(200, { state: 'OPEN' }), 'POST /api/v1/refund-account-links/tok123': new Response(null, { status: 204 }) });
     const user = userEvent.setup();
     const { container } = renderRoutes(settlementRoutes, { language: 'en', path: '/refund-account#tok123', session: fakeSession('signed-out') });
     await user.selectOptions(await screen.findByLabelText('Bank'), 'VCB');
@@ -259,14 +259,14 @@ describe('Customer refund-account page', () => {
     await user.click(screen.getByRole('checkbox', { name: 'These details are correct' }));
     await user.click(screen.getByRole('button', { name: 'Send account' }));
     expect(await screen.findByText(/Your bank account was received/)).toBeInTheDocument();
-    expect(calls[0].body).toEqual({ bankCode: 'VCB', accountNumber: '0123456789', holderName: 'NGUYEN VAN A', accountDetailsConfirmed: true });
-    expect(calls[0].headers.Authorization).toBeUndefined();
+    expect(calls.find(call => call.method === 'POST').body).toEqual({ bankCode: 'VCB', accountNumber: '0123456789', holderName: 'NGUYEN VAN A', accountDetailsConfirmed: true });
+    expect(calls.every(call => call.headers.Authorization === undefined)).toBe(true);
     expect(container.textContent).not.toContain('0123456789');
     expect(container.textContent).not.toContain('tok123');
   });
 
   it('says a used or expired link needs a new one (410) and an unknown link is invalid (404)', async () => {
-    mockFetch({ 'POST /api/v1/refund-account-links/old': json(410, { code: 'REFUND_ACCOUNT_LINK_NOT_USABLE', correlationId: 'c' }) });
+    mockFetch({ 'GET /api/v1/refund-account-links/old': json(200, { state: 'OPEN' }), 'POST /api/v1/refund-account-links/old': json(410, { code: 'REFUND_ACCOUNT_LINK_NOT_USABLE', correlationId: 'c' }) });
     const user = userEvent.setup();
     renderRoutes(settlementRoutes, { language: 'en', path: '/refund-account#old', session: fakeSession('signed-out') });
     await user.selectOptions(await screen.findByLabelText('Bank'), 'VCB');
@@ -293,6 +293,17 @@ describe('Customer Mland remedy page', () => {
       { sessionReference: '7c1f0c2e-0000-4000-8000-000000000002', startAt: '2026-11-21T02:00:00Z', endAt: null, selectable: false },
     ],
   };
+
+  it.each([
+    ['IN_PROGRESS', 'Your ticket is being refunded.'],
+    ['REFUNDED', 'Your ticket has been refunded.'],
+    ['NOT_REQUIRED', /nothing to refund/],
+  ])('shows an answered refund in state %s with no way to answer again', async (refundState, text) => {
+    mockFetch({ 'GET /api/v1/workshop-tickets/TK-1/mland-remedy': json(200, { ...OFFER, outcome: 'REFUND', refundState }) });
+    renderRoutes(settlementRoutes, { language: 'en', path: '/workshop-tickets/TK-1/remedy', session: fakeSession('signed-out') });
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(screen.queryByRole('radio')).not.toBeInTheDocument();
+  });
 
   it('lets a Guest pick an offered session after buyer verification, without a bearer', async () => {
     const calls = mockFetch({

@@ -50,6 +50,7 @@ public class TicketMlandRemedyService {
     private final WorkshopSettlementAuthorizationService authorization;
     private final CancellationHandoffCompletionService handoffCompletion;
     private final MlandCancelledFolioCloser folioCloser;
+    private final TicketChangeNotifier changeNotifier;
 
     /** One session of an offer (T112): the buyer chooses exactly one of them. */
     public record ReplacementOption(String sessionReference, Instant startAt, Instant endAt, Long locationReference,
@@ -162,6 +163,7 @@ public class TicketMlandRemedyService {
         notifier.notifyMlandRemedyOffer(ticket, cancelledSessionReference,
                 describeOptions(ordered.stream().filter(option -> startsInTime(option, now)).toList()), deadline,
                 correlation);
+        notifier.notifyMlandRemedyRecipientOf(ticket, deadline, correlation);
 
         audits.save(SettlementBusinessAudit.builder()
                 .auditReference("SETTLE-AUDIT-" + UUID.randomUUID())
@@ -301,7 +303,17 @@ public class TicketMlandRemedyService {
         return new TicketRemedyOfferDto(remedy.getRemedyReference(), remedy.getTicketCode(), remedy.getGroupCode(),
                 remedy.getCancelledSessionReference(), remedy.getOutcome(), remedy.getAnswerDeadlineAt(), sessions,
                 remedy.getSelectedReplacementSessionReference(),
-                VoucherRestorationDto.of(remedy.getVoucherRestorationOutcome()));
+                VoucherRestorationDto.of(remedy.getVoucherRestorationOutcome()), refundState(remedy));
+    }
+
+    private RemedyRefundState refundState(SettlementTicketMlandRemedy remedy) {
+        if (!"REFUND".equals(remedy.getOutcome())) {
+            return null;
+        }
+        if (remedy.getRefundRequestReference() == null) {
+            return RemedyRefundState.NOT_REQUIRED;
+        }
+        return folioCloser.refundIsBack(remedy) ? RemedyRefundState.REFUNDED : RemedyRefundState.IN_PROGRESS;
     }
 
     /** Sessions 003.2 still has a seat for now; null when it cannot be asked (then only the 24 h rule applies). */
@@ -521,6 +533,7 @@ public class TicketMlandRemedyService {
         if (request.answer() == TicketRemedyAnswer.ACCEPT_REPLACEMENT) {
             // Replace sessions in 003.2 Operations: only the cancelled session of the ticket moves to the chosen one
             // (the ticket's other session keeps its place); a Mland replacement is not the customer's change.
+            List<UUID> movedTo = null;
             if (ctx.operationsTicketReference() != null && !ctx.operationsTicketReference().isBlank()) {
                 List<UUID> targetSessions = targetSessionsAfterMove(ctx, offer.getCancelledSessionReference(),
                         chosen.sessionReference());
@@ -543,6 +556,7 @@ public class TicketMlandRemedyService {
                     }
                     throw new WorkshopSettlementConflictException("TICKET_REPLACEMENT_REJECTED: " + outcome.reason());
                 }
+                movedTo = targetSessions;
             }
 
             offer.setSelectedReplacementSessionReference(chosen.sessionReference());
@@ -565,6 +579,11 @@ public class TicketMlandRemedyService {
                     .correlationReference(correlation)
                     .createdAt(now)
                     .build());
+
+            // FR-043 (2026-12-20): the buyer and the ticket's recipient are told the new schedule.
+            if (movedTo != null) {
+                changeNotifier.mlandMoved(ticket, ctx, movedTo, offer.getRemedyReference(), correlation);
+            }
 
             responseDto = toResponseDto(offer);
 
@@ -699,6 +718,7 @@ public class TicketMlandRemedyService {
         offer.setBuyerProof(buyerProof);
         offer.setUpdatedAt(now);
         remedyRepository.save(offer);
+        notifier.notifyMlandRemedyTicketCancelledRecipient(ticketCode, offer.getRemedyReference(), correlation);
 
         // Nothing was left to refund and the remedy points at an earlier request: it may already be REFUNDED, and then
         // no later confirmation would close the folio.

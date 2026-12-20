@@ -89,6 +89,54 @@ class SettlementCustomerNotifierTest {
     }
 
     @Test
+    void mlandRemedyOfferRemindsTheBuyerToAskTheRecipientOnlyWhenTheTicketWasSent() {
+        when(booking.notificationRecipient(anyString())).thenReturn("buyer@example.test");
+        when(booking.ticketRecipientEmail("WT-SENT")).thenReturn("guest@example.test");
+
+        notifier.notifyMlandRemedyOffer("WT-SENT", "S-1", "03/12 09:30", null, "CORR-1");
+        notifier.notifyMlandRemedyOffer("WT-OWN", "S-1", "03/12 09:30", null, "CORR-1");
+
+        ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
+        verify(handoffs, org.mockito.Mockito.times(2)).create(anyString(), anyString(), anyString(), anyString(),
+                body.capture(), anyString(), any(), any());
+        assertThat(body.getAllValues().get(0)).contains("Vé này đã được gửi cho người khác");
+        assertThat(body.getAllValues().get(1)).doesNotContain("gửi cho người khác");
+    }
+
+    @Test
+    void mlandRemedyTellsTheRecipientTheDeadlineAndLaterTheCancellationWithoutTheRefund() {
+        when(booking.ticketRecipientEmail("WT-9")).thenReturn(" guest@example.test ");
+
+        notifier.notifyMlandRemedyRecipientOf("WT-9", java.time.Instant.parse("2026-12-02T02:00:00Z"), "CORR-1");
+        notifier.notifyMlandRemedyTicketCancelledRecipient("WT-9", "MREMEDY-1", "CORR-2");
+
+        ArgumentCaptor<String> reference = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<String> kind = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<String> to = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
+        verify(handoffs, org.mockito.Mockito.times(2)).create(reference.capture(), kind.capture(), anyString(),
+                to.capture(), body.capture(), anyString(), org.mockito.ArgumentMatchers.isNull(),
+                org.mockito.ArgumentMatchers.isNull());
+        assertThat(reference.getAllValues()).containsExactly("WT-9", "MREMEDY-1");
+        assertThat(kind.getAllValues()).containsExactly("MLAND_REMEDY_RECIPIENT", "MLAND_REMEDY_CANCELLED_RECIPIENT");
+        assertThat(to.getAllValues()).containsOnly("guest@example.test");
+        assertThat(body.getAllValues().get(0)).contains("trước 09:00 02/12/2026 (giờ Việt Nam)")
+                .contains("liên hệ người mua vé");
+        assertThat(body.getAllValues().get(1)).contains("đã được hủy").contains("QR").doesNotContain("hoàn");
+    }
+
+    @Test
+    void aTicketWithoutARecipientOrWithAFailedLookupSendsNoRecipientEmail() {
+        when(booking.ticketRecipientEmail("WT-ERR")).thenThrow(new IllegalStateException("boom"));
+
+        for (String ticket : new String[]{"WT-OWN", "WT-ERR"}) {
+            assertThat(notifier.notifyMlandRemedyRecipientOf(ticket, null, "CORR")).isNull();
+            assertThat(notifier.notifyMlandRemedyTicketCancelledRecipient(ticket, "MREMEDY-1", "CORR")).isNull();
+        }
+        org.mockito.Mockito.verifyNoInteractions(handoffs);
+    }
+
+    @Test
     void bankRefundCompletedTellsThePayerTheMaskedAccountAndBankReference() {
         when(booking.notificationRecipient("GRP-1-L0-T1")).thenReturn("buyer@example.test");
         when(handoffs.create(anyString(), anyString(), anyString(), anyString(), anyString(), anyString(), any(), any()))

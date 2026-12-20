@@ -34,12 +34,10 @@ class SessionCancellationRemedyServiceTest {
     private final WorkshopOperationsSettlementAdapter operations = mock(WorkshopOperationsSettlementAdapter.class);
     private final WorkshopBookingSettlementAdapter booking = mock(WorkshopBookingSettlementAdapter.class);
     private final TicketMlandRemedyService remedies = mock(TicketMlandRemedyService.class);
-    private final edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.service.SettlementCustomerNotifier notifier =
-            mock(edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.service.SettlementCustomerNotifier.class);
     private final edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.service.CancellationHandoffCompletionService handoffCompletion =
             mock(edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.service.CancellationHandoffCompletionService.class);
     private final SessionCancellationRemedyService service =
-            new SessionCancellationRemedyService(operations, booking, remedies, notifier, handoffCompletion);
+            new SessionCancellationRemedyService(operations, booking, remedies, handoffCompletion);
 
     private final UUID cancelled = UUID.randomUUID();
     private final UUID otherSession = UUID.randomUUID();
@@ -84,9 +82,6 @@ class SessionCancellationRemedyServiceTest {
         assertThat(options.getValue()).extracting(TicketMlandRemedyService.ReplacementOption::sessionReference)
                 .containsExactly(found1.toString(), found2.toString());
         verify(remedies, never()).openDirectRefund(anyString(), anyString(), anyString());
-        verify(notifier).notifyMlandRemedyRecipientOf("CODE-T1", "CORR-1");
-        verify(notifier).notifyMlandRemedyRecipientOf("CODE-T3", "CORR-1");
-        verify(notifier, never()).notifyMlandRemedyRecipientOf(org.mockito.ArgumentMatchers.eq("CODE-T2"), anyString());
     }
 
     @Test

@@ -281,6 +281,34 @@ public class BankRefundService {
         return request;
     }
 
+    /** What the customer's account page shows when a link is opened (FR-040, 2026-12-20). */
+    public enum AccountLinkState {
+        /** The account can still be entered with this link. */
+        OPEN,
+        /** An account is on file and the refund is being processed. */
+        ACCOUNT_RECEIVED,
+        REFUNDED,
+        /** The refund still needs an account, or was closed, and this link is used, replaced or expired. */
+        NOT_USABLE
+    }
+
+    /** Read-only, so opening a link never spends it. An unknown token is not found. */
+    @Transactional(readOnly = true)
+    public AccountLinkState accountLinkState(String rawToken) {
+        SettlementRefundAccountLink link = links.findByTokenHash(hash(rawToken))
+                .orElseThrow(WorkshopSettlementNotFoundException::new);
+        SettlementRefundRequest request = requests.findById(link.getRequestId()).orElse(null);
+        if (request == null) {
+            return AccountLinkState.NOT_USABLE;
+        }
+        return switch (request.getStatus()) {
+            case PENDING_ACCOUNT -> link.isUsable(now()) ? AccountLinkState.OPEN : AccountLinkState.NOT_USABLE;
+            case PENDING_APPROVAL, PENDING_TRANSFER, PENDING_RECONCILIATION -> AccountLinkState.ACCOUNT_RECEIVED;
+            case REFUNDED -> AccountLinkState.REFUNDED;
+            case CLOSED_UNREACHABLE -> AccountLinkState.NOT_USABLE;
+        };
+    }
+
     /** Staff enters the account at the counter, for a payer who is there. */
     @Transactional
     public SettlementRefundRequest submitAccountAtCounter(String requestReference, String bankCode,
