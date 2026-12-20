@@ -31,8 +31,18 @@ describe('ticket card money position', () => {
 
     expect(rowValue('Còn trả')).toMatch(/^0\s?₫$/);
     expect(screen.getByText('Dịch vụ thêm đã xác nhận')).toBeTruthy();
-    expect(rowValue('Đã cọc')).toContain('825.000');
+    expect(rowValue('Đã thanh toán')).toContain('825.000');
+    expect(screen.queryByText('Đã cọc')).toBeNull();
     expect(screen.queryByText('Đã trả khi đặt')).toBeNull();
+  });
+
+  it('says "Đã cọc" while the folio holds only the deposit', () => {
+    render(<I18nProvider initialLanguage="vi"><GroupDetailCard group={group({
+      ...baseTicket, currentTotalVnd: 725000, currentAddOnVnd: 0, currentPaidVnd: 200000, currentBalanceDueVnd: 525000,
+    })} authorization="Bearer member-token" onTicketUpdated={() => {}} /></I18nProvider>);
+
+    expect(rowValue('Đã cọc')).toContain('200.000');
+    expect(rowValue('Còn trả')).toContain('525.000');
   });
 
   it('without a folio it keeps the booking-time figures', () => {

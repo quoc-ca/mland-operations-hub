@@ -804,6 +804,13 @@ function isDepositTicket(ticket, group) {
   return ticket?.collectionKind === 'DEPOSIT' || group?.paymentMode === 'DEPOSIT';
 }
 
+/** The folio still holds only the deposit: nothing was paid after booking and something is left to pay. */
+function onlyDepositPaid(ticket, group) {
+  return isDepositTicket(ticket, group)
+    && Number(ticket.currentPaidVnd) <= Number(ticket.collectedAtBookingVnd)
+    && (ticket.ticketStatus === 'CANCELLED' || Number(ticket.currentBalanceDueVnd) > 0);
+}
+
 export function GroupTicketList({ group, authorization, proof, onTicketUpdated, allowRecipientChange = true, allowCancel = true, allowChange = allowCancel, renderTicketAction }) {
   const t = useT(messages);
   const { language } = useLanguage();
@@ -919,7 +926,7 @@ export function GroupTicketList({ group, authorization, proof, onTicketUpdated, 
                   {Number(ticket.currentAddOnVnd) > 0 && (
                     <><dt>{t('ticket.addOn')}</dt><dd>{vnd(ticket.currentAddOnVnd, language)}</dd></>
                   )}
-                  <dt>{isDepositTicket(ticket, group) ? t('ticket.deposited') : t('ticket.paidSoFar')}</dt><dd>{vnd(ticket.currentPaidVnd, language)}</dd>
+                  <dt>{onlyDepositPaid(ticket, group) ? t('ticket.deposited') : t('ticket.paidSoFar')}</dt><dd>{vnd(ticket.currentPaidVnd, language)}</dd>
                   <dt>{t('ticket.remaining')}</dt><dd>{ticket.ticketStatus === 'CANCELLED' ? t('ticket.notCollected') : vnd(ticket.currentBalanceDueVnd, language)}</dd>
                 </>
               ) : (
