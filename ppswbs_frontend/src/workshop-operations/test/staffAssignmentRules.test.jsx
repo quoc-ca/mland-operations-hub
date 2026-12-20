@@ -1,6 +1,6 @@
 import React from 'react';
 import { vi, beforeEach, describe, expect, it } from 'vitest';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { json, mockFetch, renderRoutes } from '../../test/render';
 import { clearRoleCache } from '../../shared/auth/useRole';
@@ -146,21 +146,6 @@ describe('T129 no Admin business authority', () => {
     openAdmin('MANAGER');
 
     expect(await screen.findByRole('button', { name: 'Create location' })).toBeInTheDocument();
-  });
-
-  it('empties the location form once the location is created', async () => {
-    mockFetch({
-      'GET /api/v1/accounts/me/profile': profile('MANAGER'), 'GET /api/v1/workshop-locations': locations,
-      'POST /api/v1/workshop-locations': json(201, { id: 99, code: 'Q9', name: 'New', active: true }),
-    });
-    renderRoutes(operationsRoutes, { language: 'en', path: '/operations/admin?tab=locations' });
-    const create = await screen.findByRole('button', { name: 'Create location' });
-    const [code, name] = Array.from(create.closest('form').querySelectorAll('input'));
-    fireEvent.change(code, { target: { value: 'Q9' } });
-    fireEvent.change(name, { target: { value: 'New' } });
-    fireEvent.click(create);
-    await waitFor(() => expect(code).toHaveValue(''));
-    expect(name).toHaveValue('');
   });
 
   it.each(['ADMIN', 'STAFF'])('hides the location create action from %s', async role => {

@@ -108,7 +108,7 @@ describe('Staff ticket cancellation and change', () => {
     await user.click(screen.getByRole('button', { name: 'Show sessions' }));
     await waitFor(() => expect(document.querySelector('select[name^="to-"]')).toBeTruthy());
     expect(await screen.findByText(/4 seats left/)).toBeInTheDocument();
-    expect(screen.getByText(/Needs approval by Staff or a Manager/)).toBeInTheDocument();
+    expect(screen.getByText(/Needs a Manager to approve/)).toBeInTheDocument();
     const second = (await screen.findAllByRole('combobox')).find(item => item.getAttribute('name') === 'to-TK-2');
     await user.selectOptions(second, Array.from(second.options).find(option => option.value && !option.disabled).value);
     expect(screen.getByRole('note')).toHaveTextContent('queued');

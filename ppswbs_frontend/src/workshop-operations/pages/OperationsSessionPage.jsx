@@ -71,14 +71,6 @@ export function transitionProblemText(error, target, language = 'vi') {
   return '';
 }
 
-/** The audit screen filtered to this session. It shows 7 days by default, so the link opens it a year before the session. */
-export function sessionHistoryPath(sessionId, workshopDate) {
-  const query = new URLSearchParams({ o_sessionId: sessionId });
-  const [year, rest] = [Number(String(workshopDate || '').slice(0, 4)), String(workshopDate || '').slice(4, 8)];
-  if (year && rest) query.set('o_from', `${year - 1}${rest}01T00:00`);
-  return `/operations/audit?${query}`;
-}
-
 const ROSTER_FILTERS = ['ALL', 'CHECKED_IN', 'NOT_CHECKED_IN', 'NO_SHOW'];
 
 /** Staff-facing text of the three resend refusals (spec FR-003c, T127, T139); null for any other failure. */
@@ -368,7 +360,6 @@ export default function OperationsSessionPage() {
         <p className="wsp-eyebrow">{t('ses.eyebrow')}</p>
         <h1>{session.workshopDate ? t('ses.title', { date: session.workshopDate, time: sessionTimeRange(session) ? `, ${sessionTimeRange(session)}` : '' }) : (session.locationName || t('ses.title.fallback'))}</h1>
         <p>{session.locationName || '—'}</p>
-        {isManager && <p><Link className="button outline small" to={sessionHistoryPath(sessionId, session.workshopDate)}>{t('ses.history')}</Link></p>}
       </div>
       <span className={`ops-status large session-state session-state-${String(session.state).toLowerCase()}`}>{stateLabel(session.state)}</span>
     </header>

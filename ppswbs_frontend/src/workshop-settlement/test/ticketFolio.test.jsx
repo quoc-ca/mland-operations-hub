@@ -105,10 +105,10 @@ describe('Ticket folio (Staff/Manager)', () => {
     expect(remainderNotice('CASH', '1000', 4666, t, money)).not.toMatch(/Collect the whole/);
   });
 
-  it('blocks an amount above what is still unassigned and says to give the extra back', () => {
+  it('blocks an amount above what is still unassigned and sends the extra to the cash-received box', () => {
     const t = (key, params) => translate(messages, 'en', key, params);
     const money = value => `${value} VND`;
-    expect(overBalanceNotice('530001', 530000, t, money)).toMatch(/cannot exceed what is still due \(530000 VND\).*record only what you keep/);
+    expect(overBalanceNotice('530001', 530000, t, money)).toMatch(/cannot exceed what is still due \(530000 VND\).*Cash received/);
     expect(overBalanceNotice('530000', 530000, t, money)).toBe('');
     expect(overBalanceNotice('100000', 530000, t, money)).toBe('');
     expect(overBalanceNotice('', 530000, t, money)).toBe('');
@@ -245,10 +245,10 @@ describe('Ticket folio (Staff/Manager)', () => {
     const user = userEvent.setup();
     renderRoutes(settlementRoutes, { language: 'en', path: '/settlement' });
     await openFolio(user);
-    const form = await screen.findByRole('form', { name: 'Add-ons and charges' });
+    const form = await screen.findByRole('form', { name: 'Catalogue add-on' });
     await user.click(await screen.findByRole('checkbox', { name: /Engraved name tag/ }));
     await user.click(within(form).getByRole('checkbox', { name: /Customer agreed/ }));
-    await user.click(screen.getByRole('button', { name: 'Add to bill' }));
+    await user.click(screen.getByRole('button', { name: 'Add selected add-on' }));
     expect(await screen.findByText(/the session of this ticket has not started/)).toBeInTheDocument();
     expect(screen.getByText(/move it to "In progress"/)).toBeInTheDocument();
     expect(screen.getByText('Code: SESSION_NOT_STARTED')).toBeInTheDocument();
@@ -264,10 +264,10 @@ describe('Ticket folio (Staff/Manager)', () => {
     const user = userEvent.setup();
     const { router } = renderRoutes(settlementRoutes, { language: 'en', path: '/settlement' });
     await openFolio(user);
-    const form = await screen.findByRole('form', { name: 'Add-ons and charges' });
+    const form = await screen.findByRole('form', { name: 'Catalogue add-on' });
     await user.click(await screen.findByRole('checkbox', { name: /Engraved name tag/ }));
     await user.click(within(form).getByRole('checkbox', { name: /Customer agreed/ }));
-    await user.click(screen.getByRole('button', { name: 'Add to bill' }));
+    await user.click(screen.getByRole('button', { name: 'Add selected add-on' }));
     expect(await screen.findByText(/You are not assigned to the session of this ticket/)).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/settlement');
   });
@@ -281,91 +281,13 @@ describe('Ticket folio (Staff/Manager)', () => {
     const user = userEvent.setup();
     renderRoutes(settlementRoutes, { language: 'en', path: '/settlement' });
     await openFolio(user);
-    const form = await screen.findByRole('form', { name: 'Add-ons and charges' });
+    const form = await screen.findByRole('form', { name: 'Catalogue add-on' });
     await user.click(await screen.findByRole('checkbox', { name: /Engraved name tag/ }));
-    expect(screen.getByRole('button', { name: 'Add to bill' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Add selected add-on' })).toBeDisabled();
     await user.click(within(form).getByRole('checkbox', { name: /Customer agreed/ }));
-    await user.click(screen.getByRole('button', { name: 'Add to bill' }));
+    await user.click(screen.getByRole('button', { name: 'Add selected add-on' }));
     expect(await screen.findByText('Add-on added.')).toBeInTheDocument();
     expect(calls.find(call => call.method === 'POST').body).toEqual({ catalogueAddOnReference: 'ADD-2', customerConsentConfirmed: true });
-  });
-
-  const ADD_ONS = [{ catalogueAddOnReference: 'ADD-1', name: 'Laser engraving', price: '150000' }, { catalogueAddOnReference: 'ADD-2', name: 'Engraved name tag', price: '80000' }];
-  const pickBoth = async user => {
-    const form = within(await screen.findByRole('form', { name: 'Add-ons and charges' }));
-    await user.click(await form.findByRole('checkbox', { name: /Engraved name tag/ }));
-    await user.click(form.getByRole('checkbox', { name: /Other charge/ }));
-    expect(form.getByText(/Enter the description/)).toBeInTheDocument();
-    await user.type(form.getByLabelText('Description'), 'Extra stone');
-    await user.type(form.getByLabelText('Amount (VND)'), '50000');
-    await user.type(form.getByLabelText('Reason'), 'Asked');
-    expect(form.getByText(/Tick “Customer agreed”/)).toBeInTheDocument();
-    expect(form.getByRole('button', { name: 'Add to bill' })).toBeDisabled();
-    await user.click(form.getByRole('checkbox', { name: /Customer agreed/ }));
-    await user.click(form.getByRole('button', { name: 'Add to bill' }));
-    return form;
-  };
-
-  it('adds a catalogue add-on and another charge together, one request each, then clears the form', async () => {
-    const calls = mockFetch({
-      [PROFILE]: asRole('STAFF'), [`GET ${FOLIO}`]: folio({ collections: [] }),
-      'GET /api/v1/workshop-tickets/TK-1/folio/add-ons': json(200, ADD_ONS),
-      [`POST ${FOLIO}/charges`]: folio({ collections: [] }),
-    });
-    const user = userEvent.setup();
-    renderRoutes(settlementRoutes, { language: 'en', path: '/settlement' });
-    await openFolio(user);
-    const form = await pickBoth(user);
-    expect(await screen.findByText('2 items added to the bill.')).toBeInTheDocument();
-    expect(calls.filter(call => call.method === 'POST').map(call => call.body)).toEqual([
-      { catalogueAddOnReference: 'ADD-2', customerConsentConfirmed: true },
-      { description: 'Extra stone', amount: 50000, reason: 'Asked', customerConsentConfirmed: true },
-    ]);
-    form.getAllByRole('checkbox').forEach(box => expect(box).not.toBeChecked());
-  });
-
-  it('offers the other charge when the catalogue is empty, and keeps it filled when refused', async () => {
-    mockFetch({
-      [PROFILE]: asRole('STAFF'), [`GET ${FOLIO}`]: folio({ collections: [] }),
-      'GET /api/v1/workshop-tickets/TK-1/folio/add-ons': json(200, []),
-      [`POST ${FOLIO}/charges`]: json(409, { code: 'SESSION_NOT_STARTED', correlationId: 'corr-1' }),
-    });
-    const user = userEvent.setup();
-    renderRoutes(settlementRoutes, { language: 'en', path: '/settlement' });
-    await openFolio(user);
-    const form = within(await screen.findByRole('form', { name: 'Add-ons and charges' }));
-    await user.click(form.getByRole('checkbox', { name: /Other charge/ }));
-    await user.type(form.getByLabelText('Description'), 'Extra stone');
-    await user.type(form.getByLabelText('Amount (VND)'), '50000');
-    await user.type(form.getByLabelText('Reason'), 'Asked');
-    await user.click(form.getByRole('checkbox', { name: /Customer agreed/ }));
-    await user.click(form.getByRole('button', { name: 'Add to bill' }));
-    expect(await screen.findByText(/the session of this ticket has not started/)).toBeInTheDocument();
-    expect(form.getByLabelText('Description')).toHaveValue('Extra stone');
-    expect(form.getByRole('checkbox', { name: /Other charge/ })).toBeChecked();
-  });
-
-  it('unticks an add-on added by Retry and sends it again with the same key', async () => {
-    let refuse = true;
-    const calls = mockFetch({
-      [PROFILE]: asRole('STAFF'), [`GET ${FOLIO}`]: folio({ collections: [] }),
-      'GET /api/v1/workshop-tickets/TK-1/folio/add-ons': json(200, ADD_ONS),
-      [`POST ${FOLIO}/charges`]: () => (refuse ? json(503, { code: 'SERVICE_UNAVAILABLE' }) : folio({ collections: [] })),
-    });
-    const keys = () => calls.filter(call => call.method === 'POST').map(call => new Headers(call.headers).get('Idempotency-Key'));
-    const user = userEvent.setup();
-    renderRoutes(settlementRoutes, { language: 'en', path: '/settlement' });
-    await openFolio(user);
-    const form = within(await screen.findByRole('form', { name: 'Add-ons and charges' }));
-    await user.click(await form.findByRole('checkbox', { name: /Engraved name tag/ }));
-    await user.click(form.getByRole('checkbox', { name: /Customer agreed/ }));
-    await user.click(form.getByRole('button', { name: 'Add to bill' }));
-    await waitFor(() => expect(keys()).toHaveLength(1));
-    refuse = false;
-    await user.click(await screen.findByRole('button', { name: /retry|try again/i }));
-    await waitFor(() => expect(screen.getByRole('checkbox', { name: /Engraved name tag/ })).not.toBeChecked());
-    expect(keys()[0]).toBeTruthy();
-    expect(keys()[1]).toBe(keys()[0]);
   });
 
   it('offers no add-on or collection once the folio is finalized', async () => {
@@ -374,7 +296,7 @@ describe('Ticket folio (Staff/Manager)', () => {
     renderRoutes(settlementRoutes, { language: 'en', path: '/settlement' });
     await openFolio(user);
     await screen.findByText('Finalized');
-    expect(screen.queryByRole('form', { name: 'Add-ons and charges' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('form', { name: 'Catalogue add-on' })).not.toBeInTheDocument();
     expect(screen.queryByRole('form', { name: 'Record collection' })).not.toBeInTheDocument();
     expect(calls.some(call => call.path.endsWith('/folio/add-ons'))).toBe(false);
   });

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { QRCodeSVG } from 'qrcode.react';
 import { useHttp } from '../../shared/api/useHttp';
@@ -175,9 +175,7 @@ export default function SettlementWorkspacePage() {
   const [failing, setFailing] = useState(null);
   const [voiding, setVoiding] = useState(null); // { kind: 'line' | 'collection', id, label }
   const [addOn, setAddOn] = useState([]); // catalogue references the customer agreed to
-  const [customCharge, setCustomCharge] = useState(false); // the "other charge" row is ticked
   const [consent, setConsent] = useState(false);
-  const chargeKeys = useRef({}); // Idempotency-Key of each item not yet confirmed as added
   const [charge, setCharge] = useState({ description: '', amount: '', reason: '' });
   const command = useCommand();
 
@@ -252,36 +250,28 @@ export default function SettlementWorkspacePage() {
     }
   };
 
-  // One charge per request (the contract takes a single item); stops at the first refusal. What was added is unticked,
-  // also by "Retry". An item whose answer was lost keeps its Idempotency-Key, so sending it again never adds it twice.
-  const addItem = (body, onAdded) => {
-    const item = ticketCode + JSON.stringify(body);
-    return command.run(key => {
-      chargeKeys.current[item] = chargeKeys.current[item] || key;
-      return api.addCharge(ticketCode, { ...body, customerConsentConfirmed: true }, chargeKeys.current[item]);
-    }, () => { delete chargeKeys.current[item]; onAdded(); });
-  };
-  async function submitCharges(event) {
-    event.preventDefault();
+  const submitAddOn = event => { event.preventDefault(); submitAddOns(); };
+  // One charge per add-on (the contract takes a single reference), each with its own Idempotency-Key; stops at the first refusal.
+  async function submitAddOns() {
     setMessage('');
-    const items = addOn.map(reference => [{ catalogueAddOnReference: reference }, () => setAddOn(v => v.filter(entry => entry !== reference))]);
-    if (customCharge) {
-      items.push([{ description: charge.description.trim(), amount: Number(charge.amount), reason: charge.reason.trim() },
-        () => { setCharge({ description: '', amount: '', reason: '' }); setCustomCharge(false); }]);
-    }
-    let count = 0;
-    for (const [body, onAdded] of items) {
-      const out = await addItem(body, onAdded);
+    const added = [];
+    for (const reference of addOn) {
+      const out = await command.run(key => api.addCharge(ticketCode, { catalogueAddOnReference: reference, customerConsentConfirmed: true }, key));
       if (!out.ok) break;
-      count += 1;
+      added.push(reference);
     }
-    if (count === 0) return;
-    if (count > 1) setMessage(t('ws.msg.itemsAdded', { count }));
-    else setMessage(t(addOn.length === 0 ? 'ws.msg.chargeAdded' : 'ws.msg.addonAdded'));
-    if (count === items.length) setConsent(false);
-    folio.reload();
+    if (added.length > 0) {
+      setMessage(added.length === 1 ? t('ws.msg.addonAdded') : t('ws.msg.addonsAdded', { count: added.length }));
+      setAddOn(v => v.filter(reference => !added.includes(reference)));
+      if (added.length === addOn.length) setConsent(false);
+      folio.reload();
+    }
   }
-  const retryCommand = async () => { const out = await command.retry(); if (out?.ok) folio.reload(); };
+  const submitCharge = event => {
+    event.preventDefault();
+    run(key => api.addCharge(ticketCode, { description: charge.description.trim(), amount: Number(charge.amount), reason: charge.reason.trim(), customerConsentConfirmed: true }, key),
+      t('ws.msg.chargeAdded'), () => { setCharge({ description: '', amount: '', reason: '' }); setConsent(false); });
+  };
 
   const dialogOpen = Boolean(failing || voiding);
   const dialogTitle = failing ? t('ws.dlg.failTitle')
@@ -290,14 +280,6 @@ export default function SettlementWorkspacePage() {
   // FR-067: collecting, adding services and finalizing wait for the check-in; the server refuses them too.
   const notCheckedIn = bill?.checkedIn === false;
   const addOnOptions = asList(addOns.data);
-  const chargeReady = Boolean(charge.description.trim() && isWholeVnd(charge.amount) && charge.reason.trim());
-  const chargesTotal = addOnOptions.filter(option => addOn.includes(option.catalogueAddOnReference)).reduce((sum, option) => sum + Number(option.price), 0)
-    + (customCharge && isWholeVnd(charge.amount) ? Number(charge.amount) : 0);
-  // What still keeps the add button locked, said next to it.
-  let chargesMissing = '';
-  if (addOn.length === 0 && !customCharge) chargesMissing = 'ws.need.item';
-  else if (customCharge && !chargeReady) chargesMissing = 'ws.need.charge';
-  else if (!consent) chargesMissing = 'ws.need.consent';
 
   return (
     <OpsPage title={t('ws.title')} intro={t('ws.intro')}>
@@ -305,7 +287,7 @@ export default function SettlementWorkspacePage() {
       {WORKSPACE_PROBLEMS.includes(command.error?.code) && (
         <div className="notice error" role="alert"><p>{t(`ws.problem.${command.error.code}`)}</p></div>
       )}
-      <ProblemNotice error={folio.error || command.error} onRetry={retryCommand} onReload={folio.reload} />
+      <ProblemNotice error={folio.error || command.error} onRetry={command.retry} onReload={folio.reload} />
       <section className="wsp-panel">
         <form className="wsp-inline-form settlement-lookup" onSubmit={lookup}>
           <label>{t('ws.ticketCode')}<input value={ticketInput} onChange={event => setTicketInput(event.target.value)} placeholder="GRP-…-L0-T1" /></label>
@@ -432,34 +414,31 @@ export default function SettlementWorkspacePage() {
             <article className="wsp-panel settlement-addons">
               <div className="wsp-panel-head"><h2>{t('ws.addonsTitle')}</h2></div>
               {notStarted && !notCheckedIn && <p className="muted" role="note">{t('ws.addonsNotStarted')}</p>}
-              <form className="wsp-form settlement-form" aria-label={t('ws.addonsTitle')} onSubmit={submitCharges}>
-                {addOns.loading && <p className="muted">{t('ws.addonsLoading')}</p>}
-                {!addOns.loading && addOns.error && <p className="muted" role="status">{t('ws.addonsError')}</p>}
-                {!addOns.loading && !addOns.error && addOnOptions.length === 0 && <p className="muted">{t('ws.addonsNone')}</p>}
-                <fieldset className="settlement-addon-options">
-                  <legend className="muted">{t('ws.addonsTick')}</legend>
-                  {addOnOptions.map(option => (
-                    <label key={option.catalogueAddOnReference} className="settlement-addon-option">
-                      <input type="checkbox" name="catalogue-add-on" value={option.catalogueAddOnReference} checked={addOn.includes(option.catalogueAddOnReference)} onChange={event => setAddOn(v => (event.target.checked ? [...v, option.catalogueAddOnReference] : v.filter(reference => reference !== option.catalogueAddOnReference)))} />
-                      <span>{option.name}</span><strong>{fmt.money(option.price)}</strong>
-                    </label>
-                  ))}
-                  <label className="settlement-addon-option">
-                    <input type="checkbox" checked={customCharge} onChange={event => setCustomCharge(event.target.checked)} />
-                    <span>{t('ws.otherCharge')}</span>
-                  </label>
-                  {customCharge && (
-                    <div className="settlement-other-charge">
-                      <label>{t('ws.description')}<input value={charge.description} maxLength={200} onChange={event => setCharge(v => ({ ...v, description: event.target.value }))} /></label>
-                      <label>{t('ws.amountVnd')}<input inputMode="numeric" value={charge.amount} onChange={event => setCharge(v => ({ ...v, amount: event.target.value }))} /></label>
-                      <label>{t('ws.reasonField')}<input value={charge.reason} maxLength={255} onChange={event => setCharge(v => ({ ...v, reason: event.target.value }))} /></label>
-                    </div>
-                  )}
-                </fieldset>
-                {chargesTotal > 0 && <p>{t('ws.chargesTotal')} <strong>{fmt.money(String(chargesTotal))}</strong></p>}
+              <form className="wsp-form settlement-form" aria-label={t('ws.catalogueAria')} onSubmit={submitAddOn}>
+                <h3>{t('ws.catalogueTitle')}</h3>
+                {addOns.loading ? <p className="muted">{t('ws.addonsLoading')}</p>
+                  : addOns.error ? <p className="muted" role="status">{t('ws.addonsError')}</p>
+                    : addOnOptions.length === 0 ? <p className="muted">{t('ws.addonsNone')}</p> : (
+                      <fieldset className="settlement-addon-options">
+                        <legend className="muted">{t('ws.addonsTick')}</legend>
+                        {addOnOptions.map(option => (
+                          <label key={option.catalogueAddOnReference} className="settlement-addon-option">
+                            <input type="checkbox" name="catalogue-add-on" value={option.catalogueAddOnReference} checked={addOn.includes(option.catalogueAddOnReference)} onChange={event => setAddOn(v => (event.target.checked ? [...v, option.catalogueAddOnReference] : v.filter(reference => reference !== option.catalogueAddOnReference)))} />
+                            <span>{option.name}</span><strong>{fmt.money(option.price)}</strong>
+                          </label>
+                        ))}
+                      </fieldset>
+                    )}
                 <label className="settlement-addon-consent"><input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)} /><span>{t('ws.consent')}</span></label>
-                <button className="button primary" type="submit" disabled={command.pending || notStarted || notCheckedIn || Boolean(chargesMissing)}>{t('ws.addToBill')}</button>
-                {chargesMissing && !notStarted && !notCheckedIn && <p className="muted small" role="note">{t(chargesMissing)}</p>}
+                <button className="button primary" type="submit" disabled={command.pending || notStarted || notCheckedIn || addOn.length === 0 || !consent}>{t('ws.addSelected')}</button>
+              </form>
+              <form className="wsp-form settlement-form" aria-label={t('ws.chargeAria')} onSubmit={submitCharge}>
+                <h3>{t('ws.chargeTitle')}</h3>
+                <p className="muted small">{t('ws.chargeHint')}</p>
+                <label>{t('ws.description')}<input value={charge.description} maxLength={200} onChange={event => setCharge(v => ({ ...v, description: event.target.value }))} /></label>
+                <label>{t('ws.amountVnd')}<input inputMode="numeric" value={charge.amount} onChange={event => setCharge(v => ({ ...v, amount: event.target.value }))} /></label>
+                <label>{t('ws.reasonField')}<input value={charge.reason} maxLength={255} onChange={event => setCharge(v => ({ ...v, reason: event.target.value }))} /></label>
+                <button className="button outline" type="submit" disabled={command.pending || notStarted || notCheckedIn || !charge.description.trim() || !isWholeVnd(charge.amount) || !charge.reason.trim() || !consent}>{t('ws.addCharge')}</button>
               </form>
             </article>
           )}
