@@ -32,6 +32,19 @@ describe('Refund queue', () => {
     expect(post.headers['Idempotency-Key']).toBeTruthy();
   });
 
+  it('shows when each refund was created and pages a long queue', async () => {
+    const many = Array.from({ length: 17 }, (_, index) => refund({ refundId: `R-${index + 1}`, createdAt: '2026-12-01T05:00:00Z' }));
+    mockFetch({ [PROFILE]: asRole('MANAGER'), 'GET /api/v1/workshop-refund-requests': json(200, many) });
+    renderRoutes(settlementRoutes, { language: 'en', path: '/settlement/refunds' });
+    expect(await screen.findByText('R-15')).toBeInTheDocument();
+    expect(screen.getAllByText(/Dec 1, 2026/)).toHaveLength(15);
+    expect(screen.queryByText('R-16')).not.toBeInTheDocument();
+    const pager = screen.getByRole('navigation', { name: 'Refund queue pagination' });
+    await userEvent.setup().selectOptions(within(pager).getByRole('combobox'), '2');
+    expect(await screen.findByText('R-17')).toBeInTheDocument();
+    expect(screen.queryByText('R-15')).not.toBeInTheDocument();
+  });
+
   it('shows the full account number only on request and hides it again', async () => {
     mockFetch({
       [PROFILE]: asRole('MANAGER'),
@@ -211,6 +224,19 @@ describe('Change request queue', () => {
     expect(await screen.findByText('Different branch')).toBeInTheDocument();
     expect(screen.queryByText('Decided')).not.toBeInTheDocument();
     expect(screen.queryByText('Reason')).not.toBeInTheDocument();
+  });
+
+  it('lists every status with the "All" filter', async () => {
+    const calls = mockFetch({
+      [PROFILE]: asRole('MANAGER'),
+      'GET /api/v1/workshop-change-requests': json(200, [request, { ...request, requestReference: 'CR-2', ticketCode: 'TK-2', status: 'REJECTED' }]),
+    });
+    renderRoutes(settlementRoutes, { language: 'en', path: '/settlement/change-requests' });
+    await userEvent.setup().selectOptions(await screen.findByLabelText('Status'), 'All');
+    expect(await screen.findByText('TK-2')).toBeInTheDocument();
+    const reads = calls.filter(call => call.path === '/api/v1/workshop-change-requests').map(call => call.query.status);
+    expect(reads[0]).toBe('PENDING');
+    expect(reads.at(-1)).toBe('ALL');
   });
 
   const OPTIONS = 'GET /api/v1/workshop-tickets/TK-1/change-options';

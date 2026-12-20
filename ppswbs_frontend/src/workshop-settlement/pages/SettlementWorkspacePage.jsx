@@ -1,9 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { QRCodeSVG } from 'qrcode.react';
 import { useHttp } from '../../shared/api/useHttp';
 import { useRole } from '../../shared/auth/useRole';
-import { Field, Loading, SuccessNotice, useCommand, useResource } from '../../shared/ui/components';
+import { ConfirmDialog, Field, Loading, SuccessNotice, useCommand, useResource } from '../../shared/ui/components';
 import { createSettlementApi } from '../api/settlementApi';
 import FolioCorrectionPanel from '../FolioCorrectionPanel';
 import WaitingFolioList from './WaitingFolioList';
@@ -11,6 +11,7 @@ import { OpsPage } from '../OpsPage';
 import { useEnumLabel, useFormat, useT } from '../../shared/i18n/I18nProvider';
 import { sharedMessages } from '../../shared/ui/messages';
 import { messages } from '../messages';
+import { statusTone } from '../../shared/ui/statusTone';
 import { ProblemNotice, ReasonDialog, asList, isWholeVnd } from '../ui';
 
 const METHOD_ORDER = { BOOKING_TIME: 0, VNPAY: 1, CASH: 2 };
@@ -159,7 +160,6 @@ export default function SettlementWorkspacePage() {
   const collectionStatus = useEnumLabel(messages, 'collectionStatus');
   const methodLabel = useEnumLabel(messages, 'method');
   const lineStatus = useEnumLabel(messages, 'lineStatus');
-  const underStatus = useEnumLabel(messages, 'underStatus');
   const http = useHttp();
   const api = createSettlementApi(http);
   const role = useRole();
@@ -172,10 +172,13 @@ export default function SettlementWorkspacePage() {
   const [message, setMessage] = useState('');
   const [collection, setCollection] = useState({ method: 'VNPAY', amount: '' });
   const [checkout, setCheckout] = useState(null);
+  const [finalizing, setFinalizing] = useState(false);
   const [failing, setFailing] = useState(null);
   const [voiding, setVoiding] = useState(null); // { kind: 'line' | 'collection', id, label }
   const [addOn, setAddOn] = useState([]); // catalogue references the customer agreed to
+  const [customCharge, setCustomCharge] = useState(false); // the "other charge" row is ticked
   const [consent, setConsent] = useState(false);
+  const chargeKeys = useRef({}); // Idempotency-Key of each item not yet confirmed as added
   const [charge, setCharge] = useState({ description: '', amount: '', reason: '' });
   const command = useCommand();
 
@@ -239,6 +242,12 @@ export default function SettlementWorkspacePage() {
     });
   };
 
+  // The dialog closes either way: a refusal is explained at the top of the page.
+  const confirmFinalize = async () => {
+    await run(key => api.finalize(ticketCode, key), t('ws.msg.finalized'));
+    setFinalizing(false);
+  };
+
   const confirmDangerous = async reason => {
     if (failing) {
       const out = await run(key => api.failCollection(ticketCode, failing.collectionId, { reason }, key), t('ws.msg.notPaid'));
@@ -250,28 +259,36 @@ export default function SettlementWorkspacePage() {
     }
   };
 
-  const submitAddOn = event => { event.preventDefault(); submitAddOns(); };
-  // One charge per add-on (the contract takes a single reference), each with its own Idempotency-Key; stops at the first refusal.
-  async function submitAddOns() {
-    setMessage('');
-    const added = [];
-    for (const reference of addOn) {
-      const out = await command.run(key => api.addCharge(ticketCode, { catalogueAddOnReference: reference, customerConsentConfirmed: true }, key));
-      if (!out.ok) break;
-      added.push(reference);
-    }
-    if (added.length > 0) {
-      setMessage(added.length === 1 ? t('ws.msg.addonAdded') : t('ws.msg.addonsAdded', { count: added.length }));
-      setAddOn(v => v.filter(reference => !added.includes(reference)));
-      if (added.length === addOn.length) setConsent(false);
-      folio.reload();
-    }
-  }
-  const submitCharge = event => {
-    event.preventDefault();
-    run(key => api.addCharge(ticketCode, { description: charge.description.trim(), amount: Number(charge.amount), reason: charge.reason.trim(), customerConsentConfirmed: true }, key),
-      t('ws.msg.chargeAdded'), () => { setCharge({ description: '', amount: '', reason: '' }); setConsent(false); });
+  // One charge per request (the contract takes a single item); stops at the first refusal. What was added is unticked,
+  // also by "Retry". An item whose answer was lost keeps its Idempotency-Key, so sending it again never adds it twice.
+  const addItem = (body, onAdded) => {
+    const item = ticketCode + JSON.stringify(body);
+    return command.run(key => {
+      chargeKeys.current[item] = chargeKeys.current[item] || key;
+      return api.addCharge(ticketCode, { ...body, customerConsentConfirmed: true }, chargeKeys.current[item]);
+    }, () => { delete chargeKeys.current[item]; onAdded(); });
   };
+  async function submitCharges(event) {
+    event.preventDefault();
+    setMessage('');
+    const items = addOn.map(reference => [{ catalogueAddOnReference: reference }, () => setAddOn(v => v.filter(entry => entry !== reference))]);
+    if (customCharge) {
+      items.push([{ description: charge.description.trim(), amount: Number(charge.amount), reason: charge.reason.trim() },
+        () => { setCharge({ description: '', amount: '', reason: '' }); setCustomCharge(false); }]);
+    }
+    let count = 0;
+    for (const [body, onAdded] of items) {
+      const out = await addItem(body, onAdded);
+      if (!out.ok) break;
+      count += 1;
+    }
+    if (count === 0) return;
+    if (count > 1) setMessage(t('ws.msg.itemsAdded', { count }));
+    else setMessage(t(addOn.length === 0 ? 'ws.msg.chargeAdded' : 'ws.msg.addonAdded'));
+    if (count === items.length) setConsent(false);
+    folio.reload();
+  }
+  const retryCommand = async () => { const out = await command.retry(); if (out?.ok) folio.reload(); };
 
   const dialogOpen = Boolean(failing || voiding);
   const dialogTitle = failing ? t('ws.dlg.failTitle')
@@ -280,6 +297,18 @@ export default function SettlementWorkspacePage() {
   // FR-067: collecting, adding services and finalizing wait for the check-in; the server refuses them too.
   const notCheckedIn = bill?.checkedIn === false;
   const addOnOptions = asList(addOns.data);
+  // The server refuses to finalize while money is owed or a collection is still being verified.
+  let finalizeBlocked = '';
+  if (Number(bill?.pendingAmount || 0) > 0) finalizeBlocked = 'ws.finalizePending';
+  else if (Number(bill?.balanceDue || 0) > 0) finalizeBlocked = 'ws.finalizeOwing';
+  const chargeReady = Boolean(charge.description.trim() && isWholeVnd(charge.amount) && charge.reason.trim());
+  const chargesTotal = addOnOptions.filter(option => addOn.includes(option.catalogueAddOnReference)).reduce((sum, option) => sum + Number(option.price), 0)
+    + (customCharge && isWholeVnd(charge.amount) ? Number(charge.amount) : 0);
+  // What still keeps the add button locked, said next to it.
+  let chargesMissing = '';
+  if (addOn.length === 0 && !customCharge) chargesMissing = 'ws.need.item';
+  else if (customCharge && !chargeReady) chargesMissing = 'ws.need.charge';
+  else if (!consent) chargesMissing = 'ws.need.consent';
 
   return (
     <OpsPage title={t('ws.title')} intro={t('ws.intro')}>
@@ -287,7 +316,7 @@ export default function SettlementWorkspacePage() {
       {WORKSPACE_PROBLEMS.includes(command.error?.code) && (
         <div className="notice error" role="alert"><p>{t(`ws.problem.${command.error.code}`)}</p></div>
       )}
-      <ProblemNotice error={folio.error || command.error} onRetry={command.retry} onReload={folio.reload} />
+      <ProblemNotice error={folio.error || command.error} onRetry={retryCommand} onReload={folio.reload} />
       <section className="wsp-panel">
         <form className="wsp-inline-form settlement-lookup" onSubmit={lookup}>
           <label>{t('ws.ticketCode')}<input value={ticketInput} onChange={event => setTicketInput(event.target.value)} placeholder="GRP-…-L0-T1" /></label>
@@ -302,7 +331,7 @@ export default function SettlementWorkspacePage() {
       {ticketCode && bill ? (
         <section className="settlement-grid">
           <article className="wsp-panel settlement-summary">
-            <div className="wsp-panel-head"><h2>{bill.ticketCode || ticketCode}</h2><span className="ops-status">{folioStatus(bill.status)}</span></div>
+            <div className="wsp-panel-head"><h2>{bill.ticketCode || ticketCode}</h2><span className={`ops-status ${statusTone(bill.status)}`}>{folioStatus(bill.status)}</span></div>
             <div className="settlement-amount"><span>{t('ws.balanceDue')}</span><strong>{fmt.money(bill.balanceDue)}</strong></div>
             <div className="settlement-amounts">
               <div><span>{t('ws.total')}</span><strong>{fmt.money(bill.totalAmount)}</strong></div>
@@ -310,7 +339,7 @@ export default function SettlementWorkspacePage() {
               <div><span>{t('ws.pending')}</span><strong>{fmt.money(bill.pendingAmount)}</strong></div>
             </div>
             <div className="ops-actions">
-              <button className="button primary" type="button" disabled={command.pending || bill.status === 'FINALIZED' || bill.status === 'CLOSED' || notStarted || notCheckedIn} onClick={() => run(key => api.finalize(ticketCode, key), t('ws.msg.finalized'))}>{t('ws.finalize')}</button>
+              <button className="button primary" type="button" disabled={command.pending || bill.status === 'FINALIZED' || bill.status === 'CLOSED' || notStarted || notCheckedIn || Boolean(finalizeBlocked)} onClick={() => setFinalizing(true)}>{t('ws.finalize')}</button>
             </div>
             {notCheckedIn && open && (
               <div className="notice warning" role="note">
@@ -319,6 +348,7 @@ export default function SettlementWorkspacePage() {
               </div>
             )}
             {notStarted && !notCheckedIn && open && <p className="muted" role="note">{t('ws.finalizeNotStarted')}</p>}
+            {finalizeBlocked && !notStarted && !notCheckedIn && open && <p className="muted" role="note">{t(finalizeBlocked)}</p>}
           </article>
 
           <article className="wsp-panel">
@@ -333,7 +363,7 @@ export default function SettlementWorkspacePage() {
                       <td colSpan={2}>{methodLabel(item.method)}{item.method === 'BOOKING_TIME' && <small className="muted"> {t('ws.bookingTimeNote')}</small>}</td>
                       <td>{fmt.money(item.amount)}{item.changeReturned && item.changeReturned !== '0' ? <small> ({t('ws.change', { amount: fmt.money(item.changeReturned) })})</small> : null}{item.roundingKept ? <small> ({t('ws.roundingKept', { amount: fmt.money(item.roundingKept) })})</small> : null}</td>
                       <td>
-                        <span className="ops-status">{collectionStatus(item.status)}</span>
+                        <span className={`ops-status ${statusTone(item.status)}`}>{collectionStatus(item.status)}</span>
                         {item.cashReversed ? <small className="muted"> {t('ws.cashWasReversed')}</small> : null}
                         {item.status === 'PENDING_VERIFICATION' ? <small className="muted"> {t('ws.awaitingVerification')}</small> : null}
                       </td>
@@ -363,7 +393,7 @@ export default function SettlementWorkspacePage() {
                     <tr key={line.chargeReference}>
                       <td colSpan={2} className="fl-wrap" title={line.chargeReference}>{line.description}</td>
                       <td>{fmt.money(line.amount)}</td>
-                      <td><span className="ops-status">{lineStatus(line.status)}</span></td>
+                      <td><span className={`ops-status ${statusTone(line.status)}`}>{lineStatus(line.status)}</span></td>
                       <td>
                         {open && isManager && line.status !== 'VOIDED' && (
                           <button type="button" className="button outline" onClick={() => setVoiding({ kind: 'line', id: line.chargeReference })}>{t('ws.voidLine')}</button>
@@ -414,31 +444,34 @@ export default function SettlementWorkspacePage() {
             <article className="wsp-panel settlement-addons">
               <div className="wsp-panel-head"><h2>{t('ws.addonsTitle')}</h2></div>
               {notStarted && !notCheckedIn && <p className="muted" role="note">{t('ws.addonsNotStarted')}</p>}
-              <form className="wsp-form settlement-form" aria-label={t('ws.catalogueAria')} onSubmit={submitAddOn}>
-                <h3>{t('ws.catalogueTitle')}</h3>
-                {addOns.loading ? <p className="muted">{t('ws.addonsLoading')}</p>
-                  : addOns.error ? <p className="muted" role="status">{t('ws.addonsError')}</p>
-                    : addOnOptions.length === 0 ? <p className="muted">{t('ws.addonsNone')}</p> : (
-                      <fieldset className="settlement-addon-options">
-                        <legend className="muted">{t('ws.addonsTick')}</legend>
-                        {addOnOptions.map(option => (
-                          <label key={option.catalogueAddOnReference} className="settlement-addon-option">
-                            <input type="checkbox" name="catalogue-add-on" value={option.catalogueAddOnReference} checked={addOn.includes(option.catalogueAddOnReference)} onChange={event => setAddOn(v => (event.target.checked ? [...v, option.catalogueAddOnReference] : v.filter(reference => reference !== option.catalogueAddOnReference)))} />
-                            <span>{option.name}</span><strong>{fmt.money(option.price)}</strong>
-                          </label>
-                        ))}
-                      </fieldset>
-                    )}
+              <form className="wsp-form settlement-form" aria-label={t('ws.addonsTitle')} onSubmit={submitCharges}>
+                {addOns.loading && <p className="muted">{t('ws.addonsLoading')}</p>}
+                {!addOns.loading && addOns.error && <p className="muted" role="status">{t('ws.addonsError')}</p>}
+                {!addOns.loading && !addOns.error && addOnOptions.length === 0 && <p className="muted">{t('ws.addonsNone')}</p>}
+                <fieldset className="settlement-addon-options">
+                  <legend className="muted">{t('ws.addonsTick')}</legend>
+                  {addOnOptions.map(option => (
+                    <label key={option.catalogueAddOnReference} className="settlement-addon-option">
+                      <input type="checkbox" name="catalogue-add-on" value={option.catalogueAddOnReference} checked={addOn.includes(option.catalogueAddOnReference)} onChange={event => setAddOn(v => (event.target.checked ? [...v, option.catalogueAddOnReference] : v.filter(reference => reference !== option.catalogueAddOnReference)))} />
+                      <span>{option.name}</span><strong>{fmt.money(option.price)}</strong>
+                    </label>
+                  ))}
+                  <label className="settlement-addon-option">
+                    <input type="checkbox" checked={customCharge} onChange={event => setCustomCharge(event.target.checked)} />
+                    <span>{t('ws.otherCharge')}</span>
+                  </label>
+                  {customCharge && (
+                    <div className="settlement-other-charge">
+                      <label>{t('ws.description')}<input value={charge.description} maxLength={200} onChange={event => setCharge(v => ({ ...v, description: event.target.value }))} /></label>
+                      <label>{t('ws.amountVnd')}<input inputMode="numeric" value={charge.amount} onChange={event => setCharge(v => ({ ...v, amount: event.target.value }))} /></label>
+                      <label>{t('ws.reasonField')}<input value={charge.reason} maxLength={255} onChange={event => setCharge(v => ({ ...v, reason: event.target.value }))} /></label>
+                    </div>
+                  )}
+                </fieldset>
+                {chargesTotal > 0 && <p>{t('ws.chargesTotal')} <strong>{fmt.money(String(chargesTotal))}</strong></p>}
                 <label className="settlement-addon-consent"><input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)} /><span>{t('ws.consent')}</span></label>
-                <button className="button primary" type="submit" disabled={command.pending || notStarted || notCheckedIn || addOn.length === 0 || !consent}>{t('ws.addSelected')}</button>
-              </form>
-              <form className="wsp-form settlement-form" aria-label={t('ws.chargeAria')} onSubmit={submitCharge}>
-                <h3>{t('ws.chargeTitle')}</h3>
-                <p className="muted small">{t('ws.chargeHint')}</p>
-                <label>{t('ws.description')}<input value={charge.description} maxLength={200} onChange={event => setCharge(v => ({ ...v, description: event.target.value }))} /></label>
-                <label>{t('ws.amountVnd')}<input inputMode="numeric" value={charge.amount} onChange={event => setCharge(v => ({ ...v, amount: event.target.value }))} /></label>
-                <label>{t('ws.reasonField')}<input value={charge.reason} maxLength={255} onChange={event => setCharge(v => ({ ...v, reason: event.target.value }))} /></label>
-                <button className="button outline" type="submit" disabled={command.pending || notStarted || notCheckedIn || !charge.description.trim() || !isWholeVnd(charge.amount) || !charge.reason.trim() || !consent}>{t('ws.addCharge')}</button>
+                <button className="button primary" type="submit" disabled={command.pending || notStarted || notCheckedIn || Boolean(chargesMissing)}>{t('ws.addToBill')}</button>
+                {chargesMissing && !notStarted && !notCheckedIn && <p className="muted small" role="note">{t(chargesMissing)}</p>}
               </form>
             </article>
           )}
@@ -449,6 +482,11 @@ export default function SettlementWorkspacePage() {
       ) : null}
       {ticketCode && !folio.loading && !bill && !folio.error ? <div className="empty-state"><p>{t('ws.noFolio')}</p></div> : null}
 
+      <ConfirmDialog open={finalizing} title={t('ws.dlg.finalizeTitle')} confirmLabel={t('ws.finalize')} pending={command.pending}
+        onCancel={() => setFinalizing(false)} onConfirm={confirmFinalize}>
+        <p>{t('ws.dlg.finalizeBody', { code: ticketCode, total: fmt.money(bill?.totalAmount) })}</p>
+        <p>{t('ws.dlg.finalizeWarning')}</p>
+      </ConfirmDialog>
       <ReasonDialog open={dialogOpen} title={dialogTitle} confirmLabel={tShared('confirm')} pending={command.pending}
         onCancel={() => { setFailing(null); setVoiding(null); }} onConfirm={confirmDangerous}>
         <p>{voiding ? t('ws.dlg.voidBody') : failing ? t('ws.dlg.failBody') : t('ws.dlg.defaultBody')}</p>

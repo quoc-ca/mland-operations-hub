@@ -152,7 +152,7 @@ describe('Return to account entry and the optional receipt image (refund queue)'
     await user.upload(await screen.findByLabelText(/Receipt image/), png('r.pdf', 'application/pdf'));
     expect(await screen.findByText(/must be a JPEG, PNG or WebP image/)).toBeInTheDocument();
     await user.upload(screen.getByLabelText(/Receipt image/), png('big.png', 'image/png', 5000001));
-    expect(await screen.findByText(/larger than 5,000,000 bytes/)).toBeInTheDocument();
+    expect(await screen.findByText(/larger than 5 MB/)).toBeInTheDocument();
     expect(calls.some(call => call.path.endsWith('/receipt-images'))).toBe(false);
   });
 

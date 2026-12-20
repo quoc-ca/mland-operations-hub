@@ -111,7 +111,7 @@ export const messagesUi = {
     'collectionStatus.VOIDED': 'Đã hủy bỏ',
     'collectionStatus.FAILED': 'Thất bại',
     'collectionStatus.EXCESS': 'Thu thừa',
-    'collectionStatus.REVERSED': 'Đã đảo bút toán',
+    'collectionStatus.REVERSED': 'Đã hủy ghi nhận',
     'method.VNPAY': 'VNPay',
     'method.CASH': 'Tiền mặt',
     'method.BOOKING_TIME': 'Thanh toán lúc đặt chỗ',

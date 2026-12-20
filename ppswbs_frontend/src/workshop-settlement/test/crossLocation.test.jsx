@@ -71,7 +71,7 @@ describe('Staff ticket change across locations', () => {
     const select = await pickTarget(user);
     await user.selectOptions(select, HN);
     await user.click(screen.getByRole('button', { name: 'Add ticket to the change' }));
-    expect(await screen.findByText(/TK-1: one session moved to Mland Hà Nội/)).toBeInTheDocument();
+    expect(await screen.findByText(/TK-1: one session will move to Mland Hà Nội/)).toBeInTheDocument();
   });
 
   it('shows each session of a pair with its location, seats and changes left', async () => {

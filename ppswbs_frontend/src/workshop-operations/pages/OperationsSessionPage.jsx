@@ -71,6 +71,14 @@ export function transitionProblemText(error, target, language = 'vi') {
   return '';
 }
 
+/** The audit screen filtered to this session. It shows 7 days by default, so the link opens it a year before the session. */
+export function sessionHistoryPath(sessionId, workshopDate) {
+  const query = new URLSearchParams({ o_sessionId: sessionId });
+  const [year, rest] = [Number(String(workshopDate || '').slice(0, 4)), String(workshopDate || '').slice(4, 8)];
+  if (year && rest) query.set('o_from', `${year - 1}${rest}01T00:00`);
+  return `/operations/audit?${query}`;
+}
+
 const ROSTER_FILTERS = ['ALL', 'CHECKED_IN', 'NOT_CHECKED_IN', 'NO_SHOW'];
 
 /** Staff-facing text of the three resend refusals (spec FR-003c, T127, T139); null for any other failure. */
@@ -177,7 +185,6 @@ export default function OperationsSessionPage() {
   const [cancelReasonCode, setCancelReasonCode] = useState('INSTRUCTOR_UNAVAILABLE');
   const [cancelReasonNote, setCancelReasonNote] = useState('');
   const [assignmentAccountId, setAssignmentAccountId] = useState('');
-  const [customAccountId, setCustomAccountId] = useState(false);
   // T115: the Staff whose removal needs the Manager's confirmation (the last assignment after check-in opened).
   const [pendingLastRemoval, setPendingLastRemoval] = useState(null);
   const [confirming, setConfirming] = useState(null); // 'finalize' | 'cancel' | 'REVOKE' | 'ROTATE'
@@ -329,7 +336,6 @@ export default function OperationsSessionPage() {
     if (result.ok) {
       setMessage(t('ses.ok.staffSaved'));
       setAssignmentAccountId('');
-      setCustomAccountId(false);
       resource.reload(); roster.reload(); return;
     }
     if (result.error?.code === 'STAFF_NOT_ELIGIBLE') {
@@ -354,12 +360,13 @@ export default function OperationsSessionPage() {
   };
 
   return <div className="wsp-workspace"><main className="wsp-main">
-    <div className="wsp-topline">{t('topline.session')} <span>· {t('authorized')}</span></div>
+    <div className="wsp-topline">{t('topline.session')}</div>
     <header className="wsp-page-heading session-hero">
       <div>
         <p className="wsp-eyebrow">{t('ses.eyebrow')}</p>
         <h1>{session.workshopDate ? t('ses.title', { date: session.workshopDate, time: sessionTimeRange(session) ? `, ${sessionTimeRange(session)}` : '' }) : (session.locationName || t('ses.title.fallback'))}</h1>
         <p>{session.locationName || '—'}</p>
+        {isManager && <p><Link className="button outline small" to={sessionHistoryPath(sessionId, session.workshopDate)}>{t('ses.history')}</Link></p>}
       </div>
       <span className={`ops-status large session-state session-state-${String(session.state).toLowerCase()}`}>{stateLabel(session.state)}</span>
     </header>
@@ -622,35 +629,13 @@ export default function OperationsSessionPage() {
         {staffList.error && (
           <div className="notice error" role="alert">
             <p>{t('ses.staff.loadError')}</p>
-            <div className="notice-actions"><button type="button" className="button outline" onClick={staffList.reload}>{ts('retry')}</button></div>
+            <div className="notice-actions"><button type="button" className="button outline" onClick={() => { setAssignmentAccountId(''); staffList.reload(); }}>{ts('retry')}</button></div>
           </div>
         )}
         {canAssign && (
           <div className="wsp-form-grid" style={{ marginBottom: '16px' }}>
-            <label className="full-width">
-              {t('ses.staff.pick')}
-              <select
-                value={customAccountId ? '__OTHER__' : assignmentAccountId}
-                onChange={e => {
-                  if (e.target.value === '__OTHER__') {
-                    setCustomAccountId(true);
-                    setAssignmentAccountId('');
-                  } else {
-                    setCustomAccountId(false);
-                    setAssignmentAccountId(e.target.value);
-                  }
-                }}
-              >
-                <option value="">{t('ses.staff.pickOption')}</option>
-                {assignableStaff.map(s => (
-                  <option key={s.accountId} value={String(s.accountId)}>
-                    {s.fullName ? `${s.fullName} — ` : ''}{t('ses.staff.optionId', { id: s.accountId })}
-                  </option>
-                ))}
-                <option value="__OTHER__">{t('ses.staff.other')}</option>
-              </select>
-            </label>
-            {customAccountId && (
+            {/* The ID is typed only when the list of eligible Staff cannot be read. */}
+            {staffList.error ? (
               <label className="full-width">
                 {t('ses.staff.customLabel')}
                 <input
@@ -658,8 +643,19 @@ export default function OperationsSessionPage() {
                   onChange={e => setAssignmentAccountId(e.target.value)}
                   inputMode="numeric"
                   placeholder={t('ses.staff.customPlaceholder')}
-                  autoFocus
                 />
+              </label>
+            ) : (
+              <label className="full-width">
+                {t('ses.staff.pick')}
+                <select value={assignmentAccountId} onChange={e => setAssignmentAccountId(e.target.value)}>
+                  <option value="">{t('ses.staff.pickOption')}</option>
+                  {assignableStaff.map(s => (
+                    <option key={s.accountId} value={String(s.accountId)}>
+                      {s.fullName ? `${s.fullName} — ` : ''}{t('ses.staff.optionId', { id: s.accountId })}
+                    </option>
+                  ))}
+                </select>
               </label>
             )}
           </div>

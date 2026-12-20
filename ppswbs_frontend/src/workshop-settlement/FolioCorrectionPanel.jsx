@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { ErrorNotice, SuccessNotice, useCommand } from '../shared/ui/components';
-import { useFormat, useT } from '../shared/i18n/I18nProvider';
+import { useEnumLabel, useFormat, useT } from '../shared/i18n/I18nProvider';
 import { messages } from './messages';
 import FolioCorrectionLookup from './FolioCorrectionLookup';
 
@@ -13,6 +13,8 @@ import FolioCorrectionLookup from './FolioCorrectionLookup';
 export default function FolioCorrectionPanel({ api, ticketCode }) {
   const t = useT(messages);
   const fmt = useFormat();
+  const statusLabel = useEnumLabel(messages, 'correctionStatus');
+  const refundLabel = useEnumLabel(messages, 'refundStatus');
   const [amountVnd, setAmountVnd] = useState('');
   const [reason, setReason] = useState('');
   const [correction, setCorrection] = useState(null);
@@ -42,7 +44,7 @@ export default function FolioCorrectionPanel({ api, ticketCode }) {
         <p className="muted small">{t('folio.subtitle')}</p>
       </div>
     </div>
-    <SuccessNotice>{correction ? t('folio.created', { ref: correction.correctionReference, status: correction.status, refund: correction.refundId ? ` (${correction.refundId})` : '' }) : ''}</SuccessNotice>
+    <SuccessNotice>{correction ? t('folio.created', { ref: correction.correctionReference, status: statusLabel(correction.status), refund: correction.refundId ? ` (${correction.refundId})` : '' }) : ''}</SuccessNotice>
     <ErrorNotice error={createCommand.error} onRetry={createCommand.retry} />
     {!reason.trim() && Number(amountVnd) > 0 && (
       <p role="status" className="muted small">{t('folio.reasonRequired')}</p>
@@ -55,7 +57,7 @@ export default function FolioCorrectionPanel({ api, ticketCode }) {
     </form>
     {correction && <div className="staff-addon-result folio-correction-result">
       <p><strong>{t('folio.correction', { ref: correction.correctionReference })}</strong></p>
-      <p>{t('folio.result', { ticket: correction.ticketCode, amount: fmt.money(correction.overchargeAmount), status: correction.status, refund: correction.refundStatus ? t('folio.refundStatus', { status: correction.refundStatus }) : '' })}</p>
+      <p>{t('folio.result', { ticket: correction.ticketCode, amount: fmt.money(correction.overchargeAmount), status: statusLabel(correction.status), refund: correction.refundStatus ? t('folio.refundStatus', { status: refundLabel(correction.refundStatus) }) : '' })}</p>
       <p className="muted small">{t('folio.bankNote')}</p>
       {!viewing && <button type="button" className="button outline" onClick={() => setViewing(true)}>{t('folio.view')}</button>}
       {viewing && <FolioCorrectionLookup api={api} ticketCode={correction.ticketCode || ticketCode}

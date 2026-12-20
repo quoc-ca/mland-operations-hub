@@ -4,11 +4,9 @@ import { createSettlementApi } from '../api/settlementApi';
 const post = (body, key) => ({ method: 'POST', body, idempotencyKey: key });
 
 describe('Workshop settlement API client (per ticket)', () => {
-  it('lists cases through the route that is still served', async () => {
-    const http = vi.fn().mockResolvedValue({ items: [] });
-    const api = createSettlementApi(http);
-    await api.listCases({ caseType: 'MLAND_CANCELLATION_REMEDY', status: 'OPEN' });
-    expect(http).toHaveBeenNthCalledWith(1, '/api/v1/workshop-settlement-cases', { query: { caseType: 'MLAND_CANCELLATION_REMEDY', status: 'OPEN' } });
+  it('has no client for the removed case list and refund policies', () => {
+    const api = createSettlementApi(vi.fn());
+    expect(api.listCases).toBeUndefined();
     expect(api.listRefundPolicies).toBeUndefined();
     expect(api.createRefundPolicy).toBeUndefined();
   });

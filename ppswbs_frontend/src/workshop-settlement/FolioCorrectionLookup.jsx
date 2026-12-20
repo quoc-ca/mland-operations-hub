@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useCommand } from '../shared/ui/components';
 import { useEnumLabel, useFormat, useT } from '../shared/i18n/I18nProvider';
+import { statusTone } from '../shared/ui/statusTone';
 import { messages } from './messages';
 import { ProblemNotice } from './ui';
 
@@ -14,9 +15,9 @@ function CorrectionDetails({ correction }) {
       <div><dt>{t('correction.reference')}</dt><dd>{correction.correctionReference}</dd></div>
       <div><dt>{t('correction.ticket')}</dt><dd>{correction.ticketCode}</dd></div>
       <div><dt>{t('correction.overcharge')}</dt><dd>{fmt.money(correction.overchargeAmount)}</dd></div>
-      <div><dt>{t('correction.status')}</dt><dd><span className="ops-status">{statusLabel(correction.status)}</span></dd></div>
+      <div><dt>{t('correction.status')}</dt><dd><span className={`ops-status ${statusTone(correction.status)}`}>{statusLabel(correction.status)}</span></dd></div>
       {correction.refundId && <div><dt>{t('correction.refundId')}</dt><dd>{correction.refundId}</dd></div>}
-      {correction.refundStatus && <div><dt>{t('correction.refundStatus')}</dt><dd><span className="ops-status">{refundLabel(correction.refundStatus)}</span></dd></div>}
+      {correction.refundStatus && <div><dt>{t('correction.refundStatus')}</dt><dd><span className={`ops-status ${statusTone(correction.refundStatus)}`}>{refundLabel(correction.refundStatus)}</span></dd></div>}
     </dl>
   );
 }

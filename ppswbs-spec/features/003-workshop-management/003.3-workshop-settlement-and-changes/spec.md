@@ -2472,7 +2472,7 @@ T103 on MySQL):
   earn or cash figure; it is refused on a folio that is not `FINALIZED`.
 - **SC-015**: every 003.3 screen and recovery state (folio, collection, cash
   close, refund queue and account link, ticket cancellation/change, remedy,
-  change requests, customer folio, settlement case list, reconciliation list, undercharge record) meets WCAG 2.2 AA and is verified on
+  change requests, customer folio, settlement case list (screen removed 2026-12-20), reconciliation list, undercharge record) meets WCAG 2.2 AA and is verified on
   the two latest major desktop versions of Chrome, Edge and Firefox.
 - **SC-016** *(FR-052 to FR-054, FR-035, FR-057; checklist CHK037)*: in 100% of
   contract tests every Manager-only operation (line void, collection void,

@@ -2,11 +2,12 @@
 // src/workshops/messages.js). Shared texts (loading, retry, cancel, close, error.*) live in sharedMessages.
 import { messagesAdmin } from './messages.admin';
 import { messagesAudit } from './messages.audit';
+import { messagesAuditActions } from './messages.auditActions';
 import { messagesCommon } from './messages.common';
 import { messagesPackages } from './messages.packages';
 import { messagesSession } from './messages.session';
 
-const parts = [messagesCommon, messagesAdmin, messagesAudit, messagesPackages, messagesSession];
+const parts = [messagesCommon, messagesAdmin, messagesAudit, messagesAuditActions, messagesPackages, messagesSession];
 
 export const messages = {
   vi: Object.assign({}, ...parts.map(part => part.vi)),

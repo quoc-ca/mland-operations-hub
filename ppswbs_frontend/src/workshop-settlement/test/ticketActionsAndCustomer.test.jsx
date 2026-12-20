@@ -108,10 +108,26 @@ describe('Staff ticket cancellation and change', () => {
     await user.click(screen.getByRole('button', { name: 'Show sessions' }));
     await waitFor(() => expect(document.querySelector('select[name^="to-"]')).toBeTruthy());
     expect(await screen.findByText(/4 seats left/)).toBeInTheDocument();
-    expect(screen.getByText(/Needs a Manager to approve/)).toBeInTheDocument();
+    expect(screen.getByText(/Needs approval by Staff or a Manager/)).toBeInTheDocument();
     const second = (await screen.findAllByRole('combobox')).find(item => item.getAttribute('name') === 'to-TK-2');
     await user.selectOptions(second, Array.from(second.options).find(option => option.value && !option.disabled).value);
     expect(screen.getByRole('note')).toHaveTextContent('queued');
+  });
+
+  it('drops the buyer verification when the booking code changes', async () => {
+    mockFetch({ [PROFILE]: asRole('STAFF'), ...verifyHandlers });
+    const user = userEvent.setup();
+    renderRoutes(settlementRoutes, { language: 'en', path: '/settlement/ticket-actions' });
+    await user.type(await screen.findByLabelText('Booking code'), 'GRP-1');
+    await user.type(screen.getByLabelText(/Ticket codes?/), 'GRP-1-L0-T1');
+    await user.type(screen.getByLabelText(/Reason/), 'Asked');
+    await verifyBuyer(user);
+    expect(screen.getByRole('button', { name: 'Cancel selected tickets' })).toBeEnabled();
+
+    await user.type(screen.getByLabelText('Booking code'), '2');
+    expect(screen.queryByText(/Buyer verified/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: "Send code to the buyer's email" })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Cancel selected tickets' })).toBeDisabled();
   });
 
   it('cancels several tickets of a group all or none after verification, a reason and a confirmation', async () => {

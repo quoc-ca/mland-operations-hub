@@ -43,6 +43,41 @@ describe('session board shows the location name', () => {
   });
 });
 
+describe('booked seats and staffing on the board', () => {
+  beforeEach(() => clearRoleCache());
+  const rowsFor = async role => {
+    mockFetch({
+      'GET /api/v1/accounts/me/profile': json(200, { role }),
+      'GET /api/v1/workshop-sessions': json(200, [
+        { id: 's-1', workshopDate: '2026-11-17', locationId: 1, capacity: 8, bookedSeats: 8, state: 'PUBLISHED', missingStaff: true, assignedStaffAccountIds: [] },
+        { id: 's-2', workshopDate: '2026-11-18', locationId: 1, capacity: 8, bookedSeats: 0, state: 'PUBLISHED', missingStaff: false, assignedStaffAccountIds: [] },
+        { id: 's-3', workshopDate: '2026-11-19', locationId: 1, capacity: 8, bookedSeats: 3, state: 'PUBLISHED', missingStaff: false, assignedStaffAccountIds: [5] },
+        { id: 's-4', workshopDate: '2026-11-20', locationId: 1, capacity: 8, state: 'DRAFT', missingStaff: false, assignedStaffAccountIds: [] },
+      ]),
+      'GET /api/v1/workshop-locations': json(200, []),
+    });
+    renderRoutes(operationsRoutes, { language: 'en', path: '/operations/sessions?from=' });
+    await screen.findAllByRole('link', { name: 'Open' });
+    return id => screen.getByTitle(id).closest('tr');
+  };
+
+  it('shows a Manager the booked seats, a full session and who still needs Staff', async () => {
+    const row = await rowsFor('MANAGER');
+    expect(row('s-1')).toHaveTextContent('8 / 8');
+    expect(within(row('s-1')).getByText('Full')).toBeInTheDocument();
+    expect(within(row('s-1')).getByText('No Staff')).toBeInTheDocument();
+    expect(row('s-2')).toHaveTextContent('0 / 8');
+    expect(within(row('s-2')).getByText('Staff not assigned yet')).toBeInTheDocument();
+    expect(row('s-3')).toHaveTextContent('3 / 8');
+    expect(row('s-3')).not.toHaveTextContent('Staff');
+  });
+
+  it('keeps the staffing note away from Staff', async () => {
+    const row = await rowsFor('STAFF');
+    expect(row('s-1')).not.toHaveTextContent('No Staff');
+  });
+});
+
 describe('the session column names the time slot (BUG-E2E-0035)', () => {
   beforeEach(() => clearRoleCache());
 

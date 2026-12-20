@@ -7,12 +7,12 @@ import { messages } from '../messages';
 /** Texts for the refusals of PATCH /workshop-locations/{id} (003.2 T135); other errors use the shared texts. */
 export const locationEditMessages = {
   vi: {
-    'error.INVALID_STATE': 'Không thể ngừng hoạt động địa điểm này vì vẫn còn buổi workshop chưa kết thúc (khác ATTENDANCE_FINALIZED/CANCELLED) dùng địa điểm. Hãy chờ các buổi kết thúc hoặc hủy chúng trước.',
+    'error.INVALID_STATE': 'Không thể ngừng hoạt động địa điểm này vì vẫn còn ca chưa chốt điểm danh hoặc chưa hủy. Hãy chốt hoặc hủy các ca đó trước.',
     'error.RESOURCE_NOT_FOUND': 'Không tìm thấy địa điểm này. Có thể nó đã bị xóa; hãy tải lại danh sách.',
     'error.FORBIDDEN': 'Chỉ Manager đang hoạt động mới được sửa địa điểm.',
   },
   en: {
-    'error.INVALID_STATE': 'This location cannot be deactivated while a session that has not ended (anything but ATTENDANCE_FINALIZED or CANCELLED) still uses it. Wait for those sessions to end or cancel them first.',
+    'error.INVALID_STATE': 'This location cannot be deactivated while it still has a session that is neither finalized nor cancelled. Finalize or cancel those sessions first.',
     'error.RESOURCE_NOT_FOUND': 'This location was not found. It may have been removed; reload the list.',
     'error.FORBIDDEN': 'Only an active Manager can edit a location.',
   },

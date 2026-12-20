@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { GROUPS, isShellPath, locate, pageActions, pageTitle, tabKey, tabLabel, visibleGroups, visibleTabs } from './navModel';
 
-// Every link of the old sidebar (spec 014, decision of 2026-11-22: no menu item is dropped).
+// Every link of the old sidebar (spec 014, decision of 2026-11-22: no menu item is dropped), but the settlement case list,
+// removed on 2026-12-20 by its owner: every correction case is followed in the refund queue.
 const OLD_MANAGER_LINKS = [
   '/manager/dashboard', '/catalogue-management/products', '/catalogue-management/categories',
   '/promotion-management/programs', '/promotion-management/point-policy',
@@ -10,7 +11,7 @@ const OLD_MANAGER_LINKS = [
   '/operations/sessions', '/operations/admin?tab=locations', '/operations/packages', '/operations/package-availability', '/operations/package-add-ons',
   '/settlement',
   '/settlement/ticket-actions', '/settlement/change-requests', '/settlement/refunds',
-  '/settlement/cases?tab=cases', '/settlement/refund-account-key',
+  '/settlement/refund-account-key',
   '/admin/notifications/templates', '/admin/notifications/requests', '/operations/audit',
 ];
 // Pages that became header buttons or sub-pages of a tab.
@@ -40,6 +41,7 @@ describe('navigation model', () => {
   it('shows a Manager every old menu entry', () => {
     const shown = links('MANAGER');
     OLD_MANAGER_LINKS.forEach(link => expect(shown).toContain(filtered(link)));
+    expect(shown).toContain('/operations/booking-lookup');
   });
 
   it('keeps every former menu page inside some tab of the shell', () => {
@@ -53,7 +55,7 @@ describe('navigation model', () => {
     ['/operations/sessions', '/catalogue-management/products', '/design-review-requests', '/staff/retail-orders', '/settlement', '/settlement/change-requests']
       .forEach(link => expect(shown).toContain(filtered(link)));
     ['/promotion-management/programs', '/operations/packages', '/operations/package-availability', '/operations/package-add-ons', '/operations/admin?tab=locations',
-      '/settlement/cases?tab=cases', '/settlement/refund-account-key', '/admin/notifications/templates', '/operations/audit']
+      '/settlement/refund-account-key', '/admin/notifications/templates', '/operations/audit', '/operations/booking-lookup']
       .forEach(link => expect(shown).not.toContain(link));
     const sessions = locate('/operations/sessions').tab;
     expect(tabLabel(sessions, 'vi', 'STAFF')).toBe('Ca của tôi');
@@ -118,7 +120,7 @@ describe('navigation model', () => {
     const list = locate('/catalogue-management/products');
     expect(pageActions(list, '/catalogue-management/products').map(action => action.vi)).toEqual(['Nhập từ Excel', 'Thêm sản phẩm']);
     expect(pageActions(locate('/promotion-management/programs'), '/promotion-management/programs').map(action => action.vi)).toEqual(['Tạo chương trình']);
-    expect(pageActions(locate('/operations/admin'), '/operations/admin').map(action => action.vi)).toEqual(['Thêm khung giờ']);
+    expect(pageActions(locate('/operations/admin'), '/operations/admin')).toEqual([]); // the Slots tab adds its own button
   });
 
   it('keeps all three administration sections, Sessions included, under locations and slots', () => {

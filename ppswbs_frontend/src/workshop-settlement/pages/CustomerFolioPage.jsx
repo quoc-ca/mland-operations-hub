@@ -7,22 +7,11 @@ import { createSettlementApi } from '../api/settlementApi';
 import { CustomerPage } from '../OpsPage';
 import { useEnumLabel, useFormat, useT } from '../../shared/i18n/I18nProvider';
 import { messages } from '../messages';
+import { statusTone } from '../../shared/ui/statusTone';
 import { ProblemNotice, VoucherNotRestoredNotice } from '../ui';
 import { buildContactProof, EMPTY_CONTACT } from '../../workshops/contactValidation';
 import { PhoneInput } from '../../workshops/PhoneInput';
 import { groupCodeOfTicket, readGuestContact } from '../../workshops/guestContactSession';
-
-function folioStatusTone(status) {
-  if (status === 'FINALIZED') return 'is-ok';
-  if (status === 'CLOSED') return 'is-neutral';
-  return 'is-warn';
-}
-
-function collectionStatusTone(status) {
-  if (status === 'CONFIRMED') return 'is-ok';
-  if (status === 'VOIDED' || status === 'FAILED' || status === 'REVERSED') return 'is-danger';
-  return 'is-warn';
-}
 
 function FolioView({ folio }) {
   const t = useT(messages);
@@ -33,7 +22,7 @@ function FolioView({ folio }) {
   const charges = (folio.charges || []).filter(line => line.status !== 'VOIDED');
   return (
     <section className="wsp-panel" aria-label={t('cf.folioAria')}>
-      <div className="wsp-panel-head"><h2>{folio.ticketCode}</h2><span className={`ops-status ${folioStatusTone(folio.status)}`}>{folioStatus(folio.status)}</span></div>
+      <div className="wsp-panel-head"><h2>{folio.ticketCode}</h2><span className={`ops-status ${statusTone(folio.status)}`}>{folioStatus(folio.status)}</span></div>
       <dl className="ops-facts">
         <div><dt>{t('cf.total')}</dt><dd>{fmt.money(folio.totalAmount)}</dd></div>
         <div><dt>{t('cf.paid')}</dt><dd>{fmt.money(folio.paidAmount)}</dd></div>
@@ -53,7 +42,7 @@ function FolioView({ folio }) {
         <table className="ops-table">
           <thead><tr><th>{t('cf.col.method')}</th><th>{t('cf.col.amount')}</th><th>{t('cf.col.status')}</th></tr></thead>
           <tbody>
-            {folio.collections.map(item => <tr key={item.collectionId}><td>{methodLabel(item.method)}</td><td>{fmt.money(item.amount)}</td><td><span className={`ops-status ${collectionStatusTone(item.status)}`}>{collectionStatus(item.status)}</span></td></tr>)}
+            {folio.collections.map(item => <tr key={item.collectionId}><td>{methodLabel(item.method)}</td><td>{fmt.money(item.amount)}</td><td><span className={`ops-status ${statusTone(item.status)}`}>{collectionStatus(item.status)}</span></td></tr>)}
           </tbody>
         </table>
       )}
