@@ -490,12 +490,15 @@ export default function OperationsSessionPage() {
                   // The lookup answers with the Operations code; the roster row gives the code the customer holds.
                   const row = rosterRows.find(item => item.ticketCode === ticket.ticketCode);
                   const code = row ? rosterCodes(row).ticket : ticket.ticketCode;
+                  // The roster is read again after each check-in or undo, the lookup is not, so this session's row wins.
+                  const ownSession = !ticket.sessionId || ticket.sessionId === sessionId;
+                  const attendance = (ownSession && row?.attendanceState) || ticket.attendanceState;
                   return (
                   <div key={idx} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 12px', background: '#fff', borderRadius: '6px', border: '1px solid #e5e7eb', fontSize: '13px' }}>
                     <div>
                       <strong>{code}</strong>
-                      <span className={`roster-state roster-${String(ticket.attendanceState).toLowerCase()}`} style={{ marginLeft: '8px' }}>
-                        {attendanceLabel(ticket.attendanceState)}
+                      <span className={`roster-state roster-${String(attendance).toLowerCase()}`} style={{ marginLeft: '8px' }}>
+                        {attendanceLabel(attendance)}
                       </span>
                       <span style={{ marginLeft: '6px', padding: '2px 6px', borderRadius: '4px', fontSize: '11px', background: '#f3f4f6', color: '#4b5563' }}>
                         {validityLabel(ticket.validityState)}
