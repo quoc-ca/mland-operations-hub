@@ -2,6 +2,7 @@ package edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.service;
 
 import edu.fpt.sep490_g22.ppswbs_backend.features.loyaltypromotion.facade.*;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.math.BigInteger;
@@ -21,6 +22,7 @@ import java.util.List;
  * digest covers the cart: the quote stores the cart line order, and this service rebuilds the same references
  * from it.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class WorkshopCartBenefitService {
@@ -161,8 +163,30 @@ public class WorkshopCartBenefitService {
                                      String termsDigest, Instant acceptedAt, Instant holdExpiresAt) {
         AcceptedSourceContext accepted = new AcceptedSourceContext(trusted(memberAccountId, cart, acceptedAt),
                 groupCode, 1L, true, acceptedAt, holdExpiresAt, quoteRef, termsDigest);
-        return DependencyGuard.call("Loyalty",
-                () -> loyalty.reserveAcceptedTransaction(accepted, selection, "create-" + groupCode));
+        try {
+            return DependencyGuard.call("Loyalty",
+                    () -> loyalty.reserveAcceptedTransaction(accepted, selection, "create-" + groupCode));
+        } catch (LoyaltyException ex) {
+            if (!benefitChangedSinceQuote(ex.code())) {
+                throw ex;
+            }
+            log.info("Quote {} refused: its benefit changed since the quote ({})", quoteRef, ex.code());
+            throw new BookingCreationRejectedException("QUOTE_CHANGED",
+                    "The benefit of this cart changed since the quote");
+        }
+    }
+
+    /**
+     * FR-031: a voucher that ended, was paused or ran out, points that were spent, or an automatic discount that
+     * changed since the quote all mean the accepted benefit differs from the quoted one. Other codes are not a
+     * change of the quote and pass through.
+     */
+    private static boolean benefitChangedSinceQuote(LoyaltyErrorCode code) {
+        return switch (code) {
+            case QUOTE_CHANGED, POINTS_LIMIT_CHANGED, PROMOTION_INELIGIBLE, PROMOTION_NOT_FOUND,
+                    POINTS_USE_NOT_ALLOWED, WORKSHOP_NET_AMOUNT_INVALID -> true;
+            default -> false;
+        };
     }
 
     /**

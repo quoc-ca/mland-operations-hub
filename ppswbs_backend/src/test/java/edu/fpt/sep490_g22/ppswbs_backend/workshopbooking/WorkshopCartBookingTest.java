@@ -511,6 +511,40 @@ class WorkshopCartBookingTest {
                 .containsExactly(250_000L, 250_000L);
     }
 
+    /** FR-031: a voucher that ended or ran out, or points spent elsewhere, is a typed 409 and never an untyped 500. */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(value = LoyaltyErrorCode.class, names = {"QUOTE_CHANGED",
+            "POINTS_LIMIT_CHANGED", "PROMOTION_INELIGIBLE", "PROMOTION_NOT_FOUND", "POINTS_USE_NOT_ALLOWED",
+            "WORKSHOP_NET_AMOUNT_INVALID"})
+    void aBenefitLoyaltyRefusesAtConfirmationIsRefusedAsQuoteChanged(LoyaltyErrorCode code) {
+        assertThatThrownBy(() -> confirmWithLoyaltyRefusal(code))
+                .isInstanceOfSatisfying(BookingCreationRejectedException.class,
+                        ex -> assertThat(ex.getCode()).isEqualTo("QUOTE_CHANGED"));
+        verify(groups, never()).save(any());
+    }
+
+    @Test
+    void aLoyaltyRefusalThatIsNotAChangedBenefitPassesThroughAtConfirmation() {
+        assertThatThrownBy(() -> confirmWithLoyaltyRefusal(LoyaltyErrorCode.IDEMPOTENCY_CONFLICT))
+                .isInstanceOfSatisfying(LoyaltyException.class,
+                        ex -> assertThat(ex.code()).isEqualTo(LoyaltyErrorCode.IDEMPOTENCY_CONFLICT));
+        verify(groups, never()).save(any());
+    }
+
+    private void confirmWithLoyaltyRefusal(LoyaltyErrorCode code) {
+        UUID clay = publishedLine("7", 300_000, 1, 6, 1, "Clay Workshop");
+        givenMember(42L);
+        givenPreview(100_000, 0, 0, 0, List.of(0, 1));
+        WorkshopCartQuoteResponse quote = quoteService.quote("Bearer token", cartWithVoucher(line(7L, clay, 2)));
+        openQuote(quote.quoteRef());
+        when(operations.reserveGroupCapacity(anyString(), any(), anyString(), anyString()))
+                .thenReturn(GroupCapacityOutcome.accepted(List.of(List.of(UUID.randomUUID())), HOLD_EXPIRY));
+        when(loyalty.reserveAcceptedTransaction(any(), any(), anyString()))
+                .thenThrow(new LoyaltyException(code, "refused"));
+        creationService.create(new CreateBookingGroupRequest(quote.quoteRef(), "buyer@example.com", "0901234567"),
+                42L, "corr-refused", null);
+    }
+
     @Test
     void aDepositChangedSinceTheQuoteIsRefusedAsQuoteChanged() {
         UUID clay = publishedLine("7", 500_000, 1, 6, 1, "Clay Workshop");
