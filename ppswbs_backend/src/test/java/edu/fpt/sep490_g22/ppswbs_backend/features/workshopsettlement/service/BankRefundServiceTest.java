@@ -520,6 +520,35 @@ class BankRefundServiceTest {
     }
 
     @Test
+    void openingALinkReportsItsStateWithoutSpendingIt() {
+        var opened = service.open(TICKET, GROUP, RefundReason.MLAND_CANCELLATION, "case-1", 200_000, "corr");
+        String oldToken = opened.rawAccountLinkToken();
+        assertThat(service.accountLinkState(oldToken)).isEqualTo(BankRefundService.AccountLinkState.OPEN);
+        assertThatThrownBy(() -> service.accountLinkState("no-such-token"))
+                .isInstanceOf(WorkshopSettlementNotFoundException.class);
+
+        String freshToken = service.resendAccountLink(opened.request().getRequestReference(), STAFF, "corr");
+        assertThat(service.accountLinkState(oldToken)).isEqualTo(BankRefundService.AccountLinkState.NOT_USABLE);
+        assertThat(service.accountLinkState(freshToken)).isEqualTo(BankRefundService.AccountLinkState.OPEN);
+
+        service.submitAccountByLink(freshToken, nextKey(), "BIDV", "12345678901", "A", true, "corr");
+        assertThat(service.accountLinkState(freshToken)).isEqualTo(BankRefundService.AccountLinkState.ACCOUNT_RECEIVED);
+        for (RefundRequestStatus processing : List.of(RefundRequestStatus.PENDING_TRANSFER,
+                RefundRequestStatus.PENDING_RECONCILIATION)) {
+            opened.request().setStatus(processing);
+            assertThat(service.accountLinkState(freshToken))
+                    .isEqualTo(BankRefundService.AccountLinkState.ACCOUNT_RECEIVED);
+        }
+        opened.request().setStatus(RefundRequestStatus.REFUNDED);
+        assertThat(service.accountLinkState(freshToken)).isEqualTo(BankRefundService.AccountLinkState.REFUNDED);
+        // Returned for a new account: the spent link does not work again.
+        opened.request().setStatus(RefundRequestStatus.PENDING_ACCOUNT);
+        assertThat(service.accountLinkState(freshToken)).isEqualTo(BankRefundService.AccountLinkState.NOT_USABLE);
+        opened.request().setStatus(RefundRequestStatus.CLOSED_UNREACHABLE);
+        assertThat(service.accountLinkState(freshToken)).isEqualTo(BankRefundService.AccountLinkState.NOT_USABLE);
+    }
+
+    @Test
     void aMissingKeyIs422AndTheRefusedConfirmationLeavesTheLinkAndTheRecordUntouched() {
         var opened = service.open(TICKET, GROUP, RefundReason.MLAND_CANCELLATION, "case-1", 200_000, "corr");
 

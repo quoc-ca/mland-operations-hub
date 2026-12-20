@@ -206,6 +206,8 @@ public class SettlementCustomerNotifier {
                 + "Vui lòng trả lời trước " + (deadline == null ? "hạn ghi trên trang trả lời" : CANCEL_TIME.format(deadline))
                 + " (giờ Việt Nam) để nhận ca thay thế hoặc chọn hoàn tiền: mở liên kết bên dưới "
                 + "để chọn ca hoặc chọn hoàn tiền.\n"
+                + (ticketRecipient(ticketCode) == null ? ""
+                        : "Vé này đã được gửi cho người khác: hãy hỏi người đó đi được ca nào trước khi trả lời.\n")
                 + "Nếu không trả lời trước hạn hoặc không còn ca nào chọn được, MLAND sẽ hoàn 100% số tiền đã thanh toán "
                 + "cho vé này. Điểm thưởng đã dùng và lượt voucher sẽ được trả lại.";
         return handoffs.create(ticketCode, "MLAND_REMEDY_OFFER", correlationReference, recipient, body, subject,
@@ -248,25 +250,48 @@ public class SettlementCustomerNotifier {
 
     /** T112, FR-043: tells the ticket's recipient (if any) the session was cancelled; only the buyer chooses. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public String notifyMlandRemedyRecipientOf(String ticketCode, String correlationReference) {
-        String recipient;
-        try {
-            recipient = booking.ticketRecipientEmail(ticketCode);
-        } catch (RuntimeException failure) {
-            log.warn("Mland remedy recipient email skipped, recipient lookup failed: ticketCode={} ({})",
-                    ticketCode, failure.getClass().getSimpleName());
-            return null;
-        }
-        return notifyMlandRemedyRecipient(ticketCode, recipient, correlationReference);
+    public String notifyMlandRemedyRecipientOf(String ticketCode, java.time.Instant deadline,
+                                               String correlationReference) {
+        String recipient = ticketRecipient(ticketCode);
+        if (recipient == null) return null;
+        String subject = "MLAND – Thông báo buổi workshop bị hủy";
+        String body = "Rất tiếc, buổi workshop của vé " + ticketCode + " đã bị hủy. Người mua vé sẽ chọn ca thay thế "
+                + "hoặc nhận hoàn tiền"
+                + (deadline == null ? "" : " trước " + CANCEL_TIME.format(deadline) + " (giờ Việt Nam)") + ".\n"
+                + "Bạn hãy liên hệ người mua vé để thống nhất ca phù hợp với bạn. "
+                + "Chúng tôi sẽ gửi email cho bạn khi có kết quả.";
+        return handoffs.create(ticketCode, "MLAND_REMEDY_RECIPIENT", correlationReference, recipient, body, subject,
+                null, null);
     }
 
+    /**
+     * FR-043 (owner decision 2026-12-20): the Mland cancellation ended in a refund (chosen, unanswered, or no equivalent
+     * session), so the ticket's recipient, if any, is told the ticket is cancelled. The refund is the buyer's matter and
+     * is not mentioned. Keyed by the remedy reference.
+     */
     @Transactional(propagation = Propagation.MANDATORY)
-    public String notifyMlandRemedyRecipient(String ticketCode, String recipientEmail, String correlationReference) {
-        if (recipientEmail == null || recipientEmail.isBlank()) return null;
-        String subject = "MLAND – Thông báo buổi workshop bị hủy";
-        String body = "Buổi workshop của vé " + ticketCode + " đã bị hủy. Người mua vé sẽ chọn ca thay thế hoặc nhận hoàn tiền.";
-        return handoffs.create(ticketCode, "MLAND_REMEDY_RECIPIENT", correlationReference, recipientEmail.trim(),
+    public String notifyMlandRemedyTicketCancelledRecipient(String ticketCode, String remedyReference,
+                                                            String correlationReference) {
+        String recipient = ticketRecipient(ticketCode);
+        if (recipient == null) return null;
+        String subject = "MLAND – Vé " + ticketCode + " đã được hủy";
+        String body = "Rất tiếc, vé " + ticketCode + " đã được hủy do buổi workshop bị hủy. "
+                + "Mã QR của vé không còn dùng được để check-in. "
+                + "Nếu cần thêm thông tin, bạn vui lòng liên hệ người mua vé hoặc quầy MLAND.";
+        return handoffs.create(remedyReference, "MLAND_REMEDY_CANCELLED_RECIPIENT", correlationReference, recipient,
                 body, subject, null, null);
+    }
+
+    /** The ticket's own recipient, or null when there is none (or the same address as the buyer) or the lookup failed. */
+    private String ticketRecipient(String ticketCode) {
+        try {
+            String recipient = booking.ticketRecipientEmail(ticketCode);
+            return recipient == null || recipient.isBlank() ? null : recipient.trim();
+        } catch (RuntimeException failure) {
+            log.warn("Mland remedy: ticket recipient lookup failed: ticketCode={} ({})", ticketCode,
+                    failure.getClass().getSimpleName());
+            return null;
+        }
     }
 
     static final String TICKET_CHANGED = "TICKET_CHANGED";
@@ -298,6 +323,28 @@ public class SettlementCustomerNotifier {
         String subject = "MLAND – Đã đổi lịch vé " + ticketCode;
         return sendTicketChangeNotices(ticketCode, changeReference, TICKET_CHANGED, subject,
                 head + increase + tail, head + tail, correlationReference);
+    }
+
+    static final String MLAND_REMEDY_MOVED = "MLAND_REMEDY_MOVED";
+
+    /**
+     * FR-043 (owner decision 2026-12-20): the buyer accepted a Mland replacement session, so the buyer and the ticket's
+     * own recipient, if any, are told the new schedule. Unlike {@link #notifyTicketChanged} this is not the customer's
+     * one change and costs nothing extra. One handoff per email, keyed by the remedy reference; a failed lookup skips it.
+     *
+     * @return the buyer notification reference, or null when the order has no contact email
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public String notifyMlandRemedyMoved(String ticketCode, String remedyReference, String oldSchedule,
+                                         String newSchedule, String locationName, String correlationReference) {
+        String where = locationName == null || locationName.isBlank() ? "" : " tại " + locationName.trim();
+        String head = "Do buổi workshop bị hủy, vé " + ticketCode + " đã chuyển từ " + oldSchedule + " sang "
+                + newSchedule + where + ".";
+        String buyerOnly = " Bạn không phải trả thêm tiền và lần chuyển này không tính vào lượt đổi lịch của vé.";
+        String tail = " Mã vé và mã QR không đổi, bạn tiếp tục dùng QR đã có để check-in."
+                + " Bạn có thể xem lại vé tại liên kết bên dưới.";
+        return sendTicketChangeNotices(ticketCode, remedyReference, MLAND_REMEDY_MOVED,
+                "MLAND – Lịch mới của vé " + ticketCode, head + buyerOnly + tail, head + tail, correlationReference);
     }
 
     /** A queued change was refused: the ticket keeps its current schedule and QR (owner decision 2026-11-18). */

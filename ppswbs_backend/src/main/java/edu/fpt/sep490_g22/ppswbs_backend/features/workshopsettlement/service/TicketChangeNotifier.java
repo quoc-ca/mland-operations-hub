@@ -56,6 +56,22 @@ public class TicketChangeNotifier {
         }
     }
 
+    /** The buyer accepted a Mland replacement (FR-043); {@code ctx} is the ticket as it was before the move. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void mlandMoved(String ticketCode, TicketFolioContext ctx, List<UUID> newSessions, String remedyReference,
+                           String correlation) {
+        try {
+            List<UUID> old = ctx.sessionReferences() == null ? List.of()
+                    : ctx.sessionReferences().stream().map(UUID::fromString).toList();
+            Facts facts = facts(ctx, old, newSessions);
+            notifier.notifyMlandRemedyMoved(ticketCode, remedyReference, facts.current, facts.other, facts.location,
+                    correlation);
+        } catch (RuntimeException failure) {
+            log.warn("Mland replacement email skipped: ticketCode={} ({})", ticketCode,
+                    failure.getClass().getSimpleName());
+        }
+    }
+
     /** A queued request was refused by Staff/Manager; the ticket keeps its schedule. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void rejected(SettlementTicketChangeRequest request, String correlation) {

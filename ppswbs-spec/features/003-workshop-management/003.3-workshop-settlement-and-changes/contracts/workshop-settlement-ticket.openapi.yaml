@@ -668,6 +668,32 @@ paths:
         '404': {$ref: '#/components/responses/Problem'}
         '409': {$ref: '#/components/responses/Problem'}
   /api/v1/refund-account-links/{token}:
+    get:
+      summary: What the refund account page must show for a link (FR-040, T248, decided 2026-12-20)
+      description: >-
+        Read-only; opening a link never spends it. The token is the credential, so no bearer is needed. The answer
+        carries no amount, order or account data and is sent with Cache-Control no-store.
+        404 RESOURCE_NOT_FOUND for an unknown link.
+      security: [{}]
+      parameters:
+        - {name: token, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: The state of the link
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [state]
+                properties:
+                  state:
+                    type: string
+                    enum: [OPEN, ACCOUNT_RECEIVED, REFUNDED, NOT_USABLE]
+                    description: >-
+                      OPEN - the account can be entered; ACCOUNT_RECEIVED - an account is on file and the refund is
+                      being processed; REFUNDED - the money was sent and confirmed; NOT_USABLE - the link is used,
+                      replaced or expired while an account is still needed, or the request was closed.
+        '404': {$ref: '#/components/responses/Problem'}
     post:
       summary: Customer submits the refund account through the single-use link (FR-040)
       description: >-
@@ -1102,6 +1128,7 @@ paths:
                   answerDeadlineAt: {type: string, format: date-time, description: 24 h before the LATEST offered session; without an answer by then the ticket is refunded.}
                   selectedReplacementSessionReference: {type: string, nullable: true}
                   voucherRestoration: {$ref: '#/components/schemas/VoucherRestoration'}
+                  refundState: {type: string, nullable: true, enum: [IN_PROGRESS, REFUNDED, NOT_REQUIRED, null], description: 'T248, 2026-12-20. Null unless outcome is REFUND; NOT_REQUIRED when nothing had been collected.'}
                   offeredSessions:
                     type: array
                     items:

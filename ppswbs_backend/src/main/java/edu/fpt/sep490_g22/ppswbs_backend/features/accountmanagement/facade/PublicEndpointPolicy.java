@@ -63,6 +63,7 @@ public final class PublicEndpointPolicy {
             new AntPathRequestMatcher("/api/v1/workshop-booking-groups/*/ticket-changes", HttpMethod.POST.name()),
             new AntPathRequestMatcher("/api/v1/workshop-tickets/*/changes", HttpMethod.POST.name()),
             new AntPathRequestMatcher("/api/v1/refund-account-links/*", HttpMethod.POST.name()),
+            new AntPathRequestMatcher("/api/v1/refund-account-links/*", HttpMethod.GET.name()),
             new AntPathRequestMatcher("/api/v1/workshop-tickets/*/folio-lookups", HttpMethod.POST.name()),
             new AntPathRequestMatcher("/api/v1/workshop-tickets/*/change-option-lookups", HttpMethod.POST.name()),
             new AntPathRequestMatcher("/api/v1/reviews/**", HttpMethod.GET.name()));
