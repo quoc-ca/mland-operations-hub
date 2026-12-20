@@ -61,8 +61,8 @@ describe('003.1 FR-052 discounted price on the public package surfaces', () => {
     });
     const card = (await screen.findByRole('heading', { name: 'Silverclay 2 phiên' })).closest('article');
     await expectDiscounted(card, AFTER_VOUCHER);
-    expect(within(card).getByText('Giảm 10%')).toBeInTheDocument();
-    expect(within(card).getByText('Mã giảm 30%')).toBeInTheDocument();
+    expect(within(card).getByText(/^Giảm 10% \(tối đa 80\.000/)).toBeInTheDocument();
+    expect(within(card).getByText(/^Mã giảm 30% \(tối đa 200\.000/)).toBeInTheDocument();
     expect(within(card).getByText('Đăng nhập để dùng mã giảm')).toBeInTheDocument();
   });
 
@@ -118,7 +118,7 @@ describe('003.1 FR-052 discounted price on the public package surfaces', () => {
     });
     expect(await screen.findByRole('heading', { name: 'Đặt vé' })).toBeInTheDocument();
     expect(screen.queryByText(/Đơn giá:/)).toBeNull();
-    expect(screen.queryByText('Giảm 10%')).toBeNull();
+    expect(screen.queryByText(/^Giảm 10%/)).toBeNull();
     expect(calls.some(call => call.path === '/api/v1/workshop-cart-quotes')).toBe(false);
   });
 
@@ -141,7 +141,7 @@ describe('003.1 FR-052 discounted price on the public package surfaces', () => {
     });
     const card = (await screen.findByRole('heading', { name: 'Silverclay 2 phiên' })).closest('article');
     await expectDiscounted(card);
-    expect(within(card).getByText('Giảm 10%')).toBeInTheDocument();
+    expect(within(card).getByText(/^Giảm 10% \(tối đa 80\.000/)).toBeInTheDocument();
   });
 });
 

@@ -7,6 +7,7 @@ import { messages } from '../messages';
 import { needsSaving } from '../../domain/productOffers';
 import { useLoyaltyApi } from '../../application/useLoyaltyApi';
 import { usePublicBranchNames } from '../../application/useTargetLabels';
+import { offerValueText } from '../../../../workshops/offerValue';
 import './product-offers.css';
 
 /**
@@ -77,7 +78,7 @@ export function WorkshopOfferPrice({ offers, fallback, voucher = true }) {
 export function WorkshopOfferBadges({ offers }) {
   const t = useT(messages);
   const format = useFormat();
-  const value = useValue();
+  const value = discount => offerValueText(discount, format, t);
   const { status } = useAuth();
   if (!offers) return null;
   const badges = [];

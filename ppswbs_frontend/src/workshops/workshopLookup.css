@@ -201,6 +201,14 @@
   color: #374151;
 }
 
+.wkl-group-sessions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: 13px;
+  color: #1a1a1a;
+}
+
 .wkl-group-sub {
   margin: 0;
   font-size: 13px;

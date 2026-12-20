@@ -70,7 +70,6 @@ export function WorkshopListPage() {
         <div className="wk-grid">
           {packages.map((pkg, idx) => {
             const sessionCount = pkg.requiredSessionCount || 1;
-            const durationHours = sessionCount * 2;
             const offers = offersForPackage(pkg, programs);
             const hasOffers = hasWorkshopOffers(offers);
 
@@ -98,7 +97,7 @@ export function WorkshopListPage() {
 
                   <div className="wk-chips">
                     <span className="wk-chip">
-                      {t('list.sessionsHours', { count: sessionCount, hours: durationHours })}
+                      {t('list.sessions', { count: sessionCount })}
                     </span>
                     {Number(pkg.minParticipants) > 1 && (
                       <span className="wk-chip">👥 {t('list.ticketsMin', { min: pkg.minParticipants })}</span>

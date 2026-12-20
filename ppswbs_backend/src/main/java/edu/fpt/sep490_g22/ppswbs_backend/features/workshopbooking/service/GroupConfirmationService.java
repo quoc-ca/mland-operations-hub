@@ -415,7 +415,7 @@ public class GroupConfirmationService {
                     .map(r -> EmailMasking.mask(r.getRecipientEmail())).orElse(null);
             artifacts.add(ticket.getTicketCode() + " · " + ticket.getPackageNameSnapshot() + " · " + schedule
                     + " · Đã thanh toán lúc đặt: " + vnd(paid) + " (" + collectionLabel(kind) + ")"
-                    + " · Còn lại khi checkout: " + vnd(remaining)
+                    + " · Còn lại thanh toán tại quầy: " + vnd(remaining)
                     + (sentTo == null ? " · QR: " + ticket.getQrReference() : " · Đã gửi vé cho " + sentTo));
         }
         body.append("\nTổng đã thanh toán: ").append(vnd(collected)).append(".");

@@ -50,6 +50,7 @@ export function CartQuotePanel({
   failingLines = [],
   failingCode = null,
   packageHrefOf = null,
+  branchNameOf = null,
   title,
 }) {
   const t = useT(messages);
@@ -97,6 +98,7 @@ export function CartQuotePanel({
               <h3 className="wkc-quote-line-title">{line.packageName || t('quote.package', { id: line.packageId })}</h3>
               <span className="wkc-quote-line-sub">{t('quote.ticketsPrice', { count: line.participantCount, price: vnd(line.pricePerParticipantVnd) })}</span>
             </div>
+            {branchNameOf?.(line) && <p className="wkc-quote-line-branch">{branchNameOf(line)}</p>}
             {Array.isArray(line.sessions) && line.sessions.length > 0 && (
               <ul className="wkc-quote-sessions">
                 {line.sessions.map(session => (
@@ -218,7 +220,7 @@ export function CartQuotePanel({
 
       {confirmError && (
         <div role="alert" className="wkc-error-text">
-          <strong>{confirmError.code || t('quote.cannotConfirm')}</strong>
+          <strong>{t('quote.cannotConfirm')}</strong>
           <p style={{ margin: '4px 0 0' }}>{confirmError.messageKey ? t(confirmError.messageKey) : confirmError.message}</p>
           {confirmError.correlationId && (
             <p className="muted" style={{ fontSize: '12px', margin: 0 }}>{t('quote.correlation', { id: confirmError.correlationId })}</p>
@@ -226,6 +228,9 @@ export function CartQuotePanel({
         </div>
       )}
 
+      {!contactValid && !confirming && (
+        <p className="muted" role="note" style={{ fontSize: '13px', margin: 0 }}>{t('quote.contactNeeded')}</p>
+      )}
       <div className="actions" style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
         <button type="button" className="wkc-btn-dark" onClick={onConfirm} disabled={confirming || !contactValid}>
           {confirming ? t('quote.confirming') : t('quote.confirm')}

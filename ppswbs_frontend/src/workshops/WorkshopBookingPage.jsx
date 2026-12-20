@@ -17,7 +17,6 @@ import { refreshBookingGroup } from './refreshGroup';
 import { GroupAutoRefresh } from './GroupAutoRefresh';
 import { invalidatePendingPayments } from './pendingPayments';
 import { parseSelection, selectionProblem } from './bookingSelection';
-import { cartLineCount, clearCart, subscribeToCart } from './cartStorage';
 import { failingLinesOf, formatSessionWindow } from './groupDisplay';
 import { GroupResultHeading } from './GroupResultHeading';
 import { useBookingIdentity } from './useBookingIdentity';
@@ -32,6 +31,7 @@ import { getEffectiveParticipantMax } from './bookingCapacity';
 import { SignInLink } from '../shared/auth/SignInLink';
 import { offersForPackage, usePublicWorkshopPrograms } from '../features/loyalty-promotion/publicOffers';
 import { quotedAutoDiscountLabel } from './autoDiscount';
+import { requoteAfterChange } from './requoteAfterChange';
 import './figmaPublicShell.css';
 import './workshopCheckout.css';
 
@@ -42,7 +42,7 @@ function formatDate(date) {
   return `${year}-${month}-${day}`;
 }
 
-const BOOKING_ERROR_CODES = new Set(["INSUFFICIENT_CAPACITY","CART_HOLD_REJECTED","PACKAGE_SELECTION_INVALID","PACKAGE_NOT_PUBLISHED","PACKAGE_NOT_AVAILABLE_AT_LOCATION","QUOTE_EXPIRED","DEPENDENCY_UNAVAILABLE","CART_BENEFITS_NEED_A_MEMBER","SALES_PAUSED","IDEMPOTENCY_CONFLICT"]);
+const BOOKING_ERROR_CODES = new Set(["INSUFFICIENT_CAPACITY","CART_HOLD_REJECTED","PACKAGE_SELECTION_INVALID","PACKAGE_NOT_PUBLISHED","PACKAGE_NOT_AVAILABLE_AT_LOCATION","QUOTE_EXPIRED","QUOTE_CHANGED","DEPENDENCY_UNAVAILABLE","CART_BENEFITS_NEED_A_MEMBER","SALES_PAUSED","IDEMPOTENCY_CONFLICT","QUOTE_ALREADY_ACCEPTED","NETWORK_ERROR"]);
 
 // The message is a dictionary key (translated when shown) unless the server sent its own text.
 const describeBookingError = error => {
@@ -84,13 +84,9 @@ export function WorkshopBookingPage({ packageId }) {
   const [benefitSelection, setBenefitSelection] = useState({ choice: 'NONE', voucherCode: '', requestedPoints: '0' });
 
   // The choice made on the package detail page; this screen never edits it.
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
   const selection = useRef(parseSelection(searchParams)).current;
-  const { locationId, from: selectedFrom, to: selectedTo } = selection;
-  // The sessions can be swapped on this screen ("Đổi ca"); the URL follows so a refresh keeps the swap.
-  const [selectedSessionRefs, setSelectedSessionRefs] = useState(selection.sessionReferences);
-  const [changingSessions, setChangingSessions] = useState(false);
-  const skipRequote = useRef(true);
+  const { locationId, from: selectedFrom, to: selectedTo, sessionReferences: selectedSessionRefs } = selection;
   const participantCount = selection.participantCount;
   const today = new Date();
   const defaultEndDate = new Date();
@@ -109,6 +105,7 @@ export function WorkshopBookingPage({ packageId }) {
   const [sessionsError, setSessionsError] = useState(null);
   const autoQuoted = useRef(false);
   const userPicked = useRef(false);
+  const quoteRun = useRef(0);
 
   // Quote ("Đặt ngay"), confirmation and the created group
   const [quote, setQuote] = useState(null);
@@ -120,10 +117,7 @@ export function WorkshopBookingPage({ packageId }) {
   const [failingCode, setFailingCode] = useState(null);
   const [group, setGroup] = useState(null);
   const [validationErrors, setValidationErrors] = useState({});
-  const [cartCount, setCartCount] = useState(() => cartLineCount());
   const confirmKey = useRef(null);
-
-  useEffect(() => subscribeToCart(lines => setCartCount(lines.length)), []);
 
   useEffect(() => {
     if (authStatus !== 'signed-in') {
@@ -199,6 +193,7 @@ export function WorkshopBookingPage({ packageId }) {
 
   // A quote stops matching the choices as soon as anything in the cart line changes.
   const invalidateQuote = () => {
+    quoteRun.current += 1; // a quote still on its way answers for the old choice
     setQuote(null);
     setQuoteError(null);
     setConfirmError(null);
@@ -280,6 +275,8 @@ export function WorkshopBookingPage({ packageId }) {
       return;
     }
     setValidationErrors({});
+    const run = ++quoteRun.current;
+    const current = () => run === quoteRun.current;
     setQuoting(true);
     setQuoteError(null);
     setConfirmError(null);
@@ -291,8 +288,9 @@ export function WorkshopBookingPage({ packageId }) {
         benefitSelection: bookingMode === 'MEMBER' ? (selectionOverride || benefitSelection) : undefined,
         authorization: authorization || undefined,
       });
-      setQuote(result);
+      if (current()) setQuote(result);
     } catch (error) {
+      if (!current()) return;
       setQuote(null);
       if (isEmailNotVerifiedError(error)) {
         openVerificationRequiredNotice({ accountId: profile?.id });
@@ -300,7 +298,7 @@ export function WorkshopBookingPage({ packageId }) {
       }
       setQuoteError(describeBookingError(error));
     } finally {
-      setQuoting(false);
+      if (current()) setQuoting(false);
     }
   };
 
@@ -333,6 +331,8 @@ export function WorkshopBookingPage({ packageId }) {
       return;
     }
     setValidationErrors({});
+    const run = ++quoteRun.current;
+    const current = () => run === quoteRun.current;
     setQuoting(true);
     setQuoteError(null);
     setConfirmError(null);
@@ -366,10 +366,11 @@ export function WorkshopBookingPage({ packageId }) {
           } catch { /* refused by the quote: not a candidate */ }
         }
       }
-      if (userPicked.current) return;
+      if (userPicked.current || !current()) return;
       if (bookingMode === 'MEMBER') setBenefitSelection(best.selection);
       setQuote(best.result);
     } catch (error) {
+      if (!current()) return;
       setQuote(null);
       if (isEmailNotVerifiedError(error)) {
         openVerificationRequiredNotice({ accountId: profile?.id });
@@ -377,28 +378,9 @@ export function WorkshopBookingPage({ packageId }) {
       }
       setQuoteError(describeBookingError(error));
     } finally {
-      setQuoting(false);
+      if (current()) setQuoting(false);
     }
   };
-
-  const swapSession = (index, reference) => {
-    if (!reference || reference === selectedSessionRefs[index]) { setChangingSessions(false); return; }
-    const next = selectedSessionRefs.map((current, position) => (position === index ? reference : current));
-    setSelectedSessionRefs(next);
-    setChangingSessions(false);
-    invalidateQuote();
-    setValidationErrors({});
-    const params = new URLSearchParams(searchParams);
-    params.delete('session');
-    next.forEach(item => params.append('session', item));
-    setSearchParams(params, { replace: true });
-  };
-
-  // A swapped session changes the amounts, so the quote is asked again at once (the first quote is the automatic pick).
-  useEffect(() => {
-    if (skipRequote.current) { skipRequote.current = false; return; }
-    if (autoQuoted.current) bookNow();
-  }, [selectedSessionRefs]);
 
   const vouchersReady = bookingMode !== 'MEMBER' || (vouchersLoaded.saved && vouchersLoaded.offers);
   const memberUnverified = bookingMode === 'MEMBER' && profile?.emailVerified === false;
@@ -408,6 +390,24 @@ export function WorkshopBookingPage({ packageId }) {
     autoQuoted.current = true;
     autoPickAndQuote();
   }, [pkg, identityKnown, loadingSessions, vouchersReady, memberUnverified]);
+
+  /** FR-031: shows the new amounts in place of the changed quote; the customer reviews them and confirms again. */
+  const replaceChangedQuote = async () => {
+    try {
+      const authorization = await memberAuthorization();
+      const next = await requoteAfterChange(selection => quoteWorkshopCart({
+        lines: [lineForCart()],
+        benefitSelection: selection,
+        authorization: authorization || undefined,
+      }), bookingMode === 'MEMBER' ? benefitSelection : undefined);
+      userPicked.current = true;
+      if (next.selection) setBenefitSelection(next.selection);
+      setQuote(next.result);
+    } catch (error) {
+      setQuote(null);
+      setQuoteError(describeBookingError(error));
+    }
+  };
 
   const confirmQuote = async () => {
     if (bookingMode === 'MEMBER') {
@@ -440,23 +440,24 @@ export function WorkshopBookingPage({ packageId }) {
       setGroup(created);
       invalidatePendingPayments();
       setQuote(null);
-      // The cart this booking came from is gone (FR-045).
-      clearCart();
+      // "Đặt ngay" books its one line without the cart (FR-045), so whatever is in the cart stays there.
     } catch (error) {
       const lines = failingLinesOf(error);
       if (lines.length > 0) { setFailingLines(lines); setFailingCode(error?.code || null); }
-      confirmKey.current = null;
+      // No answer came back, so the booking may exist: trying again with the same key returns it instead of a second one.
+      if (Number(error?.status) !== 0) confirmKey.current = null;
       if (isEmailNotVerifiedError(error)) {
         openVerificationRequiredNotice({ accountId: profile?.id });
         return;
       }
       setConfirmError(describeBookingError(error));
+      if (error?.code === 'QUOTE_CHANGED') await replaceChangedQuote();
     } finally {
       setConfirming(false);
     }
   };
 
-  // "Đổi ca" goes back to the detail page with the same choice so nothing has to be picked again.
+  // "← Quay lại chọn lịch và số vé" goes back to the detail page with the same choice so nothing has to be picked again.
   const changeChoiceHref = `/workshops/${packageId}?${searchParams.toString()}`;
 
   if (loadingPkg) {
@@ -623,7 +624,7 @@ export function WorkshopBookingPage({ packageId }) {
             {quoteError && !quoting && (
               <>
                 <div role="alert" className="wkc-error-text">
-                  <strong>{quoteError.code}</strong>
+                  <strong>{t('quote.cannotQuote')}</strong>
                   <p style={{ margin: '4px 0 0' }}>{quoteError.messageKey ? t(quoteError.messageKey) : quoteError.message}</p>
                   {quoteError.correlationId && (
                     <p className="muted" style={{ fontSize: '12px', margin: 0 }}>{t('quote.correlation', { id: quoteError.correlationId })}</p>

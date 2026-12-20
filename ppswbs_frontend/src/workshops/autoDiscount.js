@@ -9,8 +9,12 @@ export function autoDiscountLabel(program, format) {
   return value ? `${program.name} (${value})` : program.name;
 }
 
-/** The label of the programme a quote applied, or '' when the server names none or it is no longer public. */
+/**
+ * The label of the programme a quote applied, or '' when the server names none or it is no longer public. The amount
+ * taken off always stands next to it, so a fixed amount is not written a second time inside the name.
+ */
 export function quotedAutoDiscountLabel(quote, programs, format) {
   if (!quote?.autoProgramId) return '';
-  return autoDiscountLabel((programs || []).find(program => String(program.id) === String(quote.autoProgramId)), format);
+  const program = (programs || []).find(item => String(item.id) === String(quote.autoProgramId));
+  return program?.discount?.kind === 'PERCENT' ? autoDiscountLabel(program, format) : program?.name || '';
 }

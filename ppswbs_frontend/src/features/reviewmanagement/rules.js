@@ -31,7 +31,7 @@ export function formatDateTime(isoString, locale = 'vi-VN') {
   try {
     const d = new Date(isoString);
     if (isNaN(d.getTime())) return isoString;
-    return d.toLocaleString(locale === 'vi' ? 'vi-VN' : 'en-US', {
+    return d.toLocaleString(String(locale).startsWith('vi') ? 'vi-VN' : 'en-US', {
       dateStyle: 'short',
       timeStyle: 'short',
     });

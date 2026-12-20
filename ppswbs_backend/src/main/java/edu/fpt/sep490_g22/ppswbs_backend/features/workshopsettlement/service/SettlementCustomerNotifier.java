@@ -318,7 +318,7 @@ public class SettlementCustomerNotifier {
                 + " Bạn có thể xem lại vé tại liên kết bên dưới.";
         String increase = priceIncreaseVnd > 0
                 ? " Do lịch mới nằm ngoài phạm vi voucher, số tiền cần thanh toán thêm là " + vnd(priceIncreaseVnd)
-                + ", sẽ thu khi checkout."
+                + ", thanh toán tại quầy."
                 : "";
         String subject = "MLAND – Đã đổi lịch vé " + ticketCode;
         return sendTicketChangeNotices(ticketCode, changeReference, TICKET_CHANGED, subject,

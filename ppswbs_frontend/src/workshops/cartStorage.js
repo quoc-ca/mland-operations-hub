@@ -5,11 +5,14 @@
  * `POST /api/v1/workshop-cart-quotes` when the cart is quoted.
  *
  * The browser copy is kept per signed-in account (key suffixed with the Firebase uid; a visitor who is not signed in
- * uses `guest`), so two accounts on one browser never see each other's cart. The guest cart is not merged on sign-in.
+ * uses `guest`), so two accounts on one browser never see each other's cart. The guest cart moves into the account's
+ * cart on sign-in (2026-12-20): the cart itself invites a Guest to sign in for vouchers and points, so its lines must
+ * still be there afterwards.
  */
 import { getFirebaseAuth, watchSession } from '../shared/auth/firebaseSession';
 
 const STORAGE_KEY_PREFIX = 'mland.workshop.cart.v1';
+const GUEST_KEY = `${STORAGE_KEY_PREFIX}.guest`;
 
 function storageKey() {
   let uid = null;
@@ -21,9 +24,9 @@ function storageKey() {
   return `${STORAGE_KEY_PREFIX}.${uid || 'guest'}`;
 }
 
-function read() {
+function read(key = storageKey()) {
   try {
-    const raw = window.localStorage.getItem(storageKey());
+    const raw = window.localStorage.getItem(key);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed.filter(isUsableLine) : [];
@@ -65,10 +68,22 @@ function watchAccountChanges() {
   if (watchingSession || typeof watchSession !== 'function') return;
   watchingSession = true;
   try {
-    watchSession(() => notify(read()));
+    watchSession(() => { adoptGuestCart(); notify(read()); });
   } catch {
     watchingSession = false;
   }
+}
+
+/** Moves the guest lines into the signed-in account's cart; lines of one selection are added up, as in "Thêm vào giỏ". */
+function adoptGuestCart() {
+  if (storageKey() === GUEST_KEY) return;
+  const guestLines = read(GUEST_KEY);
+  if (guestLines.length === 0) return;
+  const merged = guestLines.reduce(mergeLine, read());
+  try {
+    window.localStorage.setItem(storageKey(), JSON.stringify(merged));
+    window.localStorage.removeItem(GUEST_KEY);
+  } catch { /* the guest cart stays where it is */ }
 }
 
 export function subscribeToCart(listener) {
@@ -96,21 +111,24 @@ const sameSelection = (a, b) => Number(a.packageId) === Number(b.packageId)
  */
 export function addCartLine(line) {
   if (!isUsableLine(line)) throw new Error('CART_LINE_INCOMPLETE');
-  const lines = read();
+  const next = mergeLine(read(), line);
+  write(next);
+  return next;
+}
+
+function mergeLine(lines, line) {
   const existing = lines.find(item => sameSelection(item, line));
   if (existing) {
     const max = Number(line.maxParticipants || 0) || cartLineMax(existing);
     const wanted = Number(existing.participantCount) + Number(line.participantCount);
-    const next = lines.map(item => item.lineId !== existing.lineId ? item : {
+    return lines.map(item => item.lineId !== existing.lineId ? item : {
       ...item,
       participantCount: max ? Math.min(wanted, max) : wanted,
       maxParticipants: max || null,
       pricePerParticipantVnd: Number(line.pricePerParticipantVnd || item.pricePerParticipantVnd || 0),
     });
-    write(next);
-    return next;
   }
-  const next = [...lines, {
+  return [...lines, {
     lineId: (typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `line-${Date.now()}-${lines.length}`),
     packageId: Number(line.packageId),
     packageName: line.packageName || '',
@@ -122,8 +140,6 @@ export function addCartLine(line) {
     minParticipants: Number(line.minParticipants || 1),
     maxParticipants: Number(line.maxParticipants || 0) || null,
   }];
-  write(next);
-  return next;
 }
 
 /**
@@ -134,12 +150,17 @@ export function cartLineMax(line) {
   return Number(line?.maxParticipants || 0) || null;
 }
 
-export function updateCartLineParticipants(lineId, participantCount) {
+/**
+ * Changes the ticket count of one line. `seatsLeft` is the live number of free seats when the screen has read it; it
+ * replaces the number stored when the line was added, so a session that gained seats can be raised again.
+ */
+export function updateCartLineParticipants(lineId, participantCount, seatsLeft = null) {
   const next = read().map(line => {
     if (line.lineId !== lineId) return line;
-    const max = cartLineMax(line);
+    const live = Number(seatsLeft) > 0 ? Number(seatsLeft) : null;
+    const max = live || cartLineMax(line);
     const wanted = Math.max(1, Number(participantCount) || 1);
-    return { ...line, participantCount: max ? Math.min(wanted, max) : wanted };
+    return { ...line, participantCount: max ? Math.min(wanted, max) : wanted, maxParticipants: max };
   });
   write(next);
   return next;
