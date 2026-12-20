@@ -1,6 +1,6 @@
 import React from 'react';
 import { vi, describe, expect, it } from 'vitest';
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { json, mockFetch, renderRoutes } from '../../test/render';
 import { translate } from '../../shared/i18n/I18nProvider';
@@ -31,6 +31,24 @@ async function openFolio(user, code = 'TK-1') {
 }
 
 describe('Ticket folio opened from a link', () => {
+  it('offers to find another ticket once a bill is open, only for a different code', async () => {
+    const other = '/api/v1/workshop-tickets/TK-2/folio';
+    const calls = mockFetch({
+      [PROFILE]: asRole('MANAGER'), [`GET ${FOLIO}`]: folio(), 'GET /api/v1/workshop-tickets/TK-1/folio/add-ons': json(200, []),
+      [`GET ${other}`]: folio(), [`GET ${other}/add-ons`]: json(200, []),
+    });
+    const user = userEvent.setup();
+    renderRoutes(settlementRoutes, { language: 'en', path: '/settlement?ticket=TK-1' });
+    const find = await screen.findByRole('button', { name: 'Find another ticket' });
+    expect(find).toBeDisabled();
+    const box = screen.getByPlaceholderText('GRP-…-L0-T1');
+    await user.clear(box);
+    await user.type(box, 'TK-2');
+    await user.click(find);
+    await waitFor(() => expect(calls.some(call => call.path === other)).toBe(true));
+    expect(find).toBeDisabled();
+  });
+
   it('opens the folio of the ticket named in ?ticket= without typing it, and keeps the code in the box', async () => {
     const calls = mockFetch({ [PROFILE]: asRole('MANAGER'), [`GET ${FOLIO}`]: folio(), 'GET /api/v1/workshop-tickets/TK-1/folio/add-ons': json(200, []) });
     renderRoutes(settlementRoutes, { language: 'en', path: '/settlement?ticket=TK-1' });

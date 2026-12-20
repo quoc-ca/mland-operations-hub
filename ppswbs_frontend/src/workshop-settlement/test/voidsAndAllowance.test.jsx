@@ -34,8 +34,12 @@ describe('Manager void of a folio line or collection (FR-053)', () => {
     const user = userEvent.setup();
     renderRoutes(settlementRoutes, { language: 'en', path: '/settlement' });
     await openFolio(user);
-    const lines = await screen.findByRole('table', { name: 'Bill lines' });
+    const lines = await screen.findByRole('table', { name: 'Added services and surcharges' });
     expect(within(lines).getAllByRole('button', { name: 'Void line' })).toHaveLength(1); // the VOIDED line has none
+    // Added to the bill is not money received, and the internal reference is not shown.
+    expect(within(lines).getByText('Added')).toBeInTheDocument();
+    expect(within(lines).queryByText(/CH-1/)).not.toBeInTheDocument();
+    expect(screen.getByText('Included in the bill total; not a payment received.')).toBeInTheDocument();
     await user.click(within(lines).getByRole('button', { name: 'Void line' }));
     const dialog = screen.getByRole('dialog');
     expect(calls.some(call => call.method === 'POST')).toBe(false);
@@ -86,7 +90,7 @@ describe('Manager void of a folio line or collection (FR-053)', () => {
     const user = userEvent.setup();
     const { unmount } = renderRoutes(settlementRoutes, { language: 'en', path: '/settlement' });
     await openFolio(user);
-    await screen.findByRole('table', { name: 'Bill lines' });
+    await screen.findByRole('table', { name: 'Added services and surcharges' });
     expect(screen.queryByRole('button', { name: 'Void line' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Void' })).not.toBeInTheDocument();
     unmount();
@@ -94,7 +98,7 @@ describe('Manager void of a folio line or collection (FR-053)', () => {
     mockFetch({ [PROFILE]: asRole('MANAGER'), [`GET ${FOLIO}`]: folio('FINALIZED') });
     renderRoutes(settlementRoutes, { language: 'en', path: '/settlement' });
     await openFolio(userEvent.setup());
-    await screen.findByRole('table', { name: 'Bill lines' });
+    await screen.findByRole('table', { name: 'Added services and surcharges' });
     expect(screen.queryByRole('button', { name: 'Void line' })).not.toBeInTheDocument();
   });
 });

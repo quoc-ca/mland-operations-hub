@@ -27,7 +27,7 @@
 .fl-table td small { display: block; }
 .fl-table th, .fl-table td { padding-left: 10px; padding-right: 10px; vertical-align: middle; }
 .fl-table td.fl-wrap { white-space: normal; overflow-wrap: anywhere; }
-.fl-table .fl-ref { font-size: 11px; font-family: ui-monospace, monospace; color: #4b5563; }
+.fl-subtitle { margin: 28px 0 4px; font-size: 15px; }
 
 /* Add-ons and charges: full width, catalogue add-on and variable charge side by side; options are rows, not stacked columns. */
 .settlement-grid .wsp-panel.settlement-addons { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 40px; align-items: start; }

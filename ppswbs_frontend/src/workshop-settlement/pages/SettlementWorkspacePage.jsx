@@ -151,12 +151,6 @@ function PreviousLocationAddOns({ api, ticketCode, enabled }) {
   );
 }
 
-/** A long reference (SETTLE-CHARGE-<uuid>) shortened for a table cell; the full value stays in the hover text. */
-export const shortReference = value => {
-  const text = String(value || '');
-  return text.length > 22 ? `${text.slice(0, 22)}…` : text;
-};
-
 export default function SettlementWorkspacePage() {
   const tShared = useT(sharedMessages);
   const t = useT(messages);
@@ -295,7 +289,7 @@ export default function SettlementWorkspacePage() {
       <section className="wsp-panel">
         <form className="wsp-inline-form settlement-lookup" onSubmit={lookup}>
           <label>{t('ws.ticketCode')}<input value={ticketInput} onChange={event => setTicketInput(event.target.value)} placeholder="GRP-…-L0-T1" /></label>
-          <button className="button primary" type="submit" disabled={!ticketInput.trim()}>{t('ws.openFolio')}</button>
+          <button className="button primary" type="submit" disabled={!ticketInput.trim() || ticketInput.trim() === ticketCode}>{t(ticketCode ? 'ws.findOther' : 'ws.openFolio')}</button>
           {ticketCode ? <button className="button" type="button" onClick={() => openTicket('')}>{t('ws.backToList')}</button> : null}
         </form>
       </section>
@@ -350,14 +344,16 @@ export default function SettlementWorkspacePage() {
               </table></div>
             )}
             {(bill.charges || []).length > 0 && (
+              <>
+              <h3 className="fl-subtitle">{t('ws.lines')}</h3>
+              <p className="muted small">{t('ws.linesHint')}</p>
               <div className="ops-table-wrap"><table className="ops-table fl-table" aria-label={t('ws.lines')}>
                 <colgroup><col className="c-main" /><col className="c-desc" /><col className="c-amount" /><col className="c-status" /><col className="c-actions" /></colgroup>
-                <thead><tr><th>{t('ws.col.line')}</th><th>{t('ws.col.description')}</th><th>{t('ws.col.amount')}</th><th>{t('ws.col.status')}</th><th /></tr></thead>
+                <thead><tr><th colSpan={2}>{t('ws.col.description')}</th><th>{t('ws.col.amount')}</th><th>{t('ws.col.status')}</th><th>{t('ws.col.actions')}</th></tr></thead>
                 <tbody>
                   {bill.charges.map(line => (
                     <tr key={line.chargeReference}>
-                      <td title={line.chargeReference}><code className="fl-ref">{shortReference(line.chargeReference)}</code></td>
-                      <td className="fl-wrap">{line.description}</td>
+                      <td colSpan={2} className="fl-wrap" title={line.chargeReference}>{line.description}</td>
                       <td>{fmt.money(line.amount)}</td>
                       <td><span className="ops-status">{lineStatus(line.status)}</span></td>
                       <td>
@@ -369,6 +365,7 @@ export default function SettlementWorkspacePage() {
                   ))}
                 </tbody>
               </table></div>
+              </>
             )}
             {checkout ? (
               <div className="settlement-payment-state pending" role="status">
