@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useLanguage, useT } from '../shared/i18n/I18nProvider';
 import { messages } from './messages';
-import { groupStatusLabel, vnd } from './groupDisplay';
+import { formatSessionWindow, groupStatusLabel, vnd } from './groupDisplay';
 
 const PAGE_SIZE = 10;
 
@@ -35,6 +35,24 @@ export function bookingDayMonth(iso) {
 function isDepositGroup(group) {
   if (group?.paymentMode === 'DEPOSIT') return true;
   return (group?.tickets || []).some(ticket => ticket.collectionKind === 'DEPOSIT');
+}
+
+/** What the group's collection means for its status: still to pay, or paid. Nothing is claimed for a closed group. */
+function moneyLabelKey(group) {
+  if (group?.groupStatus === 'EXPIRED' || group?.groupStatus === 'CANCELLED') return null;
+  if (group?.groupStatus === 'PENDING_PAYMENT') return 'mybookings.toPay';
+  return isDepositGroup(group) ? 'mybookings.deposited' : 'mybookings.paidAtBooking';
+}
+
+/** The workshop sessions of the group in time order, each once; cancelled tickets count only when all are cancelled. */
+function groupSessions(group) {
+  const tickets = group?.tickets || [];
+  const live = tickets.filter(ticket => ticket.ticketStatus !== 'CANCELLED');
+  const byReference = new Map();
+  (live.length > 0 ? live : tickets).forEach(ticket => (ticket.sessions || []).forEach(session => {
+    byReference.set(session.sessionReference, session);
+  }));
+  return [...byReference.values()].sort((a, b) => new Date(a.scheduledStart) - new Date(b.scheduledStart));
 }
 
 /**
@@ -92,7 +110,8 @@ export function MyBookingGroupsList({ groups, loading, error, onRetry, onOpen, s
                 ? t('mybookings.groupHeading', { shortCode, date: dateLabel, count: ticketCount })
                 : t('mybookings.groupHeadingNoDate', { shortCode, count: ticketCount });
               const workshops = packageNames(group, t).join('; ');
-              const moneyLabel = isDepositGroup(group) ? t('mybookings.deposited') : t('mybookings.paidAtBooking');
+              const moneyKey = moneyLabelKey(group);
+              const sessions = groupSessions(group);
               return (
                 <li key={group.groupCode} className={`wkl-group-item${selected ? ' is-selected' : ''}`}>
                   <div className="wkl-group-top">
@@ -106,9 +125,22 @@ export function MyBookingGroupsList({ groups, loading, error, onRetry, onOpen, s
                     <h4 className="wkl-group-workshops">{workshops}</h4>
                   )}
 
-                  <p className="wkl-group-sub">
-                    {moneyLabel} <strong>{vnd(group.groupCollectionVnd, language)}</strong>
-                  </p>
+                  {sessions.length > 0 && (
+                    <ul className="wkl-group-sessions">
+                      {sessions.map(session => (
+                        <li key={session.sessionReference}>
+                          {formatSessionWindow(session.scheduledStart, session.scheduledEnd, language)}
+                          {session.locationName ? ` · ${session.locationName}` : ''}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+
+                  {moneyKey && (
+                    <p className="wkl-group-sub">
+                      {t(moneyKey)} <strong>{vnd(group.groupCollectionVnd, language)}</strong>
+                    </p>
+                  )}
 
                   <div className="wkl-group-actions">
                     <button

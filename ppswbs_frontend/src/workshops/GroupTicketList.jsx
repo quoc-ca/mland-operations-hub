@@ -818,7 +818,11 @@ export function GroupTicketList({ group, authorization, proof, onTicketUpdated, 
   // read (a new `group`), so a failed or rate-limited reload never leaves the old recipient on the card.
   const [patches, setPatches] = useState({});
   const [activeActions, setActiveActions] = useState({});
-  useEffect(() => { setPatches({}); setActiveActions({}); }, [group]);
+  // Tickets cancelled on this screen: their result notice stays after the group is read again.
+  const [cancelledCodes, setCancelledCodes] = useState({});
+  useEffect(() => { setPatches({}); }, [group]);
+  // The page reads the group again by itself; only another group closes a form the buyer is filling in.
+  useEffect(() => { setActiveActions({}); setCancelledCodes({}); }, [group?.groupCode]);
   const toggleAction = (ticketCode, actionKey) => {
     setActiveActions(prev => ({ ...prev, [ticketCode]: prev[ticketCode] === actionKey ? null : actionKey }));
   };
@@ -850,6 +854,7 @@ export function GroupTicketList({ group, authorization, proof, onTicketUpdated, 
   // reload (a Guest read counts against the lookup limit) never leaves recipient or change actions on a cancelled ticket.
   const onTicketCancelled = ticketCode => {
     setPatches(prev => ({ ...prev, [ticketCode]: { ...prev[ticketCode], cancelledHere: true } }));
+    setCancelledCodes(prev => ({ ...prev, [ticketCode]: true }));
   };
   const tickets = (group?.tickets || []).map(ticket => {
     const patch = patches[ticket.ticketCode];
@@ -1034,7 +1039,7 @@ export function GroupTicketList({ group, authorization, proof, onTicketUpdated, 
                       />
                     )}
 
-                    {allowCancel && (ticket.ticketStatus === 'CONFIRMED' || ticket.cancelledHere) && !noShow && !ticket.attendanceStatus && (
+                    {allowCancel && (ticket.ticketStatus === 'CONFIRMED' || cancelledCodes[ticket.ticketCode]) && !noShow && !ticket.attendanceStatus && (
                       <CancelTicketForm
                         ticket={ticket}
                         groupCode={group.groupCode}

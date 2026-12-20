@@ -3,13 +3,8 @@ import { Link } from 'react-router';
 import { useFormat, useT } from '../shared/i18n/I18nProvider';
 import { messages } from './messages';
 import { VoucherUseHint } from './VoucherUseHint';
+import { offerValueText } from './offerValue';
 import './workshopOfferModal.css';
-
-function formatDiscountValue(discount, format) {
-  if (!discount) return '';
-  if (discount.kind === 'PERCENT') return `${discount.percentage}%`;
-  return format.money(discount.amount);
-}
 
 /**
  * Checks whether a workshop package has any automatic discount or voucher badges to show.
@@ -92,7 +87,7 @@ export function WorkshopOfferModal({ pkg, offers, onClose }) {
                     {kind === 'voucher' ? t('list.popupVoucher') : t('list.popupAuto')}
                   </span>
                   <strong className="wk-modal-discount">
-                    -{formatDiscountValue(program.discount, format)}
+                    -{offerValueText(program.discount, format, t)}
                   </strong>
                 </div>
                 <div className="wk-modal-item-name">{program.name}</div>

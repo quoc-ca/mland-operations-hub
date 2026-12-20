@@ -244,7 +244,7 @@ describe('003.1 a typed voucher the quote does not apply', () => {
   it('is not shown as applied in the voucher row', async () => {
     const user = userEvent.setup();
     clearCart();
-    mockFetch(memberHandlers(call => json(201, call.body?.benefitSelection?.voucherCode
+    const calls = mockFetch(memberHandlers(call => json(201, call.body?.benefitSelection?.voucherCode
       ? quote({ reasons: ['This voucher has no uses left.'] }) : quote())));
     renderRoutes(workshopRoutes, { path: BOOK, session: fakeSession('signed-in') });
 
@@ -252,10 +252,59 @@ describe('003.1 a typed voucher the quote does not apply', () => {
     await user.click(screen.getByRole('button', { name: /Voucher MLAND/i }));
     await user.type(screen.getByPlaceholderText(/mã/i), 'USEDUP');
     await user.click(screen.getByRole('button', { name: 'Tìm mã' }));
-    expect(await screen.findByText('Không tìm thấy voucher phù hợp.')).toBeInTheDocument();
+    expect(await screen.findByText(/Mã USEDUP không có trong danh sách đề xuất/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Áp dụng' }));
 
+    // The server is asked about a code outside the list; only its answer says the voucher does not apply.
+    await waitFor(() => expect(calls.some(call => call.body?.benefitSelection?.voucherCode === 'USEDUP')).toBe(true));
     const row = await screen.findByRole('button', { name: /Voucher MLAND/i });
     expect(row.querySelector('.benefit-applied')).toBeNull();
+  });
+});
+
+describe('003.1 FR-031 a voucher that ends between the quote and the confirmation', () => {
+  it.each(['cart', 'direct booking'])('drops it, shows the new amount and lets the customer confirm again (%s)', async screenName => {
+    const user = userEvent.setup();
+    clearCart();
+    let ended = false;
+    const calls = mockFetch({
+      ...memberHandlers(call => {
+        const applied = !ended && call.body?.benefitSelection?.voucherCode === 'ENDING';
+        return json(201, quote({
+          quoteRef: `${ended ? 'new' : 'old'}-${applied ? 'voucher' : 'plain'}-${call.body.benefitSelection.choice}`,
+          maxPoints: 0,
+          voucherDiscountVnd: applied ? 50000 : 0,
+          finalTotalVnd: applied ? 450000 : 500000,
+        }));
+      }),
+      'GET /api/v1/members/me/saved-vouchers': json(200, { items: [{ availability: 'ACTIVE', promotion: { code: 'ENDING', name: 'Sắp hết hạn', scope: 'WORKSHOP' } }] }),
+      'POST /api/v1/workshop-booking-groups': () => {
+        ended = true;
+        return json(409, { code: 'QUOTE_CHANGED', detail: 'The benefit of this cart changed since the quote' });
+      },
+    });
+    if (screenName === 'cart') {
+      addCartLine({ packageId: 5, packageName: 'Gói A', pricePerParticipantVnd: 500000, sessionReferences: [SESSION_ONE], participantCount: 1 });
+      renderRoutes(workshopRoutes, { path: '/workshop-booking/cart', session: fakeSession('signed-in') });
+      await user.click(await screen.findByRole('checkbox', { name: 'Chọn tất cả các dòng' }));
+      await screen.findByText(/Tổng sau ưu đãi/);
+      await user.click(screen.getByRole('button', { name: 'Chốt thông tin thanh toán' }));
+    } else {
+      renderRoutes(workshopRoutes, { path: BOOK, session: fakeSession('signed-in') });
+    }
+    const bookings = () => calls.filter(item => item.path === '/api/v1/workshop-booking-groups');
+    const confirmButton = () => screen.findByRole('button', { name: 'Xác nhận và giữ chỗ' });
+
+    await waitFor(async () => expect(await confirmButton()).toBeEnabled());
+    await user.click(await confirmButton());
+
+    expect(await screen.findByText(/Giá hoặc ưu đãi đã thay đổi/)).toBeInTheDocument();
+    expect(bookings()).toHaveLength(1); // the new amount is never confirmed on the customer's behalf
+    expect(bookings()[0].body.quoteRef).toBe('old-voucher-VOUCHER');
+
+    await waitFor(async () => expect(await confirmButton()).toBeEnabled());
+    await user.click(await confirmButton());
+    await waitFor(() => expect(bookings()).toHaveLength(2));
+    expect(bookings()[1].body.quoteRef).toBe('new-plain-NONE');
   });
 });

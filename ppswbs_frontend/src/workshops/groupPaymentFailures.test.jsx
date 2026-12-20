@@ -158,7 +158,7 @@ describe('003.1 FR-012b the payment-return page (T149)', () => {
     expect(screen.queryByText('Đã xác nhận')).toBeNull();
     expect(screen.queryByRole('button', { name: /qua VNPay/ })).toBeNull();
   });
-it('resumes a pending payment from the header notice without showing a gateway result that does not exist (FR-058)', async () => {    await openReturn(group(), '?resume=1');    expect(await screen.findByRole('heading', { name: 'Tiếp tục thanh toán' })).toBeInTheDocument();    expect(screen.queryByText(/Mã phản hồi cổng/)).toBeNull();    expect(screen.queryByText('Không nhận được phản hồi từ cổng')).toBeNull();  });  it('keeps the gateway result when the browser comes back from the gateway, even with resume in the address', async () => {    await openReturn(group(), '?resume=1&vnp_ResponseCode=00');    expect(await screen.findByRole('heading', { name: 'Kết quả chuyển hướng thanh toán' })).toBeInTheDocument();    expect(screen.getByText('Cổng thanh toán báo thành công')).toBeInTheDocument();  });
+it('resumes a pending payment from the header notice without showing a gateway result that does not exist (FR-058)', async () => {    await openReturn(group(), '?resume=1');    expect(await screen.findByRole('heading', { name: 'Tiếp tục thanh toán' })).toBeInTheDocument();    expect(screen.queryByText(/Mã phản hồi cổng/)).toBeNull();    expect(screen.queryByText('Không nhận được phản hồi từ cổng')).toBeNull();  });  it('keeps the gateway result when the browser comes back from the gateway, even with resume in the address', async () => {    await openReturn(group(), '?resume=1&vnp_ResponseCode=00');    expect(await screen.findByRole('heading', { name: 'Kết quả thanh toán' })).toBeInTheDocument();    expect(screen.getByText('Cổng thanh toán báo thành công')).toBeInTheDocument();  });
 
   it('shows the server state of an expired group even when the gateway reported success', async () => {
     const { user, calls } = await openReturn(group({ groupStatus: 'EXPIRED', holdExpiresAt: null, paymentDeadlineAt: null, tickets: [ticket(1, 'EXPIRED'), ticket(2, 'EXPIRED')] }));
@@ -423,7 +423,7 @@ describe('003.1 FR-032/FR-048 the payment-return page after the customer cancels
   it('keeps the gateway message and hides the release button while an attempt is still live', async () => {
     await openCancelled(group({ hasLivePaymentAttempt: true }));
 
-    expect(await screen.findByText('Cổng thanh toán trả mã 24')).toBeInTheDocument();
+    expect(await screen.findByText('Thanh toán chưa thành công (mã VNPay 24)')).toBeInTheDocument();
     expect(screen.queryByText('Thanh toán chưa hoàn tất')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Hủy giữ chỗ' })).toBeNull();
     expect(screen.getByText(/Đang có thanh toán thực hiện/)).toBeInTheDocument();
@@ -432,7 +432,7 @@ describe('003.1 FR-032/FR-048 the payment-return page after the customer cancels
   it('does not claim a failure when the server read has no live-attempt field', async () => {
     await openCancelled(group());
 
-    expect(await screen.findByText('Cổng thanh toán trả mã 24')).toBeInTheDocument();
+    expect(await screen.findByText('Thanh toán chưa thành công (mã VNPay 24)')).toBeInTheDocument();
     expect(screen.queryByText('Thanh toán chưa hoàn tất')).toBeNull();
   });
 });

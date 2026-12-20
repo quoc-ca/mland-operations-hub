@@ -4,7 +4,6 @@ import { getOwnedBookingGroup, lookupGuestBookingGroup, WorkshopApiError } from 
 import { useLanguage, useT } from '../shared/i18n/I18nProvider';
 import { messages } from './messages';
 import { GroupDetailCard } from './GroupDetailCard';
-import { awaitingResultMessage, countdownText, groupHoldPhase } from './groupDisplay';
 import { useBookingIdentity } from './useBookingIdentity';
 import { buildContactProof, DEFAULT_PHONE_COUNTRY, splitPhone } from './contactValidation';
 import { limitText } from './limitMessage';
@@ -80,8 +79,7 @@ export function classifyGroupPaymentOutcome({ responseCode, groupStatus, error, 
 
 /**
  * The payment result of a booking group (003.1 FR-032, FR-038). While the group is still held, the customer sees only
- * the 10-minute countdown; when it ends the page shows the "awaiting result" message (`awaitingResultMessage`,
- * `helper.awaitingResult`) until the internal hold ends and then the outcome the server reports. The 12-minute hold
+ * the 10-minute countdown; when it ends the payment panel (GroupHoldPanel) shows the "awaiting result" message until the internal hold ends and then the outcome the server reports. The 12-minute hold
  * and the 2-minute buffer are never shown.
  */
 export function WorkshopPaymentReturnPage({ groupCode }) {
@@ -106,16 +104,7 @@ export function WorkshopPaymentReturnPage({ groupCode }) {
   const [isVerifying, setIsVerifying] = useState(false);
   const [group, setGroup] = useState(null);
   const [verifyError, setVerifyError] = useState(null);
-  const [phase, setPhase] = useState(() => groupHoldPhase(null));
   const [authorization, setAuthorization] = useState(null);
-
-  useEffect(() => {
-    if (!group || group.groupStatus !== 'PENDING_PAYMENT') { setPhase(groupHoldPhase(null)); return undefined; }
-    const tick = () => setPhase(groupHoldPhase(group));
-    tick();
-    const timer = setInterval(tick, 1000);
-    return () => clearInterval(timer);
-  }, [group?.groupStatus, group?.paymentDeadlineAt, group?.holdExpiresAt]);
 
   // `keptProof` is the contact this tab kept when the Guest started the payment (Clarifications 2026-12-01).
   const readGroup = async (event, keptProof = null) => {
@@ -243,11 +232,6 @@ export function WorkshopPaymentReturnPage({ groupCode }) {
 
       {!resuming && <div className="workspace-card" style={{ padding: '24px', borderLeft: '4px solid #002967', marginTop: '20px' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' }}>
-          {!confirmed && (
-            <span className={vnpResponseCode === '00' ? 'status ok' : 'status'}>
-              {t('return.responseCode')} {vnpResponseCode || 'N/A'}
-            </span>
-          )}
           <strong>{say(returnOutcome.title)}</strong>
         </div>
         <p className="prototype-note" style={{ margin: '14px 0 0', lineHeight: '1.6' }}>
@@ -342,22 +326,14 @@ export function WorkshopPaymentReturnPage({ groupCode }) {
           </form>
         ) : (
           <>
-            {group.groupStatus === 'PENDING_PAYMENT' && phase.phase === 'PAYABLE' && (
-              <p role="timer" style={{ margin: '0 0 12px' }}>
-                {t('return.deadlineLeft')} <strong>{countdownText(phase.secondsLeft, language)}</strong>
-              </p>
-            )}
-            {group.groupStatus === 'PENDING_PAYMENT' && phase.phase === 'AWAITING_RESULT' && (
-              <p role="status" style={{ margin: '0 0 12px' }}>{awaitingResultMessage(language)}</p>
-            )}
-
+            {/* The card's own payment panel shows the countdown and the waiting message (FR-032). */}
             <GroupDetailCard
               group={group}
               authorization={lookupMode === 'MEMBER' ? authorization : null}
               proof={lookupMode === 'GUEST' ? (guestProof.proof || undefined) : undefined}
-              onRefresh={readGroup}
+              onRefresh={() => readGroup()}
               allowManualRefresh={false}
-              onTicketUpdated={readGroup}
+              onTicketUpdated={() => readGroup()}
             />
           </>
         )}

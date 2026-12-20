@@ -33,6 +33,7 @@ export function CartBenefitPicker({ selection, onChange, savedVouchers = [], off
     return limited.length === 0 || cartPackages.length === 0 || limited.some(id => cartPackages.includes(id));
   };
   const usable = savedVouchers.filter(item => item.availability === 'ACTIVE' && appliesHere(item));
+  const openOffers = usableOffers(offers, savedVouchers).filter(appliesHere);
   const benefitParts = offer => {
     const discount = offer?.discount;
     if (!discount) return { headline: '', capText: '' };
@@ -56,7 +57,7 @@ export function CartBenefitPicker({ selection, onChange, savedVouchers = [], off
       const parts = benefitParts(offerByCode[item.code]);
       return { code: item.code, name: item.name, ...parts, saved: true };
     }),
-    ...usableOffers(offers, savedVouchers).filter(offer => !usable.some(item => item.code === offer.code))
+    ...openOffers.filter(offer => !usable.some(item => item.code === offer.code))
       .map(offer => {
         const parts = benefitParts(offer);
         return { code: offer.code, name: offer.name, ...parts, saved: false };
@@ -113,16 +114,26 @@ export function CartBenefitPicker({ selection, onChange, savedVouchers = [], off
       setDraftCode(found.code);
       setSearchNotice({ ok: true, text: tw('benefit.codeFound', { name: found.name }) });
     } else {
-      setSearchNotice({ ok: false, text: tw('benefit.codeNotFound') });
+      // Not one of the suggestions: the server decides when it is applied (FR-033), never this list.
+      setDraftCode(clean);
+      setSearchNotice({ ok: false, text: tw('benefit.codeNotListed', { code: clean }) });
     }
   };
 
   const toggleDraftCard = code => {
+    setTypedCode('');
+    setSearchNotice(null);
     setDraftCode(current => (current === code ? '' : code));
   };
 
   const commitVoucher = () => {
-    const clean = String(draftCode || '').trim();
+    // A code typed without pressing "Tìm mã" counts too.
+    const typed = searchNotice ? '' : String(typedCode || '').trim().toUpperCase();
+    const clean = typed || String(draftCode || '').trim();
+    if (clean === (voucherChosen ? selection.voucherCode : '')) {
+      setPickerOpen(false); // nothing changed: the points stay as they are
+      return;
+    }
     onChange({
       ...selection,
       choice: clean ? 'VOUCHER' : 'NONE',
