@@ -1027,7 +1027,8 @@ paths:
       summary: The Staff/Manager queue of changes a Staff member or a Manager may allow (FR-045a, T117; Staff decide since 2026-11-17)
       description: >-
         Manager sees every request; Staff only those of their locations. status
-        defaults to PENDING (PENDING, APPROVED, REJECTED, EXPIRED). A pending
+        defaults to PENDING (PENDING, APPROVED, REJECTED, EXPIRED). ALL lists
+        every status, newest first (owner decision 2026-12-20). A pending
         request whose time ran out is marked EXPIRED when listed. Spec FR-045a
         (clarified 2026-11-15): expiresAt is the earliest of the start of the
         session being changed and the start of any requested target session;
@@ -1036,9 +1037,9 @@ paths:
         T130 fixes it.
       security: [{bearerAuth: []}]
       parameters:
-        - {name: status, in: query, required: false, schema: {type: string, enum: [PENDING, APPROVED, REJECTED, EXPIRED]}}
+        - {name: status, in: query, required: false, schema: {type: string, enum: [PENDING, APPROVED, REJECTED, EXPIRED, ALL]}}
       responses:
-        '200': {description: Requests, oldest first, content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/ChangeRequest'}}}}}
+        '200': {description: 'Requests, oldest first (newest first with status=ALL)', content: {application/json: {schema: {type: array, items: {$ref: '#/components/schemas/ChangeRequest'}}}}}
         '401': {$ref: '#/components/responses/Problem'}
         '403': {$ref: '#/components/responses/Problem'}
         '422': {$ref: '#/components/responses/Problem'}
@@ -1317,6 +1318,7 @@ components:
         accountNumberMasked: {type: string, nullable: true}
         holderName: {type: string, nullable: true}
         unreachableClosableAt: {type: string, format: date-time, nullable: true, description: '2026-11-29 (additive, FR-040): from when CLOSE_UNREACHABLE is accepted (30 days after creation); set only while PENDING_ACCOUNT.'}
+        createdAt: {type: string, format: date-time, nullable: true, description: '2026-12-20 (additive, owner decision): when the refund request was opened.'}
         receiptImageAttached: {type: boolean, description: 'PROPOSED 2026-11-15 (plan O-1, T154): true when the recorded transfer has a receipt image; read it through GET .../receipt-image. No URL is exposed.'}
     RefundReceiptImage:
       type: object

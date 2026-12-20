@@ -28,6 +28,9 @@ public interface SettlementTicketChangeRequestRepository extends JpaRepository<S
 
     List<SettlementTicketChangeRequest> findByStatusOrderByCreatedAtAsc(String status);
 
+    /** Every status at once, newest first (status=ALL of the queue). */
+    List<SettlementTicketChangeRequest> findAllByOrderByCreatedAtDesc();
+
     List<SettlementTicketChangeRequest> findByStatusAndExpiresAtLessThanEqual(String status, Instant expiresAt);
 
     List<SettlementTicketChangeRequest> findByTicketCodeAndStatus(String ticketCode, String status);

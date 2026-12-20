@@ -3,6 +3,7 @@ package edu.fpt.sep490_g22.ppswbs_backend.workshopoperations;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.dao.CapacityHoldRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.dao.OperationsAuditEventRepository;
+import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.dao.SessionSeatCount;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.dao.TicketSessionEntitlementRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.dao.WorkshopSessionRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.dao.WorkshopBookingPackagePolicySnapshotRepository;
@@ -21,10 +22,37 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.entry;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 class CapacityHoldServiceDeadlineTest {
+    @Test
+    void bookedSeatsOfManySessionsAreTheLargerOfConfirmedHoldsAndTickets() {
+        var holds = mock(CapacityHoldRepository.class);
+        var entitlements = mock(TicketSessionEntitlementRepository.class);
+        // Built first: creating a mock inside a stubbing call is not allowed.
+        var heldRows = List.of(seats(1L, 5), seats(2L, 1));
+        var ticketRows = List.of(seats(2L, 3));
+        when(holds.sumConfirmedHoldsBySession(List.of(1L, 2L, 3L))).thenReturn(heldRows);
+        when(entitlements.countActiveConfirmedSeatsBySession(List.of(1L, 2L, 3L))).thenReturn(ticketRows);
+        var service = new CapacityHoldService(mock(WorkshopSessionRepository.class), holds,
+                mock(WorkshopBookingPackagePolicySnapshotRepository.class), entitlements,
+                mock(OperationsAuditEventRepository.class), mock(FacadeCommandIdempotencyManager.class),
+                new ObjectMapper(), TestBookingWindows.policy());
+
+        assertThat(service.confirmedSeatsBySession(List.of(1L, 2L, 3L)))
+                .containsOnly(entry(1L, 5), entry(2L, 3), entry(3L, 0));
+        assertThat(service.confirmedSeatsBySession(List.of())).isEmpty();
+    }
+
+    private static SessionSeatCount seats(long sessionId, long count) {
+        return new SessionSeatCount() {
+            @Override public Long getSessionId() { return sessionId; }
+            @Override public Long getSeats() { return count; }
+        };
+    }
+
     @Test
     void reservesEverySessionUntilOneSharedDeadlineNoLaterThanTenMinutes() {
         var sessions = mock(WorkshopSessionRepository.class);
