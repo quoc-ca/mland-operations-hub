@@ -18,7 +18,8 @@ import java.util.UUID;
  * Member may add one voucher on top. {@code autoDiscountVnd} and {@code voucherDiscountVnd} (cart and ticket) are the
  * two parts, split per ticket exactly as 006 gave them; a ticket pays price - both - points. {@code appliedDiscount}
  * is kept for older screens: {@code VOUCHER} when a voucher is part of the price, {@code AUTO} when only the
- * automatic discount is, {@code NONE} when no programme discounts the cart.
+ * automatic discount is, {@code NONE} when no programme discounts the cart. {@code autoProgramId} is the public ID of
+ * the automatic discount in the price, so the screen can name it; null when there is none.
  */
 public record WorkshopCartQuoteResponse(
         String quoteRef,
@@ -38,7 +39,8 @@ public record WorkshopCartQuoteResponse(
         List<String> reasons,
         String appliedDiscount,
         long autoDiscountVnd,
-        List<edu.fpt.sep490_g22.ppswbs_backend.features.loyaltypromotion.facade.BenefitReason> reasonDetails) {
+        List<edu.fpt.sep490_g22.ppswbs_backend.features.loyaltypromotion.facade.BenefitReason> reasonDetails,
+        Long autoProgramId) {
 
     /** The one programme discount a cart may carry (006 FR-015). */
     public enum AppliedDiscount { NONE, AUTO, VOUCHER }

@@ -36,6 +36,7 @@ public class WorkshopCartBenefitService {
      *                           discount always applies and at most one voucher comes on top, 006 FR-015). Built
      *                           without the split it is the whole programme discount, as before.
      * @param autoDiscountVnd the automatic part of the group discount
+     * @param autoProgramId the automatic discount 006 applied, so the screen can name it; null when none applies
      * @param ticketShares 006's per-ticket split; empty when 006 gave none, then the discount is spread here
      * @param eligibleTicketIndexes 0-based positions, in cart order, of the tickets either programme covers
      * @param maxPoints the most points 006 lets this Member spend on this cart (FR-034); 0 when none may be spent
@@ -45,7 +46,7 @@ public class WorkshopCartBenefitService {
                                List<Integer> eligibleTicketIndexes, String termsDigest, long policyRevision,
                                List<String> reasons, long maxPoints, long minRedeemPoints,
                                long autoDiscountVnd, List<TicketShare> ticketShares,
-                               List<BenefitReason> reasonDetails) {
+                               List<BenefitReason> reasonDetails, Long autoProgramId) {
 
         public CartBenefits {
             ticketShares = ticketShares == null ? List.of() : List.copyOf(ticketShares);
@@ -57,7 +58,8 @@ public class WorkshopCartBenefitService {
                             List<Integer> eligibleTicketIndexes, String termsDigest, long policyRevision,
                             List<String> reasons, long maxPoints, long minRedeemPoints) {
             this(voucherDiscountVnd, pointsUsed, pointValueVnd, pointDiscountVnd, eligibleTicketIndexes, termsDigest,
-                    policyRevision, reasons, maxPoints, minRedeemPoints, 0, List.of(), List.of());
+                    policyRevision, reasons, maxPoints, minRedeemPoints, 0, List.of(), List.of(),
+                    null);
         }
 
         public static CartBenefits none() {
@@ -76,7 +78,8 @@ public class WorkshopCartBenefitService {
         /** A Guest has no wallet: the quote reports no point limits for them, whatever the policy says. */
         public CartBenefits withoutPointLimits() {
             return new CartBenefits(voucherDiscountVnd, pointsUsed, 0, pointDiscountVnd, eligibleTicketIndexes,
-                    termsDigest, policyRevision, reasons, 0, 0, autoDiscountVnd, ticketShares, reasonDetails);
+                    termsDigest, policyRevision, reasons, 0, 0, autoDiscountVnd, ticketShares, reasonDetails,
+                    autoProgramId);
         }
     }
 
@@ -115,7 +118,8 @@ public class WorkshopCartBenefitService {
         return new CartBenefits(program - auto, exact(preview.pointsUsed()),
                 exact(preview.pointValue()), exact(preview.pointDiscount()), preview.eligibleLineIndexes(),
                 preview.termsDigest(), preview.policyRevisionNo(), customerReasons(preview),
-                exact(preview.maxPoints()), exact(preview.minRedeemPoints()), auto, shares, customerReasonDetails(preview));
+                exact(preview.maxPoints()), exact(preview.minRedeemPoints()), auto, shares, customerReasonDetails(preview),
+                auto > 0 ? preview.autoProgramId() : null);
     }
 
     /**

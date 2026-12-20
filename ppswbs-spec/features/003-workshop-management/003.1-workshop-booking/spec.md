@@ -1010,6 +1010,7 @@ through an approved boundary.
 ### Session 2026-12-20 Guest bill link and visible limits (owner Hồ Hoàng Quốc)
 
 - Q: Must the Guest type the email/phone again to open the payment bill of a ticket from their ticket list? → A: No. The contact that proved the booking is kept in the tab's `sessionStorage` (never in the URL) when the bill link is used, and the bill page (003.3 FR-048) sends it in the request body on its own. The form shows only when nothing is kept or the server refuses it. It is cleared when the tab closes.
+- Q: Does the customer see which programme the automatic discount comes from? → A: Yes. The quote returns `autoProgramId`, and the cart, the quote and the benefit breakdown name that programme with its value ("Giảm tự động: {name} (4%)") and say it is an Mland offer that needs no code. The offer dialogs list the automatic discount too.
 - Q: Does the customer see the numbers of a sending limit before reaching it? → A: Yes. The screens that resend the confirmation email or a sent ticket, or send a verification code, state the limit beside the button. This replaces "Only when refused" (2026-12-01) for sending; the lookup, hold release and payment limits are still stated only when refused.
 
 ### Session 2026-12-01 Guest feedback (owner Hồ Hoàng Quốc)

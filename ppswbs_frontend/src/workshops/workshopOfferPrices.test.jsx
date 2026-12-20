@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { AuthProvider } from '../shared/auth/AuthProvider';
@@ -93,6 +93,9 @@ describe('003.1 FR-052 discounted price on the public package surfaces', () => {
     const list = await screen.findByRole('region', { name: 'Ưu đãi và voucher hiện có' });
     expect(within(list).getByRole('button', { name: /Giảm đơn lớn/ })).toBeInTheDocument();
     expect(within(list).getByRole('button', { name: /Voucher workshop/ })).toBeInTheDocument();
+    // The dialog also names the discount already in the price.
+    fireEvent.click(within(list).getByRole('button', { name: /Voucher workshop/ }));
+    expect(within(screen.getByRole('dialog')).getByText('Giảm workshop')).toBeInTheDocument();
   });
 
   it('package detail: plain price when the offers cannot be read', async () => {

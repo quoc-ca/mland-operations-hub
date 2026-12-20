@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { Link } from 'react-router';
 import { useFormat, useT } from '../shared/i18n/I18nProvider';
 import { messages } from './messages';
+import { VoucherUseHint } from './VoucherUseHint';
 import './workshopOfferModal.css';
 
 function formatDiscountValue(discount, format) {
@@ -47,7 +48,7 @@ export function WorkshopOfferModal({ pkg, offers, onClose }) {
   if (!pkg || !offers) return null;
 
   const entries = [
-    ...(offers.auto?.program ? [{ kind: 'auto', program: offers.auto.program }] : []),
+    ...(offers.auto ? [{ kind: 'auto', program: offers.auto }] : []),
     ...(offers.autoForBiggerOrder || []).map((program) => ({ kind: 'auto', program })),
     ...(offers.vouchers || []).map((program) => ({ kind: 'voucher', program })),
   ];
@@ -105,6 +106,7 @@ export function WorkshopOfferModal({ pkg, offers, onClose }) {
                     ? t('list.popupMinSpend', { amount: format.money(program.minimumEligibleAmount) })
                     : t('list.popupNoMin')}
                 </div>
+                {kind === 'voucher' && <VoucherUseHint program={program} className="wk-modal-item-meta" />}
               </li>
             );
           })}

@@ -34,6 +34,7 @@ import { useHttp } from '../shared/api/useHttp';
 import { useFormat, useLanguage, useT } from '../shared/i18n/I18nProvider';
 import { messages } from './messages';
 import { offersForPackage, usePublicWorkshopPrograms } from '../features/loyalty-promotion/publicOffers';
+import { autoDiscountLabel, quotedAutoDiscountLabel } from './autoDiscount';
 import { SignInLink } from '../shared/auth/SignInLink';
 import './figmaPublicShell.css';
 import './cartShopee.css';
@@ -523,6 +524,7 @@ export function WorkshopCartPage() {
                   packageIds={selectedLines.map(line => line.packageId)}
                   account={loyaltyAccount}
                   quote={quote || preview}
+                  autoDiscountName={quotedAutoDiscountLabel(quote || preview, publicPrograms, format)}
                   pending={quoting || confirming || autoPicking}
                 />
               </div>
@@ -648,7 +650,9 @@ export function WorkshopCartPage() {
                               {(lineQuoted.auto > 0 || lineQuoted.voucher > 0 || lineQuoted.points > 0) && (
                                 <div className="wkca-discount-lines">
                                   {lineQuoted.auto > 0 && (
-                                    <span className="wkca-dl-auto">{t('cart.saved.auto', { amount: vnd(lineQuoted.auto) })}</span>
+                                    <span className="wkca-dl-auto">{quotedAutoDiscountLabel(shownQuote, publicPrograms, format)
+                                      ? t('cart.saved.autoNamed', { name: quotedAutoDiscountLabel(shownQuote, publicPrograms, format), amount: vnd(lineQuoted.auto) })
+                                      : t('cart.saved.auto', { amount: vnd(lineQuoted.auto) })}</span>
                                   )}
                                   {lineQuoted.voucher > 0 && (
                                     <span className="wkca-dl-voucher">{t('cart.saved.voucher', { amount: vnd(lineQuoted.voucher) })}</span>
@@ -665,6 +669,11 @@ export function WorkshopCartPage() {
                                 <s className="wkca-price-was">{vnd(Number(line.pricePerParticipantVnd) * line.participantCount)}</s>
                               )}
                               <span className="wkca-price-now">{line.pricePerParticipantVnd ? vnd(unit * line.participantCount) : '—'}</span>
+                              {offers?.discounted && line.pricePerParticipantVnd && (
+                                <div className="wkca-discount-lines">
+                                  <span className="wkca-dl-auto">{t('quote.autoNamed', { name: autoDiscountLabel(offers.auto, format) })}</span>
+                                </div>
+                              )}
                             </>
                           )}
                         </td>
@@ -747,6 +756,7 @@ export function WorkshopCartPage() {
       <CartQuoteDialog open={Boolean(quote)} title={t('cart.dialogTitle')} busy={confirming} onClose={invalidateQuote}>
         <CartQuotePanel
           quote={quote}
+          autoDiscountName={quotedAutoDiscountLabel(quote, publicPrograms, format)}
           contact={contact}
           onContactChange={setContact}
           onConfirm={confirm}

@@ -39,6 +39,7 @@ function formatCheckoutSession(startIso, endIso, language) {
  */
 export function CartQuotePanel({
   quote,
+  autoDiscountName = '',
   contact,
   onContactChange,
   onConfirm,
@@ -140,7 +141,11 @@ export function CartQuotePanel({
         </div>
         {Number(quote.autoDiscountVnd || 0) > 0 && (
           <div className="wkc-total-row is-auto-discount">
-            <span>{t('quote.auto')}</span><span>−{vnd(quote.autoDiscountVnd)}</span>
+            <span>
+              {autoDiscountName ? t('quote.autoNamed', { name: autoDiscountName }) : t('quote.auto')}
+              <small style={{ display: 'block', fontWeight: 400, color: '#5b636e' }}>{t('quote.autoHint')}</small>
+            </span>
+            <span>−{vnd(quote.autoDiscountVnd)}</span>
           </div>
         )}
         {Number(quote.voucherDiscountVnd || 0) > 0 && (
