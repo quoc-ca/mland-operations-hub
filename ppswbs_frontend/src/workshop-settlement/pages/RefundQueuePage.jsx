@@ -18,7 +18,7 @@ import {
 } from '../refundAccountValidation';
 import { AccountReviewStep, ProblemNotice, ReasonDialog, asList } from '../ui';
 
-const RETURNABLE = ['PENDING_APPROVAL', 'PENDING_TRANSFER'];
+const RETURNABLE = ['PENDING_APPROVAL', 'PENDING_TRANSFER', 'PENDING_RECONCILIATION'];
 const RECEIPT_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const RECEIPT_MAX_BYTES = 5000000;
 const RECEIPT_PROBLEMS = ['RECEIPT_IMAGE_TYPE_UNSUPPORTED', 'RECEIPT_IMAGE_TOO_LARGE', 'RECEIPT_STORAGE_UNAVAILABLE'];
