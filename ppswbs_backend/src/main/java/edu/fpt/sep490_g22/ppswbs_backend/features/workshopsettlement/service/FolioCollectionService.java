@@ -92,6 +92,7 @@ public class FolioCollectionService {
         if (mlandFolioCloser.isMlandCancelled(folio.getBookingReference())) {
             throw new WorkshopSettlementConflictException("TICKET_MLAND_CANCELLED");
         }
+        finalization.requireCheckedIn(folio.getBookingReference());
         requireNoPendingGatewayPart(folio);
         // Decided 2026-12-01 (Hồ Hoàng Quốc): cash is taken in whole thousands of VND only; an odd part goes through VNPay.
         // T243 (2026-12-09): the one exception is the whole remaining balance when it is under 5,000, which VNPay cannot
@@ -150,6 +151,7 @@ public class FolioCollectionService {
             throw new WorkshopSettlementValidationException("VNPAY_BELOW_MINIMUM");
         }
         SettlementFinalBill folio = lockOpenFolio(bookingReference);
+        finalization.requireCheckedIn(folio.getBookingReference());
         requireNoPendingGatewayPart(folio);
         requireFreeAmount(folio, amountVnd, FolioCollectionMethod.VNPAY);
 

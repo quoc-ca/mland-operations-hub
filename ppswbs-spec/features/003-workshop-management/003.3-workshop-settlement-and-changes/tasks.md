@@ -561,4 +561,6 @@ Mapping: FR-033 (amended 2026-12-09) → T242, T243.
 - [x] T248 **Done 2026-12-20** [Spec/BE/FE] `GET /api/v1/refund-account-links/{token}` (`BankRefundService.accountLinkState`, public) so `RefundAccountPage` never shows an empty form for a link already answered, refunded or not usable; `refundState` on the Mland remedy offer so `MlandRemedyPage` says when the refund is paid.
 - [x] T249 **Done 2026-12-20** [Spec/BE] Recipient emails of the Mland remedy: answer deadline and "contact the buyer" in `MLAND_REMEDY_RECIPIENT`, new `MLAND_REMEDY_CANCELLED_RECIPIENT` on every refund outcome, and a reminder in `MLAND_REMEDY_OFFER` when the ticket was sent to someone else. Both are created in `TicketMlandRemedyService` with the outcome, so a replay sends none.
 
-Mapping: FR-043 (amended 2026-12-20) → T247, T248, T249; FR-040 (amended 2026-12-20) → T248.
+- [x] T250 **Done 2026-12-20** [Spec/BE/FE] Counter work only after check-in (FR-067): `WorkshopOperationsSettlementAdapter.ticketCheckedIn`, `FolioFinalizationService.requireCheckedIn` before a collection, a charge and a finalization (automatic one included), `checkedIn` on the folio view, the waiting list skips tickets not checked in, and the ticket bill page disables the three actions with a notice.
+
+Mapping: FR-043 (amended 2026-12-20) → T247, T248, T249; FR-040 (amended 2026-12-20) → T248; FR-067 → T250.

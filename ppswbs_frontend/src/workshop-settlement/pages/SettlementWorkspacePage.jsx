@@ -277,6 +277,8 @@ export default function SettlementWorkspacePage() {
   const dialogTitle = failing ? t('ws.dlg.failTitle')
     : t(voiding?.kind === 'line' ? 'ws.dlg.voidLine' : 'ws.dlg.voidCollection');
   const notStarted = bill?.sessionStarted === false;
+  // FR-067: collecting, adding services and finalizing wait for the check-in; the server refuses them too.
+  const notCheckedIn = bill?.checkedIn === false;
   const addOnOptions = asList(addOns.data);
 
   return (
@@ -308,9 +310,15 @@ export default function SettlementWorkspacePage() {
               <div><span>{t('ws.pending')}</span><strong>{fmt.money(bill.pendingAmount)}</strong></div>
             </div>
             <div className="ops-actions">
-              <button className="button primary" type="button" disabled={command.pending || bill.status === 'FINALIZED' || bill.status === 'CLOSED' || bill.sessionStarted === false} onClick={() => run(key => api.finalize(ticketCode, key), t('ws.msg.finalized'))}>{t('ws.finalize')}</button>
+              <button className="button primary" type="button" disabled={command.pending || bill.status === 'FINALIZED' || bill.status === 'CLOSED' || notStarted || notCheckedIn} onClick={() => run(key => api.finalize(ticketCode, key), t('ws.msg.finalized'))}>{t('ws.finalize')}</button>
             </div>
-            {bill.sessionStarted === false && bill.status === 'OPEN' && <p className="muted" role="note">{t('ws.finalizeNotStarted')}</p>}
+            {notCheckedIn && open && (
+              <div className="notice warning" role="note">
+                <p>{t('ws.notCheckedIn')}</p>
+                <button className="button outline" type="button" onClick={folio.reload}>{t('ws.checkedInReload')}</button>
+              </div>
+            )}
+            {notStarted && !notCheckedIn && open && <p className="muted" role="note">{t('ws.finalizeNotStarted')}</p>}
           </article>
 
           <article className="wsp-panel">
@@ -397,7 +405,7 @@ export default function SettlementWorkspacePage() {
                 {rounding && <p className="notice" role="status">{t('ws.cashRound.roundUp', { cash: fmt.money(String(rounding.cash)), amount: fmt.money(collection.amount), rounding: fmt.money(String(rounding.rounding)) })}</p>}
                 {stuckNotice && <p className="notice error" role="alert">{stuckNotice}</p>}
                 <p className="muted small">{t('ws.collectionNote')}</p>
-                <button className="button primary" type="submit" disabled={command.pending || !isWholeVnd(collection.amount) || Boolean(cashNotice) || Boolean(overNotice) || Boolean(stuckNotice)}>{t('ws.recordCollectionAria')}</button>
+                <button className="button primary" type="submit" disabled={command.pending || notCheckedIn || !isWholeVnd(collection.amount) || Boolean(cashNotice) || Boolean(overNotice) || Boolean(stuckNotice)}>{t('ws.recordCollectionAria')}</button>
               </form>
             )}
           </article>
@@ -405,7 +413,7 @@ export default function SettlementWorkspacePage() {
           {open && (
             <article className="wsp-panel settlement-addons">
               <div className="wsp-panel-head"><h2>{t('ws.addonsTitle')}</h2></div>
-              {notStarted && <p className="muted" role="note">{t('ws.addonsNotStarted')}</p>}
+              {notStarted && !notCheckedIn && <p className="muted" role="note">{t('ws.addonsNotStarted')}</p>}
               <form className="wsp-form settlement-form" aria-label={t('ws.catalogueAria')} onSubmit={submitAddOn}>
                 <h3>{t('ws.catalogueTitle')}</h3>
                 {addOns.loading ? <p className="muted">{t('ws.addonsLoading')}</p>
@@ -422,7 +430,7 @@ export default function SettlementWorkspacePage() {
                       </fieldset>
                     )}
                 <label className="settlement-addon-consent"><input type="checkbox" checked={consent} onChange={event => setConsent(event.target.checked)} /><span>{t('ws.consent')}</span></label>
-                <button className="button primary" type="submit" disabled={command.pending || notStarted || addOn.length === 0 || !consent}>{t('ws.addSelected')}</button>
+                <button className="button primary" type="submit" disabled={command.pending || notStarted || notCheckedIn || addOn.length === 0 || !consent}>{t('ws.addSelected')}</button>
               </form>
               <form className="wsp-form settlement-form" aria-label={t('ws.chargeAria')} onSubmit={submitCharge}>
                 <h3>{t('ws.chargeTitle')}</h3>
@@ -430,7 +438,7 @@ export default function SettlementWorkspacePage() {
                 <label>{t('ws.description')}<input value={charge.description} maxLength={200} onChange={event => setCharge(v => ({ ...v, description: event.target.value }))} /></label>
                 <label>{t('ws.amountVnd')}<input inputMode="numeric" value={charge.amount} onChange={event => setCharge(v => ({ ...v, amount: event.target.value }))} /></label>
                 <label>{t('ws.reasonField')}<input value={charge.reason} maxLength={255} onChange={event => setCharge(v => ({ ...v, reason: event.target.value }))} /></label>
-                <button className="button outline" type="submit" disabled={command.pending || notStarted || !charge.description.trim() || !isWholeVnd(charge.amount) || !charge.reason.trim() || !consent}>{t('ws.addCharge')}</button>
+                <button className="button outline" type="submit" disabled={command.pending || notStarted || notCheckedIn || !charge.description.trim() || !isWholeVnd(charge.amount) || !charge.reason.trim() || !consent}>{t('ws.addCharge')}</button>
               </form>
             </article>
           )}

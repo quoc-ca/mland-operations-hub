@@ -49,6 +49,7 @@ class FolioCollectionServiceTest {
     private PaymentGatewayCheckoutPort checkout;
     private SettlementBusinessAuditRepository audits;
     private WorkshopBookingSettlementAdapter booking;
+    private edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.facade.WorkshopOperationsSettlementAdapter operations;
     private SettlementFinalBill folio;
     private final List<SettlementFolioCollection> rows = new ArrayList<>();
 
@@ -91,8 +92,8 @@ class FolioCollectionServiceTest {
                         .findFirst());
 
         FolioBalanceService balances = new FolioBalanceService(charges, evidence, collections, mock(edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementCashReversalRepository.class));
-        finalization = new FolioFinalizationService(bills, audits, balances, booking,
-                mock(edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.facade.WorkshopOperationsSettlementAdapter.class));
+        operations = mock(edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.facade.WorkshopOperationsSettlementAdapter.class);
+        finalization = new FolioFinalizationService(bills, audits, balances, booking, operations);
         checkout = mock(PaymentGatewayCheckoutPort.class);
         when(checkout.createFinalPaymentUrl(anyString(), anyString(), anyLong(), any(), any(), anyString()))
                 .thenAnswer(invocation -> "https://pay.example/" + invocation.getArgument(0));
@@ -179,6 +180,43 @@ class FolioCollectionServiceTest {
         assertThatThrownBy(() -> service.collectCash(TICKET, 100_000, 100_000, "RECEIPT-1", null, BRANCH,
                 STAFF, "corr")).hasMessageContaining("TICKET_MLAND_CANCELLED");
         assertThat(rows).isEmpty();
+    }
+
+    // ---- FR-067: counter work waits for the check-in ----
+
+    private void ticket(boolean checkedIn) {
+        when(booking.getTicketFolioContext(TICKET)).thenReturn(Optional.of(
+                new edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.facade.TicketFolioContext(TICKET, "GRP-1",
+                        "LINE-1", "PKG-1", BRANCH, List.of("SES-1"), null, "OPS-1", null, 0L, null, 0L)));
+        when(operations.serviceStarted("LINE-1")).thenReturn(true);
+        when(operations.ticketCheckedIn("OPS-1")).thenReturn(checkedIn);
+    }
+
+    @Test
+    void nothingIsCollectedBeforeTheTicketIsCheckedIn() {
+        ticket(false);
+
+        assertThatThrownBy(() -> service.collectCash(TICKET, 300_000, 300_000, "RECEIPT-1", null, BRANCH, STAFF, "corr"))
+                .isInstanceOf(WorkshopSettlementConflictException.class).hasMessageContaining("TICKET_NOT_CHECKED_IN");
+        assertThatThrownBy(() -> service.recordGatewayAttempt(TICKET, 300_000, "127.0.0.1", STAFF, "corr"))
+                .isInstanceOf(WorkshopSettlementConflictException.class).hasMessageContaining("TICKET_NOT_CHECKED_IN");
+        assertThat(rows).isEmpty();
+
+        ticket(true);
+        service.collectCash(TICKET, 300_000, 300_000, "RECEIPT-1", null, BRANCH, STAFF, "corr");
+        assertThat(folio.getLifecycleStatus()).isEqualTo(SettlementFinalBillLifecycleStatus.FINALIZED.name());
+    }
+
+    @Test
+    void aVnpayPartPaidAfterTheCheckInWasTakenBackIsKeptButDoesNotFinalizeTheFolio() {
+        ticket(true);
+        service.recordGatewayAttempt(TICKET, 300_000, "127.0.0.1", STAFF, "corr");
+        ticket(false);
+
+        service.confirmGatewayCollection(rows.getFirst().getExternalReference(), 300_000, "corr");
+
+        assertThat(rows.getFirst().getStatus()).isEqualTo(FolioCollectionStatus.CONFIRMED);
+        assertThat(folio.getLifecycleStatus()).isEqualTo(SettlementFinalBillLifecycleStatus.OPEN.name());
     }
 
     @Test

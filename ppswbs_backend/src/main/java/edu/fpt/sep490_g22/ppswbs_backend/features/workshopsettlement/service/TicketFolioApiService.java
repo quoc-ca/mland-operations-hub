@@ -153,6 +153,7 @@ public class TicketFolioApiService {
         if (!operations.serviceStarted(ctx.lineReference())) {
             throw new WorkshopSettlementConflictException("SESSION_NOT_STARTED");
         }
+        folioFinalizationService.requireCheckedIn(code);
         if (!command.consentConfirmed()) {
             throw new WorkshopSettlementValidationException("CUSTOMER_CONSENT_REQUIRED");
         }
@@ -257,6 +258,7 @@ public class TicketFolioApiService {
         if (!operations.serviceStarted(ctx.lineReference())) {
             throw new WorkshopSettlementConflictException("SESSION_NOT_STARTED");
         }
+        folioFinalizationService.requireCheckedIn(code);
 
         String correlation = correlation(correlationId);
         String op = "FINALIZE:" + code + ":" + idempotencyKey.trim();
@@ -486,6 +488,7 @@ public class TicketFolioApiService {
                 chargeDtos,
                 voucherRestorationOf(folio.getBookingReference()),
                 folioFinalizationService.serviceStarted(folio.getBookingReference()),
+                folioFinalizationService.checkedIn(folio.getBookingReference()),
                 isOperator ? folio.getHandoverApprovedAt() : null
         );
     }
