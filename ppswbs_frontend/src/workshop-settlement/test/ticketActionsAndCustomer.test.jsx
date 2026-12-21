@@ -363,6 +363,17 @@ describe('Customer Mland remedy page', () => {
     expect(post.headers.Authorization).toBe('Bearer test-token');
   });
 
+  it.each(['STAFF', 'MANAGER'])('tells a %s that they answer for the buyer and refund to the buyer account (FR-043)', async role => {
+    mockFetch({
+      'GET /api/v1/accounts/me/profile': json(200, { role }),
+      'GET /api/v1/workshop-tickets/TK-1/mland-remedy': json(200, OFFER),
+    });
+    renderRoutes(settlementRoutes, { language: 'vi', path: '/workshop-tickets/TK-1/remedy' });
+    expect(await screen.findByRole('radio', { name: /tài khoản ngân hàng của người mua/ })).toBeInTheDocument();
+    expect(screen.getByText(/Bạn đang trả lời thay người mua tại quầy/)).toBeInTheDocument();
+    expect(screen.queryByText(/của tôi/)).not.toBeInTheDocument();
+  });
+
   it('explains a replacement session that just filled up and keeps the choice open', async () => {
     mockFetch({
       'GET /api/v1/accounts/me/profile': json(200, { role: 'MEMBER' }),

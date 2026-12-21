@@ -33,6 +33,8 @@ export default function MlandRemedyPage() {
   const member = authenticated && role === 'MEMBER';
   const operator = authenticated && (role === 'STAFF' || role === 'MANAGER');
   const opts = { auth: authenticated };
+  // FR-043: Staff or a Manager answers for the buyer at the counter, so the wording names the buyer, not "me".
+  const forBuyer = (key) => (operator ? `${key}Staff` : key);
   const api = createSettlementApi(useHttp());
   const [mode, setMode] = useState('REFUND'); // 'REFUND' | 'REPLACE'
   const [choice, setChoice] = useState('');
@@ -79,7 +81,7 @@ export default function MlandRemedyPage() {
   const error = command.error;
   const known = error && KNOWN_CODES.includes(error.code) ? t(`mr.problem.${error.code}`) : '';
   return (
-    <CustomerPage title={t('mr.titleCancelled')} intro={t('mr.intro')}>
+    <CustomerPage title={t('mr.titleCancelled')} intro={t(forBuyer('mr.intro'))}>
       <SuccessNotice>{message}</SuccessNotice>
       {known ? <div className="notice error" role="alert"><p>{known}</p></div> : <ProblemNotice error={error} onRetry={command.retry} onReload={offer.reload} />}
       <section className="wsp-panel">
@@ -101,7 +103,7 @@ export default function MlandRemedyPage() {
                   checked={refund}
                   onChange={() => setMode('REFUND')}
                 />
-                <span>{t('mr.refundOption')}</span>
+                <span>{t(forBuyer('mr.refundOption'))}</span>
               </label>
             </div>
 
@@ -144,7 +146,7 @@ export default function MlandRemedyPage() {
         {pending && <button className="button primary" type="button" disabled={command.pending || !canSend} onClick={() => setConfirming(true)}>{t('mr.send')}</button>}
       </section>
       <ConfirmDialog open={confirming} title={t('mr.dialogTitle')} confirmLabel={tShared('confirm')} pending={command.pending} onCancel={() => setConfirming(false)} onConfirm={send}>
-        <p>{refund ? t('mr.dialogRefund') : t('mr.dialogMove', { place: chosenLocation ? t('mr.dialogPlace', { place: chosenLocation }) : '' })}{t('mr.dialogFinal')}</p>
+        <p>{refund ? t(forBuyer('mr.dialogRefund')) : t('mr.dialogMove', { place: chosenLocation ? t('mr.dialogPlace', { place: chosenLocation }) : '' })}{t('mr.dialogFinal')}</p>
       </ConfirmDialog>
     </CustomerPage>
   );
