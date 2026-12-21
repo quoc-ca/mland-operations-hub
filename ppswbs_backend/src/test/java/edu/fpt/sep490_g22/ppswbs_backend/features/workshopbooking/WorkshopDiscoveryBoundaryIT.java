@@ -3,6 +3,7 @@ package edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.controller.WorkshopCartQuoteController;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.controller.WorkshopPackageController;
 import com.tngtech.archunit.core.importer.ClassFileImporter;
+import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.lang.syntax.ArchRuleDefinition;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.type.filter.AnnotationTypeFilter;
@@ -50,6 +51,7 @@ class WorkshopDiscoveryBoundaryIT {
     @Test
     void bookingHasNoDirectDependencyOnOperationsPersistenceOrServices() {
         var classes = new ClassFileImporter()
+                .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
                 .importPackages("edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking");
 
         ArchRuleDefinition.noClasses()
