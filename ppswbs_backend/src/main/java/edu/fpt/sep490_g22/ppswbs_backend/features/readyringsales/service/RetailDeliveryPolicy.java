@@ -44,7 +44,13 @@ public class RetailDeliveryPolicy {
         this.accounts = accounts; this.zones = zones; this.shopDeliveryFee = BigInteger.valueOf(shopDeliveryFee);
     }
 
+    /** The system default fee (FR-08-056); custom orders keep it (Session 2026-12-21). */
     public BigInteger shopDeliveryFee() { return shopDeliveryFee; }
+
+    /** FR-08-096: the fee the branch's Manager set, else the system default. */
+    public BigInteger shopDeliveryFee(Long locationId) {
+        return zones.storedShopDeliveryFee(locationId).map(BigInteger::valueOf).orElse(shopDeliveryFee);
+    }
 
     /**
      * {@link #PICKUP} or {@link #DELIVERY}; the earlier {@code GHTK} value is read as delivery. Null for anything
@@ -123,6 +129,11 @@ public class RetailDeliveryPolicy {
                     branch.getRecipientCommuneCode()))) {
                 throw methodChanged();
             }
+            // FR-08-096: the Member pays the fee shown; a Manager change since the preview sends them back to review it.
+            if (SHOP_DELIVERY.equals(method) && (branch.getShippingCharge() == null
+                || branch.getShippingCharge().compareTo(shopDeliveryFee(branch.getLocationId())) != 0)) {
+                throw feeChanged();
+            }
             if (GHTK.equals(method) && overGhtkLimit(branch.getSubtotal())) throw pickupOnly();
         }
     }
@@ -134,6 +145,11 @@ public class RetailDeliveryPolicy {
     public static RetailConflictException pickupOnly() {
         return new RetailConflictException("RETAIL_DELIVERY_PICKUP_ONLY",
             "Đơn của chi nhánh này trên 20.000.000đ và địa chỉ ngoài vùng nội thành nên không giao qua GHTK được. Vui lòng chọn nhận tại cửa hàng.");
+    }
+
+    public static RetailConflictException feeChanged() {
+        return new RetailConflictException("RETAIL_DELIVERY_FEE_CHANGED",
+            "Phí giao nội thành của chi nhánh vừa thay đổi. Xem lại phí giao rồi bấm Đặt hàng.");
     }
 
     public static RetailConflictException methodChanged() {

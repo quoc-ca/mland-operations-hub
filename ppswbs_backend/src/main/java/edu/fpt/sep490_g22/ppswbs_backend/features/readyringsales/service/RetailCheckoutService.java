@@ -44,7 +44,7 @@ public class RetailCheckoutService {
             RetailPaymentMethods.requireAllowed(paymentMethod, request.branchOrders().stream()
                 .map(CheckoutDtos.BranchOrderCheckoutInput::method).toList());
         }
-        List<CartLine> selectedLines = RetailCartSelection.select(cart, request.cartLineIds());
+        List<CartLine> selectedLines = RetailCartSelection.select(cart, request.cartLineIds(), request.buyNowQuantity());
         List<RetailCheckoutPorts.PricedLine> lines = pricingPort.price(selectedLines);
         RetailCheckoutPorts.BenefitPreview preview = benefitPort.preview(memberAccountId, lines, toSelection(request.selection()));
         // The programme discount covers only these cart lines (an automatic discount may target some products only).
@@ -65,7 +65,7 @@ public class RetailCheckoutService {
     @Transactional(readOnly = true)
     public CheckoutDtos.ShippingQuoteView quoteShipping(Long memberAccountId, CheckoutDtos.ShippingQuoteRequest request) {
         RetailCart cart = requireCart(memberAccountId);
-        List<RetailCheckoutPorts.PricedLine> lines = pricingPort.price(RetailCartSelection.select(cart, request.cartLineIds())).stream()
+        List<RetailCheckoutPorts.PricedLine> lines = pricingPort.price(RetailCartSelection.select(cart, request.cartLineIds(), request.buyNowQuantity())).stream()
             .filter(line -> line.locationId().equals(request.locationId())).toList();
         if (lines.isEmpty()) throw new RetailConflictException("Cart has no line for the selected location");
         var recipient = request.recipient() == null ? null : new RetailCheckoutPorts.RecipientAddress(
@@ -87,7 +87,7 @@ public class RetailCheckoutService {
         RetailCart cart = cartRepository.findLockedByMemberAccountId(memberAccountId)
             .orElseThrow(() -> new RetailConflictException("Retail cart is empty"));
         if (cart.getLines().isEmpty()) throw new RetailConflictException("Retail cart is empty");
-        List<CartLine> selected = RetailCartSelection.select(cart, request.cartLineIds());
+        List<CartLine> selected = RetailCartSelection.select(cart, request.cartLineIds(), request.buyNowQuantity());
         Map<Long, CheckoutDtos.BranchOrderCheckoutInput> choices = choicesByLocation(request.branchOrders());
         var paymentMethod = RetailPaymentMethods.parse(request.paymentMethod());
         RetailPaymentMethods.requireAllowed(paymentMethod, choices.values().stream()

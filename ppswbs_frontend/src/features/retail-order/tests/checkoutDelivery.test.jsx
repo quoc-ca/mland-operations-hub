@@ -70,6 +70,29 @@ describe('Checkout delivery (FR-08-053, 056 to 058)', () => {
     expect(screen.queryByRole('dialog', { name: 'Địa chỉ của tôi' })).toBeNull();
   });
 
+  it('"Mua ngay" 1 of a size the cart holds 3 of shows, quotes and orders 1 (FR-08-097)', async () => {
+    api.getCart.mockResolvedValue({ lines: [{ id: 'line-1', locationId: 1, variantId: 101, productId: 5, productName: 'Nhẫn', size: 12, quantity: 3, indicativePrice: '2000000' }] });
+    api.quoteShipping.mockResolvedValue(shop);
+    render(<I18nProvider initialLanguage="vi"><MemoryRouter initialEntries={[{ pathname: '/member/checkout', state: { cartLineIds: ['line-1'], buyNowQuantity: 1 } }]}><MemberCheckoutPage /></MemoryRouter></I18nProvider>);
+    const card = await waitFor(() => branchCard());
+    expect(within(card).getByText(/Số lượng 1/)).toBeInTheDocument();
+    expect(within(card).queryByText(/6\.000\.000/)).toBeNull();
+    await waitFor(() => expect(lastPreview()).toMatchObject({ cartLineIds: ['line-1'], buyNowQuantity: 1 }));
+    fireEvent.click(screen.getByLabelText(/Giao hàng/));
+    await waitFor(() => expect(api.quoteShipping).toHaveBeenCalled());
+    expect(api.quoteShipping.mock.calls[0][0]).toMatchObject({ cartLineIds: ['line-1'], buyNowQuantity: 1 });
+  });
+
+  it('ignores a buy-now quantity unless exactly one line is being bought', async () => {
+    api.getCart.mockResolvedValue({ lines: [
+      { id: 'line-1', locationId: 1, variantId: 101, productId: 5, productName: 'Nhẫn', size: 12, quantity: 3, indicativePrice: '2000000' },
+      { id: 'line-2', locationId: 1, variantId: 102, productId: 5, productName: 'Nhẫn', size: 13, quantity: 1, indicativePrice: '2000000' }] });
+    render(<I18nProvider initialLanguage="vi"><MemoryRouter initialEntries={[{ pathname: '/member/checkout', state: { cartLineIds: ['line-1', 'line-2'], buyNowQuantity: 1 } }]}><MemberCheckoutPage /></MemoryRouter></I18nProvider>);
+    await waitFor(() => expect(lastPreview()).toBeDefined());
+    expect(lastPreview().buyNowQuantity).toBeUndefined();
+    expect(within(branchCard()).getByText(/Số lượng 3/)).toBeInTheDocument();
+  });
+
   it('offers "Nhận tại cửa hàng" and "Giao hàng" without the dropped "Nhanh" label', async () => {
     renderPage();
     expect(await screen.findByLabelText(/Nhận tại cửa hàng/)).toBeChecked();

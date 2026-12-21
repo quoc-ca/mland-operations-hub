@@ -73,6 +73,35 @@ class RetailCheckoutQuoteValidatorTest {
             .isInstanceOf(RetailConflictException.class);
     }
 
+    @Test
+    void acceptsABuyNowQuoteWhoseQuantityDiffersFromTheCart() {
+        // Cart holds 3; "Mua ngay" 1 quoted 1 (FR-08-097).
+        var quote = quote();
+        var cart = cart();
+        cart.getLines().getFirst().changeQuantity(3);
+        assertThatCode(() -> validator.validate(quote, cart, buyNow(quote, 1), context(100), now)).doesNotThrowAnyException();
+        // Without the buy-now quantity the same quote no longer matches the cart.
+        assertThatThrownBy(() -> validator.validate(quote, cart, request(quote), context(100), now))
+            .isInstanceOf(RetailConflictException.class);
+    }
+
+    @Test
+    void rejectsABuyNowWhoseQuantityIsNotTheQuotedOneOrWhoseLineLeftTheCart() {
+        var quote = quote();
+        assertThatThrownBy(() -> validator.validate(quote, cart(), buyNow(quote, 2), context(100), now))
+            .isInstanceOf(RetailConflictException.class);
+        var cart = cart();
+        cart.getLines().clear();
+        cart.addLine(202L, 10L, 1);
+        assertThatThrownBy(() -> validator.validate(quote, cart, buyNow(quote, 1), context(100), now))
+            .isInstanceOf(RetailConflictException.class);
+    }
+
+    private CheckoutDtos.CreateGroupedCheckoutRequest buyNow(RetailCheckoutQuote quote, int quantity) {
+        return new CheckoutDtos.CreateGroupedCheckoutRequest(List.of(new CheckoutDtos.BranchOrderCheckoutInput(10L, "PICKUP", null)),
+            quote.getId(), new CheckoutDtos.BenefitSelection("NONE", null, "0"), true, List.of("line-1"), null, quantity);
+    }
+
     private RetailCart cart() {
         var cart = new RetailCart(1L);
         ReflectionTestUtils.setField(cart, "id", "cart-1");

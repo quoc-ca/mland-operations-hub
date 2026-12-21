@@ -926,6 +926,44 @@ T133).
   name or internal note, and no GHTK reason code. The shipper's name and phone
   stay in the delivery lines only.
 
+### Session 2026-12-21 (branch inner-city fee) — approved by Tech Lead Phan Sơn, 2026-12-21
+
+Asked by Thinh; Phan Sơn's approval relayed by Thinh on 2026-12-21 (FR-08-096,
+amends FR-08-056; data-model.md "Branch inner-city fee", T134).
+
+- Q: Who sets the inner-city delivery fee? → A: The Manager of each branch, on
+  the "Vùng giao nội thành" screen beside the wards, saved with them. Each
+  branch has its own fee; a branch that never set one keeps the system default
+  (30,000 VND, `retail.shop-delivery.fee`).
+- Q: Which amounts are allowed? → A: 0 VND or more in steps of 1,000 VND, with
+  no upper limit (Thinh, 2026-12-21, replacing a first 200,000 VND maximum the
+  same day). 0 is free inner-city delivery; a switch to pickup then has no fee
+  to refund.
+- Q: What happens to orders already placed? → A: Nothing: the fee is frozen on
+  the order at acceptance (FR-08-056). A Member who previewed the old fee and
+  places the order after the change is sent back to review it
+  (`RETAIL_DELIVERY_FEE_CHANGED`), so nobody pays a fee they did not see.
+- Q: Do custom orders (FE-004) follow it? → A: No. Custom orders keep the system
+  default; `custommanufacturing` is not changed.
+
+### Session 2026-12-21 ("Mua ngay" buys the chosen quantity) — approved by Tech Lead Phan Sơn, 2026-12-21
+
+Asked by Thinh after a trial: with 3 of a size in the cart, "Mua ngay" 1 on the
+product page opened checkout with 4. Phan Sơn's approval and the FE-02 owners'
+agreement to change the button were relayed by Thinh on 2026-12-21 (FR-08-097,
+T135).
+
+- Q: How many does "Mua ngay" check out? → A: Exactly the quantity chosen on the
+  product page, whatever the cart already holds of that size at that branch.
+- Q: Is the size added to the cart? → A: Only when the cart does not hold it
+  yet (the checkout needs a cart line). A size already in the cart is not added
+  again.
+- Q: What happens to the cart line after the order is placed? → A: The bought
+  quantity is taken off it; a line with nothing left is removed (3 in the cart,
+  "Mua ngay" 1 leaves 2; 1 in the cart, "Mua ngay" 3 removes it). Ticking lines
+  in the cart and checking out works as before: the whole line is bought and
+  removed.
+
 ### Session 2026-12-13 (Retirement of simulated `CARRIER` role, `/carrier*` portal & legacy `GHTK` custom orders — Migrations `V237`, `V238`)
 
 - Following FE-008 migration to live GHTK API & webhook integration (`FR-08-079..086`) and FE-004 migration to `PICKUP` + inner-city `SHOP_DELIVERY`, the `CARRIER` account role, `CustomShipmentCarrierPort`, `/api/v1/carrier/shipments`, and browser routes `/carrier`, `/carrier/orders`, `/carrier/stats` are permanently removed across backend, DB (`V237__remove_carrier_role.sql`), frontend, and OpenAPI contracts. In `V238__remove_legacy_ghtk_custom_orders.sql`, any remaining legacy `GHTK` custom-order / `READY_FOR_CARRIER` / `HANDED_TO_CARRIER` records and UI/backend compatibility paths are also deleted.
@@ -1692,7 +1730,8 @@ Delivery zone, fee and payment
 - **FR-08-055**: Each branch's province MUST be configured by the system (seeded
   per branch), not by the Manager. A branch without a province or without any
   inner-city ward MUST send every delivery to GHTK.
-- **FR-08-056**: The `SHOP_DELIVERY` fee MUST be 30,000 VND per branch order,
+- **FR-08-056** *(amended 2026-12-21 by FR-08-096: the fee is the branch's own,
+  30,000 VND being the default)*: The `SHOP_DELIVERY` fee MUST be 30,000 VND per branch order,
   configured server-side, frozen at acceptance and covering all three attempts.
   There MUST be no free-shipping threshold. The fee MUST be shown as the branch
   order's shipping line, included in the VNPay payable amount and excluded from
@@ -2051,6 +2090,27 @@ Live GHTK shipments (Session 2026-12-11, approved by Tech Lead Phan Sơn)
   Staff name, internal note or GHTK reason code. The order details MUST show the
   journey under "Hành trình đơn hàng"; an unknown `kind` from a newer server is
   not shown.
+- **FR-08-096** *(Session 2026-12-21, approved by Tech Lead Phan Sơn)*: Each
+  branch MUST have its own `SHOP_DELIVERY` fee, set by a Manager assigned to the
+  branch on "Vùng giao nội thành" and saved with its wards (same version check as
+  FR-08-054). The fee MUST be 0 VND or more in steps of 1,000 VND, with no upper
+  limit; any other amount MUST be refused (`RETAIL_ZONE_FEE_INVALID`) before anything is changed.
+  A branch without its own fee MUST use the system default (30,000 VND). The
+  shipping quote, the checkout preview and acceptance MUST use the branch's
+  current fee; acceptance MUST refuse a quote whose shop-delivery fee differs
+  from it (`RETAIL_DELIVERY_FEE_CHANGED`). Placed orders keep their fee.
+  Custom orders (FE-004) keep the system default.
+- **FR-08-097** *(Session 2026-12-21, approved by Tech Lead Phan Sơn)*: "Mua ngay"
+  MUST check out exactly the quantity the Member chose on the product page. It
+  MUST send that quantity as `buyNowQuantity` (1 to 99) with exactly one cart
+  line id to the shipping quote, the preview and acceptance; the server MUST
+  price, check stock, quote and order that quantity instead of the cart line's,
+  and refuse `buyNowQuantity` with no line or more than one line. Acceptance
+  MUST accept a buy-now quote whose quantity differs from the cart line, as long
+  as the line is still in the cart and the request carries the quoted quantity.
+  The product page MUST add the size to the cart only when the cart does not
+  hold it. After acceptance the bought quantity MUST be taken off the cart line,
+  and a line with nothing left removed; other lines stay.
 
 ### Logical Data Ownership
 

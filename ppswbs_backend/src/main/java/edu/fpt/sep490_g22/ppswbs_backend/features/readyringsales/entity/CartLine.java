@@ -64,4 +64,14 @@ public class CartLine {
     public void changeQuantity(int quantity) {
         this.quantity = quantity;
     }
+
+    /**
+     * "Mua ngay" (Session 2026-12-21): the same cart line checked out with the quantity the Member chose on the
+     * product page instead of the quantity in the cart. The copy is never persisted; the cart keeps its own line.
+     */
+    public CartLine forBuyNow(int buyNowQuantity) {
+        CartLine copy = new CartLine(cart, variantId, locationId, buyNowQuantity);
+        copy.id = id;
+        return copy;
+    }
 }

@@ -31,6 +31,12 @@
 .delivery-zone-page .zone-chips li{display:flex;align-items:center;gap:4px;padding:4px 8px;border:1px solid #b4a500;border-radius:999px;background:#fffef0;font-size:13px}
 .delivery-zone-page .zone-chips button{border:0;background:transparent;padding:0 2px;font-size:15px;line-height:1;cursor:pointer}
 .delivery-zone-page .zone-search{display:grid;gap:4px;max-width:360px;margin-bottom:10px}
+/* FR-08-096: the branch inner-city fee. */
+.delivery-zone-page .zone-fee{display:grid;gap:4px;max-width:360px;margin-top:6px;font-weight:600}
+.delivery-zone-page .zone-fee span{display:flex;align-items:center;gap:6px;font-weight:400}
+.delivery-zone-page .zone-fee input{width:160px;padding:7px 10px;border:1px solid var(--rs-input,#c4c4c4);border-radius:6px;background:#fff}
+.delivery-zone-page .zone-fee input[aria-invalid="true"]{border-color:#d92d20}
+.delivery-zone-page #zone-fee-hint{margin:4px 0 14px;font-size:13px}
 .delivery-zone-page .zone-suggestions{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:6px;max-height:360px;overflow:auto;margin:0 0 14px;padding:10px;border:1px solid #e5e7eb;border-radius:7px}
 .delivery-zone-page .zone-suggestions label{display:flex;align-items:center;gap:6px;font-size:13px}
 /* Manager "Hoàn tiền bán lẻ" (FR-08-078). */

@@ -59,8 +59,8 @@ describe('ManagerDeliveryZonePage (FR-08-054)', () => {
     fireEvent.click(screen.getByLabelText('Phường Hoàn Kiếm'));
     fireEvent.click(screen.getByRole('button', { name: 'Bỏ Phường Cửa Nam' }));
     fireEvent.click(screen.getByRole('button', { name: 'Lưu' }));
-    await waitFor(() => expect(saveDeliveryZone).toHaveBeenCalledWith('1', { expectedVersion: 3, communeCodes: ['W2'] }));
-    expect(await screen.findByText('Đã lưu danh sách phường nội thành.')).toBeInTheDocument();
+    await waitFor(() => expect(saveDeliveryZone).toHaveBeenCalledWith('1', { expectedVersion: 3, communeCodes: ['W2'], shopDeliveryFee: 30000 }));
+    expect(await screen.findByText('Đã lưu phí giao và danh sách phường nội thành.')).toBeInTheDocument();
     expect(getDeliveryZone).toHaveBeenCalledTimes(2);
   });
 
@@ -109,5 +109,38 @@ describe('ManagerDeliveryZonePage (FR-08-054)', () => {
     expect(screen.queryByRole('button', { name: 'Lưu' })).toBeNull();
     fireEvent.change(screen.getByLabelText('Chi nhánh'), { target: { value: '2' } });
     await waitFor(() => expect(getDeliveryZone).toHaveBeenLastCalledWith('2'));
+  });
+
+  // FR-08-096, Session 2026-12-21: the branch's own inner-city fee, saved with the wards.
+  it('shows the branch fee and saves a new one with the wards', async () => {
+    getDeliveryZone.mockResolvedValueOnce(zone({ shopDeliveryFee: 30000, defaultShopDeliveryFee: 30000 }))
+      .mockResolvedValueOnce(zone({ version: 4, shopDeliveryFee: 0, defaultShopDeliveryFee: 30000 }));
+    saveDeliveryZone.mockResolvedValue(zone({ version: 4 }));
+    renderPage();
+    const input = await screen.findByLabelText('Phí giao nội thành mỗi đơn');
+    expect(input).toHaveValue(30000);
+    expect(screen.getByRole('button', { name: 'Lưu' })).toBeDisabled();
+
+    fireEvent.change(input, { target: { value: '0' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu' }));
+
+    await waitFor(() => expect(saveDeliveryZone).toHaveBeenCalledWith('1', { expectedVersion: 3, communeCodes: ['W1'], shopDeliveryFee: 0 }));
+    expect(await screen.findByText('Đã lưu phí giao và danh sách phường nội thành.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Phí giao nội thành mỗi đơn')).toHaveValue(0);
+  });
+
+  it('refuses a fee below zero or not in thousands before sending it, with no upper limit', async () => {
+    getDeliveryZone.mockResolvedValue(zone({ shopDeliveryFee: 30000, defaultShopDeliveryFee: 30000 }));
+    renderPage();
+    const input = await screen.findByLabelText('Phí giao nội thành mỗi đơn');
+    for (const value of ['25500', '-1000', '']) {
+      fireEvent.change(input, { target: { value } });
+      expect(screen.getByRole('alert')).toHaveTextContent('Nhập phí là bội số của 1.000đ (ví dụ 25000).');
+      expect(screen.getByRole('button', { name: 'Lưu' })).toBeDisabled();
+    }
+    fireEvent.change(input, { target: { value: '500000' } });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Lưu' })).toBeEnabled();
+    expect(saveDeliveryZone).not.toHaveBeenCalled();
   });
 });

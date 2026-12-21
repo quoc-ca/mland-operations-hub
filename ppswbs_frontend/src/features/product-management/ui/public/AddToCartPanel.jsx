@@ -38,8 +38,10 @@ export function stockOf(variant, locationId) {
  * T072 hand-off to FE-08 (agreed with Bùi Trọng Thịnh, 2026-11-01): the Member picks a size, a branch and a quantity
  * and "Thêm Vào Giỏ Hàng" calls FE-08's POST /api/v1/members/me/ready-ring-cart/lines with { variantId, locationId,
  * quantity } only — no price, no product id; FE-08 re-checks price and availability. Success opens /member/cart.
- * "Mua Ngay" makes the same call, then opens FE-08's checkout for that one cart line (`state.cartLineIds`), or the cart
- * when the line cannot be found in FE-08's answer. Without a size or a branch, a click only asks for it; nothing is
+ * "Mua Ngay" buys exactly the chosen quantity (FE-08 FR-08-097, Session 2026-12-21): it opens FE-08's checkout for
+ * the size's cart line with `state.buyNowQuantity`; the size is added to the cart only when the cart does not hold
+ * it yet, so 3 in the cart and "Mua Ngay" 1 checks out 1, not 4. It opens the cart when the line cannot be found in
+ * FE-08's answer. Without a size or a branch, a click only asks for it; nothing is
  * sent. A Guest's click goes to sign-in with returnTo carrying the choice, restored on return. Branches come from
  * GET /api/v1/product-selling-locations; if that source is unavailable the buttons stay disabled with a retry.
  *
@@ -171,14 +173,17 @@ export function AddToCartPanel({ product, returnPath, onAdded, onSizeChange, onB
     const verified = await ensureVerifiedEmail({ role: role || 'MEMBER' });
     if (!verified) return;
     setPending(true);
+    const add = () => api.addCartLine({ variantId: Number(choice.variantId), locationId: Number(choice.locationId), quantity: choice.quantity });
+    const lineOf = cart => (cart?.lines || []).find(item => String(item.variantId) === choice.variantId && String(item.locationId) === choice.locationId);
     try {
-      const cart = await api.addCartLine({ variantId: Number(choice.variantId), locationId: Number(choice.locationId), quantity: choice.quantity });
       if (buyNow) {
-        const line = (cart?.lines || []).find(item => String(item.variantId) === choice.variantId && String(item.locationId) === choice.locationId);
-        if (line) navigate('/member/checkout', { state: { cartLineIds: [String(line.id)] } });
+        // A size already in the cart is not added again: the checkout buys only the quantity chosen here.
+        const line = lineOf(await api.readCart()) || lineOf(await add());
+        if (line) navigate('/member/checkout', { state: { cartLineIds: [String(line.id)], buyNowQuantity: choice.quantity } });
         else navigate('/member/cart');
         return;
       }
+      await add();
       // The quick add of the list stays on the list (onAdded); the detail page opens the cart as before.
       if (onAdded) { setPending(false); onAdded(); } else navigate('/member/cart');
     } catch (failure) {
@@ -186,15 +191,6 @@ export function AddToCartPanel({ product, returnPath, onAdded, onSizeChange, onB
         openVerificationRequiredNotice();
         setPending(false);
         return;
-      }
-      // Shopee-style (2026-11-23): "Mua Ngay" for a size the cart already holds up to the branch stock goes straight to
-      // checkout with the line already in the cart instead of refusing.
-      if (buyNow && failure?.code === 'RETAIL_CART_QUANTITY_LIMIT') {
-        try {
-          const cart = await api.readCart();
-          const line = (cart?.lines || []).find(item => String(item.variantId) === choice.variantId && String(item.locationId) === choice.locationId);
-          if (line) { navigate('/member/checkout', { state: { cartLineIds: [String(line.id)] } }); return; }
-        } catch { /* fall through to the popup */ }
       }
       setError(failure);
       setPending(false);

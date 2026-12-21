@@ -206,9 +206,9 @@ public class RetailCheckoutAcceptanceService {
                 loyalty.settleAcceptedBenefits(outcome);
             }
             quote.accept(checkout.getId(), now);
-            // Remove only the lines this checkout bought; unselected lines stay in the cart.
-            cart.getLines().removeIf(line -> quantitiesByBranch.containsKey(new BranchVariant(line.getVariantId(), line.getLocationId())));
-            cart.touch();
+            // Take off only what this checkout bought: unselected lines stay, and a "Mua ngay" of fewer than the
+            // cart holds leaves the rest of that line in the cart (FR-08-097).
+            RetailCartSelection.removeBought(cart, quantitiesByBranch);
             return views.toView(checkout);
         });
         if (zeroTotal) {
