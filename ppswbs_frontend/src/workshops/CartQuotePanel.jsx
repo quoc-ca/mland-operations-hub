@@ -11,6 +11,7 @@ import {
 } from './groupDisplay';
 import { EMPTY_CONTACT, validateBookingContact } from './contactValidation';
 import { FIELD_STYLE, PhoneInput } from './PhoneInput';
+import { QuoteBreakdown } from './QuoteBreakdown';
 import './workshopCheckout.css';
 
 function formatCheckoutSession(startIso, endIso, language) {
@@ -40,6 +41,7 @@ function formatCheckoutSession(startIso, endIso, language) {
 export function CartQuotePanel({
   quote,
   autoDiscountName = '',
+  voucherName = '',
   contact,
   onContactChange,
   onConfirm,
@@ -137,43 +139,7 @@ export function CartQuotePanel({
         ))}
       </div>
 
-      <div className="wkc-totals">
-        <div className="wkc-total-row">
-          <span>{t('quote.gross')}</span><strong>{vnd(quote.grossVnd)}</strong>
-        </div>
-        {Number(quote.autoDiscountVnd || 0) > 0 && (
-          <div className="wkc-total-row is-auto-discount">
-            <span>
-              {autoDiscountName ? t('quote.autoNamed', { name: autoDiscountName }) : t('quote.auto')}
-              <small style={{ display: 'block', fontWeight: 400, color: '#5b636e' }}>{t('quote.autoHint')}</small>
-            </span>
-            <span>−{vnd(quote.autoDiscountVnd)}</span>
-          </div>
-        )}
-        {Number(quote.voucherDiscountVnd || 0) > 0 && (
-          <div className="wkc-total-row is-voucher-discount">
-            <span>{t('quote.voucher')}</span><span>−{vnd(quote.voucherDiscountVnd)}</span>
-          </div>
-        )}
-        {Number(quote.pointDiscountVnd || 0) > 0 && (
-          <div className="wkc-total-row is-point-discount">
-            <span>{t('quote.points', { count: format.number(String(quote.pointsUsed || 0)) })}</span>
-            <span>−{vnd(quote.pointDiscountVnd)}</span>
-          </div>
-        )}
-        <div className="wkc-total-row is-after-discount">
-          <span>{t('quote.finalTotal')}</span><span>{vnd(quote.finalTotalVnd)}</span>
-        </div>
-
-        <hr className="wkc-total-divider" />
-
-        <div className="wkc-total-row is-deposit">
-          <span>{t('quote.payNow')}</span><span>{vnd(quote.groupCollectionVnd)}</span>
-        </div>
-        <div className="wkc-total-row is-remaining">
-          <span>{t('quote.remaining')}</span><span>{vnd(quote.remainingAtCheckoutVnd)}</span>
-        </div>
-      </div>
+      <QuoteBreakdown quote={quote} autoDiscountName={autoDiscountName} voucherName={voucherName} />
 
       {deferred ? (
         <p role="note" className="wkc-notice-info">

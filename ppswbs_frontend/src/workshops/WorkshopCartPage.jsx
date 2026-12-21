@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import CartTabs from '../shared/ui/CartTabs';
 import { createBookingGroup, listWorkshopLocations, quoteWorkshopCart } from '../api/workshops';
-import { CartBenefitPicker, usableOffers } from './CartBenefitPicker';
+import { CartBenefitPicker, usableOffers, voucherNameOf } from './CartBenefitPicker';
 import { contactForRequest, EMPTY_CONTACT, splitPhone, validateBookingContact } from './contactValidation';
 import { CartQuotePanel } from './CartQuotePanel';
 import { CartQuoteDialog } from './CartQuoteDialog';
@@ -824,6 +824,7 @@ export function WorkshopCartPage() {
         <CartQuotePanel
           quote={quote}
           autoDiscountName={quotedAutoDiscountLabel(quote, publicPrograms, format)}
+          voucherName={benefitSelection.choice === 'VOUCHER' ? voucherNameOf(benefitSelection.voucherCode, savedVouchers, workshopOffers) : ''}
           contact={contact}
           onContactChange={setContact}
           onConfirm={confirm}
