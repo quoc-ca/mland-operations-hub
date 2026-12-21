@@ -1,9 +1,9 @@
 # REST API Contract: Notification Management
 
 **Date created**: 2026-11-06
-**Date updated**: 2026-11-24
+**Date updated**: 2026-12-21
 **Author**: Phan Sơn
-**Last updated by**: Phan Sơn
+**Last updated by**: Hồ Hoàng Quốc
 
 **Base URL**: `/api/v1`
 **Authorization**: `Authorization: Bearer <Firebase_ID_Token>`
@@ -194,6 +194,60 @@ Render preview of a template using safe fixture/redacted data. Never uses real c
   "renderedPlainText": "Chào Nguyễn Văn A..."
 }
 ```
+
+---
+
+### 1.7. `DELETE /api/v1/notification-templates/{code}/versions/{versionNumber}` (FR-039, 2026-12-21)
+Permanently delete a never-activated `DRAFT` that no notification request references. Writes a `DRAFT_DELETED` template-audit record in the same transaction.
+
+- **Actor**: `ADMIN`, `MANAGER`
+- **Response 204 No Content**
+- **Error 400 Bad Request**: `CANNOT_EDIT_EXTERNAL_TEMPLATE` for an `EXTERNAL` template.
+- **Error 404 Not Found**: `TEMPLATE_NOT_FOUND`, `VERSION_NOT_FOUND`.
+- **Error 409 Conflict**: `CANNOT_DELETE_VERSION` when the version is not `DRAFT`, was ever activated, or is referenced by a notification request. Nothing changes.
+
+---
+
+### 1.8. `POST /api/v1/notification-templates/{code}/versions/{versionNumber}/test-send` (FR-040, 2026-12-21)
+Send one test email rendered from the version (draft included) to the signed-in Account's login email. Creates no notification request, rendition or delivery attempt and is not retried. Writes a `TEST_SENT` template-audit record with outcome `SENT` or `FAILED`.
+
+- **Actor**: `ADMIN`, `MANAGER`
+- **Request Body** (optional; same shape and fixture rules as §1.6, without `versionNumber`; no recipient field exists):
+```json
+{
+  "sampleData": {
+    "customerName": "Nguyễn Văn A",
+    "bookingCode": "BK-TEST-123"
+  }
+}
+```
+- **Response 200 OK**:
+```json
+{
+  "versionNumber": 3,
+  "recipientMasked": "q***c@gmail.com",
+  "subject": "[GỬI THỬ] [Mland] Xác nhận đặt lịch workshop #BK-TEST-123",
+  "sentAt": "2026-12-21T09:00:00Z"
+}
+```
+- **Error 400 Bad Request**: `CANNOT_EDIT_EXTERNAL_TEMPLATE`.
+- **Error 404 Not Found**: `TEMPLATE_NOT_FOUND`, `VERSION_NOT_FOUND`.
+- **Error 422 Unprocessable Entity**: `ACCOUNT_EMAIL_UNAVAILABLE` when the signed-in Account has no login email.
+- **Error 429 Too Many Requests**: `TEMPLATE_TEST_SEND_RATE_LIMITED` after 10 test sends by this Account in the rolling 60 minutes (failed sends count). Nothing is sent.
+- **Error 503 Service Unavailable**: `TEMPLATE_TEST_SEND_UNAVAILABLE` when no mail sender is configured.
+- **Error 502 Bad Gateway**: `TEMPLATE_TEST_SEND_FAILED` when the provider did not accept the message. The audit record keeps outcome `FAILED`; no retry.
+
+---
+
+### 1.9. `POST /api/v1/notification-templates/{code}/restore-default` (FR-041, 2026-12-21)
+Create a new `DRAFT` (next version number) copying subject, HTML and plain text of system-seeded version 1. Activates nothing. Writes a `DEFAULT_RESTORED` template-audit record in the same transaction.
+
+- **Actor**: `ADMIN`, `MANAGER`
+- **Request Body**: none.
+- **Response 201 Created**: the new version in the §1.3 response shape (`status` = `DRAFT`).
+- **Error 400 Bad Request**: `CANNOT_EDIT_EXTERNAL_TEMPLATE`.
+- **Error 404 Not Found**: `TEMPLATE_NOT_FOUND`.
+- **Error 409 Conflict**: `NO_SYSTEM_DEFAULT_VERSION` when version 1 is missing or was not created by `system`.
 
 ---
 

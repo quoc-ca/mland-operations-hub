@@ -126,6 +126,46 @@ export function useTemplateVersions(code) {
     [api, code]
   );
 
+  const deleteDraft = useCallback(
+    async (versionNumber) => {
+      setActionLoading(true);
+      setActionError(null);
+      try {
+        await api.deleteDraftVersion(code, versionNumber);
+        await reload();
+      } catch (err) {
+        setActionError(err?.message || tRef.current('detail.deleteFailed'));
+        // The version may have changed on the server (e.g. activated meanwhile).
+        await reload();
+        throw err;
+      } finally {
+        setActionLoading(false);
+      }
+    },
+    [api, code, reload]
+  );
+
+  const restoreDefault = useCallback(async () => {
+    setActionLoading(true);
+    setActionError(null);
+    try {
+      const result = await api.restoreDefaultVersion(code);
+      await reload();
+      return result;
+    } catch (err) {
+      setActionError(err?.message || tRef.current('detail.restoreFailed'));
+      throw err;
+    } finally {
+      setActionLoading(false);
+    }
+  }, [api, code, reload]);
+
+  // Test send reports its own state inside the preview modal, so it does not touch actionLoading/actionError.
+  const testSend = useCallback(
+    (versionNumber, sampleData) => api.testSendVersion(code, versionNumber, { sampleData }),
+    [api, code]
+  );
+
   return {
     template,
     loading,
@@ -137,6 +177,9 @@ export function useTemplateVersions(code) {
     updateDraft,
     activateVersion,
     previewVersion,
+    deleteDraft,
+    restoreDefault,
+    testSend,
   };
 }
 

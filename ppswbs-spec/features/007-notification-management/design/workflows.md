@@ -3,9 +3,9 @@
 > **R-INV workflow approved for scoped implementation:** FE-001 creates the invitation and its 48-hour expiry with an outbox event in the Account transaction; FE-007 consumes the event idempotently after commit and pins `INTERNAL_ACCOUNT_INVITATION` template/recipient. At send, FE-007 obtains a transient current-version URL from FE-001 and injects it only into outgoing SMTP MIME. A definite failure allows one retry after about one minute; two definite failures produce `FAILED` and unlock ADMIN-only transient manual-content retrieval while the link remains valid. Opening/copying does not prove delivery or change `FAILED` to `SENT`. `UNKNOWN_OUTCOME` requires provider/operator reconciliation before a repeat or manual retrieval. ADMIN resend rotates only through FE-001 and creates a new event; generic FE-007 resend/redeliver/cancel rejects this template. See [delivery boundary](../contracts/notification-facade.md) §6 and [FE-001 R-INV](../../001-account-management/design/revision-2026-11-24.md). This is design, not implementation evidence.
 
 **Date created**: 2026-11-06
-**Date updated**: 2026-11-24
+**Date updated**: 2026-12-21
 **Author**: Phan Sơn
-**Last updated by**: Phan Sơn
+**Last updated by**: Hồ Hoàng Quốc
 
 **Feature**: [spec.md](../spec.md) | **Plan**: [plan.md](../plan.md) | **Architecture**: [architecture.md](architecture.md)
 
@@ -26,6 +26,9 @@
 | WF-09 | Operator Delivery Cancellation | Admin / Manager in Dashboard | FR-017 | contracts/notification-api.md §2.4 | Approved |
 | WF-10 | Redelivery with Refreshed Credential | Admin / Manager in Dashboard | FR-019 | contracts/notification-api.md §2.5 | Approved |
 | WF-11 | Data Retention Scrub & Tombstone Sweep | Daily Scheduled Job (System) | FR-025, FR-026 | architecture.md §3 RetentionService | Approved |
+| WF-12 | Delete Never-Activated Draft | Admin / Manager in Dashboard | FR-008, FR-039 | contracts/notification-api.md §1.7 | Approved 2026-12-21 (Hồ Hoàng Quốc) |
+| WF-13 | Template Test Send to Own Email | Admin / Manager in Dashboard | FR-021, FR-040 | contracts/notification-api.md §1.8 | Approved 2026-12-21 (Hồ Hoàng Quốc) |
+| WF-14 | Restore System Default as Draft | Admin / Manager in Dashboard | FR-009, FR-041 | contracts/notification-api.md §1.9 | Approved 2026-12-21 (Hồ Hoàng Quốc) |
 
 ---
 
@@ -205,3 +208,36 @@
    - Sets `credential_reference = NULL`.
 4. Commits cleanup batch.
 
+---
+
+### WF-12: Delete Never-Activated Draft (2026-12-21)
+- **Trigger and Actor**: Admin or Manager confirms "Xóa bản nháp" on a draft row.
+- **Preconditions**: `ADMIN` or `MANAGER` (checked by `NotificationTemplateController`); template is not `EXTERNAL`.
+
+1. `DELETE /api/v1/notification-templates/{code}/versions/{versionNumber}`.
+2. In one transaction, `TemplateManagementService.deleteDraft` loads definition and version (404 if missing), then refuses with `409 CANNOT_DELETE_VERSION` unless status is `DRAFT`, `activated_at` is NULL and `NotificationRequestRepository.existsByTemplateVersionId` is false.
+3. Raises `highest_version_number` to at least the deleted number, deletes the version row, inserts a `DRAFT_DELETED` / `SUCCEEDED` row in `notification_template_audit`.
+4. Commit; 204.
+- **Failure/concurrency**: any refusal changes nothing. FK `fk_nr_version` is the database backstop if a request pins the row concurrently (the transaction rolls back). A concurrent activation of the same row makes one of the two transactions fail on a stale row; the client reloads.
+
+### WF-13: Template Test Send to Own Email (2026-12-21)
+- **Trigger and Actor**: Admin or Manager clicks "Gửi thử tới email của tôi" in the preview modal.
+- **Preconditions**: `ADMIN` or `MANAGER`; template is not `EXTERNAL`; version exists (any status).
+
+1. `POST .../versions/{versionNumber}/test-send` with optional `sampleData`; no recipient field.
+2. `TemplateManagementService.testSend` counts this Account's `TEST_SENT` audit rows with `created_at` in the last 60 minutes; at 10 or more returns `429 TEMPLATE_TEST_SEND_RATE_LIMITED` and sends nothing.
+3. Resolves the recipient with `AccountFacade.findAccountEmail(actor.accountId)` (`422 ACCOUNT_EMAIL_UNAVAILABLE` if absent).
+4. Renders with `RenditionService.renderSample` (HTML-escaped values), prefixes the subject `[GỬI THỬ] `. No FE-001 materialization; the invitation sentinel stays literal.
+5. Sends once through `JavaMailSender` (`503 TEMPLATE_TEST_SEND_UNAVAILABLE` if no sender bean). No notification request, rendition or attempt row is created; no retry.
+6. Inserts a `TEST_SENT` audit row with masked recipient and outcome `SENT` or `FAILED`; on provider failure returns `502 TEMPLATE_TEST_SEND_FAILED` after the audit row is saved.
+- **Concurrency**: the count-then-send check is not locked; two simultaneous requests at the limit may both pass (at most a few extra mails to the actor's own inbox). Accepted for V1 single instance.
+- **Logging**: logs only template code, version and actor ID; never the address, sample data or rendered content.
+
+### WF-14: Restore System Default as Draft (2026-12-21)
+- **Trigger and Actor**: Admin or Manager confirms "Khôi phục mặc định".
+- **Preconditions**: `ADMIN` or `MANAGER`; template is not `EXTERNAL`.
+
+1. `POST /api/v1/notification-templates/{code}/restore-default`.
+2. In one transaction, `TemplateManagementService.restoreDefault` loads version 1; refuses with `409 NO_SYSTEM_DEFAULT_VERSION` if missing or `created_by <> 'system'`.
+3. Creates a new `DRAFT` with the next number (WF-05 numbering) copying v1 subject/HTML/plain text, `created_by` = actor; inserts `DEFAULT_RESTORED` audit row with `source_version_number = 1`.
+4. Commit; 201 with the new draft. The active version is untouched until the user runs WF-06.
