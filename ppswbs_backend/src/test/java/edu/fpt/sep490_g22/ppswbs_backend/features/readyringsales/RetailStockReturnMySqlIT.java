@@ -83,6 +83,8 @@ class RetailStockReturnMySqlIT {
     @Autowired private TransactionTemplate transaction;
     @Autowired private JdbcTemplate jdbc;
     @MockitoBean private StaffContactFacade contacts;
+    @MockitoBean private edu.fpt.sep490_g22.ppswbs_backend.features.productmanagement.service.MediaStoragePort storage;
+    @Autowired private edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.service.RetailProofPhotoService proofPhotos;
 
     private long branchA;
     private long branchB;
@@ -140,6 +142,7 @@ class RetailStockReturnMySqlIT {
             jdbc.update("DELETE FROM retail_grouped_checkouts WHERE id = ?", pickupCheckoutId);
         }
         if (shipmentId != null) {
+            ProofPhotoItSupport.cleanUp(jdbc, shipmentId, STAFF_ID);
             jdbc.update("DELETE FROM retail_shipment_status_history WHERE shipment_id = ?", shipmentId);
             jdbc.update("DELETE FROM retail_shipments WHERE id = ?", shipmentId);
         }
@@ -160,7 +163,7 @@ class RetailStockReturnMySqlIT {
         step("TAKE", null, null, null);
         step("SCHEDULE", LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh")).plusDays(1), "MORNING", null);
         step("DEPART", null, null, null);
-        step("INSPECTION_FAILED", null, null, "WRONG_ITEM");
+        inspectionFailedWithPhotos("WRONG_ITEM");
         // Not back yet: nothing on sale again.
         assertThat(atB()).isZero();
 
@@ -339,6 +342,18 @@ class RetailStockReturnMySqlIT {
         return jdbc.queryForObject("SELECT version FROM retail_shipments WHERE id = ?", Integer.class, ghtkShipmentId);
     }
 
+
+    /** T132 (FR-08-088): "Đồng kiểm không đạt" with the parcel label and the wrong item. */
+    private void inspectionFailedWithPhotos(String reason) {
+        ProofPhotoItSupport.stubStorage(storage);
+        var actor = new CurrentAccountActor(STAFF_ID, ActorRole.STAFF, ActorStatus.ACTIVE, true, List.of(branchB));
+        List<java.util.UUID> photos = List.of(
+            proofPhotos.upload(actor, shipmentId, java.util.UUID.randomUUID().toString(), "image/png", ProofPhotoItSupport.png()).mediaId(),
+            proofPhotos.upload(actor, shipmentId, java.util.UUID.randomUUID().toString(), "image/png", ProofPhotoItSupport.png()).mediaId());
+        int version = jdbc.queryForObject("SELECT version FROM retail_shipments WHERE id = ?", Integer.class, shipmentId);
+        shopDelivery.act(actor, shipmentId,
+            new TransitionRequest(null, version, null, "INSPECTION_FAILED", null, null, reason, null, null, null, null, photos));
+    }
     private void step(String action, LocalDate date, String slot, String reason) {
         int version = jdbc.queryForObject("SELECT version FROM retail_shipments WHERE id = ?", Integer.class, shipmentId);
         shopDelivery.act(new CurrentAccountActor(STAFF_ID, ActorRole.STAFF, ActorStatus.ACTIVE, true, List.of(branchB)), shipmentId,

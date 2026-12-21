@@ -14,6 +14,8 @@ import { orderCode, OrderMoneyRows, useDisplayTime } from '../orderCode';
 import { ProductThumb } from '../ProductThumb';
 import { useAutoRefresh } from '../useAutoRefresh';
 import { MemberAfterSaleLines, MemberDeliveryLines } from '../shopDelivery';
+import { MemberDeliveryPhotosLink, MemberProofPhotos } from '../ProofPhotos';
+import { OrderJourney } from './OrderJourney';
 import { messages as retailMessages } from '../../messages';
 
 /**
@@ -303,7 +305,9 @@ function OrdersContent() {
           : <p className="order-hint warn">{t('orders.theHoldHasEndedThe')}</p>)}
         {current === 'AWAITING_PICKUP' && !cash && <p className="order-hint">{ready ? <>{t('orders.yourOrderIsReadyGive')} <strong>{orderCode(order)}</strong> {t('orders.atTheCounterToCollect', { branch: branchName(order.locationId) })}</> : t('orders.paidMlandIsPreparingYour')}</p>}
         {current === 'AWAITING_PICKUP' && cash && <p className="order-hint warn">{t('orders.goToAndPay', { branch: branchName(order.locationId) })} <strong>{format.money(order.payableAmount)}</strong> {t('orders.inCashBefore')} <strong>{time(order.counterPaymentDeadline)}</strong>. {t('orders.afterThatTheOrderCancels')}</p>}
-        {current === 'COMPLETED' && order.completedAt && <p className="order-hint">{isDelivery(order) ? t('common.delivered') : t('orders.pickedUpInStore')} {t('orders.at')} <strong>{time(order.completedAt)}</strong>.</p>}
+        {current === 'COMPLETED' && order.completedAt && <p className="order-hint">{isDelivery(order) ? t('common.delivered') : t('orders.pickedUpInStore')} {t('orders.at')} <strong>{time(order.completedAt)}</strong>.
+          {/* Session 2026-12-20 (T132): the delivery photos straight from the card, as a delivery app shows them. */}
+          {order.delivery?.proofPhotoCount > 0 && <> <MemberDeliveryPhotosLink orderId={order.id} count={order.delivery.proofPhotoCount} /></>}</p>}
         {current === 'AWAITING_COLLECTION' && order.fulfilmentMethod !== 'SHOP_DELIVERY' && <p className="order-hint">{order.fulfilmentState === 'READY_FOR_CARRIER' ? t('orders.packedAndWaitingForGhtk') : t('orders.mlandIsPreparingYourOrder')}</p>}
         {/* FR-08-075 (Session 2026-12-10): window, Staff in charge, appointment, attempt and each failure while it is on its way. */}
         {(current === 'AWAITING_COLLECTION' || current === 'AWAITING_DELIVERY') && <MemberDeliveryLines delivery={order.delivery} />}
@@ -321,6 +325,10 @@ function OrdersContent() {
             && <div><dt>{t('orders.shipper')}</dt><dd>{order.delivery.shipperName} · {order.delivery.shipperPhone || '—'}</dd></div>}
           {cash && order.counterPaymentDeadline && current !== 'COMPLETED' && current !== 'CANCELLED' && <div><dt>{t('orders.heldUntil')}</dt><dd>{time(order.counterPaymentDeadline)}</dd></div>}
           {unpaidVnpay && order.paymentDeadline && <div><dt>{t('orders.payBy')}</dt><dd>{time(order.paymentDeadline)}</dd></div>}
+          {/* FR-08-095 (Session 2026-12-20): every step of the order, newest first. */}
+          {order.journey?.length > 0 && <div className="wide"><dt>{t('journey.title')}</dt><dd><OrderJourney order={order} /></dd></div>}
+          {/* T132 (FR-08-092): the proof photos of a shop delivery, with the overlay facts from the server. */}
+          {order.delivery?.proofPhotoCount > 0 && <div className="wide"><dt>{t('proof.title')}</dt><dd><MemberProofPhotos orderId={order.id} count={order.delivery.proofPhotoCount} /></dd></div>}
           <OrderMoneyRows order={order} format={format} together={together} />
         </dl>}
         <div className="order-card-bottom">

@@ -24,10 +24,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class RetailOrderQueryControllerTest {
     private final RetailActorResolver actors = mock(RetailActorResolver.class);
     private final RetailOrderQueryService orders = mock(RetailOrderQueryService.class);
+    private final edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.service.RetailProofPhotoService proofPhotos =
+        mock(edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.service.RetailProofPhotoService.class);
     private MockMvc mvc;
 
     @BeforeEach void setUp() {
-        mvc = MockMvcBuilders.standaloneSetup(new RetailOrderQueryController(actors, orders))
+        mvc = MockMvcBuilders.standaloneSetup(new RetailOrderQueryController(actors, orders, proofPhotos))
             .setMessageConverters(new MappingJackson2HttpMessageConverter(new ObjectMapper().findAndRegisterModules()))
             .setControllerAdvice(new RetailExceptionHandler()).build();
     }

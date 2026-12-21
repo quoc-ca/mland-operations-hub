@@ -353,6 +353,51 @@ reverse, so a returned branch order needs a new FE-02 facade method that adds th
 quantities back at that branch once per command id (added by Thinh with Khương
 informed, 2026-12-10). The hold rows stay `SETTLED`.
 
+### Proof photos (Session 2026-12-19, approved, V240)
+
+Table `retail_shipment_proof_photos` (owner: `readyringsales`), FR-08-088 to
+FR-08-094. The image itself stays in FE-02 media storage; this table records
+which step it proves.
+
+| Column | Type | Rule |
+| --- | --- | --- |
+| `id` | `VARCHAR(36)` | Primary key. |
+| `shipment_id` | `VARCHAR(36)` | Not null, FK `retail_shipments(id)`. |
+| `history_id` | `VARCHAR(36)` | Not null, FK `retail_shipment_status_history(id)`: the step it proves (`DELIVERED`, `INSPECTION_FAILED` or `FAIL`). |
+| `media_id` | `CHAR(36)` | Not null, unique: the FE-02 media object. No FK, the table belongs to FE-02. |
+| `position` | `TINYINT` | Not null, check 1 to 3; unique with `history_id`. |
+| `recorded_by_account_id` | `BIGINT` | Not null: the Staff who uploaded and recorded it. |
+| `recorded_by_name` | `VARCHAR(400)` | Not null: the Staff's display name at the step (snapshot, as the shipper name of V229). |
+| `created_at` | `DATETIME(6)` | Not null. |
+
+- Index (`shipment_id`, `history_id`, `position`) for the list of one shipment.
+- FE-02 reference: owner module `readyringsales`, owner record
+  `retail-shipment:<shipment id>`; `SharedMediaFacade.open` reads an image only
+  while that reference is active. The facade's `release` is not used in V1
+  (FR-08-094).
+- The count per step (FR-08-088) is checked by the service; the table guarantees
+  at most 3 per step and one step per image.
+- The caption (FR-08-093) is not stored: order code from the branch order, time
+  from the history entry's `created_at`, name from `recorded_by_name`.
+- Upgrade: a new table only, no change to existing rows; steps recorded before
+  V240 have no photos and need none.
+
+### Pickup ready time (Session 2026-12-20, approved, V241)
+
+FR-08-095: the Member's order journey shows when a pickup order became ready at
+the counter. The Staff "prepared" evidence (`retail_pickup_evidence`, V59)
+belongs to `fulfilment`, which `readyringsales` cannot read without a module
+cycle, so the branch order keeps its own time.
+
+- `retail_orders.pickup_ready_at DATETIME(6) NULL`: set once, when Staff mark the
+  pickup order ready (`markPrepared`, the same instant as the FR-08-069 deadline
+  start) or when a packed parcel is switched to pickup (FR-08-068, the switch
+  time). A later call never moves it.
+- Upgrade: existing orders with `pickup_ready_confirmed` take the `PREPARED`
+  evidence time, else the switch time; others stay null and show no ready step.
+- The journey itself is not stored: it is read from the order, the checkout, the
+  shipment status history and the refund requests (FR-08-095).
+
 ### Proposed endpoints
 
 | Actor | Method and path | Purpose |
@@ -363,6 +408,10 @@ informed, 2026-12-10). The hold rows stay `SETTLED`.
 | Member | `GET /api/v1/members/me/ready-ring-orders[/{orderId}]` (changed) | Adds `delivery` (FR-08-075, Session 2026-12-10), null for pickup: `method`, `fee`, `deliveryWindow`, `shipperName`, `shipperPhone`, `appointmentDate`, `appointmentSlot`, `attempt` (n of "Đang giao lần n/3"), `failures[]` (`attempt`, `reason`, `at`) and `customerReschedules`. No Staff account id, no notes. Adds `afterSale` (T102), null when nothing happened after payment: `cancellationCause`, `cancelledAt`, `switchedToPickupAt`, `pickupDeadline` and `refunds[]` (`cause`, `amount`, `state`, `refundTransactionCode`, `refundedAt`); never the Manager who refunded. |
 | Staff | `GET /api/v1/staff/retail-shipments[/{id}]` (changed) | Adds `fulfilmentMethod` and `shopDelivery` (null for GHTK): `deliveryWindow`, `shipperName`, `shipperPhone`, `takenByMe`, `appointmentDate`, `appointmentSlot`, `failedAttempts`, `customerReschedules`, `receiverName`. Detail history entries add `previousStatus`, `action`, `reason`, `attemptNumber`, `appointmentDate`, `appointmentSlot` (Session 2026-12-10). |
 | Staff | `POST /api/v1/staff/retail-shipments/{id}/transitions` (changed) | Actions `PACKED`, `TAKE`, `SCHEDULE`, `RESCHEDULE_CUSTOMER`, `RESCHEDULE_SHOP`, `DEPART`, `DELIVERED`, `FAIL` (Slice B) and `INSPECTION_FAILED`, `RECEIVED_BACK` (Slice C), with `expectedVersion`, `date`, `slot`, `reason`, `note`, `inspectionConfirmed`, `receivedByRecipient`, `receiverName`, `orderCode`. A GHTK packing may still send `nextStatus`. |
+| Staff | `POST /api/v1/staff/retail-shipments/{id}/proof-photos` (Session 2026-12-19) | FR-08-089: multipart `file`, header `Idempotency-Key` (UUID); 201 `{ mediaId, contentType, byteCount }`. Active Staff of the branch, shop delivery in `SCHEDULING`, `SCHEDULED` or `OUT_FOR_DELIVERY`. 400 `RETAIL_PROOF_PHOTO_INVALID`, 413 `RETAIL_PROOF_PHOTO_TOO_LARGE`, 409 `RETAIL_SHIPMENT_STEP_REFUSED` or `RETAIL_PROOF_PHOTO_IDEMPOTENCY_CONFLICT`, 503 `RETAIL_PROOF_PHOTO_STORAGE_UNAVAILABLE`. |
+| Staff | `POST /api/v1/staff/retail-shipments/{id}/transitions` (Session 2026-12-19) | Adds `proofPhotoIds` (UUIDs, at most 3, no repeats) with the counts of FR-08-088; 409 `RETAIL_PROOF_PHOTOS_REQUIRED`, `RETAIL_PROOF_PHOTOS_NOT_ALLOWED`, `RETAIL_PROOF_PHOTO_INVALID`. |
+| Staff, Manager | `GET /api/v1/staff/retail-shipments/{id}/proof-photos`, `GET .../proof-photos/{photoId}/content` (Session 2026-12-19) | FR-08-092: the photos of the shipment (`id`, `historyId`, `action`, `reason`, `position`, `orderCode`, `recordedAt`, `recordedByName`) and the image bytes; Staff or Manager of the branch, 404 otherwise. Staff detail history entries add `proofPhotoCount`. |
+| Member | `GET /api/v1/members/me/ready-ring-orders/{orderId}/proof-photos`, `GET .../proof-photos/{photoId}/content` (Session 2026-12-19) | FR-08-092: the same list and bytes for the Member who placed the order, 404 otherwise. `MemberDeliveryFacts` adds `proofPhotoCount`. |
 | Carrier | `POST /api/v1/carrier/shipments/{id}/transitions` (changed) | Adds `CARRIER_RETURNED`, `INSPECTION_FAILED`. |
 | Manager | `GET`/`PUT /api/v1/manager/retail-delivery-zones/{locationId}` | FR-08-054: province, suggested wards, selected wards, version. |
 | Manager | `GET /api/v1/manager/retail-refunds`, `POST /api/v1/manager/retail-refunds/{id}/refunded` | FR-08-072. List by `state` (default `PENDING`, newest first; `REFUNDED` newest first), optional `locationId`, `page`, `size` ≤ 50, with `pendingCount` and `refundedCount`. Body `{ refundTransactionCode }`; 409 `RETAIL_REFUND_CODE_INVALID` for a code that is not 1–64 visible characters. |

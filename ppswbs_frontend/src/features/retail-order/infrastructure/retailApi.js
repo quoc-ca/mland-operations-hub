@@ -28,6 +28,16 @@ export function retailApi(request) {
     listStaffShipments: (query = {}) => request('/api/v1/staff/retail-shipments', { query }),
     getStaffShipment: shipmentId => request(`/api/v1/staff/retail-shipments/${id(shipmentId)}`),
     transitionStaffShipment: (shipmentId, body) => request(`/api/v1/staff/retail-shipments/${id(shipmentId)}/transitions`, { method: 'POST', body }),
+    // Proof photos of a shop delivery step (FR-08-089, FR-08-092): uploaded on choice, attached by the step.
+    uploadProofPhoto: (shipmentId, blob, fileName, key) => {
+      const form = new FormData();
+      form.append('file', blob, fileName);
+      return request(`/api/v1/staff/retail-shipments/${id(shipmentId)}/proof-photos`, { method: 'POST', form, idempotencyKey: key });
+    },
+    listStaffProofPhotos: shipmentId => request(`/api/v1/staff/retail-shipments/${id(shipmentId)}/proof-photos`),
+    staffProofPhoto: (shipmentId, photoId) => request(`/api/v1/staff/retail-shipments/${id(shipmentId)}/proof-photos/${id(photoId)}/content`, { responseType: 'blob' }),
+    listMemberProofPhotos: orderId => request(`/api/v1/members/me/ready-ring-orders/${id(orderId)}/proof-photos`),
+    memberProofPhoto: (orderId, photoId) => request(`/api/v1/members/me/ready-ring-orders/${id(orderId)}/proof-photos/${id(photoId)}/content`, { responseType: 'blob' }),
 
     listBranches: () => request('/api/v1/product-selling-locations', { auth: false }),
     // Counter cash (FR-08-045..047): Staff pickup desk, cash confirmation, pickup milestones, Manager daily cash.

@@ -11,7 +11,22 @@ public record RetailOrderHistoryView(String id, Long locationId, String fulfilme
     String payableAmount, Instant orderedAt, List<Item> items, String checkoutId,
     String paymentMethod, Instant counterPaymentDeadline, String orderCode, String discountAmount,
     int checkoutOrderCount, Instant paymentDeadline, Instant paidAt, Instant completedAt, MemberDeliveryFacts delivery,
-    MemberAfterSaleFacts afterSale) {
+    MemberAfterSaleFacts afterSale, List<MemberJourneyStep> journey) {
+    public RetailOrderHistoryView {
+        journey = journey == null ? List.of() : List.copyOf(journey);
+    }
+    /** View without the order journey of FR-08-095 (an empty journey). */
+    public RetailOrderHistoryView(String id, Long locationId, String fulfilmentMethod,
+                                  String paymentState, String fulfilmentState, String subtotal, String shippingCharge,
+                                  String payableAmount, Instant orderedAt, List<Item> items, String checkoutId,
+                                  String paymentMethod, Instant counterPaymentDeadline, String orderCode,
+                                  String discountAmount, int checkoutOrderCount, Instant paymentDeadline,
+                                  Instant paidAt, Instant completedAt, MemberDeliveryFacts delivery,
+                                  MemberAfterSaleFacts afterSale) {
+        this(id, locationId, fulfilmentMethod, paymentState, fulfilmentState, subtotal, shippingCharge, payableAmount,
+            orderedAt, items, checkoutId, paymentMethod, counterPaymentDeadline, orderCode, discountAmount,
+            checkoutOrderCount, paymentDeadline, paidAt, completedAt, delivery, afterSale, List.of());
+    }
     /** View without the after-sale facts (null when nothing happened after payment). */
     public RetailOrderHistoryView(String id, Long locationId, String fulfilmentMethod,
                                   String paymentState, String fulfilmentState, String subtotal, String shippingCharge,

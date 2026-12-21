@@ -87,10 +87,19 @@ public record StaffRetailShipmentView(
         String reason,
         Integer attemptNumber,
         java.time.LocalDate appointmentDate,
-        String appointmentSlot
+        String appointmentSlot,
+        /** Session 2026-12-19: the history entry id, matched by ProofPhoto.historyId. */
+        String id,
+        /** Session 2026-12-19 (FR-08-092): proof photos of this step; 0 when none. */
+        int proofPhotoCount
     ) {
         public HistoryEntry(RetailShipmentStatus status, Long actorId, String actorLabel, String note, Instant createdAt) {
-            this(status, actorId, actorLabel, note, createdAt, null, null, null, null, null, null);
+            this(status, actorId, actorLabel, note, createdAt, null, null, null, null, null, null, null, 0);
+        }
+
+        public HistoryEntry withProofPhotoCount(int count) {
+            return new HistoryEntry(status, actorId, actorLabel, note, createdAt, previousStatus, action, reason,
+                attemptNumber, appointmentDate, appointmentSlot, id, count);
         }
     }
 }

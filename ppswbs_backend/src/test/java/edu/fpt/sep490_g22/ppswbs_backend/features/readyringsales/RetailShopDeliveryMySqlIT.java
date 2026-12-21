@@ -60,6 +60,8 @@ class RetailShopDeliveryMySqlIT {
     @Autowired private JdbcTemplate jdbc;
     @Autowired private edu.fpt.sep490_g22.ppswbs_backend.features.fulfilment.service.PickupOperationsService pickupOperations;
     @MockitoBean private StaffContactFacade contacts;
+    @MockitoBean private edu.fpt.sep490_g22.ppswbs_backend.features.productmanagement.service.MediaStoragePort storage;
+    @Autowired private edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.service.RetailProofPhotoService proofPhotos;
 
     private long location;
     private long member;
@@ -73,6 +75,7 @@ class RetailShopDeliveryMySqlIT {
         member = jdbc.queryForObject("SELECT MIN(id) FROM accounts", Long.class);
         when(contacts.findContact(STAFF_A)).thenReturn(Optional.of(new StaffContactFacade.StaffContact(STAFF_A, "Nhân viên A", "0911000001")));
         when(contacts.findContact(STAFF_B)).thenReturn(Optional.of(new StaffContactFacade.StaffContact(STAFF_B, "Nhân viên B", "0911000002")));
+        ProofPhotoItSupport.stubStorage(storage);
         transactions.executeWithoutResult(status -> {
             var checkout = new GroupedCheckout(member, "it-v226-" + UUID.randomUUID(), 0, BigDecimal.valueOf(2_000_000),
                 BigDecimal.valueOf(30_000), BigDecimal.ZERO);
@@ -95,6 +98,7 @@ class RetailShopDeliveryMySqlIT {
     @AfterEach
     void cleanUp() {
         if (shipmentId != null) {
+            ProofPhotoItSupport.cleanUp(jdbc, shipmentId, STAFF_A, STAFF_B);
             jdbc.update("DELETE FROM retail_shipment_status_history WHERE shipment_id = ?", shipmentId);
             jdbc.update("DELETE FROM retail_shipments WHERE id = ?", shipmentId);
         }
@@ -182,6 +186,129 @@ class RetailShopDeliveryMySqlIT {
             new TransitionRequest(null, version(), null, action, date, slot, reason, null, null, null, null));
     }
 
+    /** T132: uploads a real PNG for this shipment as the given Staff (stored, not attached). */
+    private UUID upload(long staffId) {
+        return proofPhotos.upload(staff(staffId), shipmentId, UUID.randomUUID().toString(), "image/png",
+            ProofPhotoItSupport.png()).mediaId();
+    }
+
+    private void withPhotos(long staffId, String action, String reason, List<UUID> photos) {
+        boolean delivered = "DELIVERED".equals(action);
+        shopDelivery.act(staff(staffId), shipmentId, new TransitionRequest(null, version(), null, action, null, null, reason,
+            delivered ? true : null, delivered ? true : null, null, null, photos));
+    }
+
+    private void outForDelivery() {
+        var tomorrow = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh")).plusDays(1);
+        step("TAKE", null, null, null);
+        step("SCHEDULE", tomorrow, "MORNING", null);
+        step("DEPART", null, null, null);
+    }
+
+    private int count(String sql, Object... args) {
+        return jdbc.queryForObject(sql, Integer.class, args);
+    }
+
+    /** T132 (V240): at most positions 1 to 3 per step, one step per image, and only an existing shipment and step. */
+    @Test
+    void v240RefusesAFourthPositionAReusedImageAndAnUnknownStep() {
+        String historyId = jdbc.queryForObject("SELECT id FROM retail_shipment_status_history WHERE shipment_id = ?",
+            String.class, shipmentId);
+        String insert = "INSERT INTO retail_shipment_proof_photos (id, shipment_id, history_id, media_id, position, "
+            + "recorded_by_account_id, recorded_by_name, created_at) VALUES (UUID(), ?, ?, ?, ?, 1, 'IT', NOW(6))";
+        String media = UUID.randomUUID().toString();
+        jdbc.update(insert, shipmentId, historyId, media, 1);
+        assertThatThrownBy(() -> jdbc.update(insert, shipmentId, historyId, UUID.randomUUID().toString(), 4))
+            .hasMessageContaining("chk_retail_shipment_proof_photos_position");
+        assertThatThrownBy(() -> jdbc.update(insert, shipmentId, historyId, UUID.randomUUID().toString(), 1))
+            .hasMessageContaining("uk_retail_shipment_proof_photos_step_position");
+        assertThatThrownBy(() -> jdbc.update(insert, shipmentId, historyId, media, 2))
+            .hasMessageContaining("uk_retail_shipment_proof_photos_media");
+        assertThatThrownBy(() -> jdbc.update(insert, shipmentId, "no-such-step", UUID.randomUUID().toString(), 2))
+            .hasMessageContaining("fk_retail_shipment_proof_photos_history");
+    }
+
+    /** T132 (FR-08-090, FR-08-092): the step and its photos are saved together and the Member sees them. */
+    @Test
+    void deliveredStoresTheStepAndItsPhotosTogetherAndTheOwnerSeesThem() throws Exception {
+        outForDelivery();
+        UUID first = upload(STAFF_A);
+        UUID second = upload(STAFF_A);
+        // Uploaded but not attached: no reference yet, so FE-02 cleanup may delete them after 24 hours.
+        assertThat(count("SELECT COUNT(*) FROM catalogue_media_references WHERE media_object_id IN (?, ?)",
+            first.toString(), second.toString())).isZero();
+
+        withPhotos(STAFF_A, "DELIVERED", null, List.of(first, second));
+
+        String historyId = jdbc.queryForObject(
+            "SELECT id FROM retail_shipment_status_history WHERE shipment_id = ? AND action = 'DELIVERED'", String.class, shipmentId);
+        var rows = jdbc.queryForList("SELECT history_id, media_id, position, recorded_by_account_id, recorded_by_name "
+            + "FROM retail_shipment_proof_photos WHERE shipment_id = ? ORDER BY position", shipmentId);
+        assertThat(rows).hasSize(2);
+        assertThat(rows).allSatisfy(row -> {
+            assertThat(row.get("history_id")).isEqualTo(historyId);
+            assertThat(((Number) row.get("recorded_by_account_id")).longValue()).isEqualTo(STAFF_A);
+            assertThat(row.get("recorded_by_name")).isEqualTo("Nhân viên A");
+        });
+        assertThat(rows.get(0).get("media_id")).isEqualTo(first.toString());
+        assertThat(count("SELECT COUNT(*) FROM catalogue_media_references WHERE owner_module = 'readyringsales' "
+            + "AND owner_record_ref = ? AND released_at IS NULL", "retail-shipment:" + shipmentId)).isEqualTo(2);
+
+        assertThat(orderQueries.find(member, orderId).delivery().proofPhotoCount()).isEqualTo(2);
+        var list = proofPhotos.listForMember(member, orderId).photos();
+        assertThat(list).extracting(photo -> photo.action()).containsOnly("DELIVERED");
+        assertThat(list.get(0).recordedByName()).isEqualTo("Nhân viên A");
+        assertThat(list.get(0).orderCode()).startsWith("ML");
+        try (var image = proofPhotos.openForMember(member, orderId, list.get(0).id()).content()) {
+            assertThat(image.readAllBytes()).isNotEmpty();
+        }
+        // Another Member gets 404 for both the list and the image.
+        assertThatThrownBy(() -> proofPhotos.listForMember(member + 1_000_000, orderId))
+            .isInstanceOf(edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.service.RetailNotFoundException.class);
+    }
+
+    /** T132 (FR-08-090): a photo uploaded by another Staff, or already used by a step, rolls the whole step back. */
+    @Test
+    void aForeignOrReusedPhotoRollsTheWholeStepBack() {
+        outForDelivery();
+        UUID foreign = upload(STAFF_B);
+        int before = version();
+        assertThatThrownBy(() -> withPhotos(STAFF_A, "DELIVERED", null, List.of(foreign)))
+            .isInstanceOfSatisfying(RetailConflictException.class,
+                refused -> assertThat(refused.code()).isEqualTo("RETAIL_PROOF_PHOTO_INVALID"));
+        assertThat(jdbc.queryForObject("SELECT status FROM retail_shipments WHERE id = ?", String.class, shipmentId))
+            .isEqualTo("OUT_FOR_DELIVERY");
+        assertThat(version()).isEqualTo(before);
+        assertThat(count("SELECT COUNT(*) FROM retail_shipment_status_history WHERE shipment_id = ? AND action = 'DELIVERED'",
+            shipmentId)).isZero();
+        assertThat(count("SELECT COUNT(*) FROM retail_shipment_proof_photos WHERE shipment_id = ?", shipmentId)).isZero();
+        assertThat(count("SELECT COUNT(*) FROM retail_orders WHERE id = ? AND completed_at IS NULL", orderId)).isEqualTo(1);
+
+        // FR-08-088 (amended 2026-12-20): a first failure takes no photo, and nothing changes.
+        UUID used = upload(STAFF_A);
+        int beforeFailure = version();
+        assertThatThrownBy(() -> withPhotos(STAFF_A, "FAIL", "CUSTOMER_ABSENT", List.of(used)))
+            .isInstanceOfSatisfying(RetailConflictException.class,
+                refused -> assertThat(refused.code()).isEqualTo("RETAIL_PROOF_PHOTOS_NOT_ALLOWED"));
+        assertThat(version()).isEqualTo(beforeFailure);
+        assertThat(count("SELECT COUNT(*) FROM retail_shipment_proof_photos WHERE shipment_id = ?", shipmentId)).isZero();
+
+        // A photo that already proves a step (here written as the departure's) cannot prove another one.
+        String departure = jdbc.queryForObject(
+            "SELECT id FROM retail_shipment_status_history WHERE shipment_id = ? AND action = 'DEPART'", String.class, shipmentId);
+        jdbc.update("INSERT INTO retail_shipment_proof_photos (id, shipment_id, history_id, media_id, position, "
+            + "recorded_by_account_id, recorded_by_name, created_at) VALUES (UUID(), ?, ?, ?, 1, ?, 'Nhân viên A', NOW(6))",
+            shipmentId, departure, used.toString(), STAFF_A);
+        assertThatThrownBy(() -> withPhotos(STAFF_A, "DELIVERED", null, List.of(used)))
+            .isInstanceOfSatisfying(RetailConflictException.class,
+                refused -> assertThat(refused.code()).isEqualTo("RETAIL_PROOF_PHOTO_INVALID"));
+        assertThat(jdbc.queryForObject("SELECT status FROM retail_shipments WHERE id = ?", String.class, shipmentId))
+            .isEqualTo("OUT_FOR_DELIVERY");
+
+        withPhotos(STAFF_A, "DELIVERED", null, List.of(upload(STAFF_A)));
+        assertThat(count("SELECT COUNT(*) FROM retail_shipment_proof_photos WHERE shipment_id = ?", shipmentId)).isEqualTo(2);
+    }
+
     /** FR-08-075 (Session 2026-12-10): the Member order view reads the shipment history without an open session. */
     @Test
     void memberOrderShowsTheStaffInChargeTheAttemptAndEachFailureWithItsTime() {
@@ -216,7 +343,7 @@ class RetailShopDeliveryMySqlIT {
         step("TAKE", null, null, null);
         step("SCHEDULE", tomorrow, "MORNING", null);
         step("DEPART", null, null, null);
-        step("INSPECTION_FAILED", null, null, "DAMAGED");
+        withPhotos(STAFF_A, "INSPECTION_FAILED", "DAMAGED", List.of(upload(STAFF_A), upload(STAFF_A)));
 
         var order = jdbc.queryForMap("SELECT payment_state, fulfilment_state, cancellation_cause, cancelled_at, benefit_restoration_state FROM retail_orders WHERE id = ?", orderId);
         assertThat(order.get("payment_state")).isEqualTo("PAID");

@@ -857,6 +857,75 @@ carriage part (insurance 0.5% of a declared value from 1,000,000 VND).
   the tab is shown or the window regains focus; paused while an action is
   being saved. The shown list stays while it reads.
 
+### Session 2026-12-19 (proof photos on shop delivery) — approved by Tech Lead Phan Sơn, 2026-12-19
+
+Decisions agreed with Phan Sơn and relayed by Thinh on 2026-12-19; the upload
+moment and the photos on other failures were decided by Thinh the same day
+(FR-08-088 to FR-08-094, data-model.md "Proof photos", T132).
+
+- Q: What proves a shop delivery step? → A: Photos the Staff already took,
+  chosen from the device (Thinh, 2026-12-19). No in-app camera, no GPS, no text
+  burned into the image. GHTK and pickup orders take no photos; GHTK keeps its
+  own proof.
+- Q: How many photos per step? → A: "Giao thành công" needs 1 to 3; "Đồng kiểm
+  không đạt" needs 2 to 3 (the parcel label and the fault); "Giao không thành
+  công" takes 0 to 3, never required (Thinh, 2026-12-19). No other step takes
+  photos. *(Amended 2026-12-20 by Thinh after trying it: a first or second
+  "Giao không thành công" takes no photo, its reason is enough; only the third,
+  which sends the goods back to the shop (FR-08-063), needs 1 to 3. So photos
+  are taken only when the order is delivered or goes back to the shop; see
+  FR-08-088.)*
+- Q: What should Staff photograph for a failed inspection? → A: A hint per
+  reason: `WRONG_ITEM` the label and the wrong item; `WRONG_SIZE` the label and
+  the size tag; `DAMAGED` the label and the damage. The hint guides; the server
+  checks only the count.
+- Q: When is a photo uploaded? → A: Right after Staff choose it (Thinh,
+  2026-12-19). The browser shrinks it to about 1600 px on the long edge, sends
+  it at once and shows its progress; a failed one can be sent again or removed.
+  The confirm button waits until the required photos are uploaded and none is
+  still uploading. A photo chosen and then dropped is never attached and the
+  catalogue cleanup deletes it after 24 hours.
+- Q: Where are the photos stored? → A: Through FE-02 `SharedMediaFacade`
+  (`upload`, `attachOwned`, `open`); `productmanagement` is not changed. The
+  photos are attached in the same transaction as the step, so the step and its
+  photos are saved together or not at all.
+- Q: What text goes on a photo? → A: An overlay drawn by the screen, not written
+  into the file: "<order code> · Giao vào <time> · Nhân viên <name>", all three
+  from the server. *(Amended 2026-12-20, accepted by Phan Sơn: "Giao vào" is
+  replaced by the name of the step, "Giao thành công lúc", "Đồng kiểm không đạt
+  lúc" or "Giao không thành công lúc", so a failed attempt does not read as a
+  delivery; see FR-08-093.)* The time is when the step was recorded, not when the photo
+  was taken.
+- Q: Who may view the photos? → A: Active Staff of the branch, a Manager
+  delegated to the branch, and the Member who placed the order. Anyone else gets
+  404, as for the order itself.
+
+### Session 2026-12-20 (order journey for the Member) — approved by Tech Lead Phan Sơn, 2026-12-20
+
+Asked by Thinh after trying T132 next to a delivery app; Phan Sơn's approval
+relayed by Thinh on 2026-12-20 (FR-08-095, data-model.md "Pickup ready time",
+T133).
+
+- Q: Which orders show the journey? → A: Every retail order: store pickup, GHTK
+  and shop delivery, paid or not (Thinh, 2026-12-20).
+- Q: Where is it shown? → A: In the order details of "Đơn mua", as "Hành trình
+  đơn hàng", newest step first, each with its time; the newest step is
+  highlighted. The "Giao hàng thành công" step of a shop delivery with photos
+  opens them ("Xem ảnh giao hàng", FR-08-092).
+- Q: What is a step built from? → A: Only what is already recorded: the order
+  and payment times, the shipment status history (shop delivery and GHTK), the
+  switch to pickup, the pickup ready and pickup times, the cancellation and the
+  refunds. GHTK steps are the moves GHTK made on the shipment (FR-08-082): a new
+  GHTK code that keeps the same step adds no line, and the step time is when the
+  application learned it. No GHTK history table is added.
+- Q: What was missing? → A: When a pickup order became ready at the counter: the
+  Staff evidence belongs to `fulfilment`, which `readyringsales` cannot read.
+  V241 adds `retail_orders.pickup_ready_at`, filled from the evidence for
+  existing orders.
+- Q: What does the Member not see? → A: Like FR-08-075, no Staff account, Staff
+  name or internal note, and no GHTK reason code. The shipper's name and phone
+  stay in the delivery lines only.
+
 ### Session 2026-12-13 (Retirement of simulated `CARRIER` role, `/carrier*` portal & legacy `GHTK` custom orders — Migrations `V237`, `V238`)
 
 - Following FE-008 migration to live GHTK API & webhook integration (`FR-08-079..086`) and FE-004 migration to `PICKUP` + inner-city `SHOP_DELIVERY`, the `CARRIER` account role, `CustomShipmentCarrierPort`, `/api/v1/carrier/shipments`, and browser routes `/carrier`, `/carrier/orders`, `/carrier/stats` are permanently removed across backend, DB (`V237__remove_carrier_role.sql`), frontend, and OpenAPI contracts. In `V238__remove_legacy_ghtk_custom_orders.sql`, any remaining legacy `GHTK` custom-order / `READY_FOR_CARRIER` / `HANDED_TO_CARRIER` records and UI/backend compatibility paths are also deleted.
@@ -1898,6 +1967,90 @@ Live GHTK shipments (Session 2026-12-11, approved by Tech Lead Phan Sơn)
   when the branch's province code is not in the active directory. FE-08 reads
   the directory only through the account-management facade and adds no
   old-to-new ward mapping.
+
+#### Proof photos on shop delivery (Session 2026-12-19, approved 2026-12-19 — Tech Lead: Phan Sơn)
+
+- **FR-08-088** *(amended 2026-12-20, Thinh)*: On a `SHOP_DELIVERY` shipment,
+  the Staff step MUST carry proof photos as follows: `DELIVERED` ("Giao thành
+  công") 1 to 3; `INSPECTION_FAILED` ("Đồng kiểm không đạt") 2 to 3; the `FAIL`
+  ("Giao không thành công", any reason of FR-08-063 or FR-08-062) that is the
+  third counted failure and sends the goods back (`RETURNING`) 1 to 3. A first
+  or second `FAIL` and every other action MUST carry none. *(Was: every `FAIL`
+  0 to 3.)* The server
+  MUST check the count and refuse the step without any change:
+  `RETAIL_PROOF_PHOTOS_REQUIRED` when too few, `RETAIL_PROOF_PHOTOS_NOT_ALLOWED`
+  when photos come with another action or with a `GHTK` shipment, and 400 for
+  more than 3 or a repeated photo id. `GHTK` and `PICKUP` orders take no proof
+  photos.
+- **FR-08-089**: Staff MUST choose existing JPEG, PNG or WebP images from the
+  device; there is no in-app camera, no location and no text written into the
+  image in V1. The browser MUST shrink each image to at most 1600 px on its long
+  edge before sending and MUST send it as soon as it is chosen, showing progress,
+  and letting Staff send a failed one again or remove any photo. The confirm
+  button MUST stay disabled while a photo is uploading or failed or the count of
+  FR-08-088 is not met. The upload endpoint MUST accept only an active Staff of
+  the branch, on a `SHOP_DELIVERY` shipment in `SCHEDULING`, `SCHEDULED` or
+  `OUT_FOR_DELIVERY`, at most 5,000,000 bytes after shrinking, with an
+  `Idempotency-Key` UUID; it stores the image through FE-02
+  `SharedMediaFacade.upload` and attaches nothing. An image not attached within
+  24 hours is deleted by the catalogue cleanup.
+- **FR-08-090**: The step of FR-08-088 MUST attach its photos in its own
+  transaction, after the shipment move and before commit: each photo through
+  `SharedMediaFacade.attachOwned` (owner `readyringsales`, record
+  `retail-shipment:<shipment id>`), which requires an image the same Staff
+  uploaded and that is ready, and one row per photo linked to the history entry
+  of the step, with its position, the Staff account and a snapshot of the
+  Staff's display name. Any failure MUST roll back the whole step
+  (`RETAIL_PROOF_PHOTO_INVALID` for an unknown, expired, foreign or already used
+  photo). A photo MUST belong to one step only. A stale or repeated command
+  attaches nothing (FR-08-076).
+- **FR-08-091**: The photo picker MUST show a hint for the step: "Giao thành
+  công" the ring or parcel handed to the customer; "Đồng kiểm không đạt" by
+  reason, `WRONG_ITEM` the parcel label and the wrong item, `WRONG_SIZE` the
+  parcel label and the size tag, `DAMAGED` the parcel label and the damage;
+  the third "Giao không thành công" says the order goes back to the shop and
+  asks for the delivery place or the parcel (amended 2026-12-20). The hint
+  guides only; the server checks the count.
+- **FR-08-092**: The proof photos of a branch order MUST be visible only to an
+  active Staff of the branch, a Manager delegated to the branch, and the Member
+  who placed the order: in the Staff shipment history under their step, and in
+  the details of the Member's order card. Anyone else MUST get 404 for both the
+  list and the image, without revealing that the order or the photo exists. The
+  image MUST be served only by the application with the caller's credentials and
+  `Cache-Control: private, no-store`, never by a public link.
+- **FR-08-093** *(amended 2026-12-20, accepted by Tech Lead Phan Sơn)*: Every
+  shown photo MUST carry an overlay "<order code> · <step> lúc <HH:mm
+  dd/MM/yyyy> · Nhân viên <name>", where <step> names the step that took the
+  photo: "Giao thành công" (`DELIVERED`), "Đồng kiểm không đạt"
+  (`INSPECTION_FAILED`) or "Giao không thành công" (`FAIL`). It is built from
+  server fields: the order code (FR-08-052), the step's action, the time the
+  step was recorded (Vietnam time) and the Staff name snapshot. When the Staff
+  has no name, the snapshot is `#<account id>`, so the overlay reads "Nhân viên
+  #12". The overlay is drawn by the screen; the stored file is not changed.
+  *(Was "<order code> · Giao vào <time> · Nhân viên <name>" for every photo.
+  That wording made the photos of a failed attempt look like a delivery.)*
+- **FR-08-094**: Proof photos MUST be kept with the order; V1 has no deletion or
+  obscuring of them (retention period not decided, like FR-08-023 and T052). No
+  image bytes, photo link or file name MAY be written to logs.
+- **FR-08-095** *(Session 2026-12-20, approved by Tech Lead Phan Sơn)*: The
+  Member's own branch order (list and detail) MUST carry its journey: a list of
+  steps, newest first, each with a `kind`, the time `at` and, when it applies,
+  the failure or inspection reason or cancellation cause, the attempt n of 3,
+  the appointment date and slot, or the refund amount. The steps are:
+  `ORDERED` (the checkout time), `PAID`, `PAYMENT_EXPIRED` and
+  `PAYMENT_CANCELLED` (an unpaid order that ended); for a delivery order, one
+  step per shipment history row: the new status (`PREPARING`,
+  `READY_FOR_CARRIER`, `HANDED_TO_CARRIER`, `IN_TRANSIT`, `AWAITING_SHIPPER`,
+  `SCHEDULING`, `SCHEDULED`, `OUT_FOR_DELIVERY`, `DELIVERED`, `RETURNING`,
+  `RETURNED`), or what the row says more precisely (`RESCHEDULED`,
+  `DELIVERY_FAILED`, `INSPECTION_FAILED`, `CARRIER_CANCELLED`); then
+  `SWITCHED_TO_PICKUP`, `READY_FOR_PICKUP` (only once Staff marked it ready, or a
+  packed parcel was switched, at `pickup_ready_at`), `PICKED_UP`, `CANCELLED`,
+  `REFUND_REQUESTED` and `REFUNDED`. A step without a time is left out. Steps at
+  the same time keep their recorded order. No step MAY carry a Staff account,
+  Staff name, internal note or GHTK reason code. The order details MUST show the
+  journey under "Hành trình đơn hàng"; an unknown `kind` from a newer server is
+  not shown.
 
 ### Logical Data Ownership
 

@@ -38,13 +38,16 @@ class StaffRetailShipmentControllerTest {
     private final StaffRetailShipmentService service = mock(StaffRetailShipmentService.class);
     private final edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.service.StaffShopDeliveryService shopDelivery =
         mock(edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.service.StaffShopDeliveryService.class);
+    private final edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.service.RetailProofPhotoService proofPhotos =
+        mock(edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.service.RetailProofPhotoService.class);
     private MockMvc mvc;
     private final ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
 
     @BeforeEach
     void setUp() {
-        mvc = MockMvcBuilders.standaloneSetup(new StaffRetailShipmentController(service, shopDelivery))
-            .setMessageConverters(new MappingJackson2HttpMessageConverter(mapper))
+        mvc = MockMvcBuilders.standaloneSetup(new StaffRetailShipmentController(service, shopDelivery, proofPhotos))
+            .setMessageConverters(new MappingJackson2HttpMessageConverter(mapper),
+                new org.springframework.http.converter.ResourceHttpMessageConverter())
             .setControllerAdvice(new RetailExceptionHandler())
             .build();
     }
@@ -158,5 +161,71 @@ class StaffRetailShipmentControllerTest {
         org.assertj.core.api.Assertions.assertThat(captured.getValue().date()).isEqualTo(java.time.LocalDate.of(2026, 12, 11));
         org.assertj.core.api.Assertions.assertThat(captured.getValue().slot()).isEqualTo("AFTERNOON");
         org.mockito.Mockito.verifyNoInteractions(service);
+    }
+
+    // T132 (FR-08-088): photos on a step by nextStatus are refused, not silently dropped.
+    @Test
+    void photosOnAStepByNextStatusAreRefusedWithoutAChange() throws Exception {
+        String body = "{\"nextStatus\":\"HANDED_TO_CARRIER\",\"expectedVersion\":2,"
+            + "\"proofPhotoIds\":[\"00000000-0000-0000-0000-0000000000a1\"]}";
+        mvc.perform(post("/api/v1/staff/retail-shipments/ship-1/transitions").with(asActor(staff(1L)))
+                .contentType("application/json").content(body))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("RETAIL_PROOF_PHOTOS_NOT_ALLOWED"));
+        org.mockito.Mockito.verifyNoInteractions(service, shopDelivery);
+    }
+
+    // T132 (FR-08-089, FR-08-092): proof photo upload and image.
+    @Test
+    void uploadingAProofPhotoReturns201WithTheMediaIdAndPassesTheKey() throws Exception {
+        java.util.UUID mediaId = java.util.UUID.fromString("00000000-0000-0000-0000-0000000000a1");
+        var file = new org.springframework.mock.web.MockMultipartFile("file", "a.jpg", "image/jpeg", new byte[] {1, 2, 3});
+        when(proofPhotos.upload(any(), eq("ship-1"), eq("key-1"), eq("image/jpeg"), any()))
+            .thenReturn(new edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.dto.ProofPhotoDtos.UploadResult(
+                mediaId, "image/jpeg", 3));
+
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart("/api/v1/staff/retail-shipments/ship-1/proof-photos")
+                .file(file).header("Idempotency-Key", "key-1").with(asActor(staff(21L))))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.mediaId").value(mediaId.toString()))
+            .andExpect(jsonPath("$.byteCount").value(3));
+    }
+
+    @Test
+    void proofPhotoRefusalsKeepTheirStatusAndCode() throws Exception {
+        var file = new org.springframework.mock.web.MockMultipartFile("file", "a.jpg", "image/jpeg", new byte[] {1});
+        when(proofPhotos.upload(any(), anyString(), any(), any(), any()))
+            .thenThrow(new edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.service.RetailProofPhotoException(
+                org.springframework.http.HttpStatus.PAYLOAD_TOO_LARGE, "RETAIL_PROOF_PHOTO_TOO_LARGE", "Ảnh vượt quá 5 MB."));
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart("/api/v1/staff/retail-shipments/ship-1/proof-photos")
+                .file(file).header("Idempotency-Key", "k").with(asActor(staff(21L))))
+            .andExpect(status().isPayloadTooLarge())
+            .andExpect(jsonPath("$.code").value("RETAIL_PROOF_PHOTO_TOO_LARGE"));
+    }
+
+    @Test
+    void theProofPhotoImageIsNeverCached() throws Exception {
+        when(proofPhotos.openForStaff(any(), eq("ship-1"), eq("photo-1")))
+            .thenReturn(new edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.dto.ProofPhotoDtos.Content(
+                "image/jpeg", new java.io.ByteArrayInputStream(new byte[] {9, 8})));
+        mvc.perform(get("/api/v1/staff/retail-shipments/ship-1/proof-photos/photo-1/content").with(asActor(staff(21L))))
+            .andExpect(status().isOk())
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                .string("Cache-Control", org.hamcrest.Matchers.allOf(
+                    org.hamcrest.Matchers.containsString("no-store"), org.hamcrest.Matchers.containsString("private"))))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().contentType("image/jpeg"))
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().bytes(new byte[] {9, 8}));
+
+        // A stored image without a type is still sent, as bytes.
+        when(proofPhotos.openForStaff(any(), eq("ship-1"), eq("photo-2")))
+            .thenReturn(new edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.dto.ProofPhotoDtos.Content(
+                null, new java.io.ByteArrayInputStream(new byte[] {7})));
+        mvc.perform(get("/api/v1/staff/retail-shipments/ship-1/proof-photos/photo-2/content").with(asActor(staff(21L))))
+            .andExpect(status().isOk())
+            .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().contentType("application/octet-stream"));
+
+        when(proofPhotos.openForStaff(any(), eq("ship-1"), eq("photo-x"))).thenThrow(new RetailNotFoundException("x"));
+        mvc.perform(get("/api/v1/staff/retail-shipments/ship-1/proof-photos/photo-x/content").with(asActor(staff(21L))))
+            .andExpect(status().isNotFound());
     }
 }

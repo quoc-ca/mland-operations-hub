@@ -5,6 +5,7 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.service.RetailA
 import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.service.RetailConflictException;
 import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.service.RetailIntegrationUnavailableException;
 import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.service.RetailNotFoundException;
+import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.service.RetailProofPhotoException;
 import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.service.RetailUnauthorizedException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.core.Ordered;
@@ -16,6 +17,7 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 import java.util.UUID;
 
@@ -67,6 +69,18 @@ public class RetailExceptionHandler {
         // The client gets a generic message; the reason stays in the server log for diagnosis.
         log.warn("Retail integration unavailable on {} {}: {}", request.getMethod(), request.getRequestURI(), exception.getMessage());
         return response(HttpStatus.SERVICE_UNAVAILABLE, "RETAIL_INTEGRATION_UNAVAILABLE", "Retail integration is unavailable", request);
+    }
+
+    /** Session 2026-12-19 (FR-08-089): a refused proof photo with its own status and code. */
+    @ExceptionHandler(RetailProofPhotoException.class)
+    ResponseEntity<RetailErrorResponse> proofPhoto(RetailProofPhotoException exception, HttpServletRequest request) {
+        return response(exception.status(), exception.code(), exception.getMessage(), request);
+    }
+
+    /** A proof photo over the multipart limit (5,000,000 bytes) never reaches the service. */
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    ResponseEntity<RetailErrorResponse> tooLarge(MaxUploadSizeExceededException exception, HttpServletRequest request) {
+        return response(HttpStatus.PAYLOAD_TOO_LARGE, "RETAIL_PROOF_PHOTO_TOO_LARGE", "Ảnh vượt quá 5 MB.", request);
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)

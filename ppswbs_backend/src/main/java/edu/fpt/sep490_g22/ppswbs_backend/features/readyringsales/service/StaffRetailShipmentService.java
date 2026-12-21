@@ -47,12 +47,20 @@ public class StaffRetailShipmentService {
     private final RetailShipmentRepository shipments;
     private final GhtkShipmentService ghtk;
     private final StaffContactFacade contacts;
+    private final RetailProofPhotoService proofs;
 
     @org.springframework.beans.factory.annotation.Autowired
-    public StaffRetailShipmentService(RetailShipmentRepository shipments, GhtkShipmentService ghtk, StaffContactFacade contacts) {
+    public StaffRetailShipmentService(RetailShipmentRepository shipments, GhtkShipmentService ghtk, StaffContactFacade contacts,
+                                      RetailProofPhotoService proofs) {
         this.shipments = shipments;
         this.ghtk = ghtk;
         this.contacts = contacts;
+        this.proofs = proofs;
+    }
+
+    /** Tests without proof photos (Session 2026-12-19). */
+    StaffRetailShipmentService(RetailShipmentRepository shipments, GhtkShipmentService ghtk, StaffContactFacade contacts) {
+        this(shipments, ghtk, contacts, null);
     }
 
     /** Tests without staff names (Session 2026-12-11). */
@@ -88,7 +96,7 @@ public class StaffRetailShipmentService {
         requireActiveStaffOrManager(actor);
         RetailShipment shipment = shipments.findByIdAndLocationIdIn(shipmentId, actor.activeLocationIds())
             .orElseThrow(() -> new RetailNotFoundException("Retail shipment does not exist"));
-        return withNames(view(shipment, actor.accountId(), awaitingGhtk(shipment)));
+        return withProofPhotoCounts(withNames(view(shipment, actor.accountId(), awaitingGhtk(shipment))));
     }
 
     /**
@@ -107,11 +115,20 @@ public class StaffRetailShipmentService {
             if (name.isEmpty()) return entry;
             return new StaffRetailShipmentView.HistoryEntry(entry.status(), entry.actorId(), name, entry.note(),
                 entry.createdAt(), entry.previousStatus(), entry.action(), entry.reason(), entry.attemptNumber(),
-                entry.appointmentDate(), entry.appointmentSlot());
+                entry.appointmentDate(), entry.appointmentSlot(), entry.id(), entry.proofPhotoCount());
         }).toList();
         return view.withHistory(history);
     }
 
+
+    /** Session 2026-12-19 (FR-08-092): how many proof photos each step of the shipment has. */
+    private StaffRetailShipmentView withProofPhotoCounts(StaffRetailShipmentView view) {
+        if (proofs == null || view.history() == null) return view;
+        Map<String, Integer> counts = proofs.countsByHistory(view.id());
+        if (counts.isEmpty()) return view;
+        return view.withHistory(view.history().stream().map(entry -> entry.id() == null || !counts.containsKey(entry.id())
+            ? entry : entry.withProofPhotoCount(counts.get(entry.id()))).toList());
+    }
     /**
      * Live GHTK is on and GHTK does not have this order yet (Session 2026-12-11): the simulated number is not a GHTK
      * label, so Staff do not see it as one.
@@ -234,7 +251,7 @@ public class StaffRetailShipmentService {
             .map(entry -> new StaffRetailShipmentView.HistoryEntry(entry.getStatus(), entry.getActorId(),
                 entry.getActorLabel(), entry.getNote(), entry.getCreatedAt(), entry.getPreviousStatus(),
                 entry.getAction(), entry.getReason(), entry.getAttemptNumber(), entry.getAppointmentDate(),
-                entry.getAppointmentSlot() == null ? null : entry.getAppointmentSlot().name()))
+                entry.getAppointmentSlot() == null ? null : entry.getAppointmentSlot().name(), entry.getId(), 0))
             .toList();
         return new StaffRetailShipmentView(shipment.getId(), shipment.getBranchOrder().getId(),
             shipment.getBranchOrderIdentifier(), shipment.getLocationId(), shipment.getFulfilmentMethod(),
