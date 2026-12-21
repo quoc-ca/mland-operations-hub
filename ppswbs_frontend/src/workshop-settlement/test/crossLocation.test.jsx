@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { fakeSession, json, mockFetch, renderRoutes } from '../../test/render';
 import { settlementRoutes } from '../routes';
 import { PROFILE, asRole, useFreshRole } from './helpers';
+import { pickerGrid, slotLabels, slotOf } from '../../test/sessionPicker';
 
 vi.mock('../../shared/auth/RouteAccessGuard', () => import('../../test/passThroughGuard'));
 
@@ -47,8 +48,8 @@ async function verifyBuyer(user) {
 async function pickTarget(user) {
   await user.type(await screen.findByLabelText('Ticket code to change'), 'TK-1');
   await user.click(screen.getByRole('button', { name: 'Show sessions' }));
-  await waitFor(() => expect(document.querySelector('select[name^="to-"]')).toBeTruthy());
-  return (await screen.findAllByRole('combobox')).find(item => item.getAttribute('name') === 'to-TK-1');
+  await waitFor(() => expect(document.querySelector('[data-picker^="to-"]')).toBeTruthy());
+  return pickerGrid('to-TK-1');
 }
 
 describe('Staff ticket change across locations', () => {
@@ -57,11 +58,15 @@ describe('Staff ticket change across locations', () => {
     const user = userEvent.setup();
     renderRoutes(settlementRoutes, { language: 'en', path: '/settlement/ticket-actions?tab=change' });
     const select = await pickTarget(user);
-    const texts = Array.from(select.options).filter(option => option.value).map(option => option.textContent);
-    expect(texts[0]).toMatch(/^Mland Hà Nội – .*3 seats left · 2 changes left$/);
-    expect(texts[1]).toMatch(/^Location 22 – .*5 seats left · 1 change left$/);
+    // The grid shows one branch at a time; the branch list names every location, a missing name by its reference.
+    const branch = document.querySelector('select[name="to-TK-1-branch"]');
+    expect(Array.from(branch.options).map(option => option.textContent)).toEqual(['Mland Hà Nội', 'Location 22']);
+    expect(slotLabels(select)).toEqual([expect.stringMatching(/^Mland Hà Nội – .* · 3 seats left$/)]);
+    await user.selectOptions(branch, 'ref:22');
+    const other = slotLabels(pickerGrid('to-TK-1'));
+    expect(other).toEqual([expect.stringMatching(/^Location 22 – .* · 5 seats left · this session takes one more change only$/)]);
     // A different location never raises a Manager note (FR-059).
-    expect(texts.join(' ')).not.toMatch(/Manager/);
+    expect(other.join(' ')).not.toMatch(/Manager/);
   });
 
   it('lists the target location of a ticket added to the change', async () => {
@@ -69,7 +74,7 @@ describe('Staff ticket change across locations', () => {
     const user = userEvent.setup();
     renderRoutes(settlementRoutes, { language: 'en', path: '/settlement/ticket-actions?tab=change' });
     const select = await pickTarget(user);
-    await user.selectOptions(select, HN);
+    await user.click(slotOf(select, HN));
     await user.click(screen.getByRole('button', { name: 'Add ticket to the change' }));
     expect(await screen.findByText(/TK-1: one session will move to Mland Hà Nội/)).toBeInTheDocument();
   });
@@ -92,9 +97,11 @@ describe('Staff ticket change across locations', () => {
     await user.type(await screen.findByLabelText('Ticket code to change'), 'TK-1');
     await user.click(screen.getByRole('button', { name: 'Show sessions' }));
     await user.click(await screen.findByRole('radio', { name: /Both sessions together/ }));
-    const pair = (await screen.findAllByRole('combobox')).find(item => item.getAttribute('name') === 'pair-TK-1');
-    const label = Array.from(pair.options).find(option => option.value).textContent;
-    expect(label).toMatch(/Mland Hà Nội – .*\(3 seats left, 2 changes left\) → Mland Hà Nội – .*\(5 seats left, 1 change left\)/);
+    // First the new first session, then the second sessions that pair with it.
+    await waitFor(() => expect(pickerGrid('pair-first-TK-1')).toBeTruthy());
+    expect(slotLabels(pickerGrid('pair-first-TK-1'))).toEqual([expect.stringMatching(/^Mland Hà Nội – .* · 3 seats left$/)]);
+    await user.click(slotOf(pickerGrid('pair-first-TK-1'), HN));
+    expect(slotLabels(pickerGrid('pair-TK-1'))).toEqual([expect.stringMatching(/^Mland Hà Nội – .* · 5 seats left · this session takes one more change only$/)]);
   });
 
   it.each([
@@ -110,7 +117,7 @@ describe('Staff ticket change across locations', () => {
     const user = userEvent.setup();
     renderRoutes(settlementRoutes, { language: 'en', path: '/settlement/ticket-actions?tab=change' });
     const select = await pickTarget(user);
-    await user.selectOptions(select, HN);
+    await user.click(slotOf(select, HN));
     await user.click(screen.getByRole('button', { name: 'Add ticket to the change' }));
     await user.type(screen.getByLabelText('Reason (required)'), 'counter');
     await user.type(screen.getByLabelText('Booking code'), 'GRP-1');
