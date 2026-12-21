@@ -758,3 +758,15 @@
     grid-column: 1 / 12;
   }
 }
+
+/* Keep the fixed WhatsApp/Zalo/chat stack (FloatingAiChatButton: 56px wide, about 174px tall, 24px from the
+   bottom-right corner) off the prices and actions: a right gutter beside it and room to scroll past it. */
+.wkc-page {
+  padding-bottom: 200px;
+}
+
+@media (min-width: 769px) {
+  .wkc-page {
+    padding-right: 96px;
+  }
+}
