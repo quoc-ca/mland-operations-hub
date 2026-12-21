@@ -63,3 +63,28 @@
   - `contracts/retail-order-and-fulfillment.openapi.yaml`: `journey` on `RetailOrderHistoryView`, `MemberJourneyStep`
   - `tasks.md`: Phase 16, `T133`
 - **Approved behavior:** "Hành trình đơn hàng" in the Member's order details, newest first, for pickup, GHTK and shop delivery orders, read from what is already recorded (order and payment times, shipment status history, switch, pickup ready and pickup times, cancellation, refunds); no GHTK history table; migration `V241` adds `retail_orders.pickup_ready_at`; no Staff account, Staff name, internal note or GHTK reason code in a step. Does not assert code or tests are complete yet.
+
+## Revision 2026-12-21 — Branch inner-city delivery fee (`T134`)
+
+- **Decision state:** **APPROVED FOR IMPLEMENTATION of `T134`**.
+- **Approved by (Tech Lead):** **Phan Sơn**
+- **Approval date:** `2026-12-21`
+- **Authority / evidence:** Tech Lead approval relayed by Thinh in the implementation session on 2026-12-21 ("Sơn duyệt rồi, làm luôn"). Choices made by Thinh (FE-08 owner) the same day: a fee per branch, 0 VND or more in steps of 1,000 VND with no upper limit (a first 200,000 VND maximum was dropped the same day, V244), custom orders keep the system default.
+- **Approved paths & scope:**
+  - `spec.md`: Session 2026-12-21 (branch inner-city fee), FR-08-096, the amendment note on FR-08-056
+  - `data-model.md`: "Branch inner-city fee (Session 2026-12-21, approved, V243, V244)"
+  - `contracts/retail-order-and-fulfillment.openapi.yaml`: `shopDeliveryFee`, `defaultShopDeliveryFee` on `DeliveryZoneView`; `shopDeliveryFee` on `SaveDeliveryZoneRequest`
+  - `tasks.md`: Phase 17, `T134`
+- **Approved behavior:** the Manager of a branch sets its inner-city fee on "Vùng giao nội thành", saved with the wards; migrations `V243` and `V244`; branches without a fee keep 30,000 VND; quote, preview and acceptance use the branch fee and acceptance refuses a changed fee (`RETAIL_DELIVERY_FEE_CHANGED`); placed orders keep their fee; `custommanufacturing` unchanged. Does not assert code or tests are complete yet.
+
+## Revision 2026-12-21 — "Mua ngay" buys the chosen quantity (`T135`)
+
+- **Decision state:** **APPROVED FOR IMPLEMENTATION of `T135`**.
+- **Approved by (Tech Lead):** **Phan Sơn**
+- **Approval date:** `2026-12-21`
+- **Authority / evidence:** Tech Lead approval relayed by Thinh in the implementation session on 2026-12-21 ("Sơn duyệt rồi, làm luôn"); the FE-02 owners agreed to the change of the "Mua Ngay" button in `AddToCartPanel.jsx` (relayed by Thinh the same day). Choice made by Thinh: after the order the bought quantity is taken off the cart line, an empty line is removed.
+- **Approved paths & scope:**
+  - `spec.md`: Session 2026-12-21 ("Mua ngay" buys the chosen quantity), FR-08-097
+  - `contracts/retail-order-and-fulfillment.openapi.yaml`: `BuyNowQuantity` on `ShippingQuoteRequest`, `BenefitPreviewRequest`, `CreateGroupedCheckoutRequest`
+  - `tasks.md`: Phase 18, `T135`
+- **Approved behavior:** "Mua ngay" checks out exactly the quantity chosen on the product page; the size is added to the cart only when missing; after acceptance the bought quantity is taken off the line and an empty line removed; cart checkout unchanged; no migration. Does not assert code or tests are complete yet.

@@ -22,9 +22,24 @@ public final class RetailDeliveryZoneDtos {
      */
     public record DeliveryZoneView(Long locationId, String provinceCode, String provinceName, Long version,
                                    List<WardView> suggestions, List<WardView> selected, String updatedAt,
-                                   int outdatedWardCount) { }
+                                   int outdatedWardCount, long shopDeliveryFee, long defaultShopDeliveryFee) {
+        /** View without the fee of FR-08-096 (the default 30,000 VND). */
+        public DeliveryZoneView(Long locationId, String provinceCode, String provinceName, Long version,
+                                List<WardView> suggestions, List<WardView> selected, String updatedAt, int outdatedWardCount) {
+            this(locationId, provinceCode, provinceName, version, suggestions, selected, updatedAt, outdatedWardCount,
+                30_000L, 30_000L);
+        }
+    }
 
-    /** Replaces the whole set; {@code expectedVersion} is the version the Manager loaded. */
+    /**
+     * Replaces the whole set; {@code expectedVersion} is the version the Manager loaded. {@code shopDeliveryFee}
+     * (FR-08-096) is the branch's inner-city fee in VND; null keeps the current fee.
+     */
     public record SaveDeliveryZoneRequest(@NotNull Long expectedVersion,
-                                          @NotNull @Size(max = 1000) List<@NotBlank @Size(max = 64) String> communeCodes) { }
+                                          @NotNull @Size(max = 1000) List<@NotBlank @Size(max = 64) String> communeCodes,
+                                          Long shopDeliveryFee) {
+        public SaveDeliveryZoneRequest(Long expectedVersion, List<String> communeCodes) {
+            this(expectedVersion, communeCodes, null);
+        }
+    }
 }

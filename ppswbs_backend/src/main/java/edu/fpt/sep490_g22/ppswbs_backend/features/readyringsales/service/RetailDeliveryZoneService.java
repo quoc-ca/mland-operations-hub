@@ -11,7 +11,6 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.dao.RetailInner
 import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.dto.RetailDeliveryZoneDtos;
 import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.entity.RetailBranchDeliveryZone;
 import edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.entity.RetailInnerCityWard;
-import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,11 +30,36 @@ import java.util.Set;
  * counting until the Manager saves the list again (FR-08-087).
  */
 @Service
-@RequiredArgsConstructor
 public class RetailDeliveryZoneService {
     private final RetailBranchDeliveryZoneRepository zones;
     private final RetailInnerCityWardRepository wards;
     private final AdministrativeDirectoryFacade directory;
+    /** The fee of a branch whose Manager has not set one (FR-08-096): the system default of FR-08-056. */
+    private final long defaultShopDeliveryFee;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public RetailDeliveryZoneService(RetailBranchDeliveryZoneRepository zones, RetailInnerCityWardRepository wards,
+                                     AdministrativeDirectoryFacade directory,
+                                     @org.springframework.beans.factory.annotation.Value("${retail.shop-delivery.fee:30000}") long defaultShopDeliveryFee) {
+        this.zones = zones; this.wards = wards; this.directory = directory;
+        this.defaultShopDeliveryFee = defaultShopDeliveryFee;
+    }
+
+    /** Tests: the default fee of 30,000 VND. */
+    public RetailDeliveryZoneService(RetailBranchDeliveryZoneRepository zones, RetailInnerCityWardRepository wards,
+                                     AdministrativeDirectoryFacade directory) {
+        this(zones, wards, directory, 30_000L);
+    }
+
+    /**
+     * FR-08-096: the inner-city delivery fee the Manager set for the branch, empty when none was set (the caller then
+     * uses the system default).
+     */
+    @Transactional(readOnly = true)
+    public java.util.Optional<Long> storedShopDeliveryFee(Long locationId) {
+        if (locationId == null) return java.util.Optional.empty();
+        return zones.findById(locationId).map(RetailBranchDeliveryZone::getShopDeliveryFee);
+    }
 
     @Transactional(readOnly = true)
     public RetailDeliveryZoneDtos.DeliveryZoneView view(CurrentAccountActor actor, Long locationId) {
@@ -56,6 +80,11 @@ public class RetailDeliveryZoneService {
             throw new RetailConflictException("RETAIL_ZONE_STALE",
                 "Danh sách phường nội thành vừa được người khác thay đổi. Tải lại rồi lưu lại.");
         }
+        Long fee = request.shopDeliveryFee();
+        if (fee != null && !RetailBranchDeliveryZone.validShopDeliveryFee(fee)) {
+            throw new RetailConflictException("RETAIL_ZONE_FEE_INVALID",
+                "Phí giao nội thành phải là bội số của 1.000đ.");
+        }
         Map<String, AdministrativeCommuneFact> provinceWards = wardsOf(zone.getProvinceCode());
         Set<String> codes = new LinkedHashSet<>();
         for (String raw : request.communeCodes()) {
@@ -68,6 +97,7 @@ public class RetailDeliveryZoneService {
         wards.saveAll(codes.stream().map(code -> new RetailInnerCityWard(locationId, code, version)).toList());
         // The bulk delete cleared the persistence context, so the zone is read again before it is changed.
         RetailBranchDeliveryZone current = zones.findById(locationId).orElseThrow();
+        if (fee != null) current.changeShopDeliveryFee(fee); // FR-08-096: new orders only; placed orders keep theirs
         current.recordWardSave(actor.accountId(), Instant.now().truncatedTo(ChronoUnit.MICROS));
         zones.saveAndFlush(current);
         return toView(current);
@@ -141,11 +171,13 @@ public class RetailDeliveryZoneService {
         return new RetailDeliveryZoneDtos.DeliveryZoneView(zone.getLocationId(), zone.getProvinceCode(),
             directory.provinceName(zone.getProvinceCode()).orElse(null), zone.getVersion(),
             suggestions.values().stream().map(fact -> new RetailDeliveryZoneDtos.WardView(fact.code(), fact.name())).toList(),
-            selected, zone.getUpdatedAt() == null ? null : zone.getUpdatedAt().toString(), outdated);
+            selected, zone.getUpdatedAt() == null ? null : zone.getUpdatedAt().toString(), outdated,
+            zone.getShopDeliveryFee() == null ? defaultShopDeliveryFee : zone.getShopDeliveryFee(), defaultShopDeliveryFee);
     }
 
     private RetailDeliveryZoneDtos.DeliveryZoneView noProvince(Long locationId) {
-        return new RetailDeliveryZoneDtos.DeliveryZoneView(locationId, null, null, null, List.of(), List.of(), null, 0);
+        return new RetailDeliveryZoneDtos.DeliveryZoneView(locationId, null, null, null, List.of(), List.of(), null, 0,
+            defaultShopDeliveryFee, defaultShopDeliveryFee);
     }
 
     private static void requireManagerOf(CurrentAccountActor actor, Long locationId) {

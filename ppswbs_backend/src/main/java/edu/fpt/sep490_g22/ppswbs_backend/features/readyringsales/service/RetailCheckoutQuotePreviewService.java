@@ -38,7 +38,7 @@ public class RetailCheckoutQuotePreviewService {
     @Transactional(readOnly = true)
     public CheckoutDtos.ShippingQuoteView quoteShipping(Long memberId, CheckoutDtos.ShippingQuoteRequest request) {
         var cart = carts.findByMemberAccountId(memberId).orElseThrow(() -> new RetailConflictException("Retail cart is empty"));
-        var branch = RetailCartSelection.select(cart, request.cartLineIds()).stream()
+        var branch = RetailCartSelection.select(cart, request.cartLineIds(), request.buyNowQuantity()).stream()
             .filter(line -> request.locationId().equals(line.getLocationId())).toList();
         if (branch.isEmpty()) throw new RetailConflictException("Cart has no line for this branch");
         var facts = readBranchFacts(branch.stream().map(this::branchKey).distinct().sorted().toList());
@@ -55,7 +55,7 @@ public class RetailCheckoutQuotePreviewService {
         Long location = request.locationId();
         String expiresAt = Instant.now().plus(GhtkRetailShippingQuoteAdapter.QUOTE_TTL_MINUTES, ChronoUnit.MINUTES).toString();
         if (RetailDeliveryPolicy.SHOP_DELIVERY.equals(delivery.deliveryMethod(location, saved.provinceCode(), saved.communeCode()))) {
-            String fee = delivery.shopDeliveryFee().toString();
+            String fee = delivery.shopDeliveryFee(location).toString();
             return new CheckoutDtos.ShippingQuoteView(null, location, "VND", fee, fee, expiresAt, true, null,
                 RetailDeliveryPolicy.SHOP_DELIVERY, null);
         }
@@ -83,7 +83,7 @@ public class RetailCheckoutQuotePreviewService {
             .orElseThrow(() -> new RetailConflictException("Retail cart is empty"));
         if (cart.getLines().isEmpty()) throw new RetailConflictException("Retail cart is empty");
         // Only the lines the Member ticked are quoted; the quote items become the checkout's exact contents.
-        List<CartLine> selected = RetailCartSelection.select(cart, request.cartLineIds());
+        List<CartLine> selected = RetailCartSelection.select(cart, request.cartLineIds(), request.buyNowQuantity());
         Map<Long, CheckoutDtos.BranchOrderCheckoutInput> choices = choices(request.branchOrders());
         RetailPaymentMethod paymentMethod = RetailPaymentMethods.parse(request.paymentMethod());
         RetailPaymentMethods.requireAllowed(paymentMethod, choices.values().stream()
@@ -128,7 +128,7 @@ public class RetailCheckoutQuotePreviewService {
             if (RetailDeliveryPolicy.SHOP_DELIVERY.equals(method)) {
                 // Flat fee, no GHTK call (FR-08-056). A GHTK quote id here means the zone changed since the quote.
                 if (choice.shippingQuoteId() != null) throw RetailDeliveryPolicy.methodChanged();
-                derived = new DeliveryChoice(method, null, delivery.shopDeliveryFee(),
+                derived = new DeliveryChoice(method, null, delivery.shopDeliveryFee(location),
                     RetailDeliveryPolicy.requireWindow(choice.deliveryWindow()).name(), saved);
             } else {
                 if (RetailDeliveryPolicy.overGhtkLimit(goodsValue(lines))) throw RetailDeliveryPolicy.pickupOnly();

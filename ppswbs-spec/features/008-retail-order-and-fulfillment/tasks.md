@@ -351,3 +351,44 @@ Design: spec.md Session 2026-12-20 (order journey), data-model.md "Pickup ready 
     tests with MySQL 418 run, 0 failures, 1 skipped (opt-in GHTK), V241 applied on `ppswbs_test`; Vitest
     `orderJourney.test.jsx` 4/4, retail-order + shared 254/254. OpenAPI parses with every `$ref` resolved.
   - Open: Thinh to confirm the copy (ERROR-LOG FE-COPY 2026-12-20); browser trial on the dev data.
+
+## Phase 17: Session 2026-12-21 — Branch inner-city delivery fee (spec FR-08-096) (`APPROVED FOR IMPLEMENTATION T134 — Tech Lead: Phan Sơn`)
+
+Design: spec.md Session 2026-12-21 (branch inner-city fee), data-model.md "Branch inner-city fee" (V243, V244), OpenAPI
+`DeliveryZoneView` / `SaveDeliveryZoneRequest` fee fields.
+
+- [x] T134 Each branch's Manager sets its inner-city fee on "Vùng giao nội thành" (FR-08-096):
+  - Backend: `V243__retail_branch_shop_delivery_fee.sql` (nullable column + CHECK) and
+    `V244__retail_branch_shop_delivery_fee_no_maximum.sql` (no upper limit: 0 or more, multiple of 1,000);
+    `RetailBranchDeliveryZone.shopDeliveryFee`; `RetailDeliveryZoneService` saves the fee with the wards (refuses
+    `RETAIL_ZONE_FEE_INVALID` before any change), returns the fee and the default;
+    `RetailDeliveryPolicy.shopDeliveryFee(locationId)` used by the shipping quote and the checkout preview;
+    acceptance refuses a changed fee (`RETAIL_DELIVERY_FEE_CHANGED`); custom orders keep the system default
+    through `RetailDeliveryZoneLookupAdapter` (unchanged).
+  - Frontend: fee field on `ManagerDeliveryZonePage` (checked before sending, saved with the wards); checkout shows
+    `RETAIL_DELIVERY_FEE_CHANGED` like the other delivery changes; `zone.*` copy in vi and en.
+  - Tests: `RetailDeliveryZoneServiceTest` 15/15, `RetailDeliveryCheckoutTest` 25/25; all `readyringsales` and
+    `fulfilment` tests 432 run, 0 failures, 1 skipped (opt-in GHTK), MySQL ITs with the fee migration on `ppswbs_test`,
+    `ModulithArchitectureTests` 9/9; Vitest `ManagerDeliveryZonePage.test.jsx` 10/10, retail-order + shared
+    259/260 with `memberOrdersCard.test.jsx` passing 17/17 on its own (timeout under load).
+  - Open: Thinh to confirm the copy (ERROR-LOG FE-COPY 2026-12-21); browser trial.
+
+## Phase 18: Session 2026-12-21 — "Mua ngay" buys the chosen quantity (spec FR-08-097) (`APPROVED FOR IMPLEMENTATION T135 — Tech Lead: Phan Sơn`)
+
+Design: spec.md Session 2026-12-21 ("Mua ngay" buys the chosen quantity), OpenAPI `BuyNowQuantity` on
+`ShippingQuoteRequest`, `BenefitPreviewRequest` and `CreateGroupedCheckoutRequest`. No migration.
+
+- [x] T135 "Mua ngay" checks out exactly the chosen quantity (FR-08-097):
+  - Backend: `buyNowQuantity` (1 to 99) on the three requests; `RetailCartSelection.select(cart, ids, buyNowQuantity)`
+    gives the one line with that quantity (`CartLine.forBuyNow`, a copy that is never saved) to the shipping quote,
+    the preview (stock check and quote items) and the local checkout; `RetailCheckoutQuoteValidator` accepts a
+    buy-now quote whose line is still in the cart with any quantity; after acceptance
+    `RetailCartSelection.removeBought` / `removeCheckedOut` take the bought quantity off the line and remove an
+    empty line.
+  - Frontend: `AddToCartPanel` (FE-02, change agreed with its owners) reads the cart and adds the size only when it is
+    not there, then opens checkout with `buyNowQuantity`; `MemberCheckoutPage` shows and sends that quantity
+    (preview, shipping quote, voucher checks, order).
+  - Tests: `RetailCartSelectionTest` 10/10, `RetailCheckoutQuoteValidatorTest` 8/8, `RetailDeliveryCheckoutTest`
+    27/27; Vitest `checkoutDelivery.test.jsx`, `checkoutPayment.test.jsx` and product-management
+    `screens.test.jsx` 83/83.
+  - Open: browser trial (3 in the cart, "Mua ngay" 1 → checkout 1, cart keeps 2).

@@ -73,9 +73,13 @@ public class RetailCheckoutQuoteValidator {
             }
         }
         // The quote may cover only the lines the Member selected; each quoted line must still be in the
-        // cart with the same quantity, while unselected cart lines are allowed to remain.
-        boolean quotedLinesUnchanged = quotedLines.entrySet().stream()
-            .allMatch(entry -> entry.getValue().equals(currentLines.get(entry.getKey())));
+        // cart with the same quantity, while unselected cart lines are allowed to remain. A "Mua ngay" quote
+        // (FR-08-097) is one line still in the cart, quoted with the quantity chosen on the product page.
+        Integer buyNow = request.buyNowQuantity();
+        boolean quotedLinesUnchanged = buyNow == null
+            ? quotedLines.entrySet().stream().allMatch(entry -> entry.getValue().equals(currentLines.get(entry.getKey())))
+            : quotedLines.size() == 1 && quotedLines.entrySet().stream()
+                .allMatch(entry -> entry.getValue().equals(buyNow) && currentLines.containsKey(entry.getKey()));
         if (!choices.isEmpty() || quotedLines.isEmpty() || !quotedLinesUnchanged
             || !saleFacts.keySet().equals(quotedLines.keySet().stream().map(LineKey::variantId).collect(java.util.stream.Collectors.toSet()))
             || !branchFacts.keySet().equals(quotedLines.keySet().stream()

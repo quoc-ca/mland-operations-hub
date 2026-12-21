@@ -129,11 +129,15 @@ export function bestVoucherCode(options) {
   return best;
 }
 
-/** Pickup branch orders for the lines, the body every voucher check uses. */
-export function voucherCheckBase(lines) {
+/**
+ * Pickup branch orders for the lines, the body every voucher check uses. A "Mua ngay" quantity (FR-08-097) is sent
+ * along so the voucher is checked against what is really bought.
+ */
+export function voucherCheckBase(lines, buyNowQuantity = null) {
   const locations = [...new Set(lines.map(line => String(line.locationId)))];
   return {
     branchOrders: locations.map(locationId => ({ locationId: Number(locationId), method: 'PICKUP', shippingQuoteId: null, recipient: null })),
     cartLineIds: lines.map(line => String(line.id)),
+    ...(buyNowQuantity ? { buyNowQuantity } : {}),
   };
 }

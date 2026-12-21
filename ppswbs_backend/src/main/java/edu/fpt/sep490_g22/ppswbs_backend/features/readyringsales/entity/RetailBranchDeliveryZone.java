@@ -18,6 +18,8 @@ import java.time.Instant;
 public class RetailBranchDeliveryZone {
     @Id @Column(name = "location_id") private Long locationId;
     @Column(name = "province_code", nullable = false, length = 64) private String provinceCode;
+    /** The branch's inner-city delivery fee in VND (FR-08-096); null keeps the system default. */
+    @Column(name = "shop_delivery_fee") private Long shopDeliveryFee;
     @Version @Column(nullable = false) private long version;
     @Column(name = "updated_by_account_id") private Long updatedByAccountId;
     @Column(name = "updated_at", nullable = false) private Instant updatedAt;
@@ -29,5 +31,15 @@ public class RetailBranchDeliveryZone {
     /** Marks a Manager save of the ward set; the change also bumps the version that guards the next save. */
     public void recordWardSave(Long accountId, Instant at) {
         this.updatedByAccountId = accountId; this.updatedAt = at;
+    }
+
+    /** FR-08-096: 0 VND or more, a multiple of 1,000 VND (no upper limit, Session 2026-12-21); the caller has checked it. */
+    public void changeShopDeliveryFee(long fee) {
+        if (!validShopDeliveryFee(fee)) throw new IllegalArgumentException("Invalid inner-city delivery fee");
+        this.shopDeliveryFee = fee;
+    }
+
+    public static boolean validShopDeliveryFee(long fee) {
+        return fee >= 0 && fee % 1_000 == 0;
     }
 }

@@ -122,6 +122,49 @@ class RetailDeliveryZoneServiceTest {
         verify(zones).saveAndFlush(zone);
     }
 
+    // FR-08-096, Session 2026-12-21: the branch's own inner-city fee, saved with the wards.
+    @Test
+    void theFeeDefaultsToTheSystemFeeUntilTheManagerSetsOne() {
+        directoryOfHanoi();
+        when(zones.findById(BRANCH)).thenReturn(Optional.of(zone));
+        when(zones.lockById(BRANCH)).thenReturn(Optional.of(zone));
+
+        assertThat(service.view(manager(BRANCH), BRANCH).shopDeliveryFee()).isEqualTo(30_000L);
+        assertThat(service.storedShopDeliveryFee(BRANCH)).isEmpty();
+
+        var saved = service.save(manager(BRANCH), BRANCH, new RetailDeliveryZoneDtos.SaveDeliveryZoneRequest(3L, List.of("W1"), 0L));
+
+        assertThat(saved.shopDeliveryFee()).isZero();
+        assertThat(saved.defaultShopDeliveryFee()).isEqualTo(30_000L);
+        assertThat(service.storedShopDeliveryFee(BRANCH)).contains(0L);
+    }
+
+    @Test
+    void savingWithoutAFeeKeepsTheCurrentOne() {
+        directoryOfHanoi();
+        zone.changeShopDeliveryFee(45_000L);
+        when(zones.lockById(BRANCH)).thenReturn(Optional.of(zone));
+        when(zones.findById(BRANCH)).thenReturn(Optional.of(zone));
+
+        assertThat(service.save(manager(BRANCH), BRANCH, request(3L, "W1")).shopDeliveryFee()).isEqualTo(45_000L);
+    }
+
+    @Test
+    void aNegativeFeeOrOneNotInThousandsIsRefusedBeforeAnythingChanges() {
+        when(zones.lockById(BRANCH)).thenReturn(Optional.of(zone));
+        for (long fee : new long[] {-1_000L, 30_500L, 250_001L}) {
+            assertThatThrownBy(() -> service.save(manager(BRANCH), BRANCH,
+                new RetailDeliveryZoneDtos.SaveDeliveryZoneRequest(3L, List.of("W1"), fee)))
+                .isInstanceOf(RetailConflictException.class)
+                .hasMessage("Phí giao nội thành phải là bội số của 1.000đ.");
+        }
+        verify(wards, never()).deleteByLocation(any());
+        assertThat(zone.getShopDeliveryFee()).isNull();
+        // No upper limit (Session 2026-12-21).
+        assertThat(RetailBranchDeliveryZone.validShopDeliveryFee(250_000L)).isTrue();
+        assertThat(RetailBranchDeliveryZone.validShopDeliveryFee(1_000_000L)).isTrue();
+    }
+
     @Test
     void savingAnEmptySetIsAllowedAndSendsEveryDeliveryToGhtk() {
         directoryOfHanoi();

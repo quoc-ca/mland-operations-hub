@@ -268,6 +268,36 @@ class RetailDeliveryCheckoutTest {
         assertThatCode(() -> policy.requireSameMethodsAtAcceptance(ghtk)).doesNotThrowAnyException();
     }
 
+    // FR-08-096, Session 2026-12-21: the branch's own inner-city fee.
+    @Test
+    void theBranchFeeSetByItsManagerIsQuotedAndCharged() {
+        catalogue(100, 2);
+        innerCity(true);
+        benefits(200);
+        when(zones.storedShopDeliveryFee(BRANCH)).thenReturn(Optional.of(0L));
+
+        assertThat(service.quoteShipping(1L, new CheckoutDtos.ShippingQuoteRequest(BRANCH, recipient(), null)).deliveryFee())
+            .isEqualTo("0");
+        var result = service.preview(1L, preview(delivery(null, null)));
+
+        assertThat(result.shippingTotal()).isEqualTo("0");
+        assertThat(savedQuote().getBranches().getFirst().getShippingCharge()).isEqualTo(BigInteger.ZERO);
+        // Custom orders keep the system fee (Session 2026-12-21).
+        assertThat(policy.shopDeliveryFee()).isEqualTo(BigInteger.valueOf(30000));
+    }
+
+    @Test
+    void acceptanceRefusesWhenTheBranchFeeChangedSincePreview() {
+        var quote = deliveryQuote("SHOP_DELIVERY", null, "ANY_TIME", 200);
+        innerCity(true);
+        when(zones.storedShopDeliveryFee(BRANCH)).thenReturn(Optional.of(45_000L));
+        assertThatThrownBy(() -> policy.requireSameMethodsAtAcceptance(quote))
+            .isInstanceOfSatisfying(RetailConflictException.class,
+                exception -> assertThat(exception.code()).isEqualTo("RETAIL_DELIVERY_FEE_CHANGED"));
+        when(zones.storedShopDeliveryFee(BRANCH)).thenReturn(Optional.of(30_000L));
+        assertThatCode(() -> policy.requireSameMethodsAtAcceptance(quote)).doesNotThrowAnyException();
+    }
+
     @Test
     void acceptanceRefusesAGhtkBranchOverTheLimit() {
         var quote = deliveryQuote("GHTK", "ghtk-1", null, 20_000_001);
@@ -305,6 +335,37 @@ class RetailDeliveryCheckoutTest {
         var ghtk = new RetailOrder(checkout, BRANCH, "GHTK", BigDecimal.TEN, BigDecimal.ONE, BigDecimal.ZERO);
         assertThatThrownBy(() -> ghtk.useDeliveryWindow("ANY_TIME")).isInstanceOf(IllegalArgumentException.class);
         assertThatCode(() -> ghtk.useDeliveryWindow(null)).doesNotThrowAnyException();
+    }
+
+    @Test
+    void buyNowQuotesTheChosenQuantityNotTheCartQuantity() {
+        // The cart already holds 3; "Mua ngay" 1 is priced, checked against stock and quoted as 1 (FR-08-097).
+        catalogue(100, 3);
+        var cart = cart(3);
+        ReflectionTestUtils.setField(cart.getLines().getFirst(), "id", "line-1");
+        when(carts.findByMemberAccountId(1L)).thenReturn(Optional.of(cart));
+        benefits(100);
+
+        var result = service.preview(1L, new CheckoutDtos.BenefitPreviewRequest(new CheckoutDtos.BenefitSelection("NONE", null, "0"),
+            List.of(new CheckoutDtos.BranchOrderCheckoutInput(BRANCH, "PICKUP", null)), List.of("line-1"), null, null, 1));
+
+        assertThat(result.merchandiseSubtotal()).isEqualTo("100");
+        assertThat(savedQuote().getBranches().getFirst().getItems()).singleElement()
+            .satisfies(item -> assertThat(item.getQuantity()).isEqualTo(1));
+        assertThat(cart.getLines().getFirst().getQuantity()).isEqualTo(3);
+    }
+
+    @Test
+    void buyNowOverTheBranchStockIsRefused() {
+        // The cart holds 1; "Mua ngay" 11 is more than the branch has (10).
+        catalogue(100, 1);
+        var cart = cart(1);
+        ReflectionTestUtils.setField(cart.getLines().getFirst(), "id", "line-1");
+        when(carts.findByMemberAccountId(1L)).thenReturn(Optional.of(cart));
+
+        assertThatThrownBy(() -> service.preview(1L, new CheckoutDtos.BenefitPreviewRequest(new CheckoutDtos.BenefitSelection("NONE", null, "0"),
+            List.of(new CheckoutDtos.BranchOrderCheckoutInput(BRANCH, "PICKUP", null)), List.of("line-1"), null, null, 11)))
+            .isInstanceOf(RetailConflictException.class);
     }
 
     // --- fixtures ------------------------------------------------------------------------------------------------

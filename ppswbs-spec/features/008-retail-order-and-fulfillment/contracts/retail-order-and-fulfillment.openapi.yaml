@@ -1091,6 +1091,18 @@ components:
           $ref: '#/components/schemas/CartLineSelection'
         paymentMethod:
           $ref: '#/components/schemas/RetailPaymentMethod'
+        buyNowQuantity:
+          $ref: '#/components/schemas/BuyNowQuantity'
+    BuyNowQuantity:
+      type: integer
+      minimum: 1
+      maximum: 99
+      nullable: true
+      description: >-
+        "Mua ngay" (FR-08-097): with exactly one id in cartLineIds, that cart line is
+        quoted and ordered with this quantity instead of the quantity in the cart; after
+        acceptance this quantity is taken off the line and an empty line is removed.
+        Null checks the selected lines out as they are.
     BranchOrderCheckoutInput:
       type: object
       description: >-
@@ -1166,6 +1178,8 @@ components:
           $ref: '#/components/schemas/CartLineSelection'
         paymentMethod:
           $ref: '#/components/schemas/RetailPaymentMethod'
+        buyNowQuantity:
+          $ref: '#/components/schemas/BuyNowQuantity'
     RetailPaymentMethod:
       type: string
       enum: [VNPAY, CASH_AT_COUNTER]
@@ -1375,6 +1389,8 @@ components:
           $ref: '#/components/schemas/Recipient'
         cartLineIds:
           $ref: '#/components/schemas/CartLineSelection'
+        buyNowQuantity:
+          $ref: '#/components/schemas/BuyNowQuantity'
     Recipient:
       type: object
       required: [name, phone, province, ward, address]
@@ -2418,6 +2434,15 @@ components:
           type: integer
           minimum: 0
           description: Wards saved under an earlier directory version; they no longer count (FR-08-087).
+        shopDeliveryFee:
+          type: integer
+          format: int64
+          minimum: 0
+          description: FR-08-096 - the branch's inner-city fee in VND, the default when the Manager never set one.
+        defaultShopDeliveryFee:
+          type: integer
+          format: int64
+          description: The system default fee (30,000 VND).
     SaveDeliveryZoneRequest:
       type: object
       required: [expectedVersion, communeCodes]
@@ -2432,6 +2457,16 @@ components:
             type: string
             minLength: 1
             maxLength: 64
+        shopDeliveryFee:
+          type: integer
+          format: int64
+          minimum: 0
+          multipleOf: 1000
+          nullable: true
+          description: >-
+            FR-08-096 - the branch's new inner-city fee in VND; null keeps the current one. Any other amount answers
+            409 RETAIL_ZONE_FEE_INVALID. Checkout acceptance answers 409 RETAIL_DELIVERY_FEE_CHANGED when the fee
+            changed since the preview.
     RetailRefundView:
       type: object
       required: [id, branchOrderId, orderCode, locationId, cause, amount, currency, state, createdAt, version]

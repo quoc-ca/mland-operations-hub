@@ -69,7 +69,7 @@ const DELIVERY_WINDOWS = [
   ['ANY_TIME', 'checkout.windowAnyTime', 'checkout.windowAnyTimeHours'],
   ['OFFICE_HOURS', 'checkout.windowOfficeHours', 'checkout.windowOfficeHoursHours'],
 ];
-const DELIVERY_CODES = ['RETAIL_DELIVERY_METHOD_CHANGED', 'RETAIL_DELIVERY_PICKUP_ONLY', 'RETAIL_ADDRESS_CHANGED', 'RETAIL_ADDRESS_REQUIRED'];
+const DELIVERY_CODES = ['RETAIL_DELIVERY_METHOD_CHANGED', 'RETAIL_DELIVERY_FEE_CHANGED', 'RETAIL_DELIVERY_PICKUP_ONLY', 'RETAIL_ADDRESS_CHANGED', 'RETAIL_ADDRESS_REQUIRED'];
 
 /**
  * Why a saved address cannot be used for GHTK, or '' when it can. Same rule as the server's checkout check
@@ -114,6 +114,10 @@ function CheckoutContent() {
   // Lines ticked on the cart page; null (direct visit) keeps the whole-cart checkout.
   const cartLineIds = Array.isArray(location.state?.cartLineIds) && location.state.cartLineIds.length ? location.state.cartLineIds.map(String) : null;
   const lineFilter = cartLineIds ? new Set(cartLineIds) : null;
+  // "Mua ngay" (FR-08-097): the one line is bought with the quantity chosen on the product page, not the cart's.
+  const stateBuyNow = Number(location.state?.buyNowQuantity);
+  const buyNowQuantity = cartLineIds?.length === 1 && Number.isInteger(stateBuyNow) && stateBuyNow >= 1 && stateBuyNow <= 99 ? stateBuyNow : null;
+  const buyNowBody = buyNowQuantity ? { buyNowQuantity } : {};
   // Voucher/points chosen on the cart page arrive via router state; the checkout still recalculates them.
   const [selection, setSelection] = useState(() => {
     const fromCart = location.state?.benefitSelection;
@@ -155,7 +159,9 @@ function CheckoutContent() {
 
   const groups = useMemo(() => {
     const byLocation = new Map();
-    (cart.data?.lines || []).filter(line => !lineFilter || lineFilter.has(String(line.id))).forEach(line => byLocation.set(line.locationId, [...(byLocation.get(line.locationId) || []), line]));
+    (cart.data?.lines || []).filter(line => !lineFilter || lineFilter.has(String(line.id)))
+      .map(line => (buyNowQuantity ? { ...line, quantity: buyNowQuantity } : line))
+      .forEach(line => byLocation.set(line.locationId, [...(byLocation.get(line.locationId) || []), line]));
     return [...byLocation.entries()].map(([locationId, lines]) => ({ locationId, lines }));
   }, [cart.data, location.state]); // eslint-disable-line react-hooks/exhaustive-deps
   // Opening the page shows the default address (Shopee-style); "Thay đổi" picks another saved address.
@@ -197,7 +203,7 @@ function CheckoutContent() {
   const voucherSubtotal = groups.reduce((sum, group) => group.lines.reduce((acc, line) => acc + (line.indicativePrice == null ? 0n : BigInt(line.indicativePrice) * BigInt(line.quantity)), sum), 0n).toString();
 
   // Real FE-06 saving of each saved voucher for these lines, the same check the cart uses.
-  const voucherOptions = useVoucherOptions(api, savedVouchers, voucherCheckBase(groups.flatMap(group => group.lines)));
+  const voucherOptions = useVoucherOptions(api, savedVouchers, voucherCheckBase(groups.flatMap(group => group.lines), buyNowQuantity));
   // Opened by "Mua Ngay" (no choice from the cart): pick the best voucher once, as the cart does (Session 2026-11-16).
   // A choice brought from the cart, or one the Member makes here, is never overridden.
   const autoPickVoucher = useRef(!location.state?.benefitSelection);
@@ -209,7 +215,7 @@ function CheckoutContent() {
   }, [voucherOptions]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Totals refresh by themselves whenever address, delivery, voucher, points or payment method change.
-  const previewBody = { selection: selectionBody, branchOrders, paymentMethod, ...(cartLineIds ? { cartLineIds } : {}) };
+  const previewBody = { selection: selectionBody, branchOrders, paymentMethod, ...(cartLineIds ? { cartLineIds } : {}), ...buyNowBody };
   const quoteKey = JSON.stringify(previewBody);
   const latestKey = useRef(quoteKey);
   latestKey.current = quoteKey;
@@ -238,7 +244,7 @@ function CheckoutContent() {
     }
     setShippingMessage('');
     setShippingQuotes(current => { const next = { ...current }; delete next[locationId]; return next; });
-    const result = await shippingCommand.run(() => api.quoteShipping({ locationId: Number(locationId), recipient: to, ...(cartLineIds ? { cartLineIds } : {}) }));
+    const result = await shippingCommand.run(() => api.quoteShipping({ locationId: Number(locationId), recipient: to, ...(cartLineIds ? { cartLineIds } : {}), ...buyNowBody }));
     if (!result.ok) {
       if (isEmailNotVerifiedError(result.error)) openVerificationRequiredNotice({ accountId: profile?.id });
       return null;
@@ -355,7 +361,7 @@ function CheckoutContent() {
   };
   const placeOrder = async () => {
     setConflictNotice(null);
-    const result = await createCommand.run(key => api.createCheckout({ branchOrders, benefitPreviewId: quote.previewId, benefitSelection: selectionBody, benefitTermsAccepted: true, paymentMethod, ...(cartLineIds ? { cartLineIds } : {}) }, key));
+    const result = await createCommand.run(key => api.createCheckout({ branchOrders, benefitPreviewId: quote.previewId, benefitSelection: selectionBody, benefitTermsAccepted: true, paymentMethod, ...(cartLineIds ? { cartLineIds } : {}), ...buyNowBody }, key));
     if (result.ok) {
       setConflictNotice(null);
       setCheckout(result.result);

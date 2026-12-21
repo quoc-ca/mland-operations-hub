@@ -398,6 +398,22 @@ cycle, so the branch order keeps its own time.
 - The journey itself is not stored: it is read from the order, the checkout, the
   shipment status history and the refund requests (FR-08-095).
 
+### Branch inner-city fee (Session 2026-12-21, approved, V243, V244)
+
+FR-08-096: each branch's own `SHOP_DELIVERY` fee, set by its Manager beside the
+inner-city wards.
+
+- `retail_branch_delivery_zones.shop_delivery_fee BIGINT NULL`, CHECK 0 or more and
+  a multiple of 1,000 (V244 dropped the first 200,000 maximum of V243). NULL means the system default
+  (`retail.shop-delivery.fee`, 30,000 VND). Saved in the same request and
+  version check as the wards.
+- The fee stays frozen on each quote branch and branch order as before;
+  acceptance compares the quote's fee with the branch's current fee.
+- Custom orders read the system default through `RetailDeliveryZoneLookupPort`,
+  unchanged.
+- Upgrade: a nullable column only; every branch keeps 30,000 VND until its
+  Manager saves a fee.
+
 ### Proposed endpoints
 
 | Actor | Method and path | Purpose |
