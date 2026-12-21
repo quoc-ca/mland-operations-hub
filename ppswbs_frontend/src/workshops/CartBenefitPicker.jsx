@@ -4,7 +4,11 @@ import { messages } from '../features/loyalty-promotion/ui/messages';
 import { messages as workshopMessages } from './messages';
 import { reasonTexts } from '../features/loyalty-promotion/ui/checkout/BenefitSelector';
 import { VoucherTicketCard } from '../shared/ui/VoucherTicketCard';
+import { big, unitDiscount } from '../features/loyalty-promotion/domain/productOffers';
 import '../features/retail-order/ui/readyringsales.css';
+
+// No quote yet: rank by the voucher's own ceiling (its cap, or its fixed amount).
+const UNKNOWN_BASE = 10n ** 15n;
 
 const isWhole = value => /^(0|[1-9][0-9]*)$/.test(String(value ?? ''));
 const wholeOf = value => (isWhole(value) ? String(value) : null);
@@ -143,12 +147,23 @@ export function CartBenefitPicker({ selection, onChange, savedVouchers = [], off
     setPickerOpen(false);
   };
 
-  // Put matched code on top when found
-  const orderedSuggestions = [...suggestions].sort((a, b) => {
-    if (searchNotice?.ok && a.code === draftCode && b.code !== draftCode) return -1;
-    if (searchNotice?.ok && b.code === draftCode && a.code !== draftCode) return 1;
-    return 0;
-  });
+  // Order: a code just found, then the applied voucher, then the largest estimated discount on this quote.
+  // The estimate only sorts the list; the server quote still decides what a voucher takes off (FR-033).
+  const quoteBase = quote ? (big(quote.grossVnd) ?? 0n) - (big(quote.autoDiscountVnd) ?? 0n) : null;
+  const estimateBase = quoteBase !== null && quoteBase > 0n ? quoteBase : UNKNOWN_BASE;
+  const estimateOf = code => (offerByCode[code] ? unitDiscount(offerByCode[code], estimateBase) : 0n);
+  const appliedCode = voucherChosen ? selection.voucherCode : '';
+  const rankOf = code => {
+    if (searchNotice?.ok && code === draftCode) return 0;
+    if (code === appliedCode) return 1;
+    return 2;
+  };
+  const orderedSuggestions = suggestions
+    .map((item, index) => ({ item, index, rank: rankOf(item.code), estimate: estimateOf(item.code) }))
+    .sort((a, b) => (a.rank - b.rank)
+      || (a.estimate === b.estimate ? 0 : (a.estimate > b.estimate ? -1 : 1))
+      || (a.index - b.index))
+    .map(entry => entry.item);
 
   return (
     <section className="retail-benefits wkc-benefits" aria-label={tw('benefit.aria')}>
