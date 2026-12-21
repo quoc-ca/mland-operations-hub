@@ -285,7 +285,8 @@ public class TicketMlandRemedyService {
                 throw new WorkshopSettlementAuthorizationException("NOT_GROUP_OWNER");
             }
         } else if (actor != null && (actor.role() == ActorRole.STAFF || actor.role() == ActorRole.MANAGER)) {
-            authorization.requireManagerOrStaff(actor, ctx.locationReference());
+            // FR-043 + owner decision 2026-11-06: an in-scope Staff member also needs an assignment to a session of the booking.
+            authorization.requireManagerOrAssignedStaff(actor, ctx.locationReference(), ctx.lineReference());
         }
         SettlementTicketMlandRemedy remedy = remedyRepository.findByTicketCodeAndOutcome(ticket, "PENDING_ANSWER")
                 .or(() -> remedyRepository.findByTicketCodeOrderByCreatedAtDesc(ticket).stream().findFirst())
@@ -493,8 +494,9 @@ public class TicketMlandRemedyService {
             channel = "ONLINE";
             buyerProof = "MEMBER_OWNER";
         } else if (actor != null && (actor.role() == ActorRole.STAFF || actor.role() == ActorRole.MANAGER)) {
-            // T116, FR-002/FR-051: active account and, for Staff, the ticket's location in scope.
-            authorization.requireManagerOrStaff(actor, ctx.locationReference());
+            // T116, FR-002/FR-051, FR-043: active account and, for Staff, the ticket's location in scope and an assignment
+            // to a session of the booking (owner decision 2026-11-06).
+            authorization.requireManagerOrAssignedStaff(actor, ctx.locationReference(), ctx.lineReference());
             if (request.buyerVerificationReference() == null || request.buyerVerificationReference().isBlank()) {
                 throw new WorkshopSettlementAuthorizationException("BUYER_VERIFICATION_REQUIRED");
             }

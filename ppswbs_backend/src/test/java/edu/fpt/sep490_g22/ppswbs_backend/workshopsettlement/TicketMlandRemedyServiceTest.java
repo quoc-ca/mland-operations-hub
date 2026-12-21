@@ -403,6 +403,7 @@ class TicketMlandRemedyServiceTest {
 
         String bvr = "bvr-" + "b".repeat(20);
         CurrentAccountActor staffActor = new CurrentAccountActor(888L, ActorRole.STAFF, ActorStatus.ACTIVE, true, List.of(1L));
+        when(operations.staffAssignedToBooking(888L, "LINE-1")).thenReturn(true);
         TicketRemedyAnswerRequestDto request = new TicketRemedyAnswerRequestDto(TicketRemedyAnswer.REFUND, bvr);
 
         TicketRemedyAnswerResponseDto response = service.answerOffer(
@@ -469,6 +470,28 @@ class TicketMlandRemedyServiceTest {
         CurrentAccountActor suspended = new CurrentAccountActor(888L, ActorRole.STAFF, ActorStatus.SUSPENDED, true, List.of(1L));
         assertThatThrownBy(() -> service.answerOffer(TICKET_CODE, request, IDEMPOTENCY_KEY, "CORR", suspended))
                 .isInstanceOf(WorkshopSettlementAuthorizationException.class);
+
+        verify(booking, never()).consumeBuyerProof(any());
+        verify(bankRefunds, never()).openRemainder(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("FR-043: Staff in the ticket's location but not assigned to a session of the booking may neither read nor answer")
+    void staffInScopeButNotAssigned_isRefusedForReadAndAnswer() {
+        TicketFolioContext ctx = createContext(TICKET_CODE, OPS_TICKET_REF, 0L, "L1-T1");
+        when(booking.getTicketFolioContext(TICKET_CODE)).thenReturn(Optional.of(ctx));
+        SettlementTicketMlandRemedy offer = createPendingRemedy(TICKET_CODE, Instant.now().plus(48, ChronoUnit.HOURS));
+        lenient().when(remedyRepository.findByTicketCodeAndOutcome(TICKET_CODE, "PENDING_ANSWER")).thenReturn(Optional.of(offer));
+        when(operations.staffAssignedToBooking(888L, "LINE-1")).thenReturn(false);
+        CurrentAccountActor unassigned = new CurrentAccountActor(888L, ActorRole.STAFF, ActorStatus.ACTIVE, true, List.of(1L));
+        TicketRemedyAnswerRequestDto request = new TicketRemedyAnswerRequestDto(TicketRemedyAnswer.REFUND, "bvr-" + "d".repeat(20));
+
+        assertThatThrownBy(() -> service.getOffer(TICKET_CODE, unassigned))
+                .isInstanceOf(WorkshopSettlementAuthorizationException.class)
+                .hasMessageContaining("SESSION_ASSIGNMENT_REQUIRED");
+        assertThatThrownBy(() -> service.answerOffer(TICKET_CODE, request, IDEMPOTENCY_KEY, "CORR", unassigned))
+                .isInstanceOf(WorkshopSettlementAuthorizationException.class)
+                .hasMessageContaining("SESSION_ASSIGNMENT_REQUIRED");
 
         verify(booking, never()).consumeBuyerProof(any());
         verify(bankRefunds, never()).openRemainder(any(), any(), any(), any(), any());
