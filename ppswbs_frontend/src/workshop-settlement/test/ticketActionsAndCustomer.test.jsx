@@ -6,6 +6,7 @@ import { fakeSession, json, mockFetch, renderRoutes } from '../../test/render';
 import { settlementRoutes } from '../routes';
 import { saveGuestContact } from '../../workshops/guestContactSession';
 import { PROFILE, asRole, useFreshRole } from './helpers';
+import { closedSlot, openSlot, pickerGrid } from '../../test/sessionPicker';
 
 vi.mock('../../shared/auth/RouteAccessGuard', () => import('../../test/passThroughGuard'));
 
@@ -34,9 +35,8 @@ const optionsOf = (code, over = {}) => json(200, {
 async function addTicketToChange(user, code) {
   await user.type(screen.getByLabelText('Ticket code to change'), code);
   await user.click(screen.getByRole('button', { name: 'Show sessions' }));
-  await waitFor(() => expect(document.querySelector('select[name^="to-"]')).toBeTruthy());
-  const toSelect = (await screen.findAllByRole('combobox')).find(item => item.getAttribute('name') === `to-${code}`);
-  await user.selectOptions(toSelect, Array.from(toSelect.options).find(option => option.value && !option.disabled).value);
+  await waitFor(() => expect(document.querySelector('[data-picker^="to-"]')).toBeTruthy());
+  await user.click(openSlot(pickerGrid(`to-${code}`)));
   await user.click(screen.getByRole('button', { name: 'Add ticket to the change' }));
 }
 
@@ -98,19 +98,17 @@ describe('Staff ticket cancellation and change', () => {
     renderRoutes(settlementRoutes, { language: 'en', path: '/settlement/ticket-actions?tab=change' });
     await user.type(await screen.findByLabelText('Ticket code to change'), 'TK-1');
     await user.click(screen.getByRole('button', { name: 'Show sessions' }));
-    await waitFor(() => expect(document.querySelector('select[name^="to-"]')).toBeTruthy());
-    const full = (await screen.findAllByRole('combobox')).find(item => item.getAttribute('name') === 'to-TK-1');
-    expect(Array.from(full.options).find(option => option.value && option.disabled)).toBeTruthy();
+    await waitFor(() => expect(document.querySelector('[data-picker^="to-"]')).toBeTruthy());
+    expect(closedSlot(pickerGrid('to-TK-1'))).toBeTruthy();
     expect(screen.getByText(/Full/)).toBeInTheDocument();
 
     await user.clear(screen.getByLabelText('Ticket code to change'));
     await user.type(screen.getByLabelText('Ticket code to change'), 'TK-2');
     await user.click(screen.getByRole('button', { name: 'Show sessions' }));
-    await waitFor(() => expect(document.querySelector('select[name^="to-"]')).toBeTruthy());
+    await waitFor(() => expect(document.querySelector('[data-picker^="to-"]')).toBeTruthy());
     expect(await screen.findByText(/4 seats left/)).toBeInTheDocument();
     expect(screen.getByText(/Needs approval by Staff or a Manager/)).toBeInTheDocument();
-    const second = (await screen.findAllByRole('combobox')).find(item => item.getAttribute('name') === 'to-TK-2');
-    await user.selectOptions(second, Array.from(second.options).find(option => option.value && !option.disabled).value);
+    await user.click(openSlot(pickerGrid('to-TK-2')));
     expect(screen.getByRole('note')).toHaveTextContent('queued');
   });
 
@@ -363,6 +361,17 @@ describe('Customer Mland remedy page', () => {
     const post = calls.find(call => call.method === 'POST');
     expect(post.body).toEqual({ answer: 'REFUND' });
     expect(post.headers.Authorization).toBe('Bearer test-token');
+  });
+
+  it.each(['STAFF', 'MANAGER'])('tells a %s that they answer for the buyer and refund to the buyer account (FR-043)', async role => {
+    mockFetch({
+      'GET /api/v1/accounts/me/profile': json(200, { role }),
+      'GET /api/v1/workshop-tickets/TK-1/mland-remedy': json(200, OFFER),
+    });
+    renderRoutes(settlementRoutes, { language: 'vi', path: '/workshop-tickets/TK-1/remedy' });
+    expect(await screen.findByRole('radio', { name: /tài khoản ngân hàng của người mua/ })).toBeInTheDocument();
+    expect(screen.getByText(/Bạn đang trả lời thay người mua tại quầy/)).toBeInTheDocument();
+    expect(screen.queryByText(/của tôi/)).not.toBeInTheDocument();
   });
 
   it('explains a replacement session that just filled up and keeps the choice open', async () => {

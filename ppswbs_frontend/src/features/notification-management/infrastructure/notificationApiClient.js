@@ -37,6 +37,31 @@ export function notificationApiClient(request) {
         }
       ),
 
+    // FR-039: permanently delete a never-activated, unreferenced draft (§1.7)
+    deleteDraftVersion: (code, versionNumber) =>
+      request(
+        `/api/v1/notification-templates/${enc(code)}/versions/${enc(versionNumber)}`,
+        {
+          method: 'DELETE',
+        }
+      ),
+
+    // FR-040: send one test email to the signed-in account's own email (§1.8)
+    testSendVersion: (code, versionNumber, body) =>
+      request(
+        `/api/v1/notification-templates/${enc(code)}/versions/${enc(versionNumber)}/test-send`,
+        {
+          method: 'POST',
+          body,
+        }
+      ),
+
+    // FR-041: create a new draft copying the system default v1 (§1.9)
+    restoreDefaultVersion: (code) =>
+      request(`/api/v1/notification-templates/${enc(code)}/restore-default`, {
+        method: 'POST',
+      }),
+
     previewTemplate: (code, body) =>
       request(`/api/v1/notification-templates/${enc(code)}/preview`, {
         method: 'POST',

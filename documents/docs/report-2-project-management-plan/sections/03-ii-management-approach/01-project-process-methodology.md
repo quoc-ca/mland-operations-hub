@@ -12,7 +12,7 @@ The team applies the **Iterative and Incremental** development model. After init
 | Planning | Select the features and tasks for the iteration; each feature has one owner. | Iteration scope and task list |
 | Requirements | Write or update the feature specification and clarify open rules with Mland. | Approved feature spec, SRS update |
 | Analysis & design | Design the data model, API contracts, and screens. | SDS update |
-| Implementation | Code and unit-test each task on the member's branch; merge into `develop` through a reviewed pull request. | Code package, unit test report |
+| Implementation | Code and unit-test each task on the member's branch; merge into `develop` through a pull request. | Code package, unit test report |
 | Testing | Run integration and end-to-end tests on the merged build. | Integration test report |
 | Evaluation | Demonstrate the increment and record feedback for the next iteration. | Feedback, updated backlog |
-| Deployment | Merge `develop` into `main` and deploy the release to the demo server. | Software package version |
+| Deployment | Deploy the `develop` build to the demo server. | Software package version |

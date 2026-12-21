@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import CartTabs from '../shared/ui/CartTabs';
 import { createBookingGroup, listWorkshopLocations, quoteWorkshopCart } from '../api/workshops';
-import { CartBenefitPicker, usableOffers } from './CartBenefitPicker';
+import { CartBenefitPicker, usableOffers, voucherNameOf } from './CartBenefitPicker';
 import { contactForRequest, EMPTY_CONTACT, splitPhone, validateBookingContact } from './contactValidation';
 import { CartQuotePanel } from './CartQuotePanel';
 import { CartQuoteDialog } from './CartQuoteDialog';
@@ -51,6 +51,8 @@ const describe = error => {
   return {
     code: error?.code || 'CLIENT_ERROR',
     messageKey: known ? `cart.err.${error.code}` : (text ? null : 'cart.err.default'),
+    // A known refusal says what to do; the support code only helps with an unexpected one.
+    known,
     message: text,
     correlationId: error?.correlationId || null,
   };
@@ -415,8 +417,9 @@ export function WorkshopCartPage() {
     setAvailabilityReload(count => count + 1);
   };
 
-  const requestQuote = async (selectionOverride) => {
-    if (selectedLines.length === 0) return;
+  const requestQuote = async (selectionOverride, linesOverride) => {
+    const quotedLines = linesOverride || selectedLines;
+    if (quotedLines.length === 0) return;
     if (bookingMode === 'MEMBER') {
       const verified = await ensureVerifiedEmail({
         knownEmailVerified: profile?.emailVerified,
@@ -434,7 +437,7 @@ export function WorkshopCartPage() {
     try {
       const authorization = await memberAuthorization();
       const result = await quoteWorkshopCart({
-        lines: cartQuoteLines(selectedLines),
+        lines: cartQuoteLines(quotedLines),
         benefitSelection: bookingMode === 'MEMBER' ? (selectionOverride || benefitSelection) : undefined,
         authorization: authorization || undefined,
       });
@@ -485,6 +488,20 @@ export function WorkshopCartPage() {
       setQuoteError(describe(error));
       markFailingLines(error);
     }
+  };
+
+  // FR-031: after a refused hold the customer may keep the other ticked lines: the marked lines are unticked (they stay
+  // in the cart) and the rest is quoted again, so the new amounts are seen before anything is held.
+  const failingIds = failingLines.map(index => lines[index]?.lineId).filter(Boolean);
+  const keptLines = selectedLines.filter(line => !failingIds.includes(line.lineId));
+  const dropFailingLines = () => {
+    setSelectedIds(ids => ids.filter(id => !failingIds.includes(id)));
+    requestQuote(undefined, keptLines);
+  };
+  const failingLabelOf = index => {
+    const line = lines[index];
+    if (!line) return '';
+    return [line.packageName, ...sessionLabelsOf(line)].filter(Boolean).join(', ');
   };
 
   const confirm = async () => {
@@ -824,6 +841,7 @@ export function WorkshopCartPage() {
         <CartQuotePanel
           quote={quote}
           autoDiscountName={quotedAutoDiscountLabel(quote, publicPrograms, format)}
+          voucherName={benefitSelection.choice === 'VOUCHER' ? voucherNameOf(benefitSelection.voucherCode, savedVouchers, workshopOffers) : ''}
           contact={contact}
           onContactChange={setContact}
           onConfirm={confirm}
@@ -832,6 +850,8 @@ export function WorkshopCartPage() {
           validationErrors={validationErrors}
           failingLines={failingLines}
           failingCode={failingCode}
+          failingLabelOf={failingLabelOf}
+          onDropFailing={failingIds.length > 0 && keptLines.length > 0 ? dropFailingLines : null}
           onCancel={invalidateQuote}
           branchNameOf={line => {
             const picked = selectedLines[line.lineIndex];

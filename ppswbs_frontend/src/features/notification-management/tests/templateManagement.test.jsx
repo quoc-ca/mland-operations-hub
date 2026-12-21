@@ -17,6 +17,9 @@ const mockApi = {
   updateDraftVersion: vi.fn(),
   activateVersion: vi.fn(),
   previewTemplate: vi.fn(),
+  deleteDraftVersion: vi.fn(),
+  testSendVersion: vi.fn(),
+  restoreDefaultVersion: vi.fn(),
 };
 
 vi.mock('../application/useNotificationApi', () => ({
@@ -245,5 +248,148 @@ describe('Template Management UI', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Nội dung Plain Text' }));
     expect(screen.getByText('Chào Nguyễn Văn A')).toBeInTheDocument();
   });
-});
 
+  const renderDetail = () =>
+    render(
+      <MemoryRouter initialEntries={['/admin/notifications/templates/BOOKING_CONFIRMED']}>
+        <Routes>
+          <Route path="/admin/notifications/templates/:code" element={<TemplateDetailView />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+  it('deletes a never-activated draft after confirmation (FR-039)', async () => {
+    mockApi.getTemplate.mockResolvedValue(sampleDetail);
+    mockApi.deleteDraftVersion.mockResolvedValue(undefined);
+    renderDetail();
+
+    expect(await screen.findByText('v3')).toBeInTheDocument();
+    // Only the draft row offers deletion; the ACTIVE v2 does not.
+    const deleteButtons = screen.getAllByRole('button', { name: 'Xóa bản nháp' });
+    expect(deleteButtons).toHaveLength(1);
+
+    fireEvent.click(deleteButtons[0]);
+    expect(screen.getByText('Xóa bản nháp v3')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Xóa vĩnh viễn' }));
+
+    await waitFor(() => {
+      expect(mockApi.deleteDraftVersion).toHaveBeenCalledWith('BOOKING_CONFIRMED', 3);
+    });
+    expect(await screen.findByText('Đã xóa bản nháp v3.')).toBeInTheDocument();
+    expect(mockApi.getTemplate).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows the server refusal and reloads when a draft cannot be deleted', async () => {
+    mockApi.getTemplate.mockResolvedValue(sampleDetail);
+    mockApi.deleteDraftVersion.mockRejectedValue(
+      Object.assign(new Error('Version 3 is used by a notification request and cannot be deleted.'), { status: 409 })
+    );
+    renderDetail();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Xóa bản nháp' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Xóa vĩnh viễn' }));
+
+    expect(await screen.findByText(/cannot be deleted/)).toBeInTheDocument();
+    await waitFor(() => expect(mockApi.getTemplate).toHaveBeenCalledTimes(2));
+  });
+
+  it('hides delete for a draft that was activated before', async () => {
+    mockApi.getTemplate.mockResolvedValue({
+      ...sampleDetail,
+      versions: [{ ...sampleDetail.versions[0], activatedAt: '2026-11-07T10:00:00Z' }, sampleDetail.versions[1]],
+    });
+    renderDetail();
+
+    expect(await screen.findByText('v3')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Xóa bản nháp' })).not.toBeInTheDocument();
+  });
+
+  it('restores the default as a new draft without activating it (FR-041)', async () => {
+    mockApi.getTemplate.mockResolvedValue(sampleDetail);
+    mockApi.restoreDefaultVersion.mockResolvedValue({ versionNumber: 4, status: 'DRAFT' });
+    renderDetail();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Khôi phục mặc định' }));
+    expect(screen.getByText('Khôi phục nội dung mặc định')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Tạo bản nháp từ mặc định' }));
+
+    await waitFor(() => {
+      expect(mockApi.restoreDefaultVersion).toHaveBeenCalledWith('BOOKING_CONFIRMED');
+    });
+    expect(await screen.findByText(/Đã tạo bản nháp v4 từ nội dung mặc định/)).toBeInTheDocument();
+    expect(mockApi.activateVersion).not.toHaveBeenCalled();
+  });
+
+  it('offers no restore, delete or test send for an EXTERNAL template', async () => {
+    mockApi.getTemplate.mockResolvedValue({ ...sampleDetail, lifecycleStatus: 'EXTERNAL' });
+    renderDetail();
+
+    expect(await screen.findByText('v3')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Khôi phục mặc định' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Xóa bản nháp' })).not.toBeInTheDocument();
+  });
+
+  it('sends a test with the current sample data and shows the masked recipient (FR-040)', async () => {
+    const onPreview = vi.fn().mockResolvedValue({ renderedSubject: 'S', renderedHtml: '<p>H</p>', renderedPlainText: 'T' });
+    const onTestSend = vi.fn().mockResolvedValue({ versionNumber: 3, recipientMasked: 'm***r@example.com' });
+
+    render(
+      <TemplatePreviewModal
+        isOpen={true}
+        onClose={vi.fn()}
+        template={sampleDetail}
+        versionNumber={3}
+        onPreview={onPreview}
+        onTestSend={onTestSend}
+      />
+    );
+    await waitFor(() => expect(onPreview).toHaveBeenCalled());
+    expect(screen.getByText(/chỉ gửi tới email đăng nhập của bạn/)).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('bookingCode'), { target: { value: 'BK-TEST-1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Gửi thử tới email của tôi' }));
+
+    await waitFor(() => {
+      expect(onTestSend).toHaveBeenCalledWith(3, expect.objectContaining({ bookingCode: 'BK-TEST-1' }));
+    });
+    expect(await screen.findByText('Đã gửi thử tới m***r@example.com.')).toBeInTheDocument();
+  });
+
+  it('explains the hourly limit when a test send answers 429', async () => {
+    const onPreview = vi.fn().mockResolvedValue({ renderedSubject: 'S', renderedHtml: '', renderedPlainText: '' });
+    const onTestSend = vi.fn().mockRejectedValue(Object.assign(new Error('rate'), { status: 429 }));
+
+    render(
+      <TemplatePreviewModal
+        isOpen={true}
+        onClose={vi.fn()}
+        template={sampleDetail}
+        versionNumber={3}
+        onPreview={onPreview}
+        onTestSend={onTestSend}
+      />
+    );
+    await waitFor(() => expect(onPreview).toHaveBeenCalled());
+    fireEvent.click(screen.getByRole('button', { name: 'Gửi thử tới email của tôi' }));
+
+    expect(
+      await screen.findByText('Bạn đã gửi thử quá 10 lần trong 60 phút. Vui lòng thử lại sau.')
+    ).toBeInTheDocument();
+  });
+
+  it('hides test send in the preview of an EXTERNAL template', async () => {
+    const onPreview = vi.fn().mockResolvedValue({ renderedSubject: 'S', renderedHtml: '', renderedPlainText: '' });
+    render(
+      <TemplatePreviewModal
+        isOpen={true}
+        onClose={vi.fn()}
+        template={{ ...sampleDetail, lifecycleStatus: 'EXTERNAL' }}
+        versionNumber={3}
+        onPreview={onPreview}
+        onTestSend={vi.fn()}
+      />
+    );
+    await waitFor(() => expect(onPreview).toHaveBeenCalled());
+    expect(screen.queryByRole('button', { name: 'Gửi thử tới email của tôi' })).not.toBeInTheDocument();
+  });
+});

@@ -34,6 +34,8 @@ public interface NotificationRequestRepository extends JpaRepository<Notificatio
            "ORDER BY r.id ASC")
     List<NotificationRequest> findProcessableRequests(@Param("now") Instant now, Pageable pageable);
 
+    boolean existsByTemplateVersionId(Long templateVersionId);
+
     List<NotificationRequest> findByDeliveryStateIn(Collection<String> deliveryStates);
 
     List<NotificationRequest> findByDeliveryStateAndSmtpInvocationStartedAtIsNotNull(String deliveryState);

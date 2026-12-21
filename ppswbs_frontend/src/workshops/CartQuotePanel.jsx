@@ -11,6 +11,7 @@ import {
 } from './groupDisplay';
 import { EMPTY_CONTACT, validateBookingContact } from './contactValidation';
 import { FIELD_STYLE, PhoneInput } from './PhoneInput';
+import { QuoteBreakdown } from './QuoteBreakdown';
 import './workshopCheckout.css';
 
 function formatCheckoutSession(startIso, endIso, language) {
@@ -40,6 +41,7 @@ function formatCheckoutSession(startIso, endIso, language) {
 export function CartQuotePanel({
   quote,
   autoDiscountName = '',
+  voucherName = '',
   contact,
   onContactChange,
   onConfirm,
@@ -49,6 +51,8 @@ export function CartQuotePanel({
   validationErrors = {},
   failingLines = [],
   failingCode = null,
+  failingLabelOf = null,
+  onDropFailing = null,
   packageHrefOf = null,
   branchNameOf = null,
   title,
@@ -68,6 +72,14 @@ export function CartQuotePanel({
   const contactValid = Object.keys(liveErrors).length === 0;
   const fieldError = field => (touched[field] ? liveErrors[field] : validationErrors[field]);
   const touch = field => () => setTouched(current => (current[field] ? current : { ...current, [field]: true }));
+  // FR-031: a refused hold held nothing, so this quote can no longer be confirmed as it is. The customer drops the
+  // marked lines and gets a new quote, or goes back to the cart; confirming the same quote again would only fail again.
+  const refused = failingLines.length > 0;
+  const lineName = index => {
+    const label = failingLabelOf?.(index);
+    return label ? t('quote.lineNamed', { n: Number(index) + 1, label }) : t('quote.lineN', { n: Number(index) + 1 });
+  };
+  const failingReason = failingCode === 'CART_LINE_UNAVAILABLE' ? 'quote.reason.closed' : 'quote.reason.noSeats';
 
   return (
     <section className="wkc-card cart-quote" aria-label={heading}>
@@ -86,9 +98,12 @@ export function CartQuotePanel({
         </div>
       )}
       {failingLines.length > 0 && failingCode !== 'PACKAGE_NOT_AVAILABLE_AT_LOCATION' && (
-        <p role="alert" className="wkc-error-text" style={{ margin: 0 }}>
-          {t('quote.noCapacity', { lines: failingLines.map(index => t('quote.lineLower', { n: Number(index) + 1 })).join(', ') })}
-        </p>
+        <div role="alert" className="wkc-error-text">
+          <p style={{ margin: 0 }}>{t('quote.refusedLines')}</p>
+          <ul style={{ margin: '4px 0 0', paddingLeft: '20px' }}>
+            {failingLines.map(index => <li key={index}>{lineName(index)}: {t(failingReason)}</li>)}
+          </ul>
+        </div>
       )}
 
       <div className="wkc-quote-lines">
@@ -137,43 +152,7 @@ export function CartQuotePanel({
         ))}
       </div>
 
-      <div className="wkc-totals">
-        <div className="wkc-total-row">
-          <span>{t('quote.gross')}</span><strong>{vnd(quote.grossVnd)}</strong>
-        </div>
-        {Number(quote.autoDiscountVnd || 0) > 0 && (
-          <div className="wkc-total-row is-auto-discount">
-            <span>
-              {autoDiscountName ? t('quote.autoNamed', { name: autoDiscountName }) : t('quote.auto')}
-              <small style={{ display: 'block', fontWeight: 400, color: '#5b636e' }}>{t('quote.autoHint')}</small>
-            </span>
-            <span>−{vnd(quote.autoDiscountVnd)}</span>
-          </div>
-        )}
-        {Number(quote.voucherDiscountVnd || 0) > 0 && (
-          <div className="wkc-total-row is-voucher-discount">
-            <span>{t('quote.voucher')}</span><span>−{vnd(quote.voucherDiscountVnd)}</span>
-          </div>
-        )}
-        {Number(quote.pointDiscountVnd || 0) > 0 && (
-          <div className="wkc-total-row is-point-discount">
-            <span>{t('quote.points', { count: format.number(String(quote.pointsUsed || 0)) })}</span>
-            <span>−{vnd(quote.pointDiscountVnd)}</span>
-          </div>
-        )}
-        <div className="wkc-total-row is-after-discount">
-          <span>{t('quote.finalTotal')}</span><span>{vnd(quote.finalTotalVnd)}</span>
-        </div>
-
-        <hr className="wkc-total-divider" />
-
-        <div className="wkc-total-row is-deposit">
-          <span>{t('quote.payNow')}</span><span>{vnd(quote.groupCollectionVnd)}</span>
-        </div>
-        <div className="wkc-total-row is-remaining">
-          <span>{t('quote.remaining')}</span><span>{vnd(quote.remainingAtCheckoutVnd)}</span>
-        </div>
-      </div>
+      <QuoteBreakdown quote={quote} autoDiscountName={autoDiscountName} voucherName={voucherName} />
 
       {deferred ? (
         <p role="note" className="wkc-notice-info">
@@ -222,7 +201,7 @@ export function CartQuotePanel({
         <div role="alert" className="wkc-error-text">
           <strong>{t('quote.cannotConfirm')}</strong>
           <p style={{ margin: '4px 0 0' }}>{confirmError.messageKey ? t(confirmError.messageKey) : confirmError.message}</p>
-          {confirmError.correlationId && (
+          {confirmError.correlationId && !confirmError.known && (
             <p className="muted" style={{ fontSize: '12px', margin: 0 }}>{t('quote.correlation', { id: confirmError.correlationId })}</p>
           )}
         </div>
@@ -232,11 +211,18 @@ export function CartQuotePanel({
         <p className="muted" role="note" style={{ fontSize: '13px', margin: 0 }}>{t('quote.contactNeeded')}</p>
       )}
       <div className="actions" style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
-        <button type="button" className="wkc-btn-dark" onClick={onConfirm} disabled={confirming || !contactValid}>
-          {confirming ? t('quote.confirming') : t('quote.confirm')}
-        </button>
+        {refused && onDropFailing && (
+          <button type="button" className="wkc-btn-dark" onClick={onDropFailing}>
+            {t('quote.dropFailing')}
+          </button>
+        )}
+        {!refused && (
+          <button type="button" className="wkc-btn-dark" onClick={onConfirm} disabled={confirming || !contactValid}>
+            {confirming ? t('quote.confirming') : t('quote.confirm')}
+          </button>
+        )}
         {onCancel && (
-          <button type="button" className="wkc-btn-outline" onClick={onCancel} disabled={confirming}>
+          <button type="button" className={refused && !onDropFailing ? 'wkc-btn-dark' : 'wkc-btn-outline'} onClick={onCancel} disabled={confirming}>
             {t('quote.reselect')}
           </button>
         )}

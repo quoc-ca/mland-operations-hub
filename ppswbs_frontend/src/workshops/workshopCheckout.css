@@ -701,36 +701,6 @@
   width: 100%;
 }
 
-/* CartBenefitPicker breakdown color & size hierarchy */
-.wkc-benefit-breakdown .wkc-bd-auto {
-  color: #15803d;
-  font-weight: 600;
-}
-
-.wkc-benefit-breakdown .wkc-bd-voucher {
-  color: #0f766e;
-  font-weight: 600;
-}
-
-.wkc-benefit-breakdown .wkc-bd-points {
-  color: #7c3aed;
-  font-weight: 600;
-}
-
-.wkc-benefit-breakdown .wkc-bd-paynow {
-  font-size: 19px;
-  font-weight: 800;
-  color: #1a1a1a;
-  background-color: #fef9c3;
-  padding: 8px 10px;
-  border-radius: 8px;
-}
-
-.wkc-benefit-breakdown .wkc-bd-remaining {
-  font-size: 13px;
-  color: #6b7280;
-}
-
 /* Phone (<= 767px) */
 @media (max-width: 767px) {
   .wkc-page {
@@ -756,5 +726,17 @@
 
   .wkc-vp-info {
     grid-column: 1 / 12;
+  }
+}
+
+/* Keep the fixed WhatsApp/Zalo/chat stack (FloatingAiChatButton: 56px wide, about 174px tall, 24px from the
+   bottom-right corner) off the prices and actions: a right gutter beside it and room to scroll past it. */
+.wkc-page {
+  padding-bottom: 200px;
+}
+
+@media (min-width: 769px) {
+  .wkc-page {
+    padding-right: 96px;
   }
 }
