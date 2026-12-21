@@ -69,13 +69,13 @@
 - **Decision state:** **APPROVED FOR IMPLEMENTATION of `T134`**.
 - **Approved by (Tech Lead):** **Phan Sơn**
 - **Approval date:** `2026-12-21`
-- **Authority / evidence:** Tech Lead approval relayed by Thinh in the implementation session on 2026-12-21 ("Sơn duyệt rồi, làm luôn"). Choices made by Thinh (FE-08 owner) the same day: a fee per branch, 0 VND or more in steps of 1,000 VND with no upper limit (a first 200,000 VND maximum was dropped the same day, V243), custom orders keep the system default.
+- **Authority / evidence:** Tech Lead approval relayed by Thinh in the implementation session on 2026-12-21 ("Sơn duyệt rồi, làm luôn"). Choices made by Thinh (FE-08 owner) the same day: a fee per branch, 0 VND or more in steps of 1,000 VND with no upper limit (a first 200,000 VND maximum was dropped the same day, V244), custom orders keep the system default.
 - **Approved paths & scope:**
   - `spec.md`: Session 2026-12-21 (branch inner-city fee), FR-08-096, the amendment note on FR-08-056
-  - `data-model.md`: "Branch inner-city fee (Session 2026-12-21, approved, V242)"
+  - `data-model.md`: "Branch inner-city fee (Session 2026-12-21, approved, V243, V244)"
   - `contracts/retail-order-and-fulfillment.openapi.yaml`: `shopDeliveryFee`, `defaultShopDeliveryFee` on `DeliveryZoneView`; `shopDeliveryFee` on `SaveDeliveryZoneRequest`
   - `tasks.md`: Phase 17, `T134`
-- **Approved behavior:** the Manager of a branch sets its inner-city fee on "Vùng giao nội thành", saved with the wards; migrations `V242` and `V243`; branches without a fee keep 30,000 VND; quote, preview and acceptance use the branch fee and acceptance refuses a changed fee (`RETAIL_DELIVERY_FEE_CHANGED`); placed orders keep their fee; `custommanufacturing` unchanged. Does not assert code or tests are complete yet.
+- **Approved behavior:** the Manager of a branch sets its inner-city fee on "Vùng giao nội thành", saved with the wards; migrations `V243` and `V244`; branches without a fee keep 30,000 VND; quote, preview and acceptance use the branch fee and acceptance refuses a changed fee (`RETAIL_DELIVERY_FEE_CHANGED`); placed orders keep their fee; `custommanufacturing` unchanged. Does not assert code or tests are complete yet.
 
 ## Revision 2026-12-21 — "Mua ngay" buys the chosen quantity (`T135`)
 

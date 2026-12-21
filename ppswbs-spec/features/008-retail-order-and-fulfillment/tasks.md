@@ -354,12 +354,12 @@ Design: spec.md Session 2026-12-20 (order journey), data-model.md "Pickup ready 
 
 ## Phase 17: Session 2026-12-21 — Branch inner-city delivery fee (spec FR-08-096) (`APPROVED FOR IMPLEMENTATION T134 — Tech Lead: Phan Sơn`)
 
-Design: spec.md Session 2026-12-21 (branch inner-city fee), data-model.md "Branch inner-city fee" (V242), OpenAPI
+Design: spec.md Session 2026-12-21 (branch inner-city fee), data-model.md "Branch inner-city fee" (V243, V244), OpenAPI
 `DeliveryZoneView` / `SaveDeliveryZoneRequest` fee fields.
 
 - [x] T134 Each branch's Manager sets its inner-city fee on "Vùng giao nội thành" (FR-08-096):
-  - Backend: `V242__retail_branch_shop_delivery_fee.sql` (nullable column + CHECK) and
-    `V243__retail_branch_shop_delivery_fee_no_maximum.sql` (no upper limit: 0 or more, multiple of 1,000);
+  - Backend: `V243__retail_branch_shop_delivery_fee.sql` (nullable column + CHECK) and
+    `V244__retail_branch_shop_delivery_fee_no_maximum.sql` (no upper limit: 0 or more, multiple of 1,000);
     `RetailBranchDeliveryZone.shopDeliveryFee`; `RetailDeliveryZoneService` saves the fee with the wards (refuses
     `RETAIL_ZONE_FEE_INVALID` before any change), returns the fee and the default;
     `RetailDeliveryPolicy.shopDeliveryFee(locationId)` used by the shipping quote and the checkout preview;
@@ -368,7 +368,7 @@ Design: spec.md Session 2026-12-21 (branch inner-city fee), data-model.md "Branc
   - Frontend: fee field on `ManagerDeliveryZonePage` (checked before sending, saved with the wards); checkout shows
     `RETAIL_DELIVERY_FEE_CHANGED` like the other delivery changes; `zone.*` copy in vi and en.
   - Tests: `RetailDeliveryZoneServiceTest` 15/15, `RetailDeliveryCheckoutTest` 25/25; all `readyringsales` and
-    `fulfilment` tests 432 run, 0 failures, 1 skipped (opt-in GHTK), MySQL ITs with V242 on `ppswbs_test`,
+    `fulfilment` tests 432 run, 0 failures, 1 skipped (opt-in GHTK), MySQL ITs with the fee migration on `ppswbs_test`,
     `ModulithArchitectureTests` 9/9; Vitest `ManagerDeliveryZonePage.test.jsx` 10/10, retail-order + shared
     259/260 with `memberOrdersCard.test.jsx` passing 17/17 on its own (timeout under load).
   - Open: Thinh to confirm the copy (ERROR-LOG FE-COPY 2026-12-21); browser trial.
