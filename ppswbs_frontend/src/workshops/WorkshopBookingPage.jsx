@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import {
   createBookingGroup,
   getWorkshopPackage,
@@ -42,7 +42,7 @@ function formatDate(date) {
   return `${year}-${month}-${day}`;
 }
 
-const BOOKING_ERROR_CODES = new Set(["INSUFFICIENT_CAPACITY","CART_HOLD_REJECTED","PACKAGE_SELECTION_INVALID","PACKAGE_NOT_PUBLISHED","PACKAGE_NOT_AVAILABLE_AT_LOCATION","QUOTE_EXPIRED","QUOTE_CHANGED","DEPENDENCY_UNAVAILABLE","CART_BENEFITS_NEED_A_MEMBER","SALES_PAUSED","IDEMPOTENCY_CONFLICT","QUOTE_ALREADY_ACCEPTED","NETWORK_ERROR"]);
+const BOOKING_ERROR_CODES = new Set(["INSUFFICIENT_CAPACITY","CART_LINE_UNAVAILABLE","CART_HOLD_REJECTED","PACKAGE_SELECTION_INVALID","PACKAGE_NOT_PUBLISHED","PACKAGE_NOT_AVAILABLE_AT_LOCATION","QUOTE_EXPIRED","QUOTE_CHANGED","DEPENDENCY_UNAVAILABLE","CART_BENEFITS_NEED_A_MEMBER","SALES_PAUSED","IDEMPOTENCY_CONFLICT","QUOTE_ALREADY_ACCEPTED","NETWORK_ERROR"]);
 
 // The message is a dictionary key (translated when shown) unless the server sent its own text.
 const describeBookingError = error => {
@@ -51,6 +51,8 @@ const describeBookingError = error => {
   return {
     code: error?.code || 'CLIENT_ERROR',
     messageKey: known ? `booking.err.${error.code}` : (text ? null : 'booking.err.default'),
+    // A known refusal says what to do; the support code only helps with an unexpected one.
+    known,
     message: text,
     correlationId: error?.correlationId || null,
   };
@@ -85,6 +87,7 @@ export function WorkshopBookingPage({ packageId }) {
 
   // The choice made on the package detail page; this screen never edits it.
   const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
   const selection = useRef(parseSelection(searchParams)).current;
   const { locationId, from: selectedFrom, to: selectedTo, sessionReferences: selectedSessionRefs } = selection;
   const participantCount = selection.participantCount;
@@ -459,6 +462,11 @@ export function WorkshopBookingPage({ packageId }) {
 
   // "← Quay lại chọn lịch và số vé" goes back to the detail page with the same choice so nothing has to be picked again.
   const changeChoiceHref = `/workshops/${packageId}?${searchParams.toString()}`;
+  // FR-031: a refused hold held nothing; the one line is fixed on the package page (another session or fewer tickets).
+  const refusedLabel = () => [
+    quote?.lines?.[0]?.packageName,
+    ...sessionsOfChoice.map(session => (session ? formatSessionWindow(session.scheduledStart, session.scheduledEnd, language) : '')),
+  ].filter(Boolean).join(', ');
 
   if (loadingPkg) {
     return (
@@ -664,6 +672,8 @@ export function WorkshopBookingPage({ packageId }) {
           validationErrors={validationErrors}
           failingLines={failingLines}
           failingCode={failingCode}
+          failingLabelOf={refusedLabel}
+          onCancel={failingLines.length > 0 ? () => navigate(changeChoiceHref) : undefined}
           packageHrefOf={() => `/workshops/${pkg.packageId ?? packageId}`}
           title={t('booking.quoteTitle')}
         />

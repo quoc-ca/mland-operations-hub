@@ -222,6 +222,31 @@ describe('003.1 FR-031/FR-045 the cart page', () => {
     expect(readCart()).toHaveLength(0);
   });
 
+  it('"Đặt ngay": a refused hold names the line, hides the confirmation and sends the customer back to choose (FR-031)', async () => {
+    const user = userEvent.setup();
+    const calls = mockFetch({
+      ...discoveryHandlers(),
+      'POST /api/v1/workshop-cart-quotes': json(201, QUOTE),
+      'POST /api/v1/workshop-booking-groups': json(409, {
+        code: 'CART_LINE_UNAVAILABLE', detail: 'A session in the cart is not currently available',
+        correlationId: 'corr-3', failingLines: [0],
+      }),
+    });
+    const { router } = renderRoutes(workshopRoutes, { path: '/workshops/5', session: fakeSession('signed-out') });
+    await pickSessionAndTwoTickets(user);
+    await user.click(screen.getByRole('button', { name: 'Đặt ngay' }));
+    await user.type(await screen.findByLabelText(/Email nhận vé/i), 'guest@mland.vn');
+    await user.type(screen.getByLabelText(/Số điện thoại liên hệ/i), '0901234567');
+    await user.click(screen.getByRole('button', { name: 'Xác nhận và giữ chỗ' }));
+
+    expect(await screen.findByText(/Dòng 1 – Wax Casting cơ bản.*: ca không còn mở bán/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Xác nhận và giữ chỗ' })).toBeNull();
+    expect(screen.queryByText(/corr-3/)).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Chọn lại' }));
+    expect(router.state.location.pathname).toBe('/workshops/5');
+    expect(calls.filter(call => call.path === '/api/v1/workshop-booking-groups')).toHaveLength(1);
+  });
+
   it('names only the failing line of a refused confirmation and keeps the cart editable (FR-031)', async () => {
     const user = userEvent.setup();
     mockFetch({
@@ -245,7 +270,14 @@ describe('003.1 FR-031/FR-045 the cart page', () => {
     await user.click(screen.getByRole('button', { name: 'Xác nhận và giữ chỗ' }));
 
     expect(await screen.findByText(/Dòng này không còn đủ chỗ/i)).toBeInTheDocument();
-    expect(screen.getByText(/dòng 1/)).toBeInTheDocument();
+    expect(screen.getByText(/Dòng 1 – Wax Casting cơ bản.*: không còn đủ chỗ/)).toBeInTheDocument();
+    // The refused quote cannot be confirmed again, and with no other line the way on is to choose again.
+    expect(screen.queryByRole('button', { name: 'Xác nhận và giữ chỗ' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Bỏ dòng lỗi và báo giá lại' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Chọn lại' })).toHaveClass('wkc-btn-dark');
+    // A known refusal says what to do, so no support code is shown.
+    expect(screen.queryByText(/corr-1/)).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Chọn lại' }));
     // Nothing was held, so the cart survives and can be edited again.
     expect(readCart()).toHaveLength(1);
     expect(screen.getByRole('button', { name: 'Chốt thông tin thanh toán' })).toBeEnabled();
