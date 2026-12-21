@@ -4,7 +4,12 @@ import { messages } from '../features/loyalty-promotion/ui/messages';
 import { messages as workshopMessages } from './messages';
 import { reasonTexts } from '../features/loyalty-promotion/ui/checkout/BenefitSelector';
 import { VoucherTicketCard } from '../shared/ui/VoucherTicketCard';
+import { big, unitDiscount } from '../features/loyalty-promotion/domain/productOffers';
+import { QuoteBreakdown, QuoteSavingsLine } from './QuoteBreakdown';
 import '../features/retail-order/ui/readyringsales.css';
+
+// No quote yet: rank by the voucher's own ceiling (its cap, or its fixed amount).
+const UNKNOWN_BASE = 10n ** 15n;
 
 const isWhole = value => /^(0|[1-9][0-9]*)$/.test(String(value ?? ''));
 const wholeOf = value => (isWhole(value) ? String(value) : null);
@@ -12,10 +17,17 @@ const wholeOf = value => (isWhole(value) ? String(value) : null);
 export const usableOffers = (offers, savedVouchers) => offers.filter(offer => offer.availability !== 'NO_USES_LEFT'
   && !savedVouchers.some(item => item.code === offer.code && item.availability && item.availability !== 'ACTIVE'));
 
+/** Display name of a chosen voucher code: the saved voucher, else the public offer, else the code itself. */
+export const voucherNameOf = (code, savedVouchers = [], offers = []) => {
+  if (!code) return '';
+  return savedVouchers.find(item => item.code === code)?.name || offers.find(offer => offer.code === code)?.name || code;
+};
+
 /**
- * Voucher and points for a cart quote (003.1 FR-033, FR-034).
+ * Voucher and points for a cart quote (003.1 FR-033, FR-034). `breakdown` is 'full' (the shared QuoteBreakdown) or
+ * 'savings' (one line, for a page that shows the breakdown elsewhere).
  */
-export function CartBenefitPicker({ selection, onChange, savedVouchers = [], offers = [], packageIds = [], account, quote, autoDiscountName = '', pending }) {
+export function CartBenefitPicker({ selection, onChange, savedVouchers = [], offers = [], packageIds = [], account, quote, autoDiscountName = '', pending, breakdown = 'full' }) {
   const format = useFormat();
   const { language } = useLanguage();
   const isEn = language === 'en';
@@ -65,7 +77,7 @@ export function CartBenefitPicker({ selection, onChange, savedVouchers = [], off
   ];
 
   const voucherChosen = selection.choice === 'VOUCHER' && Boolean(selection.voucherCode);
-  const selectedVoucher = savedVouchers.find(item => item.code === selection.voucherCode);
+  const chosenVoucherName = voucherChosen ? voucherNameOf(selection.voucherCode, savedVouchers, offers) : '';
   const voucherRefused = voucherChosen && Boolean(quote) && wholeOf(quote.voucherDiscountVnd) === '0';
 
   const available = wholeOf(account?.availablePoints);
@@ -143,12 +155,23 @@ export function CartBenefitPicker({ selection, onChange, savedVouchers = [], off
     setPickerOpen(false);
   };
 
-  // Put matched code on top when found
-  const orderedSuggestions = [...suggestions].sort((a, b) => {
-    if (searchNotice?.ok && a.code === draftCode && b.code !== draftCode) return -1;
-    if (searchNotice?.ok && b.code === draftCode && a.code !== draftCode) return 1;
-    return 0;
-  });
+  // Order: a code just found, then the applied voucher, then the largest estimated discount on this quote.
+  // The estimate only sorts the list; the server quote still decides what a voucher takes off (FR-033).
+  const quoteBase = quote ? (big(quote.grossVnd) ?? 0n) - (big(quote.autoDiscountVnd) ?? 0n) : null;
+  const estimateBase = quoteBase !== null && quoteBase > 0n ? quoteBase : UNKNOWN_BASE;
+  const estimateOf = code => (offerByCode[code] ? unitDiscount(offerByCode[code], estimateBase) : 0n);
+  const appliedCode = voucherChosen ? selection.voucherCode : '';
+  const rankOf = code => {
+    if (searchNotice?.ok && code === draftCode) return 0;
+    if (code === appliedCode) return 1;
+    return 2;
+  };
+  const orderedSuggestions = suggestions
+    .map((item, index) => ({ item, index, rank: rankOf(item.code), estimate: estimateOf(item.code) }))
+    .sort((a, b) => (a.rank - b.rank)
+      || (a.estimate === b.estimate ? 0 : (a.estimate > b.estimate ? -1 : 1))
+      || (a.index - b.index))
+    .map(entry => entry.item);
 
   return (
     <section className="retail-benefits wkc-benefits" aria-label={tw('benefit.aria')}>
@@ -159,9 +182,7 @@ export function CartBenefitPicker({ selection, onChange, savedVouchers = [], off
         </div>
         <div className="wkc-benefit-line2">
           <span className={voucherChosen && !voucherRefused ? 'benefit-applied' : 'muted'}>
-            {voucherChosen
-              ? (selectedVoucher?.name || suggestions.find(item => item.code === selection.voucherCode)?.name || selection.voucherCode)
-              : tw('benefit.chooseOrEnter')}
+            {voucherChosen ? chosenVoucherName : tw('benefit.chooseOrEnter')}
             {voucherRefused ? ` · ${tw('benefit.notApplied')}` : ''}
           </span>
           <span className="wkc-benefit-arrow" aria-hidden="true">›</span>
@@ -215,16 +236,11 @@ export function CartBenefitPicker({ selection, onChange, savedVouchers = [], off
       </label>
 
       {quote && (
-        <div className="retail-benefit-quote breakdown wkc-benefit-breakdown" aria-live="polite">
-          <dl>
-            <div className="wkc-bd-base"><dt>{tw('benefit.fee')}</dt><dd>{format.money(quote.grossVnd)}</dd></div>
-            <div className="wkc-bd-auto"><dt>{autoDiscountName ? tw('quote.autoNamed', { name: autoDiscountName }) : tw('benefit.auto')}</dt><dd>−{format.money(quote.autoDiscountVnd ?? 0)}</dd></div>
-            <div className="wkc-bd-voucher"><dt>{tw('benefit.voucherRow')}</dt><dd>−{format.money(quote.voucherDiscountVnd)}</dd></div>
-            <div className="wkc-bd-points"><dt>{tw('benefit.byPoints', { count: format.number(quote.pointsUsed ?? '0') })}</dt><dd>−{format.money(quote.pointDiscountVnd)}</dd></div>
-            <div className="wkc-bd-after"><dt>{tw('benefit.afterOffers')}</dt><dd>{format.money(quote.finalTotalVnd)}</dd></div>
-            <div className="total wkc-bd-paynow"><dt>{tw('benefit.payNow')}</dt><dd>{format.money(quote.groupCollectionVnd)}</dd></div>
-            <div className="wkc-bd-remaining"><dt>{tw('benefit.remaining')}</dt><dd>{format.money(quote.remainingAtCheckoutVnd)}</dd></div>
-          </dl>
+        <div className="retail-benefit-quote wkc-benefit-breakdown">
+          {/* The booking page shows the full breakdown under "Xác nhận vé"; here it only says what the offers take off. */}
+          {breakdown === 'savings'
+            ? <QuoteSavingsLine quote={quote} />
+            : <QuoteBreakdown quote={quote} autoDiscountName={autoDiscountName} voucherName={voucherChosen && !voucherRefused ? chosenVoucherName : ''} />}
           {reasons.length > 0 && <p className="notice error" role="status">{reasons.join(' ')}</p>}
         </div>
       )}

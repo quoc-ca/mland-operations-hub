@@ -62,6 +62,33 @@ public class NotificationTemplateController {
         return ResponseEntity.ok(response);
     }
 
+    /** FR-039: permanently delete a never-activated, unreferenced draft. */
+    @DeleteMapping("/{code}/versions/{versionNumber}")
+    public ResponseEntity<Void> deleteDraft(
+            @PathVariable String code,
+            @PathVariable int versionNumber) {
+        CurrentAccountActor actor = requireAdminOrManager();
+        templateManagementService.deleteDraft(code, versionNumber, actor);
+        return ResponseEntity.noContent().build();
+    }
+
+    /** FR-040: send one test email of this version to the signed-in Account's own email. */
+    @PostMapping("/{code}/versions/{versionNumber}/test-send")
+    public ResponseEntity<TemplateTestSendResponse> testSend(
+            @PathVariable String code,
+            @PathVariable int versionNumber,
+            @RequestBody(required = false) TemplateTestSendRequest request) {
+        CurrentAccountActor actor = requireAdminOrManager();
+        return ResponseEntity.ok(templateManagementService.testSend(code, versionNumber, request, actor));
+    }
+
+    /** FR-041: create a new draft copying the system-seeded version 1. */
+    @PostMapping("/{code}/restore-default")
+    public ResponseEntity<TemplateDetailResponseDto.TemplateVersionDto> restoreDefault(@PathVariable String code) {
+        CurrentAccountActor actor = requireAdminOrManager();
+        return new ResponseEntity<>(templateManagementService.restoreDefault(code, actor), HttpStatus.CREATED);
+    }
+
     @PostMapping("/{code}/preview")
     public ResponseEntity<TemplatePreviewResponse> renderPreview(
             @PathVariable String code,

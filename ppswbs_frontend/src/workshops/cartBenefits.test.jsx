@@ -98,7 +98,8 @@ describe('003.1 FR-033/FR-034 cart benefits of a Member', () => {
       expect(quoteCalls).toHaveLength(2);
       expect(quoteCalls[1].body.benefitSelection).toEqual({ choice: 'NONE', voucherCode: null, requestedPoints: '5000' });
     });
-    expect(await screen.findByText(/Giảm bằng 5.000 điểm/)).toBeInTheDocument();
+    // The booking page shows the points row once, in the shared breakdown under "Xác nhận vé".
+    expect(await screen.findByText('Điểm thưởng (5.000 điểm)')).toBeInTheDocument();
   });
 
   it('keeps the switch off when the quote allows fewer points than the minimum', async () => {
@@ -230,7 +231,7 @@ describe('003.1 cart "Chốt thông tin thanh toán" reuses the auto-picked quot
     renderRoutes(workshopRoutes, { path: '/workshop-booking/cart', session: fakeSession('signed-in') });
 
     await user.click(await screen.findByRole('checkbox', { name: 'Chọn tất cả các dòng' })); // nothing is ticked when the cart opens
-    await screen.findByText(/Tổng sau ưu đãi/);
+    await screen.findByText(/Tổng sau ưu đãi \(/); // the cart footer total: the preview has arrived
     const quoteCount = () => calls.filter(item => item.path === '/api/v1/workshop-cart-quotes').length;
     const before = quoteCount();
     await user.click(screen.getByRole('button', { name: 'Chốt thông tin thanh toán' }));
@@ -287,7 +288,7 @@ describe('003.1 FR-031 a voucher that ends between the quote and the confirmatio
       addCartLine({ packageId: 5, packageName: 'Gói A', pricePerParticipantVnd: 500000, sessionReferences: [SESSION_ONE], participantCount: 1 });
       renderRoutes(workshopRoutes, { path: '/workshop-booking/cart', session: fakeSession('signed-in') });
       await user.click(await screen.findByRole('checkbox', { name: 'Chọn tất cả các dòng' }));
-      await screen.findByText(/Tổng sau ưu đãi/);
+      await screen.findByText(/Tổng sau ưu đãi \(/); // the cart footer total: the preview has arrived
       await user.click(screen.getByRole('button', { name: 'Chốt thông tin thanh toán' }));
     } else {
       renderRoutes(workshopRoutes, { path: BOOK, session: fakeSession('signed-in') });

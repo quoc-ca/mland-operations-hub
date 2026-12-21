@@ -97,7 +97,7 @@ const describeChangeError = (error, t, fallbackKey = 'ticket.err.changeFallback'
     : RECIPIENT_ERROR_CODES.has(error.code) ? t(`ticket.err.${error.code}`) : error.detail || t(fallbackKey))
   : (error?.message || t(fallbackKey)));
 
-const pickerLabels = t => ({
+const pickerLabels = (t, language) => ({
   loading: t('ticket.picker.loading'),
   loadFailed: t('ticket.picker.loadFailed'),
   retry: t('ticket.picker.retry'),
@@ -117,6 +117,18 @@ const pickerLabels = t => ({
   windowClosed: t('ticket.picker.windowClosed'),
   choose: t('ticket.picker.choose'),
   pickPlaceholder: t('ticket.picker.pickPlaceholder'),
+  quotaLastOne: t('ticket.picker.quotaLastOne'),
+  chooseFirst: t('ticket.picker.chooseFirst'),
+  chooseSecond: t('ticket.picker.chooseSecond'),
+  pickFirstHint: t('ticket.picker.pickFirstHint'),
+  branch: t('ticket.picker.branch'),
+  timeCol: t('ticket.picker.timeCol'),
+  legendAvailable: t('ticket.picker.legendAvailable'),
+  legendSelected: t('ticket.picker.legendSelected'),
+  legendManager: t('ticket.picker.legendManager'),
+  legendSeats: t('ticket.picker.legendSeats'),
+  picked: t('ticket.picker.picked'),
+  weekdays: language === 'en' ? ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] : ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'],
   rule: {
     CHANGE_ALLOWANCE_EXHAUSTED: t('ticket.picker.rule.CHANGE_ALLOWANCE_EXHAUSTED'),
     ADVANCE_CHANGE_WINDOW_EXPIRED: t('ticket.picker.rule.ADVANCE_CHANGE_WINDOW_EXPIRED'),
@@ -496,7 +508,8 @@ function ChangeScheduleForm({ ticket, groupCode, authorization, proof, onUpdated
         type={CHANGE_TYPE}
         loadOptions={loadOptions}
         onSelect={next => { setSelection(next); setIncrease(null); if (next) setError(null); }}
-        labels={pickerLabels(t)}
+        labels={pickerLabels(t, language)}
+        preferredLocation={sessions[0] ? { reference: sessions[0].locationReference ?? sessions[0].locationId, name: sessions[0].locationName } : null}
         formatWindow={(start, end) => formatSessionWindow(start, end, language)}
         formatMoney={value => vnd(value, language)}
       />

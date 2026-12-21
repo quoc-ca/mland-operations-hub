@@ -1,5 +1,18 @@
 # Tech Lead Approval Record: Notification Management (FE-007)
 
+## Revision 2026-12-21 — Template maintenance: delete draft, test send, restore default
+
+**Decision state:** **APPROVED FOR IMPLEMENTATION of FE-007 `T048`–`T052` only**.
+**Approved by:** **Hồ Hoàng Quốc** (decision owner for this addition). Phan Sơn last updated this spec and is the Tech Lead of earlier revisions; he did not review this revision.
+**Approval date:** `2026-12-21`
+**Authority / evidence:** In the 2026-12-21 session that compared `/admin/notifications/templates/:code` with common transactional-email tools, Hồ Hoàng Quốc chose the three actions and their options (test send only to the signed-in Account's email; restore = new draft from v1; delete draft = permanent with audit) and stated he approves this addition under his own name.
+
+**Approved revision and paths:** `spec.md` FR-039–FR-041, template-maintenance acceptance scenarios and Clarifications session 2026-12-21; `contracts/notification-api.md` §1.7–§1.9; `data-model.md` §3.1 `highest_version_number` and §3.9 `notification_template_audit`; `design/workflows.md` WF-12–WF-14; `design/ui-flow.md` rows Delete Draft, Test Send, Restore Default; `tasks.md` T048–T052.
+
+**Conditions:** append-only migration V242; ADMIN/MANAGER server-side checks unchanged (FR-009, FR-027); `EXTERNAL` stays read-only; FR-008 still protects active, once-activated and referenced versions. This approval authorizes implementation; it does not claim delivery or E2E verification.
+
+---
+
 ## Revision 2026-11-30 — FE-004 Member decision-result email templates
 
 **Decision state:** **APPROVED FOR IMPLEMENTATION of FE-007 `T046`–`T047` only**.

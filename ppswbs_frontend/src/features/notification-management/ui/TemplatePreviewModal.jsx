@@ -24,6 +24,7 @@ export function TemplatePreviewModal({
   template,
   versionNumber,
   onPreview,
+  onTestSend,
 }) {
   const t = useT(notificationMessages);
   const ts = useT(sharedMessages);
@@ -32,6 +33,9 @@ export function TemplatePreviewModal({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [activeTab, setActiveTab] = useState('html');
+  const [testSending, setTestSending] = useState(false);
+  const [testResult, setTestResult] = useState(null);
+  const [testError, setTestError] = useState(null);
 
   // Initialize fixture sample data
   useEffect(() => {
@@ -44,6 +48,8 @@ export function TemplatePreviewModal({
       setSampleData(initial);
       setError(null);
       setPreviewResult(null);
+      setTestResult(null);
+      setTestError(null);
 
       // Trigger initial render
       if (typeof onPreview === 'function') {
@@ -82,6 +88,22 @@ export function TemplatePreviewModal({
       setError(err?.message || t('preview.renderFailed'));
     } finally {
       setLoading(false);
+    }
+  };
+
+  const canTestSend = typeof onTestSend === 'function' && template?.lifecycleStatus !== 'EXTERNAL';
+
+  const handleTestSend = async () => {
+    setTestSending(true);
+    setTestResult(null);
+    setTestError(null);
+    try {
+      const res = await onTestSend(versionNumber, sampleData);
+      setTestResult(t('preview.testSent', { recipient: res?.recipientMasked || '' }));
+    } catch (err) {
+      setTestError(err?.status === 429 ? t('preview.testRateLimited') : err?.message || t('preview.testSendFailed'));
+    } finally {
+      setTestSending(false);
     }
   };
 
@@ -210,7 +232,24 @@ export function TemplatePreviewModal({
           )}
         </div>
 
-        <div className="nm-modal-footer">
+        <div className="nm-modal-footer" style={canTestSend ? { flexWrap: 'wrap' } : undefined}>
+          {canTestSend && (
+            <div style={{ flex: '1 1 100%', fontSize: '0.8125rem', color: '#475569' }}>
+              <div>{t('preview.testSendHint')}</div>
+              {testResult && <div className="nm-alert nm-alert-success" role="status" style={{ marginTop: '0.5rem', marginBottom: 0 }}>{testResult}</div>}
+              {testError && <div className="nm-alert nm-alert-danger" role="alert" style={{ marginTop: '0.5rem', marginBottom: 0 }}>{testError}</div>}
+            </div>
+          )}
+          {canTestSend && (
+            <button
+              type="button"
+              className="nm-btn nm-btn-primary"
+              onClick={handleTestSend}
+              disabled={testSending || loading}
+            >
+              {testSending ? t('preview.testSending') : t('preview.testSend')}
+            </button>
+          )}
           <button type="button" className="nm-btn" onClick={onClose}>
             {ts('close')}
           </button>

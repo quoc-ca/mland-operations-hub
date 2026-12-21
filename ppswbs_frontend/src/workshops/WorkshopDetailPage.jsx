@@ -11,6 +11,7 @@ import { TicketCountInput } from './TicketCountInput';
 import { offerValueText } from './offerValue';
 import { addCartLine, cartTicketsBySession, readCart } from './cartStorage';
 import { formatSessionWindow } from './groupDisplay';
+import { SessionMatrix } from '../shared/ui/SessionMatrix';
 import { offersForPackage, usePublicWorkshopPrograms, WorkshopOfferPrice } from '../features/loyalty-promotion/publicOffers';
 import { needsSaving } from '../features/loyalty-promotion/domain/productOffers';
 import { useLoyaltyApi } from '../features/loyalty-promotion/application/useLoyaltyApi';
@@ -84,20 +85,6 @@ function buildMonthGrid(year, monthIndex) {
     cells.push(formatDate(new Date(year, monthIndex, day)));
   }
   return cells;
-}
-
-function localDateKey(iso) {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  return formatDate(d);
-}
-
-function localTimeKey(iso) {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  const hh = String(d.getHours()).padStart(2, '0');
-  const mm = String(d.getMinutes()).padStart(2, '0');
-  return `${hh}:${mm}`;
 }
 
 /** "2,5" or "2,5–3": the length in hours of the sessions read; '' until there are any. */
@@ -461,19 +448,6 @@ export function WorkshopDetailPage({ packageId }) {
   const soldNowhere = locationsLoaded && !loadingLocations && !locationsError && locations.length === 0;
 
   const dateCols = enumerateDates(from, to, furthestBookingDays);
-  const matrixMap = new Map();
-  const timeRowSet = new Set();
-  sessions.forEach(s => {
-    const dk = localDateKey(s.scheduledStart);
-    const tk = localTimeKey(s.scheduledStart);
-    if (!dk || !tk) return;
-    timeRowSet.add(tk);
-    const cellKey = `${dk}|${tk}`;
-    const list = matrixMap.get(cellKey) || [];
-    list.push(s);
-    matrixMap.set(cellKey, list);
-  });
-  const timeRows = Array.from(timeRowSet).sort();
 
   const toggleSession = reference => {
     setSelectionError(null);
@@ -878,59 +852,28 @@ export function WorkshopDetailPage({ packageId }) {
             )}
 
             {!loadingSessions && !sessionsError && sessions.length > 0 && (
-              <div className="wkd-table-scroll" role="group" aria-labelledby="session-choice-label">
-                <table className="wkd-matrix">
-                  <thead>
-                    <tr>
-                      <th className="wkd-matrix-time">{t('detail.slotTimeCol')}</th>
-                      {dateCols.map(dk => (
-                        <th key={dk}>{formatDayColHeader(dk)}</th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {timeRows.map(tk => (
-                      <tr key={tk}>
-                        <td className="wkd-matrix-time">{tk}</td>
-                        {dateCols.map(dk => {
-                          const cellSessions = matrixMap.get(`${dk}|${tk}`) || [];
-                          if (cellSessions.length === 0) return <td key={dk} />;
-                          return (
-                            <td key={dk}>
-                              <div style={{ display: 'inline-flex', gap: '4px', alignItems: 'center' }}>
-                                {cellSessions.map(s => {
-                                  const isSelected = chosenRefs.includes(s.sessionReference);
-                                  const open = s.customerSelectable && s.remainingCapacity > 0;
-                                  const selectable = open && (isSelected || s.remainingCapacity >= minParticipants);
-                                  const windowLabel = formatSessionWindow(s.scheduledStart, s.scheduledEnd, language);
-                                  const seatLabel = open ? t('detail.seatsLeft', { count: s.remainingCapacity }) : t('detail.full');
-                                  const ariaText = `${s.locationName ? `${s.locationName} · ` : ''}${windowLabel} · ${seatLabel}`;
-                                  return (
-                                    <button
-                                      key={s.sessionReference}
-                                      type="button"
-                                      className={`wkd-slot-btn ${isSelected ? 'is-selected' : ''}`}
-                                      aria-pressed={isSelected}
-                                      aria-label={ariaText}
-                                      title={ariaText}
-                                      disabled={!selectable}
-                                      onClick={() => toggleSession(s.sessionReference)}
-                                    >
-                                      {s.locationName && <small className="wkd-sr-only">{s.locationName}</small>}
-                                      <span className="wkd-sr-only">{ariaText}</span>
-                                      {open && <span className="wkd-slot-seats" aria-hidden="true">{s.remainingCapacity}</span>}
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                            </td>
-                          );
-                        })}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <SessionMatrix
+                labelledBy="session-choice-label"
+                dates={dateCols}
+                timeColLabel={t('detail.slotTimeCol')}
+                dayLabel={formatDayColHeader}
+                onToggle={toggleSession}
+                sessions={sessions.map(s => {
+                  const isSelected = chosenRefs.includes(s.sessionReference);
+                  const open = s.customerSelectable && s.remainingCapacity > 0;
+                  const windowLabel = formatSessionWindow(s.scheduledStart, s.scheduledEnd, language);
+                  const seatLabel = open ? t('detail.seatsLeft', { count: s.remainingCapacity }) : t('detail.full');
+                  return {
+                    key: s.sessionReference,
+                    start: s.scheduledStart,
+                    seats: open ? s.remainingCapacity : null,
+                    selected: isSelected,
+                    selectable: open && (isSelected || s.remainingCapacity >= minParticipants),
+                    label: `${s.locationName ? `${s.locationName} · ` : ''}${windowLabel} · ${seatLabel}`,
+                    hiddenText: s.locationName || '',
+                  };
+                })}
+              />
             )}
 
             {selectedSessionObjects.length > 0 && (

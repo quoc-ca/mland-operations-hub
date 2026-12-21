@@ -44,6 +44,18 @@ export default function TicketActionsPage() {
     },
     choose: t('picker.choose'),
     pickPlaceholder: t('picker.pickPlaceholder'),
+    quotaLastOne: t('picker.quotaLastOne'),
+    chooseFirst: t('picker.chooseFirst'),
+    chooseSecond: t('picker.chooseSecond'),
+    pickFirstHint: t('picker.pickFirstHint'),
+    branch: t('picker.branch'),
+    timeCol: t('picker.timeCol'),
+    legendAvailable: t('picker.legendAvailable'),
+    legendSelected: t('picker.legendSelected'),
+    legendManager: t('picker.legendManager'),
+    legendSeats: t('picker.legendSeats'),
+    picked: t('picker.picked'),
+    weekdays: language === 'en' ? ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] : ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'],
     locationFallback: reference => t('picker.locationFallback', { reference }),
   };
   const api = createSettlementApi(useHttp());

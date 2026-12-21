@@ -43,6 +43,14 @@ public class NotificationManagementException extends RuntimeException {
         return new NotificationManagementException(code, message, HttpStatus.GONE);
     }
 
+    public static NotificationManagementException tooManyRequests(String code, String message) {
+        return new NotificationManagementException(code, message, HttpStatus.TOO_MANY_REQUESTS);
+    }
+
+    public static NotificationManagementException badGateway(String code, String message) {
+        return new NotificationManagementException(code, message, HttpStatus.BAD_GATEWAY);
+    }
+
     public static NotificationManagementException serviceUnavailable(String code, String message) {
         return new NotificationManagementException(code, message, HttpStatus.SERVICE_UNAVAILABLE);
     }

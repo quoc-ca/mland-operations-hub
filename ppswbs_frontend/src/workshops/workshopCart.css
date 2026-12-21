@@ -472,3 +472,14 @@
     bottom: 140px;
   }
 }
+
+/* Same gutter as .wkc-page for the fixed WhatsApp/Zalo/chat stack. */
+.wkca-shell {
+  padding-bottom: 200px;
+}
+
+@media (min-width: 769px) {
+  .wkca-shell {
+    padding-right: 96px;
+  }
+}
