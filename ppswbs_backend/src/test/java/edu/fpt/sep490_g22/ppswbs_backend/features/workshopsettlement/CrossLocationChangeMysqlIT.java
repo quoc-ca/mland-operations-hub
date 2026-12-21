@@ -221,6 +221,10 @@ class CrossLocationChangeMysqlIT {
         folio(ticket, group, 0, 400_000);
         List<String> sessions = List.of(UUID.randomUUID().toString());
         LocalDate today = LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh"));
+        // Counter work needs a checked-in ticket (FR-067).
+        doReturn(edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.facade.TicketAttendanceOutcome.pending(null,
+                edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.facade.TicketAttendanceOutcome.Live.CHECKED_IN))
+                .when(operationsFacade).getTicketAttendanceOutcome(any());
 
         ticketAt(ticket, group, a, ops, sessions);
         collectionService.collectCash(ticket, 60_000L, 60_000L, "RCPT-A-" + ticket, "payer", a, 300L, "CORR");
