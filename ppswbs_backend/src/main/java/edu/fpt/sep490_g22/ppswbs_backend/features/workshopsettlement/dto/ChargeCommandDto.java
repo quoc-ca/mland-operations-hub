@@ -1,7 +1,7 @@
 package edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dto;
 
 import jakarta.validation.constraints.AssertTrue;
-import jakarta.validation.constraints.Email;
+import edu.fpt.sep490_g22.ppswbs_backend.common.ContactEmail;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Size;
 
@@ -9,7 +9,7 @@ import jakarta.validation.constraints.Size;
  * Either a catalogue add-on (the price is decided by the backend) or a variable charge (description, amount and reason).
  * Both need the operator's "customer agreed" confirmation; the backend generates and stores the consent reference.
  */
-public record ChargeCommandDto(String catalogueAddOnReference, @Email String contactEmail,
+public record ChargeCommandDto(String catalogueAddOnReference, @ContactEmail String contactEmail,
                                String contactPhone, @Size(max = 200) String description,
                                @Max(999_999_999_999_999_999L) Long amount, @Size(max = 255) String reason,
                                Boolean customerConsentConfirmed) {

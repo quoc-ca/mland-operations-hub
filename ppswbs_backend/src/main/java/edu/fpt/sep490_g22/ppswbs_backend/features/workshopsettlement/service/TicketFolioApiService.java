@@ -555,7 +555,7 @@ public class TicketFolioApiService {
     }
 
     private static String correlation(String correlationId) {
-        return correlationId == null || correlationId.isBlank() ? "CORR-" + UUID.randomUUID() : correlationId.trim();
+        return CorrelationReferences.normalize(correlationId);
     }
 }
 

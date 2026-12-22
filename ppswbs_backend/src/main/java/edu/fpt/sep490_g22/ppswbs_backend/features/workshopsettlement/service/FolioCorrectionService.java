@@ -124,8 +124,7 @@ public class FolioCorrectionService {
             throw new WorkshopSettlementConflictException("FOLIO_CLOSED");
         }
 
-        String correlation = correlationReference == null || correlationReference.isBlank()
-                ? "CORR-" + UUID.randomUUID() : correlationReference.trim();
+        String correlation = CorrelationReferences.normalize(correlationReference);
         String operationReference = "FOLIO-CORRECTION-" + digest(bookingRef + "|" + key.trim()).substring(0, 48);
         String fingerprint = digest(String.join("|", bookingRef, String.valueOf(manager.accountId()),
                 String.valueOf(amountVnd), reason.trim()));

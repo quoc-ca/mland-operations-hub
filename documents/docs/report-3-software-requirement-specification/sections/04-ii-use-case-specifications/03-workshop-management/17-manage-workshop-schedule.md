@@ -26,7 +26,7 @@ As a Manager, I want to create workshop sessions singly or in bulk with their ca
 3. The Manager selects a location, a slot, a workshop date, a capacity and an optional check-in opening time.
 4. The Manager selects New session.
 5. The system checks that the slot belongs to the location and the capacity is from 1 to 100.
-6. The system checks that the session starts in the future and at most 90 days ahead.
+6. The system checks that the session starts in the future and at most 365 days ahead.
 7. The system checks that no session exists for the same location, date and slot.
 8. The system creates the session as Draft, with check-in opening 60 minutes before the start unless another time was entered.
 9. The system assigns the active Staff of the location and records the creation in the audit log.
@@ -42,7 +42,7 @@ As a Manager, I want to create workshop sessions singly or in bulk with their ca
 
 1. The Manager selects a location, its active slots, a date range, weekdays, a capacity and an initial state.
 2. The Manager selects Generate sessions.
-3. The system checks the inputs and that the range ends at most 90 days ahead.
+3. The system checks the inputs and that the range ends at most 365 days ahead.
 4. The system creates one independent session for every missing future date, weekday and slot combination.
 5. The system skips every existing combination without changing it.
 6. The system reports the number of sessions created and skipped (MSG312).
@@ -130,7 +130,7 @@ As a Manager, I want to create workshop sessions singly or in bulk with their ca
 
 ***Step 6.1 Session Start Is Outside the Allowed Window***
 
-1. The system informs the Manager that the session must start in the future and within 90 days (MSG314).
+1. The system informs the Manager that the session must start in the future and within 365 days (MSG314).
 2. The system creates no session.
 3. The use case continues at step 3.
 

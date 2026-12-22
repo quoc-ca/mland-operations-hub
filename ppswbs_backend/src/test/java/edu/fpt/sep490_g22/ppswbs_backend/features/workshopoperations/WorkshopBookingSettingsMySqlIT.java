@@ -78,7 +78,7 @@ class WorkshopBookingSettingsMySqlIT {
     @Test
     void theDatabaseRefusesValuesOutsideTheRanges() {
         for (String assignment : List.of("late_booking_limit_minutes = -1", "late_booking_limit_minutes = 121",
-                "furthest_booking_days = 0", "furthest_booking_days = 91",
+                "furthest_booking_days = 0", "furthest_booking_days = 366",
                 "deposit_per_ticket_vnd = 4999", "deposit_per_ticket_vnd = 10000001")) {
             assertThatThrownBy(() -> jdbc.update("update workshop_booking_settings set " + assignment))
                     .as(assignment).hasMessageContaining("ck_wbs");
@@ -94,7 +94,7 @@ class WorkshopBookingSettingsMySqlIT {
         }
         mockMvc.perform(put(PATH).header("Idempotency-Key", key()).contentType(MediaType.APPLICATION_JSON)
                 .content(body(30, 90, 200_000, 0))).andExpect(status().isUnauthorized());
-        for (String invalid : List.of(body(121, 90, 200_000, 0), body(20, 91, 200_000, 0), body(20, 90, 4_999, 0),
+        for (String invalid : List.of(body(121, 90, 200_000, 0), body(20, 366, 200_000, 0), body(20, 90, 4_999, 0),
                 body(20, 90, 10_000_001, 0), "{\"version\":0}")) {
             write("bs-manager", invalid).andExpect(status().isBadRequest());
         }

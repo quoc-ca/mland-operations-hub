@@ -1,7 +1,7 @@
 # Rà soát validate luồng workshop (003.1 / 003.2 / 003.3) — 2026-12-22
 
 Nguồn: 3 lượt rà chỉ-đọc (booking, operations, settlement) sau khi sửa nhóm lỗi 1–3. Loại: **C** = giới hạn cứng do spec/owner đặt (có thể đổi ý), **A** = quy tắc an toàn dữ liệu, **S** = quy tắc trạng thái/nghiệp vụ.
-Chưa chạy: IT MySQL và migration V245 trên DB thật.
+Cập nhật cuối 2026-12-22: các mục ở phần 3 đã sửa và commit (nhánh quoc). IT MySQL và chuỗi migration V245–V247 đã chạy qua trên schema trống và DB test local; **chưa** chạy trên dữ liệu staging/production.
 
 ## 1. Quyết định owner 2026-12-22 (đã áp dụng)
 
@@ -11,7 +11,33 @@ Chưa chạy: IT MySQL và migration V245 trên DB thật.
 | Không trần dòng / ca mỗi dòng / vé mỗi dòng | `WorkshopCartQuoteRequest` | `cartStorage`, `bookingCapacity` | `ck_bgl_tickets >= 1` | 003.1 contract |
 | Khoản phí: số nguyên VND > 0, không sàn 5.000 | `TicketFolioApiService`, `ChargeCommandDto` | `isWholeVnd` | V30 vẫn `>= 0` (lỏng hơn) | 003.3 FR-037, contract |
 | Giá gói cho phép 0 | `PackageRequest` | hộp xác nhận | `>= 0` (V21) | 003.2 FR-072 |
-| Tài khoản hoàn tiền: số `^[0-9]{1,32}$`, tên `^[A-Za-z ]{1,128}$` | `BankRefundService.applyAccount` | `refundAccountValidation.js` | — | chưa có trong spec/contract |
+| Tài khoản hoàn tiền: số `^[0-9]{1,32}# Rà soát validate luồng workshop (003.1 / 003.2 / 003.3) — 2026-12-22
+
+Nguồn: 3 lượt rà chỉ-đọc (booking, operations, settlement) sau khi sửa nhóm lỗi 1–3. Loại: **C** = giới hạn cứng do spec/owner đặt (có thể đổi ý), **A** = quy tắc an toàn dữ liệu, **S** = quy tắc trạng thái/nghiệp vụ.
+Cập nhật cuối 2026-12-22: các mục ở phần 3 đã sửa và commit (nhánh quoc). IT MySQL và chuỗi migration V245–V247 đã chạy qua trên schema trống và DB test local; **chưa** chạy trên dữ liệu staging/production.
+
+## 1. Quyết định owner 2026-12-22 (đã áp dụng)
+
+| Quyết định | BE | FE | DB | Spec |
+|---|---|---|---|---|
+| Không trần sức chứa ca (chỉ ≥ 1) | `WorkshopSessionService` | `SessionAdminForms` (chỉ chặn kiểu Integer) | V245 `ck_session_capacity > 0` | 003.2 FR-005c, data-model, contract |
+| Không trần dòng / ca mỗi dòng / vé mỗi dòng | `WorkshopCartQuoteRequest` | `cartStorage`, `bookingCapacity` | `ck_bgl_tickets >= 1` | 003.1 contract |
+| Khoản phí: số nguyên VND > 0, không sàn 5.000 | `TicketFolioApiService`, `ChargeCommandDto` | `isWholeVnd` | V30 vẫn `>= 0` (lỏng hơn) | 003.3 FR-037, contract |
+| Giá gói cho phép 0 | `PackageRequest` | hộp xác nhận | `>= 0` (V21) | 003.2 FR-072 |
+, tên `^[A-Za-z ]{1,128}# Rà soát validate luồng workshop (003.1 / 003.2 / 003.3) — 2026-12-22
+
+Nguồn: 3 lượt rà chỉ-đọc (booking, operations, settlement) sau khi sửa nhóm lỗi 1–3. Loại: **C** = giới hạn cứng do spec/owner đặt (có thể đổi ý), **A** = quy tắc an toàn dữ liệu, **S** = quy tắc trạng thái/nghiệp vụ.
+Cập nhật cuối 2026-12-22: các mục ở phần 3 đã sửa và commit (nhánh quoc). IT MySQL và chuỗi migration V245–V247 đã chạy qua trên schema trống và DB test local; **chưa** chạy trên dữ liệu staging/production.
+
+## 1. Quyết định owner 2026-12-22 (đã áp dụng)
+
+| Quyết định | BE | FE | DB | Spec |
+|---|---|---|---|---|
+| Không trần sức chứa ca (chỉ ≥ 1) | `WorkshopSessionService` | `SessionAdminForms` (chỉ chặn kiểu Integer) | V245 `ck_session_capacity > 0` | 003.2 FR-005c, data-model, contract |
+| Không trần dòng / ca mỗi dòng / vé mỗi dòng | `WorkshopCartQuoteRequest` | `cartStorage`, `bookingCapacity` | `ck_bgl_tickets >= 1` | 003.1 contract |
+| Khoản phí: số nguyên VND > 0, không sàn 5.000 | `TicketFolioApiService`, `ChargeCommandDto` | `isWholeVnd` | V30 vẫn `>= 0` (lỏng hơn) | 003.3 FR-037, contract |
+| Giá gói cho phép 0 | `PackageRequest` | hộp xác nhận | `>= 0` (V21) | 003.2 FR-072 |
+ | `BankRefundService.applyAccount` | `refundAccountValidation.js` | — | chưa có trong spec/contract |
 
 ## 2. Giới hạn cứng nghiệp vụ (owner xem giữ hay bỏ)
 
@@ -46,47 +72,56 @@ Chưa chạy: IT MySQL và migration V245 trên DB thật.
 | 11 nước | định dạng SĐT | `ContactPhones`, FE `contactValidation.js` |
 | 100 (đã đổi) | `UNLIMITED_PARTICIPANTS` → `Integer.MAX_VALUE` | `WorkshopPackageService:39` |
 
-## 3. Đã sửa trong đợt rà này
-- `Idempotency-Key` trim trước khi kiểm ở mọi controller booking.
-- Số vé tối thiểu ≥ 1 (FE), ô lý do giải phóng hold `maxLength=1000` (FE).
-- `PATCH /workshop-locations` có `@Valid` + `@Size`.
-- `UNLIMITED_PARTICIPANTS` không còn ghi 100 ra API.
+## 3. Đã sửa (đã commit)
+
+**003.1**
+- `Idempotency-Key` trim trước khi kiểm; số vé tối thiểu ≥ 1 và ô lý do giải phóng hold `maxLength=1000` ở FE.
+- Gỡ toàn bộ đường booking OTA cũ: entity, repository, hai nhánh trong `WorkshopBookingFacadeImpl` (kể cả `locationId(1L)`) và các test dựng dữ liệu cũ. Bảng DB giữ nguyên.
+- Spec ghi lại 3 quy tắc chỉ có trong code: danh sách 11 nước, lease idempotency 30 giây, magic link dự phòng 30 ngày.
+- Email: `@ContactEmail` dùng đúng mẫu của FE cho 8 DTO liên hệ (booking và settlement).
+
+**003.2**
+- `PATCH /workshop-locations` có `@Valid` + `@Size` (code 64, name 255, address 1000); gói: name ≤ 180, description ≤ 1000 (BE, contract).
+- FE đọc và gửi ngày/giờ ca theo Asia/Ho_Chi_Minh (`sessionDateRules.js`); số người tối thiểu ≥ 1.
+- `UNLIMITED_PARTICIPANTS` không còn ghi 100 ra API (owner chọn giữ `Integer.MAX_VALUE`).
+- Override check-in: code khớp spec, đã thêm ghi chú về mã lạ bị từ chối.
+- `searchSessions` lọc trong DB (`WorkshopSessionRepository.search`), không còn `findAll()`. Không phân trang để giữ hợp đồng.
+- V245: CHECK sức chứa > 0, giờ bắt đầu < kết thúc ca, mở check-in ≤ giờ bắt đầu, giờ slot, một phân công staff đang hiệu lực mỗi ca, trạng thái yêu cầu đổi vé; bỏ trần 5 lần OTP sai. Dữ liệu vi phạm được sửa trước khi thêm ràng buộc.
+- Test mới: `WorkshopSessionServiceUpdateGuardTest`, `freePricePackage.test.jsx`.
+
+**003.3**
+- `CHARGE_AMOUNT_INVALID` tới được client (DTO không còn `@Positive`); V246 siết `ck_settlement_charge_amount` thành > 0; độ dài mô tả/lý do khớp contract (200/255).
+- `buyerVerificationReference` ≤ 128 ở mọi DTO; V246 nới `reason_reference` 1000 và `transfer_proof_reference` 256 cho khớp DTO.
+- Idempotency-Key: đo sau trim và kiểm 16–128 ở `TicketFolioApiService`, `FolioCorrectionService`.
+- `closeUnreachable` tính 30 ngày từ `reopenedAt` nếu có (đồng bộ với nhắc ngày 3/7).
+- Gỡ mã dư: `VariableChargeService`, các `*CommandDto` không dùng, `FolioCollectionApiService`, `CashCollectionRequest`; gỡ việc đọc `settlement_cash_reversals` (entity, repo, trường `cashReversed`, dấu hiệu trên FE). Bảng DB giữ nguyên.
+- `correlationId`: một quy tắc chung `CorrelationReferences.normalize` (1–128 sau trim, ngược lại `CORR-<uuid>`).
+
+**Hạ tầng**
+- `SchedulerLockService` + V247 `scheduler_locks`, `@SchedulerLocked` + `SchedulerLockAspect`: mọi `@Scheduled` của booking, operations, settlement chạy một instance tại một thời điểm.
 
 ## 4. Chỗ lệch còn lại (chưa sửa)
 
 ### 003.1
 1. Tên giới hạn hiển thị cứng trong FE `messages.limits.js` (10/giờ, 60 s, 15 mã/giờ) trong khi BE cấu hình được.
-2. Hai bộ kiểm email khác nhau (FE regex, BE `@Email`).
-3. Magic link dự phòng 30 ngày, lease idempotency 30 giây, danh sách 11 nước: chỉ có trong code, spec không ghi.
-4. DB không còn chốt trần 5 lần OTP sai (V245); không CHECK định dạng email/SĐT.
-5. `locationId(1L)` trong `WorkshopBookingFacadeImpl.recordSettlementAudit`: đường booking OTA cũ, chưa gỡ.
+2. DB không CHECK định dạng email/SĐT; trần OTP sai nằm ở cấu hình, không ở DB.
 
 ### 003.2
-1. Hold đơn lẻ 10 phút là hằng, không có trong spec.
-2. FE tính ngày theo múi giờ trình duyệt, BE theo Asia/Ho_Chi_Minh.
-3. name 180 / description 1000 chỉ có ở FE.
-4. Location code 64, name 255, address 1000 và slot label 100: FE không chặn trước.
-5. Override check-in không ép ghi chú với mã `requiresNote` (hoàn tác điểm danh và hủy ca thì ép) — cần đối chiếu FR-004.
-6. FE map lỗi 409 bằng regex câu tiếng Anh (đã có `reason` cho vài trường hợp, đã ưu tiên dùng).
-7. `searchSessions` dùng `findAll()` rồi lọc bộ nhớ, không phân trang.
-8. DB không ràng buộc: slot chồng giờ, ngày ca ≤ 90, quota ≥ 0.
-9. Nhánh PATCH từng phần của slot là mã chết (DTO `@NotNull` mọi trường).
+1. Hold đơn lẻ 10 phút là hằng trong `CapacityHoldService`, spec không ghi (chưa quyết ghi hay bỏ).
+2. Slot label 100 ký tự: FE không chặn trước.
+3. FE map lỗi 409 bằng regex câu tiếng Anh (đã ưu tiên `reason` khi có).
+4. DB không ràng buộc: slot chồng giờ, ngày ca ≤ 90 (không biểu diễn được bằng CHECK).
+5. Nhánh PATCH từng phần của slot là mã chết (DTO `@NotNull` mọi trường).
 
 ### 003.3
-1. `CHARGE_AMOUNT_INVALID` không tới được qua HTTP cho khoản phí tự do: DTO `@Positive` trả 400 `VALIDATION_ERROR` trước. Chỉ giá add-on ≤ 0 ném đúng mã.
-2. Độ dài khoản phí: contract description ≤255 / reason ≤1000; code 200 / 255.
-3. V30 `ck_settlement_charge_amount >= 0` lỏng hơn BE (> 0).
-4. `buyerVerificationReference`: DTO hủy/remedy ≤256, DTO đổi vé không `@Size`, cột DB `buyer_proof` 128 → chuỗi 129–256 lỗi DB.
-5. `ManagerReasonRequest` ≤1000 nhưng `settlement_business_audits.reason_reference` VARCHAR(500) → reason 501–1000 có thể lỗi 500.
-6. `proofReference` hoàn tiền: DTO ≤256, cột `transfer_proof_reference` 255.
-7. Idempotency-Key: `TicketFolioApiService.requireKey` đo chưa trim; `FolioCorrectionService:102` không kiểm 16–128.
-8. `closeUnreachable` tính 30 ngày từ `createdAt`, nhắc ngày 3/7 tính từ `reopenedAt` — chưa rõ chủ ý.
-9. Regex tài khoản ngân hàng chỉ ở service (422 `REFUND_ACCOUNT_INVALID`), DTO không `@Pattern`; chưa có trong spec/contract.
-10. Không trần số tiền; FE gửi `Number(...)` có thể mất độ chính xác > 2^53.
-11. FE không gửi `cashReceived` nên tiền thối luôn 0.
-12. Mã dư chỉ test dùng: `VariableChargeService`, `VariableChargeCommandDto`, `ReasonCommandDto`, `MlandRemedyCommandDto`, `FolioCollectionApiService`, `CashCollectionRequest`.
-13. Phần đóng két còn sót: bảng `settlement_cash_day_closes`, `settlement_cash_reversals` (vẫn được đọc ở `FolioBalanceService`, `BankRefundService`, `FolioCorrectionService`, `TicketFolioApiService`), `settlement_absorbed_undercharges`, cột `handover_reason`/`debt_reason`.
-14. `correlationId` rỗng hoặc > 64: hủy vé và remedy thay bằng UUID, nơi khác chỉ trim.
+1. Regex tài khoản ngân hàng chỉ ở service (422 `REFUND_ACCOUNT_INVALID`); chưa có trong spec/contract.
+2. Không trần số tiền ngoài `@Max(999…9)`; FE gửi `Number(...)` có thể mất độ chính xác > 2^53 (FE đã giới hạn 18 chữ số).
+3. FE không gửi `cashReceived` nên tiền thối luôn 0.
+4. Bảng đóng két còn lại trong DB (`settlement_cash_day_closes`, `settlement_absorbed_undercharges`…): không còn code đọc, bảng giữ nguyên theo quy tắc migration.
+5. Dữ liệu staging/production chưa kiểm cho V245/V246 và `settlement_cash_reversals`.
+
+### Test
+- Test loyalty dựa trên booking đơn cũ đã xoá; thay bằng test theo vé nhóm (xem mục dưới nếu đã làm).
 
 ## 5. Chưa đọc kỹ
 `WorkshopBookingAuthorizationService`, `GroupConfirmationService` (chỉ phần Magic Link), `LatePaymentReviewService` (chỉ hằng số `RESULT_LIMIT` 24h, `ARRIVAL_LIMIT` 60 phút), `SharedMediaFacade`, `TicketChangeOptionsService` ngoài `PAIR_POOL_LIMIT`/`PAIR_LIMIT`, notifier settlement, `data-model.md`/`research.md`/`plan.md`/`tasks.md`.

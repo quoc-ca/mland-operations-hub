@@ -126,9 +126,7 @@ public class TicketChangeService {
         }
         WorkshopSettlementAuthorizationService.requireLateArrivalStaff(request.type(), actor);
 
-        String correlation = correlationId == null || correlationId.isBlank()
-                ? UUID.randomUUID().toString()
-                : correlationId.trim();
+        String correlation = CorrelationReferences.normalize(correlationId);
 
         // 3. Load ticket context & folio
         TicketFolioContext ctx = booking.getTicketFolioContext(ticket)
@@ -246,9 +244,7 @@ public class TicketChangeService {
                 .orElseThrow(() -> new WorkshopSettlementNotFoundException("TICKET_NOT_FOUND"));
 
         Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
-        String correlation = correlationId == null || correlationId.isBlank()
-                ? UUID.randomUUID().toString()
-                : correlationId.trim();
+        String correlation = CorrelationReferences.normalize(correlationId);
 
         SettlementTicketChange record = saveGrant(ticket, ctx, idempotencyKey.trim(), actor,
                 request.reason().trim(), now);

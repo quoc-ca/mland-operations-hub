@@ -802,7 +802,7 @@ components:
       required: [lateBookingLimitMinutes, furthestBookingDays, depositPerTicketVnd, version]
       properties:
         lateBookingLimitMinutes: { type: integer, minimum: 0, maximum: 120 }
-        furthestBookingDays: { type: integer, minimum: 1, maximum: 90 }
+        furthestBookingDays: { type: integer, minimum: 1, maximum: 365 }
         depositPerTicketVnd: { type: integer, format: int64, minimum: 5000, maximum: 10000000 }
         version: { type: integer, format: int64, minimum: 0 }
     AssignableStaff:

@@ -64,7 +64,7 @@ export function BulkSessionForm({ api, locations, onDone, packages }) {
       setFormError(t('bulk.dateOrder'));
       return;
     }
-    // The server refuses a range that ends after 90 days from today; a range that ended already creates nothing.
+    // The server refuses a range that ends after 365 days from today; a range that ended already creates nothing.
     const endProblem = dateWindowProblem(form.to);
     if (endProblem) {
       setFormError(t(`date.${endProblem}`));

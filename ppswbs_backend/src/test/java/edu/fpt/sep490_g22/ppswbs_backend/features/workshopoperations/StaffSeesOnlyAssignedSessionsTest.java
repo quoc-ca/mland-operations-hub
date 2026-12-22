@@ -81,7 +81,11 @@ class StaffSeesOnlyAssignedSessionsTest {
         WorkshopSession other = session(2L, "S-2");
         // Built first: creating a mock inside a stubbing call is not allowed.
         List<WorkshopSession> all = List.of(mine, other);
-        when(sessions.findAll()).thenReturn(all);
+        // The database applies the filters: a staff member's search narrows to their assigned ids, a manager's does not.
+        when(sessions.search(org.mockito.ArgumentMatchers.anyBoolean(), any(), org.mockito.ArgumentMatchers.eq(true), any(), any(), any(), any()))
+                .thenReturn(List.of(mine));
+        when(sessions.search(org.mockito.ArgumentMatchers.anyBoolean(), any(), org.mockito.ArgumentMatchers.eq(false), any(), any(), any(), any()))
+                .thenReturn(all);
 
         AccountSummary staff = account(ActorRole.STAFF);
         when(authorization.authenticate("Bearer staff")).thenReturn(staff);

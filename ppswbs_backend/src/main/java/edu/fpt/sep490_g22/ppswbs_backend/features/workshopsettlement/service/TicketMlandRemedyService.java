@@ -141,8 +141,7 @@ public class TicketMlandRemedyService {
         Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
         Instant deadline = latestStart.minus(ANSWER_LEAD_HOURS, ChronoUnit.HOURS);
         String remedyReference = "MREMEDY-" + UUID.randomUUID();
-        String correlation = correlationReference != null && !correlationReference.isBlank()
-                ? correlationReference.trim() : UUID.randomUUID().toString();
+        String correlation = CorrelationReferences.normalize(correlationReference);
 
         SettlementTicketMlandRemedy remedy = remedyRepository.save(SettlementTicketMlandRemedy.builder()
                 .remedyReference(remedyReference)
@@ -213,8 +212,7 @@ public class TicketMlandRemedyService {
 
         Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
         String remedyReference = "MREMEDY-" + UUID.randomUUID();
-        String correlation = correlationReference != null && !correlationReference.isBlank()
-                ? correlationReference.trim() : UUID.randomUUID().toString();
+        String correlation = CorrelationReferences.normalize(correlationReference);
         SettlementTicketMlandRemedy remedy = remedyRepository.save(SettlementTicketMlandRemedy.builder()
                 .remedyReference(remedyReference)
                 .ticketCode(ticket)
@@ -443,8 +441,7 @@ public class TicketMlandRemedyService {
         }
 
         Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
-        String correlation = correlationId != null && !correlationId.isBlank() && correlationId.trim().length() <= 64
-                ? correlationId.trim() : UUID.randomUUID().toString();
+        String correlation = CorrelationReferences.normalize(correlationId);
 
         SettlementTicketMlandRemedy offer = remedyRepository.findByTicketCodeAndOutcome(ticket, "PENDING_ANSWER")
                 .orElse(null);

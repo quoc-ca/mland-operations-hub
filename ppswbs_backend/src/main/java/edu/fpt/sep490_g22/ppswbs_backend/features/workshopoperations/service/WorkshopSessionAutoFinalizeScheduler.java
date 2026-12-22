@@ -1,5 +1,6 @@
 package edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.service;
 
+import edu.fpt.sep490_g22.ppswbs_backend.common.SchedulerLocked;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.dao.WorkshopSessionRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.entity.SessionState;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.entity.WorkshopSession;
@@ -35,6 +36,7 @@ public class WorkshopSessionAutoFinalizeScheduler {
         this.delay = delay;
     }
 
+    @SchedulerLocked("operations.WorkshopSessionAutoFinalizeScheduler.finalizeOverdueSessions")
     @Scheduled(fixedDelayString = "${workshop.operations.scheduler.fixed-delay-ms:10000}")
     public void finalizeOverdueSessions() {
         if (!enabled) {

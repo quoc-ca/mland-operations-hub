@@ -1,7 +1,7 @@
 package edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.dto;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
-import jakarta.validation.constraints.Email;
+import edu.fpt.sep490_g22.ppswbs_backend.common.ContactEmail;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -15,7 +15,7 @@ public final class GroupRecoveryDtos {
     /** Guest lookup: the group code and exactly one stored contact value. */
     public record GroupLookupRequest(
             @NotBlank @Size(max = 32) String groupCode,
-            @Email @Size(max = 254) @JsonProperty(access = JsonProperty.Access.WRITE_ONLY) String contactEmail,
+            @ContactEmail @Size(max = 254) @JsonProperty(access = JsonProperty.Access.WRITE_ONLY) String contactEmail,
             @Size(min = 7, max = 32) @JsonProperty(access = JsonProperty.Access.WRITE_ONLY) String contactPhone) {
     }
 
@@ -30,12 +30,12 @@ public final class GroupRecoveryDtos {
 
     /** Guest sends exactly one stored contact value; a Member or Staff/Manager sends none. */
     public record ContactProof(
-            @Email @Size(max = 254) String contactEmail,
+            @ContactEmail @Size(max = 254) String contactEmail,
             @Size(min = 7, max = 32) String contactPhone) {
     }
 
     public record GroupPendingHoldReleaseRequest(
-            @Email @Size(max = 254) String contactEmail,
+            @ContactEmail @Size(max = 254) String contactEmail,
             @Size(min = 7, max = 32) String contactPhone,
             @NotBlank @Size(max = 1000) String reason) {
     }
