@@ -1,5 +1,6 @@
 package edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.service;
 
+import edu.fpt.sep490_g22.ppswbs_backend.common.SchedulerLocked;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.facade.BookingRefundStatus;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.facade.BookingServiceOutcome;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementBusinessAuditRepository;
@@ -187,6 +188,7 @@ public class WorkshopRefundService {
         updateCase(settlementCase, CASE_PENDING, "REFUND_ROUTE_UNAVAILABLE");
     }
 
+    @SchedulerLocked("settlement.WorkshopRefundService.reconcileDueRefunds")
     @Scheduled(fixedDelayString = "${workshop.settlement.refund-query-delay-ms:300000}")
     public void reconcileDueRefunds() {
         // Recovers the consequence of a case whose allocations are all VERIFIED (a Manager confirmed the bank refund).
@@ -205,6 +207,7 @@ public class WorkshopRefundService {
         }
     }
 
+    @SchedulerLocked("settlement.WorkshopRefundService.recoverPreparedRefunds")
     @Scheduled(fixedDelayString = "${workshop.settlement.refund-dispatch-delay-ms:60000}")
     public void recoverPreparedRefunds() {
         List<SettlementRefundAllocation> prepared;

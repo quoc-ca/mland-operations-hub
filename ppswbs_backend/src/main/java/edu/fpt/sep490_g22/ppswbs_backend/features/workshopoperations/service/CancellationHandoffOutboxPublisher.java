@@ -1,5 +1,6 @@
 package edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.service;
 
+import edu.fpt.sep490_g22.ppswbs_backend.common.SchedulerLocked;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import edu.fpt.sep490_g22.ppswbs_backend.common.workshop.CancellationHandoffRequestedEvent;
@@ -21,6 +22,7 @@ public class CancellationHandoffOutboxPublisher {
     private final ApplicationEventPublisher eventPublisher;
     private final ObjectMapper objectMapper;
 
+    @SchedulerLocked("operations.CancellationHandoffOutboxPublisher.publishPending")
     @Scheduled(fixedDelayString = "${workshop.cancellation-outbox.poll-delay-ms:1000}")
     @Transactional
     public void publishPending() {

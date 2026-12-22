@@ -1,5 +1,6 @@
 package edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.service;
 
+import edu.fpt.sep490_g22.ppswbs_backend.common.SchedulerLocked;
 import edu.fpt.sep490_g22.ppswbs_backend.common.payment.PaymentIngressOutcomeQueryPort;
 import edu.fpt.sep490_g22.ppswbs_backend.common.payment.VnpayMerchantOperationResult;
 import edu.fpt.sep490_g22.ppswbs_backend.common.payment.VnpayMerchantOperationsPort;
@@ -50,6 +51,7 @@ public class GroupPaymentQueryDrRecoveryScheduler {
         this.merchantApiIpAddress = merchantApiIpAddress;
     }
 
+    @SchedulerLocked("booking.GroupPaymentQueryDrRecoveryScheduler.recoverEligibleGroupPayments")
     @Scheduled(fixedDelayString = "${workshop.booking.group-query-dr.poll-delay-ms:15000}")
     public void recoverEligibleGroupPayments() {
         Instant now = Instant.now();

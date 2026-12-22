@@ -1,5 +1,6 @@
 package edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.service;
 
+import edu.fpt.sep490_g22.ppswbs_backend.common.SchedulerLocked;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.dao.TicketAttendanceFinalizationOutboxRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.dao.TicketSessionEntitlementRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.entity.TicketAttendanceFinalizationOutboxEvent;
@@ -47,6 +48,7 @@ public class TicketAttendanceFinalizationPublisher {
         this.clock = clock;
     }
 
+    @SchedulerLocked("operations.TicketAttendanceFinalizationPublisher.createDuePublications")
     @Scheduled(fixedDelayString = "${workshop.attendance-finalization.poll-delay-ms:60000}")
     @Transactional
     public void createDuePublications() {
@@ -66,6 +68,7 @@ public class TicketAttendanceFinalizationPublisher {
         }
     }
 
+    @SchedulerLocked("operations.TicketAttendanceFinalizationPublisher.publishPending")
     @Scheduled(fixedDelayString = "${workshop.attendance-finalization.publish-delay-ms:1000}")
     @Transactional
     public void publishPending() {

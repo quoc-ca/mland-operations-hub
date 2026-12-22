@@ -1,5 +1,6 @@
 package edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.service;
 
+import edu.fpt.sep490_g22.ppswbs_backend.common.SchedulerLocked;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.AccountSummary;
@@ -253,6 +254,7 @@ public class BookingGroupRecoveryService {
     }
 
     /** Expires active group links whose lifetime ran out and scrubs their URL from email snapshots (FR-017b9a). */
+    @SchedulerLocked("booking.BookingGroupRecoveryService.expireMagicLinks")
     @Scheduled(fixedDelayString = "${workshop.booking.group-magic-link-expiry-sweep-ms:60000}")
     @Transactional
     public int expireMagicLinks() {
