@@ -3,6 +3,7 @@
     "java.compile.nullAnalysis.mode": "automatic",
     "java.import.exclusions": [
         "**/.claude/**",
+        "**/artifacts/**",
         "**/node_modules/**",
         "**/.git/**"
     ],
