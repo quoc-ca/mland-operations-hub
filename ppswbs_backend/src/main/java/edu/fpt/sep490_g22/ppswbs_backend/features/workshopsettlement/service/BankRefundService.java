@@ -400,8 +400,7 @@ public class BankRefundService {
         request.setRecipientAccountEncrypted(null);
         SettlementRefundRequest saved = requests.saveAndFlush(request);
         audit(saved, "REFUND_CONFIRMED", managerAccountId, null, correlationReference);
-        notifier.notifyBankRefundCompleted(saved, correlationReference != null && !correlationReference.isBlank()
-                ? correlationReference : java.util.UUID.randomUUID().toString());
+        notifier.notifyBankRefundCompleted(saved, CorrelationReferences.normalize(correlationReference));
         // Only now may the consequences follow (FR-039): the allocation closes and the folio and booking move.
         events.publishEvent(new edu.fpt.sep490_g22.ppswbs_backend.common.booking.MlandBankRefundConfirmedEvent(
                 saved.getRequestReference(), saved.getBookingReference(), saved.getSourceReference(),
@@ -698,8 +697,7 @@ public class BankRefundService {
                 .aggregateReference(request.getRequestReference())
                 .actionCode(action)
                 .actorReference(actorAccountId == null ? "SYSTEM" : "account:" + actorAccountId)
-                .correlationReference(correlationReference == null || correlationReference.isBlank()
-                        ? "CORR-" + UUID.randomUUID() : correlationReference)
+                .correlationReference(CorrelationReferences.normalize(correlationReference))
                 .evidenceReference(request.getBankTransferReference())
                 .reasonReference(reason)
                 .createdAt(now())

@@ -139,8 +139,7 @@ public class TicketChangeRequestService {
             // The list marks it EXPIRED; nothing can be decided any more.
             throw new WorkshopSettlementConflictException("CHANGE_REQUEST_EXPIRED");
         }
-        String correlation = correlationId == null || correlationId.isBlank()
-                ? UUID.randomUUID().toString() : correlationId.trim();
+        String correlation = CorrelationReferences.normalize(correlationId);
 
         if (body.decision() == ChangeRequestDecision.APPROVE) {
             request.setAppliedChangeReference(changes.applyApproved(request, actor,

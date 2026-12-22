@@ -238,14 +238,11 @@ public class WorkshopSessionService {
                         .map(assignment -> assignment.getSession().getId())
                         .collect(java.util.stream.Collectors.toSet());
 
-        List<WorkshopSession> sessions = sessionRepository.findAll();
-        List<WorkshopSession> found = sessions.stream()
-                .filter(session -> assignedSessionIds == null || assignedSessionIds.contains(session.getId()))
-                .filter(s -> allowedLocationIds == null || allowedLocationIds.contains(s.getLocation().getId()))
-                .filter(s -> from == null || !s.getWorkshopDate().isBefore(from))
-                .filter(s -> to == null || !s.getWorkshopDate().isAfter(to))
-                .filter(s -> state == null || s.getState() == state)
-                .toList();
+        List<WorkshopSession> found = sessionRepository.search(
+                allowedLocationIds != null, allowedLocationIds == null ? List.of(-1L) : allowedLocationIds,
+                assignedSessionIds != null,
+                assignedSessionIds == null || assignedSessionIds.isEmpty() ? List.of(-1L) : assignedSessionIds,
+                from, to, state);
         java.util.Map<Long, Integer> bookedSeats = capacityHoldService.confirmedSeatsBySession(
                 found.stream().map(WorkshopSession::getId).toList());
         return found.stream().map(session -> toSessionResponse(session, bookedSeats)).toList();

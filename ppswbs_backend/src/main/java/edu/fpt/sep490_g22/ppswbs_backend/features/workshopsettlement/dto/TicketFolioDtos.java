@@ -1,6 +1,6 @@
 package edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dto;
 
-import jakarta.validation.constraints.Email;
+import edu.fpt.sep490_g22.ppswbs_backend.common.ContactEmail;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
@@ -84,7 +84,7 @@ public final class TicketFolioDtos {
     public record FolioStatusResponse(java.util.Map<String, String> statuses) {}
 
     public record GuestFolioLookupRequest(
-            @Email @Size(max = 254) String contactEmail,
+            @ContactEmail @Size(max = 254) String contactEmail,
             @Size(max = 32) String contactPhone
     ) {
         public boolean hasOneProof() {

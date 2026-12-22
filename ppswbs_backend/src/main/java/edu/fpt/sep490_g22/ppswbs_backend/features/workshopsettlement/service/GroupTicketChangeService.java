@@ -97,8 +97,7 @@ public class GroupTicketChangeService {
 
         WorkshopSettlementAuthorizationService.requireLateArrivalStaff(request.type(), actor);
 
-        String correlation = correlationId == null || correlationId.isBlank()
-                ? UUID.randomUUID().toString() : correlationId.trim();
+        String correlation = CorrelationReferences.normalize(correlationId);
         Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
 
         // 1. Authority (FR-041, FR-055) for every ticket, then the checks of FR-044 for every ticket.
