@@ -20,7 +20,6 @@ public interface WorkshopSessionRepository extends JpaRepository<WorkshopSession
 
     Optional<WorkshopSession> findByReference(String reference);
 
-    @Lock(LockModeType.PESSIMISTIC_WRITE)
     /**
      * The sessions a list screen shows, filtered in the database. A flag says whether a collection filters at all, so an
      * empty or absent collection never reaches the IN clause.
@@ -41,6 +40,7 @@ public interface WorkshopSessionRepository extends JpaRepository<WorkshopSession
                                  @Param("from") LocalDate from, @Param("to") LocalDate to,
                                  @Param("state") SessionState state);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT s FROM WorkshopSession s WHERE s.reference = :reference")
     Optional<WorkshopSession> findByReferenceWithLock(@Param("reference") String reference);
 
