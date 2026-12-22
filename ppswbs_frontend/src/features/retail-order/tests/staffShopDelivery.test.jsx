@@ -4,7 +4,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { json, mockFetch, renderRoutes } from '../../../test/render';
 import { StaffOrders } from '../ui/manager/StaffRetailOrdersPage';
 import { shipmentTab } from '../ui/manager/staffTabs';
-import { bookableDates, bookableSlots, failureReasons } from '../ui/shopDelivery';
+import { appointmentReached, bookableDates, bookableSlots, failureReasons } from '../ui/shopDelivery';
 
 // T132: jsdom has no canvas, so the photo is sent as chosen.
 vi.mock('../ui/shrinkProofPhoto', () => ({ shrinkProofPhoto: async file => ({ blob: file, name: file.name }) }));
@@ -181,7 +181,8 @@ describe('Shop delivery on the Staff page', () => {
 
     const scheduled = (await screen.findByText('ML-e')).closest('article');
     expect(within(scheduled).queryByRole('button', { name: 'Khách dời lịch' })).toBeNull();
-    expect(within(scheduled).getByRole('button', { name: 'Bắt đầu giao' })).toBeInTheDocument();
+    // Tomorrow's appointment: the departure waits for it (FR-08-063).
+    expect(within(scheduled).getByRole('button', { name: 'Bắt đầu giao' })).toBeDisabled();
     fireEvent.click(within(scheduled).getByRole('button', { name: 'Giao không thành công' }));
     expect(labels(scheduled)).toEqual(['Không liên lạc được (3 cuộc gọi trong ngày)', 'Khách xin dời lịch lần thứ 3']);
 
@@ -214,6 +215,24 @@ describe('Shop delivery on the Staff page', () => {
     await waitFor(() => expect(sent(calls)).toEqual({
       action: 'DELIVERED', inspectionConfirmed: true, receivedByRecipient: true, expectedVersion: 3, proofPhotoIds: ['m-1'],
     }));
+  });
+
+  // FR-08-063 (Thinh, 2026-12-22): "Bắt đầu giao" waits for the appointment date and the start of its slot.
+  it('lets Staff start a delivery only once the appointment has come', async () => {
+    renderPage([
+      shipment('later', 'SCHEDULED', taken({ appointmentDate: '2026-12-10', appointmentSlot: 'AFTERNOON' })),
+      shipment('now', 'SCHEDULED', taken({ appointmentDate: '2026-12-10', appointmentSlot: 'MORNING' })),
+      shipment('missed', 'SCHEDULED', taken({ appointmentDate: '2026-12-09', appointmentSlot: 'EVENING' })),
+    ], { tab: 'MY_DELIVERIES' });
+
+    const later = (await screen.findByText('ML-later')).closest('article');
+    expect(within(later).getByRole('button', { name: 'Bắt đầu giao' })).toBeDisabled();
+    expect(within(later).getByRole('note')).toHaveTextContent(/Chưa đến lịch hẹn .*“Khách dời lịch” trước/);
+    for (const code of ['ML-now', 'ML-missed']) {
+      const card = screen.getByText(code).closest('article');
+      expect(within(card).getByRole('button', { name: 'Bắt đầu giao' })).toBeEnabled();
+      expect(within(card).queryByRole('note')).toBeNull();
+    }
   });
 
   it('reads the details of an open card again after a step instead of leaving them loading', async () => {
@@ -327,6 +346,16 @@ describe('Shop delivery rules on the Staff page', () => {
     expect(bookableDates('ANY_TIME', new Date('2026-12-10T13:30:00Z'))).toEqual(['2026-12-11', '2026-12-12', '2026-12-13']);
     // 17:30 UTC is already Friday 00:30 in Vietnam: Friday, then Monday.
     expect(bookableDates('OFFICE_HOURS', new Date('2026-12-10T17:30:00Z'))).toEqual(['2026-12-11', '2026-12-14']);
+  });
+
+  it('reaches an appointment on its date from the start of its slot, Vietnam time', () => {
+    expect(appointmentReached(null, null)).toBe(true);
+    expect(appointmentReached('2026-12-11', 'MORNING', new Date('2026-12-10T16:59:00Z'))).toBe(false); // 23:59 the day before
+    expect(appointmentReached('2026-12-11', 'MORNING', new Date('2026-12-11T00:59:00Z'))).toBe(false); // 7:59
+    expect(appointmentReached('2026-12-11', 'MORNING', new Date('2026-12-11T01:00:00Z'))).toBe(true); // 8:00
+    expect(appointmentReached('2026-12-11', 'EVENING', new Date('2026-12-11T09:59:00Z'))).toBe(false); // 16:59
+    expect(appointmentReached('2026-12-11', 'EVENING', new Date('2026-12-11T10:00:00Z'))).toBe(true); // 17:00
+    expect(appointmentReached('2026-12-11', 'EVENING', new Date('2026-12-12T02:00:00Z'))).toBe(true); // missed, next day
   });
 
   it('accepts the failure reasons of each state', () => {

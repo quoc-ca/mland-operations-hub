@@ -112,11 +112,11 @@ class StaffShopDeliveryServiceTest {
             List.of(PHOTO_1));
     }
 
-    /** PREPARING → AWAITING_SHIPPER → SCHEDULING (taken by Staff 21) → SCHEDULED tomorrow afternoon. */
+    /** PREPARING → AWAITING_SHIPPER → SCHEDULING (taken by Staff 21) → SCHEDULED this morning, so the Staff may depart at 9:00. */
     private void scheduled() {
         act(manager(9L), step("PACKED"));
         act(staff(21L), step("TAKE"));
-        act(staff(21L), appointment("SCHEDULE", TODAY.plusDays(1), "AFTERNOON", null));
+        act(staff(21L), appointment("SCHEDULE", TODAY, "MORNING", null));
     }
 
     private static String code(Throwable error) {
@@ -247,7 +247,7 @@ class StaffShopDeliveryServiceTest {
         assertThat(shipment.getFailedAttempts()).isEqualTo(2);
         assertThat(shipment.getStatus()).isEqualTo(RetailShipmentStatus.SCHEDULING);
 
-        act(staff(22L), appointment("SCHEDULE", TODAY.plusDays(1), "MORNING", null));
+        act(staff(22L), appointment("SCHEDULE", TODAY, "MORNING", null));
         act(staff(22L), step("DEPART"));
         assertThat(shipment.getHistory().get(shipment.getHistory().size() - 1).getAttemptNumber()).isEqualTo(3);
         // FR-08-088 (amended 2026-12-20): the third failure sends the goods back, so it needs a photo.
@@ -264,6 +264,41 @@ class StaffShopDeliveryServiceTest {
         // No fourth attempt.
         assertThatThrownBy(() -> act(staff(22L), appointment("SCHEDULE", TODAY.plusDays(1), "MORNING", null)))
             .isInstanceOf(RetailConflictException.class);
+    }
+
+    /** FR-08-063 (Thinh, 2026-12-22): no departure or delivery before the appointment date and the start of its slot. */
+    @Test
+    void theStaffCannotDepartOrDeliverBeforeTheAppointment() {
+        act(manager(9L), step("PACKED"));
+        act(staff(21L), step("TAKE"));
+        act(staff(21L), appointment("SCHEDULE", TODAY.plusDays(2), "EVENING", null));
+        assertThatThrownBy(() -> act(staff(21L), step("DEPART")))
+            .satisfies(error -> assertThat(code(error)).isEqualTo("RETAIL_BEFORE_APPOINTMENT"))
+            .hasMessageContaining("12/12/2026");
+        assertThat(shipment.getStatus()).isEqualTo(RetailShipmentStatus.SCHEDULED);
+
+        // The customer wants it today: a customer reschedule first, then 9:00 is still before the afternoon slot.
+        act(staff(21L), appointment("RESCHEDULE_CUSTOMER", TODAY, "AFTERNOON", null));
+        assertThatThrownBy(() -> act(staff(21L), step("DEPART")))
+            .satisfies(error -> assertThat(code(error)).isEqualTo("RETAIL_BEFORE_APPOINTMENT"))
+            .hasMessageContaining("12:00");
+
+        // 12:00 in Vietnam: the slot has started.
+        service = new StaffShopDeliveryService(repository, contacts, refunds, stockReturns, null, proofs,
+            Clock.fixed(Instant.parse("2026-12-10T05:00:00Z"), ZoneOffset.UTC));
+        act(staff(21L), step("DEPART"));
+        act(staff(21L), delivered(true, true, null, null));
+        assertThat(shipment.getStatus()).isEqualTo(RetailShipmentStatus.DELIVERED);
+    }
+
+    @Test
+    void aMissedAppointmentCanStillBeDelivered() {
+        scheduled();
+        // The next day: the morning appointment of 2026-12-10 was missed, the Staff may still go.
+        service = new StaffShopDeliveryService(repository, contacts, refunds, stockReturns, null, proofs,
+            Clock.fixed(Instant.parse("2026-12-11T01:00:00Z"), ZoneOffset.UTC)); // 8:00 on 2026-12-11
+        act(staff(21L), step("DEPART"));
+        assertThat(shipment.getStatus()).isEqualTo(RetailShipmentStatus.OUT_FOR_DELIVERY);
     }
 
     @Test
@@ -483,7 +518,7 @@ class StaffShopDeliveryServiceTest {
         verify(proofs, never()).attach(any(), any(), any(), any(), any());
         assertThat(shipment.getFailedAttempts()).isEqualTo(2);
 
-        act(staff(21L), appointment("SCHEDULE", TODAY.plusDays(1), "AFTERNOON", null));
+        act(staff(21L), appointment("SCHEDULE", TODAY, "MORNING", null));
         act(staff(21L), step("DEPART"));
         assertThatThrownBy(() -> act(staff(21L), fail("CUSTOMER_ABSENT")))
             .satisfies(error -> assertThat(code(error)).isEqualTo("RETAIL_PROOF_PHOTOS_REQUIRED"));

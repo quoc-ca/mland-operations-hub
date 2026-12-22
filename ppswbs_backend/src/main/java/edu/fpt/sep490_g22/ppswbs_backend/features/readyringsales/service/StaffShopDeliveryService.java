@@ -167,8 +167,14 @@ public class StaffShopDeliveryService {
                 RetailDeliverySlot slot = bookable(shipment, body);
                 step = shipment.reschedule(false, reason, body.date(), slot, actorId, label, body.note());
             }
-            case "DEPART" -> step = shipment.depart(actorId, label, body.note());
-            case "DELIVERED" -> step = shipment.deliver(receiver(shipment, body), actorId, label, body.note());
+            case "DEPART" -> {
+                appointmentReached(shipment);
+                step = shipment.depart(actorId, label, body.note());
+            }
+            case "DELIVERED" -> {
+                appointmentReached(shipment);
+                step = shipment.deliver(receiver(shipment, body), actorId, label, body.note());
+            }
             case "FAIL" -> step = shipment.fail(failureReason(body.reason()), actorId, label, body.note());
             case "INSPECTION_FAILED" -> step = shipment.failInspection(inspectionReason(body.reason()), actorId, label, body.note());
             default -> throw new RetailConflictException("Unknown shipment action");
@@ -199,6 +205,12 @@ public class StaffShopDeliveryService {
         }
         String name = contact.fullName() != null ? contact.fullName() : "Nhân viên #" + actor.accountId();
         shipment.take(actor.accountId(), name, contact.phone(), label);
+    }
+
+    /** FR-08-063: no departure or delivery before the appointment date and slot start (Vietnam time). */
+    private void appointmentReached(RetailShipment shipment) {
+        ShopDeliveryAppointmentRules.requireReached(shipment.getAppointmentDate(), shipment.getAppointmentSlot(),
+            ZonedDateTime.now(clock));
     }
 
     private RetailDeliverySlot bookable(RetailShipment shipment, StaffRetailShipmentSummary.TransitionRequest body) {

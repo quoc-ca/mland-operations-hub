@@ -181,6 +181,12 @@ class RetailShopDeliveryMySqlIT {
             .isEqualTo("SCHEDULING");
     }
 
+    /** FR-08-063: the Staff departs only once the appointment has come; the test moves it to yesterday instead of waiting. */
+    private void appointmentDue() {
+        jdbc.update("UPDATE retail_shipments SET appointment_date = ? WHERE id = ?",
+            java.time.LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh")).minusDays(1), shipmentId);
+    }
+
     private void step(String action, java.time.LocalDate date, String slot, String reason) {
         shopDelivery.act(staff(STAFF_A), shipmentId,
             new TransitionRequest(null, version(), null, action, date, slot, reason, null, null, null, null));
@@ -202,6 +208,7 @@ class RetailShopDeliveryMySqlIT {
         var tomorrow = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh")).plusDays(1);
         step("TAKE", null, null, null);
         step("SCHEDULE", tomorrow, "MORNING", null);
+        appointmentDue();
         step("DEPART", null, null, null);
     }
 
@@ -315,6 +322,7 @@ class RetailShopDeliveryMySqlIT {
         var tomorrow = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh")).plusDays(1);
         step("TAKE", null, null, null);
         step("SCHEDULE", tomorrow, "MORNING", null);
+        appointmentDue();
         step("DEPART", null, null, null);
         step("FAIL", null, null, "CUSTOMER_ABSENT");
 
@@ -342,6 +350,7 @@ class RetailShopDeliveryMySqlIT {
         var tomorrow = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh")).plusDays(1);
         step("TAKE", null, null, null);
         step("SCHEDULE", tomorrow, "MORNING", null);
+        appointmentDue();
         step("DEPART", null, null, null);
         withPhotos(STAFF_A, "INSPECTION_FAILED", "DAMAGED", List.of(upload(STAFF_A), upload(STAFF_A)));
 

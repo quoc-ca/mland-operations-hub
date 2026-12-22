@@ -6,6 +6,7 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 
 /**
  * FR-08-061: an appointment is a date from today to today + 3 days (Vietnam time) and a slot inside the delivery
@@ -15,6 +16,7 @@ import java.time.ZonedDateTime;
 final class ShopDeliveryAppointmentRules {
     static final ZoneId VIETNAM = ZoneId.of("Asia/Ho_Chi_Minh");
     static final int MAX_DAYS_AHEAD = 3;
+    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
     private ShopDeliveryAppointmentRules() { }
 
@@ -48,6 +50,25 @@ final class ShopDeliveryAppointmentRules {
         }
         if (date.equals(today) && !local.toLocalTime().isBefore(slot.end())) {
             throw new RetailConflictException("RETAIL_APPOINTMENT_PASSED", "Khung giờ này hôm nay đã qua.");
+        }
+    }
+
+    /**
+     * FR-08-063 (Thinh, 2026-12-22, as the custom-order shop delivery): "Bắt đầu giao" and "Giao thành công" wait for the
+     * appointment, its date and, on that date, the start of its slot (Vietnam time). A customer who wants the goods
+     * earlier is a customer reschedule first (FR-08-062). A missed appointment stays deliverable.
+     */
+    static void requireReached(LocalDate date, RetailDeliverySlot slot, ZonedDateTime now) {
+        if (date == null || slot == null) return;
+        ZonedDateTime local = now.withZoneSameInstant(VIETNAM);
+        LocalDate today = local.toLocalDate();
+        if (today.isBefore(date)) {
+            throw new RetailConflictException("RETAIL_BEFORE_APPOINTMENT",
+                "Chưa đến ngày hẹn giao (" + date.format(DAY) + "). Nếu khách muốn nhận sớm, hãy dời lịch theo yêu cầu khách trước.");
+        }
+        if (today.equals(date) && local.toLocalTime().isBefore(slot.start())) {
+            throw new RetailConflictException("RETAIL_BEFORE_APPOINTMENT",
+                "Chưa đến khung giờ hẹn giao (từ " + slot.start() + "). Nếu khách muốn nhận sớm, hãy dời lịch theo yêu cầu khách trước.");
         }
     }
 }

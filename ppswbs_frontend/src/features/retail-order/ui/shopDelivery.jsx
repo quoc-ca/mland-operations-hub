@@ -13,6 +13,7 @@ export const SLOTS = ['MORNING', 'AFTERNOON', 'EVENING'];
 export const SHOP_CHANGE_REASONS = ['SHIPPER_UNAVAILABLE', 'SHOP_MISSED_APPOINTMENT'];
 /** "Đồng kiểm không đạt" reasons, the shop's fault (FR-08-065, Session 2026-12-10). */
 export const INSPECTION_REASONS = ['WRONG_ITEM', 'WRONG_SIZE', 'DAMAGED'];
+const SLOT_START_HOUR = { MORNING: 8, AFTERNOON: 12, EVENING: 17 };
 const SLOT_END_HOUR = { MORNING: 12, AFTERNOON: 17, EVENING: 20 };
 const DAYS_AHEAD = 3;
 const WINDOW_NAMES = { ANY_TIME: 'checkout.windowAnyTime', OFFICE_HOURS: 'checkout.windowOfficeHours' };
@@ -32,6 +33,18 @@ const addDays = (isoDate, days) => {
   return date.toISOString().slice(0, 10);
 };
 const isWeekend = isoDate => [0, 6].includes(new Date(`${isoDate}T00:00:00Z`).getUTCDay());
+
+/**
+ * FR-08-063 (Thinh, 2026-12-22, as the custom-order shop delivery): the Staff may depart only from the appointment
+ * date and, on that date, the start of its slot (Vietnam time). A missed appointment stays deliverable. The server
+ * checks it again.
+ */
+export function appointmentReached(isoDate, slot, now = new Date()) {
+  if (!isoDate || !SLOT_START_HOUR[slot]) return true;
+  const today = vietnamNow(now);
+  if (today.date !== isoDate) return today.date > isoDate;
+  return today.minutes >= SLOT_START_HOUR[slot] * 60;
+}
 
 /** "12/12" from "2026-12-12". */
 export const dayMonth = isoDate => (isoDate ? `${isoDate.slice(8, 10)}/${isoDate.slice(5, 7)}` : '');

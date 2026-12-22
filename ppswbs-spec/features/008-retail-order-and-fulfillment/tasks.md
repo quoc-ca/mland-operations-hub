@@ -392,3 +392,18 @@ Design: spec.md Session 2026-12-21 ("Mua ngay" buys the chosen quantity), OpenAP
     27/27; Vitest `checkoutDelivery.test.jsx`, `checkoutPayment.test.jsx` and product-management
     `screens.test.jsx` 83/83.
   - Open: browser trial (3 in the cart, "Mua ngay" 1 → checkout 1, cart keeps 2).
+
+## Phase 19: Session 2026-12-22 — No departure before the appointment (spec FR-08-063) (`APPROVED FOR IMPLEMENTATION T136 — Tech Lead: Phan Sơn`)
+
+Design: spec.md Session 2026-12-22 (no departure before the appointment), as the custom-order shop delivery
+(FE-04, 86c9bbd9). No migration, no API change (a new refusal code `RETAIL_BEFORE_APPOINTMENT`).
+
+- [x] T136 "Bắt đầu giao" and "Giao thành công" wait for the appointment date and slot start (FR-08-063):
+  - Backend: `ShopDeliveryAppointmentRules.requireReached` (Vietnam time, slot start from `RetailDeliverySlot`),
+    called by `StaffShopDeliveryService` for `DEPART` and `DELIVERED`; a passed appointment is not refused.
+  - Frontend: `appointmentReached` in `ui/shopDelivery.jsx`; `ShopDeliveryCard` disables "Bắt đầu giao" and
+    says why, pointing to "Khách dời lịch".
+  - Tests: `StaffShopDeliveryServiceTest` 21/21 (new: before the date, before the slot start, after a
+    reschedule to today, a missed appointment), `StaffRetailShipmentControllerTest` 13/13; the MySQL ITs
+    `RetailShopDeliveryMySqlIT` 9/9 and `RetailStockReturnMySqlIT` 4/4 move the appointment to yesterday before departing;
+    Vitest `src/features/retail-order` 172/172.

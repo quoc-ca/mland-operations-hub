@@ -2,7 +2,7 @@ import React, { useCallback, useId, useMemo, useState } from 'react';
 import { useEnumLabel, useLanguage, useT } from '../../../../shared/i18n/I18nProvider';
 import { cardToggleProps, useDisplayTime } from '../orderCode';
 import {
-  attemptsLine, bookableDates, bookableSlots, dayMonth, failureReasons, INSPECTION_REASONS, MAX_CUSTOMER_RESCHEDULES, SHOP_CHANGE_REASONS,
+  appointmentReached, attemptsLine, bookableDates, bookableSlots, dayMonth, failureReasons, INSPECTION_REASONS, MAX_CUSTOMER_RESCHEDULES, SHOP_CHANGE_REASONS,
   slotOnDate, slotOption, windowName,
 } from '../shopDelivery';
 import { messages as retailMessages } from '../../messages';
@@ -39,9 +39,11 @@ export function ShopDeliveryCard({ item, open, onToggle, busy, format, branchNam
   const press = (action, next) => onAct(item, { action }, next, true);
   const submit = async body => { if (await onAct(item, body, null, false)) setForm(null); };
   const openForm = kind => () => setForm(kind);
-  const button = (key, onClick, primary = false) => <button key={key} type="button" className={`button ${primary ? 'primary' : 'outline'}`}
-    disabled={busy} onClick={onClick}>{busy && primary ? t('common.saving') : t(key === 'PACKED' ? 'staff.nextAction.PREPARING' : `delivery.action.${key}`)}</button>;
+  const button = (key, onClick, primary = false, blocked = false) => <button key={key} type="button" className={`button ${primary ? 'primary' : 'outline'}`}
+    disabled={busy || blocked} onClick={onClick}>{busy && primary ? t('common.saving') : t(key === 'PACKED' ? 'staff.nextAction.PREPARING' : `delivery.action.${key}`)}</button>;
 
+  // FR-08-063: no departure before the appointment date and slot start; the reason is shown under the buttons.
+  const notYet = staff && row.status === 'SCHEDULED' && !appointmentReached(facts.appointmentDate, facts.appointmentSlot);
   const actions = [];
   if (row.status === 'PREPARING' && packer) actions.push(button('PACKED', () => press('PACKED', 'AWAITING_SHIPPER'), true));
   if (staff && row.status === 'AWAITING_SHIPPER') actions.push(button('TAKE', () => press('TAKE', 'SCHEDULING'), true));
@@ -50,7 +52,7 @@ export function ShopDeliveryCard({ item, open, onToggle, busy, format, branchNam
     actions.push(button('FAIL', openForm('FAIL')), button('RESCHEDULE_SHOP', openForm('RESCHEDULE_SHOP')));
     // The third customer request is a failure with its own reason, not a reschedule (FR-08-062).
     if ((facts.customerReschedules || 0) < MAX_CUSTOMER_RESCHEDULES) actions.push(button('RESCHEDULE_CUSTOMER', openForm('RESCHEDULE_CUSTOMER')));
-    actions.push(button('DEPART', () => press('DEPART', 'OUT_FOR_DELIVERY'), true));
+    actions.push(button('DEPART', () => press('DEPART', 'OUT_FOR_DELIVERY'), true, notYet));
   }
   // T103 (FR-08-065): a failed inspection returns the goods and cancels the order, as the third failure does.
   if (staff && row.status === 'OUT_FOR_DELIVERY') {
@@ -107,7 +109,11 @@ export function ShopDeliveryCard({ item, open, onToggle, busy, format, branchNam
     </div>
     {form
       ? <DeliveryForm key={form} kind={form} row={row} busy={busy} onSubmit={submit} onCancel={() => setForm(null)} />
-      : actions.length > 0 && <div className="order-actions">{actions}</div>}
+      : actions.length > 0 && <>
+        {notYet && <p className="order-hint warn" role="note">
+          {t('delivery.notYet', { appointment: slotOnDate(facts.appointmentDate, facts.appointmentSlot, t) })}</p>}
+        <div className="order-actions">{actions}</div>
+      </>}
   </article>;
 }
 

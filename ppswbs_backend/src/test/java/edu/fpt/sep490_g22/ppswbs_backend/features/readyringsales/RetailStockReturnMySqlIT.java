@@ -162,6 +162,7 @@ class RetailStockReturnMySqlIT {
         assertThat(total()).isEqualTo(BigInteger.valueOf(3));
         step("TAKE", null, null, null);
         step("SCHEDULE", LocalDate.now(ZoneId.of("Asia/Ho_Chi_Minh")).plusDays(1), "MORNING", null);
+        appointmentDue();
         step("DEPART", null, null, null);
         inspectionFailedWithPhotos("WRONG_ITEM");
         // Not back yet: nothing on sale again.
@@ -354,6 +355,13 @@ class RetailStockReturnMySqlIT {
         shopDelivery.act(actor, shipmentId,
             new TransitionRequest(null, version, null, "INSPECTION_FAILED", null, null, reason, null, null, null, null, photos));
     }
+
+    /** FR-08-063: the Staff departs only once the appointment has come; the test moves it to yesterday instead of waiting. */
+    private void appointmentDue() {
+        jdbc.update("UPDATE retail_shipments SET appointment_date = ? WHERE id = ?",
+            java.time.LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh")).minusDays(1), shipmentId);
+    }
+
     private void step(String action, LocalDate date, String slot, String reason) {
         int version = jdbc.queryForObject("SELECT version FROM retail_shipments WHERE id = ?", Integer.class, shipmentId);
         shopDelivery.act(new CurrentAccountActor(STAFF_ID, ActorRole.STAFF, ActorStatus.ACTIVE, true, List.of(branchB)), shipmentId,

@@ -964,6 +964,25 @@ T135).
   in the cart and checking out works as before: the whole line is bought and
   removed.
 
+### Session 2026-12-22 (no departure before the appointment) — approved by Tech Lead Phan Sơn, 2026-12-22
+
+Asked by Thinh after a trial: an appointment for the evening of 24/12 was
+started and delivered on 22/12, because FR-08-063 did not tie "Bắt đầu giao" to
+the appointment. The custom-order shop delivery (FE-04, Đạt, 86c9bbd9) already
+waits for the appointment; the retail one now does the same (FR-08-063, T136).
+
+- Q: When may the shipper press "Bắt đầu giao" or "Giao thành công"? → A: From
+  the appointment date, and on that date from the start of its slot (Vietnam
+  time: `MORNING` 8:00, `AFTERNOON` 12:00, `EVENING` 17:00). Earlier, the
+  server refuses with `RETAIL_BEFORE_APPOINTMENT` and the Staff card shows the
+  button disabled with the reason.
+- Q: The customer wants the goods earlier? → A: The shipper records a customer
+  reschedule to that date and slot first (FR-08-062, it counts towards the two
+  allowed), then departs.
+- Q: The appointment has passed? → A: The shipper may still depart and deliver;
+  a missed appointment is not refused (a shop-caused change of FR-08-062 records
+  why).
+
 ### Session 2026-12-13 (Retirement of simulated `CARRIER` role, `/carrier*` portal & legacy `GHTK` custom orders — Migrations `V237`, `V238`)
 
 - Following FE-008 migration to live GHTK API & webhook integration (`FR-08-079..086`) and FE-004 migration to `PICKUP` + inner-city `SHOP_DELIVERY`, the `CARRIER` account role, `CustomShipmentCarrierPort`, `/api/v1/carrier/shipments`, and browser routes `/carrier`, `/carrier/orders`, `/carrier/stats` are permanently removed across backend, DB (`V237__remove_carrier_role.sql`), frontend, and OpenAPI contracts. In `V238__remove_legacy_ghtk_custom_orders.sql`, any remaining legacy `GHTK` custom-order / `READY_FOR_CARRIER` / `HANDED_TO_CARRIER` records and UI/backend compatibility paths are also deleted.
@@ -1785,7 +1804,11 @@ Inner-city delivery by the shop
   reschedule and MUST record its reason.
 - **FR-08-063**: The shipper presses "Bắt đầu giao" to move `SCHEDULED` to
   `OUT_FOR_DELIVERY`, which starts attempt *n* (n = counted failures + 1, at most
-  3). A failed attempt MUST be recorded with one reason: `NO_ANSWER` (three
+  3). "Bắt đầu giao" and "Giao thành công" MUST be refused
+  (`RETAIL_BEFORE_APPOINTMENT`) before the appointment date and, on that date,
+  before the start of its slot (Vietnam time); a customer who wants the goods
+  earlier is a customer reschedule first (FR-08-062), and a passed appointment
+  stays deliverable (Session 2026-12-22). A failed attempt MUST be recorded with one reason: `NO_ANSWER` (three
   unanswered calls in one day, allowed in `SCHEDULING`, `SCHEDULED` or
   `OUT_FOR_DELIVERY`), `CUSTOMER_POSTPONED` (after departure) or
   `CUSTOMER_ABSENT` (on arrival), plus the reschedule failure of FR-08-062. Each
