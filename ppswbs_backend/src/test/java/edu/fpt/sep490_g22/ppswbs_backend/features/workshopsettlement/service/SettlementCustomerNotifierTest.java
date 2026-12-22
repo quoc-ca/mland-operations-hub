@@ -1,8 +1,6 @@
 package edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.service;
 
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.facade.WorkshopBookingSettlementAdapter;
-import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.service.SettlementCustomerNotifier;
-import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.service.SettlementNotificationHandoffService;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 

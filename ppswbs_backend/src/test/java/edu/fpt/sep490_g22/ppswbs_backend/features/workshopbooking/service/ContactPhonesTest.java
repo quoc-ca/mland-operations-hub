@@ -1,7 +1,6 @@
 package edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.service;
 
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.dto.CreateBookingGroupRequest;
-import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.service.ContactPhones;
 import jakarta.validation.Validation;
 import jakarta.validation.Validator;
 import org.junit.jupiter.api.Test;

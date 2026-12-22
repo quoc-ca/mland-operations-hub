@@ -1,7 +1,5 @@
 package edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.service;
 
-import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.service.BookingRateLimitException;
-import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.service.GroupRecoveryRateLimiter;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThatCode;
