@@ -21,7 +21,8 @@ import java.util.Set;
 /**
  * Read-only aggregate queries over committed source tables, following the FE-11 review-eligibility precedent of a
  * feature-owned JDBC adapter. Each query aggregates in MySQL and returns one row per branch, so no raw orders,
- * payments or customer data cross into reporting. Source owners review these queries (FE-08 retail, FE-03 workshop).
+ * payments or customer data cross into reporting. Source owners review these queries (FE-08 retail, FE-03 workshop,
+ * FE-04 custom orders).
  */
 @Component
 public class JdbcReportingSourceAdapter implements ReportingSourcePort {
@@ -51,6 +52,31 @@ public class JdbcReportingSourceAdapter implements ReportingSourcePort {
     private static final String WORKSHOP = "SELECT f.location_id AS location_id, f.currency_code AS currency, "
         + "COUNT(*) AS folios, COALESCE(SUM(f.total_vnd), 0) AS revenue FROM (" + WorkshopFolioSql.FINALIZED_FOLIOS
         + ") f WHERE f.fully_paid_at >= :from AND f.fully_paid_at < :to GROUP BY f.location_id, f.currency_code";
+
+    /*
+     * FE-04 custom orders (Session 2026-12-22, FR-039; reviewed by the custom-order owner). An order is paid once, in
+     * full, by VNPay: its payment context becomes PAID and is never written again, so updated_at is the payment time.
+     * Revenue leaves out the delivery fee, as retail does; an order cancelled after payment (failed inspection) is left
+     * out. Orders without a branch (paid before V236) are counted apart, never attributed.
+     */
+    private static final String CUSTOM_ORDERS = """
+        SELECT co.pickup_location_id AS location_id, pc.currency AS currency, COUNT(*) AS paid_orders,
+               COALESCE(SUM(pc.amount_vnd - COALESCE(pc.shipping_fee_vnd, 0)), 0) AS revenue
+        FROM custom_order_payment_context pc
+        JOIN custom_orders co ON co.id = pc.custom_order_id
+        WHERE pc.status = 'PAID' AND co.cancelled_at IS NULL
+          AND pc.updated_at >= :from AND pc.updated_at < :to
+          AND (co.pickup_location_id IN (:ids) OR co.pickup_location_id IS NULL)
+        GROUP BY co.pickup_location_id, pc.currency
+        """;
+
+    /** Custom-order refund requests (pending or refunded) created in the period, by branch; amounts are VND. */
+    private static final String CUSTOM_ORDER_REFUNDS = """
+        SELECT r.location_id AS location_id, COALESCE(SUM(r.refund_amount_vnd), 0) AS refunded, COUNT(*) AS refunds
+        FROM custom_order_refund_requests r
+        WHERE r.created_at >= :from AND r.created_at < :to AND r.location_id IN (:ids)
+        GROUP BY r.location_id
+        """;
 
     private static final String SESSIONS = """
         SELECT ws.location_id AS location_id, COUNT(*) AS sessions, COALESCE(SUM(ws.capacity), 0) AS capacity,
@@ -108,6 +134,33 @@ public class JdbcReportingSourceAdapter implements ReportingSourcePort {
                 (a, b) -> new WorkshopBranchRevenue(locationId, a.revenue().add(b.revenue()), a.folioCount() + b.folioCount()));
         });
         return new WorkshopRevenue(new ArrayList<>(branches.values()), unresolved[0], nonVnd[0]);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public CustomOrderRevenue customOrderRevenue(Collection<Long> locationIds, Instant from, Instant to) {
+        if (locationIds.isEmpty()) return new CustomOrderRevenue(List.of(), 0, 0);
+        var params = params(locationIds, from, to);
+        Map<Long, CustomOrderBranchRevenue> branches = new LinkedHashMap<>();
+        long[] unresolved = {0};
+        long[] nonVnd = {0};
+        jdbc.query(CUSTOM_ORDERS, params, rs -> {
+            Object location = rs.getObject("location_id");
+            long orders = rs.getLong("paid_orders");
+            if (location == null) { unresolved[0] += orders; return; }
+            if (!"VND".equals(rs.getString("currency"))) { nonVnd[0] += orders; return; }
+            long locationId = ((Number) location).longValue();
+            branches.merge(locationId, new CustomOrderBranchRevenue(locationId, whole(rs.getBigDecimal("revenue")), orders, BigInteger.ZERO, 0),
+                (a, b) -> new CustomOrderBranchRevenue(locationId, a.revenue().add(b.revenue()), a.paidOrderCount() + b.paidOrderCount(), BigInteger.ZERO, 0));
+        });
+        jdbc.query(CUSTOM_ORDER_REFUNDS, params, rs -> {
+            long locationId = rs.getLong("location_id");
+            BigInteger refunded = whole(rs.getBigDecimal("refunded"));
+            long refunds = rs.getLong("refunds");
+            branches.merge(locationId, new CustomOrderBranchRevenue(locationId, BigInteger.ZERO, 0, refunded, refunds),
+                (a, b) -> new CustomOrderBranchRevenue(locationId, a.revenue(), a.paidOrderCount(), b.refundAmount(), b.refundCount()));
+        });
+        return new CustomOrderRevenue(new ArrayList<>(branches.values()), unresolved[0], nonVnd[0]);
     }
 
     @Override

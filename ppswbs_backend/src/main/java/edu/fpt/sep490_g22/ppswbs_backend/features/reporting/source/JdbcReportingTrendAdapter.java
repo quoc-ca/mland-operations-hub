@@ -17,7 +17,7 @@ import java.util.List;
  * FE-10 trend queries over committed source tables (same FE-11 precedent as {@link JdbcReportingSourceAdapter}).
  * Each query groups by {@code TIMESTAMPDIFF(HOUR, :from, time)}: whole hours since the start of the period, which map
  * exactly onto Vietnam days and months (UTC+7, no daylight saving). Source owners review these queries (FE-08 retail,
- * FE-03 workshop).
+ * FE-03 workshop, FE-04 custom orders).
  */
 @Component
 public class JdbcReportingTrendAdapter implements ReportingTrendPort {
@@ -89,6 +89,17 @@ public class JdbcReportingTrendAdapter implements ReportingTrendPort {
         + ") f WHERE f.fully_paid_at >= :from AND f.fully_paid_at < :to AND f.currency_code = 'VND' "
         + "AND f.location_id IN (:ids) GROUP BY h";
 
+    /** Same facts as the custom-order revenue KPI (FR-039), by hour of payment; orders without a branch are not in scope. */
+    private static final String CUSTOM_REVENUE = """
+        SELECT TIMESTAMPDIFF(HOUR, :from, pc.updated_at) AS h, COUNT(*) AS n,
+               COALESCE(SUM(pc.amount_vnd - COALESCE(pc.shipping_fee_vnd, 0)), 0) AS revenue
+        FROM custom_order_payment_context pc
+        JOIN custom_orders co ON co.id = pc.custom_order_id
+        WHERE pc.status = 'PAID' AND co.cancelled_at IS NULL AND pc.currency = 'VND'
+          AND pc.updated_at >= :from AND pc.updated_at < :to AND co.pickup_location_id IN (:ids)
+        GROUP BY h
+        """;
+
     private final NamedParameterJdbcTemplate jdbc;
 
     public JdbcReportingTrendAdapter(NamedParameterJdbcTemplate jdbc) { this.jdbc = jdbc; }
@@ -130,6 +141,14 @@ public class JdbcReportingTrendAdapter implements ReportingTrendPort {
     public List<RevenueHour> workshopRevenue(Collection<Long> locationIds, Instant from, Instant to) {
         if (locationIds.isEmpty()) return List.of();
         return jdbc.query(WORKSHOP_REVENUE, params(locationIds, from, to), (rs, row) -> new RevenueHour(
+            rs.getLong("h"), whole(rs.getBigDecimal("revenue")), rs.getLong("n")));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<RevenueHour> customRevenue(Collection<Long> locationIds, Instant from, Instant to) {
+        if (locationIds.isEmpty()) return List.of();
+        return jdbc.query(CUSTOM_REVENUE, params(locationIds, from, to), (rs, row) -> new RevenueHour(
             rs.getLong("h"), whole(rs.getBigDecimal("revenue")), rs.getLong("n")));
     }
 

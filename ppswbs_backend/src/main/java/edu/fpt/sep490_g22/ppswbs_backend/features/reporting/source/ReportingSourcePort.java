@@ -21,6 +21,13 @@ public interface ReportingSourcePort {
     /** FE-03: folios that became FINALIZED (fully paid) in the period, by the branch of the booked session. */
     WorkshopRevenue workshopRevenue(Collection<Long> locationIds, Instant from, Instant to);
 
+    /**
+     * FE-04 custom-made ring orders (Session 2026-12-22, FR-039): orders whose one full VNPay payment became PAID in the
+     * period and that were not cancelled afterwards; revenue is the paid amount without the delivery fee, by the
+     * order's branch. Refunds are the custom-order refund requests created in the period.
+     */
+    CustomOrderRevenue customOrderRevenue(Collection<Long> locationIds, Instant from, Instant to);
+
     /** FE-03: sessions with attendance finalized whose scheduled start is in the period, with their check-ins. */
     List<SessionCapacity> completedSessions(Collection<Long> locationIds, Instant from, Instant to);
 
@@ -46,6 +53,16 @@ public interface ReportingSourcePort {
     record WorkshopRevenue(List<WorkshopBranchRevenue> branches, long unresolvedFolios, long nonVndFolios) { }
 
     record WorkshopBranchRevenue(long locationId, BigInteger revenue, long folioCount) { }
+
+    /**
+     * @param branches         VND revenue, paid-order count and refund requests of branches in scope
+     * @param unresolvedOrders paid orders in the period without a branch (paid before V236)
+     * @param nonVndOrders     paid orders in scope that are not in VND and were left out
+     */
+    record CustomOrderRevenue(List<CustomOrderBranchRevenue> branches, long unresolvedOrders, long nonVndOrders) { }
+
+    record CustomOrderBranchRevenue(long locationId, BigInteger revenue, long paidOrderCount,
+                                    BigInteger refundAmount, long refundCount) { }
 
     record SessionCapacity(long locationId, long completedSessions, long capacity, long checkedIn) { }
 }

@@ -25,6 +25,9 @@ public interface ReportingTrendPort {
     /** FE-03 participant places (ticket x session) by the scheduled start of the session, with their attendance. */
     List<AttendanceHour> attendance(Collection<Long> locationIds, Instant from, Instant to);
 
+    /** FE-04 custom orders (FR-039, Session 2026-12-22): VND revenue without delivery fee by the time the full payment became PAID, orders not cancelled afterwards. */
+    List<RevenueHour> customRevenue(Collection<Long> locationIds, Instant from, Instant to);
+
     /** FE-03 VND revenue of finalized (fully paid) folios by the time they became fully paid. */
     List<RevenueHour> workshopRevenue(Collection<Long> locationIds, Instant from, Instant to);
 

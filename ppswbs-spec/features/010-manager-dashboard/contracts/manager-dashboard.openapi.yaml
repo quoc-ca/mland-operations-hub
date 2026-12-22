@@ -76,7 +76,7 @@ paths:
   /executive-reports/trends:
     get:
       operationId: getExecutiveTrends
-      summary: Get retail and workshop trends against the previous period of the same length
+      summary: Get retail, workshop and custom-order trends against the previous period
       description: >-
         Same filters and Manager scope rule as the KPI report. Points are bucketed in
         Vietnam time by hour for a day, by day for a week or month and by month for a year.
@@ -147,7 +147,7 @@ components:
       enum: [COMPLETE, EMPTY, PARTIAL]
     SourceName:
       type: string
-      enum: [RETAIL, WORKSHOP_REVENUE, WORKSHOP_CAPACITY, ATTENDANCE]
+      enum: [RETAIL, WORKSHOP_REVENUE, CUSTOM_ORDER, WORKSHOP_CAPACITY, ATTENDANCE]
     SourceStatus:
       type: string
       enum: [COMPLETE, EMPTY, UNAVAILABLE]
@@ -193,6 +193,7 @@ components:
           $ref: '#/components/schemas/NullableDecimalString'
         totalRevenue:
           $ref: '#/components/schemas/NullableDecimalString'
+          description: Retail plus workshop plus custom-order revenue (Session 2026-12-22); null when any of the three is unknown.
         paidRetailOrderCount:
           type: integer
           format: int64
@@ -220,6 +221,25 @@ components:
             FE-08 refunds requested in the period for paid branch orders cancelled after payment (FR-026 amendment,
             Session 2026-12-12). Shown next to retail revenue; never subtracted from it. Null when unknown.
         retailRefundCount:
+          type: integer
+          format: int64
+          nullable: true
+          minimum: 0
+        customOrderRevenue:
+          $ref: '#/components/schemas/NullableDecimalString'
+          description: >-
+            Custom-made ring orders (FR-039, Session 2026-12-22): paid amount minus delivery fee of orders whose full
+            VNPay payment became PAID in the period and were not cancelled afterwards. Part of totalRevenue. Null when
+            the custom-order source is unknown.
+        paidCustomOrderCount:
+          type: integer
+          format: int64
+          nullable: true
+          minimum: 0
+        customOrderRefundAmount:
+          $ref: '#/components/schemas/NullableDecimalString'
+          description: Custom-order refund requests created in the period (pending or refunded); never subtracted.
+        customOrderRefundCount:
           type: integer
           format: int64
           nullable: true
@@ -330,6 +350,8 @@ components:
         placesNoShow: { type: integer, format: int64, nullable: true }
         placesCancelled: { type: integer, format: int64, nullable: true }
         workshopRevenue: { $ref: '#/components/schemas/NullableDecimalString' }
+        customPaid: { type: integer, format: int64, nullable: true, description: "Custom orders whose full payment became PAID in the bucket and were not cancelled afterwards (Session 2026-12-22)." }
+        customRevenue: { $ref: '#/components/schemas/NullableDecimalString' }
     TrendPoint:
       type: object
       additionalProperties: false
@@ -350,7 +372,7 @@ components:
         previous: { $ref: '#/components/schemas/TrendValues' }
         previousStartAt: { type: string, format: date-time }
         previousEndAt: { type: string, format: date-time }
-        unavailable: { type: array, items: { type: string }, description: Names of the trend sources that could not be read. }
+        unavailable: { type: array, items: { type: string }, description: "Names of the trend sources that could not be read (RETAIL_ORDERS, RETAIL_REVENUE, WORKSHOP_BOOKINGS, ATTENDANCE, WORKSHOP_REVENUE, CUSTOM_REVENUE)." }
         lastUpdatedAt: { type: string, format: date-time }
     TopSeller:
       type: object

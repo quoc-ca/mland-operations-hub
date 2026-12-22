@@ -105,6 +105,7 @@
 .tone-blue{--tone:#2563eb;--tone-soft:#eff6ff;--tone-ink:#1d4ed8}
 .tone-green{--tone:#16a34a;--tone-soft:#f0fdf4;--tone-ink:#15803d}
 .tone-violet{--tone:#7c3aed;--tone-soft:#f5f3ff;--tone-ink:#6d28d9}
+.tone-rose{--tone:#db2777;--tone-soft:#fdf2f8;--tone-ink:#be185d}
 .tone-dark{--tone:#111827;--tone-soft:#f9fafb;--tone-ink:#111827}
 
 .md-kpi[class*=tone-]{position:relative;overflow:hidden;border-color:color-mix(in srgb,var(--tone) 28%,#e5e7eb);background:linear-gradient(180deg,var(--tone-soft),#fff 70%)}

@@ -8,6 +8,8 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.reporting.dto.ExecutiveReportD
 import edu.fpt.sep490_g22.ppswbs_backend.features.reporting.service.ReportSourceQuality.OverallStatus;
 import edu.fpt.sep490_g22.ppswbs_backend.features.reporting.service.ReportSourceQuality.SourceStatus;
 import edu.fpt.sep490_g22.ppswbs_backend.features.reporting.source.ReportingSourcePort;
+import edu.fpt.sep490_g22.ppswbs_backend.features.reporting.source.ReportingSourcePort.CustomOrderBranchRevenue;
+import edu.fpt.sep490_g22.ppswbs_backend.features.reporting.source.ReportingSourcePort.CustomOrderRevenue;
 import edu.fpt.sep490_g22.ppswbs_backend.features.reporting.source.ReportingSourcePort.RetailBranchRevenue;
 import edu.fpt.sep490_g22.ppswbs_backend.features.reporting.source.ReportingSourcePort.SessionCapacity;
 import edu.fpt.sep490_g22.ppswbs_backend.features.reporting.source.ReportingSourcePort.WorkshopRevenue;
@@ -26,7 +28,7 @@ import java.util.Map;
 import java.util.function.Supplier;
 
 /**
- * Composes the five FE-10 KPIs per branch and in total (FR-002, FR-010). Each source is read on its own: a failing
+ * Composes the six FE-10 KPIs per branch and in total (FR-002, FR-010; custom orders FR-039). Each source is read on its own: a failing
  * source makes only its own values null and the view PARTIAL (FR-012, FR-013); unknown is never shown as zero.
  * Viewing is read-only (FR-015).
  */
@@ -57,6 +59,7 @@ public class ExecutiveReportService {
 
         Read<List<RetailBranchRevenue>> retail = read("RETAIL", () -> sources.retailRevenue(locationIds, from, to));
         Read<WorkshopRevenue> workshop = read("WORKSHOP_REVENUE", () -> sources.workshopRevenue(locationIds, from, to));
+        Read<CustomOrderRevenue> custom = read("CUSTOM_ORDER", () -> sources.customOrderRevenue(locationIds, from, to));
         Read<List<SessionCapacity>> sessions = read("WORKSHOP_CAPACITY", () -> sources.completedSessions(locationIds, from, to));
         Map<Long, String> names = namesOf(locationIds);
 
@@ -83,6 +86,13 @@ public class ExecutiveReportService {
             sessions.value().forEach(row -> capacity.merge(row.locationId(), new long[]{row.checkedIn(), row.capacity()},
                 (a, b) -> new long[]{a[0] + b[0], a[1] + b[1]}));
         }
+        // FR-039 (Session 2026-12-22): custom-made ring orders are the third revenue source.
+        Map<Long, CustomOrderBranchRevenue> customOrders = new HashMap<>();
+        if (custom.ok()) custom.value().branches().forEach(row -> customOrders.put(row.locationId(), row));
+        CustomOrderBranchRevenue noCustomOrders = new CustomOrderBranchRevenue(0, BigInteger.ZERO, 0, BigInteger.ZERO, 0);
+        CustomOrderBranchRevenue customTotal = !custom.ok() ? null : customOrders.values().stream().reduce(noCustomOrders,
+            (a, b) -> new CustomOrderBranchRevenue(0, a.revenue().add(b.revenue()), a.paidOrderCount() + b.paidOrderCount(),
+                a.refundAmount().add(b.refundAmount()), a.refundCount() + b.refundCount()));
 
         List<BranchKpi> branches = new ArrayList<>();
         for (Long id : locationIds) {
@@ -92,7 +102,8 @@ public class ExecutiveReportService {
                 retail.ok() ? paidOrders.getOrDefault(id, 0L) : null,
                 sessions.ok() ? capacity.getOrDefault(id, new long[]{0, 0}) : null,
                 retail.ok() ? refundAmount.getOrDefault(id, BigInteger.ZERO) : null,
-                retail.ok() ? refundCount.getOrDefault(id, 0L) : null)));
+                retail.ok() ? refundCount.getOrDefault(id, 0L) : null,
+                custom.ok() ? customOrders.getOrDefault(id, noCustomOrders) : null)));
         }
         KpiValues totals = values(
             retail.ok() ? retailRevenue.values().stream().reduce(BigInteger.ZERO, BigInteger::add) : null,
@@ -100,16 +111,21 @@ public class ExecutiveReportService {
             retail.ok() ? paidOrders.values().stream().mapToLong(Long::longValue).sum() : null,
             sessions.ok() ? capacity.values().stream().reduce(new long[]{0, 0}, (a, b) -> new long[]{a[0] + b[0], a[1] + b[1]}) : null,
             retail.ok() ? refundAmount.values().stream().reduce(BigInteger.ZERO, BigInteger::add) : null,
-            retail.ok() ? refundCount.values().stream().mapToLong(Long::longValue).sum() : null);
+            retail.ok() ? refundCount.values().stream().mapToLong(Long::longValue).sum() : null,
+            customTotal);
 
         String retailReason = !retail.ok() ? "SOURCE_UNAVAILABLE" : nonVndRetail > 0 ? "NON_VND_EXCLUDED" : null;
         String workshopReason = !workshop.ok() ? "SOURCE_UNAVAILABLE"
             : workshop.value().nonVndFolios() > 0 ? "NON_VND_EXCLUDED"
             : workshop.value().unresolvedFolios() > 0 ? "WORKSHOP_LOCATION_UNRESOLVED" : null;
+        String customReason = !custom.ok() ? "SOURCE_UNAVAILABLE"
+            : custom.value().nonVndOrders() > 0 ? "NON_VND_EXCLUDED"
+            : custom.value().unresolvedOrders() > 0 ? "CUSTOM_LOCATION_UNRESOLVED" : null;
         String sessionReason = sessions.ok() ? null : "SOURCE_UNAVAILABLE";
 
         SourceStatus retailStatus = status(retail, retail.ok() && !retail.value().isEmpty());
         SourceStatus workshopStatus = status(workshop, workshop.ok() && !workshop.value().branches().isEmpty());
+        SourceStatus customStatus = status(custom, custom.ok() && !custom.value().branches().isEmpty());
         SourceStatus sessionStatus = status(sessions, sessions.ok() && !sessions.value().isEmpty());
         boolean attendanceKnown = sessions.ok() && capacity.values().stream().anyMatch(v -> v[0] > 0);
         SourceStatus attendanceStatus = !sessions.ok() ? SourceStatus.UNAVAILABLE : attendanceKnown ? SourceStatus.COMPLETE : SourceStatus.EMPTY;
@@ -117,12 +133,13 @@ public class ExecutiveReportService {
         List<SourceQuality> quality = List.of(
             new SourceQuality("RETAIL", retailStatus.name(), asOf, retailReason),
             new SourceQuality("WORKSHOP_REVENUE", workshopStatus.name(), asOf, workshopReason),
+            new SourceQuality("CUSTOM_ORDER", customStatus.name(), asOf, customReason),
             new SourceQuality("WORKSHOP_CAPACITY", sessionStatus.name(), asOf, sessionReason),
             new SourceQuality("ATTENDANCE", attendanceStatus.name(), asOf, sessionReason));
 
-        OverallStatus overall = ReportSourceQuality.overall(List.of(retailStatus, workshopStatus, sessionStatus));
+        OverallStatus overall = ReportSourceQuality.overall(List.of(retailStatus, workshopStatus, customStatus, sessionStatus));
         if (overall == OverallStatus.UNAVAILABLE) throw ReportingException.sourcesUnavailable();
-        boolean partialFacts = retailReason != null || workshopReason != null;
+        boolean partialFacts = retailReason != null || workshopReason != null || customReason != null;
         String status = overall == OverallStatus.PARTIAL || partialFacts ? "PARTIAL" : overall.name();
 
         var scope = new ReportScope(period.periodType(), from.toString(), to.toString(),
@@ -130,13 +147,18 @@ public class ExecutiveReportService {
         return new ExecutiveReportResponse(scope, status, "VND", totals, branches, quality, asOf, false);
     }
 
+    /** {@code custom} null means the custom-order source could not be read: its values and the total are null. */
     private static KpiValues values(BigInteger retail, BigInteger workshop, Long paidOrders, long[] attendance,
-                                    BigInteger refunds, Long refundCount) {
+                                    BigInteger refunds, Long refundCount, CustomOrderBranchRevenue custom) {
         Long checkedIn = attendance == null ? null : attendance[0];
         Long capacity = attendance == null ? null : attendance[1];
         Double utilization = attendance == null || attendance[1] == 0 ? null : attendance[0] * 100.0 / attendance[1];
-        return new KpiValues(ReportingMoney.vnd(retail), ReportingMoney.vnd(workshop), ReportingMoney.sumVnd(retail, workshop),
-            paidOrders, checkedIn, capacity, utilization, ReportingMoney.vnd(refunds), refundCount);
+        BigInteger customRevenue = custom == null ? null : custom.revenue();
+        return new KpiValues(ReportingMoney.vnd(retail), ReportingMoney.vnd(workshop),
+            ReportingMoney.sumVnd(retail, workshop, customRevenue),
+            paidOrders, checkedIn, capacity, utilization, ReportingMoney.vnd(refunds), refundCount,
+            ReportingMoney.vnd(customRevenue), custom == null ? null : custom.paidOrderCount(),
+            custom == null ? null : ReportingMoney.vnd(custom.refundAmount()), custom == null ? null : custom.refundCount());
     }
 
     private static SourceStatus status(Read<?> read, boolean hasFacts) {

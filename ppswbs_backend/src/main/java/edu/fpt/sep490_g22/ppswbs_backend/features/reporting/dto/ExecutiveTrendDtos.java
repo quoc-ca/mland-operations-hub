@@ -12,7 +12,8 @@ public final class ExecutiveTrendDtos {
     public record TrendValues(
         Long retailPlaced, Long retailPaid, Long retailCancelled, Long retailExpired, String retailRevenue,
         Long workshopBooked, Long workshopConfirmed, Long workshopCancelled, Long workshopAbandoned,
-        Long placesRegistered, Long placesCheckedIn, Long placesNoShow, Long placesCancelled, String workshopRevenue) { }
+        Long placesRegistered, Long placesCheckedIn, Long placesNoShow, Long placesCancelled, String workshopRevenue,
+        Long customPaid, String customRevenue) { }
 
     /** One bucket; {@code startAt} is the bucket start as an instant, {@code label} its Vietnam-time label. */
     public record TrendPoint(String startAt, String label, TrendValues values) { }
@@ -21,7 +22,7 @@ public final class ExecutiveTrendDtos {
      * @param granularity HOUR for a day, DAY for a week or month, MONTH for a year
      * @param previous    the same metrics for the previous period of the same length, for the change indicator
      * @param unavailable sources that could not be read (RETAIL_ORDERS, RETAIL_REVENUE, WORKSHOP_BOOKINGS,
-     *                    ATTENDANCE, WORKSHOP_REVENUE)
+     *                    ATTENDANCE, WORKSHOP_REVENUE, CUSTOM_REVENUE)
      */
     public record ExecutiveTrendResponse(
         ExecutiveReportDtos.ReportScope scope, String granularity, List<TrendPoint> points,

@@ -29,7 +29,8 @@ import java.util.function.Supplier;
 /**
  * FE-10 trends (Session 2026-11-16): for the chosen period and branches, retail orders placed / paid / cancelled /
  * expired and retail revenue, workshop tickets booked / confirmed / cancelled / abandoned, workshop places registered /
- * checked in / no-show / cancelled and workshop revenue, by hour (a day), by day (a week or a month) or by month (a
+ * checked in / no-show / cancelled and workshop revenue, custom orders paid and their revenue (FR-039, Session
+ * 2026-12-22), by hour (a day), by day (a week or a month) or by month (a
  * year), plus the previous period of the same length for comparison. Revenue uses the same facts as the KPIs, so the
  * buckets add up to the KPI cards. Read-only; a failing source is null, never zero.
  */
@@ -103,7 +104,8 @@ public class ExecutiveTrendService {
             read("RETAIL_REVENUE", () -> sources.retailRevenue(ids, from, to), unavailable),
             read("WORKSHOP_BOOKINGS", () -> sources.workshopBookings(ids, from, to), unavailable),
             read("ATTENDANCE", () -> sources.attendance(ids, from, to), unavailable),
-            read("WORKSHOP_REVENUE", () -> sources.workshopRevenue(ids, from, to), unavailable));
+            read("WORKSHOP_REVENUE", () -> sources.workshopRevenue(ids, from, to), unavailable),
+            read("CUSTOM_REVENUE", () -> sources.customRevenue(ids, from, to), unavailable));
     }
 
     /** The bucket an hour offset falls in, or -1 outside the period. */
@@ -150,9 +152,9 @@ public class ExecutiveTrendService {
 
     private interface HourFilter { boolean test(long hour); }
 
-    /** The five sources of one period; a null list is a source that could not be read. */
+    /** The six sources of one period; a null list is a source that could not be read. */
     private record Series(List<RetailOrderHour> orders, List<RevenueHour> retailRevenue, List<WorkshopBookingHour> bookings,
-                          List<AttendanceHour> attendance, List<RevenueHour> workshopRevenue) {
+                          List<AttendanceHour> attendance, List<RevenueHour> workshopRevenue, List<RevenueHour> customRevenue) {
 
         TrendValues values(HourFilter in) {
             long[] o = new long[4];
@@ -169,7 +171,9 @@ public class ExecutiveTrendService {
                 money(retailRevenue, in),
                 bookings == null ? null : b[0], bookings == null ? null : b[1], bookings == null ? null : b[2], bookings == null ? null : b[3],
                 attendance == null ? null : a[0], attendance == null ? null : a[1], attendance == null ? null : a[2], attendance == null ? null : a[3],
-                money(workshopRevenue, in));
+                money(workshopRevenue, in),
+                customRevenue == null ? null : customRevenue.stream().filter(r -> in.test(r.hour())).mapToLong(RevenueHour::count).sum(),
+                money(customRevenue, in));
         }
 
         private static String money(List<RevenueHour> rows, HourFilter in) {

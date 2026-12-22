@@ -5,9 +5,9 @@ import { managerDashboardRoutes } from './routes';
 
 vi.mock('../../shared/auth/RouteAccessGuard', () => import('../../test/passThroughGuard'));
 
-const values = (retail, workshop, orders, checkedIn, capacity) => ({
-  retailRevenue: retail, workshopRevenue: workshop,
-  totalRevenue: retail == null || workshop == null ? null : String(Number(retail) + Number(workshop)),
+const values = (retail, workshop, orders, checkedIn, capacity, custom = '0') => ({
+  retailRevenue: retail, workshopRevenue: workshop, customOrderRevenue: custom, paidCustomOrderCount: custom == null ? null : 0,
+  totalRevenue: retail == null || workshop == null || custom == null ? null : String(Number(retail) + Number(workshop) + Number(custom)),
   paidRetailOrderCount: orders, checkedInParticipants: checkedIn, completedSessionCapacity: capacity,
   workshopUtilizationPercent: capacity ? checkedIn * 100 / capacity : null,
 });
@@ -23,6 +23,7 @@ const report = (overrides = {}) => ({
   quality: [
     { source: 'RETAIL', status: 'COMPLETE', asOf: '2026-11-14T03:00:00Z', safeReasonCode: null },
     { source: 'WORKSHOP_REVENUE', status: 'COMPLETE', asOf: '2026-11-14T03:00:00Z', safeReasonCode: null },
+    { source: 'CUSTOM_ORDER', status: 'COMPLETE', asOf: '2026-11-14T03:00:00Z', safeReasonCode: null },
     { source: 'WORKSHOP_CAPACITY', status: 'COMPLETE', asOf: '2026-11-14T03:00:00Z', safeReasonCode: null },
     { source: 'ATTENDANCE', status: 'COMPLETE', asOf: '2026-11-14T03:00:00Z', safeReasonCode: null },
   ],
@@ -33,7 +34,7 @@ const report = (overrides = {}) => ({
 const tv = (o = {}) => ({
   retailPlaced: 0, retailPaid: 0, retailCancelled: 0, retailExpired: 0, retailRevenue: '0',
   workshopBooked: 0, workshopConfirmed: 0, workshopCancelled: 0, workshopAbandoned: 0,
-  placesRegistered: 0, placesCheckedIn: 0, placesNoShow: 0, placesCancelled: 0, workshopRevenue: '0', ...o,
+  placesRegistered: 0, placesCheckedIn: 0, placesNoShow: 0, placesCancelled: 0, workshopRevenue: '0', customPaid: 0, customRevenue: '0', ...o,
 });
 
 const trend = (overrides = {}) => ({
@@ -76,13 +77,13 @@ const reads = calls => calls.filter(call => call.path === '/api/v1/executive-rep
 const kpis = () => within(screen.getByRole('region', { name: 'Chỉ số chính' }));
 
 describe('FE-10 Manager dashboard', () => {
-  it('loads the current month for every assigned branch and shows exactly five KPI cards', async () => {
+  it('loads the current month for every assigned branch and shows exactly six KPI cards', async () => {
     const calls = mockFetch(routes());
     renderRoutes(managerDashboardRoutes, { path: '/manager/dashboard' });
 
     expect(await screen.findByRole('region', { name: 'Chỉ số chính' })).toBeInTheDocument();
     expect(await kpis().findByText('Tổng doanh thu')).toBeInTheDocument();
-    expect(kpis().getAllByRole('article')).toHaveLength(5);
+    expect(kpis().getAllByRole('article')).toHaveLength(6);
     expect(kpis().getByText('55%')).toBeInTheDocument();
     expect(screen.getByRole('rowheader', { name: 'MLAND Cau Giay' })).toBeInTheDocument();
     expect(reads(calls)[0].query).toEqual({ periodType: 'MONTH' });
@@ -90,7 +91,7 @@ describe('FE-10 Manager dashboard', () => {
     expect(screen.queryByLabelText(/Từ ngày|Đến ngày/)).not.toBeInTheDocument();
   });
 
-  it('names the period\'s retail refunds in the retail revenue hint and keeps five KPI cards (FR-08-078)', async () => {
+  it('names the period\'s retail refunds in the retail revenue hint and keeps six KPI cards (FR-08-078)', async () => {
     const withRefunds = report({ totals: { ...values('120761634', '45000000', 7, 44, 80), retailRefundAmount: '432000', retailRefundCount: 1 } });
     mockFetch(routes(withRefunds));
     renderRoutes(managerDashboardRoutes, { path: '/manager/dashboard' });
@@ -99,7 +100,50 @@ describe('FE-10 Manager dashboard', () => {
     const retail = (await kpis().findByText('Doanh thu bán lẻ')).closest('article');
     expect(within(retail).getByText(/Sau giảm giá, không gồm phí ship · Hoàn tiền 432\.000/)).toBeInTheDocument();
     expect(within(retail).getByText(/\(1 yêu cầu\)/)).toBeInTheDocument();
-    expect(kpis().getAllByRole('article')).toHaveLength(5);
+    expect(kpis().getAllByRole('article')).toHaveLength(6);
+  });
+
+  // FR-039 (Session 2026-12-22): custom-made rings are a third revenue source in the card, the branch table, the total and the trends.
+  it('shows custom-order revenue in its own card, its branch column and the total, with refunds named and not subtracted', async () => {
+    const totals = { ...values('120761634', '45000000', 7, 44, 80, '12000000'), paidCustomOrderCount: 2, customOrderRefundAmount: '3500000', customOrderRefundCount: 1 };
+    mockFetch(routes(report({
+      totals,
+      branches: [
+        { locationId: 1, branchName: 'MLAND Hoan Kiem', currency: 'VND', values: values('120000000', '45000000', 6, 28, 50, '12000000') },
+        { locationId: 2, branchName: 'MLAND Cau Giay', currency: 'VND', values: values('761634', '0', 1, 16, 30) },
+      ],
+    })));
+    renderRoutes(managerDashboardRoutes, { path: '/manager/dashboard' });
+
+    await screen.findByRole('region', { name: 'Chỉ số chính' });
+    const custom = (await kpis().findByText('Doanh thu nhẫn đặt làm')).closest('article');
+    expect(within(custom).getByText(/12\.000\.000/)).toBeInTheDocument();
+    expect(within(custom).getByText('2 đơn đã thanh toán, không gồm phí ship · Hoàn tiền 3.500.000 ₫ (1 yêu cầu)')).toBeInTheDocument();
+    const total = kpis().getByText('Tổng doanh thu').closest('article');
+    expect(within(total).getByText(/177\.761\.634/)).toBeInTheDocument();
+    expect(within(total).getByText('Bán lẻ + workshop + đặt làm')).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Đặt làm' })).toBeInTheDocument();
+    const row = screen.getByRole('rowheader', { name: 'MLAND Hoan Kiem' }).closest('tr');
+    expect(within(row).getByText(/12\.000\.000/)).toBeInTheDocument();
+  });
+
+  it('shows an unreadable custom-order source as a dash and names a custom order without a branch', async () => {
+    mockFetch(routes(report({
+      status: 'PARTIAL',
+      totals: values('500000', '0', 1, 0, 0, null),
+      branches: [{ locationId: 1, branchName: 'MLAND Hoan Kiem', currency: 'VND', values: values('500000', '0', 1, 0, 0, null) }],
+      quality: [
+        { source: 'RETAIL', status: 'COMPLETE', asOf: 'x', safeReasonCode: null },
+        { source: 'CUSTOM_ORDER', status: 'PARTIAL', asOf: 'x', safeReasonCode: 'CUSTOM_LOCATION_UNRESOLVED' },
+      ],
+    })));
+    renderRoutes(managerDashboardRoutes, { path: '/manager/dashboard' });
+
+    expect(await screen.findByText(/Doanh thu nhẫn đặt làm: có đơn đặt làm chưa xác định được chi nhánh, chưa được tính/)).toBeInTheDocument();
+    const custom = kpis().getByText('Doanh thu nhẫn đặt làm').closest('article');
+    expect(within(custom).getByText('—')).toBeInTheDocument();
+    expect(within(custom).getByText('Chưa có dữ liệu')).toBeInTheDocument();
+    expect(within(kpis().getByText('Tổng doanh thu').closest('article')).getByText('—')).toBeInTheDocument();
   });
 
   it('applies the period, the branch and a picked day as soon as they are chosen', async () => {
@@ -222,6 +266,7 @@ describe('FE-10 Manager dashboard', () => {
     expect(trends.getByText('Tỷ lệ 33,3%')).toBeInTheDocument();
     expect(trends.getByText('20%')).toBeInTheDocument();
     expect(calls.filter(c => c.path === '/api/v1/executive-reports/trends')[0].query).toEqual({ periodType: 'MONTH' });
+    expect(trends.getByRole('img', { name: 'Doanh thu nhẫn đặt làm theo ngày' })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('radio', { name: 'Năm' }));
     await waitFor(() => expect(calls.filter(c => c.path === '/api/v1/executive-reports/trends')).toHaveLength(2));

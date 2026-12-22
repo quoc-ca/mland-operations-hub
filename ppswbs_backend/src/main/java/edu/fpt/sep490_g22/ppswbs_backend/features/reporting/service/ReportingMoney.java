@@ -18,4 +18,15 @@ public final class ReportingMoney {
         vnd(right);
         return vnd(left.add(right));
     }
+
+    /** The sum of every part, or null when any part is unknown. */
+    public static String sumVnd(BigInteger... parts) {
+        BigInteger total = BigInteger.ZERO;
+        for (BigInteger part : parts) {
+            if (part == null) return null;
+            vnd(part);
+            total = total.add(part);
+        }
+        return vnd(total);
+    }
 }

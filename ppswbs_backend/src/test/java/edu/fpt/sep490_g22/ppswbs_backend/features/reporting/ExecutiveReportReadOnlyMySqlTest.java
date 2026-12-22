@@ -29,8 +29,9 @@ class ExecutiveReportReadOnlyMySqlTest {
     /** Every table read by the FE-10 SQL in JdbcReportingSourceAdapter, JdbcReportingTrendAdapter, JdbcReportingTopSellerAdapter. */
     private static final List<String> SOURCE_TABLES = List.of(
         "attendance_tickets", "booking_group_line_sessions", "booking_group_lines", "booking_groups",
-        "booking_session_commitments", "catalogue_products", "catalogue_variants", "retail_grouped_checkouts",
-        "retail_order_items", "retail_orders", "settlement_business_audits", "settlement_charges",
+        "booking_session_commitments", "catalogue_products", "catalogue_variants",
+        "custom_order_payment_context", "custom_order_refund_requests", "custom_orders", "retail_grouped_checkouts",
+        "retail_order_items", "retail_orders", "retail_refund_requests", "settlement_business_audits", "settlement_charges",
         "settlement_evidence_conclusions", "settlement_final_bills", "settlement_folio_collections", "ticket_bookings",
         "ticket_session_entitlements", "workshop_bookings", "workshop_locations", "workshop_packages", "workshop_sessions");
 

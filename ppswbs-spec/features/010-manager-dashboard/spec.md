@@ -6,9 +6,9 @@
 
 **Status**: Ready for implementation (reviewed 2026-11-14)
 
-**Date updated**: 2026-11-22
+**Date updated**: 2026-12-22
 
-**Last updated by**: Hồ Hoàng Quốc
+**Last updated by**: Thinh (custom-order revenue, Session 2026-12-22)
 
 **Input**: User description: "Create FE-10 Manager Dashboard with a read-only Executive Revenue Dashboard for authorized Managers; Admin may view only purpose-limited parameter-impact information in FE-09, not FE-10 executive revenue."
 
@@ -217,6 +217,45 @@ are owned here. The decisions below were taken for Manager Home on 2026-11-18 an
   requests (pending or refunded, by creation time) its hint adds "Hoàn tiền
   <amount> (<n> yêu cầu)". The report exposes `retailRefundAmount` and
   `retailRefundCount` per branch and in total. No sixth card is added.
+  *(Session 2026-12-22 adds a sixth card for custom-order revenue; retail
+  refunds stay in the retail card's hint.)*
+
+### Session 2026-12-22 (custom-made ring orders; owner request, approved by Tech Lead Phan Sơn and custom-order owner Đạt)
+
+- Q: Does total revenue include custom-made ring orders (FE-04 custom
+  manufacturing)? → A: Yes (Thinh, 2026-12-22, approved by Phan Sơn and Đạt).
+  Until now total revenue was retail plus workshop only, so a delivered custom
+  order never raised it. Custom-order revenue is a third revenue source and
+  total revenue is the sum of the three (FR-002, FR-010, FR-039).
+- Q: Which custom-order facts count, and when? → A: The one verified full VNPay
+  payment of an order: a `custom_order_payment_context` row with status `PAID`,
+  amount `amount_vnd` minus its `shipping_fee_vnd` (product value without the
+  delivery fee, as retail), at the time the row became `PAID` (`updated_at`;
+  the row is written once and never changed afterwards, and the table has no
+  `paid_at`). A custom order is paid in full once, so there is no deposit to
+  split. An order cancelled after payment (`custom_orders.cancelled_at`, failed
+  inspection) leaves the period it was paid in, as a retail order does
+  (Session 2026-12-12). Only VND counts; another currency is left out with
+  `NON_VND_EXCLUDED`.
+- Q: Which branch owns a custom order? → A: `custom_orders.pickup_location_id`,
+  set when the payment is verified (the pickup branch, or the branch serving
+  the inner-city address). A paid order without a branch (only orders paid
+  before V236) is not attributed to any branch; when one falls in the period
+  the source is partial with reason `CUSTOM_LOCATION_UNRESOLVED`, as workshop
+  folios without a branch are.
+- Q: How is it shown? → A: A sixth KPI card "Doanh thu nhẫn đặt làm" between
+  workshop revenue and total revenue. Its hint gives the paid custom-order
+  count and, when the period has custom-order refund requests (pending or
+  refunded, by creation time, `custom_order_refund_requests`), adds "Hoàn tiền
+  <amount> (<n> yêu cầu)"; refunds are never subtracted. The branch table gains
+  a "Đặt làm" column. The trends gain a custom-order panel: paid orders and
+  revenue by hour, day or month against the previous period, from the same
+  facts as the card. Best sellers are unchanged: a custom order has no
+  catalogue product.
+- Q: How does reporting read it? → A: As for the other sources, with read-only
+  aggregate SQL in `reporting.source`; reporting never depends on
+  `custommanufacturing` code (Modulith rule unchanged). Đạt reviews the
+  queries, as FE-08 and FE-03 review theirs.
 
 ## User Scenarios & Testing
 
@@ -321,10 +360,11 @@ The Manager Dashboard browser route `/manager/dashboard` has the exact allowlist
   `account_location_assignments` to open the Manager Dashboard. In V1 the
   capability is held by exactly the `MANAGER` role with `ACTIVE` status
   (Session 2026-11-14).
-- **FR-002**: The system MUST display exactly five read-only KPI summary cards
+- **FR-002**: The system MUST display exactly six read-only KPI summary cards
   for the selected permitted scope: verified retail revenue, verified workshop
-  revenue, total verified revenue, paid retail order count, and workshop
-  utilization.
+  revenue, verified custom-order revenue, total verified revenue, paid retail
+  order count, and workshop utilization (Session 2026-12-22; five cards
+  before).
 - **FR-003**: The system MUST restrict executive revenue values and branch KPI
   values to accounts with `REPORTING_EXECUTIVE_VIEW`; Admin parameter-
   configuration authority MUST NOT imply that capability.
@@ -337,7 +377,7 @@ The Manager Dashboard browser route `/manager/dashboard` has the exact allowlist
 - **FR-007**: The system MUST calculate dashboard metrics from verified recorded business data for the selected period and scope.
 - **FR-008**: The system MUST display verified retail revenue and the count of fully paid retail branch orders supplied by the retail order domain.
 - **FR-009**: The system MUST calculate workshop utilization for completed sessions as total checked-in participants divided by total configured capacity within the selected reporting scope; cancelled and not-yet-completed sessions MUST be excluded.
-- **FR-010**: For every selected permitted branch scope, the system MUST display verified retail revenue, verified workshop revenue, total verified revenue calculated as their sum, paid retail order count, and workshop utilization.
+- **FR-010**: For every selected permitted branch scope, the system MUST display verified retail revenue, verified workshop revenue, verified custom-order revenue, total verified revenue calculated as the sum of the three, paid retail order count, and workshop utilization (Session 2026-12-22).
 - **FR-011**: The system MUST preserve the last valid dashboard view when a period or branch filter is rejected.
 - **FR-012**: The system MUST identify empty, unavailable, and partial data
   states separately from complete data.
@@ -417,6 +457,18 @@ The Manager Dashboard browser route `/manager/dashboard` has the exact allowlist
 - **FR-036** *(recent events)*: The dashboard MUST show up to five of the most recent events from the last 24 hours, newest first, each with time, who and what, limited to what the audit review already exposes (no personal data), and a link to the audit log. The events are refused access attempts from both the Operations audit and the Settlement audit, and package availability changes from the Operations audit, merged into one list. If one source cannot be read, the events of the other are still shown with a note that part of the data is missing; the block is unavailable only when neither can be read. A source not delivered yet (the Settlement audit cannot be narrowed to refused attempts until its owner adds that) is stated as "not yet included", which is different from a failed read. Up to five events in 24 hours is a proposed default, not a decided limit.
 - **FR-037** *(independent blocks)*: Each operations block loads and fails on its own, with its own retry. A block that is loading shows a loading state; a block that fails MUST NOT display 0 and MUST NOT affect the revenue report or the other block (FR-013).
 - **FR-038** *(language, layout, accessibility)*: Labels of the operations blocks follow the VI/EN switch. The blocks are usable at 375 px width with no horizontal scrolling. Every figure has a text label, state is never conveyed by colour alone, and the blocks are operable by keyboard. Access follows FR-001 and FR-017; the server decides, and the route masking of `/manager/home` is owned by `014-navigation-shell`.
+- **FR-039** *(custom-order revenue, Session 2026-12-22)*: The system MUST
+  report verified custom-order revenue per branch and in total: for each custom
+  order whose full VNPay payment became `PAID` in the period and that was not
+  cancelled afterwards, the paid amount minus its delivery fee, attributed to
+  the order's branch (`pickup_location_id`), in VND only. It MUST also report
+  the paid custom-order count and the custom-order refund requests created in
+  the period (amount and count), shown next to the revenue and never
+  subtracted from it. A paid order in the period without a branch makes the
+  source partial (`CUSTOM_LOCATION_UNRESOLVED`); an unreadable source makes the
+  card, the "Đặt làm" column and the total null, never zero (FR-013). The
+  trends show the same revenue and paid-order count per bucket and for the
+  previous period (FR-030).
 
 ### Key Entities
 
@@ -424,7 +476,7 @@ The Manager Dashboard browser route `/manager/dashboard` has the exact allowlist
 - **Reporting Scope**: A selected calendar day, Monday-through-Sunday week, month, or year interpreted using Vietnam time (UTC+7), together with the branch set used to constrain all displayed metrics. A current period ends at the current time; a completed period uses its full calendar boundaries.
 - **Verified Business Record**: A recorded retail, payment, workshop, or branch fact eligible to contribute to a dashboard metric after its owning workflow has verified it. For workshop revenue, this is the fully paid final invoice rather than the deposit as a separate revenue record.
 - **Branch Revenue Contribution**: The product value of a verified branch order after its allocated discounts, excluding delivery fees, attributed to the branch that owns that order.
-- **KPI Snapshot**: The required indicators for a reporting scope: verified retail revenue, verified workshop revenue, total verified revenue, paid retail order count, and workshop utilization. Workshop utilization uses actual check-ins against configured capacity for completed sessions.
+- **KPI Snapshot**: The required indicators for a reporting scope: verified retail revenue, verified workshop revenue, verified custom-order revenue (Session 2026-12-22), total verified revenue, paid retail order count, and workshop utilization. Workshop utilization uses actual check-ins against configured capacity for completed sessions.
 - **Best Seller**: One ranked product or workshop package for a reporting scope, with its count (units or tickets) and its amount before discounts; a read-only aggregate, never an order or ticket row.
 - **Data Quality Notice**: A visible status describing empty, unavailable, or
   partial source data and the time of the last successful dashboard update.
@@ -443,7 +495,7 @@ The Manager Dashboard browser route `/manager/dashboard` has the exact allowlist
 - **SC-006**: A Manager can change the reporting period and branch scope and identify the active scope within one dashboard journey.
 - **SC-007**: In 100% of reporting-boundary tests, verified events are assigned to the correct calendar day and reporting period using Vietnam time (UTC+7).
 - **SC-008**: In 100% of cross-feature authorization tests, an Admin's parameter-impact permission does not expose FE-10 executive revenue, branch rankings, customer details, or individual order and payment details.
-- **SC-009**: In 100% of complete-data branch views, all five required KPI values are shown for the active reporting period and branch scope.
+- **SC-009**: In 100% of complete-data branch views, all six required KPI values (Session 2026-12-22) are shown for the active reporting period and branch scope.
 - **SC-010**: In 100% of default-view tests, the initial reporting period starts on the first day of the current calendar month and ends at the current time in Vietnam time (UTC+7).
 - **SC-011**: In 100% of default-scope tests, the initial dashboard consolidates exactly all branches within the Manager's authorized scope and no unauthorized branch.
 - **SC-012**: In 100% of period-filter tests, day, Monday-through-Sunday week, month, and year boundaries are applied correctly in Vietnam time (UTC+7), and no custom date-range control is offered.

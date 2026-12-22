@@ -11,6 +11,7 @@ owning modules and cross into `reporting` only as minimized aggregates.
 | Manager capability and location assignments | `accountmanagement` authorization facade; approved `REPORTING_EXECUTIVE_VIEW` capability and active MySQL `account_location_assignments` records | Establish authorized reporting scope |
 | Retail paid aggregate | `readyringsales` | Net product revenue and paid branch-order count |
 | Workshop final-revenue aggregate | `workshopbooking` | Final fully paid workshop invoice revenue |
+| Custom-order paid aggregate (Session 2026-12-22) | `custommanufacturing` | Paid custom-order revenue without delivery fee, paid-order count and refund requests |
 | Completed-session capacity aggregate | `workshopbooking` | Capacity denominator for completed sessions |
 | Actual attendance aggregate | `operations` | Checked-in participant numerator |
 | Reporting period, KPI composition and quality summary | `reporting` | Manager dashboard response |
@@ -70,6 +71,24 @@ Each workshop contributes its final invoice total exactly once after the final
 invoice becomes fully paid. Its deposit is an installment and is not added as a
 separate revenue fact.
 
+## CustomOrderBranchAggregate (Session 2026-12-22, FR-039)
+
+- Stable `locationId: Long` = `custom_orders.pickup_location_id`
+- Currency code: `VND` only (`custom_order_payment_context.currency`)
+- Revenue = `SUM(amount_vnd - COALESCE(shipping_fee_vnd, 0))` of payment
+  contexts with `status = 'PAID'` whose order has `cancelled_at IS NULL`
+- Paid custom-order count (one `PAID` context per order)
+- Refund requests created in the period (`custom_order_refund_requests`,
+  pending or refunded): amount and count, per `location_id`
+- Paid orders in the period without a branch (counted, not attributed)
+
+The aggregate is selected by `custom_order_payment_context.updated_at` of the
+`PAID` row within the reporting interval: the custom-order owner writes that
+row once when the payment is verified and never updates it afterwards. A
+payment needing review (`REVIEW_REQUIRED`) or still `INITIATED` never counts.
+Read with read-only aggregate SQL in `reporting.source`; no Java dependency on
+`custommanufacturing`.
+
 ## WorkshopCapacityAggregate
 
 - Stable `locationId: Long`
@@ -94,7 +113,8 @@ count is not a substitute for actual attendance.
 
 ## SourceQuality
 
-- Source: `RETAIL`, `WORKSHOP_REVENUE`, `WORKSHOP_CAPACITY`, or `ATTENDANCE`
+- Source: `RETAIL`, `WORKSHOP_REVENUE`, `CUSTOM_ORDER` (Session 2026-12-22),
+  `WORKSHOP_CAPACITY`, or `ATTENDANCE`
 - Status: `COMPLETE`, `EMPTY`, or `UNAVAILABLE`
 - Optional `asOf` instant identifying the aggregate-read time
 - Optional safe reason code
@@ -112,6 +132,8 @@ customer information.
 - Currency code: `VND` only
 - Retail revenue, nullable when unknown
 - Workshop revenue, nullable when unknown
+- Custom-order revenue, paid custom-order count and custom-order refund amount
+  and count, nullable when the custom-order source is unknown (Session 2026-12-22)
 - Total verified revenue, nullable when a required revenue component is unknown
 - Paid retail order count, nullable when the retail source is unknown
 - Checked-in participant count, nullable when attendance is unknown
@@ -149,8 +171,10 @@ record nor a persisted analytics snapshot.
    shipping charges.
 4. Workshop revenue uses the final invoice total once at `fullyPaidAt`; the
    deposit is never added separately.
-5. Total revenue equals retail revenue plus workshop revenue only when both
-   required values are known and both source facts use `VND`.
+5. Total revenue equals retail revenue plus workshop revenue plus custom-order
+   revenue (Session 2026-12-22) only when all three values are known and their
+   source facts use `VND`. Custom-order revenue excludes the delivery fee, as
+   retail revenue does.
 6. A non-`VND` source fact is never converted or summed. The affected source
    and KPI are incomplete and receive safe quality evidence.
 7. Consolidated utilization is weighted:

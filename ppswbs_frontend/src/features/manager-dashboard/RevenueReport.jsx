@@ -9,8 +9,8 @@ import TopSellers from './TopSellers';
 export const PERIODS = ['DAY', 'WEEK', 'MONTH', 'YEAR'];
 
 // Backend codes that have a label; any other code is shown as it came.
-const SOURCE_KNOWN = new Set(['RETAIL', 'WORKSHOP_REVENUE', 'WORKSHOP_CAPACITY', 'ATTENDANCE']);
-const REASON_KNOWN = new Set(['SOURCE_UNAVAILABLE', 'NON_VND_EXCLUDED', 'WORKSHOP_LOCATION_UNRESOLVED']);
+const SOURCE_KNOWN = new Set(['RETAIL', 'WORKSHOP_REVENUE', 'CUSTOM_ORDER', 'WORKSHOP_CAPACITY', 'ATTENDANCE']);
+const REASON_KNOWN = new Set(['SOURCE_UNAVAILABLE', 'NON_VND_EXCLUDED', 'WORKSHOP_LOCATION_UNRESOLVED', 'CUSTOM_LOCATION_UNRESOLVED']);
 
 const todayInVietnam = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
 
@@ -44,7 +44,7 @@ function errorText(error, t) {
   return t('error.generic');
 }
 
-/** FE-10 revenue block: five read-only KPI cards, period and branch filters, trends, branch rows and data quality. Loads and fails on its own. */
+/** FE-10 revenue block: six read-only KPI cards, period and branch filters, trends, branch rows and data quality. Loads and fails on its own. */
 export default function RevenueReport() {
   const http = useHttp();
   const format = useFormat();
@@ -150,6 +150,12 @@ function Report({ data, format, trend, topSellers }) {
           : t('kpi.retailHint')}
         missing={totals.retailRevenue == null} />
       <Kpi tone="blue" label={t('kpi.workshop')} value={format.money(totals.workshopRevenue)} hint={t('kpi.workshopHint')} missing={totals.workshopRevenue == null} />
+      {/* FR-039 (Session 2026-12-22): custom-made rings paid in full by VNPay, without the delivery fee; refunds are named, never subtracted. */}
+      <Kpi tone="rose" label={t('kpi.custom')} value={format.money(totals.customOrderRevenue)}
+        hint={[t('kpi.customHint', { count: format.number(totals.paidCustomOrderCount ?? 0) }),
+          totals.customOrderRefundCount > 0 ? t('kpi.customRefunds', { amount: format.money(totals.customOrderRefundAmount), count: format.number(totals.customOrderRefundCount) }) : null]
+          .filter(Boolean).join(' · ')}
+        missing={totals.customOrderRevenue == null} />
       <Kpi label={t('kpi.total')} value={format.money(totals.totalRevenue)} hint={t('kpi.totalHint')} missing={totals.totalRevenue == null} strong />
       <Kpi tone="green" label={t('kpi.paidOrders')} value={totals.paidRetailOrderCount == null ? '—' : format.number(totals.paidRetailOrderCount)} hint={t('kpi.paidOrdersHint')} missing={totals.paidRetailOrderCount == null} />
       <Kpi tone="violet" label={t('kpi.utilization')} value={percent(totals.workshopUtilizationPercent, en)}
@@ -165,9 +171,9 @@ function Report({ data, format, trend, topSellers }) {
   </>;
 }
 
-const C = { dark: '#111827', green: '#16a34a', red: '#dc2626', amber: '#f59e0b', gray: '#9ca3af', blue: '#2563eb' };
+const C = { dark: '#111827', green: '#16a34a', red: '#dc2626', amber: '#f59e0b', gray: '#9ca3af', blue: '#2563eb', rose: '#db2777' };
 
-/** FE-10 trends (Session 2026-11-16): retail and workshop, by hour, day or month, against the previous period. */
+/** FE-10 trends (Session 2026-11-16): retail, workshop and (Session 2026-12-22) custom orders, by hour, day or month, against the previous period. */
 function Trends({ trend, format }) {
   const t = useT(managerDashboardMessages);
   const trendSourceLabel = useEnumLabel(managerDashboardMessages, 'trendSource');
@@ -257,6 +263,19 @@ function Trends({ trend, format }) {
       </div>
       <p className="md-footnote">{t('trends.footnote')}</p>
     </div>
+
+    <div className="md-panel md-panel-tone tone-rose">
+      <div className="md-panel-head"><h2>{t('trends.customTitle')}</h2><span className="muted">{per}</span></div>
+      <div className="md-trend-stats">
+        <Stat label={t('trends.customPaid')} value={cur.customPaid} show={count}><Change current={cur.customPaid} previous={prev.customPaid} /></Stat>
+        <Stat label={t('trends.customRevenue')} value={cur.customRevenue} show={money}><Change current={cur.customRevenue} previous={prev.customRevenue} /></Stat>
+      </div>
+      <div className="md-chart-grid">
+        <TrendChart title={t('trends.customRevenueBy', { unit })} kind="bar" points={points} format={money}
+          empty={t('trends.customRevenueEmpty')}
+          series={[{ key: 'c', label: t('trends.revenue'), color: C.rose, values: col('customRevenue') }]} />
+      </div>
+    </div>
   </section>;
 }
 
@@ -290,6 +309,7 @@ function BranchTable({ branches, total, format }) {
       <div className="md-table-wrap"><table className="md-table">
         <thead><tr>
           <th scope="col">{t('branch.col.branch')}</th><th scope="col">{t('branch.col.retail')}</th><th scope="col">{t('branch.col.workshop')}</th>
+          <th scope="col">{t('branch.col.custom')}</th>
           <th scope="col">{t('branch.col.total')}</th><th scope="col">{t('branch.col.paidOrders')}</th><th scope="col">{t('branch.col.utilization')}</th>
         </tr></thead>
         <tbody>{branches.map(branch => {
@@ -299,6 +319,7 @@ function BranchTable({ branches, total, format }) {
             <th scope="row" data-label={t('branch.col.branch')}>{branch.branchName}</th>
             <td data-label={t('branch.col.retail')}>{format.money(v.retailRevenue)}</td>
             <td data-label={t('branch.col.workshop')}>{format.money(v.workshopRevenue)}</td>
+            <td data-label={t('branch.col.custom')}>{format.money(v.customOrderRevenue)}</td>
             <td data-label={t('branch.col.total')}><strong>{format.money(v.totalRevenue)}</strong>
               {share != null && <span className="md-share" title={t('branch.share', { percent: percent(share, en) })}><span style={{ width: `${share}%` }} /></span>}</td>
             <td data-label={t('branch.col.paidOrders')}>{v.paidRetailOrderCount == null ? '—' : format.number(v.paidRetailOrderCount)}</td>

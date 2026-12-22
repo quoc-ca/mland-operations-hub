@@ -13,6 +13,8 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.reporting.service.ExecutiveTre
 import edu.fpt.sep490_g22.ppswbs_backend.features.reporting.service.ManagerReportingAccess;
 import edu.fpt.sep490_g22.ppswbs_backend.features.reporting.service.ReportingPeriodResolver;
 import edu.fpt.sep490_g22.ppswbs_backend.features.reporting.source.ReportingSourcePort;
+import edu.fpt.sep490_g22.ppswbs_backend.features.reporting.source.ReportingSourcePort.CustomOrderBranchRevenue;
+import edu.fpt.sep490_g22.ppswbs_backend.features.reporting.source.ReportingSourcePort.CustomOrderRevenue;
 import edu.fpt.sep490_g22.ppswbs_backend.features.reporting.source.ReportingSourcePort.RetailBranchRevenue;
 import edu.fpt.sep490_g22.ppswbs_backend.features.reporting.source.ReportingSourcePort.SessionCapacity;
 import edu.fpt.sep490_g22.ppswbs_backend.features.reporting.source.ReportingSourcePort.WorkshopBranchRevenue;
@@ -79,6 +81,7 @@ class ExecutiveReportApiTest {
             .defaultRequest(get("/").accept(MediaType.APPLICATION_JSON))
             .build();
         when(sources.branchNames(anyCollection())).thenReturn(Map.of(1L, "MLAND Hoan Kiem", 2L, "MLAND Cau Giay", 3L, "MLAND Tay Ho"));
+        when(sources.customOrderRevenue(anyCollection(), any(), any())).thenReturn(new CustomOrderRevenue(List.of(), 0, 0));
     }
 
     private static CurrentAccountActor actor(ActorRole role, Long... locations) {
@@ -100,6 +103,23 @@ class ExecutiveReportApiTest {
             List.of(new RetailBranchRevenue(1, "VND", BigInteger.valueOf(120_000_000), 80)),
             new WorkshopRevenue(List.of(new WorkshopBranchRevenue(1, BigInteger.valueOf(45_000_000), 3)), 0, 0),
             List.of(new SessionCapacity(1, 2, 100, 60)));
+    }
+
+    /** FR-039 (Session 2026-12-22): custom-order revenue is in the JSON and in the total. */
+    @Test
+    void customOrderRevenueIsReportedAndAddedToTheTotal() throws Exception {
+        qs06Facts();
+        when(sources.customOrderRevenue(anyCollection(), any(), any())).thenReturn(new CustomOrderRevenue(List.of(
+            new CustomOrderBranchRevenue(1, BigInteger.valueOf(12_000_000), 1, BigInteger.valueOf(12_030_000), 1)), 0, 0));
+        mvc.perform(as(actor(ActorRole.MANAGER, 1L), REPORT))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.totals.customOrderRevenue").value("12000000"))
+            .andExpect(jsonPath("$.totals.paidCustomOrderCount").value(1))
+            .andExpect(jsonPath("$.totals.customOrderRefundAmount").value("12030000"))
+            .andExpect(jsonPath("$.totals.customOrderRefundCount").value(1))
+            .andExpect(jsonPath("$.totals.totalRevenue").value("177000000"))
+            .andExpect(jsonPath("$.branches[0].values.customOrderRevenue").value("12000000"))
+            .andExpect(jsonPath("$.quality[?(@.source=='CUSTOM_ORDER')].status").value("COMPLETE"));
     }
 
     @Test
@@ -278,6 +298,7 @@ class ExecutiveReportApiTest {
         when(sources.retailRevenue(anyCollection(), any(), any())).thenThrow(failure);
         when(sources.workshopRevenue(anyCollection(), any(), any())).thenThrow(failure);
         when(sources.completedSessions(anyCollection(), any(), any())).thenThrow(failure);
+        when(sources.customOrderRevenue(anyCollection(), any(), any())).thenThrow(failure);
         mvc.perform(as(actor(ActorRole.MANAGER, 1L), REPORT).header("X-Correlation-Id", "corr-503"))
             .andExpect(status().isServiceUnavailable())
             .andExpect(jsonPath("$.code").value("REPORTING_SOURCES_UNAVAILABLE"))

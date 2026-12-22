@@ -56,6 +56,28 @@ class ExecutiveTrendServiceTest {
         assertThat(trend.unavailable()).isEmpty();
     }
 
+    /** FR-039 (Session 2026-12-22): custom orders paid and their revenue per bucket and in total; unreadable is null. */
+    @Test void customOrderRevenueIsBucketedAndAnUnreadableSourceIsNull() {
+        when(sources.customRevenue(any(), eq(NOV_1), any())).thenReturn(List.of(
+            new RevenueHour(2, BigInteger.valueOf(12_000_000), 1), new RevenueHour(30, BigInteger.valueOf(9_000_000), 2)));
+
+        var trend = service.trend(null, null, List.of(1L));
+
+        assertThat(trend.points().get(0).values().customRevenue()).isEqualTo("12000000");
+        assertThat(trend.points().get(0).values().customPaid()).isEqualTo(1L);
+        assertThat(trend.points().get(1).values().customPaid()).isEqualTo(2L);
+        assertThat(trend.points().get(2).values().customRevenue()).isEqualTo("0");
+        assertThat(trend.current().customRevenue()).isEqualTo("21000000");
+        assertThat(trend.current().customPaid()).isEqualTo(3L);
+
+        when(sources.customRevenue(any(), any(), any())).thenThrow(new IllegalStateException("db down"));
+        var down = service.trend(null, null, List.of(1L));
+        assertThat(down.current().customRevenue()).isNull();
+        assertThat(down.current().customPaid()).isNull();
+        assertThat(down.current().retailRevenue()).isEqualTo("0");
+        assertThat(down.unavailable()).containsExactly("CUSTOM_REVENUE");
+    }
+
     @Test void theDayIsByHourAndTheYearByMonth() {
         when(sources.retailOrders(any(), any(), any())).thenReturn(List.of(new RetailOrderHour(9, 2, 2, 0, 0)));
 
