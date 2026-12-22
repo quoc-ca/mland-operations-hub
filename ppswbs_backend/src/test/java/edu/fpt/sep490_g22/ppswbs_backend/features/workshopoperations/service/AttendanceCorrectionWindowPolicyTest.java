@@ -1,6 +1,5 @@
 package edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.service;
 
-import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.service.AttendanceCorrectionWindowPolicy;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;

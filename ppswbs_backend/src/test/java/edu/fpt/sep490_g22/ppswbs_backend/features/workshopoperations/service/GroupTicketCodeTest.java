@@ -2,7 +2,6 @@ package edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.service;
 
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.dao.AttendanceTicketRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.entity.AttendanceTicket;
-import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.service.GroupTicketCode;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 

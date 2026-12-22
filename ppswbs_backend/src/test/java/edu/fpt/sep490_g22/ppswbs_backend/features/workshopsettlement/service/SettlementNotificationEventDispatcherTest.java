@@ -3,7 +3,6 @@ package edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.service;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementNotificationHandoffRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.entity.SettlementNotificationHandoff;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.facade.SettlementNotificationReady;
-import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.service.SettlementNotificationEventDispatcher;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
 

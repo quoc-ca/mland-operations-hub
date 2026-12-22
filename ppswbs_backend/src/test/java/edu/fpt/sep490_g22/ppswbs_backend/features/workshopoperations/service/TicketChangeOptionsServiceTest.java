@@ -13,10 +13,6 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.entity.Work
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.facade.ListTicketChangeOptionsQuery;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.facade.TicketChangeOptions;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.facade.TicketReplacementType;
-import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.service.TicketChangeOptionsService;
-import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.service.TicketReplacementRules;
-import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.service.TicketSessionReplacementService;
-import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.service.WorkshopPackageReservationPolicy;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

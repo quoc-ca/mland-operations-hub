@@ -667,6 +667,56 @@ class TicketMlandRemedyServiceTest {
     }
 
     @Test
+    @DisplayName("FR-039 / 003.1 FR-050: a REFUNDED Mland remedy refund also marks the ticket REFUNDED and CANCELLED in Booking")
+    void bankRefundConfirmed_concludesTheTicketInBooking() {
+        SettlementTicketMlandRemedy remedy = createPendingRemedy(TICKET_CODE, Instant.now().plus(48, ChronoUnit.HOURS));
+        remedy.setOutcome("REFUND");
+        remedy.setRefundRequestReference("REFUND-M-04");
+        when(remedyRepository.findByRemedyReference(remedy.getRemedyReference())).thenReturn(Optional.of(remedy));
+        SettlementFinalBill bill = createBill(TICKET_CODE, 50_000L);
+        lenient().when(bills.findByBookingReferenceForUpdate(TICKET_CODE)).thenReturn(Optional.of(bill));
+        when(booking.recordBookingRefundStatus(eq(TICKET_CODE), any(), any(), any(), any()))
+                .thenReturn(BookingRefundStatusResult.accepted());
+        when(booking.recordBookingServiceOutcome(eq(TICKET_CODE), any(), any(), any(), any()))
+                .thenReturn(BookingServiceOutcomeResult.accepted());
+
+        // A confirmation of another request of the same source tells Booking nothing.
+        service.onBankRefundConfirmed(new edu.fpt.sep490_g22.ppswbs_backend.common.booking.MlandBankRefundConfirmedEvent(
+                "REFUND-OTHER", TICKET_CODE, remedy.getRemedyReference(), 50_000L, Instant.now()));
+        verify(booking, never()).recordBookingRefundStatus(any(), any(), any(), any(), any());
+        verify(booking, never()).recordBookingServiceOutcome(any(), any(), any(), any(), any());
+
+        service.onBankRefundConfirmed(new edu.fpt.sep490_g22.ppswbs_backend.common.booking.MlandBankRefundConfirmedEvent(
+                "REFUND-M-04", TICKET_CODE, remedy.getRemedyReference(), 50_000L, Instant.now()));
+
+        var order = org.mockito.Mockito.inOrder(booking);
+        order.verify(booking).recordBookingRefundStatus(eq(TICKET_CODE), eq(BookingRefundStatus.REFUND_PENDING),
+                eq(remedy.getRemedyReference()), any(), any());
+        order.verify(booking).recordBookingRefundStatus(eq(TICKET_CODE), eq(BookingRefundStatus.REFUNDED),
+                eq(remedy.getRemedyReference()), any(), any());
+        order.verify(booking).recordBookingServiceOutcome(eq(TICKET_CODE), eq(BookingServiceOutcome.CANCELLED),
+                eq(remedy.getRemedyReference()), any(), any());
+    }
+
+    @Test
+    @DisplayName("A Booking failure while concluding the ticket never undoes the confirmed refund")
+    void bankRefundConfirmed_aBookingFailureDoesNotBreakTheConfirmation() {
+        SettlementTicketMlandRemedy remedy = createPendingRemedy(TICKET_CODE, Instant.now().plus(48, ChronoUnit.HOURS));
+        remedy.setOutcome("REFUND");
+        remedy.setRefundRequestReference("REFUND-M-05");
+        when(remedyRepository.findByRemedyReference(remedy.getRemedyReference())).thenReturn(Optional.of(remedy));
+        SettlementFinalBill bill = createBill(TICKET_CODE, 50_000L);
+        lenient().when(bills.findByBookingReferenceForUpdate(TICKET_CODE)).thenReturn(Optional.of(bill));
+        when(booking.recordBookingRefundStatus(any(), any(), any(), any(), any())).thenThrow(new IllegalStateException("down"));
+        when(booking.recordBookingServiceOutcome(any(), any(), any(), any(), any())).thenThrow(new IllegalStateException("down"));
+
+        service.onBankRefundConfirmed(new edu.fpt.sep490_g22.ppswbs_backend.common.booking.MlandBankRefundConfirmedEvent(
+                "REFUND-M-05", TICKET_CODE, remedy.getRemedyReference(), 50_000L, Instant.now()));
+
+        assertThat(bill.getLifecycleStatus()).isEqualTo(SettlementFinalBillLifecycleStatus.CLOSED.name());
+    }
+
+    @Test
     @DisplayName("A remedy covered by earlier requests closes the folio only once all of them are REFUNDED")
     void bankRefundConfirmed_ofAnEarlierRequestCoveringTheRemedy_closesWhenAllAreBack() {
         SettlementTicketMlandRemedy remedy = createPendingRemedy(TICKET_CODE, Instant.now().plus(48, ChronoUnit.HOURS));

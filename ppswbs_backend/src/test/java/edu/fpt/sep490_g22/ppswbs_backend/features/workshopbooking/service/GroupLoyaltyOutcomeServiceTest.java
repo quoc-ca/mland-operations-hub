@@ -9,7 +9,6 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.entity.Booking
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.entity.BookingStatus;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.entity.GroupPaymentMode;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.entity.WorkshopCartQuote;
-import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.service.GroupLoyaltyOutcomeService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;

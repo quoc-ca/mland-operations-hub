@@ -33,7 +33,8 @@ export function ProblemNotice({ error, onRetry, onReload }) {
   return (
     <div className="notice error" role="alert">
       <p>{codeText || statusText}</p>
-      {error.code && <p className="muted small">{t('problem.code', { code: error.code })}</p>}
+      {/* The raw code stays only for a failure we cannot explain; an explained one speaks for itself. */}
+      {error.code && !codeText && <p className="muted small">{t('problem.code', { code: error.code })}</p>}
       {error.failingTicketCodes?.length > 0 && <p>{t('problem.blockedTickets', { codes: error.failingTicketCodes.join(', ') })}</p>}
       {error.correlationId && <p className="muted small">{t('problem.correlation', { id: error.correlationId })}</p>}
       <div className="notice-actions">

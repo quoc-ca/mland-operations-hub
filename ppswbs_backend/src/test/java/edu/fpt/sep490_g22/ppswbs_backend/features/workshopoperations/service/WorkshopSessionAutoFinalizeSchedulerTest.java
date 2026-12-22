@@ -3,8 +3,6 @@ package edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.service;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.dao.WorkshopSessionRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.entity.SessionState;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.entity.WorkshopSession;
-import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.service.AttendanceFinalizationService;
-import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.service.WorkshopSessionAutoFinalizeScheduler;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;

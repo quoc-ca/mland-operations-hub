@@ -9,8 +9,6 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.entity.Sess
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.entity.WorkshopLocation;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.entity.WorkshopSession;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.entity.WorkshopSlot;
-import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.service.UnresolvedCancellationAlertScheduler;
-import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.service.UnresolvedCancellationAlertTransition;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;

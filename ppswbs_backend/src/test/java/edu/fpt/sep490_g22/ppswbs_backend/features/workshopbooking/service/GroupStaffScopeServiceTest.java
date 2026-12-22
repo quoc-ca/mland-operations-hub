@@ -9,8 +9,6 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.entity.Booking
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.entity.BookingGroupLine;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.entity.BookingGroupLineSession;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.facade.WorkshopOperationsAdapter;
-import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.service.GroupStaffScopeService;
-import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.service.WorkshopBookingAuthorizationService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 

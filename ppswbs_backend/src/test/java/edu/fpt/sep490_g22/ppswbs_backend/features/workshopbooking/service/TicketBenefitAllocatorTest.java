@@ -2,7 +2,6 @@ package edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.service;
 
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.entity.GroupPaymentMode;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.entity.TicketCollectionKind;
-import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.service.TicketBenefitAllocator;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.service.TicketBenefitAllocator.GroupResult;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.service.TicketBenefitAllocator.TicketInput;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.service.TicketBenefitAllocator.TicketResult;

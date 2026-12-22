@@ -4,7 +4,6 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.TestBooking
 
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.entity.SessionState;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.entity.WorkshopSession;
-import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.service.BookingWindowPolicy;
 import org.junit.jupiter.api.Test;
 
 import java.time.Duration;

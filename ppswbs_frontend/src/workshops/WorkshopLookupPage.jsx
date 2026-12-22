@@ -40,7 +40,9 @@ export function WorkshopLookupPage() {
   // Error state is { key, params } (translated when shown, so it follows the language) or { text } (server text).
   const say = value => (value.key ? t(value.key, value.params) : value.text);
   const { authStatus, mode: lookupMode, profileLoading, profileError, memberAuthorization } = useBookingIdentity();
-  const [groupCode, setGroupCode] = useState('');
+  const [searchParams] = useSearchParams();
+  const requestedCode = searchParams.get('code');
+  const [groupCode, setGroupCode] = useState((requestedCode || '').trim().toUpperCase());
   const [contactEmail, setContactEmail] = useState('');
   const [contactPhone, setContactPhone] = useState('');
   const [phoneCountry, setPhoneCountry] = useState(DEFAULT_PHONE_COUNTRY);
@@ -108,8 +110,6 @@ export function WorkshopLookupPage() {
     };
   }, [group]);
 
-  const [searchParams] = useSearchParams();
-  const requestedCode = searchParams.get('code');
   const openedRequestedCode = useRef(false);
 
   const openGroup = next => {

@@ -4,8 +4,6 @@ import edu.fpt.sep490_g22.ppswbs_backend.common.booking.MlandTicketConfirmedEven
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementFinalBillRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.entity.SettlementFinalBill;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.entity.SettlementFinalBillLifecycleStatus;
-import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.service.TicketConfirmedFolioConsumer;
-import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.service.TicketFolioOpeningService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;

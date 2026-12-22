@@ -272,7 +272,7 @@ describe('Ticket folio (Staff/Manager)', () => {
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Finalize bill' }));
     expect(await screen.findByText(/the customer still owes money/)).toBeInTheDocument();
     expect(screen.getByText(/Record a collection/, { selector: 'p' })).toBeInTheDocument();
-    expect(screen.getByText('Code: OUTSTANDING_BALANCE')).toBeInTheDocument();
+    expect(screen.queryByText('Code: OUTSTANDING_BALANCE')).toBeNull(); // an explained refusal hides the raw code
   });
 
   it('explains an add-on refused because the session has not started, and what to do', async () => {
@@ -290,8 +290,8 @@ describe('Ticket folio (Staff/Manager)', () => {
     await user.click(screen.getByRole('button', { name: 'Add to bill' }));
     expect(await screen.findByText(/the session of this ticket has not started/)).toBeInTheDocument();
     expect(screen.getByText(/move it to "In progress"/)).toBeInTheDocument();
-    expect(screen.getByText('Code: SESSION_NOT_STARTED')).toBeInTheDocument();
-    expect(screen.getByText('Correlation: corr-1')).toBeInTheDocument();
+    expect(screen.queryByText('Code: SESSION_NOT_STARTED')).toBeNull();
+    expect(screen.getByText('Reference (give it to support if needed): corr-1')).toBeInTheDocument();
   });
 
   it('keeps an unassigned Staff member on the folio with the reason, instead of sending them to the home page', async () => {
