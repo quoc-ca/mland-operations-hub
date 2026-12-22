@@ -247,7 +247,7 @@ class CustomOrderInnerCityDeliveryRedesignTest {
     }
 
     @Test
-    void thirdDeliveryFailureReturnsToIndefinitePickupWithNoRefund_whileInspectionFailCreates100PercentRefund() {
+    void thirdDeliveryFailureReturnsToIndefinitePickupWithNoRefund_andRejectsLegacyInspectionOrOtherReasons() {
         CustomOrder failOrder = shopOrder("CO-F3");
         failOrder.setShippingFeeVnd(30_000L);
         CustomOrderShipment failShip = CustomOrderShipment.builder()
@@ -265,8 +265,20 @@ class CustomOrderInnerCityDeliveryRedesignTest {
         when(shipmentRepository.lockById(20L)).thenReturn(Optional.of(failShip));
         when(shipmentRepository.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
 
+        // Legacy failure reasons (NO_ANSWER / CUSTOMER_ABSENT) & INSPECTION_FAILED action are rejected
+        assertThatThrownBy(() -> shipmentService.staffTransitionShipment("CO-F3", staff,
+                CustomOrderShipmentTransitionRequestDto.builder().action("FAIL").reason("CUSTOMER_ABSENT").build()))
+                .isInstanceOf(DesignReviewException.class)
+                .satisfies(ex -> assertThat(((DesignReviewException) ex).getCode()).isEqualTo("FAILURE_REASON_INVALID"));
+
+        assertThatThrownBy(() -> shipmentService.staffTransitionShipment("CO-F3", staff,
+                CustomOrderShipmentTransitionRequestDto.builder().action("INSPECTION_FAILED").note("Móp nhẫn").build()))
+                .isInstanceOf(DesignReviewException.class)
+                .satisfies(ex -> assertThat(((DesignReviewException) ex).getCode()).isEqualTo("SHIPMENT_ACTION_INVALID"));
+
+        // Only DELIVERY_FAILED is accepted -> 3rd failure moves to RETURNING -> RECEIVED_BACK -> READY_FOR_PICKUP indefinite (no refund)
         shipmentService.staffTransitionShipment("CO-F3", staff,
-                CustomOrderShipmentTransitionRequestDto.builder().action("FAIL").reason("CUSTOMER_ABSENT").build());
+                CustomOrderShipmentTransitionRequestDto.builder().action("FAIL").reason("DELIVERY_FAILED").build());
         assertThat(failShip.getStatus()).isEqualTo("RETURNING");
         assertThat(failShip.getFailedAttempts()).isEqualTo(3);
 
@@ -276,40 +288,52 @@ class CustomOrderInnerCityDeliveryRedesignTest {
         assertThat(failOrder.getFulfilmentMethod()).isEqualTo("PICKUP");
         assertThat(failOrder.getStatus()).isEqualTo("READY_FOR_PICKUP");
         verify(refundRepository, never()).save(any());
+    }
 
-        // Inspection failed -> 100% refund (quotedAmount + 30k) + CANCELLED
-        CustomOrder defectOrder = shopOrder("CO-DEF");
-        defectOrder.setShippingFeeVnd(30_000L);
-        CustomOrderShipment defectShip = CustomOrderShipment.builder()
-                .id(21L)
-                .customOrderId(defectOrder.getId())
-                .customOrderReference("CO-DEF")
+    @Test
+    void departBlockedBeforeAppointment_andSameDayDeliveredSucceedsWithoutInspectionOrProxy() {
+        CustomOrder order = shopOrder("CO-NOW1");
+        CustomOrderShipment ship = CustomOrderShipment.builder()
+                .id(25L)
+                .customOrderId(order.getId())
+                .customOrderReference("CO-NOW1")
                 .carrierService("SHOP_DELIVERY")
-                .status("OUT_FOR_DELIVERY")
-                .shippingFeeVnd(30_000L)
+                .deliveryWindow("ANY_TIME")
+                .status("SCHEDULING")
                 .build();
-        when(customOrderRepository.findByCustomOrderReference("CO-DEF")).thenReturn(Optional.of(defectOrder));
-        when(shipmentRepository.findTopByCustomOrderReferenceOrderByCreatedAtDesc("CO-DEF")).thenReturn(Optional.of(defectShip));
-        when(shipmentRepository.lockById(21L)).thenReturn(Optional.of(defectShip));
-        when(quoteRepository.findTopByCustomOrderIdOrderByQuoteGenerationDesc(defectOrder.getId()))
-                .thenReturn(Optional.of(CustomOrderQuote.builder().totalAmount(5_000_000L).build()));
-        when(refundRepository.findByCustomOrderIdAndCause(defectOrder.getId(), "INSPECTION_FAILED")).thenReturn(Optional.empty());
-        when(refundRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        CurrentAccountActor staff = new CurrentAccountActor(202L, ActorRole.STAFF, ActorStatus.ACTIVE, true, List.of(1L));
+        when(customOrderRepository.findByCustomOrderReference("CO-NOW1")).thenReturn(Optional.of(order));
+        when(shipmentRepository.findTopByCustomOrderReferenceOrderByCreatedAtDesc("CO-NOW1")).thenReturn(Optional.of(ship));
+        when(shipmentRepository.lockById(25L)).thenReturn(Optional.of(ship));
+        when(shipmentRepository.saveAndFlush(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        shipmentService.staffTransitionShipment("CO-DEF", staff,
-                CustomOrderShipmentTransitionRequestDto.builder().action("INSPECTION_FAILED").note("Móp nhẫn").build());
+        // 07:30 VN on 2026-12-22: schedule same-day AFTERNOON (12:00-17:00)
+        shipmentService.setClock(Clock.fixed(Instant.parse("2026-12-22T00:30:00Z"), VN));
+        shipmentService.staffTransitionShipment("CO-NOW1", staff,
+                CustomOrderShipmentTransitionRequestDto.builder()
+                        .action("SCHEDULE")
+                        .appointmentDate("2026-12-22")
+                        .appointmentSlot("AFTERNOON")
+                        .build());
+        assertThat(ship.getStatus()).isEqualTo("SCHEDULED");
 
-        assertThat(defectOrder.getStatus()).isEqualTo("CANCELLED");
-        assertThat(defectShip.getStatus()).isEqualTo("RETURNING");
-        ArgumentCaptor<CustomOrderRefundRequest> refundCaptor = ArgumentCaptor.forClass(CustomOrderRefundRequest.class);
-        verify(refundRepository).save(refundCaptor.capture());
-        assertThat(refundCaptor.getValue().getRefundAmountVnd()).isEqualTo(5_030_000L);
-        assertThat(refundCaptor.getValue().getCause()).isEqualTo("INSPECTION_FAILED");
+        // Departing at 07:30 (before 12:00 AFTERNOON slot) is blocked
+        assertThatThrownBy(() -> shipmentService.staffTransitionShipment("CO-NOW1", staff,
+                CustomOrderShipmentTransitionRequestDto.builder().action("DEPART").build()))
+                .isInstanceOf(DesignReviewException.class)
+                .satisfies(ex -> assertThat(((DesignReviewException) ex).getCode()).isEqualTo("DELIVERY_BEFORE_APPOINTMENT"));
 
-        shipmentService.staffTransitionShipment("CO-DEF", staff,
-                CustomOrderShipmentTransitionRequestDto.builder().action("RECEIVED_BACK").build());
-        assertThat(defectShip.getStatus()).isEqualTo("RETURNED");
-        assertThat(defectOrder.getStatus()).isEqualTo("CANCELLED");
+        // At 12:05 VN, DEPART and direct DELIVERED (no inspectionPassed/signed/receiverName/orderCode) succeed
+        shipmentService.setClock(Clock.fixed(Instant.parse("2026-12-22T05:05:00Z"), VN));
+        shipmentService.staffTransitionShipment("CO-NOW1", staff,
+                CustomOrderShipmentTransitionRequestDto.builder().action("DEPART").build());
+        assertThat(ship.getStatus()).isEqualTo("OUT_FOR_DELIVERY");
+
+        shipmentService.staffTransitionShipment("CO-NOW1", staff,
+                CustomOrderShipmentTransitionRequestDto.builder().action("DELIVERED").build());
+        assertThat(ship.getStatus()).isEqualTo("DELIVERED");
+        assertThat(order.getStatus()).isEqualTo("CLOSED");
+        assertThat(order.getFulfilmentStatus()).isEqualTo("DELIVERED");
     }
 
     @Test

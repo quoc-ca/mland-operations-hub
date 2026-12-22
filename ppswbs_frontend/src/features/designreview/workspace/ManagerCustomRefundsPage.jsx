@@ -66,7 +66,7 @@ export default function ManagerCustomRefundsPage() {
         <div>
           <h2 style={{ margin: '0 0 0.25rem', fontSize: '1.5rem' }}>Hoàn tiền đơn gia công (VNPay thủ công)</h2>
           <p className="muted" style={{ margin: 0 }}>
-            Danh sách các yêu cầu hoàn phí giao nội thành (30.000đ) hoặc hoàn 100% do đồng kiểm không đạt. Quản lý thực hiện hoàn qua cổng VNPay rồi nhập mã giao dịch để hoàn tất.
+            Danh sách các yêu cầu hoàn phí giao nội thành (30.000đ) khi khách chuyển sang nhận tại cửa hàng trước khi giao. Quản lý thực hiện hoàn qua cổng VNPay rồi nhập mã giao dịch để hoàn tất.
           </p>
         </div>
         <div style={{ display: 'flex', gap: '0.5rem' }}>

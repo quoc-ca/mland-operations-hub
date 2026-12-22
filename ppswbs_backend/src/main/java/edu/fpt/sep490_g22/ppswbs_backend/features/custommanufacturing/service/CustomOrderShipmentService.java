@@ -36,9 +36,10 @@ import java.util.Set;
 /**
  * Service managing custom order fulfillment:
  * - Store Pickup (PICKUP): indefinite hold, no expiry, no refund if uncollected.
- * - Inner-City Shop Delivery (SHOP_DELIVERY): FE-008 FR-08-059..068 lifecycle (3 attempts + inspection).
- *   * Attempt 3 fail -> RETURNING -> RETURNED -> switches order to indefinite PICKUP (no refund).
- *   * Inspection failed -> RETURNING -> RETURNED + cancels order + 100% manual refund for Manager.
+ * - Inner-City Shop Delivery (SHOP_DELIVERY): up to 3 attempts, 3-day appointment window (same-day allowed for valid slots).
+ *   * Staff cannot depart/deliver before the scheduled appointment date and slot start time.
+ *   * Delivery confirmation is a direct status transition (no on-delivery inspection, signature, or proxy-receiver step).
+ *   * Delivery failure uses reason DELIVERY_FAILED; after 3rd failure -> RETURNING -> RETURNED -> switches order to indefinite PICKUP (no refund).
  *   * Member switch to pickup -> holds indefinitely, refunds 30k if attempt 1 never started.
  */
 @Service
@@ -49,6 +50,11 @@ public class CustomOrderShipmentService {
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final ZoneId VN_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
     private static final Set<String> ALLOWED_SLOTS = Set.of("MORNING", "AFTERNOON", "EVENING");
+    private static final Map<String, LocalTime> SLOT_START_TIMES = Map.of(
+            "MORNING", LocalTime.of(8, 0),
+            "AFTERNOON", LocalTime.of(12, 0),
+            "EVENING", LocalTime.of(17, 0)
+    );
     private static final Map<String, LocalTime> SLOT_END_TIMES = Map.of(
             "MORNING", LocalTime.of(12, 0),
             "AFTERNOON", LocalTime.of(17, 0),
@@ -56,8 +62,7 @@ public class CustomOrderShipmentService {
     );
     private static final Set<String> SHOP_RESCHEDULE_REASONS = Set.of(
             "SHIPPER_UNAVAILABLE", "SHOP_MISSED_APPOINTMENT");
-    private static final Set<String> ALLOWED_FAILURE_REASONS = Set.of(
-            "NO_ANSWER", "CUSTOMER_POSTPONED", "CUSTOMER_ABSENT");
+    private static final Set<String> ALLOWED_FAILURE_REASONS = Set.of("DELIVERY_FAILED");
 
     private Clock clock = Clock.system(VN_ZONE);
 
@@ -281,6 +286,7 @@ public class CustomOrderShipmentService {
                     throw DesignReviewException.conflict("CUSTOM_ORDER_STATUS_CONFLICT",
                             "Chỉ có thể xuất phát giao khi đã có lịch hẹn (SCHEDULED).");
                 }
+                requireAppointmentReached(shipment);
                 shipment.setStatus("OUT_FOR_DELIVERY");
                 shipment.setPickedUpAt(now);
                 order.setStatus("DELIVERING");
@@ -291,20 +297,7 @@ public class CustomOrderShipmentService {
                     throw DesignReviewException.conflict("CUSTOM_ORDER_STATUS_CONFLICT",
                             "Chỉ có thể xác nhận giao thành công khi đang đi giao (OUT_FOR_DELIVERY).");
                 }
-                if (req == null || !Boolean.TRUE.equals(req.getInspectionPassed()) || !Boolean.TRUE.equals(req.getSigned())) {
-                    throw DesignReviewException.badRequest("DELIVERY_CONFIRMATION_INCOMPLETE",
-                            "Cần xác nhận khách đã đồng kiểm và ký nhận trước khi hoàn tất giao.");
-                }
-                String receiver = req.getReceiverName() != null ? req.getReceiverName().trim() : shipment.getRecipientName();
-                if (shipment.getRecipientName() != null && receiver != null
-                        && !receiver.equalsIgnoreCase(shipment.getRecipientName().trim())) {
-                    if (req.getOrderCode() == null || !order.getCustomOrderReference().equalsIgnoreCase(req.getOrderCode().trim())) {
-                        throw DesignReviewException.badRequest("RECEIVER_ORDER_CODE_MISMATCH",
-                                "Người nhận hộ phải cung cấp đúng mã đơn hàng (" + order.getCustomOrderReference() + ").");
-                    }
-                }
-                shipment.setInspectionPassed(true);
-                shipment.setReceiverName(receiver);
+                requireAppointmentReached(shipment);
                 shipment.setStatus("DELIVERED");
                 shipment.setDeliveredAt(now);
                 order.setStatus("CLOSED");
@@ -314,35 +307,16 @@ public class CustomOrderShipmentService {
                 String reason = req != null && req.getReason() != null ? req.getReason().trim().toUpperCase(Locale.ROOT) : "";
                 if (!ALLOWED_FAILURE_REASONS.contains(reason)) {
                     throw DesignReviewException.badRequest("FAILURE_REASON_INVALID",
-                            "Lý do giao thất bại không hợp lệ.");
+                            "Lý do giao thất bại phải là DELIVERY_FAILED (Không giao hàng được).");
                 }
-                boolean allowedState = "NO_ANSWER".equals(reason)
-                        ? ("SCHEDULING".equalsIgnoreCase(cur) || "SCHEDULED".equalsIgnoreCase(cur) || "OUT_FOR_DELIVERY".equalsIgnoreCase(cur))
-                        : "OUT_FOR_DELIVERY".equalsIgnoreCase(cur);
+                boolean allowedState = "SCHEDULING".equalsIgnoreCase(cur)
+                        || "SCHEDULED".equalsIgnoreCase(cur)
+                        || "OUT_FOR_DELIVERY".equalsIgnoreCase(cur);
                 if (!allowedState) {
                     throw DesignReviewException.conflict("CUSTOM_ORDER_STATUS_CONFLICT",
-                            "Không thể ghi nhận thất bại với lý do này ở trạng thái hiện tại.");
+                            "Không thể ghi nhận giao thất bại ở trạng thái hiện tại.");
                 }
                 applyFailedAttempt(order, shipment, reason, note, now);
-            }
-            case "INSPECTION_FAILED" -> {
-                if (!"OUT_FOR_DELIVERY".equalsIgnoreCase(cur)) {
-                    throw DesignReviewException.conflict("CUSTOM_ORDER_STATUS_CONFLICT",
-                            "Chỉ ghi nhận đồng kiểm không đạt khi đang giao (OUT_FOR_DELIVERY).");
-                }
-                shipment.setInspectionPassed(false);
-                shipment.setLastFailureReason("INSPECTION_FAILED");
-                shipment.setLastFailureNote(note);
-                shipment.setStatus("RETURNING");
-                order.setStatus("CANCELLED");
-                order.setFulfilmentStatus("RETURNING");
-                order.setCancelledAt(now);
-                order.setCancellationReason("INSPECTION_FAILED");
-                if (refundService != null) {
-                    long quoted = resolveQuotedAmount(order);
-                    long fee = shipment.getShippingFeeVnd() != null ? shipment.getShippingFeeVnd() : 0L;
-                    refundService.createRefundIfPositive(order, "INSPECTION_FAILED", Math.addExact(quoted, fee));
-                }
             }
             case "RECEIVED_BACK" -> {
                 if (!"RETURNING".equalsIgnoreCase(cur)) {
@@ -475,6 +449,28 @@ public class CustomOrderShipmentService {
         return quoteRepository.findTopByCustomOrderIdOrderByQuoteGenerationDesc(order.getId())
                 .map(CustomOrderQuote::getTotalAmount)
                 .orElse(0L);
+    }
+
+    private void requireAppointmentReached(CustomOrderShipment shipment) {
+        LocalDate apptDate = shipment.getAppointmentDate();
+        if (apptDate == null) {
+            return;
+        }
+        LocalDate today = LocalDate.now(clock);
+        if (today.isBefore(apptDate)) {
+            throw DesignReviewException.conflict("DELIVERY_BEFORE_APPOINTMENT",
+                    "Chưa đến ngày hẹn giao (" + apptDate + "), không thể giao hàng.");
+        }
+        if (today.equals(apptDate)) {
+            String slotKey = shipment.getAppointmentSlot() != null
+                    ? shipment.getAppointmentSlot().trim().toUpperCase(Locale.ROOT)
+                    : "";
+            LocalTime slotStart = SLOT_START_TIMES.get(slotKey);
+            if (slotStart != null && LocalTime.now(clock).isBefore(slotStart)) {
+                throw DesignReviewException.conflict("DELIVERY_BEFORE_APPOINTMENT",
+                        "Chưa đến khung giờ hẹn giao (" + slotStart + "), không thể giao hàng.");
+            }
+        }
     }
 
     private LocalDate parseAndValidateAppointmentDate(String rawDate) {

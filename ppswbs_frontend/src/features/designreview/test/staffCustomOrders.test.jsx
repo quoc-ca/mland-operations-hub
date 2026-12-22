@@ -319,5 +319,72 @@ describe('Staff & Manager Custom Order Operations Page (Dev C)', () => {
 
     const modalErr = await screen.findByTestId('shipment-modal-error');
     expect(modalErr).toHaveTextContent(/Khung giờ hành chính/);
+
+    // Date picker must pre-enforce min & max (3-day window)
+    const dateInput = document.querySelector('input[type="date"]');
+    expect(dateInput).toHaveAttribute('min');
+    expect(dateInput).toHaveAttribute('max');
+  });
+
+  it('blocks early DEPART before appointment, delivers with 1 click (no inspection/proxy), and restricts FAIL reason to DELIVERY_FAILED', async () => {
+    const user = userEvent.setup();
+    let deliveredBody = null;
+    let failBody = null;
+
+    const futureDate = '2099-12-31';
+    mockFetch({
+      'GET /api/v1/staff/custom-orders': json(200, [
+        {
+          customOrderReference: 'CO-EARLY-1',
+          status: 'READY_FOR_FULFILMENT',
+          productionStatus: 'COMPLETED',
+          fulfilmentStatus: 'SCHEDULED',
+          shipmentStatus: 'SCHEDULED',
+          fulfilmentMethod: 'SHOP_DELIVERY',
+          appointmentDate: futureDate,
+          appointmentSlot: 'MORNING',
+          createdAt: new Date().toISOString(),
+          customerName: 'Khách Hẹn Tương Lai',
+          quote: { quoteReference: 'QUO-E1', totalAmount: '4000000', currency: 'VND', status: 'PAID' },
+        },
+        {
+          customOrderReference: 'CO-OUT-1',
+          status: 'DELIVERING',
+          productionStatus: 'COMPLETED',
+          fulfilmentStatus: 'OUT_FOR_DELIVERY',
+          shipmentStatus: 'OUT_FOR_DELIVERY',
+          fulfilmentMethod: 'SHOP_DELIVERY',
+          createdAt: new Date().toISOString(),
+          customerName: 'Khách Đang Giao',
+          quote: { quoteReference: 'QUO-O1', totalAmount: '5000000', currency: 'VND', status: 'PAID' },
+        },
+      ]),
+      'POST /api/v1/staff/custom-orders/CO-OUT-1/shipment/transitions': (req) => {
+        if (req.body.action === 'DELIVERED') deliveredBody = req.body;
+        if (req.body.action === 'FAIL') failBody = req.body;
+        return json(200, { customOrderReference: 'CO-OUT-1', status: 'CLOSED', fulfilmentStatus: 'DELIVERED', shipmentStatus: 'DELIVERED' });
+      },
+    });
+
+    open('/staff/custom-orders', { session: fakeSession('signed-in', { role: 'STAFF' }) });
+
+    // SCHEDULED: future appointment blocks DEPART
+    await user.click(await screen.findByRole('tab', { name: /Đã hẹn lịch/i }));
+    const departBtn = await screen.findByRole('button', { name: /Xuất phát đi giao/i });
+    expect(departBtn).toBeDisabled();
+    expect(screen.getByText(/Chưa đến thời hạn giao đã hẹn/i)).toBeInTheDocument();
+
+    // OUT_FOR_DELIVERY: no INSPECTION_FAILED button; 1-click DELIVERED; FAIL only has DELIVERY_FAILED
+    await user.click(await screen.findByRole('tab', { name: /Đang giao nội thành/i }));
+    expect(screen.queryByRole('button', { name: /Đồng kiểm không đạt/i })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Giao thất bại/i }));
+    const options = Array.from(document.querySelectorAll('select option')).map((o) => o.value);
+    expect(options).toEqual(['DELIVERY_FAILED']);
+    await user.click(screen.getByRole('button', { name: 'Xác nhận' }));
+    await waitFor(() => expect(failBody).toEqual({ action: 'FAIL', reason: 'DELIVERY_FAILED' }));
+
+    await user.click(screen.getByRole('button', { name: /Xác nhận đã giao/i }));
+    await waitFor(() => expect(deliveredBody).toEqual({ action: 'DELIVERED' }));
   });
 });
