@@ -1,4 +1,12 @@
 {
     "java.configuration.updateBuildConfiguration": "automatic",
-    "java.compile.nullAnalysis.mode": "automatic"
+    "java.compile.nullAnalysis.mode": "automatic",
+    "java.import.exclusions": [
+        "**/.claude/**",
+        "**/node_modules/**",
+        "**/.git/**"
+    ],
+    "files.watcherExclude": {
+        "**/.claude/worktrees/**": true
+    }
 }
