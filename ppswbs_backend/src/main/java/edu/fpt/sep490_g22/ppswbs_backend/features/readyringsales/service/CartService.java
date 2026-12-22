@@ -153,7 +153,11 @@ public class CartService {
 
     private CartDtos.RetailCartView toView(RetailCart cart) {
         var facts = new java.util.HashMap<VariantLocationKey, RetailCataloguePort.CartProductFact>();
+        // Thinh, 2026-12-22: the newest line first, so its branch comes first too (the page groups by the first line of
+        // each branch). A line added in this request has no creation time until the insert, so null sorts first.
         List<CartDtos.CartLineView> lines = cart.getLines().stream()
+            .sorted(java.util.Comparator.comparing(CartLine::getCreatedAt,
+                java.util.Comparator.nullsFirst(java.util.Comparator.<java.time.Instant>reverseOrder())))
             .map(line -> {
                 var key = new VariantLocationKey(line.getVariantId(), line.getLocationId());
                 var fact = facts.computeIfAbsent(key, selected -> cataloguePort.readCartProduct(selected.variantId(), selected.locationId()));

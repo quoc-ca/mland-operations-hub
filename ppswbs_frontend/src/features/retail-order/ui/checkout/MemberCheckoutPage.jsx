@@ -92,7 +92,17 @@ export function ghtkAddressProblem(address, t) {
 
 export default function MemberCheckoutPage() {
   const t = useT(retailMessages);
-  return <main className="container public-page retail-page retail-shopping"><div className="retail-page-heading"><div><p className="retail-kicker">{t('common.memberKicker')}</p><h1>{t('checkout.checkout')}</h1><p>{t('checkout.checkTheItemsDeliveryAnd')}</p></div><Link to="/member/cart" className="retail-back-link">{t('checkout.backToCart')}</Link></div><RequireSession requiredText={t('checkout.signInToCheckOut')}><CheckoutContent /></RequireSession></main>;
+  const location = useLocation();
+  const navigate = useNavigate();
+  // Thinh, 2026-12-22: back goes where the Member came from, the product page after "Mua ngay" (it sends
+  // buyNowQuantity) or the cart. Opened without a page of this app before it, the link is the cart.
+  const fromProduct = location.state?.buyNowQuantity != null;
+  const back = event => {
+    if (location.key === 'default') return;
+    event.preventDefault();
+    navigate(-1);
+  };
+  return <main className="container public-page retail-page retail-shopping"><div className="retail-page-heading"><div><p className="retail-kicker">{t('common.memberKicker')}</p><h1>{t('checkout.checkout')}</h1><p>{t('checkout.checkTheItemsDeliveryAnd')}</p></div><Link to="/member/cart" onClick={back} className="retail-back-link">{t(fromProduct && location.key !== 'default' ? 'checkout.backToProduct' : 'checkout.backToCart')}</Link></div><RequireSession requiredText={t('checkout.signInToCheckOut')}><CheckoutContent /></RequireSession></main>;
 }
 
 function CheckoutContent() {

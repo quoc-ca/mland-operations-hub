@@ -1,7 +1,7 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, RouterProvider, createMemoryRouter } from 'react-router';
 import { I18nProvider } from '../../../shared/i18n/I18nProvider';
 import MemberCheckoutPage from '../ui/checkout/MemberCheckoutPage';
 import { ApiError } from '../../../shared/api/http';
@@ -42,6 +42,49 @@ const preview = (overrides = {}) => ({ previewId: 'preview-1', currency: 'VND', 
   maxPoints: '0', minRedeemPoints: '0', ...overrides });
 const placeButton = () => screen.getByRole('button', { name: 'Đặt hàng' });
 const assign = vi.fn();
+
+/** Checkout opened after the given page; `state` is what the page sends to checkout. */
+function renderAfter(previous, state) {
+  const router = createMemoryRouter([
+    { path: '/products/5', element: <p>Trang sản phẩm</p> },
+    { path: '/member/cart', element: <p>Trang giỏ hàng</p> },
+    { path: '/member/checkout', element: <MemberCheckoutPage /> },
+  ], { initialEntries: [...(previous ? [previous] : []), { pathname: '/member/checkout', state }], initialIndex: previous ? 1 : 0 });
+  render(<I18nProvider initialLanguage="vi"><RouterProvider router={router} /></I18nProvider>);
+  return router;
+}
+
+// Thinh, 2026-12-22: back from checkout returns to the page the Member came from.
+describe('Back from checkout', () => {
+  beforeEach(() => {
+    Object.values(api).forEach(fn => fn.mockReset());
+    api.getCart.mockResolvedValue({ lines: [] });
+    api.listSavedVouchers.mockResolvedValue([]);
+    api.listPublicProductPromotions.mockResolvedValue([]);
+    api.listBranches.mockResolvedValue([]);
+    getOwnAddresses.mockResolvedValue([]);
+  });
+
+  it('goes back to the product page after "Mua ngay"', async () => {
+    renderAfter('/products/5', { cartLineIds: ['line-1'], buyNowQuantity: 1 });
+    fireEvent.click(await screen.findByRole('link', { name: '← Quay lại sản phẩm' }));
+    expect(await screen.findByText('Trang sản phẩm')).toBeInTheDocument();
+  });
+
+  it('goes back to the cart when the Member came from it', async () => {
+    renderAfter('/member/cart', { cartLineIds: ['line-1'] });
+    fireEvent.click(await screen.findByRole('link', { name: '← Quay lại giỏ hàng' }));
+    expect(await screen.findByText('Trang giỏ hàng')).toBeInTheDocument();
+  });
+
+  it('links to the cart when checkout was opened directly', async () => {
+    renderAfter(null, { cartLineIds: ['line-1'], buyNowQuantity: 1 });
+    const back = await screen.findByRole('link', { name: '← Quay lại giỏ hàng' });
+    expect(back).toHaveAttribute('href', '/member/cart');
+    fireEvent.click(back);
+    expect(await screen.findByText('Trang giỏ hàng')).toBeInTheDocument();
+  });
+});
 
 describe('Checkout totals, payment and errors (T024, T034)', () => {
   beforeEach(() => {
