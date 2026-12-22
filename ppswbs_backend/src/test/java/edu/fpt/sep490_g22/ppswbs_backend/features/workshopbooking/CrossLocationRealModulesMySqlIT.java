@@ -58,7 +58,6 @@ import org.springframework.test.web.servlet.MvcResult;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalTime;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 
@@ -323,10 +322,11 @@ class CrossLocationRealModulesMySqlIT {
     }
 
     private WorkshopSession session(WorkshopLocation location, int daysAhead) {
-        Instant start = Instant.now().plus(Duration.ofDays(daysAhead)).plus(hourOffset++, ChronoUnit.HOURS)
-                .truncatedTo(ChronoUnit.MINUTES);
         var zone = TimezoneConfiguration.ZONE_ID_VIETNAM;
-        LocalTime startTime = start.atZone(zone).toLocalTime();
+        // A fixed morning start moved by whole hours: the one-hour slot never crosses midnight, whatever time the test runs
+        // (ck_slot_times needs start < end within the day).
+        LocalTime startTime = LocalTime.of(8 + hourOffset++ % 12, 0);
+        Instant start = java.time.LocalDate.now(zone).plusDays(daysAhead).atTime(startTime).atZone(zone).toInstant();
         WorkshopSlot slot = slots.save(WorkshopSlot.builder().reference(UUID.randomUUID().toString()).location(location)
                 .label("Slot").startTime(startTime).endTime(startTime.plusHours(1))
                 .active(true).build());
