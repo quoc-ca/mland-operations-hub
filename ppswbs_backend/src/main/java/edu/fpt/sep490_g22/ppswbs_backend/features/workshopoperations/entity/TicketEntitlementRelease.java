@@ -33,7 +33,7 @@ public class TicketEntitlementRelease {
     @Column(name = "operation_reference", nullable = false, length = 128)
     private String operationReference;
 
-    @Column(name = "correlation_reference", length = 64)
+    @Column(name = "correlation_reference", length = 128)
     private String correlationReference;
 
     @Column(name = "released_at", nullable = false)

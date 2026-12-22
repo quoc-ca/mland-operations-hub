@@ -30,7 +30,7 @@ public class OperationsAuditEvent {
     @Column(name = "outcome", nullable = false, length = 32)
     private String outcome;
 
-    @Column(name = "correlation_id", nullable = false, length = 64)
+    @Column(name = "correlation_id", nullable = false, length = 128)
     private String correlationId;
 
     @Column(name = "metadata", columnDefinition = "json")
