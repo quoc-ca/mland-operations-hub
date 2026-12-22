@@ -302,6 +302,8 @@ export default function SettlementWorkspacePage() {
   if (Number(bill?.pendingAmount || 0) > 0) finalizeBlocked = 'ws.finalizePending';
   else if (Number(bill?.balanceDue || 0) > 0) finalizeBlocked = 'ws.finalizeOwing';
   const chargeReady = Boolean(charge.description.trim() && isWholeVnd(charge.amount) && charge.reason.trim());
+  // Said under the amount as soon as something typed there is not a whole positive VND amount.
+  const chargeAmountInvalid = customCharge && charge.amount.trim() !== '' && !isWholeVnd(charge.amount);
   const chargesTotal = addOnOptions.filter(option => addOn.includes(option.catalogueAddOnReference)).reduce((sum, option) => sum + Number(option.price), 0)
     + (customCharge && isWholeVnd(charge.amount) ? Number(charge.amount) : 0);
   // What still keeps the add button locked, said next to it.
@@ -463,7 +465,8 @@ export default function SettlementWorkspacePage() {
                   {customCharge && (
                     <div className="settlement-other-charge">
                       <label>{t('ws.description')}<input value={charge.description} maxLength={200} onChange={event => setCharge(v => ({ ...v, description: event.target.value }))} /></label>
-                      <label>{t('ws.amountVnd')}<input inputMode="numeric" value={charge.amount} onChange={event => setCharge(v => ({ ...v, amount: event.target.value }))} /></label>
+                      <label>{t('ws.amountVnd')}<input inputMode="numeric" value={charge.amount} aria-invalid={chargeAmountInvalid ? 'true' : undefined} aria-describedby={chargeAmountInvalid ? 'ws-charge-amount-error' : undefined} onChange={event => setCharge(v => ({ ...v, amount: event.target.value }))} />
+                        {chargeAmountInvalid && <span className="field-error" id="ws-charge-amount-error">{t('ws.amountInvalid')}</span>}</label>
                       <label>{t('ws.reasonField')}<input value={charge.reason} maxLength={255} onChange={event => setCharge(v => ({ ...v, reason: event.target.value }))} /></label>
                     </div>
                   )}
