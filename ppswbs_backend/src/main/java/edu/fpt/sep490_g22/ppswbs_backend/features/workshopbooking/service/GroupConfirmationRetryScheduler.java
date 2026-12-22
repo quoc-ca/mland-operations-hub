@@ -1,5 +1,6 @@
 package edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.service;
 
+import edu.fpt.sep490_g22.ppswbs_backend.common.SchedulerLocked;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -21,6 +22,7 @@ public class GroupConfirmationRetryScheduler {
     private final GroupConfirmationRetryService retries;
     private final GroupConfirmationAttemptRunner runner;
 
+    @SchedulerLocked("booking.GroupConfirmationRetryScheduler.retryWaitingConfirmations")
     @Scheduled(fixedDelayString = "${workshop.booking.group-confirmation-retry:PT1M}")
     public void retryWaitingConfirmations() {
         for (Long id : retries.dueIds(Instant.now())) {

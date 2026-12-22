@@ -1,5 +1,6 @@
 package edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.service;
 
+import edu.fpt.sep490_g22.ppswbs_backend.common.SchedulerLocked;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementFinalBillRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -13,6 +14,7 @@ public class WorkshopLoyaltyOutcomeScheduler {
     private final SettlementFinalBillRepository bills;
     private final WorkshopLoyaltyOutcomeProcessor processor;
 
+    @SchedulerLocked("settlement.WorkshopLoyaltyOutcomeScheduler.processEligibleWorkshopOutcomes")
     @Scheduled(fixedDelayString = "${workshop.settlement.loyalty-outcome-delay-ms:60000}")
     public void processEligibleWorkshopOutcomes() {
         for (var bill : bills.findByLifecycleStatusInAndLoyaltyProcessedAtIsNullOrderByIdAsc(

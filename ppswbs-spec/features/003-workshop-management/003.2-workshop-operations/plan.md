@@ -715,7 +715,8 @@ which also records decisions OD-1–OD-4 (2026-12-07).
    states and defaults `from` to the local date of `now - L`. The `now` and settings
    of one command are read once for all its sessions.
 4. **Unchanged:** hold commit (already accepts `IN_PROGRESS`), check-in, ticket
-   replacement rules, change options, session creation limit of 90 days.
+   replacement rules, change options. (The session creation limit was 90 days; it
+   is 365 days since the 2026-12-22 decision in spec.md "Session creation horizon".)
 5. **Frontend.** Manager page `/operations/booking-settings` (`ManagerArea`, entry in
    `shared/nav/navModel.js`): three number inputs with their ranges, loading,
    save, field errors, conflict (reload and keep typed values), success.

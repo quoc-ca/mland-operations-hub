@@ -129,7 +129,7 @@ and optional cancellation-handoff reference.
 Constraints:
 
 - unique `(location_id, workshop_date, slot_id)`;
-- capacity is from 1 to 100 (spec FR-005c, 2026-11-30);
+- capacity is 1 or more, with no upper limit (spec FR-005c, owner decision 2026-12-22);
 - start must precede end;
 - `check_in_opens_at` is at or before the scheduled start (spec FR-005c, 2026-11-30);
 - no direct location/slot change once confirmed tickets or unexpired holds exist
@@ -540,7 +540,7 @@ other table depends on it); data loss is limited to the matrix itself.
 | --- | --- | --- |
 | `id` | TINYINT PK | `CHECK (id = 1)` |
 | `late_booking_limit_minutes` | INT NOT NULL | 0–120, seed 20 |
-| `furthest_booking_days` | INT NOT NULL | 1–90, seed 90 |
+| `furthest_booking_days` | INT NOT NULL | 1–365, seed 90 (range amended 2026-12-22, was 1–90) |
 | `deposit_per_ticket_vnd` | BIGINT NOT NULL | 5,000–10,000,000, seed 200,000 |
 | `version` | BIGINT NOT NULL | optimistic lock, seed 0 |
 | `updated_at` | DATETIME(6) NOT NULL | |

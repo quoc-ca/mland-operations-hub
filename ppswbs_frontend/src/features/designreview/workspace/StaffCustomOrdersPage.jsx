@@ -55,6 +55,12 @@ const STAFF_VISIBLE_STAGES = new Set([
 
 const todayVnDate = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
 
+const addDaysVnDate = (dateStr, days) => {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + days));
+  return dt.toISOString().slice(0, 10);
+};
+
 const currentVnMinutes = () => {
   const parts = new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Asia/Ho_Chi_Minh',
@@ -73,6 +79,27 @@ const isSlotPassedToday = (dateStr, slot) => {
   if (slot === 'MORNING') return mins >= 12 * 60;
   if (slot === 'AFTERNOON') return mins >= 17 * 60;
   if (slot === 'EVENING') return mins >= 20 * 60;
+  return false;
+};
+
+const pickValidSlotForDate = (dateStr, deliveryWindow, preferredSlot = 'MORNING') => {
+  const allowed = deliveryWindow === 'OFFICE_HOURS' ? ['MORNING', 'AFTERNOON'] : ['MORNING', 'AFTERNOON', 'EVENING'];
+  if (allowed.includes(preferredSlot) && !isSlotPassedToday(dateStr, preferredSlot)) {
+    return preferredSlot;
+  }
+  return allowed.find((s) => !isSlotPassedToday(dateStr, s)) || allowed[0];
+};
+
+const isBeforeAppointmentWindow = (order) => {
+  if (!order?.appointmentDate) return false;
+  const today = todayVnDate();
+  if (today < order.appointmentDate) return true;
+  if (today > order.appointmentDate) return false;
+  const mins = currentVnMinutes();
+  const slot = String(order.appointmentSlot || '').toUpperCase();
+  if (slot === 'MORNING') return mins < 8 * 60;
+  if (slot === 'AFTERNOON') return mins < 12 * 60;
+  if (slot === 'EVENING') return mins < 17 * 60;
   return false;
 };
 
@@ -741,13 +768,16 @@ export default function StaffCustomOrdersPage() {
                             <button
                               type="button"
                               disabled={isBusy}
-                              onClick={() => setShipmentModal({
-                                order,
-                                action: 'SCHEDULE',
-                                appointmentDate: todayVnDate(),
-                                appointmentSlot: order.deliveryWindow === 'OFFICE_HOURS' ? 'MORNING' : 'AFTERNOON',
-                                note: '',
-                              })}
+                              onClick={() => {
+                                const defaultDate = todayVnDate();
+                                setShipmentModal({
+                                  order,
+                                  action: 'SCHEDULE',
+                                  appointmentDate: defaultDate,
+                                  appointmentSlot: pickValidSlotForDate(defaultDate, order.deliveryWindow, 'MORNING'),
+                                  note: '',
+                                });
+                              }}
                               style={{ padding: '0.5rem 1rem', backgroundColor: '#0284c7', color: '#fff', border: 'none', borderRadius: 6, fontWeight: 600, fontSize: '0.85rem', cursor: 'pointer' }}
                             >
                               📅 Chốt lịch hẹn giao
@@ -758,49 +788,74 @@ export default function StaffCustomOrdersPage() {
                               onClick={() => setShipmentModal({
                                 order,
                                 action: 'FAIL',
-                                reason: 'NO_ANSWER',
+                                reason: 'DELIVERY_FAILED',
                                 note: '',
                               })}
                               style={{ padding: '0.5rem 0.9rem', backgroundColor: '#fff', color: '#dc2626', border: '1px solid #fca5a5', borderRadius: 6, fontWeight: 600, fontSize: '0.85rem', cursor: 'pointer' }}
                             >
-                              Gọi không nghe máy (Lần lỗi)
+                              Không giao hàng được
                             </button>
                           </>
                         )}
 
                         {currentStageKey === 'SCHEDULED' && (
                           <>
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={async () => {
-                                setActionBusyId(order.customOrderReference);
-                                setNotification(null);
-                                try {
-                                  await api.transitionCustomOrderShipment(order.customOrderReference, { action: 'DEPART' });
-                                  setNotification({ type: 'success', message: `Đơn ${order.customOrderReference} đã xuất phát đi giao.` });
-                                  await loadOrders();
-                                } catch (err) {
-                                  setNotification({ type: 'error', message: err.message || 'Cập nhật xuất phát thất bại.' });
-                                } finally {
-                                  setActionBusyId(null);
-                                }
-                              }}
-                              style={{ padding: '0.5rem 1rem', backgroundColor: '#0891b2', color: '#fff', border: 'none', borderRadius: 6, fontWeight: 600, fontSize: '0.85rem', cursor: 'pointer' }}
-                            >
-                              🛵 Xuất phát đi giao
-                            </button>
+                            {(() => {
+                              const tooEarly = isBeforeAppointmentWindow(order);
+                              return (
+                                <>
+                                  <button
+                                    type="button"
+                                    disabled={isBusy || tooEarly}
+                                    title={tooEarly ? `Chưa đến thời hạn giao đã hẹn (${order.appointmentDate} · ${order.appointmentSlot || ''})` : ''}
+                                    onClick={async () => {
+                                      setActionBusyId(order.customOrderReference);
+                                      setNotification(null);
+                                      try {
+                                        await api.transitionCustomOrderShipment(order.customOrderReference, { action: 'DEPART' });
+                                        setNotification({ type: 'success', message: `Đơn ${order.customOrderReference} đã xuất phát đi giao.` });
+                                        await loadOrders();
+                                      } catch (err) {
+                                        setNotification({ type: 'error', message: err.message || 'Cập nhật xuất phát thất bại.' });
+                                      } finally {
+                                        setActionBusyId(null);
+                                      }
+                                    }}
+                                    style={{
+                                      padding: '0.5rem 1rem',
+                                      backgroundColor: tooEarly ? '#94a3b8' : '#0891b2',
+                                      color: '#fff',
+                                      border: 'none',
+                                      borderRadius: 6,
+                                      fontWeight: 600,
+                                      fontSize: '0.85rem',
+                                      cursor: tooEarly ? 'not-allowed' : 'pointer',
+                                    }}
+                                  >
+                                    🛵 Xuất phát đi giao
+                                  </button>
+                                  {tooEarly && (
+                                    <span style={{ fontSize: '0.78rem', color: '#b45309', alignSelf: 'center', fontWeight: 600 }}>
+                                      Chưa đến thời hạn giao đã hẹn
+                                    </span>
+                                  )}
+                                </>
+                              );
+                            })()}
                             {(order.customerReschedules || 0) < 2 && (
                               <button
                                 type="button"
                                 disabled={isBusy}
-                                onClick={() => setShipmentModal({
-                                  order,
-                                  action: 'RESCHEDULE_CUSTOMER',
-                                  appointmentDate: order.appointmentDate || todayVnDate(),
-                                  appointmentSlot: order.appointmentSlot || 'MORNING',
-                                  note: '',
-                                })}
+                                onClick={() => {
+                                  const d = order.appointmentDate || todayVnDate();
+                                  setShipmentModal({
+                                    order,
+                                    action: 'RESCHEDULE_CUSTOMER',
+                                    appointmentDate: d,
+                                    appointmentSlot: pickValidSlotForDate(d, order.deliveryWindow, order.appointmentSlot || 'MORNING'),
+                                    note: '',
+                                  });
+                                }}
                                 style={{ padding: '0.5rem 0.85rem', backgroundColor: '#fff', color: '#334155', border: '1px solid #cbd5e1', borderRadius: 6, fontWeight: 600, fontSize: '0.85rem', cursor: 'pointer' }}
                               >
                                 Khách hẹn lại ({order.customerReschedules || 0}/2)
@@ -809,14 +864,17 @@ export default function StaffCustomOrdersPage() {
                             <button
                               type="button"
                               disabled={isBusy}
-                              onClick={() => setShipmentModal({
-                                order,
-                                action: 'RESCHEDULE_SHOP',
-                                appointmentDate: order.appointmentDate || todayVnDate(),
-                                appointmentSlot: order.appointmentSlot || 'AFTERNOON',
-                                reason: 'SHIPPER_UNAVAILABLE',
-                                note: '',
-                              })}
+                              onClick={() => {
+                                const d = order.appointmentDate || todayVnDate();
+                                setShipmentModal({
+                                  order,
+                                  action: 'RESCHEDULE_SHOP',
+                                  appointmentDate: d,
+                                  appointmentSlot: pickValidSlotForDate(d, order.deliveryWindow, order.appointmentSlot || 'AFTERNOON'),
+                                  reason: 'SHIPPER_UNAVAILABLE',
+                                  note: '',
+                                });
+                              }}
                               style={{ padding: '0.5rem 0.85rem', backgroundColor: '#fff', color: '#334155', border: '1px solid #cbd5e1', borderRadius: 6, fontWeight: 600, fontSize: '0.85rem', cursor: 'pointer' }}
                             >
                               Shop dời lịch
@@ -829,18 +887,22 @@ export default function StaffCustomOrdersPage() {
                             <button
                               type="button"
                               disabled={isBusy}
-                              onClick={() => setShipmentModal({
-                                order,
-                                action: 'DELIVERED',
-                                inspectionPassed: true,
-                                signed: true,
-                                receiverName: order.customerName || '',
-                                orderCode: '',
-                                note: '',
-                              })}
+                              onClick={async () => {
+                                setActionBusyId(order.customOrderReference);
+                                setNotification(null);
+                                try {
+                                  await api.transitionCustomOrderShipment(order.customOrderReference, { action: 'DELIVERED' });
+                                  setNotification({ type: 'success', message: `Đơn ${order.customOrderReference} đã giao hoàn thành.` });
+                                  await loadOrders();
+                                } catch (err) {
+                                  setNotification({ type: 'error', message: err.message || 'Xác nhận giao thất bại.' });
+                                } finally {
+                                  setActionBusyId(null);
+                                }
+                              }}
                               style={{ padding: '0.5rem 1rem', backgroundColor: '#16a34a', color: '#fff', border: 'none', borderRadius: 6, fontWeight: 600, fontSize: '0.85rem', cursor: 'pointer' }}
                             >
-                              ✅ Xác nhận giao thành công
+                              ✅ Xác nhận đã giao
                             </button>
                             <button
                               type="button"
@@ -848,24 +910,12 @@ export default function StaffCustomOrdersPage() {
                               onClick={() => setShipmentModal({
                                 order,
                                 action: 'FAIL',
-                                reason: 'CUSTOMER_ABSENT',
+                                reason: 'DELIVERY_FAILED',
                                 note: '',
                               })}
                               style={{ padding: '0.5rem 0.85rem', backgroundColor: '#fff', color: '#b45309', border: '1px solid #fcd34d', borderRadius: 6, fontWeight: 600, fontSize: '0.85rem', cursor: 'pointer' }}
                             >
                               Giao thất bại
-                            </button>
-                            <button
-                              type="button"
-                              disabled={isBusy}
-                              onClick={() => setShipmentModal({
-                                order,
-                                action: 'INSPECTION_FAILED',
-                                note: '',
-                              })}
-                              style={{ padding: '0.5rem 0.85rem', backgroundColor: '#fee2e2', color: '#dc2626', border: '1px solid #fca5a5', borderRadius: 6, fontWeight: 600, fontSize: '0.85rem', cursor: 'pointer' }}
-                            >
-                              ⚠️ Đồng kiểm không đạt
                             </button>
                           </>
                         )}
@@ -1156,9 +1206,7 @@ export default function StaffCustomOrdersPage() {
               {shipmentModal.action === 'SCHEDULE' && 'Chốt lịch hẹn giao nội thành'}
               {shipmentModal.action === 'RESCHEDULE_CUSTOMER' && 'Khách hẹn lại lịch giao'}
               {shipmentModal.action === 'RESCHEDULE_SHOP' && 'Cửa hàng dời lịch giao'}
-              {shipmentModal.action === 'DELIVERED' && 'Xác nhận giao nội thành thành công'}
               {shipmentModal.action === 'FAIL' && 'Ghi nhận giao thất bại'}
-              {shipmentModal.action === 'INSPECTION_FAILED' && 'Ghi nhận đồng kiểm không đạt (Hoàn 100%)'}
             </h3>
             <p className="muted" style={{ marginTop: 0, fontSize: '0.85rem' }}>
               Đơn hàng: <strong>{shipmentModal.order.customOrderReference}</strong>
@@ -1167,12 +1215,20 @@ export default function StaffCustomOrdersPage() {
             {['SCHEDULE', 'RESCHEDULE_CUSTOMER', 'RESCHEDULE_SHOP'].includes(shipmentModal.action) && (
               <div style={{ display: 'grid', gap: '0.75rem', marginBottom: '1rem' }}>
                 <label style={{ display: 'grid', gap: '0.25rem', fontSize: '0.9rem' }}>
-                  <span>Ngày hẹn giao</span>
+                  <span>Ngày hẹn giao (tối đa 3 ngày tới)</span>
                   <input
                     type="date"
                     min={todayVnDate()}
+                    max={addDaysVnDate(todayVnDate(), 3)}
                     value={shipmentModal.appointmentDate}
-                    onChange={(e) => setShipmentModal((prev) => ({ ...prev, appointmentDate: e.target.value }))}
+                    onChange={(e) => {
+                      const nextDate = e.target.value;
+                      setShipmentModal((prev) => ({
+                        ...prev,
+                        appointmentDate: nextDate,
+                        appointmentSlot: pickValidSlotForDate(nextDate, prev.order.deliveryWindow, prev.appointmentSlot),
+                      }));
+                    }}
                   />
                 </label>
                 <label style={{ display: 'grid', gap: '0.25rem', fontSize: '0.9rem' }}>
@@ -1209,44 +1265,6 @@ export default function StaffCustomOrdersPage() {
               </div>
             )}
 
-            {shipmentModal.action === 'DELIVERED' && (
-              <div style={{ display: 'grid', gap: '0.75rem', marginBottom: '1rem', fontSize: '0.9rem' }}>
-                <label style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-                  <input
-                    type="checkbox"
-                    checked={Boolean(shipmentModal.inspectionPassed)}
-                    onChange={(e) => setShipmentModal((prev) => ({ ...prev, inspectionPassed: e.target.checked }))}
-                  />
-                  <span>Khách đã đồng kiểm sản phẩm đạt chuẩn</span>
-                </label>
-                <label style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-                  <input
-                    type="checkbox"
-                    checked={Boolean(shipmentModal.signed)}
-                    onChange={(e) => setShipmentModal((prev) => ({ ...prev, signed: e.target.checked }))}
-                  />
-                  <span>Người nhận đã ký xác nhận</span>
-                </label>
-                <label style={{ display: 'grid', gap: '0.25rem' }}>
-                  <span>Tên người nhận thực tế</span>
-                  <input
-                    type="text"
-                    value={shipmentModal.receiverName || ''}
-                    onChange={(e) => setShipmentModal((prev) => ({ ...prev, receiverName: e.target.value }))}
-                  />
-                </label>
-                <label style={{ display: 'grid', gap: '0.25rem' }}>
-                  <span>Mã đơn hàng (Bắt buộc nếu nhận hộ khác tên khách)</span>
-                  <input
-                    type="text"
-                    value={shipmentModal.orderCode || ''}
-                    placeholder={shipmentModal.order.customOrderReference}
-                    onChange={(e) => setShipmentModal((prev) => ({ ...prev, orderCode: e.target.value }))}
-                  />
-                </label>
-              </div>
-            )}
-
             {shipmentModal.action === 'FAIL' && (
               <div style={{ display: 'grid', gap: '0.75rem', marginBottom: '1rem', fontSize: '0.9rem' }}>
                 <label style={{ display: 'grid', gap: '0.25rem' }}>
@@ -1255,9 +1273,7 @@ export default function StaffCustomOrdersPage() {
                     value={shipmentModal.reason}
                     onChange={(e) => setShipmentModal((prev) => ({ ...prev, reason: e.target.value }))}
                   >
-                    <option value="NO_ANSWER">Khách không nghe máy</option>
-                    <option value="CUSTOMER_POSTPONED">Khách xin dời lịch lúc đang giao</option>
-                    <option value="CUSTOMER_ABSENT">Khách vắng mặt khi tới nơi</option>
+                    <option value="DELIVERY_FAILED">Không giao hàng được</option>
                   </select>
                 </label>
                 <label style={{ display: 'grid', gap: '0.25rem' }}>
@@ -1265,23 +1281,6 @@ export default function StaffCustomOrdersPage() {
                   <input
                     type="text"
                     value={shipmentModal.note || ''}
-                    onChange={(e) => setShipmentModal((prev) => ({ ...prev, note: e.target.value }))}
-                  />
-                </label>
-              </div>
-            )}
-
-            {shipmentModal.action === 'INSPECTION_FAILED' && (
-              <div style={{ display: 'grid', gap: '0.75rem', marginBottom: '1rem', fontSize: '0.9rem' }}>
-                <div style={{ background: '#fef2f2', padding: '0.65rem', borderRadius: 6, color: '#991b1b', fontSize: '0.84rem' }}>
-                  Đơn sẽ bị hủy và tự động tạo yêu cầu hoàn tiền <strong>100%</strong> (giá chế tác + phí ship) cho Quản lý xử lý.
-                </div>
-                <label style={{ display: 'grid', gap: '0.25rem' }}>
-                  <span>Mô tả lỗi / Lý do đồng kiểm không đạt</span>
-                  <input
-                    type="text"
-                    value={shipmentModal.note || ''}
-                    placeholder="VD: Sản phẩm bị móp hoặc sai size..."
                     onChange={(e) => setShipmentModal((prev) => ({ ...prev, note: e.target.value }))}
                   />
                 </label>
@@ -1325,12 +1324,6 @@ export default function StaffCustomOrdersPage() {
                     if (shipmentModal.appointmentSlot) body.appointmentSlot = shipmentModal.appointmentSlot;
                     if (shipmentModal.reason) body.reason = shipmentModal.reason;
                     if (shipmentModal.note) body.note = shipmentModal.note;
-                    if (shipmentModal.action === 'DELIVERED') {
-                      body.inspectionPassed = Boolean(shipmentModal.inspectionPassed);
-                      body.signed = Boolean(shipmentModal.signed);
-                      body.receiverName = shipmentModal.receiverName;
-                      if (shipmentModal.orderCode) body.orderCode = shipmentModal.orderCode;
-                    }
                     await api.transitionCustomOrderShipment(ref, body);
                     setShipmentModal(null);
                     setNotification({ type: 'success', message: `Đã cập nhật vận đơn cho ${ref}.` });

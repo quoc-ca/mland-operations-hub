@@ -17,6 +17,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -59,33 +60,50 @@ public class FolioGatewayReconciliationScheduler {
     private final FolioCollectionService folioCollections;
     private final FinalPaymentService finalPayments;
     private final String merchantApiIpAddress;
+    private final edu.fpt.sep490_g22.ppswbs_backend.common.SchedulerLockService locks;
 
     public FolioGatewayReconciliationScheduler(SettlementFolioCollectionRepository collections,
                                                PaymentIngressOutcomeQueryPort ingressOutcomes,
                                                VnpayMerchantOperationsPort merchantOperations,
                                                FolioCollectionService folioCollections,
                                                FinalPaymentService finalPayments,
-                                               @Value("${vnpay.merchant-api-ip-address:}") String merchantApiIpAddress) {
+                                               @Value("${vnpay.merchant-api-ip-address:}") String merchantApiIpAddress,
+                                               edu.fpt.sep490_g22.ppswbs_backend.common.SchedulerLockService locks) {
         this.collections = collections;
         this.ingressOutcomes = ingressOutcomes;
         this.merchantOperations = merchantOperations;
         this.folioCollections = folioCollections;
         this.finalPayments = finalPayments;
         this.merchantApiIpAddress = merchantApiIpAddress;
+        this.locks = locks;
     }
 
     @Scheduled(fixedDelayString = "${workshop.settlement.folio-gateway-reconcile.poll-delay-ms:60000}")
     public void reconcilePendingGatewayParts() {
+        // One instance at a time: a sweep asks VNPay and may fail a part, so two must not run together.
+        locks.runLocked("settlement.folio-gateway-reconcile", Duration.ofMinutes(10), this::reconcileOnce);
+    }
+
+    private void reconcileOnce() {
         Instant now = Instant.now();
-        for (SettlementFolioCollection candidate : collections.findTop100ByMethodAndStatusOrderByIdAsc(
-                FolioCollectionMethod.VNPAY, FolioCollectionStatus.PENDING_VERIFICATION)) {
-            try {
-                reconcile(candidate, now);
-            } catch (RuntimeException failure) {
-                log.warn("Folio gateway reconciliation failed for collection {} ({})",
-                        candidate.getCollectionReference(), failure.getClass().getSimpleName());
+        // Batches by id, so a run of old parts that VNPay cannot answer never hides the newer ones behind them.
+        long afterId = 0L;
+        List<SettlementFolioCollection> batch;
+        do {
+            batch = collections.findTop100ByMethodAndStatusAndIdGreaterThanOrderByIdAsc(
+                    FolioCollectionMethod.VNPAY, FolioCollectionStatus.PENDING_VERIFICATION, afterId);
+            for (SettlementFolioCollection candidate : batch) {
+                if (candidate.getId() != null) {
+                    afterId = Math.max(afterId, candidate.getId());
+                }
+                try {
+                    reconcile(candidate, now);
+                } catch (RuntimeException failure) {
+                    log.warn("Folio gateway reconciliation failed for collection {} ({})",
+                            candidate.getCollectionReference(), failure.getClass().getSimpleName());
+                }
             }
-        }
+        } while (batch.size() == 100);
     }
 
     void reconcile(SettlementFolioCollection candidate, Instant now) {
@@ -115,7 +133,9 @@ public class FolioGatewayReconciliationScheduler {
             return;
         }
         if (merchantApiIpAddress == null || merchantApiIpAddress.isBlank()) {
-            log.warn("Folio gateway QueryDR skipped: VNPAY_MERCHANT_API_IP_ADDRESS is not configured");
+            log.warn("Folio gateway QueryDR skipped: VNPAY_MERCHANT_API_IP_ADDRESS is not configured{}",
+                    autoFailDue ? "; collection " + candidate.getCollectionReference()
+                            + " is past 24 hours and needs a Manager to mark it failed" : "");
             return;
         }
         long slot = Duration.between(expiresAt, now).toMinutes() / QUERY_INTERVAL.toMinutes();
@@ -132,6 +152,11 @@ public class FolioGatewayReconciliationScheduler {
             return;
         }
         if (!aboutThisPart(result, candidate)) {
+            if (autoFailDue) {
+                // Nothing conclusive yet and the 24 hours are over: surface it so someone can act (Manager can mark it failed).
+                log.warn("Folio collection {} is past 24 hours and VNPay gave no conclusive answer; a Manager can mark it failed",
+                        candidate.getCollectionReference());
+            }
             return;
         }
         if (PAYMENT_FAILED.equals(result.transactionStatus())) {

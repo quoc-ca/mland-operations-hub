@@ -47,7 +47,6 @@ public class TicketFolioApiService {
     private final FolioBalanceService folioBalances;
     private final FolioCollectionService folioCollectionService;
     private final FolioFinalizationService folioFinalizationService;
-    private final edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementCashReversalRepository cashReversals;
     private final SettlementIdempotencyService idempotency;
     private final SettlementTicketMlandRemedyRepository mlandRemedies;
     private final edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementRefundRequestRepository refundRequests;
@@ -167,8 +166,9 @@ public class TicketFolioApiService {
             if (snapshot == null) {
                 throw new WorkshopSettlementValidationException("ADD_ON_UNAVAILABLE");
             }
-            if (snapshot.amountVnd() < 5000) {
-                throw new WorkshopSettlementValidationException("AMOUNT_BELOW_MINIMUM");
+            // FR-037 (2026-12-22): no floor on the price; a small balance is collected by FR-033 / T243 cash rules.
+            if (snapshot.amountVnd() <= 0) {
+                throw new WorkshopSettlementValidationException("CHARGE_AMOUNT_INVALID");
             }
             String fp = "ADD_ON:" + code + ":" + command.catalogueAddOnReference().trim();
             idempotency.execute(op, fp, () -> {
@@ -190,8 +190,8 @@ public class TicketFolioApiService {
                 return charge.getChargeReference();
             });
         } else {
-            if (command.amount() == null || command.amount() < 5000) {
-                throw new WorkshopSettlementValidationException("AMOUNT_BELOW_MINIMUM");
+            if (command.amount() == null || command.amount() <= 0) {
+                throw new WorkshopSettlementValidationException("CHARGE_AMOUNT_INVALID");
             }
             String fp = "VARIABLE:" + code + ":" + command.description().trim() + ":" + command.amount()
                     + ":" + command.reason().trim();
@@ -299,6 +299,9 @@ public class TicketFolioApiService {
         Long branchId = ctx.locationReference();
         CurrentAccountActor staff = authorization.requireManagerOrAssignedStaff(actor, branchId, ctx.lineReference());
 
+        if (request.amountVnd() == null && (request.amount() == null || request.amount().isBlank())) {
+            throw new WorkshopSettlementValidationException("AMOUNT_REQUIRED");
+        }
         long amt = request.amountVnd() != null ? request.amountVnd() : Long.parseLong(request.amount().trim());
         String correlation = correlation(correlationId);
         String method = request.method().trim().toUpperCase(Locale.ROOT);
@@ -514,7 +517,6 @@ public class TicketFolioApiService {
                 c.getCashChangeVnd() == null ? null : String.valueOf(c.getCashChangeVnd()),
                 payable ? c.getPaymentUrlSnapshot() : null,
                 payable ? c.getPaymentExpiresAt().toString() : null,
-                c.getMethod() == FolioCollectionMethod.CASH && cashReversals.existsByCollectionId(c.getId()),
                 c.getRoundingVnd() > 0 ? String.valueOf(c.getRoundingVnd()) : null
         );
     }
@@ -542,7 +544,7 @@ public class TicketFolioApiService {
     }
 
     private static void requireKey(String idempotencyKey) {
-        if (idempotencyKey == null || idempotencyKey.length() < 16 || idempotencyKey.length() > 128) {
+        if (idempotencyKey == null || idempotencyKey.trim().length() < 16 || idempotencyKey.trim().length() > 128) {
             throw new WorkshopSettlementValidationException("Idempotency-Key must contain 16 to 128 characters");
         }
     }
@@ -553,7 +555,7 @@ public class TicketFolioApiService {
     }
 
     private static String correlation(String correlationId) {
-        return correlationId == null || correlationId.isBlank() ? "CORR-" + UUID.randomUUID() : correlationId.trim();
+        return CorrelationReferences.normalize(correlationId);
     }
 }
 

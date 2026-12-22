@@ -708,6 +708,20 @@ public class CustomOrderIntegrationTest {
                                 .andExpect(status().isOk())
                                 .andExpect(jsonPath("$.fulfilmentStatus").value("SCHEDULED"));
 
+                // Departing before the scheduled appointment window is blocked (409)
+                mockMvc.perform(post("/api/v1/staff/custom-orders/" + coId + "/shipment/transitions")
+                                .header("Authorization", "Bearer " + staffToken)
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(objectMapper.writeValueAsString(Map.of("action", "DEPART"))))
+                                .andExpect(status().isConflict())
+                                .andExpect(jsonPath("$.code").value("DELIVERY_BEFORE_APPOINTMENT"));
+
+                // Simulate appointment time reached so DEPART can proceed regardless of wall-clock hour
+                var shipmentForDepart = customOrderShipmentRepository.findByCustomOrderId(coId).orElseThrow();
+                shipmentForDepart.setAppointmentDate(
+                                java.time.LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh")).minusDays(1));
+                customOrderShipmentRepository.saveAndFlush(shipmentForDepart);
+
                 mockMvc.perform(post("/api/v1/staff/custom-orders/" + coId + "/shipment/transitions")
                                 .header("Authorization", "Bearer " + staffToken)
                                 .contentType(MediaType.APPLICATION_JSON)
@@ -725,11 +739,7 @@ public class CustomOrderIntegrationTest {
                 mockMvc.perform(post("/api/v1/staff/custom-orders/" + coId + "/shipment/transitions")
                                 .header("Authorization", "Bearer " + staffToken)
                                 .contentType(MediaType.APPLICATION_JSON)
-                                .content(objectMapper.writeValueAsString(Map.of(
-                                                "action", "DELIVERED",
-                                                "inspectionPassed", true,
-                                                "signed", true,
-                                                "receiverName", "Nguyen Van A"))))
+                                .content(objectMapper.writeValueAsString(Map.of("action", "DELIVERED"))))
                                 .andExpect(status().isOk())
                                 .andExpect(jsonPath("$.status").value("CLOSED"))
                                 .andExpect(jsonPath("$.fulfilmentStatus").value("DELIVERED"));

@@ -47,4 +47,4 @@ export const operationsRoutes = [
   { path: '/operations/audit', element: <ManagerArea><AuditReviewPage /></ManagerArea> },
 ];
 
-export { StaffArea };
+export { StaffArea, ManagerArea };

@@ -41,7 +41,7 @@ public class TicketSessionReplacement {
     @Column(name = "operation_reference", nullable = false, length = 128)
     private String operationReference;
 
-    @Column(name = "correlation_reference", length = 64)
+    @Column(name = "correlation_reference", length = 128)
     private String correlationReference;
 
     @Column(name = "replaced_at", nullable = false)

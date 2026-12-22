@@ -84,7 +84,7 @@ public class WorkshopOperationsAuthorizationService {
     public void requireAssignment(AccountSummary staff, Long sessionId) {
         if (!staffAssignmentRepository.existsBySessionIdAndAccountIdAndActiveTrue(sessionId, staff.accountId())) {
             log.warn("Staff accountId={} is not assigned to sessionId={}", staff.accountId(), sessionId);
-            throw new WorkshopForbiddenException("Access denied: Staff member is not assigned to this workshop session");
+            throw new WorkshopForbiddenException("Access denied: Staff member is not assigned to this workshop session", "NOT_ASSIGNED");
         }
     }
 
@@ -134,7 +134,7 @@ public class WorkshopOperationsAuthorizationService {
             }
             boolean assigned = staffAssignmentRepository.existsBySessionIdAndAccountIdAndActiveTrue(sessionId, account.accountId());
             if (!assigned) {
-                throw new WorkshopForbiddenException("Staff member is not assigned to session ID " + sessionId);
+                throw new WorkshopForbiddenException("Staff member is not assigned to session ID " + sessionId, "NOT_ASSIGNED");
             }
             return account;
         }

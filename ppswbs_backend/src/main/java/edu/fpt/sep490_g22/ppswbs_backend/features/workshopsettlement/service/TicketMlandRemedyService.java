@@ -6,6 +6,8 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.loyaltypromotion.facade.Loyalt
 import edu.fpt.sep490_g22.ppswbs_backend.features.loyaltypromotion.facade.RestoreVoucherCommand;
 import edu.fpt.sep490_g22.ppswbs_backend.features.loyaltypromotion.facade.TicketCancellationKind;
 import edu.fpt.sep490_g22.ppswbs_backend.features.loyaltypromotion.facade.VoucherRestorationOutcome;
+import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.facade.BookingRefundStatus;
+import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.facade.BookingServiceOutcome;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.facade.ConsumeBuyerProofCommand;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.facade.ConsumeBuyerProofResult;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.facade.TicketFolioContext;
@@ -141,8 +143,7 @@ public class TicketMlandRemedyService {
         Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
         Instant deadline = latestStart.minus(ANSWER_LEAD_HOURS, ChronoUnit.HOURS);
         String remedyReference = "MREMEDY-" + UUID.randomUUID();
-        String correlation = correlationReference != null && !correlationReference.isBlank()
-                ? correlationReference.trim() : UUID.randomUUID().toString();
+        String correlation = CorrelationReferences.normalize(correlationReference);
 
         SettlementTicketMlandRemedy remedy = remedyRepository.save(SettlementTicketMlandRemedy.builder()
                 .remedyReference(remedyReference)
@@ -213,8 +214,7 @@ public class TicketMlandRemedyService {
 
         Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
         String remedyReference = "MREMEDY-" + UUID.randomUUID();
-        String correlation = correlationReference != null && !correlationReference.isBlank()
-                ? correlationReference.trim() : UUID.randomUUID().toString();
+        String correlation = CorrelationReferences.normalize(correlationReference);
         SettlementTicketMlandRemedy remedy = remedyRepository.save(SettlementTicketMlandRemedy.builder()
                 .remedyReference(remedyReference)
                 .ticketCode(ticket)
@@ -443,8 +443,7 @@ public class TicketMlandRemedyService {
         }
 
         Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
-        String correlation = correlationId != null && !correlationId.isBlank() && correlationId.trim().length() <= 64
-                ? correlationId.trim() : UUID.randomUUID().toString();
+        String correlation = CorrelationReferences.normalize(correlationId);
 
         SettlementTicketMlandRemedy offer = remedyRepository.findByTicketCodeAndOutcome(ticket, "PENDING_ANSWER")
                 .orElse(null);
@@ -760,10 +759,49 @@ public class TicketMlandRemedyService {
                 .filter(remedy -> "REFUND".equals(remedy.getOutcome()))
                 .filter(remedy -> event.requestReference().equals(remedy.getRefundRequestReference()))
                 .ifPresentOrElse(
-                        remedy -> folioCloser.closeIfSettled(remedy.getTicketCode(), true,
-                                "SYSTEM:bank-refund-confirmed", "REFUND-" + event.requestReference(), confirmedAt),
+                        remedy -> {
+                            folioCloser.closeIfSettled(remedy.getTicketCode(), true,
+                                    "SYSTEM:bank-refund-confirmed", "REFUND-" + event.requestReference(), confirmedAt);
+                            concludeBookingAfterRefund(remedy, "REFUND-" + event.requestReference());
+                        },
                         () -> folioCloser.closeIfSettled(event.bookingReference(), null,
                                 "SYSTEM:bank-refund-confirmed", "REFUND-" + event.requestReference(), confirmedAt));
+    }
+
+    /**
+     * FR-039 / 003.1 FR-050: once the bank refund of a Mland remedy is {@code REFUNDED}, the ticket the buyer still sees
+     * in Booking is concluded: its money is {@code REFUNDED} (through {@code REFUND_PENDING}, the only legal way) and the
+     * ticket is {@code CANCELLED}. Each call is a replay-safe command; a refusal or failure is logged and never undoes the
+     * confirmed refund.
+     */
+    private void concludeBookingAfterRefund(SettlementTicketMlandRemedy remedy, String correlation) {
+        String ticketCode = remedy.getTicketCode();
+        String reference = remedy.getRemedyReference();
+        try {
+            // A refund opened for the ticket is the 003.1 REFUND_PENDING step; Mland remedies never recorded it before.
+            booking.recordBookingRefundStatus(ticketCode, BookingRefundStatus.REFUND_PENDING, reference,
+                    "MLAND-REFUND-PENDING-" + reference, correlation);
+            var refunded = booking.recordBookingRefundStatus(ticketCode, BookingRefundStatus.REFUNDED, reference,
+                    "MLAND-REFUND-DONE-" + reference, correlation);
+            if (refunded == null || refunded.status() != edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.facade.BookingOutcomeStatus.ACCEPTED) {
+                log.warn("Booking did not record REFUNDED; ticket={} remedy={} reason={}", ticketCode, reference,
+                        refunded == null ? "NO_ANSWER" : refunded.reason());
+            }
+        } catch (RuntimeException ex) {
+            log.warn("Failed to tell Booking the ticket is REFUNDED; ticket={} remedy={} ({})", ticketCode, reference,
+                    ex.getClass().getSimpleName());
+        }
+        try {
+            var cancelled = booking.recordBookingServiceOutcome(ticketCode, BookingServiceOutcome.CANCELLED, reference,
+                    "MLAND-CANCEL-OUTCOME-" + reference, correlation);
+            if (cancelled == null || cancelled.status() != edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.facade.BookingOutcomeStatus.ACCEPTED) {
+                log.warn("Booking did not mark the ticket CANCELLED; ticket={} remedy={} reason={}", ticketCode, reference,
+                        cancelled == null ? "NO_ANSWER" : cancelled.reason());
+            }
+        } catch (RuntimeException ex) {
+            log.warn("Failed to tell Booking the ticket is CANCELLED; ticket={} remedy={} ({})", ticketCode, reference,
+                    ex.getClass().getSimpleName());
+        }
     }
 
     /**

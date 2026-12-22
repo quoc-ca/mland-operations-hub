@@ -50,6 +50,9 @@ public class WorkshopSlotService {
         authorizationService.requireGlobalManager(authHeader); // FR-001e: Manager only
         WorkshopLocation location = locationService.requireLocationEntityInScope(authHeader, locationId);
         validateSlotRequest(request);
+        if (!location.isActive()) {
+            throw new WorkshopLifecycleException("A slot cannot be created for an inactive location");
+        }
 
         boolean willBeActive = request.getActive() != null ? request.getActive() : true;
         if (willBeActive) {

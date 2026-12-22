@@ -245,7 +245,7 @@ public class SettlementCustomerNotifier {
                 + "Điểm thưởng đã dùng và lượt voucher sẽ được trả lại. "
                 + "Bạn có thể tra cứu vé qua liên kết bên dưới.";
         return handoffs.create(ticketCode, "MLAND_DIRECT_REFUND", correlationReference, recipient, body, subject,
-                TICKET_LOOKUP_PATH, null);
+                ticketLookupPath(ticketCode), null);
     }
 
     /** T112, FR-043: tells the ticket's recipient (if any) the session was cancelled; only the buyer chooses. */
@@ -300,6 +300,19 @@ public class SettlementCustomerNotifier {
     static final String RECIPIENT_SUFFIX = "_RECIPIENT";
     /** Public lookup page (no token in it), so the link needs no expiry. */
     static final String TICKET_LOOKUP_PATH = "/workshop-booking/lookup";
+
+    private static final java.util.regex.Pattern GROUP_TICKET_CODE =
+            java.util.regex.Pattern.compile("^(GRP-[A-Za-z0-9]+)-L\\d+-T\\d+$");
+
+    /**
+     * The lookup page with the booking code already filled in, so the buyer only types the email or phone. A group
+     * ticket code is the group code plus its line and person; any other code gets the plain lookup page.
+     */
+    static String ticketLookupPath(String ticketCode) {
+        java.util.regex.Matcher matcher = ticketCode == null ? null : GROUP_TICKET_CODE.matcher(ticketCode.trim());
+        if (matcher == null || !matcher.matches()) return TICKET_LOOKUP_PATH;
+        return TICKET_LOOKUP_PATH + "?code=" + matcher.group(1);
+    }
 
     /**
      * Template 10 (approved 2026-11-12, owner decision 2026-11-18): "Đã đổi lịch" to the buyer's contact email and to the
@@ -389,7 +402,7 @@ public class SettlementCustomerNotifier {
         }
         if (buyer != null && !buyer.isBlank()) {
             buyerRef = handoffs.create(reference, kind, correlationReference, buyer.trim(), buyerBody, subject,
-                    TICKET_LOOKUP_PATH, null);
+                    ticketLookupPath(ticketCode), null);
         } else {
             log.info("Ticket change email skipped, no buyer contact email: ticketCode={} kind={}", ticketCode, kind);
         }
@@ -403,7 +416,7 @@ public class SettlementCustomerNotifier {
         if (recipient != null && !recipient.isBlank()
                 && (buyer == null || !recipient.trim().equalsIgnoreCase(buyer.trim()))) {
             handoffs.create(reference, kind + RECIPIENT_SUFFIX, correlationReference, recipient.trim(), recipientBody,
-                    subject, TICKET_LOOKUP_PATH, null);
+                    subject, ticketLookupPath(ticketCode), null);
         }
         return buyerRef;
     }

@@ -53,6 +53,8 @@ public class WorkshopOperationsFacadeImpl implements WorkshopOperationsFacade {
     private WorkshopLocationRepository locationRepository;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private WorkshopPackageRepository packageRepository;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.dao.TicketEntitlementReleaseRepository releaseRepository;
 
     @Override
     @Transactional(readOnly = true)
@@ -205,6 +207,19 @@ public class WorkshopOperationsFacadeImpl implements WorkshopOperationsFacade {
         return entitlementRepository.findActiveByBookingReference(query.bookingReference()).stream()
                 .map(item -> item.getSession().getId()).distinct()
                 .anyMatch(sessionId -> staffAssignmentRepository.existsBySessionIdAndAccountIdAndActiveTrue(sessionId, query.staffAccountId()));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean isStaffAssignedToBookingSessions(StaffBookingAssignmentQuery query) {
+        if (query == null || query.staffAccountId() == null || query.bookingReference() == null) return false;
+        java.util.Set<Long> sessionIds = new java.util.LinkedHashSet<>(
+                entitlementRepository.findSessionIdsByBookingReference(query.bookingReference()));
+        if (releaseRepository != null) {
+            sessionIds.addAll(releaseRepository.findReleasedSessionIdsByBookingReference(query.bookingReference()));
+        }
+        return sessionIds.stream().anyMatch(sessionId ->
+                staffAssignmentRepository.existsBySessionIdAndAccountIdAndActiveTrue(sessionId, query.staffAccountId()));
     }
 
     @Override

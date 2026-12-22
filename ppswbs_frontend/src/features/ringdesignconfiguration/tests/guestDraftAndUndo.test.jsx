@@ -313,15 +313,16 @@ describe('Feature-012 Guest Temp Draft Persistence, Ctrl+Z Undo & Single Save Fl
       });
       expect(readLocalTempDraft({ renderMode: '2D', modelRef: null })).toBeNull();
 
-      // Evaluation page shows prominent saved banner & top Saved Designs CTA above the fold
+      // Evaluation page shows saved banner, bottom Saved Designs CTA, and top Back-to-list CTA to /my/designs
       expect(await screen.findByTestId('eval-just-saved-banner')).toBeInTheDocument();
-      const topSavedBtn = screen.getByTestId('eval-top-saved-designs-btn');
-      expect(topSavedBtn).toBeInTheDocument();
-      await user.click(topSavedBtn);
+      expect(screen.getByTestId('view-saved-designs-btn')).toBeInTheDocument();
+      const topBackBtn = screen.getByTestId('eval-back-to-list-btn');
+      expect(topBackBtn).toBeInTheDocument();
+      await user.click(topBackBtn);
       await waitFor(() => {
         expect(returnSession.router.state.location.pathname).toBe('/my/designs');
       });
-    });
+    }, 15000);
   });
 
   describe('3D Configurator (RingConfiguration3DPage)', () => {

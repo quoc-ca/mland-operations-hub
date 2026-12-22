@@ -19,12 +19,12 @@ function setup() {
 }
 
 describe('SessionEditForm limits', () => {
-  it('refuses a capacity above 100 without calling the API', () => {
+  it('refuses a capacity beyond what the server can store without calling the API', () => {
     const { api, capacity, submit } = setup();
     fireEvent.change(capacity, { target: { value: '100000000000000000000' } });
     submit();
     expect(api.updateSession).not.toHaveBeenCalled();
-    expect(screen.getByText(/1.*100/)).toBeInTheDocument();
+    expect(screen.getByText(/1 trở lên|1 or more/)).toBeInTheDocument();
   });
 
   it('refuses a check-in opening after the session start', () => {

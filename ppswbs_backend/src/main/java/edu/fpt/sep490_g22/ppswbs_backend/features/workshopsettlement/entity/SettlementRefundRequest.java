@@ -91,7 +91,7 @@ public class SettlementRefundRequest {
     @Column(name = "bank_transfer_reference", length = 128)
     private String bankTransferReference;
 
-    @Column(name = "transfer_proof_reference", length = 255)
+    @Column(name = "transfer_proof_reference", length = 256)
     private String transferProofReference;
 
     @Column(name = "confirmed_by_account_id")

@@ -1,5 +1,6 @@
 package edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.service;
 
+import edu.fpt.sep490_g22.ppswbs_backend.common.SchedulerLocked;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.entity.RefundRequestStatus;
 import org.springframework.data.domain.PageRequest;
 
@@ -36,6 +37,7 @@ public class RefundReceiptImageCleanupScheduler {
         this.storage = storage;
     }
 
+    @SchedulerLocked("settlement.RefundReceiptImageCleanupScheduler.run")
     @Scheduled(fixedDelayString = "${workshop.settlement.receipt-image-cleanup.poll-delay-ms:900000}")
     public void run() {
         cleanUp(Instant.now());

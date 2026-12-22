@@ -70,7 +70,7 @@ public class BookingGroupRecoveryController {
             @RequestHeader(value = "Authorization", required = false) String authorization,
             @Valid @RequestBody GroupPendingHoldReleaseRequest request,
             HttpServletRequest http) {
-        requireKey(idempotencyKey);
+        idempotencyKey = requireKey(idempotencyKey);
         String correlation = correlation(correlationId);
         BookingGroupRecoveryService.Actor actor = recovery.resolveActor(authorization);
         if (actor.anonymous()) rateLimiter.check("RELEASE", groupCode, http.getRemoteAddr());
@@ -94,7 +94,7 @@ public class BookingGroupRecoveryController {
             @RequestHeader(value = "Authorization", required = false) String authorization,
             @Valid @RequestBody(required = false) ContactProof request,
             HttpServletRequest http) {
-        requireKey(idempotencyKey);
+        idempotencyKey = requireKey(idempotencyKey);
         String correlation = correlation(correlationId);
         BookingGroupRecoveryService.Actor actor = recovery.resolveActor(authorization);
         if (actor.anonymous()) rateLimiter.check("RESEND", groupCode, http.getRemoteAddr());
@@ -114,7 +114,7 @@ public class BookingGroupRecoveryController {
             @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
             @RequestHeader(value = "Authorization", required = false) String authorization,
             @Valid @RequestBody GroupMagicLinkIncidentRequest request) {
-        requireKey(idempotencyKey);
+        idempotencyKey = requireKey(idempotencyKey);
         String correlation = correlation(correlationId);
         BookingGroupRecoveryService.Actor actor = recovery.resolveActor(authorization);
         BookingIdempotencyClaim claim = idempotency.acquireClaim(idempotencyKey, "GROUP_MAGIC_LINK_INCIDENT",
@@ -143,10 +143,12 @@ public class BookingGroupRecoveryController {
         return idempotency.computeFingerprint(raw);
     }
 
-    private static void requireKey(String idempotencyKey) {
-        if (idempotencyKey == null || idempotencyKey.length() < 16 || idempotencyKey.length() > 128) {
+    /** Validates the length of the trimmed key and returns it trimmed, as the settlement controllers do. */
+    private static String requireKey(String idempotencyKey) {
+        if (idempotencyKey == null || idempotencyKey.trim().length() < 16 || idempotencyKey.trim().length() > 128) {
             throw new BookingValidationException("Idempotency-Key must contain 16 to 128 characters");
         }
+        return idempotencyKey.trim();
     }
 
     private static String correlation(String correlationId) {

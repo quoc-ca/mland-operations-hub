@@ -255,7 +255,8 @@ paths:
       description: >-
         Replaces POST /workshop-bookings/{bookingCode}/final-bill/charges with
         the same rules: the folio is OPEN, a session of the ticket has started,
-        the price is at least 5,000 VND (FR-037) and a catalogue add-on is
+        the price is a whole VND amount above 0, with no minimum (FR-037, 2026-12-22; refused with
+        CHARGE_AMOUNT_INVALID otherwise) and a catalogue add-on is
         priced by the server from the 003.2 catalogue (D17–D18). Refused with
         FINAL_BILL_NOT_OPEN after FINALIZED: no add-on is ever added, changed or
         removed then, and the folio is never reopened (D7–D10, confirmed
@@ -277,9 +278,9 @@ paths:
                 - type: object
                   required: [description, amount, reason]
                   properties:
-                    description: {type: string, maxLength: 255}
+                    description: {type: string, maxLength: 200}
                     amount: {$ref: '#/components/schemas/Vnd'}
-                    reason: {type: string, minLength: 1, maxLength: 1000}
+                    reason: {type: string, minLength: 1, maxLength: 255}
                   description: Internal Staff/Manager variable charge only.
       responses:
         '201': {description: Charge added, content: {application/json: {schema: {$ref: '#/components/schemas/TicketFolio'}}}}
@@ -1252,7 +1253,6 @@ components:
       properties:
         collectionId: {type: string}
         createdAt: {type: string, format: date-time}
-        cashReversed: {type: boolean, description: '2026-11-29 (additive): a cash reversal entry (FR-036) already exists for this collection. Since 2026-12-09 no new reversal is recorded; true only for old data.'}
         method: {type: string, enum: [BOOKING_TIME, VNPAY, CASH], description: 'BANK_TRANSFER removed 2026-12-09. BOOKING_TIME on a folio Collection is a per-ticket allocation of the booking-time payment, view only (R14, 2026-11-16).'}
         amount: {$ref: '#/components/schemas/Vnd'}
         status: {type: string, enum: [PENDING_VERIFICATION, CONFIRMED, FAILED, VOIDED]}

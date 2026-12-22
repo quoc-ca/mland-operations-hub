@@ -28,8 +28,8 @@ import java.util.List;
 public class WorkshopSessionService {
 
     private static final ZoneId WORKSHOP_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
-    /** Decided 2026-11-30 (003 owner): a session holds 1–100 seats. */
-    public static final int MAX_SESSION_CAPACITY = 100;
+    /** How far ahead a session may be created (003.2 "Session creation horizon", decision 2026-12-22). */
+    static final int MAX_CREATION_DAYS = 365;
 
     private final WorkshopSessionRepository sessionRepository;
     private final WorkshopLocationService locationService;
@@ -61,8 +61,9 @@ public class WorkshopSessionService {
         if (!sessionStart.isAfter(now)) {
             throw new WorkshopValidationException("Workshop session start must be strictly in the future");
         }
-        if (workshopDate.isAfter(today.plusDays(90))) {
-            throw new WorkshopValidationException("Workshop session date cannot exceed 90 days in the future");
+        if (workshopDate.isAfter(today.plusDays(MAX_CREATION_DAYS))) {
+            throw new WorkshopValidationException(
+                    "Workshop session date cannot exceed " + MAX_CREATION_DAYS + " days in the future");
         }
 
         // Unique (location_id, workshop_date, slot_id)
@@ -127,8 +128,9 @@ public class WorkshopSessionService {
 
         ZonedDateTime now = Instant.now().atZone(WORKSHOP_ZONE);
         LocalDate today = now.toLocalDate();
-        if (request.getTo().isAfter(today.plusDays(90))) {
-            throw new WorkshopValidationException("Bulk generation range cannot exceed 90 days in the future");
+        if (request.getTo().isAfter(today.plusDays(MAX_CREATION_DAYS))) {
+            throw new WorkshopValidationException(
+                    "Bulk generation range cannot exceed " + MAX_CREATION_DAYS + " days in the future");
         }
 
         SessionState initialState = request.getInitialState() != null ? request.getInitialState() : SessionState.DRAFT;
@@ -240,14 +242,11 @@ public class WorkshopSessionService {
                         .map(assignment -> assignment.getSession().getId())
                         .collect(java.util.stream.Collectors.toSet());
 
-        List<WorkshopSession> sessions = sessionRepository.findAll();
-        List<WorkshopSession> found = sessions.stream()
-                .filter(session -> assignedSessionIds == null || assignedSessionIds.contains(session.getId()))
-                .filter(s -> allowedLocationIds == null || allowedLocationIds.contains(s.getLocation().getId()))
-                .filter(s -> from == null || !s.getWorkshopDate().isBefore(from))
-                .filter(s -> to == null || !s.getWorkshopDate().isAfter(to))
-                .filter(s -> state == null || s.getState() == state)
-                .toList();
+        List<WorkshopSession> found = sessionRepository.search(
+                allowedLocationIds != null, allowedLocationIds == null ? List.of(-1L) : allowedLocationIds,
+                assignedSessionIds != null,
+                assignedSessionIds == null || assignedSessionIds.isEmpty() ? List.of(-1L) : assignedSessionIds,
+                from, to, state);
         java.util.Map<Long, Integer> bookedSeats = capacityHoldService.confirmedSeatsBySession(
                 found.stream().map(WorkshopSession::getId).toList());
         return found.stream().map(session -> toSessionResponse(session, bookedSeats)).toList();
@@ -281,6 +280,15 @@ public class WorkshopSessionService {
                 || (request.getWorkshopDate() != null && !request.getWorkshopDate().equals(session.getWorkshopDate()))) {
             throw new WorkshopValidationException(
                     "Slot, location and date of an existing session cannot be changed; create a new session instead");
+        }
+
+        // A session that is finished, cancelled or waiting for its cancellation keeps its capacity and check-in time.
+        if ((request.getCapacity() != null || request.getCheckInOpensAt() != null)
+                && (session.getState() == SessionState.ATTENDANCE_FINALIZED
+                || session.getState() == SessionState.CANCELLED
+                || session.getState() == SessionState.CANCELLATION_REQUESTED)) {
+            throw new WorkshopValidationException(
+                    "Capacity and check-in time cannot be changed once the session is finalized, cancelled or awaiting cancellation");
         }
 
         if (request.getCapacity() != null) {
@@ -381,9 +389,7 @@ public class WorkshopSessionService {
         if (capacity < 1) {
             throw new WorkshopValidationException("Session capacity must be at least 1");
         }
-        if (capacity > MAX_SESSION_CAPACITY) {
-            throw new WorkshopValidationException("Session capacity must be at most " + MAX_SESSION_CAPACITY);
-        }
+        // No upper limit (owner, 2026-12-22): a shop decides how large a session can grow.
     }
 
     /** Decided 2026-11-30 (003 owner): check-in opens at or before the scheduled start, never later. */

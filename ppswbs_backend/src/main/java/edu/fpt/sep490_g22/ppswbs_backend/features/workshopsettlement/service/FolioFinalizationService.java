@@ -103,8 +103,7 @@ public class FolioFinalizationService {
         if (!SettlementFinalBillLifecycleStatus.FINALIZED.name().equals(folio.getLifecycleStatus())) {
             return;
         }
-        String correlation = correlationReference == null || correlationReference.isBlank()
-                ? "CORR-" + UUID.randomUUID() : correlationReference;
+        String correlation = CorrelationReferences.normalize(correlationReference);
         FinalBalanceResolutionOutcome outcome = booking.recordTicketFinalBalanceResolved(
                 folio.getBookingReference(), folio.getBillReference(),
                 "TICKET-SETTLED:" + folio.getBillReference(), correlation);
@@ -140,8 +139,7 @@ public class FolioFinalizationService {
                 .aggregateReference(folio.getBookingReference())
                 .actionCode(action)
                 .actorReference(actorAccountId == null ? "SYSTEM" : "account:" + actorAccountId)
-                .correlationReference(correlationReference == null || correlationReference.isBlank()
-                        ? "CORR-" + UUID.randomUUID() : correlationReference)
+                .correlationReference(CorrelationReferences.normalize(correlationReference))
                 .reasonReference(reason)
                 .createdAt(Instant.now())
                 .build());

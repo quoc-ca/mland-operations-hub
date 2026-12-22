@@ -23,10 +23,12 @@ import { PersonalizationPromptRoute } from '../features/personalization';
 import AppLayout from './AppLayout';
 import NotImplementedPage from './NotImplementedPage';
 import NotFoundPage from './NotFoundPage';
+import RouteErrorFallback from './RouteErrorFallback';
 
 export const routes = [
   {
     element: <SessionNavigationBoundary />,
+    errorElement: <RouteErrorFallback />,
     children: [
       {
         // 015 WF-07: one post-sign-in personalization prompt above every page, also the home page "/".

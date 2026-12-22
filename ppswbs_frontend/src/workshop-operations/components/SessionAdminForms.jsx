@@ -3,6 +3,7 @@ import { ErrorNotice, Field, SuccessNotice, useCommand, useResource } from '../.
 import { useEnumLabel, useT } from '../../shared/i18n/I18nProvider';
 import { sharedMessages } from '../../shared/ui/messages';
 import { messages } from '../messages';
+import { dateWindowProblem, instantToShopLocal, shopLocalToDate } from '../sessionDateRules';
 import { adminErrorMessages } from '../refusals';
 
 const unwrap = data => Array.isArray(data) ? data : data?.items || data?.content || [];
@@ -10,8 +11,8 @@ const locationKey = item => item.id || item.locationId;
 
 export const WEEKDAYS = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'];
 
-/** Decided 2026-11-30 (003 owner): a session holds 1–100 seats; the backend enforces the same range. */
-export const MAX_SESSION_CAPACITY = 100;
+/** No upper limit on a session's seats (owner, 2026-12-22); the server keeps the number in a 32-bit integer, so only a number beyond that is refused. */
+export const MAX_SESSION_CAPACITY = 2147483647;
 
 /** Texts for the refusals these forms expect from 003.2; anything else falls back to the shared error texts. */
 export const sessionAdminMessages = {
@@ -63,6 +64,12 @@ export function BulkSessionForm({ api, locations, onDone, packages }) {
       setFormError(t('bulk.dateOrder'));
       return;
     }
+    // The server refuses a range that ends after 365 days from today; a range that ended already creates nothing.
+    const endProblem = dateWindowProblem(form.to);
+    if (endProblem) {
+      setFormError(t(`date.${endProblem}`));
+      return;
+    }
     setFormError('');
     const body = { ...form, locationId: Number(form.locationId), capacity };
     await command.run(key => api.bulkCreateSessions(body, key), created => {
@@ -91,7 +98,7 @@ export function BulkSessionForm({ api, locations, onDone, packages }) {
         </Field>
         <Field label={t('bulk.from')}><input type="date" value={form.from} onChange={e => setForm({ ...form, from: e.target.value })} /></Field>
         <Field label={t('bulk.to')}><input type="date" value={form.to} onChange={e => setForm({ ...form, to: e.target.value })} /></Field>
-        <Field label={t('bulk.capacityPer')}><input type="number" min="1" max={MAX_SESSION_CAPACITY} value={form.capacity} onChange={e => setForm({ ...form, capacity: e.target.value })} /></Field>
+        <Field label={t('bulk.capacityPer')}><input type="number" min="1" value={form.capacity} onChange={e => setForm({ ...form, capacity: e.target.value })} /></Field>
         <Field label={t('bulk.initialState')}>
           <select value={form.initialState} onChange={e => setForm({ ...form, initialState: e.target.value })}>
             <option value="DRAFT">{stateLabel('DRAFT')}</option>
@@ -142,10 +149,7 @@ export function BulkSessionForm({ api, locations, onDone, packages }) {
 const pad = value => String(value).padStart(2, '0');
 /** An instant as the value of a datetime-local input, in the browser's time zone. */
 export function toLocalInput(instant) {
-  if (!instant) return '';
-  const date = new Date(instant);
-  if (Number.isNaN(date.getTime())) return '';
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  return instantToShopLocal(instant);
 }
 
 /**
@@ -183,7 +187,7 @@ export function SessionEditForm({ api, session, onSaved, onReload, onClose, pack
     setFormError('');
     const body = { locationId: session.locationId, slotId: session.slotId, workshopDate: session.workshopDate, capacity: value };
     if (session.version != null) body.version = session.version;
-    if (opening && opening !== originalOpening) body.checkInOpensAt = new Date(opening).toISOString();
+    if (opening && opening !== originalOpening) body.checkInOpensAt = (shopLocalToDate(opening) || new Date(opening)).toISOString();
     await command.run(key => api.updateSession(session.id, body, key), saved => onSaved?.(saved));
   };
 
@@ -191,7 +195,7 @@ export function SessionEditForm({ api, session, onSaved, onReload, onClose, pack
 
   return (
     <form className="wsp-evidence-grid" onSubmit={submit} aria-label={t('sessionEdit.aria', { id: session.id })}>
-      <Field label={t('sessionEdit.capacity')}><input type="number" min="1" max={MAX_SESSION_CAPACITY} value={capacity} onChange={e => setCapacity(e.target.value)} /></Field>
+      <Field label={t('sessionEdit.capacity')}><input type="number" min="1" value={capacity} onChange={e => setCapacity(e.target.value)} /></Field>
       <Field label={t('sessionEdit.opensAt')} hint={session.checkInOpeningSource === 'MANAGER_SET' ? t('sessionEdit.hintManager') : t('sessionEdit.hintDefault')}>
         <input type="datetime-local" value={opening} onChange={e => setOpening(e.target.value)} />
       </Field>

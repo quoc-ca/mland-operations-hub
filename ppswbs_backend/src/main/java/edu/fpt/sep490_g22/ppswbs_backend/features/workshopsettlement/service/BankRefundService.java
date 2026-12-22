@@ -56,7 +56,6 @@ public class BankRefundService {
     private final org.springframework.context.ApplicationEventPublisher events;
     private final SettlementCustomerNotifier notifier;
     private final SettlementRefundLinkSubmissionRepository linkSubmissions;
-    private final SettlementCashReversalRepository cashReversals;
     /** Replaced only by tests, to move through the 3, 7 and 30 day thresholds without waiting. */
     private java.time.Clock clock = java.time.Clock.systemUTC();
 
@@ -401,8 +400,7 @@ public class BankRefundService {
         request.setRecipientAccountEncrypted(null);
         SettlementRefundRequest saved = requests.saveAndFlush(request);
         audit(saved, "REFUND_CONFIRMED", managerAccountId, null, correlationReference);
-        notifier.notifyBankRefundCompleted(saved, correlationReference != null && !correlationReference.isBlank()
-                ? correlationReference : java.util.UUID.randomUUID().toString());
+        notifier.notifyBankRefundCompleted(saved, CorrelationReferences.normalize(correlationReference));
         // Only now may the consequences follow (FR-039): the allocation closes and the folio and booking move.
         events.publishEvent(new edu.fpt.sep490_g22.ppswbs_backend.common.booking.MlandBankRefundConfirmedEvent(
                 saved.getRequestReference(), saved.getBookingReference(), saved.getSourceReference(),
@@ -500,7 +498,9 @@ public class BankRefundService {
             throw new WorkshopSettlementConflictException("REFUND_NOT_AWAITING_ACCOUNT");
         }
         Instant now = now();
-        if (request.getCreatedAt().plus(UNREACHABLE_AFTER).isAfter(now)) {
+        // The 30 days run from the latest start of the wait: a reopened request is reminded again from reopenedAt.
+        Instant waitingSince = request.getReopenedAt() != null ? request.getReopenedAt() : request.getCreatedAt();
+        if (waitingSince.plus(UNREACHABLE_AFTER).isAfter(now)) {
             throw new WorkshopSettlementConflictException("REFUND_NOT_UNREACHABLE_YET");
         }
         request.setStatus(RefundRequestStatus.CLOSED_UNREACHABLE);
@@ -611,6 +611,10 @@ public class BankRefundService {
                 || holderName == null || holderName.isBlank()) {
             throw new WorkshopSettlementValidationException("REFUND_ACCOUNT_INCOMPLETE");
         }
+        // FR-040: the same rules the form enforces, so a direct API call cannot store anything else.
+        if (!accountNumber.trim().matches("^[0-9]{1,32}$") || !holderName.trim().matches("^[A-Za-z ]{1,128}$")) {
+            throw new WorkshopSettlementValidationException("REFUND_ACCOUNT_INVALID");
+        }
         request.setRecipientBankCode(bankCode.trim());
         request.setRecipientAccountEncrypted(RefundAccountCipher.encrypt(accountNumber.trim()));
         request.setRecipientAccountMasked(RefundAccountCipher.mask(accountNumber.trim()));
@@ -649,12 +653,7 @@ public class BankRefundService {
                 .flatMap(conclusion -> evidence.findByBookingReferenceAndConclusion(bookingReference, conclusion).stream())
                 .mapToLong(item -> item.getAmountVnd() == null ? 0L : item.getAmountVnd())
                 .sum();
-        // FR-036: a cash reversal is a negative entry; the reversed collection keeps its CONFIRMED row.
-        long reversed = bills.findByBookingReference(bookingReference)
-                .map(bill -> cashReversals.sumByBillReference(bill.getBillReference()))
-                .orElse(0L);
-        return Math.addExact(reversed,
-                Math.addExact(bookingTimeCollection, Math.addExact(verifiedGatewayCollections, counterCollections)));
+        return Math.addExact(bookingTimeCollection, Math.addExact(verifiedGatewayCollections, counterCollections));
     }
 
     private String issueLink(SettlementRefundRequest request) {
@@ -698,8 +697,7 @@ public class BankRefundService {
                 .aggregateReference(request.getRequestReference())
                 .actionCode(action)
                 .actorReference(actorAccountId == null ? "SYSTEM" : "account:" + actorAccountId)
-                .correlationReference(correlationReference == null || correlationReference.isBlank()
-                        ? "CORR-" + UUID.randomUUID() : correlationReference)
+                .correlationReference(CorrelationReferences.normalize(correlationReference))
                 .evidenceReference(request.getBankTransferReference())
                 .reasonReference(reason)
                 .createdAt(now())

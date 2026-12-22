@@ -126,9 +126,7 @@ public class TicketChangeService {
         }
         WorkshopSettlementAuthorizationService.requireLateArrivalStaff(request.type(), actor);
 
-        String correlation = correlationId == null || correlationId.isBlank()
-                ? UUID.randomUUID().toString()
-                : correlationId.trim();
+        String correlation = CorrelationReferences.normalize(correlationId);
 
         // 3. Load ticket context & folio
         TicketFolioContext ctx = booking.getTicketFolioContext(ticket)
@@ -246,9 +244,7 @@ public class TicketChangeService {
                 .orElseThrow(() -> new WorkshopSettlementNotFoundException("TICKET_NOT_FOUND"));
 
         Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
-        String correlation = correlationId == null || correlationId.isBlank()
-                ? UUID.randomUUID().toString()
-                : correlationId.trim();
+        String correlation = CorrelationReferences.normalize(correlationId);
 
         SettlementTicketChange record = saveGrant(ticket, ctx, idempotencyKey.trim(), actor,
                 request.reason().trim(), now);
@@ -411,9 +407,12 @@ public class TicketChangeService {
                 .orElseThrow(() -> new WorkshopSettlementValidationException("FROM_SESSION_NOT_FOUND"));
     }
 
-    /** FR-044: an advance change is closed from 24 h before the start of the session being changed. */
+    /**
+     * FR-044: an advance change needs "at least 24 h" before the start of the session being changed, so exactly 24 h
+     * before is still open (the same boundary as cancellation); it is closed only once past that instant.
+     */
     boolean advanceWindowClosed(List<UUID> fromSessions, Instant now) {
-        return !now.isBefore(earliestStart(fromSessions).minus(24, ChronoUnit.HOURS));
+        return now.isAfter(earliestStart(fromSessions).minus(24, ChronoUnit.HOURS));
     }
 
     private SaleEligibilitySnapshot snapshotOf(UUID session) {

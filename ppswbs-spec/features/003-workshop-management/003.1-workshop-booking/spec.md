@@ -926,7 +926,7 @@ for implementation 2026-12-07 (approval.md).
   | Setting | Default |
   |---|---|
   | Late booking limit after the session start | 20 minutes |
-  | Furthest booking ahead of the session start | 90 days |
+  | Furthest booking ahead of the session start | 90 days (range 1–365, see the 2026-12-22 amendment below) |
   | Deposit per ticket | 200,000 VND |
 
 - **FR-066 — latest booking time.** A session can be booked up to and including
@@ -952,6 +952,10 @@ for implementation 2026-12-07 (approval.md).
 **Approved 2026-12-07 (owner Hồ Hoàng Quốc):** allowed ranges of 0–120 minutes,
 1–90 days (the 003.2 limit on creating sessions stays 90 days) and
 5,000–10,000,000 VND.
+
+**Amended 2026-12-22 (owner Hồ Hoàng Quốc):** the furthest-ahead range is 1–365 days
+(default stays 90) and the 003.2 limit on creating sessions is 365 days. The 2026-12-07
+approval above is kept as history; see 003.2 spec "Session creation horizon".
 
 **Impact found in code:** `ck_tps_kind` (V113) fixes 200,000 in the database, so
 a new append-only migration is required; `TicketBenefitAllocator.DEPOSIT_VND`,
@@ -2776,6 +2780,20 @@ never matched by email.)*
   that guards the other creation rules, so a booking cannot start between the inventory read and the retirement. The
   refusal is a typed error that exposes no other account data. Existing groups continue unchanged. The FE-001 signal
   (a status read on `AccountFacade`) is proposed and agreed with FE-001's owner before implementation.
+
+### Rules that lived only in code, now recorded (2026-12-22, validation audit; no new business decision)
+
+- **Phone formats.** A contact phone is stored in international form `+<country code><national number>`, at most 32
+  characters. Only these countries are accepted when a group is created: VN (+84), US/CA (+1), JP (+81), KR (+82),
+  CN (+86), SG (+65), TH (+66), AU (+61), GB (+44), FR (+33), DE (+49), each with its own national-number pattern
+  (`ContactPhones`, mirrored by the web form). Lookups compare phones through the same canonical form, so a typed
+  `0338905173` and `+84338905173` are the same contact. Adding a country is a code change on both sides.
+- **Idempotency lease.** The first request holding an Idempotency-Key owns it for 30 seconds
+  (`workshop.booking.idempotency.lease-duration`, default `PT30S`). A second request with the same key and the same
+  content during the lease gets 409; after the lease expires another request may take the key over. The same key
+  with different content is always 409 `IDEMPOTENCY_CONFLICT`.
+- **Magic Link fallback lifetime.** A Magic Link is valid until the latest required session ends (FR-042). When that
+  moment is not known (no session end recorded), the link instead lives 30 days from issue or rotation.
 
 ### Key Entities
 

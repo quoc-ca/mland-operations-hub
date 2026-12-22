@@ -1,5 +1,6 @@
 package edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.service;
 
+import edu.fpt.sep490_g22.ppswbs_backend.common.SchedulerLocked;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.dao.BookingAuditEvidenceRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.dao.BookingGroupRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.dao.LatePaymentReviewRepository;
@@ -103,6 +104,7 @@ public class GroupNotificationFailureService {
     }
 
     /** Sends due resends and flags results still undelivered after their FR-040a deadline. */
+    @SchedulerLocked("booking.GroupNotificationFailureService.sweep")
     @Scheduled(fixedDelayString = "${workshop.booking.notification-resend-sweep:PT30S}")
     public void sweep() {
         Instant now = Instant.now();

@@ -204,8 +204,7 @@ public class TicketSettlementCancellationService {
         }
 
         Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
-        String correlation = correlationId == null || correlationId.isBlank() || correlationId.trim().length() > 64
-                ? UUID.randomUUID().toString() : correlationId.trim();
+        String correlation = CorrelationReferences.normalize(correlationId);
 
         // 1. Validation phase (all or none)
         List<String> failingTickets = new ArrayList<>();

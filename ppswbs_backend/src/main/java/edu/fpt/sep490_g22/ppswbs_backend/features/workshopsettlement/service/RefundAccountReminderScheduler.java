@@ -30,6 +30,8 @@ public class RefundAccountReminderScheduler {
 
     private final SettlementRefundRequestRepository requests;
     private final BankRefundService bankRefunds;
+    private final edu.fpt.sep490_g22.ppswbs_backend.common.SchedulerLockService locks;
+    private final org.springframework.transaction.support.TransactionTemplate transaction;
     /** Replaced only by tests, to move through the 3 and 7 day thresholds without waiting. */
     private java.time.Clock clock = java.time.Clock.systemUTC();
 
@@ -38,8 +40,13 @@ public class RefundAccountReminderScheduler {
     }
 
     @Scheduled(fixedDelayString = "${workshop.settlement.refund-reminder-sweep:PT1H}")
-    @Transactional
     public void remindPayersWithoutAnAccount() {
+        // The lock is taken outside the transaction so it is visible to the other instances at once.
+        locks.runLocked("settlement.refund-reminder", Duration.ofMinutes(30),
+                () -> transaction.executeWithoutResult(status -> remindOnce()));
+    }
+
+    private void remindOnce() {
         Instant now = Instant.now(clock);
         List<SettlementRefundRequest> waiting = requests.findUnansweredSince(now.minus(FIRST_REMINDER));
         for (SettlementRefundRequest request : waiting) {
@@ -55,6 +62,10 @@ public class RefundAccountReminderScheduler {
     /** T169: link idempotency records live 30 days past the link expiry. */
     @Scheduled(fixedDelayString = "${workshop.settlement.refund-link-submission-sweep:PT1H}")
     public void purgeExpiredLinkSubmissions() {
+        locks.runLocked("settlement.refund-link-purge", Duration.ofMinutes(30), this::purgeOnce);
+    }
+
+    private void purgeOnce() {
         Instant now = Instant.now(clock);
         bankRefunds.purgeExpiredLinkSubmissions(now);
         // T159: and the tokens of links that expired unused leave the stored notification payloads.

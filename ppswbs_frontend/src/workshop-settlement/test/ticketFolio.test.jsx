@@ -272,7 +272,7 @@ describe('Ticket folio (Staff/Manager)', () => {
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Finalize bill' }));
     expect(await screen.findByText(/the customer still owes money/)).toBeInTheDocument();
     expect(screen.getByText(/Record a collection/, { selector: 'p' })).toBeInTheDocument();
-    expect(screen.getByText('Code: OUTSTANDING_BALANCE')).toBeInTheDocument();
+    expect(screen.queryByText('Code: OUTSTANDING_BALANCE')).toBeNull(); // an explained refusal hides the raw code
   });
 
   it('explains an add-on refused because the session has not started, and what to do', async () => {
@@ -290,8 +290,8 @@ describe('Ticket folio (Staff/Manager)', () => {
     await user.click(screen.getByRole('button', { name: 'Add to bill' }));
     expect(await screen.findByText(/the session of this ticket has not started/)).toBeInTheDocument();
     expect(screen.getByText(/move it to "In progress"/)).toBeInTheDocument();
-    expect(screen.getByText('Code: SESSION_NOT_STARTED')).toBeInTheDocument();
-    expect(screen.getByText('Correlation: corr-1')).toBeInTheDocument();
+    expect(screen.queryByText('Code: SESSION_NOT_STARTED')).toBeNull();
+    expect(screen.getByText('Reference (give it to support if needed): corr-1')).toBeInTheDocument();
   });
 
   it('keeps an unassigned Staff member on the folio with the reason, instead of sending them to the home page', async () => {
@@ -327,6 +327,40 @@ describe('Ticket folio (Staff/Manager)', () => {
     await user.click(screen.getByRole('button', { name: 'Add to bill' }));
     expect(await screen.findByText('Add-on added.')).toBeInTheDocument();
     expect(calls.find(call => call.method === 'POST').body).toEqual({ catalogueAddOnReference: 'ADD-2', customerConsentConfirmed: true });
+  });
+
+  it('says under the other-charge amount that letters or separators are not an amount, and leaves it out of the total', async () => {
+    const calls = mockFetch({
+      [PROFILE]: asRole('STAFF'), [`GET ${FOLIO}`]: folio({ collections: [] }),
+      'GET /api/v1/workshop-tickets/TK-1/folio/add-ons': json(200, [{ catalogueAddOnReference: 'ADD-2', name: 'Engraved name tag', price: '80000' }]),
+    });
+    const user = userEvent.setup();
+    renderRoutes(settlementRoutes, { language: 'en', path: '/settlement' });
+    await openFolio(user);
+    const form = within(await screen.findByRole('form', { name: 'Add-ons and charges' }));
+    await user.click(await form.findByRole('checkbox', { name: /Engraved name tag/ }));
+    await user.click(form.getByRole('checkbox', { name: /Other charge/ }));
+    await user.type(form.getByLabelText('Description'), 'Gift box');
+    await user.type(form.getByLabelText('Reason'), 'Asked at the counter');
+    await user.click(form.getByRole('checkbox', { name: /Customer agreed/ }));
+    const amount = form.getByLabelText(/Amount \(VND\)/);
+    expect(form.queryByText(/Use digits only/)).not.toBeInTheDocument();
+
+    for (const typed of ['abc', '50.000', '0']) {
+      await user.clear(amount);
+      await user.type(amount, typed);
+      expect(amount).toHaveAttribute('aria-invalid', 'true');
+      expect(form.getByText(/Use digits only, greater than 0/)).toBeInTheDocument();
+      expect(form.getByText('Total to add:', { exact: false })).toHaveTextContent('80,000 ₫');
+      expect(form.getByRole('button', { name: 'Add to bill' })).toBeDisabled();
+    }
+
+    await user.clear(amount);
+    await user.type(amount, '50000');
+    expect(amount).not.toHaveAttribute('aria-invalid');
+    expect(form.queryByText(/Use digits only/)).not.toBeInTheDocument();
+    expect(form.getByRole('button', { name: 'Add to bill' })).toBeEnabled();
+    expect(calls.some(call => call.method === 'POST')).toBe(false);
   });
 
   const ADD_ONS = [{ catalogueAddOnReference: 'ADD-1', name: 'Laser engraving', price: '150000' }, { catalogueAddOnReference: 'ADD-2', name: 'Engraved name tag', price: '80000' }];

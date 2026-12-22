@@ -34,9 +34,11 @@ public class WorkshopBookingGroupController {
             @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
             @RequestHeader(value = "Authorization", required = false) String authorization,
             @Valid @RequestBody CreateBookingGroupRequest request) {
-        if (idempotencyKey == null || idempotencyKey.isBlank() || idempotencyKey.length() < 16 || idempotencyKey.length() > 128) {
+        if (idempotencyKey == null || idempotencyKey.isBlank()
+                || idempotencyKey.trim().length() < 16 || idempotencyKey.trim().length() > 128) {
             throw new BookingValidationException("Idempotency-Key must contain 16 to 128 characters");
         }
+        idempotencyKey = idempotencyKey.trim();
         String correlation = correlationId == null || correlationId.isBlank()
                 ? UUID.randomUUID().toString() : correlationId;
         // Authenticate the buyer before a cached response may be returned, as the single-booking route does.

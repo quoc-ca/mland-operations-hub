@@ -34,7 +34,6 @@ class BankRefundServiceTest {
     private SettlementRefundAccountLinkRepository links;
     private SettlementRefundLinkSubmissionRepository linkSubmissions;
     private SettlementFolioCollectionRepository collections;
-    private SettlementCashReversalRepository cashReversals;
     private SettlementFinalBillRepository bills;
     private SettlementEvidenceConclusionRepository evidence;
     private BankRefundService service;
@@ -62,7 +61,6 @@ class BankRefundServiceTest {
         collections = mock(SettlementFolioCollectionRepository.class);
         bills = mock(SettlementFinalBillRepository.class);
         evidence = mock(SettlementEvidenceConclusionRepository.class);
-        cashReversals = mock(SettlementCashReversalRepository.class);
         audits = mock(SettlementBusinessAuditRepository.class);
         requestRows.clear();
         linkRows.clear();
@@ -119,8 +117,7 @@ class BankRefundServiceTest {
         givenCollected(500_000);
 
         service = new BankRefundService(requests, links, collections, bills, evidence, audits,
-                mock(org.springframework.context.ApplicationEventPublisher.class), notifier, linkSubmissions,
-                cashReversals);
+                mock(org.springframework.context.ApplicationEventPublisher.class), notifier, linkSubmissions);
     }
 
     // ---- opening ----
