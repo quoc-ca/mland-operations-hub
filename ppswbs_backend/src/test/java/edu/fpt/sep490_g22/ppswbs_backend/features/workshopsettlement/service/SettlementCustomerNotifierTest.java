@@ -192,6 +192,15 @@ class SettlementCustomerNotifierTest {
     void theRemedyLinkEncodesTheTicketCode() {
         assertThat(SettlementCustomerNotifier.remedyAnswerPath(" WT 1/2 "))
                 .isEqualTo("/workshop-tickets/WT%201%2F2/remedy");
-    }
 }
 
+    @Test
+    void theTicketLookupLinkCarriesTheGroupCodeOfAGroupTicket() {
+        assertThat(SettlementCustomerNotifier.ticketLookupPath("GRP-1B8C4463D4A1401AB1F3-L0-T1"))
+                .isEqualTo("/workshop-booking/lookup?code=GRP-1B8C4463D4A1401AB1F3");
+        assertThat(SettlementCustomerNotifier.ticketLookupPath("WT-9"))
+                .isEqualTo("/workshop-booking/lookup");
+        assertThat(SettlementCustomerNotifier.ticketLookupPath(null))
+                .isEqualTo("/workshop-booking/lookup");
+    }
+}
