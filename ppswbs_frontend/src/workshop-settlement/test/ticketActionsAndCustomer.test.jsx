@@ -34,10 +34,10 @@ const optionsOf = (code, over = {}) => json(200, {
 /** Staff picks the replacement from the list instead of typing identifiers, then adds the ticket to the change. */
 async function addTicketToChange(user, code) {
   await user.type(screen.getByLabelText('Ticket code to change'), code);
-  await user.click(screen.getByRole('button', { name: 'Show sessions' }));
+  await user.keyboard('{Enter}');
   await waitFor(() => expect(document.querySelector('[data-picker^="to-"]')).toBeTruthy());
   await user.click(openSlot(pickerGrid(`to-${code}`)));
-  await user.click(screen.getByRole('button', { name: 'Add ticket to the change' }));
+  await user.click(screen.getByRole('button', { name: 'Add another ticket to change together' }));
 }
 
 async function verifyBuyer(user, { guest = false } = {}) {
@@ -69,6 +69,27 @@ describe('Staff ticket cancellation and change', () => {
     expect(screen.getByText('ho***@gmail.com')).toBeInTheDocument();
   });
 
+  it('changes one ticket with the chosen session and no extra click on the add-another button', async () => {
+    const calls = mockFetch({
+      [PROFILE]: asRole('STAFF'), ...verifyHandlers,
+      'GET /api/v1/workshop-tickets/TK-1/change-options': optionsOf('TK-1'),
+      'POST /api/v1/workshop-tickets/TK-1/changes': json(422, { code: 'SETTLEMENT_VALIDATION_ERROR', correlationId: 'c-one' }),
+    });
+    const user = userEvent.setup();
+    renderRoutes(settlementRoutes, { language: 'en', path: '/settlement/ticket-actions?tab=change' });
+    await user.type(await screen.findByLabelText('Booking code'), 'GRP-1');
+    await user.type(screen.getByLabelText('Reason (required)'), 'x');
+    await verifyBuyer(user);
+    await user.type(screen.getByLabelText('Ticket code to change'), 'TK-1');
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(document.querySelector('[data-picker^="to-"]')).toBeTruthy());
+    expect(screen.getByRole('button', { name: 'Change tickets' })).toBeDisabled(); // no session picked yet
+    await user.click(openSlot(pickerGrid('to-TK-1')));
+    await user.click(screen.getByRole('button', { name: 'Change tickets' }));
+    await screen.findByText('The server refused this request.');
+    expect(calls.filter(call => call.path === '/api/v1/workshop-tickets/TK-1/changes')).toHaveLength(1);
+  });
+
   it('keeps Change tickets disabled until a ticket with a chosen session is added, and shows the 422 refusal', async () => {
     const calls = mockFetch({
       [PROFILE]: asRole('STAFF'), ...verifyHandlers,
@@ -88,6 +109,27 @@ describe('Staff ticket cancellation and change', () => {
     expect(calls.find(call => call.path.endsWith('/change-options')).query).toEqual({ type: 'ADVANCE' });
   });
 
+  it('fills the booking code in from the ticket code, loads the sessions on Enter, and keeps a code the staff typed', async () => {
+    mockFetch({
+      [PROFILE]: asRole('STAFF'),
+      'GET /api/v1/workshop-tickets/GRP-AB12-L0-T1/change-options': optionsOf('GRP-AB12-L0-T1'),
+    });
+    const user = userEvent.setup();
+    renderRoutes(settlementRoutes, { language: 'en', path: '/settlement/ticket-actions?tab=change' });
+    expect(screen.queryByRole('button', { name: 'Show sessions' })).toBeNull();
+    await user.type(await screen.findByLabelText('Ticket code to change'), 'GRP-AB12-L0-T1');
+    await user.keyboard('{Enter}');
+    await waitFor(() => expect(document.querySelector('[data-picker^="to-"]')).toBeTruthy());
+    expect(screen.getByLabelText('Booking code')).toHaveValue('GRP-AB12');
+
+    await user.clear(screen.getByLabelText('Booking code'));
+    await user.type(screen.getByLabelText('Booking code'), 'GRP-OWN');
+    await user.clear(screen.getByLabelText('Ticket code to change'));
+    await user.type(screen.getByLabelText('Ticket code to change'), 'GRP-AB12-L0-T1');
+    await user.keyboard('{Enter}');
+    expect(screen.getByLabelText('Booking code')).toHaveValue('GRP-OWN');
+  });
+
   it('shows the seats left and marks a full session as not selectable, and a Manager-only choice as such', async () => {
     mockFetch({
       [PROFILE]: asRole('STAFF'),
@@ -97,14 +139,14 @@ describe('Staff ticket cancellation and change', () => {
     const user = userEvent.setup();
     renderRoutes(settlementRoutes, { language: 'en', path: '/settlement/ticket-actions?tab=change' });
     await user.type(await screen.findByLabelText('Ticket code to change'), 'TK-1');
-    await user.click(screen.getByRole('button', { name: 'Show sessions' }));
+    await user.keyboard('{Enter}');
     await waitFor(() => expect(document.querySelector('[data-picker^="to-"]')).toBeTruthy());
     expect(closedSlot(pickerGrid('to-TK-1'))).toBeTruthy();
     expect(screen.getByText(/Full/)).toBeInTheDocument();
 
     await user.clear(screen.getByLabelText('Ticket code to change'));
     await user.type(screen.getByLabelText('Ticket code to change'), 'TK-2');
-    await user.click(screen.getByRole('button', { name: 'Show sessions' }));
+    await user.keyboard('{Enter}');
     await waitFor(() => expect(document.querySelector('[data-picker^="to-"]')).toBeTruthy());
     expect(await screen.findByText(/4 seats left/)).toBeInTheDocument();
     expect(screen.getByText(/Needs approval by Staff or a Manager/)).toBeInTheDocument();

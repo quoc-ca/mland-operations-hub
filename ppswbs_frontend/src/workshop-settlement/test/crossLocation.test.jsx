@@ -47,7 +47,7 @@ async function verifyBuyer(user) {
 
 async function pickTarget(user) {
   await user.type(await screen.findByLabelText('Ticket code to change'), 'TK-1');
-  await user.click(screen.getByRole('button', { name: 'Show sessions' }));
+  await user.keyboard('{Enter}');
   await waitFor(() => expect(document.querySelector('[data-picker^="to-"]')).toBeTruthy());
   return pickerGrid('to-TK-1');
 }
@@ -75,7 +75,7 @@ describe('Staff ticket change across locations', () => {
     renderRoutes(settlementRoutes, { language: 'en', path: '/settlement/ticket-actions?tab=change' });
     const select = await pickTarget(user);
     await user.click(slotOf(select, HN));
-    await user.click(screen.getByRole('button', { name: 'Add ticket to the change' }));
+    await user.click(screen.getByRole('button', { name: 'Add another ticket to change together' }));
     expect(await screen.findByText(/TK-1: one session will move to Mland Hà Nội/)).toBeInTheDocument();
   });
 
@@ -95,7 +95,7 @@ describe('Staff ticket change across locations', () => {
     const user = userEvent.setup();
     renderRoutes(settlementRoutes, { language: 'en', path: '/settlement/ticket-actions?tab=change' });
     await user.type(await screen.findByLabelText('Ticket code to change'), 'TK-1');
-    await user.click(screen.getByRole('button', { name: 'Show sessions' }));
+    await user.keyboard('{Enter}');
     await user.click(await screen.findByRole('radio', { name: /Both sessions together/ }));
     // First the new first session, then the second sessions that pair with it.
     await waitFor(() => expect(pickerGrid('pair-first-TK-1')).toBeTruthy());
@@ -118,14 +118,14 @@ describe('Staff ticket change across locations', () => {
     renderRoutes(settlementRoutes, { language: 'en', path: '/settlement/ticket-actions?tab=change' });
     const select = await pickTarget(user);
     await user.click(slotOf(select, HN));
-    await user.click(screen.getByRole('button', { name: 'Add ticket to the change' }));
+    await user.click(screen.getByRole('button', { name: 'Add another ticket to change together' }));
     await user.type(screen.getByLabelText('Reason (required)'), 'counter');
     await user.type(screen.getByLabelText('Booking code'), 'GRP-1');
     await verifyBuyer(user);
     await user.click(screen.getByRole('button', { name: 'Change tickets' }));
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent(text);
-    expect(alert).toHaveTextContent(code);
+    expect(alert).not.toHaveTextContent(code); // an explained refusal does not show the raw code
     expect(alert).toHaveTextContent('c-9');
   });
 });
