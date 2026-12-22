@@ -142,6 +142,7 @@ class DesignReferenceOwnershipIT {
     private ResultActions revise(String requestId, String reference) throws Exception {
         return mockMvc.perform(post("/api/v1/custom-design-requests/" + requestId)
                 .header("Authorization", "Bearer owner")
+                .header("If-Match-Version", "1")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"clarificationResponse\":\"See design\",\"designReference\":\"" + reference + "\"}"));
     }

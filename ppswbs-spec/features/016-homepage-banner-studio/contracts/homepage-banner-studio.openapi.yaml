@@ -1,0 +1,567 @@
+openapi: 3.1.0
+info:
+  title: Feature-016 Homepage Banner Studio API — proposed
+  version: 0.1.0
+  description: >-
+    Draft contract for Manager Homepage Banner Studio (two-layer grid studio,
+    creator-locked Draft/Publish lifecycle, authenticated draft media preview)
+    and public homepage banner delivery. Pending Tech Lead approval.
+servers:
+  - url: /api/v1
+tags:
+  - name: Public Homepage Banners
+  - name: Banner Management Studio
+paths:
+  /homepage-banners:
+    get:
+      tags: [Public Homepage Banners]
+      operationId: getPublishedHomepageBanners
+      summary: Read active published homepage hero slides (public, unauthenticated)
+      responses:
+        '200':
+          description: Published banner slides (1..5) or empty indicator when never published yet
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicHomepageBannerResponse'
+  /homepage-banners/media/{mediaId}:
+    get:
+      tags: [Public Homepage Banners]
+      operationId: getPublishedBannerMedia
+      summary: Stream an active published Layer 1 banner image
+      parameters:
+        - name: mediaId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Image bytes (image/jpeg, image/png, image/webp)
+          content:
+            image/*:
+              schema:
+                type: string
+                format: binary
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+  /banner-management/studio:
+    get:
+      tags: [Banner Management Studio]
+      security:
+        - bearerAuth: []
+      operationId: getBannerStudioState
+      summary: Load current Draft (or empty/published baseline), lock owner, stale CTA warnings, and CTA allowlist metadata
+      responses:
+        '200':
+          description: Studio workspace state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BannerStudioStateResponse'
+        '401':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+  /banner-management/media-uploads:
+    post:
+      tags: [Banner Management Studio]
+      security:
+        - bearerAuth: []
+      operationId: uploadBannerMedia
+      summary: Upload a Layer 1 banner image and immediately attach it to the Manager's Draft lock
+      parameters:
+        - $ref: '#/components/parameters/MediaUploadIdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        '201':
+          description: Uploaded media metadata attached to Draft
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BannerMediaUploadResponse'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+  /banner-management/media/{mediaId}:
+    get:
+      tags: [Banner Management Studio]
+      security:
+        - bearerAuth: []
+      operationId: previewBannerMedia
+      summary: Stream Draft or Published Layer 1 media for authenticated Manager preview
+      parameters:
+        - name: mediaId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Authenticated image bytes
+          content:
+            image/*:
+              schema:
+                type: string
+                format: binary
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/ErrorResponse'
+  /banner-management/draft:
+    put:
+      tags: [Banner Management Studio]
+      security:
+        - bearerAuth: []
+      operationId: saveBannerDraft
+      summary: Create or update the Draft banner set (acquires or verifies draftOwnerId lock)
+      parameters:
+        - $ref: '#/components/parameters/MediaUploadIdempotencyKey'
+        - $ref: '#/components/parameters/IfMatchVersion'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveBannerDraftRequest'
+      responses:
+        '200':
+          description: Saved Draft state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BannerStudioStateResponse'
+        '400':
+          $ref: '#/components/responses/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+        '422':
+          $ref: '#/components/responses/ErrorResponse'
+    delete:
+      tags: [Banner Management Studio]
+      security:
+        - bearerAuth: []
+      operationId: discardBannerDraft
+      summary: Discard active Draft (only by draftOwnerId) and release unreferenced draft media
+      parameters:
+        - $ref: '#/components/parameters/MediaUploadIdempotencyKey'
+        - $ref: '#/components/parameters/IfMatchVersion'
+      responses:
+        '200':
+          description: Draft discarded; returns current Published baseline
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BannerStudioStateResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+  /banner-management/draft/publish:
+    post:
+      tags: [Banner Management Studio]
+      security:
+        - bearerAuth: []
+      operationId: publishBannerDraft
+      summary: Validate and atomically publish the caller's locked Draft to the live homepage
+      parameters:
+        - $ref: '#/components/parameters/MediaUploadIdempotencyKey'
+        - $ref: '#/components/parameters/IfMatchVersion'
+      responses:
+        '200':
+          description: Published banner revision active on homepage
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BannerStudioStateResponse'
+        '403':
+          $ref: '#/components/responses/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ErrorResponse'
+        '422':
+          $ref: '#/components/responses/ErrorResponse'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      schema:
+        type: string
+        minLength: 8
+        maxLength: 128
+    MediaUploadIdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: UUID v4 command key required by SharedMediaFacade.upload(...)
+      schema:
+        type: string
+        format: uuid
+    IfMatchVersion:
+      name: If-Match-Version
+      in: header
+      required: true
+      schema:
+        type: integer
+        format: int64
+  responses:
+    ErrorResponse:
+      description: Typed safe error response
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ApiError'
+  schemas:
+    ApiError:
+      type: object
+      required: [code, message, correlationId]
+      properties:
+        code:
+          type: string
+          enum:
+            - BANNER_ACCESS_DENIED
+            - BANNER_DRAFT_LOCKED_BY_OTHER
+            - BANNER_VERSION_CONFLICT
+            - BANNER_VALIDATION_FAILED
+            - BANNER_PUBLISH_SLIDE_COUNT_INVALID
+            - BANNER_CTA_TARGET_UNAVAILABLE
+            - BANNER_MEDIA_INVALID
+            - BANNER_MEDIA_NOT_FOUND
+        message:
+          type: string
+        correlationId:
+          type: string
+        details:
+          type: array
+          items:
+            type: string
+    BannerMediaUploadResponse:
+      type: object
+      required: [mediaId, contentType, byteSize]
+      properties:
+        mediaId:
+          type: string
+          format: uuid
+        contentType:
+          type: string
+        byteSize:
+          type: integer
+    PublicHomepageBannerResponse:
+      type: object
+      required: [hasPublished, publishedRevision, slides]
+      properties:
+        hasPublished:
+          type: boolean
+        publishedRevision:
+          type: integer
+          format: int64
+        slides:
+          type: array
+          items:
+            $ref: '#/components/schemas/PublicBannerSlide'
+    PublicBannerSlide:
+      type: object
+      required: [slideKey, displayOrder, primaryImageUrl, scrimOpacity, layoutMode, gridConfig, content]
+      properties:
+        slideKey:
+          type: string
+        displayOrder:
+          type: integer
+        primaryImageUrl:
+          type: string
+        phoneImageUrl:
+          type: string
+          nullable: true
+        scrimOpacity:
+          type: integer
+          minimum: 0
+          maximum: 80
+        layoutMode:
+          type: string
+          enum: [SHARED, PER_DEVICE]
+        gridConfig:
+          $ref: '#/components/schemas/SlideGridConfig'
+        content:
+          $ref: '#/components/schemas/SlideContentConfig'
+    BannerStudioStateResponse:
+      type: object
+      required: [hasDraft, editableByCaller, draftVersion, publishedRevision, draftSlides, publishedSlides, staleWarnings, ctaAllowlist]
+      properties:
+        hasDraft:
+          type: boolean
+        draftOwnerId:
+          type: string
+          nullable: true
+        draftOwnerName:
+          type: string
+          nullable: true
+        editableByCaller:
+          type: boolean
+        draftVersion:
+          type: integer
+          format: int64
+        publishedRevision:
+          type: integer
+          format: int64
+        draftSlides:
+          type: array
+          items:
+            $ref: '#/components/schemas/StudioBannerSlide'
+        publishedSlides:
+          type: array
+          items:
+            $ref: '#/components/schemas/StudioBannerSlide'
+        staleWarnings:
+          type: array
+          items:
+            type: string
+        ctaAllowlist:
+          $ref: '#/components/schemas/CtaAllowlistPayload'
+    SaveBannerDraftRequest:
+      type: object
+      required: [slides]
+      properties:
+        slides:
+          type: array
+          maxItems: 5
+          items:
+            $ref: '#/components/schemas/StudioBannerSlide'
+    StudioBannerSlide:
+      type: object
+      required: [slideKey, displayOrder, active, scrimOpacity, layoutMode, gridConfig, content]
+      properties:
+        slideKey:
+          type: string
+        displayOrder:
+          type: integer
+        active:
+          type: boolean
+        primaryMediaId:
+          type: string
+          format: uuid
+          nullable: true
+        phoneMediaId:
+          type: string
+          format: uuid
+          nullable: true
+        scrimOpacity:
+          type: integer
+          minimum: 0
+          maximum: 80
+        layoutMode:
+          type: string
+          enum: [SHARED, PER_DEVICE]
+        gridConfig:
+          $ref: '#/components/schemas/SlideGridConfig'
+        content:
+          $ref: '#/components/schemas/SlideContentConfig'
+    SlideGridConfig:
+      type: object
+      properties:
+        shared:
+          $ref: '#/components/schemas/ViewportGridLayout'
+        laptop:
+          $ref: '#/components/schemas/ViewportGridLayout'
+        tablet:
+          $ref: '#/components/schemas/ViewportGridLayout'
+        phone:
+          $ref: '#/components/schemas/ViewportGridLayout'
+    ViewportGridLayout:
+      type: object
+      required: [rows, cols, regions]
+      properties:
+        rows:
+          type: integer
+          minimum: 1
+          maximum: 8
+        cols:
+          type: integer
+          minimum: 1
+          maximum: 8
+        regions:
+          type: array
+          maxItems: 4
+          items:
+            type: object
+            required: [blockType, rowStart, rowEnd, colStart, colEnd]
+            properties:
+              blockType:
+                type: string
+                enum: [EYEBROW, HEADING, DESCRIPTION, CTA_GROUP]
+              rowStart:
+                type: integer
+                minimum: 1
+                maximum: 8
+              rowEnd:
+                type: integer
+                minimum: 1
+                maximum: 8
+              colStart:
+                type: integer
+                minimum: 1
+                maximum: 8
+              colEnd:
+                type: integer
+                minimum: 1
+                maximum: 8
+    SlideContentConfig:
+      type: object
+      properties:
+        eyebrow:
+          $ref: '#/components/schemas/StyledBilingualText'
+        heading:
+          $ref: '#/components/schemas/StyledBilingualText'
+        description:
+          $ref: '#/components/schemas/StyledBilingualText'
+        ctaGroup:
+          $ref: '#/components/schemas/CtaGroupConfig'
+        deviceStyleOverrides:
+          $ref: '#/components/schemas/PerDeviceStyleOverrides'
+    PerDeviceStyleOverrides:
+      type: object
+      description: Optional fontSizePx and align overrides per viewport when layoutMode == PER_DEVICE
+      properties:
+        laptop:
+          $ref: '#/components/schemas/ViewportBlockStyles'
+        tablet:
+          $ref: '#/components/schemas/ViewportBlockStyles'
+        phone:
+          $ref: '#/components/schemas/ViewportBlockStyles'
+    ViewportBlockStyles:
+      type: object
+      properties:
+        eyebrow:
+          $ref: '#/components/schemas/BlockLayoutStyle'
+        heading:
+          $ref: '#/components/schemas/BlockLayoutStyle'
+        description:
+          $ref: '#/components/schemas/BlockLayoutStyle'
+        ctaGroup:
+          $ref: '#/components/schemas/BlockLayoutStyle'
+    BlockLayoutStyle:
+      type: object
+      properties:
+        fontSizePx:
+          type: integer
+          minimum: 12
+          maximum: 72
+        align:
+          type: string
+          enum: [left, center, right]
+    StyledBilingualText:
+      type: object
+      required: [vi, en, fontSizePx, colorHex, align]
+      properties:
+        vi:
+          type: string
+          maxLength: 500
+        en:
+          type: string
+          maxLength: 500
+        fontSizePx:
+          type: integer
+          minimum: 12
+          maximum: 72
+        colorHex:
+          type: string
+          pattern: '^#[0-9A-Fa-f]{6}$'
+        align:
+          type: string
+          enum: [left, center, right]
+    CtaGroupConfig:
+      type: object
+      required: [align, fontSizePx, buttons]
+      properties:
+        align:
+          type: string
+          enum: [left, center, right]
+        fontSizePx:
+          type: integer
+          minimum: 12
+          maximum: 72
+        buttons:
+          type: array
+          minItems: 1
+          maxItems: 2
+          items:
+            type: object
+            required: [labelVi, labelEn, targetType, targetRef]
+            properties:
+              labelVi:
+                type: string
+                maxLength: 80
+              labelEn:
+                type: string
+                maxLength: 80
+              targetType:
+                type: string
+                enum: [PAGE, PRODUCT, WORKSHOP_PACKAGE]
+              targetRef:
+                type: string
+                maxLength: 200
+              resolvedPath:
+                type: string
+                nullable: true
+              available:
+                type: boolean
+    CtaAllowlistPayload:
+      type: object
+      required: [pages, products, workshopPackages]
+      properties:
+        pages:
+          type: array
+          items:
+            type: object
+            required: [key, labelVi, labelEn, path]
+            properties:
+              key:
+                type: string
+              labelVi:
+                type: string
+              labelEn:
+                type: string
+              path:
+                type: string
+        products:
+          type: array
+          items:
+            type: object
+            required: [productId, name]
+            properties:
+              productId:
+                type: string
+              name:
+                type: string
+        workshopPackages:
+          type: array
+          items:
+            type: object
+            required: [packageId, name]
+            properties:
+              packageId:
+                type: string
+              name:
+                type: string

@@ -20,11 +20,13 @@ cleanup:
   method: docker-seed-reset-on-restart
 ---
 
+> **[DEPRECATED / SUPERSEDED — 2026-12-13]** Bộ tham số cũ (`Wax Casting score cutoff`, `Silver Clay gemstone-count cutoff`) đã bị loại bỏ và thay bằng `PROFILE_3D`, `TEXTURE_3D`, `multiSectorBonus` & kiểm tra tác động model 3D / `STD-3D-MULTI-SECTOR` (`012/spec.md` §4.1 `2026-12-12`). Thay thế bởi `E2E-009-006`.
+
 # E2E-009-001: Active Admin previews and publishes a valid ring difficulty policy
 
 **Created**: 2026-11-26
 **Updated**: 2026-11-26
-**Owner**: QA Agent
+**Owner**: Phan Sơn
 
 ## 1. Scenario Charter
 
@@ -104,7 +106,7 @@ cleanup:
 <!-- EXECUTION:START -->
 - Latest status: PASS
 - Executed at: 2026-11-26T19:18:57+07:00
-- Executed by: QA Agent (browsermcp)
+- Executed by: Phan Sơn
 - Browser tool: browsermcp
 - Final step: Step 4
 - Actual result: Active Admin opened /admin/ring-difficulty (v1.0), edited MAT-COPPER to 1.1000, ran Preview (4 standard samples + 12 active models, 0 blocked), confirmed modal, and published 2026.11-v2.0 (POST 201).

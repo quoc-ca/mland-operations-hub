@@ -1,9 +1,5 @@
 ### 2.6 UC-45 Change Product Price or Visibility
 
-#### UC Name
-
-UC-45 Change Product Price or Visibility
-
 #### Primary Actors
 
 Manager

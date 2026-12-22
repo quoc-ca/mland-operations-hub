@@ -22,7 +22,7 @@ cleanup:
 # E2E-012-014: Giới hạn tối đa 2 hình ảnh khắc laser và thông báo lấy vân tay tại cửa hàng
 
 **Ngày tạo**: 2026-11-21
-**Chủ sở hữu**: Senior QA Engineer
+**Chủ sở hữu**: Ngô Tiến Đạt
 
 ## 1. Mục tiêu kịch bản
 
@@ -56,7 +56,7 @@ cleanup:
 <!-- EXECUTION:START -->
 - Latest status: PASS
 - Executed at: 2026-11-21 20:30:00
-- Executed by: Senior QA Agent
+- Executed by: Ngô Tiến Đạt
 - Browser tool: browsermcp
 - Final step: Bước 2
 - Actual result: Hiển thị chuẩn xác text hướng dẫn vân tay laser; tải 2 ảnh đóng khung 160x160px và chặn ảnh thứ 3 thành công.

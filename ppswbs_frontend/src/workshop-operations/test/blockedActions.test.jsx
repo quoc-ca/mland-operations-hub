@@ -1,11 +1,12 @@
 import React from 'react';
 import { vi, describe, expect, it } from 'vitest';
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { json, mockFetch, renderRoutes } from '../../test/render';
 import { asRole, PROFILE, useFreshRole } from '../../workshop-settlement/test/helpers';
 import { WorkshopApiError } from '../../api/workshops';
 import { explainLifecycle, lifecycleMessages } from '../refusals';
+import { localDay } from '../sessionBoard';
 import { operationsRoutes } from '../routes';
 
 vi.mock('../../shared/auth/RouteAccessGuard', () => import('../../test/passThroughGuard'));
@@ -52,6 +53,20 @@ describe('Administration page', () => {
     const draft = await screen.findByRole('combobox', { name: /s-draft/ });
     expect(within(draft).getAllByRole('option').map(option => option.value)).toEqual(['', 'PUBLISHED']);
     expect(screen.getByRole('combobox', { name: /s-live/ })).toBeDisabled();
+  });
+
+  it('lists sessions from today, links to each one and offers no edit once it is over', async () => {
+    const calls = mockFetch({
+      [PROFILE]: asRole('MANAGER'),
+      'GET /api/v1/workshop-locations': LOCATIONS,
+      'GET /api/v1/workshop-locations/1/slots': json(200, []),
+      'GET /api/v1/workshop-sessions': json(200, [{ id: 's-live', state: 'IN_PROGRESS' }, { id: 's-done', state: 'ATTENDANCE_FINALIZED' }, { id: 's-gone', state: 'CANCELLED' }]),
+    });
+    renderRoutes(operationsRoutes, { language: 'en', path: '/operations/admin?tab=sessions' });
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Edit' })).toHaveLength(1));
+    expect(screen.getAllByRole('link', { name: 'Open' }).map(link => link.getAttribute('href'))).toEqual(['/operations/sessions/s-live', '/operations/sessions/s-done', '/operations/sessions/s-gone']);
+    expect(screen.queryByText('s-live')).not.toBeInTheDocument();
+    expect(calls.find(call => call.path === '/api/v1/workshop-sessions').query.from).toBe(localDay());
   });
 
   it('keeps the location picked on the Slots tab after one was chosen in the session form', async () => {

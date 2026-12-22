@@ -84,6 +84,12 @@ public-read and eligibility contracts required by other modules.
 6. Implement authorization, audit and optimistic version checks.
 7. Add unit/integration/concurrency/privacy/migration tests.
 
+## Phase 7 — Cloudinary Media Standardization (2026-12-11)
+
+- Add `"productmanagement :: facade"` to `reviewmanagement/package-info.java` and integrate `SharedMediaFacade` (`upload` outside DB tx with `Idempotency-Key`, `attachOwned`/`release` in tx, `open` via proxy endpoint).
+- Add `POST /api/v1/reviews/media` and `GET /api/v1/reviews/{reviewId}/media/{mediaId}` enforcing `PUBLIC` vs `HIDDEN`/`REMOVED` access control and `503` fail-closed behavior.
+- Reject new `data:image/...` payloads on write while keeping dual-read support for legacy rows in DB and frontend `ReviewCard`.
+
 ## Frontend implementation plan
 
 The frontend implementation is a separate delivery phase and targets the approved
@@ -172,3 +178,9 @@ public-read and eligibility contracts required by other modules.
 5. Implement controllers and error mapping from the OpenAPI contract.
 6. Implement authorization, audit and optimistic version checks.
 7. Add unit/integration/concurrency/privacy/migration tests.
+
+## Phase 7 — Cloudinary Media Standardization (2026-12-11)
+
+- Add `"productmanagement :: facade"` to `reviewmanagement/package-info.java` and integrate `SharedMediaFacade` (`upload` outside DB tx with `Idempotency-Key`, `attachOwned`/`release` in tx, `open` via proxy endpoint).
+- Add `POST /api/v1/reviews/media` and `GET /api/v1/reviews/{reviewId}/media/{mediaId}` enforcing `PUBLIC` vs `HIDDEN`/`REMOVED` access control and `503` fail-closed behavior.
+- Reject new `data:image/...` payloads on write while keeping dual-read support for legacy rows in DB and frontend `ReviewCard`.

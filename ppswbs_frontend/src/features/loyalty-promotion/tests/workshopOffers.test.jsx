@@ -108,7 +108,7 @@ function show(element, status = 'signed-out') {
   const router = createMemoryRouter([{ path: '/', element }], { initialEntries: ['/'] });
   return render(
     <AuthProvider source={fakeSession(status)}>
-      <I18nProvider><RouterProvider router={router} /></I18nProvider>
+      <I18nProvider initialLanguage="vi"><RouterProvider router={router} /></I18nProvider>
     </AuthProvider>,
   );
 }
@@ -132,8 +132,8 @@ describe('workshop offer display', () => {
 
   it('shows at most two voucher labels and invites a Guest to sign in', async () => {
     show(<WorkshopOfferBadges offers={offers} />);
-    expect(await screen.findByText('Giảm 10%')).toBeInTheDocument();
-    expect(screen.getAllByText('Mã giảm 10%')).toHaveLength(2);
+    expect(await screen.findByText(/^Giảm 10% \(tối đa 80\.000/)).toBeInTheDocument();
+    expect(screen.getAllByText(/^Mã giảm 10% \(tối đa 80\.000/)).toHaveLength(2);
     expect(screen.getByText('Đăng nhập để dùng mã giảm')).toBeInTheDocument();
   });
 

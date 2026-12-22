@@ -5,9 +5,9 @@
 > **Renamed 2026-11-25:** this folder was `013-manager-home`; it is now `014-navigation-shell`. The spec covers the navigation shell only; the Manager Home dashboard blocks moved into `010-manager-dashboard` (FR-034 to FR-038). This file keeps the earlier Manager Home history and was not rewritten; only the folder path was updated.
 
 **Date created**: 2026-11-18
-**Date updated**: 2026-11-27
+**Date updated**: 2026-12-08
 **Author**: Hồ Hoàng Quốc
-**Last updated by**: Hồ Hoàng Quốc
+**Last updated by**: Phan Sơn
 
 ## Approval status
 
@@ -54,3 +54,10 @@
 - Revision: working tree of branch `quoc` on top of `ae3f8a74`, not committed. sha256 prefixes: `spec.md` `9d75d4036a293df4`, `contracts/reads.md` `35de19babbdc2bc3`, 013 `staff-consultation-chat.openapi.yaml` `7b590bca3cda37e5`.
 - 013 owner: agreement to the filter was confirmed by Hồ Hoàng Quốc in the same session; this entry is not an approval by the 013 owner.
 - Not verified at approval time: the new queries on MySQL and the screens in a browser.
+
+## Manager Tabs for 012 & 016 (2026-12-08)
+
+- **Decision state:** **APPROVED FOR IMPLEMENTATION of `T050`–`T052`**.
+- **Scope**: `ppswbs-spec/features/014-navigation-shell/spec.md` (`08143f74db0e61a3`) Session 2026-12-05, `FR-001` per-tab visibility sync, `FR-002` sync of `system/ring-difficulty` (Admin-only) plus new Manager-only tabs `products/ring-models` (`3/5` tabs, `/catalogue-management/ring-models`) and `system/banners` (`5/5` tabs, `/operations/banners`), `/404` route masking for non-Manager roles, and `tasks.md` `T050`–`T052`.
+- **Approval date**: `2026-12-08`. **Tech Lead**: **Phan Sơn**.
+- **Source of approval**: Explicit Tech Lead confirmation by Phan Sơn in the specification/design review session on `2026-12-08`.

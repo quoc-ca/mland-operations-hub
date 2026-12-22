@@ -1,16 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { GROUPS, isShellPath, locate, pageActions, pageTitle, tabKey, tabLabel, visibleGroups, visibleTabs } from './navModel';
 
-// Every link of the old sidebar (spec 014, decision of 2026-11-22: no menu item is dropped).
+// Every link of the old sidebar (spec 014, decision of 2026-11-22: no menu item is dropped), but the settlement case list,
+// removed on 2026-12-20 by its owner: every correction case is followed in the refund queue.
 const OLD_MANAGER_LINKS = [
   '/manager/dashboard', '/catalogue-management/products', '/catalogue-management/categories',
   '/promotion-management/programs', '/promotion-management/point-policy',
   '/design-review-requests', '/operations/consultations', '/review-moderation',
   '/staff/retail-orders', '/manager/retail-payment-reconciliations',
   '/operations/sessions', '/operations/admin?tab=locations', '/operations/packages', '/operations/package-availability', '/operations/package-add-ons',
-  '/settlement', '/settlement/cash-close', '/operations/late-payments', '/settlement/reconciliation', '/settlement/absorbed-undercharges',
-  '/settlement/ticket-actions', '/settlement/change-requests', '/settlement/refunds', '/settlement/cases?tab=cases',
-  
+  '/settlement',
+  '/settlement/ticket-actions', '/settlement/change-requests', '/settlement/refunds',
+  '/settlement/refund-account-key',
   '/admin/notifications/templates', '/admin/notifications/requests', '/operations/audit',
 ];
 // Pages that became header buttons or sub-pages of a tab.
@@ -22,7 +23,6 @@ const FORMER_MENU_PAGES = [
 const links = role => visibleGroups(role).flatMap(entry => entry.tabs.map(tab => tab.to));
 // The tabs that carry a waiting-work badge open the list filtered to the counted set (FR-004).
 const FILTERED = {
-  '/settlement/cash-close': '/settlement/cash-close?view=confirmation',
   '/operations/consultations': '/operations/consultations?status=OPEN',
   '/settlement/change-requests': '/settlement/change-requests?status=PENDING',
   '/settlement/refunds': '/settlement/refunds?status=WAITING',
@@ -30,9 +30,10 @@ const FILTERED = {
 const filtered = link => FILTERED[link] || link;
 
 describe('navigation model', () => {
-  it('has the nine groups plus the two GHTK groups, each with at most five tabs, and unique ids', () => {
-    expect(GROUPS.map(group => group.id)).toEqual(['home', 'products', 'promotions', 'customers', 'retail', 'workshop', 'collect', 'tickets', 'system', 'carrier-orders', 'carrier-stats']);
-    GROUPS.forEach(group => expect(group.tabs.length).toBeLessThanOrEqual(5));
+  it('has the nine groups, each with at most five tabs, and unique ids', () => {
+    expect(GROUPS.map(group => group.id)).toEqual(['home', 'products', 'promotions', 'customers', 'retail', 'workshop', 'collect', 'tickets', 'system']);
+    // Owner decision 2026-12-07 (Hồ Hoàng Quốc): Workshop holds a sixth tab, the booking settings.
+    GROUPS.forEach(group => expect(group.tabs.length).toBeLessThanOrEqual(group.id === 'workshop' ? 6 : 5));
     const keys = GROUPS.flatMap(group => group.tabs.map(tab => tabKey(group, tab)));
     expect(new Set(keys).size).toBe(keys.length);
   });
@@ -40,6 +41,7 @@ describe('navigation model', () => {
   it('shows a Manager every old menu entry', () => {
     const shown = links('MANAGER');
     OLD_MANAGER_LINKS.forEach(link => expect(shown).toContain(filtered(link)));
+    expect(shown).toContain('/operations/booking-lookup');
   });
 
   it('keeps every former menu page inside some tab of the shell', () => {
@@ -53,7 +55,7 @@ describe('navigation model', () => {
     ['/operations/sessions', '/catalogue-management/products', '/design-review-requests', '/staff/retail-orders', '/settlement', '/settlement/change-requests']
       .forEach(link => expect(shown).toContain(filtered(link)));
     ['/promotion-management/programs', '/operations/packages', '/operations/package-availability', '/operations/package-add-ons', '/operations/admin?tab=locations',
-      '/settlement/cases?tab=cases', '/admin/notifications/templates', '/operations/audit', '/operations/late-payments']
+      '/settlement/refund-account-key', '/admin/notifications/templates', '/operations/audit', '/operations/booking-lookup']
       .forEach(link => expect(shown).not.toContain(link));
     const sessions = locate('/operations/sessions').tab;
     expect(tabLabel(sessions, 'vi', 'STAFF')).toBe('Ca của tôi');
@@ -67,7 +69,7 @@ describe('navigation model', () => {
     expect(shown).not.toContain('/home');
     expect(shown).not.toContain('/operations/sessions');
     expect(shown).not.toContain('/settlement/change-requests');
-    ['/settlement', '/settlement/cash-close?view=confirmation', '/settlement/ticket-actions', '/staff/retail-orders', '/operations/audit']
+    ['/settlement', '/settlement/ticket-actions', '/staff/retail-orders', '/operations/audit']
       .forEach(link => expect(shown).not.toContain(link));
     expect(shown).toContain('/admin/notifications/templates');
     expect(shown).toContain('/admin/notifications/requests');
@@ -80,18 +82,32 @@ describe('navigation model', () => {
     expect(shown).not.toContain('/catalogue-management/products');
   });
 
-  it('shows a GHTK carrier only its home, shipments and statistics (Session 2026-11-23)', () => {
-    expect(visibleGroups('CARRIER').map(entry => entry.group.id)).toEqual(['home', 'carrier-orders', 'carrier-stats']);
-    expect(links('CARRIER')).toEqual(['/carrier', '/carrier/orders', '/carrier/stats']);
-    ['/carrier', '/carrier/orders', '/carrier/stats'].forEach(path => expect(isShellPath(path)).toBe(true));
-    expect(visibleGroups('MANAGER').map(entry => entry.group.id)).not.toContain('carrier-orders');
-  });
-
   it('drops a group that has no tab for the role', () => {
     const staffGroups = visibleGroups('STAFF').map(entry => entry.group.id);
     expect(staffGroups).not.toContain('promotions');
     expect(staffGroups).not.toContain('system');
-    expect(visibleTabs(GROUPS.find(group => group.id === 'system'), 'MANAGER')).toHaveLength(3);
+    expect(visibleTabs(GROUPS.find(group => group.id === 'system'), 'MANAGER')).toHaveLength(4);
+    expect(visibleTabs(GROUPS.find(group => group.id === 'system'), 'ADMIN').map(t => t.id)).toEqual(['email-templates', 'delivery-logs', 'ring-difficulty']);
+    expect(visibleTabs(GROUPS.find(group => group.id === 'products'), 'STAFF').map(t => t.id)).toEqual(['list', 'categories']);
+    expect(visibleTabs(GROUPS.find(group => group.id === 'products'), 'MANAGER').map(t => t.id)).toEqual(['list', 'categories', 'ring-models', 'ring-tier-mapping']);
+    expect(links('MANAGER')).toContain('/catalogue-management/ring-models');
+    expect(links('MANAGER')).toContain('/operations/banners');
+    expect(links('STAFF')).not.toContain('/catalogue-management/ring-models');
+    expect(links('ADMIN')).not.toContain('/operations/banners');
+  });
+
+  it('shows "Vùng giao nội thành" to a Manager only (FE-08 FR-08-078)', () => {
+    expect(visibleTabs(GROUPS.find(group => group.id === 'retail'), 'MANAGER').map(t => t.id)).toContain('delivery-zones');
+    expect(links('STAFF')).not.toContain('/manager/retail-delivery-zones');
+    expect(links('ADMIN')).not.toContain('/manager/retail-delivery-zones');
+    expect(isShellPath('/manager/retail-delivery-zones')).toBe(true);
+  });
+
+  it('shows "Hoàn tiền bán lẻ" to a Manager only, next to "Vùng giao nội thành" (FE-08 FR-08-078)', () => {
+    expect(visibleTabs(GROUPS.find(group => group.id === 'retail'), 'MANAGER').map(t => t.id)).toEqual(['orders', 'reconciliation', 'delivery-zones', 'retail-refunds']);
+    expect(links('STAFF')).not.toContain('/manager/retail-refunds');
+    expect(links('ADMIN')).not.toContain('/manager/retail-refunds');
+    expect(isShellPath('/manager/retail-refunds')).toBe(true);
   });
 
   it('puts create and detail pages in their tab with the right title and actions', () => {
@@ -104,7 +120,7 @@ describe('navigation model', () => {
     const list = locate('/catalogue-management/products');
     expect(pageActions(list, '/catalogue-management/products').map(action => action.vi)).toEqual(['Nhập từ Excel', 'Thêm sản phẩm']);
     expect(pageActions(locate('/promotion-management/programs'), '/promotion-management/programs').map(action => action.vi)).toEqual(['Tạo chương trình']);
-    expect(pageActions(locate('/operations/admin'), '/operations/admin').map(action => action.vi)).toEqual(['Thêm khung giờ']);
+    expect(pageActions(locate('/operations/admin'), '/operations/admin')).toEqual([]); // the Slots tab adds its own button
   });
 
   it('keeps all three administration sections, Sessions included, under locations and slots', () => {

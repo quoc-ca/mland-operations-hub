@@ -40,6 +40,24 @@ describe('notificationApiClient', () => {
       { method: 'POST' }
     );
 
+    // FR-039 delete draft, FR-040 test send, FR-041 restore default
+    await client.deleteDraftVersion('BOOKING_CONFIRMED', 3);
+    expect(mockRequest).toHaveBeenCalledWith(
+      '/api/v1/notification-templates/BOOKING_CONFIRMED/versions/3',
+      { method: 'DELETE' }
+    );
+    const testBody = { sampleData: { customerName: 'A' } };
+    await client.testSendVersion('BOOKING_CONFIRMED', 3, testBody);
+    expect(mockRequest).toHaveBeenCalledWith(
+      '/api/v1/notification-templates/BOOKING_CONFIRMED/versions/3/test-send',
+      { method: 'POST', body: testBody }
+    );
+    await client.restoreDefaultVersion('BOOKING_CONFIRMED');
+    expect(mockRequest).toHaveBeenCalledWith(
+      '/api/v1/notification-templates/BOOKING_CONFIRMED/restore-default',
+      { method: 'POST' }
+    );
+
     // Preview template
     const previewBody = { versionNumber: 2, sampleData: { customerName: 'A' } };
     await client.previewTemplate('BOOKING_CONFIRMED', previewBody);

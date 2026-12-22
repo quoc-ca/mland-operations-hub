@@ -38,6 +38,10 @@ public class TemplateDefinition {
     @Column(name = "allowed_placeholders", nullable = false, columnDefinition = "TEXT")
     private String allowedPlaceholders;
 
+    /** Highest version number ever given to this template, deleted drafts included (FR-039). */
+    @Column(name = "highest_version_number", nullable = false)
+    private int highestVersionNumber;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 

@@ -1,4 +1,6 @@
-### 2.4 Ring Design Evaluation and Workshop Recommendation
+### 2.4 Ring Design Evaluation and Workshop Recommendation (BF-04)
+
+***Objective***: Tell a Member how difficult a ring design is to make and which workshop package fits it, so the Member can choose a suitable workshop.
 
 ***Trigger***: A Member saves or evaluates a ring design.
 

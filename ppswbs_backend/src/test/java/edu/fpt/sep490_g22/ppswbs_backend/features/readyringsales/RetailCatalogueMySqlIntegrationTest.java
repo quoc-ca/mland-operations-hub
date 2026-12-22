@@ -279,7 +279,8 @@ class RetailCatalogueMySqlIntegrationTest {
         assertThat(paymentIngress.receive(valid).message()).isEqualTo("Already received");
         assertThat(checkouts.findById(order.checkout()).orElseThrow().getPaymentState()).isEqualTo(PaymentState.PAID);
         assertThat(variants.findById(order.variant()).orElseThrow().getRemainingUnsold()).isEqualTo(BigInteger.valueOf(2));
-        assertThat(benefits.findBySourceKindAndSourceRef(SourceKind.RETAIL, order.checkout()).orElseThrow().getEarnState()).isEqualTo(EarnState.GRANTED);
+        assertThat(benefits.findBySourceKindAndSourceRef(SourceKind.RETAIL, order.checkout()).orElseThrow().getEarnState())
+            .as("earned per branch order when handed over (T109)").isEqualTo(EarnState.PENDING);
         assertThat(paymentReconciliation.findByMerchantReference(order.merchant())).isEmpty();
     }
 
@@ -343,7 +344,8 @@ class RetailCatalogueMySqlIntegrationTest {
         }
         assertThat(checkouts.findById(order.checkout()).orElseThrow().getPaymentState()).isEqualTo(PaymentState.PAID);
         assertThat(variants.findById(order.variant()).orElseThrow().getRemainingUnsold()).isEqualTo(BigInteger.valueOf(2));
-        assertThat(benefits.findBySourceKindAndSourceRef(SourceKind.RETAIL, order.checkout()).orElseThrow().getEarnState()).isEqualTo(EarnState.GRANTED);
+        assertThat(benefits.findBySourceKindAndSourceRef(SourceKind.RETAIL, order.checkout()).orElseThrow().getEarnState())
+            .as("earned per branch order when handed over (T109)").isEqualTo(EarnState.PENDING);
     }
 
     private String randomProviderTransaction() {
@@ -807,7 +809,7 @@ class RetailCatalogueMySqlIntegrationTest {
         BigInteger held = transaction.execute(status -> guard.readSnapshots(List.of(variant), Instant.now()).get(variant).heldQuantity());
         assertThat(held).isZero();
         var benefit = benefits.findBySourceKindAndSourceRef(SourceKind.RETAIL, accepted.id()).orElseThrow();
-        assertThat(benefit.getEarnState()).isEqualTo(EarnState.GRANTED);
+        assertThat(benefit.getEarnState()).as("earned per branch order when handed over (T109)").isEqualTo(EarnState.PENDING);
         assertThat(benefit.getVoucherState()).isEqualTo(ComponentState.CONSUMED);
         assertThat(benefit.getPointsState()).isEqualTo(ComponentState.CONSUMED);
         assertThat(wallets.findById(member).orElseThrow().getHeldPoints()).isZero();

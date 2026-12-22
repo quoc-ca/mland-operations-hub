@@ -16,9 +16,14 @@ public class MlandRemedyAutoRefundScheduler {
 
     private final TicketMlandRemedyService remedyService;
     private final CancellationHandoffCompletionService handoffCompletion;
+    private final edu.fpt.sep490_g22.ppswbs_backend.common.SchedulerLockService locks;
 
     @Scheduled(fixedDelayString = "${workshop.settlement.remedy-auto-refund-interval-ms:60000}")
     public void scanAndDefaultUnansweredRemedies() {
+        locks.runLocked("settlement.remedy-auto-refund", java.time.Duration.ofMinutes(10), this::sweep);
+    }
+
+    private void sweep() {
         try {
             int count = remedyService.processUnansweredRemedies();
             if (count > 0) {

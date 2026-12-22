@@ -1,7 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render as rtlRender, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
+import { I18nProvider } from '../../../shared/i18n/I18nProvider';
+
+const render = (ui: React.ReactElement) => rtlRender(<I18nProvider initialLanguage="vi">{ui}</I18nProvider>);
 import {
   normalizePhoneNumber,
   validatePhoneNumber,
@@ -17,17 +20,16 @@ const mockAddresses: AddressResponse[] = [
     id: 1,
     recipientName: 'Nguyễn Văn Sơn',
     phoneNumber: '0912345678',
-    provinceId: '01',
+    provinceCode: '01',
     provinceName: 'Thành phố Hà Nội',
-    districtId: '001',
-    districtName: 'Quận Ba Đình',
-    wardId: '00001',
-    wardName: 'Phường Phúc Xá',
-    hamletId: null,
-    hamletName: null,
+    communeCode: '00004',
+    communeName: 'Phường Ba Đình',
+    communeType: 'WARD',
     detailAddress: 'Số 10, Ngõ 5 Phố Nghĩa Dũng',
+    directoryVersion: 'VN-2026-V2',
     addressType: 'HOME',
     isDefault: true,
+    version: 0,
     createdAt: '2026-11-01T10:00:00Z',
     updatedAt: '2026-11-01T10:00:00Z',
   },
@@ -35,17 +37,16 @@ const mockAddresses: AddressResponse[] = [
     id: 2,
     recipientName: 'Công ty Cổ phần Mland',
     phoneNumber: '0987654321',
-    provinceId: '79',
+    provinceCode: '79',
     provinceName: 'Thành phố Hồ Chí Minh',
-    districtId: '760',
-    districtName: 'Quận 1',
-    wardId: '26734',
-    wardName: 'Phường Bến Nghé',
-    hamletId: null,
-    hamletName: 'Tòa nhà Landmark',
+    communeCode: '25747',
+    communeName: 'Phường Thủ Dầu Một',
+    communeType: 'WARD',
     detailAddress: 'Tầng 15, Số 2 Lê Duẩn',
+    directoryVersion: 'VN-2026-V2',
     addressType: 'OFFICE',
     isDefault: false,
+    version: 0,
     createdAt: '2026-11-02T14:30:00Z',
     updatedAt: '2026-11-02T14:30:00Z',
   },
@@ -252,13 +253,12 @@ describe('FE-001 Member Shipping Address Book (US6 / WF-09)', () => {
         id: i + 1,
         recipientName: `Người nhận ${i + 1}`,
         phoneNumber: '0912345678',
-        provinceId: '01',
-        provinceName: 'Hà Nội',
-        districtId: '001',
-        districtName: 'Ba Đình',
-        wardId: '00001',
-        wardName: 'Phúc Xá',
+        provinceCode: '01',
+        provinceName: 'Thành phố Hà Nội',
+        communeCode: '00004',
+        communeName: 'Phường Ba Đình',
         detailAddress: `Số ${i + 1}`,
+        directoryVersion: 'VN-2026-V2',
         addressType: 'HOME' as const,
         isDefault: i === 0,
         createdAt: '2026-11-01',
@@ -349,16 +349,15 @@ describe('FE-001 Member Shipping Address Book (US6 / WF-09)', () => {
       fireEvent.click(submitBtn);
 
       await waitFor(() => {
-        expect(onSaveMock).toHaveBeenCalledWith(
-          expect.objectContaining({
-            recipientName: 'Trần Thị B',
-            phoneNumber: '0987654321', // Normalized per FR-040!
-            provinceCode: '01',
-            communeCode: '00001',
-            detailAddress: 'Số 15 Phố Quán Thánh',
-            addressType: 'HOME',
-          })
-        );
+        expect(onSaveMock).toHaveBeenCalledWith({
+          recipientName: 'Trần Thị B',
+          phoneNumber: '0987654321', // Normalized per FR-040!
+          provinceCode: '01',
+          communeCode: '00001',
+          detailAddress: 'Số 15 Phố Quán Thánh',
+          addressType: 'HOME',
+          isDefault: false,
+        });
       });
       expect(onCloseMock).toHaveBeenCalled();
     });
@@ -466,6 +465,40 @@ describe('FE-001 Member Shipping Address Book (US6 / WF-09)', () => {
       }) as HTMLInputElement;
       expect(checkbox.checked).toBe(true);
       expect(checkbox).toBeDisabled();
+    });
+
+    it('reads canonical provinceCode/communeCode on edit without legacy provinceId/wardId fallbacks (T137 / VN-2026-V2)', async () => {
+      vi.spyOn(addressApiClient, 'listProvinces').mockResolvedValue([
+        { id: '01', name: 'Thành phố Hà Nội', code: '01' },
+      ]);
+      const communeSpy = vi.spyOn(addressApiClient, 'listCommunes').mockResolvedValue([
+        { id: '00004', name: 'Phường Ba Đình', code: '00004' },
+      ]);
+
+      const legacyOnlyAddress = {
+        ...mockAddresses[0],
+        provinceCode: '',
+        communeCode: '',
+        provinceId: '79',
+        wardId: '26734',
+      } as unknown as AddressResponse;
+
+      render(
+        <AddressModal
+          isOpen={true}
+          onClose={vi.fn()}
+          onSave={vi.fn()}
+          initialAddress={legacyOnlyAddress}
+          isFirstAddress={false}
+        />
+      );
+
+      const provinceSelect = (await screen.findByLabelText(/Tỉnh \/ Thành phố/i)) as HTMLSelectElement;
+      const communeSelect = screen.getByLabelText(/Phường \/ Xã \/ Khu vực đặc thù/i) as HTMLSelectElement;
+
+      expect(provinceSelect.value).toBe('');
+      expect(communeSelect.value).toBe('');
+      expect(communeSpy).not.toHaveBeenCalled();
     });
   });
 });

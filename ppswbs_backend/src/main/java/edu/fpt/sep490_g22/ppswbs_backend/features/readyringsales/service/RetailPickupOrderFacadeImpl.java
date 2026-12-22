@@ -17,15 +17,20 @@ public class RetailPickupOrderFacadeImpl implements RetailPickupOrderFacade {
     @Override public PickupOrder lock(String orderId) { return view(require(orderId)); }
     @Override public PickupOrder markPrepared(String orderId) {
         RetailOrder order = require(orderId);
-        if (!"PAID".equals(order.getPaymentState().name()) || !"PICKUP".equals(order.getFulfilmentMethod())
-            || order.isPickupReadyConfirmed() || "PICKED_UP".equals(order.getFulfilmentState())) throw new RetailPickupException(RetailPickupException.Reason.INVALID_STATE);
-        order.markPickupReady();
+        if (!"PAID".equals(order.getPaymentState().name()) || !order.isPickup()
+            || order.isPickupReadyConfirmed() || "PICKED_UP".equals(order.getFulfilmentState())
+            || order.isCancelledAfterPayment()) throw new RetailPickupException(RetailPickupException.Reason.INVALID_STATE);
+        java.time.Instant now = java.time.Instant.now();
+        order.markPickupReady(now); // FR-08-095: the ready time in the Member's journey
+        order.startPickupDeadline(now); // FR-08-069
         return view(order);
     }
     @Override public PickupOrder markHandedOver(String orderId) {
         RetailOrder order = require(orderId);
-        if (!"PAID".equals(order.getPaymentState().name()) || !"PICKUP".equals(order.getFulfilmentMethod())
-            || !order.isPickupReadyConfirmed() || !"READY_FOR_PICKUP".equals(order.getFulfilmentState())) throw new RetailPickupException(RetailPickupException.Reason.INVALID_STATE);
+        if (!"PAID".equals(order.getPaymentState().name()) || !order.isPickup()
+            || !order.isPickupReadyConfirmed() || !"READY_FOR_PICKUP".equals(order.getFulfilmentState())
+            // FR-08-069: cancelled at the deadline, never handed over afterwards.
+            || order.isCancelledAfterPayment()) throw new RetailPickupException(RetailPickupException.Reason.INVALID_STATE);
         order.markPickedUp();
         return view(order);
     }

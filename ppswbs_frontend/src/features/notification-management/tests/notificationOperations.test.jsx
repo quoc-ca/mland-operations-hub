@@ -1,7 +1,13 @@
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render as rtlRender, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
+import { I18nProvider } from '../../../shared/i18n/I18nProvider';
+
+const render = (ui, options) => rtlRender(ui, {
+  wrapper: ({ children }) => <I18nProvider initialLanguage="vi">{children}</I18nProvider>,
+  ...options,
+});
 import NotificationRequestListPage from '../ui/NotificationRequestListPage';
 import NotificationRequestDetailDrawer from '../ui/NotificationRequestDetailDrawer';
 import ResendConfirmationModal from '../ui/ResendConfirmationModal';

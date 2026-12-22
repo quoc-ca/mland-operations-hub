@@ -45,6 +45,16 @@ public class CustomOrderPaymentContext {
     @Column(name = "address_snapshot_json", columnDefinition = "TEXT")
     private String addressSnapshotJson;
 
+    @Column(name = "fulfilment_method", nullable = false, length = 24)
+    @Builder.Default
+    private String fulfilmentMethod = "SHOP_DELIVERY";
+
+    @Column(name = "delivery_window", length = 16)
+    private String deliveryWindow;
+
+    @Column(name = "pickup_location_id")
+    private Long pickupLocationId;
+
     @Column(name = "currency", nullable = false, length = 3)
     @Builder.Default
     private String currency = "VND";

@@ -1,12 +1,22 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render as rtlRender, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
+import { I18nProvider } from '../../../shared/i18n/I18nProvider';
+
+const render = (ui: React.ReactElement) => rtlRender(<I18nProvider initialLanguage="vi">{ui}</I18nProvider>);
 import AuthPage from '../components/AuthPage';
 import ProfilePage from '../components/ProfilePage';
 import { firebaseAuthClient } from '../auth/FirebaseAuthClient';
 import { accountManagementApiClient } from '../api/AccountManagementApiClient';
 import type { User } from 'firebase/auth';
+
+// 015's Privacy section has its own tests (personalization.test.jsx) and needs the app's AuthProvider.
+// Plain stand-ins (no importOriginal: loading the real module pulls in other features and the mock was skipped).
+vi.mock('../../personalization', () => ({
+  PrivacySettingsSection: () => null,
+  markInteractiveSignIn: () => {},
+}));
 
 const mockNavigate = vi.fn();
 vi.mock('react-router', async () => {

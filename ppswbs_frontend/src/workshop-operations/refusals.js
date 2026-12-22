@@ -45,12 +45,12 @@ export const adminErrorMessages = {
   vi: {
     'error.DUPLICATE_SESSION': 'Đã có ca ở chi nhánh, ngày và khung giờ này. Chọn ngày hoặc khung giờ khác.',
     'error.SLOT_OVERLAP_CONFLICT': 'Khung giờ này trùng giờ với một khung giờ đang hoạt động của chi nhánh. Chọn giờ khác hoặc ngừng khung giờ cũ.',
-    'error.VALIDATION_ERROR': 'Dữ liệu chưa hợp lệ. Kiểm tra: ca mới phải bắt đầu trong tương lai và trong vòng 90 ngày, sức chứa từ 1, chi nhánh và khung giờ đang hoạt động, giờ bắt đầu trước giờ kết thúc.',
+    'error.VALIDATION_ERROR': 'Dữ liệu chưa hợp lệ. Kiểm tra: ca mới phải bắt đầu trong tương lai và trong vòng 365 ngày, sức chứa từ 1, chi nhánh và khung giờ đang hoạt động, giờ bắt đầu trước giờ kết thúc.',
   },
   en: {
     'error.DUPLICATE_SESSION': 'A session already exists for this location, date and slot. Choose another date or slot.',
     'error.SLOT_OVERLAP_CONFLICT': 'This time overlaps an active slot of the location. Choose another time or deactivate the old slot.',
-    'error.VALIDATION_ERROR': 'The data is not valid. Check: a new session starts in the future and within 90 days, capacity is at least 1, the location and slot are active, and the start is before the end.',
+    'error.VALIDATION_ERROR': 'The data is not valid. Check: a new session starts in the future and within 365 days, capacity is at least 1, the location and slot are active, and the start is before the end.',
   },
 };
 

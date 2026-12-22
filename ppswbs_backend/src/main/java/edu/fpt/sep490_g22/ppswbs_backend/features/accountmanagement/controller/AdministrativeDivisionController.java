@@ -31,18 +31,4 @@ public class AdministrativeDivisionController {
     public ResponseEntity<List<AdministrativeDivisionResponse>> listProvincesAlias() {
         return listProvinces();
     }
-
-    @GetMapping("/api/v1/addresses/districts")
-    public ResponseEntity<List<AdministrativeDivisionResponse>> listDistrictsAlias(
-        @RequestParam(name = "provinceId", required = false) String provinceId
-    ) {
-        return ResponseEntity.ok(List.of());
-    }
-
-    @GetMapping("/api/v1/addresses/wards")
-    public ResponseEntity<List<AdministrativeDivisionResponse>> listWardsAlias(
-        @RequestParam(name = "districtId", required = false) String districtId
-    ) {
-        return ResponseEntity.ok(List.of());
-    }
 }

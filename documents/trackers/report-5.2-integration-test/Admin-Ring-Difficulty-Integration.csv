@@ -1,0 +1,12 @@
+,,,,,,,,,,,,,,
+Feature,009 Admin Ring Difficulty Policy (3D factors & V235 models),,,,,,,,,,,,,
+Test requirement,Verify AdminRingDifficultyControllerMockMvcTest & AdminRingDifficultyIntegrationTest on V235 3D factors and STD-3D-MULTI-SECTOR.,,,,,,,,,,,,,
+Number of TCs,2,,,,,,,,,,,,,
+Testing Round,Passed,Failed,Pending,N/A,,,,,,,,,,
+Round 1,0,0,2,0,,,,,,,,,,
+Round 2,0,0,0,2,,,,,,,,,,
+Round 3,0,0,0,2,,,,,,,,,,
+,,,,,,,,,,,,,,
+Test Case ID,Test Case Description,Test Case Procedure,Expected Results,Pre-conditions,Round 1,Test date,Tester,Round 2,Test date,Tester,Round 3,Test date,Tester,Note
+RD_CFG_IT01,[NEW 2026-12-13] Preview candidate 3D difficulty policy & block MODEL_TOO_RISKY,1. Call POST /api/v1/admin/ring-difficulty-policy/preview with valid & excessive risk weights,200 preview impact for valid weights; 422 MODEL_TOO_RISKY when total risk >= 10,Spring test context; Admin actor; V235 seeded ring models,Pending,,SonPNT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: ITC-009-001 (AdminRingDifficultyControllerMockMvcTest)
+RD_CFG_IT02,[NEW 2026-12-13] Publish immutable 3D difficulty policy version on MySQL,1. Preview then confirm publish with version & proof token,New active policy version persisted; historical saved designs keep old evaluation snapshot,Spring test context; Admin actor; V235 seeded ring models,Pending,,SonPNT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: ITC-009-001 (AdminRingDifficultyIntegrationTest)

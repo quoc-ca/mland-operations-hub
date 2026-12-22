@@ -1,9 +1,5 @@
 ### 3.8 UC-15 View Ticket Folio
 
-#### UC Name
-
-UC-15 View Ticket Folio
-
 #### Primary Actors
 
 Guest, Member, Staff, Manager
@@ -46,9 +42,10 @@ As a ticket owner, assigned Staff member or Manager, I want to view the bill, ad
 
 ***Step 2.2 Staff or Manager Opens the Folio***
 
-1. The Staff or Manager opens the ticket from the session roster or the settlement workspace.
+1. The Staff or Manager opens the ticket from the session roster or the waiting bill list, or enters its code.
 2. The system shows the operator view of the folio.
-3. The use case continues at step 3.
+3. The system also shows a Manager the add-ons sold at the ticket's previous location.
+4. The use case continues at step 3.
 
 ***Step 3.1 Guest Code or Contact Does Not Match***
 
@@ -77,4 +74,4 @@ As a ticket owner, assigned Staff member or Manager, I want to view the bill, ad
 
 #### Business Rule
 
-BR-125, BR-102, BR-103
+BR-102, BR-103, BR-125

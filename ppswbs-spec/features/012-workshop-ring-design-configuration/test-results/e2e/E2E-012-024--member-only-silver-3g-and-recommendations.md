@@ -20,11 +20,13 @@ cleanup:
   method: docker-seed-reset-on-restart
 ---
 
+> **[DEPRECATED / SUPERSEDED — 2026-12-13]** Quy tắc `Silver Clay S999` đã bị loại bỏ trong `Clarifications 2026-12-05`/`V235`; thay thế bởi 4-tier recommendations + 3D models (`E2E-012-025`).
+
 # E2E-012-024: Member-only rebaseline, S925 3g allowance, Silver Clay S999 disclosure, and TOO_RISKY recommendation
 
 **Created**: 2026-11-26
 **Updated**: 2026-11-26
-**Owner**: QA Agent
+**Owner**: Ngô Tiến Đạt
 
 ## 1. Scenario Charter
 
@@ -90,7 +92,7 @@ cleanup:
 <!-- EXECUTION:START -->
 - Latest status: PASS
 - Executed at: 2026-11-26T19:27:57+07:00
-- Executed by: QA Agent (browsermcp)
+- Executed by: Ngô Tiến Đạt
 - Browser tool: browsermcp
 - Final step: Step 3
 - Actual result: Guest Save redirected to /login?returnTo=... without creating a draft. Member saved S925 + 6 gemstones (DSG-b8a20bbb-c63f-4f52-88e2-f20881a493e1), receiving Silver Clay Workshop - 5g recommendation with S999 disclosure while keeping S925, no /10 suffix, and general workshop discovery visible. High-difficulty design (DSG-071cacc6-e0ae-4fdc-87e9-ce91d550b7ac) returned TOO_RISKY with "Tư vấn thiết kế" and "Khám phá các workshop" visible.

@@ -1,9 +1,9 @@
 # Feature-011 — Review Management
 
 Date created: 2026-11-03
-Date updated: 2026-11-28
+Date updated: 2026-12-11
 Author: Ngô Tiến Đạt
-Last updated by: Hồ Hoàng Quốc
+Last updated by: Ngô Tiến Đạt
 
 Status: `PUBLIC-READ / MEMBER-WRITE REBASELINE — IMPLEMENTATION PLAN REQUIRED`
 
@@ -76,8 +76,12 @@ REMOVED ──terminal──> REMOVED
 ```
 
 - Rating is an integer from 1 to 5; text is optional and at most 2,000 chars.
-- Photo rules remain those already approved by the backend contract; no new
-  Guest path is created by this rebaseline.
+- **Photo storage & Cloudinary compliance (updated 2026-12-11):**
+  - Review photos must be uploaded beforehand via `POST /api/v1/reviews/media` (Member-only, `Idempotency-Key` UUID, JPEG/PNG/WebP) to Cloudinary (`type=authenticated` via `002` `SharedMediaFacade`).
+  - `POST /api/v1/reviews` and `PATCH /api/v1/reviews/{reviewId}` accept only canonical `/api/v1/reviews/media/{mediaId}` (or `/api/v1/reviews/{reviewId}/media/{mediaId}`) references; any new `data:image/...` base64 payload is rejected (`400`/`422`).
+  - Existing legacy `data:image/...` rows in DB remain readable (dual-read fallback) without blocking display.
+  - Reading a review photo via `GET /api/v1/reviews/{reviewId}/media/{mediaId}` enforces review visibility: `PUBLIC` review photos are readable by Guest/all (`Cache-Control: no-store`, `X-Content-Type-Options: nosniff`); `HIDDEN` and `REMOVED` review photos are accessible only to the owning `MEMBER`, `STAFF`, or `MANAGER` (`401` Guest, `403` `ADMIN` or non-owner Member).
+  - Storage dependency failures fail closed with HTTP `503`.
 - Owner edit never changes `PUBLIC` to a pending state.
 - `REMOVED` is a soft state; history is never hard-deleted.
 - Only `PUBLIC` reviews contribute to lists and aggregates.
@@ -90,7 +94,9 @@ REMOVED ──terminal──> REMOVED
 ```text
 GET   /api/v1/reviews
 GET   /api/v1/reviews/{reviewId}
+GET   /api/v1/reviews/{reviewId}/media/{mediaId}  # PUBLIC -> all; HIDDEN/REMOVED -> Owner/Staff/Manager
 GET   /api/v1/reviews/eligible-sources       # Member only
+POST  /api/v1/reviews/media                  # Member only (multipart -> Cloudinary SharedMediaFacade)
 POST  /api/v1/reviews                       # Member only
 PATCH /api/v1/reviews/{reviewId}             # Member owner only
 PATCH /api/v1/reviews/{reviewId}/visibility  # Staff/Manager only
@@ -119,6 +125,15 @@ Loading, empty, validation, forbidden, duplicate, stale-version, conflict and
 retry states must be represented in the approved locale without mixed-language
 or mojibake text.
 
+On the home page `/` (Laptop redesign baseline 2026-12-03), a public review
+teaser section displays up to 3 randomly selected `PUBLIC` reviews (masked
+display name, 1–5 rating, review text; clicking a card opens
+`/reviews/:reviewId`, and `"Xem thêm"` navigates to `/reviews`). While loading,
+a loader is shown; if 0 `PUBLIC` reviews exist, the section shows `"Hãy là những
+người đánh giá đầu tiên"`; if 1–2 exist, it shows those 1–2 cards; if loading
+exceeds 15 seconds without data, it displays `"Hiện chưa lấy được reviews"` with
+a Retry button.
+
 ## 7. Privacy and non-goals
 
 Feature-011 does not review branches, import/write Google reviews, moderate with
@@ -141,6 +156,7 @@ is allowed.
 8. Admin cannot make business moderation or reply decisions.
 9. Public list and aggregates exclude `HIDDEN` and `REMOVED` reviews.
 10. Public output never exposes private identity or transaction references.
+11. Home page `/` teaser shows a loader while fetching, `"Hãy là những người đánh giá đầu tiên"` when 0 `PUBLIC` reviews exist, up to 3 random `PUBLIC` review cards linking to `/reviews/:reviewId`, `"Hiện chưa lấy được reviews"` + Retry after 15s timeout, and `"Xem thêm"` linking to `/reviews`.
 
 ## 9. Technical Projection for Admin & Audit (C7 Compliance)
 

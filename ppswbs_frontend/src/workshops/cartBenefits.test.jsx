@@ -15,8 +15,8 @@ const PACKAGE = {
   maxParticipants: 4,
 };
 const BOOK = `/workshops/5/book?locationId=2&session=${SESSION_ONE}&participants=1`;
-const start = new Date(Date.now() + 5 * 24 * 3600 * 1000).toISOString();
-const end = new Date(Date.now() + 5 * 24 * 3600 * 1000 + 7200 * 1000).toISOString();
+const start = new Date(Date.now() + 2 * 24 * 3600 * 1000).toISOString();
+const end = new Date(Date.now() + 2 * 24 * 3600 * 1000 + 7200 * 1000).toISOString();
 
 const quote = (overrides = {}) => ({
   quoteRef: 'quote-ref-1',
@@ -84,7 +84,7 @@ describe('003.1 FR-033/FR-034 cart benefits of a Member', () => {
     renderRoutes(workshopRoutes, { path: BOOK, session: fakeSession('signed-in') });
 
     // The checkout quotes the chosen line on arrival; the point cap only exists once that quote is there.
-    await screen.findByText('Báo giá đặt ngay');
+    await screen.findByText('Xác nhận vé');
     expect(calls.filter(item => item.path === '/api/v1/workshop-cart-quotes')).toHaveLength(1);
 
     expect(await screen.findByText(/Dùng 5.000 điểm cho giỏ này/)).toBeInTheDocument();
@@ -98,7 +98,8 @@ describe('003.1 FR-033/FR-034 cart benefits of a Member', () => {
       expect(quoteCalls).toHaveLength(2);
       expect(quoteCalls[1].body.benefitSelection).toEqual({ choice: 'NONE', voucherCode: null, requestedPoints: '5000' });
     });
-    expect(await screen.findByText(/Giảm bằng 5.000 điểm/)).toBeInTheDocument();
+    // The booking page shows the points row once, in the shared breakdown under "Xác nhận vé".
+    expect(await screen.findByText('Điểm thưởng (5.000 điểm)')).toBeInTheDocument();
   });
 
   it('keeps the switch off when the quote allows fewer points than the minimum', async () => {
@@ -106,7 +107,7 @@ describe('003.1 FR-033/FR-034 cart benefits of a Member', () => {
     mockFetch(memberHandlers(json(201, quote({ maxPoints: 40, minRedeemPoints: 100 }))));
     renderRoutes(workshopRoutes, { path: BOOK, session: fakeSession('signed-in') });
 
-    await screen.findByText('Báo giá đặt ngay');
+    await screen.findByText('Xác nhận vé');
 
     expect(await screen.findByText(/Cần tối thiểu 100 điểm để sử dụng/)).toBeInTheDocument();
     expect(screen.getByRole('switch', { name: /Dùng điểm thành viên/i })).toBeDisabled();
@@ -167,7 +168,7 @@ describe('003.1 FR-033/FR-034 cart benefits of a Member', () => {
     });
     renderRoutes(workshopRoutes, { path: BOOK, session: fakeSession('signed-in') });
 
-    await screen.findByText('Báo giá đặt ngay');
+    await screen.findByText('Xác nhận vé');
     await user.click(screen.getByRole('button', { name: /Voucher MLAND/i }));
     const dialog = await screen.findByRole('dialog', { name: 'Chọn voucher' });
 
@@ -190,7 +191,7 @@ describe('003.1 FR-033/FR-034 cart benefits of a Member', () => {
     await user.click(await screen.findByRole('checkbox', { name: 'Chọn tất cả các dòng' })); // nothing is ticked when the cart opens
 
     expect(await screen.findByRole('button', { name: /Voucher MLAND/i })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Xem báo giá và đặt chỗ' }));
+    await user.click(screen.getByRole('button', { name: 'Chốt thông tin thanh toán' }));
 
     await waitFor(() => {
       const quoteCall = calls.filter(item => item.path === '/api/v1/workshop-cart-quotes').at(-1);
@@ -211,8 +212,8 @@ describe('003.1 cart line selection (Shopee-style)', () => {
     renderRoutes(workshopRoutes, { path: '/workshop-booking/cart', session: fakeSession('signed-in') });
 
     await user.click(await screen.findByRole('checkbox', { name: 'Chọn dòng 1' }));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Xem báo giá và đặt chỗ' })).toBeEnabled());
-    await user.click(screen.getByRole('button', { name: 'Xem báo giá và đặt chỗ' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Chốt thông tin thanh toán' })).toBeEnabled());
+    await user.click(screen.getByRole('button', { name: 'Chốt thông tin thanh toán' }));
 
     await waitFor(() => {
       const quoteCall = calls.filter(item => item.path === '/api/v1/workshop-cart-quotes').at(-1);
@@ -222,7 +223,7 @@ describe('003.1 cart line selection (Shopee-style)', () => {
   });
 });
 
-describe('003.1 cart "Xem báo giá và đặt chỗ" reuses the auto-picked quote', () => {
+describe('003.1 cart "Chốt thông tin thanh toán" reuses the auto-picked quote', () => {
   it('opens the confirmation without quoting again while the preview is still valid', async () => {
     const user = userEvent.setup();
     const calls = mockFetch(memberHandlers(json(201, quote())));
@@ -230,10 +231,10 @@ describe('003.1 cart "Xem báo giá và đặt chỗ" reuses the auto-picked quo
     renderRoutes(workshopRoutes, { path: '/workshop-booking/cart', session: fakeSession('signed-in') });
 
     await user.click(await screen.findByRole('checkbox', { name: 'Chọn tất cả các dòng' })); // nothing is ticked when the cart opens
-    await screen.findByText(/Tổng sau ưu đãi/);
+    await screen.findByText(/Tổng sau ưu đãi \(/); // the cart footer total: the preview has arrived
     const quoteCount = () => calls.filter(item => item.path === '/api/v1/workshop-cart-quotes').length;
     const before = quoteCount();
-    await user.click(screen.getByRole('button', { name: 'Xem báo giá và đặt chỗ' }));
+    await user.click(screen.getByRole('button', { name: 'Chốt thông tin thanh toán' }));
 
     expect((await screen.findAllByText(/liên hệ/i)).length).toBeGreaterThan(0);
     expect(quoteCount()).toBe(before);
@@ -244,16 +245,67 @@ describe('003.1 a typed voucher the quote does not apply', () => {
   it('is not shown as applied in the voucher row', async () => {
     const user = userEvent.setup();
     clearCart();
-    mockFetch(memberHandlers(call => json(201, call.body?.benefitSelection?.voucherCode
+    const calls = mockFetch(memberHandlers(call => json(201, call.body?.benefitSelection?.voucherCode
       ? quote({ reasons: ['This voucher has no uses left.'] }) : quote())));
     renderRoutes(workshopRoutes, { path: BOOK, session: fakeSession('signed-in') });
 
-    await screen.findByText('Báo giá đặt ngay');
+    await screen.findByText('Xác nhận vé');
     await user.click(screen.getByRole('button', { name: /Voucher MLAND/i }));
     await user.type(screen.getByPlaceholderText(/mã/i), 'USEDUP');
+    await user.click(screen.getByRole('button', { name: 'Tìm mã' }));
+    expect(await screen.findByText(/Mã USEDUP không có trong danh sách đề xuất/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Áp dụng' }));
 
-    const row = await screen.findByRole('button', { name: /USEDUP · Chưa áp dụng được/ });
+    // The server is asked about a code outside the list; only its answer says the voucher does not apply.
+    await waitFor(() => expect(calls.some(call => call.body?.benefitSelection?.voucherCode === 'USEDUP')).toBe(true));
+    const row = await screen.findByRole('button', { name: /Voucher MLAND/i });
     expect(row.querySelector('.benefit-applied')).toBeNull();
+  });
+});
+
+describe('003.1 FR-031 a voucher that ends between the quote and the confirmation', () => {
+  it.each(['cart', 'direct booking'])('drops it, shows the new amount and lets the customer confirm again (%s)', async screenName => {
+    const user = userEvent.setup();
+    clearCart();
+    let ended = false;
+    const calls = mockFetch({
+      ...memberHandlers(call => {
+        const applied = !ended && call.body?.benefitSelection?.voucherCode === 'ENDING';
+        return json(201, quote({
+          quoteRef: `${ended ? 'new' : 'old'}-${applied ? 'voucher' : 'plain'}-${call.body.benefitSelection.choice}`,
+          maxPoints: 0,
+          voucherDiscountVnd: applied ? 50000 : 0,
+          finalTotalVnd: applied ? 450000 : 500000,
+        }));
+      }),
+      'GET /api/v1/members/me/saved-vouchers': json(200, { items: [{ availability: 'ACTIVE', promotion: { code: 'ENDING', name: 'Sắp hết hạn', scope: 'WORKSHOP' } }] }),
+      'POST /api/v1/workshop-booking-groups': () => {
+        ended = true;
+        return json(409, { code: 'QUOTE_CHANGED', detail: 'The benefit of this cart changed since the quote' });
+      },
+    });
+    if (screenName === 'cart') {
+      addCartLine({ packageId: 5, packageName: 'Gói A', pricePerParticipantVnd: 500000, sessionReferences: [SESSION_ONE], participantCount: 1 });
+      renderRoutes(workshopRoutes, { path: '/workshop-booking/cart', session: fakeSession('signed-in') });
+      await user.click(await screen.findByRole('checkbox', { name: 'Chọn tất cả các dòng' }));
+      await screen.findByText(/Tổng sau ưu đãi \(/); // the cart footer total: the preview has arrived
+      await user.click(screen.getByRole('button', { name: 'Chốt thông tin thanh toán' }));
+    } else {
+      renderRoutes(workshopRoutes, { path: BOOK, session: fakeSession('signed-in') });
+    }
+    const bookings = () => calls.filter(item => item.path === '/api/v1/workshop-booking-groups');
+    const confirmButton = () => screen.findByRole('button', { name: 'Xác nhận và giữ chỗ' });
+
+    await waitFor(async () => expect(await confirmButton()).toBeEnabled());
+    await user.click(await confirmButton());
+
+    expect(await screen.findByText(/Giá hoặc ưu đãi đã thay đổi/)).toBeInTheDocument();
+    expect(bookings()).toHaveLength(1); // the new amount is never confirmed on the customer's behalf
+    expect(bookings()[0].body.quoteRef).toBe('old-voucher-VOUCHER');
+
+    await waitFor(async () => expect(await confirmButton()).toBeEnabled());
+    await user.click(await confirmButton());
+    await waitFor(() => expect(bookings()).toHaveLength(2));
+    expect(bookings()[1].body.quoteRef).toBe('new-plain-NONE');
   });
 });

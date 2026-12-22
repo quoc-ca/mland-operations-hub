@@ -1,11 +1,11 @@
 # Feature-012 Plan — Member Ring Design and Admin Difficulty Policy Rebaseline
 
 **Date created**: 2026-11-26
-**Date updated**: 2026-11-30
+**Date updated**: 2026-12-08
 **Author**: Phan Sơn
 **Last updated by**: Phan Sơn
 
-**Status:** DRAFT/PROPOSED; requires Tech Lead contract, migration and visual approval.
+**Status:** APPROVED FOR IMPLEMENTATION (2026-11-26 Admin difficulty rebaseline approved by Ngô Tiến Đạt; 2026-12-08 Phase 11 Manager Suggested-Model CRUD approved by Phan Sơn).
 
 ## Objective and ownership
 
@@ -106,3 +106,24 @@ idempotency and authorization. A static check of the 12 seed models found all
 this is not runtime verification. The current code and historical test results
 are evidence of existing behavior only. Artisan ratings are a later
 calibration input; no accuracy improvement is asserted by this release.
+
+## Manager Suggested-Model CRUD Extension (Approved 2026-12-08)
+
+- **Scope**: Extend `ringdesignconfiguration` so an active **Manager** performs full CRUD on `ring_catalogue_models` via [manager-ring-models.openapi.yaml](contracts/manager-ring-models.openapi.yaml) under the `products/ring-models` tab (`014`), while Admin retains exclusive control over difficulty policy parameters (`009`/`012` §4.1).
+- **Concurrency & Real-time Lock**: Replace silent concurrent overwrites with an explicit **Confirm Edit** pessimistic lock (`edit_status = UPDATING`, `locked_by` Manager ID, no TTL), broadcasted via **SSE** (`SseEmitter`) to other Managers, with working-draft auto-save (`pending_draft_json`) so closing the browser mid-edit preserves edits and keeps the lock while public customer reads continue serving the last saved active configuration.
+- **Media & Migration**: Append-only migration (`V220__ring_model_manager_crud.sql` after `016`'s `V219`, plus append-only `render_mode` / `default_3d_config_json` support) adds `render_mode` (default `'2D'`, immutable), `default_3d_config_json`, `image_media_id`, `edit_status`, `locked_by`, `locked_by_name`, `locked_at`, `pending_draft_json`, and `ring_catalogue_model_audit_events`. Existing seeded `img_url` values migrate to `002` `SharedMediaFacade` (`ownerModule = "ringdesignconfiguration"`) where matching `catalogue_media_objects` exist, or set `image_media_id = NULL` and `is_active = FALSE` on unseeded/empty DBs (never fabricating fake mock UUIDs). No fake 3D models are seeded in Flyway. `MOD-WS-TRON-TRON-LAZER` is deactivated (`is_active = FALSE`) in DB, and static frontend `SUGGESTED_RING_MODELS` (`suggestedModels.js`) is retired.
+- **Validation & 3D Suggested Models (Proposed 2026-12-12)**: Server auto-evaluates difficulty/price at default size `8` (`1.8mm`/`3.5mm` locked for both 2D and 3D presets; `3D` also validates `sectorCount` `1..8`, `profileShape`/`surfaceTexture`, and `>= 5.0mm` gemstone spacing via `RingSurfaceMath3d`), enforces `012` component limits (`≤ 10` gemstones, `maxQuantity`, valid placements), runs `SharedMediaFacade.upload(...)` non-transactionally with UUID `Idempotency-Key` before transactional `attachOwned` (for `3D`, FE auto-captures WebGL canvas on explicit Save only, not on 30s draft auto-save), allows Inactive Draft saves without image (including `503` upload fallback on 3D draft) or with unscored/`TOO_RISKY` status, and requires image + valid score `<= TOO_RISKY` for `isActive = TRUE`. Suggested models carry no `packageReference`, and `CreateDesignRequest` (`PUBLISHED_MODEL`) enforces `renderMode` parity between model and customer design.
+- **Difficulty-Tier Recommendation Mapping (Updated 2026-12-12)**: Retire Admin `waxAbove` / `silverClayGemstonesAbove` and hardcoded material/gemstone recommendation overrides. Manager maps each of `EASY`, `MEDIUM`, `HARD`, `VERY_HARD` 1-to-1 to a published `003.2` workshop package via `GET/PUT /api/v1/manager/workshop-ring-difficulty-recommendations`, with `TOO_RISKY` remaining consultation-only and customer evaluation resolving the recommendation dynamically (with `stalePackageWarning` for Manager and `/workshops` fallback for customers if unpublished in `003.2`).
+
+## 3D Interactive Configurator & 2D Parity Plan — 2026-12-08 (Approved)
+
+- Parallel `renderMode: '2D' | '3D'` entry on Feature-012 without 2D↔3D conversion.
+- Append-only migration `V221__ring_3d_configuration_and_policy_scores.sql` adding `ring_difficulty_policy_versions.multi_sector_bonus` (`0.2500`), seeding policy `'2026.12-v2.0'` with `PROFILE_3D` (6 items) and `TEXTURE_3D` (7 items including `ball-peen`), updating the effective policy pointer and audit row.
+- Pure-Java `RingSurfaceMath3d` mirroring frontend `engine3d` math for `evaluateOuterSurfacePoint`, auto-fitted engraving box (`H_safe = 0.78 * H(theta)`, `|v| <= 0.40`), and `>= 5.0 mm` 3D spacing (gemstone↔gemstone and gemstone↔outer-engraving `3×3` patch grid).
+- React Three.js (`three@^0.174.0`) lazy configurator with real 3D attachment meshes (`ATT-BEAD-EDGE`, `ATT-SATIN-FINISH`, `ATT-HEART-EMBOSS`), interactive gemstone + engraving dragging, compressed `320×240` snapshot export (`previewImageUrl`), and downstream Feature-004 / Feature-013 rendering.
+
+## Phase 13 — Member 2D/3D Cloudinary Image Storage Standardization (2026-12-11)
+
+- Reuse `SharedMediaFacade` (`002`, already permitted in `ringdesignconfiguration/package-info.java`) for Member 3D thumbnail snapshots (`previewImageUrl`) and custom laser engraving images (`customEngraving.items[].imageUrl` / `processedPreviewReference`).
+- Add `POST /api/v1/workshop-designs/media` (Member-only, `Idempotency-Key` UUID, fail-closed `503`) and `GET /api/v1/workshop-designs/media/{mediaId}` (authorized for owning `MEMBER`, `STAFF`, `MANAGER` across `012`/`004`/`013`).
+- Strict-write reject any new `data:image/...` in `SaveDesignVersionRequest` / `EvaluateDesignRequest` (`400`/`422`), while preserving dual-read for legacy base64 rows in DB and downstream `004`/`013` UI.

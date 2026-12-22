@@ -1,6 +1,6 @@
 import React from 'react';
 import { vi, beforeEach, describe, expect, it } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { json, mockFetch, renderRoutes } from '../../test/render';
 import { clearRoleCache } from '../../shared/auth/useRole';
@@ -120,18 +120,30 @@ describe('T130 STAFF_NOT_ELIGIBLE messages', () => {
   it.each(Object.entries(MESSAGES))('shows its own message for %s', async (reason, text) => {
     const calls = openSession('MANAGER', {
       'GET /api/v1/workshop-sessions/session-1': session(),
+      // The ID is typed only when the list of eligible Staff cannot be read.
+      'GET /api/v1/workshop-sessions/session-1/assignable-staff': () => problem(503, 'UNAVAILABLE'),
       'PUT /api/v1/workshop-sessions/session-1/staff-assignments': () => problem(409, 'STAFF_NOT_ELIGIBLE', { reason }),
     });
     const user = userEvent.setup();
 
     await screen.findByText('Staff assignment');
-    await user.selectOptions(screen.getByLabelText(/Select a Staff member/), '__OTHER__');
     await user.type(await screen.findByLabelText(/Staff account ID manually/), '77');
     await user.click(screen.getByRole('button', { name: 'Assign' }));
 
     expect(await screen.findByText(new RegExp(text))).toBeInTheDocument();
     expect(calls.find(call => call.method === 'PUT').body).toEqual({ accountId: 77 });
     expect(screen.queryByText('STAFF_NOT_ELIGIBLE detail')).not.toBeInTheDocument();
+  });
+});
+
+describe('Staff picker', () => {
+  it('offers no typed account ID while the list of eligible Staff is readable', async () => {
+    openSession('MANAGER', { 'GET /api/v1/workshop-sessions/session-1': session({ assignedStaffAccountIds: [] }) });
+
+    const picker = await screen.findByLabelText(/Select a Staff member/);
+    expect(await within(picker).findByRole('option', { name: /Local Test Staff/ })).toBeInTheDocument();
+    expect(within(picker).getAllByRole('option')).toHaveLength(2);
+    expect(screen.queryByLabelText(/Staff account ID manually/)).not.toBeInTheDocument();
   });
 });
 
@@ -146,6 +158,21 @@ describe('T129 no Admin business authority', () => {
     openAdmin('MANAGER');
 
     expect(await screen.findByRole('button', { name: 'Create location' })).toBeInTheDocument();
+  });
+
+  it('empties the location form once the location is created', async () => {
+    mockFetch({
+      'GET /api/v1/accounts/me/profile': profile('MANAGER'), 'GET /api/v1/workshop-locations': locations,
+      'POST /api/v1/workshop-locations': json(201, { id: 99, code: 'Q9', name: 'New', active: true }),
+    });
+    renderRoutes(operationsRoutes, { language: 'en', path: '/operations/admin?tab=locations' });
+    const create = await screen.findByRole('button', { name: 'Create location' });
+    const [code, name] = Array.from(create.closest('form').querySelectorAll('input'));
+    fireEvent.change(code, { target: { value: 'Q9' } });
+    fireEvent.change(name, { target: { value: 'New' } });
+    fireEvent.click(create);
+    await waitFor(() => expect(code).toHaveValue(''));
+    expect(name).toHaveValue('');
   });
 
   it.each(['ADMIN', 'STAFF'])('hides the location create action from %s', async role => {

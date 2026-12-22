@@ -8,6 +8,8 @@
 
 Tài liệu này là inventory chuẩn cho UI Feature 003. `node-id` là ID đã đọc trực tiếp từ Figma metadata; route/component là source of truth trong `ppswbs_frontend/src/**/routes.jsx`. `screenRegistry.js` chỉ là inventory legacy và không thay thế mapping này.
 
+> **2026-12-03 (Landing `/` Redesign Preview):** Bản thiết kế lại trang chủ `/` cho Laptop (`>= 1024px`) đang chạy song song tại `/homepage-demo` (`HomePageDemo`). Div 2 hiển thị tối đa 3 gói `PUBLISHED` đầu tiên từ API (kèm giá & badge 006); khi API lỗi/rỗng chỉ hiện fallback tĩnh với ký tự `"—"` / `"Đang cập nhật giá"` (không hardcode giá). Trang `/` chính thức giữ nguyên cho đến khi hoàn tất thiết kế Mobile/Tablet (`< 1024px`).
+
 ## Public, Guest và Member
 
 | Figma frame | Route | React component | Actor/state | Acceptance |
@@ -46,11 +48,12 @@ Tài liệu này là inventory chuẩn cho UI Feature 003. `node-id` là ID đã
 | `186:102` MANAGER · Session administration | `/operations/admin` | `OperationsAdministrationPage` | Manager global | Tạo/sửa/đóng phiên, không sửa attendance đã finalized |
 | `186:152` MANAGER · Package management | `/operations/packages` hoặc `/workshop-packages` | `WorkshopPackageManagementPage` | Manager global | DRAFT/PUBLISHED/RETIRED và policy package |
 | `186:202` MANAGER · Add-on catalogue | `/operations/package-add-ons` | `PackageAddOnCataloguePage` | Manager global | Package add-on catalogue; tách khỏi shop add-on tại quầy |
-| `186:252` MANAGER · Settlement cases | `/settlement/cases` | `SettlementCasesPage` | Manager global | Case list/detail và trạng thái xử lý |
-| `203:112` MANAGER · Settlement case detail | `/settlement/cases` | `SettlementCasesPage` | Manager global | Case detail, evidence và quyết định |
+| Chưa có frame Figma (thêm 2026-12-20) | `/operations/booking-lookup` | `BookingLookupPage` | Manager global | Tra cứu mọi vé của một đặt chỗ ở mọi ca và chi nhánh (003.2 FR-003b), có ghi audit |
+| `186:252` MANAGER · Settlement cases | ~~`/settlement/cases`~~ | ~~`SettlementCasesPage`~~ (bỏ 2026-12-20, theo dõi ở hàng đợi hoàn tiền) | Manager global | Case list/detail và trạng thái xử lý |
+| `203:112` MANAGER · Settlement case detail | ~~`/settlement/cases`~~ | ~~`SettlementCasesPage`~~ (bỏ 2026-12-20, theo dõi ở hàng đợi hoàn tiền) | Manager global | Case detail, evidence và quyết định |
 | `186:302` MANAGER · Refund policy | `/settlement` | `SettlementWorkspacePage` | Manager global | Policy/eligibility; Mland booking cancellation không tự refund |
-| `297:4203` MANAGER · Settlement · Case list | `/settlement/cases` | `SettlementCasesPage` | Case list | Danh sách case và filter |
-| `297:4248` MANAGER · Settlement · Pending provider | `/settlement/cases` | `SettlementCasesPage` | `PENDING_PROVIDER` | Chờ provider evidence/polling, không tự đánh dấu hoàn tất |
+| `297:4203` MANAGER · Settlement · Case list | ~~`/settlement/cases`~~ | ~~`SettlementCasesPage`~~ (bỏ 2026-12-20, theo dõi ở hàng đợi hoàn tiền) | Case list | Danh sách case và filter |
+| `297:4248` MANAGER · Settlement · Pending provider | ~~`/settlement/cases`~~ | ~~`SettlementCasesPage`~~ (bỏ 2026-12-20, theo dõi ở hàng đợi hoàn tiền) | `PENDING_PROVIDER` | Chờ provider evidence/polling, không tự đánh dấu hoàn tất |
 | `297:4293` MANAGER · Settlement · Required session change | `/settlement` | `SettlementWorkspacePage` | Session change | Validate cặp session nguyên tử, không partial mutation |
 | `297:4338` MANAGER · Settlement · Final payment recovery | `/settlement` | `SettlementWorkspacePage` | Recovery | Theo dõi final payment/recovery state |
 

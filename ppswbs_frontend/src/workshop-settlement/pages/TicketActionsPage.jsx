@@ -10,6 +10,7 @@ import { formatSessionWindow } from '../../workshops/groupDisplay';
 import { messages } from '../messages';
 import { BuyerProof, ProblemNotice, ReasonDialog, VoucherNotRestoredNotice, splitList } from '../ui';
 import { TicketSessionPicker } from '../../shared/ui/TicketSessionPicker';
+import { groupCodeOfTicket } from '../../workshops/guestContactSession';
 
 /**
  * Staff or Manager cancels or changes tickets for the buyer (FR-041–FR-045, FR-055): one ticket on the ticket route, several
@@ -44,23 +45,54 @@ export default function TicketActionsPage() {
     },
     choose: t('picker.choose'),
     pickPlaceholder: t('picker.pickPlaceholder'),
+    quotaLastOne: t('picker.quotaLastOne'),
+    chooseFirst: t('picker.chooseFirst'),
+    chooseSecond: t('picker.chooseSecond'),
+    pickFirstHint: t('picker.pickFirstHint'),
+    branch: t('picker.branch'),
+    timeCol: t('picker.timeCol'),
+    legendAvailable: t('picker.legendAvailable'),
+    legendSelected: t('picker.legendSelected'),
+    legendManager: t('picker.legendManager'),
+    legendSeats: t('picker.legendSeats'),
+    picked: t('picker.picked'),
+    weekdays: language === 'en' ? ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] : ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'],
     locationFallback: reference => t('picker.locationFallback', { reference }),
   };
   const api = createSettlementApi(useHttp());
   const [params] = useSearchParams();
   const tab = params.get('tab') === 'change' ? 'change' : 'cancel';
-  const [groupCode, setGroupCode] = useState('');
   const [ticketText, setTicketText] = useState('');
   const [changes, setChanges] = useState([]);
-  const [builderCode, setBuilderCode] = useState('');
-  const [loadedCode, setLoadedCode] = useState('');
+  // Arriving from a session roster (?tab=change&type=LATE_ARRIVAL&ticket=…) opens that ticket's options straight away.
+  const presetTicket = tab === 'change' ? (params.get('ticket') || '').trim() : '';
+  // The booking code is part of the ticket code (GRP-…-L0-T1): it is filled in from the ticket until someone types their own.
+  const [groupCode, setGroupCode] = useState(groupCodeOfTicket(presetTicket) || '');
+  const [groupTyped, setGroupTyped] = useState(false);
+  const [builderCode, setBuilderCode] = useState(presetTicket);
+  const [loadedCode, setLoadedCode] = useState(presetTicket);
   const [selection, setSelection] = useState(null);
-  const [changeType, setChangeType] = useState('ADVANCE');
+  const [changeType, setChangeType] = useState(tab === 'change' && params.get('type') === 'LATE_ARRIVAL' ? 'LATE_ARRIVAL' : 'ADVANCE');
   const [reason, setReason] = useState('');
-  const [proof, setProof] = useState(null);
+  // The proof belongs to the booking it was made for: another booking code needs a new verification.
+  const [verified, setVerified] = useState(null);
+  const proof = verified?.groupCode === groupCode.trim() ? verified.reference : null;
+  const fillGroupFrom = ticketCode => {
+    const derived = groupCodeOfTicket(ticketCode);
+    if (!derived || groupTyped || derived === groupCode.trim()) return;
+    setVerified(null);
+    setGroupCode(derived);
+  };
+  const showSessionsOf = rawCode => {
+    const code = rawCode.trim();
+    if (!code) return;
+    setSelection(null);
+    setLoadedCode(code);
+    fillGroupFrom(code);
+  };
   // A committed action uses the proof up: a new round remounts the verification form.
   const [proofRound, setProofRound] = useState(0);
-  const spendProof = () => { setProof(null); setProofRound(round => round + 1); };
+  const spendProof = () => { setVerified(null); setProofRound(round => round + 1); };
   const [confirmCancel, setConfirmCancel] = useState(false);
   // FR-042b/FR-042c (2026-11-30): late tickets of the pending cancellation; null = preview not available.
   const [lateTickets, setLateTickets] = useState([]);
@@ -86,8 +118,18 @@ export default function TicketActionsPage() {
   const command = useCommand();
 
   const tickets = splitList(ticketText);
+  // The session picked for the ticket on screen counts as part of the change even before it is added to the list, so one
+  // ticket needs no extra click; "add another ticket" is only for changing several tickets of a group together.
+  const pending = selection && loadedCode && !changes.some(item => item.ticketCode === loadedCode) ? {
+    ticketCode: loadedCode,
+    fromSessionReferences: selection.fromSessionReferences,
+    targetSessionReferences: selection.targetSessionReferences,
+    requiresManager: selection.requiresManager,
+    targetLocationNames: selection.targetLocationNames || [],
+  } : null;
+  const toChange = pending ? [...changes, pending] : changes;
   const proofBody = proof ? { buyerVerificationReference: proof } : {};
-  const needsGroup = tab === 'cancel' ? tickets.length > 1 : changes.length > 1;
+  const needsGroup = tab === 'cancel' ? tickets.length > 1 : toChange.length > 1;
   const groupReady = Boolean(groupCode.trim());
 
   const cancel = async () => {
@@ -106,13 +148,13 @@ export default function TicketActionsPage() {
   const change = async confirmIncrease => {
     setMessage(''); setResult(null);
     const base = { type: changeType, reason: reason.trim(), ...proofBody, ...(confirmIncrease ? { confirmIncrease: true } : {}) };
-    const items = changes.map(({ ticketCode, fromSessionReferences, targetSessionReferences }) => ({ ticketCode, fromSessionReferences, targetSessionReferences }));
-    const out = await command.run(key => (changes.length === 1
+    const items = toChange.map(({ ticketCode, fromSessionReferences, targetSessionReferences }) => ({ ticketCode, fromSessionReferences, targetSessionReferences }));
+    const out = await command.run(key => (toChange.length === 1
       ? api.changeTicket(items[0].ticketCode, { ...base, fromSessionReferences: items[0].fromSessionReferences, targetSessionReferences: items[0].targetSessionReferences }, key)
       : api.changeGroupTickets(groupCode.trim(), { ...base, changes: items }, key)));
     if (!out.ok) return;
     const data = out.result;
-    setResult({ kind: 'change', data, grouped: changes.length > 1 });
+    setResult({ kind: 'change', data, grouped: toChange.length > 1 });
     if (data.applied) { spendProof(); setMessage(t('ta.msg.applied')); }
     else if (data.changeRequestReference) { spendProof(); setMessage(t('ta.msg.queued')); }
   };
@@ -129,7 +171,7 @@ export default function TicketActionsPage() {
   const awaiting =result?.kind === 'change' && !result.data.applied && result.data.confirmIncreaseRequired;
   const increase = result?.grouped ? result.data.totalPriceIncrease : result?.data?.priceIncreaseAmount;
   const cancelReady = tickets.length > 0 && reason.trim() && (tickets.length === 1 || groupReady);
-  const changeReady = changes.length > 0 && reason.trim() && (changes.length === 1 || groupReady);
+  const changeReady = toChange.length > 0 && reason.trim() && (toChange.length === 1 || groupReady);
 
   const addToChange = () => {
     if (!selection || !loadedCode) return;
@@ -155,11 +197,11 @@ export default function TicketActionsPage() {
       <section className="wsp-panel">
         <div className="wsp-form">
           <Field label={t('ta.groupCode')} hint={t(needsGroup ? 'ta.groupHintMulti' : 'ta.groupHintOne')}>
-            <input value={groupCode} onChange={event => setGroupCode(event.target.value)} />
+            <input value={groupCode} onChange={event => { if (event.target.value.trim() !== groupCode.trim()) setVerified(null); setGroupTyped(true); setGroupCode(event.target.value); }} />
           </Field>
           {tab === 'cancel' ? (
             <Field label={t('ta.ticketCodes')} hint={t('ta.ticketCodesHint')}>
-              <textarea value={ticketText} onChange={event => setTicketText(event.target.value)} placeholder="GRP-…-L0-T1, GRP-…-L0-T2" />
+              <textarea value={ticketText} onChange={event => setTicketText(event.target.value)} onBlur={() => fillGroupFrom(splitList(ticketText)[0])} placeholder="GRP-…-L0-T1, GRP-…-L0-T2" />
             </Field>
           ) : (<>
             <Field label={t('ta.changeType')}>
@@ -169,9 +211,9 @@ export default function TicketActionsPage() {
               </select>
             </Field>
             <Field label={t('ta.ticketToChange')} hint={t('ta.ticketToChangeHint')}>
-              <input value={builderCode} onChange={event => setBuilderCode(event.target.value)} placeholder="GRP-…-L0-T1" />
+              <input value={builderCode} onChange={event => setBuilderCode(event.target.value)} onBlur={event => showSessionsOf(event.target.value)}
+                onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); showSessionsOf(event.target.value); } }} placeholder="GRP-…-L0-T1" />
             </Field>
-            <button className="button outline" type="button" disabled={!builderCode.trim()} onClick={() => { setSelection(null); setLoadedCode(builderCode.trim()); }}>{t('ta.showSessions')}</button>
             {loadedCode && (
               <section aria-label={t('ta.sessionOptions')}>
                 <h3>{loadedCode}</h3>
@@ -200,7 +242,7 @@ export default function TicketActionsPage() {
             )}
           </>)}
           <Field label={t('ta.reason')}><textarea value={reason} maxLength={1000} onChange={event => setReason(event.target.value)} /></Field>
-          <BuyerProof key={proofRound} groupCode={groupCode.trim()} onReference={setProof} staffRequest={code => api.requestBuyerVerification(code)} />
+          <BuyerProof key={`${proofRound}:${groupCode.trim()}`} groupCode={groupCode.trim()} onReference={reference => setVerified(reference ? { groupCode: groupCode.trim(), reference } : null)} staffRequest={code => api.requestBuyerVerification(code)} />
           {tab === 'cancel'
             ? <button className="button danger" type="button" disabled={command.pending || previewing || !cancelReady || !proof} onClick={openCancel}>{t('ta.cancelSelected')}</button>
             : <button className="button primary" type="button" disabled={command.pending || !changeReady || !proof} onClick={() => change(false)}>{t('ta.changeTickets')}</button>}

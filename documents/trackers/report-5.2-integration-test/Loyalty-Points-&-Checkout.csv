@@ -1,0 +1,27 @@
+,,,,,,,,,,,,,,
+Feature,"006 Loyalty & Promotion - points policy, wallet and retail checkout",,,,,,,,,,,,,
+Test requirement,"Verify the points policy, member wallet and the hold/settle/earn lifecycle with retail checkout against MySQL.",,,,,,,,,,,,,
+Number of TCs,10,,,,,,,,,,,,,
+Testing Round,Passed,Failed,Pending,N/A,,,,,,,,,,
+Round 1,12,0,0,0,,,,,,,,,,
+Round 2,9,0,1,0,,,,,,,,,,
+Round 3,12,0,0,0,,,,,,,,,,
+,,,,,,,,,,,,,,
+Test Case ID,Test Case Description,Test Case Procedure,Expected Results,Pre-conditions,Round 1,Test date,Tester,Round 2,Test date,Tester,Round 3,Test date,Tester,Note
+Points policy and wallet,,,,,,,,,,,,,,
+LC_TC01,Manager updates policy,"1. PUT new policy
+2. Quote old and new transaction",New revision used only by new transactions,Default policy,Passed,23/11/2026,KhuongDT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: LoyaltyPolicyContractIT#aManagerUpdateCreatesANewRevisionUsedOnlyByNewTransactions
+LC_TC02,Stale policy update,1. PUT with old version,409; latest policy kept,Policy edited once,Passed,23/11/2026,KhuongDT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: LoyaltyPolicyContractIT#aStaleVersionIsRejectedAndTheLatestIsKept
+LC_TC03,Member reads own loyalty,1. GET /me/loyalty,"Balance, held, available and conversion returned",Member with wallet,Passed,23/11/2026,KhuongDT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: LoyaltyAccountContractIT#aMemberSeesBalanceHeldAvailableAndTheCurrentConversion
+LC_TC04,Other roles read loyalty,1. GET as Manager/Staff/inactive member,Refused,Accounts of each role,Passed,23/11/2026,KhuongDT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: LoyaltyAccountContractIT#onlyAnActiveMemberReadsOwnLoyalty
+Retail checkout lifecycle,,,,,,,,,,,,,,
+LC_TC05,Accept checkout with voucher and points,"1. Accept checkout
+2. Accept again","Voucher, points and stock held together, once",Member with points; saved voucher,Passed,23/11/2026,KhuongDT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: LoyaltyRetailCheckoutIT#acceptHoldsTheVoucherPointsAndQuantityTogetherAndOnlyOnce
+LC_TC06,Verified payment,"1. Accept
+2. Deliver verified payment",Benefits CONSUMED; points earned once,Accepted checkout,Passed,23/11/2026,KhuongDT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: LoyaltyRetailCheckoutIT#aVerifiedPaymentConsumesTheBenefitsAndEarnsOnce
+LC_TC07,Cancel before payment,"1. Accept
+2. Cancel",Voucher use and points returned once,Accepted checkout,Passed,23/11/2026,KhuongDT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: LoyaltyRetailCheckoutIT#aCancellationBeforePaymentGivesBackTheVoucherAndPointsOnce
+LC_TC08,Duplicate payment callback,1. Deliver same payment from 2 threads,Consumed and earned exactly once,Accepted checkout,Passed,23/11/2026,KhuongDT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: LoyaltyRetailCheckoutIT#theSameVerifiedPaymentDeliveredTwiceAtOnceConsumesAndEarnsOnce
+LC_TC09,Workshop earn,"1. Deposit
+2. Complete and pay fully",Points earned only at completion and full payment,Accepted workshop booking,Passed,23/11/2026,KhuongDT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: LoyaltyEarnIT#aWorkshopEarnsOnlyWhenCompletedAndFullyPaid
+LP_TC11,"[NEW 2026-12-13] D-016 earn on DELIVERED/PICKED_UP, CLAIM_REQUIRED & multi-branch stacking",1. Run LoyaltyBranchSettlementFacadeIT & LoyaltyVoucherClaimStackingIT,Earn deferred until DELIVERED/PICKED_UP; partial cancel restores points & preserves voucher rules,LOYALTY_TEST_JDBC_URL,N/A,N/A,N/A,Pending,,KhuongDT,N/A,N/A,N/A,Ref: ITC-006-001

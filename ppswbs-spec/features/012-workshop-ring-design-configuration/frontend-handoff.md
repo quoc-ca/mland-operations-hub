@@ -67,11 +67,13 @@ Use the existing browser-router convention. Proposed routes are:
 /design/rings/models
 /design/rings/blank
 /design/rings/configure
+/design/rings/configure-3d
 /design/rings/:designId
 /workshops/:packageReference/design
 /workshops/:packageReference/design/models
 /workshops/:packageReference/design/blank
 /workshops/:packageReference/design/configure
+/workshops/:packageReference/design/configure-3d
 /workshops/:packageReference/design/:designId  # legacy detail redirect to /design/rings/:designId
 /my/designs
 ```
@@ -83,8 +85,9 @@ Route behavior:
 | General entry | Show all active eligible published models or blank design without choosing a workshop package. |
 | Package entry | Explain the selected workshop and start compatible model/blank selection. |
 | Models | Render all eligible published models in general discovery or only compatible models in package context. Model score includes full defaults. |
-| Blank | Initialize an empty draft from server-returned defaults. |
-| Configure | Render dynamic controls and the live `RingPreview`. |
+| Blank | Initialize an empty 2D draft from server-returned defaults. |
+| Configure | Render dynamic controls and the live 2D `RingPreview`. |
+| Configure 3D | Render interactive 3D ring designer (`RingConfiguration3DPage` + lazy `<RingCanvas3D />`), multi-sector (`1..8`), 3D gemstone drag (`>= 5.0 mm`), and 3D engraving transform (`theta`, `vOffset`, `rotationDeg`, `scale`) with auto-resize. |
 | Design detail/evaluation | Show the latest safe server version, validation, evaluation and next action. |
 | Member history | Show only the authenticated Member's designs and versions; support archive for eligible designs. |
 | Guest sign-in required | Safe recovery state when Guest attempts a protected command; do not create or reveal persisted design data. |
@@ -114,11 +117,26 @@ ppswbs_frontend/src/features/ringdesignconfiguration/
 │   ├── RingDesignEntryPage.jsx
 │   ├── RingModelSelectionPage.jsx
 │   ├── RingConfigurationPage.jsx
+│   ├── RingConfiguration3DPage.jsx
 │   ├── RingPreview.jsx
+│   ├── threed/
+│   │   ├── RingCanvas3D.jsx
+│   │   ├── SectorControls3D.jsx
+│   │   ├── GemstoneControls3D.jsx
+│   │   ├── AttachmentControls3D.jsx
+│   │   └── EngravingControls3D.jsx
 │   ├── DesignControlField.jsx
 │   ├── DesignEvaluationPage.jsx
 │   ├── MemberDesignHistoryPage.jsx
 │   └── BranchCompatibilityPage.jsx
+├── engine3d/
+│   ├── profiles3d.js
+│   ├── ringGeometry3d.js
+│   ├── proceduralTextures3d.js
+│   ├── attachments3d.js
+│   ├── engraving3d.js
+│   ├── gemstones3d.js
+│   └── RingSceneManager3d.js
 ├── messages.js
 ├── ring-design.css
 └── tests/
@@ -384,7 +402,9 @@ contract:
 - Show Silver 925 estimated mass above 3g as an advisory excess amount, not an
   invalid design or a payable workshop total.
 
-The implementation agent must add stable test IDs for counters, disabled add
-buttons, quota messages, both image sliders, every text preview and every image
-preview. Stop and report a contract blocker if the backend does not return a
-safe image reference that permits saved-preview restoration.
+## 12. Interactive 3D Configurator & Downstream Rendering (2026-12-08)
+
+- **Three.js Dependency (`three@^0.174.0`)**: Only `engine3d/` and `<RingCanvas3D />` import Three.js via `React.lazy` code-splitting.
+- **Entry Screen 3-Card Layout**: Published 2D Models, Blank 2D Design, and Interactive 3D Designer (`configure-3d`).
+- **Snapshot Strategy**: On Save/Evaluate, `<RingCanvas3D />` captures a compressed `320×240` WebP/PNG (`previewImageUrl`, `<= 150 KB`) stored in `componentSnapshot` for `/my/designs` thumbnails and Consultation Chat hover (`AttachedRingHoverRecap`) with zero hover WebGL overhead.
+- **Read-Only Interactive 3D Previews**: `DesignEvaluationPage`, `DesignDetailPage`, `ReviewDetailPage`, `CustomOrderDetailPage`, and `Design3dDetailModal` lazily render `<RingCanvas3D readOnly />` when `renderMode === '3D'`.

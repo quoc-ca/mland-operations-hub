@@ -4,7 +4,8 @@ import { useAuth } from '../../shared/auth/AuthProvider';
 import { useHttp } from '../../shared/api/useHttp';
 import { useEnumLabel, useFormat, useT } from '../../shared/i18n/I18nProvider';
 import { messages } from '../messages';
-import { ErrorNotice, Loading, SuccessNotice, useCommand, useResource } from '../../shared/ui/components';
+import { statusTone } from '../../shared/ui/statusTone';
+import { ConfirmDialog, ErrorNotice, Loading, SuccessNotice, useCommand, useResource } from '../../shared/ui/components';
 import { OperationsAuthWorkspace } from '../../shared/ui/OperationsAuthWorkspace';
 import { createWorkshopPackageApi } from '../api/packageApi';
 import { createOperationsAdminApi } from '../api/operationsAdminApi';
@@ -35,6 +36,7 @@ export default function PackageAddOnCataloguePage() {
   });
   const [form, setForm] = useState(empty);
   const [editing, setEditing] = useState(null);
+  const [retiring, setRetiring] = useState(null);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState(null);
   const command = useCommand();
@@ -155,7 +157,7 @@ export default function PackageAddOnCataloguePage() {
 
       <main className="wsp-main">
         <div className="wsp-topline">
-          {t('topline.operations')} <span>● {t('authorized')}</span>
+          {t('topline.operations')}
         </div>
         <header className="wsp-page-heading">
           <div>
@@ -303,7 +305,7 @@ export default function PackageAddOnCataloguePage() {
                         {fmt.money(String(item.priceVnd || 0))}
                       </td>
                       <td>
-                        <span className="ops-status">{addOnStateLabel(item.state)}</span>
+                        <span className={`ops-status ${statusTone(item.state)}`}>{addOnStateLabel(item.state)}</span>
                       </td>
                       <td>
                         <div className="ops-actions" style={{ margin: 0 }}>
@@ -326,7 +328,7 @@ export default function PackageAddOnCataloguePage() {
                           {item.state === 'ACTIVE' && (
                             <button
                               className="button outline small"
-                              onClick={() => transition(item, 'RETIRED')}
+                              onClick={() => setRetiring(item)}
                               disabled={command.pending}
                             >
                               {t('addon.retire')}
@@ -341,6 +343,10 @@ export default function PackageAddOnCataloguePage() {
             </div>
           )}
         </section>
+        <ConfirmDialog open={Boolean(retiring)} title={t('addon.retireTitle')} confirmLabel={t('addon.retire')} pending={command.pending} danger
+          onCancel={() => setRetiring(null)} onConfirm={async () => { await transition(retiring, 'RETIRED'); setRetiring(null); }}>
+          <p>{t('addon.retireBody', { name: retiring?.description || '' })}</p>
+        </ConfirmDialog>
       </main>
     </div>
   );

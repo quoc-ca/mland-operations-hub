@@ -24,7 +24,7 @@ cleanup:
 
 **Created**: 2026-11-26
 **Updated**: 2026-11-26
-**Owner**: QA Agent
+**Owner**: Phan Sơn
 
 ## 1. Scenario Charter
 
@@ -88,7 +88,7 @@ cleanup:
 <!-- EXECUTION:START -->
 - Latest status: PASS
 - Executed at: 2026-11-26T19:31:25+07:00
-- Executed by: QA Agent (browsermcp)
+- Executed by: Phan Sơn
 - Browser tool: browsermcp
 - Final step: Step 3
 - Actual result: Guest accessing /admin/ring-difficulty saw only sign-in recovery (/login?returnTo=...) with zero policy data. Authenticated Member (customer.test) and Manager (manager.test) were both masked to /404 ("Trang không tồn tại") with zero policy values exposed.

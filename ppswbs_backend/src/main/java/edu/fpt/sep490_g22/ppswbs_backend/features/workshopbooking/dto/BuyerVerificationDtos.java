@@ -1,6 +1,6 @@
 package edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.dto;
 
-import jakarta.validation.constraints.Email;
+import edu.fpt.sep490_g22.ppswbs_backend.common.ContactEmail;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -15,7 +15,7 @@ public final class BuyerVerificationDtos {
 
     /** Exactly one of contactEmail or contactPhone. */
     public record BuyerVerificationRequest(
-            @Email @Size(max = 254) String contactEmail,
+            @ContactEmail @Size(max = 254) String contactEmail,
             @Size(min = 7, max = 32) String contactPhone
     ) {
     }

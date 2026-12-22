@@ -2,6 +2,8 @@ package edu.fpt.sep490_g22.ppswbs_backend.features.readyringsales.dto;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.AssertTrue;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
@@ -20,15 +22,24 @@ public final class CheckoutDtos {
      * whole-cart behaviour; an empty list is rejected because nothing was selected.
      */
     /** paymentMethod: VNPAY (default when null) or CASH_AT_COUNTER (store pickup only, FR-08-041). */
+    /**
+     * buyNowQuantity ("Mua ngay", FR-08-097): with exactly one cart line id, that line is checked out with this
+     * quantity instead of the quantity in the cart; null checks the selected lines out as they are.
+     */
     public record BenefitPreviewRequest(@NotNull @Valid BenefitSelection selection,
                                         List<@Valid BranchOrderCheckoutInput> branchOrders,
                                         @Size(max = 50) List<@NotBlank @Size(max = 36) String> cartLineIds,
                                         @Size(max = 24) String paymentMethod,
-                                        Boolean estimateOnly) {
+                                        Boolean estimateOnly,
+                                        @Min(1) @Max(99) Integer buyNowQuantity) {
+        public BenefitPreviewRequest(BenefitSelection selection, List<BranchOrderCheckoutInput> branchOrders,
+                                     List<String> cartLineIds, String paymentMethod, Boolean estimateOnly) {
+            this(selection, branchOrders, cartLineIds, paymentMethod, estimateOnly, null);
+        }
         /** Without {@code estimateOnly}: a preview that can be used to place the order. */
         public BenefitPreviewRequest(BenefitSelection selection, List<BranchOrderCheckoutInput> branchOrders,
                                      List<String> cartLineIds, String paymentMethod) {
-            this(selection, branchOrders, cartLineIds, paymentMethod, null);
+            this(selection, branchOrders, cartLineIds, paymentMethod, (Boolean) null);
         }
         /** Cart totals and voucher checks only need the numbers; no order-ready quote is stored for them. */
         public boolean estimate() { return Boolean.TRUE.equals(estimateOnly); }
@@ -129,42 +140,79 @@ public final class CheckoutDtos {
                                         @Size(max = 128) String district,
                                         @NotBlank @Size(max = 128) String ward,
                                         @Size(max = 255) String recipientName,
-                                        @Size(max = 32) String recipientPhone) {
+                                        @Size(max = 32) String recipientPhone,
+                                        // Session 2026-12-09: the saved address the recipient was taken from; the
+                                        // server derives SHOP_DELIVERY or GHTK from its province and commune codes.
+                                        @Positive Long addressId) {
         public RecipientAddressInput(String address, String province, String district, String ward) {
-            this(address, province, district, ward, null, null);
+            this(address, province, district, ward, null, null, null);
+        }
+        public RecipientAddressInput(String address, String province, String district, String ward,
+                                     String recipientName, String recipientPhone) {
+            this(address, province, district, ward, recipientName, recipientPhone, null);
         }
     }
     public record ShippingQuoteRequest(@NotNull @Positive Long locationId, @Valid RecipientAddressInput recipient,
-                                       @Size(max = 50) List<@NotBlank @Size(max = 36) String> cartLineIds) {
-        public ShippingQuoteRequest(Long locationId) { this(locationId, null, null); }
-        public ShippingQuoteRequest(Long locationId, RecipientAddressInput recipient) { this(locationId, recipient, null); }
+                                       @Size(max = 50) List<@NotBlank @Size(max = 36) String> cartLineIds,
+                                       @Min(1) @Max(99) Integer buyNowQuantity) {
+        public ShippingQuoteRequest(Long locationId) { this(locationId, null, null, null); }
+        public ShippingQuoteRequest(Long locationId, RecipientAddressInput recipient) { this(locationId, recipient, null, null); }
+        public ShippingQuoteRequest(Long locationId, RecipientAddressInput recipient, List<String> cartLineIds) {
+            this(locationId, recipient, cartLineIds, null);
+        }
     }
+    /**
+     * Session 2026-12-09: {@code method} is who would deliver this branch order, derived by the server:
+     * SHOP_DELIVERY (flat fee, no quote id, needs a delivery window), GHTK (quoted fee) or PICKUP_ONLY with
+     * {@code reason} GOODS_VALUE_OVER_GHTK_LIMIT or GHTK_UNAVAILABLE.
+     */
     public record ShippingQuoteView(String quoteId, Long locationId, String currency, String deliveryFee,
-                                    String totalCharge, String expiresAt, boolean deliveryAvailable, String message) {
+                                    String totalCharge, String expiresAt, boolean deliveryAvailable, String message,
+                                    String method, String reason) {
+        public ShippingQuoteView(String quoteId, Long locationId, String currency, String deliveryFee,
+                                 String totalCharge, String expiresAt, boolean deliveryAvailable, String message) {
+            this(quoteId, locationId, currency, deliveryFee, totalCharge, expiresAt, deliveryAvailable, message,
+                deliveryAvailable ? "GHTK" : "PICKUP_ONLY", deliveryAvailable ? null : "GHTK_UNAVAILABLE");
+        }
         public ShippingQuoteView(String quoteId, Long locationId, String currency, String deliveryFee,
                                  String totalCharge, String expiresAt) {
             this(quoteId, locationId, currency, deliveryFee, totalCharge, expiresAt, true, null);
         }
     }
+    /**
+     * method: PICKUP or DELIVERY (the earlier GHTK is read as DELIVERY); the server decides SHOP_DELIVERY or GHTK
+     * (FR-08-053). deliveryWindow: ANY_TIME (default) or OFFICE_HOURS, used only for SHOP_DELIVERY (FR-08-058).
+     */
     public record BranchOrderCheckoutInput(@NotNull @Positive Long locationId, @NotBlank String method,
-                                           String shippingQuoteId, @Valid RecipientAddressInput recipient) {
+                                           String shippingQuoteId, @Valid RecipientAddressInput recipient,
+                                           @Size(max = 16) String deliveryWindow) {
         public BranchOrderCheckoutInput(Long locationId, String method, String shippingQuoteId) {
-            this(locationId, method, shippingQuoteId, null);
+            this(locationId, method, shippingQuoteId, null, null);
+        }
+        public BranchOrderCheckoutInput(Long locationId, String method, String shippingQuoteId,
+                                        RecipientAddressInput recipient) {
+            this(locationId, method, shippingQuoteId, recipient, null);
         }
     }
     public record CreateGroupedCheckoutRequest(@NotEmpty List<@Valid BranchOrderCheckoutInput> branchOrders,
                                                @NotBlank String benefitPreviewId, @NotNull @Valid BenefitSelection benefitSelection,
                                                @AssertTrue Boolean benefitTermsAccepted,
                                                @Size(max = 50) List<@NotBlank @Size(max = 36) String> cartLineIds,
-                                               @Size(max = 24) String paymentMethod) {
+                                               @Size(max = 24) String paymentMethod,
+                                               @Min(1) @Max(99) Integer buyNowQuantity) {
+        public CreateGroupedCheckoutRequest(List<BranchOrderCheckoutInput> branchOrders, String benefitPreviewId,
+                                            BenefitSelection benefitSelection, Boolean benefitTermsAccepted,
+                                            List<String> cartLineIds, String paymentMethod) {
+            this(branchOrders, benefitPreviewId, benefitSelection, benefitTermsAccepted, cartLineIds, paymentMethod, null);
+        }
         public CreateGroupedCheckoutRequest(List<BranchOrderCheckoutInput> branchOrders, String benefitPreviewId,
                                             BenefitSelection benefitSelection, Boolean benefitTermsAccepted) {
-            this(branchOrders, benefitPreviewId, benefitSelection, benefitTermsAccepted, null, null);
+            this(branchOrders, benefitPreviewId, benefitSelection, benefitTermsAccepted, null, (String) null);
         }
         public CreateGroupedCheckoutRequest(List<BranchOrderCheckoutInput> branchOrders, String benefitPreviewId,
                                             BenefitSelection benefitSelection, Boolean benefitTermsAccepted,
                                             List<String> cartLineIds) {
-            this(branchOrders, benefitPreviewId, benefitSelection, benefitTermsAccepted, cartLineIds, null);
+            this(branchOrders, benefitPreviewId, benefitSelection, benefitTermsAccepted, cartLineIds, (String) null);
         }
     }
     public record RetailOrderView(String id, Long locationId, String subtotal, String shippingCharge,

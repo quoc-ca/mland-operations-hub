@@ -75,7 +75,7 @@
         <mxCell id="lB" value="&lt;b&gt;Analysis &amp;amp; design&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;Data model, API, screens&lt;/font&gt;" style="text;html=1;align=center;fontSize=15;" vertex="1" parent="1">
           <mxGeometry x="420" y="100" width="180" height="40" as="geometry" />
         </mxCell>
-        <mxCell id="lC" value="&lt;b&gt;Implementation&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;Code, unit test, PR review&lt;/font&gt;" style="text;html=1;align=center;fontSize=15;" vertex="1" parent="1">
+        <mxCell id="lC" value="&lt;b&gt;Implementation&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;Code, unit test, pull request&lt;/font&gt;" style="text;html=1;align=center;fontSize=15;" vertex="1" parent="1">
           <mxGeometry x="590" y="250" width="170" height="40" as="geometry" />
         </mxCell>
         <mxCell id="lD" value="&lt;b&gt;Testing&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;Integration &amp;amp; E2E tests&lt;/font&gt;" style="text;html=1;align=center;fontSize=15;" vertex="1" parent="1">
@@ -84,10 +84,10 @@
         <mxCell id="lE" value="&lt;b&gt;Evaluation&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;Demo &amp;amp; feedback&lt;/font&gt;" style="text;html=1;align=center;fontSize=15;" vertex="1" parent="1">
           <mxGeometry x="180" y="500" width="150" height="40" as="geometry" />
         </mxCell>
-        <mxCell id="lEntry" value="&lt;b&gt;Initial planning&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;Report 1, Report 2&lt;/font&gt;" style="text;html=1;align=center;fontSize=15;" vertex="1" parent="1">
+        <mxCell id="lEntry" value="&lt;b&gt;Initial planning&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;Report 1–2, SRS, SDS&lt;/font&gt;" style="text;html=1;align=center;fontSize=15;" vertex="1" parent="1">
           <mxGeometry x="0" y="380" width="140" height="40" as="geometry" />
         </mxCell>
-        <mxCell id="lExit" value="&lt;b&gt;Deployment&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;Release to main, demo server&lt;/font&gt;" style="text;html=1;align=center;fontSize=15;" vertex="1" parent="1">
+        <mxCell id="lExit" value="&lt;b&gt;Deployment&lt;/b&gt;&lt;br&gt;&lt;font style=&quot;font-size:11px&quot;&gt;Release to develop, demo server&lt;/font&gt;" style="text;html=1;align=center;fontSize=15;" vertex="1" parent="1">
           <mxGeometry x="650" y="400" width="170" height="40" as="geometry" />
         </mxCell>
       </root>

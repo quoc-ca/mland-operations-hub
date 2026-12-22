@@ -43,6 +43,7 @@ public class CapacityHoldService {
     private final OperationsAuditEventRepository auditEventRepository;
     private final FacadeCommandIdempotencyManager idempotencyManager;
     private final ObjectMapper objectMapper;
+    private final BookingWindowPolicy bookingWindowPolicy;
 
     /**
      * Reserves capacity for one or multiple required sessions (all-or-nothing).
@@ -133,12 +134,13 @@ public class CapacityHoldService {
             orderedSessions.add(s);
         }
 
-        Instant now = Instant.now();
+        BookingWindowPolicy.Window window = bookingWindowPolicy.current();
+        Instant now = window.now();
 
         // All-or-nothing validation across all sessions
         for (WorkshopSession session : orderedSessions) {
-            // Only PUBLISHED allows new reservations; SALES_PAUSED rejects new holds
-            if (session.getState() != SessionState.PUBLISHED) {
+            // 003.2 FR-074: PUBLISHED or IN_PROGRESS inside the booking window; SALES_PAUSED rejects new holds
+            if (!window.allows(session)) {
                 CapacityHoldOutcome outcome = CapacityHoldOutcome.rejected(RejectionReason.SALE_NOT_ELIGIBLE);
                 idempotencyManager.completeClaim(claim.getRecordId(), claim.getClaimVersion(), outcome.status(), outcome.reason(), null);
                 return outcome;
@@ -372,6 +374,22 @@ public class CapacityHoldService {
         int confirmedSeats = Math.max(confirmedHolds, confirmedTickets);
 
         return Math.max(0, session.getCapacity() - activeHolds - confirmedSeats);
+    }
+
+    /**
+     * Seats of confirmed bookings per session, counted as in {@link #getRemainingCapacity} (unexpired holds excluded).
+     * Every requested session has an entry.
+     */
+    @Transactional(readOnly = true)
+    public java.util.Map<Long, Integer> confirmedSeatsBySession(java.util.Collection<Long> sessionIds) {
+        java.util.Map<Long, Integer> seats = new java.util.HashMap<>();
+        if (sessionIds == null || sessionIds.isEmpty()) return seats;
+        sessionIds.forEach(id -> seats.put(id, 0));
+        capacityHoldRepository.sumConfirmedHoldsBySession(sessionIds)
+                .forEach(row -> seats.merge(row.getSessionId(), row.getSeats().intValue(), Math::max));
+        entitlementRepository.countActiveConfirmedSeatsBySession(sessionIds)
+                .forEach(row -> seats.merge(row.getSessionId(), row.getSeats().intValue(), Math::max));
+        return seats;
     }
 
     private void recordBusinessAudit(String action, String correlationReference, String outcome, Long sessionId) {

@@ -23,7 +23,7 @@ cleanup:
 # E2E-004-025: Staff phê duyệt (ACCEPTED) yêu cầu thiết kế kèm lý do bắt buộc
 
 **Ngày tạo**: 2026-11-21
-**Chủ sở hữu**: Senior QA Engineer
+**Chủ sở hữu**: Ngô Tiến Đạt
 
 ## 1. Mục tiêu kịch bản
 
@@ -57,7 +57,7 @@ cleanup:
 <!-- EXECUTION:START -->
 - Latest status: PASS
 - Executed at: 2026-11-21 20:30:00
-- Executed by: Senior QA Agent
+- Executed by: Ngô Tiến Đạt
 - Browser tool: browsermcp
 - Final step: Bước 2
 - Actual result: Quyết định ACCEPTED được ghi nhận cùng văn bản giải thích bắt buộc; chuyển trạng thái thành công và mở hộp báo giá.

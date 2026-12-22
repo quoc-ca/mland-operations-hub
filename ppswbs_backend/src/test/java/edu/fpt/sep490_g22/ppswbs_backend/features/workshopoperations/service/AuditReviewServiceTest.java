@@ -5,8 +5,10 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.Accou
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.ActorRole;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.ActorStatus;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.dao.OperationsAuditEventRepository;
+import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.dao.WorkshopSessionRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.dto.AuditReviewDtos.OperationsAuditPage;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.entity.OperationsAuditEvent;
+import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.entity.WorkshopSession;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -43,8 +45,9 @@ class AuditReviewServiceTest {
     private final OperationsDeniedAttemptRecorder deniedRecorder = mock(OperationsDeniedAttemptRecorder.class);
     private final OperationsAuditEventRepository repository = mock(OperationsAuditEventRepository.class);
     private final AccountFacade accounts = mock(AccountFacade.class);
+    private final WorkshopSessionRepository sessions = mock(WorkshopSessionRepository.class);
     private final AuditReviewService service = new AuditReviewService(authorization, deniedRecorder, repository,
-            new AuditMetadataWhitelist(), new AuditCursorCodec(), accounts);
+            new AuditMetadataWhitelist(), new AuditCursorCodec(), accounts, sessions);
 
     @BeforeEach
     @SuppressWarnings("unchecked")
@@ -131,6 +134,29 @@ class AuditReviewServiceTest {
         verify(repository).findPage(eq("WORKSHOP_PACKAGE_AVAILABILITY_CHANGED"), eq("DENIED"), eq(12L), eq(34L),
                 eq(from), eq(to), eq(40L), pageable.capture());
         assertThat(pageable.getValue().getPageSize()).isEqualTo(AuditReviewService.DEFAULT_LIMIT + 1);
+    }
+
+    @Test
+    void filtersBySessionCodeAndGivesNoRowForAnUnknownCode() {
+        String known = "a3f00001-5b1c-4c8e-9d20-7f31c5e8aa01";
+        WorkshopSession session = mock(WorkshopSession.class);
+        when(session.getId()).thenReturn(148L);
+        when(sessions.findByReference(known)).thenReturn(Optional.of(session));
+
+        for (String code : new String[] {" " + known + " ", "a3f00001-5b1c-4c8e-9d20-7f31c5e8aa99"}) {
+            service.readOperationsEvents(MANAGER, "corr-1", null, null, null, code, null, null, null, null);
+        }
+
+        verify(repository).findPage(any(), any(), any(), eq(148L), any(), any(), any(), any(Pageable.class));
+        verify(repository).findPage(any(), any(), any(), eq(-1L), any(), any(), any(), any(Pageable.class));
+    }
+
+    @Test
+    void aSessionFilterThatIsNeitherACodeNorANumberIsAValidationError() {
+        for (String bad : new String[] {"morning", "z3f00001-5b1c-4c8e-9d20-7f31c5e8aa01"}) {
+            assertThatThrownBy(() -> service.readOperationsEvents(MANAGER, "corr-1", null, null, null, bad, null, null,
+                    null, null)).as(bad).isInstanceOf(WorkshopValidationException.class);
+        }
     }
 
     @Test

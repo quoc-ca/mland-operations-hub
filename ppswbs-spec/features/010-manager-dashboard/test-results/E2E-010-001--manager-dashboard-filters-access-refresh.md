@@ -12,6 +12,8 @@ health_urls:
   - http://localhost:8080
 ---
 
+> **[PARTIALLY SUPERSEDED — 2026-12-13]** Bước 3 ghi nhận Member mở `/manager/dashboard` bị redirect về trang chủ, trái với quy định `/404` masking (`Route masking synchronization 2026-11-20`); đồng thời chưa bao phủ `Session 2026-12-12` (`retailRefundAmount`, `retailRefundCount`, loại đơn retail hủy sau thanh toán) và `FR-034..FR-038`. Bổ sung kiểm chứng tại `E2E-010-003`.
+
 # E2E-010-001: Dashboard Manager — mặc định, bộ lọc, chặn quyền, làm mới (ST_MD_01, 02, 03, 05)
 
 **Ngày tạo**: 2026-11-26

@@ -1,5 +1,6 @@
 package edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.service;
 
+import edu.fpt.sep490_g22.ppswbs_backend.common.SchedulerLocked;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementTicketChangeRequestRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.entity.SettlementTicketChangeRequest;
 import lombok.RequiredArgsConstructor;
@@ -23,6 +24,7 @@ public class TicketChangeRequestExpiryScheduler {
     private final SettlementTicketChangeRequestRepository requests;
     private final TicketChangeService changes;
 
+    @SchedulerLocked("settlement.TicketChangeRequestExpiryScheduler.expireDueRequests")
     @Scheduled(fixedDelayString = "${workshop.settlement.change-request-expiry-interval-ms:60000}")
     public void expireDueRequests() {
         sweep(Instant.now().truncatedTo(ChronoUnit.MICROS));

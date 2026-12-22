@@ -1,13 +1,22 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import React from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render as rtlRender, screen, fireEvent, waitFor } from '@testing-library/react';
 import { renderHook, act } from '@testing-library/react';
+import { I18nProvider } from '../../../shared/i18n/I18nProvider';
+
+const render = (ui: React.ReactElement) => rtlRender(<I18nProvider initialLanguage="vi">{ui}</I18nProvider>);
 import { useVerifiedEmailGate } from '../hooks/useVerifiedEmailGate';
 import ProfilePage from '../components/ProfilePage';
 import { firebaseAuthClient } from '../auth/FirebaseAuthClient';
 import { accountManagementApiClient } from '../api/AccountManagementApiClient';
 import { ApiError } from '../../../shared/api/http';
 import { MemoryRouter } from 'react-router';
+
+// 015's Privacy section has its own tests (personalization.test.jsx) and needs the app's AuthProvider.
+vi.mock('../../personalization', async importOriginal => ({
+  ...(await importOriginal<Record<string, unknown>>()),
+  PrivacySettingsSection: () => null,
+}));
 
 describe('WF-08 / T051 / T052 Verified Email Gate & Profile Integration', () => {
   beforeEach(() => {

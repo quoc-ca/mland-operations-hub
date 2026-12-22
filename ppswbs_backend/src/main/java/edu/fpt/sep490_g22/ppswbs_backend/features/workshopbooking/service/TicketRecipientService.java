@@ -163,9 +163,15 @@ public class TicketRecipientService {
             throw conflict("TICKET_ALREADY_CHECKED_IN", "The ticket was already checked in");
         }
         // Read under the ticket lock, so two resends of one ticket cannot both pass (plan "Recipient flow").
-        if (intents.existsByTicketIdAndNotificationKindInAndCreatedAtAfter(ticket.getId(), RECIPIENT_INTENT_KINDS,
-                Instant.now().minusSeconds(RESEND_INTERVAL_SECONDS))) {
-            throw conflict("RECIPIENT_RESEND_TOO_SOON", "Wait 60 seconds before sending this ticket again");
+        Instant resendCheckedAt = Instant.now();
+        var latestIntent = intents.findFirstByTicketIdAndNotificationKindInAndCreatedAtAfterOrderByCreatedAtDesc(
+                ticket.getId(), RECIPIENT_INTENT_KINDS, resendCheckedAt.minusSeconds(RESEND_INTERVAL_SECONDS));
+        if (latestIntent.isPresent()) {
+            long freeAt = latestIntent.get().getCreatedAt().plusSeconds(RESEND_INTERVAL_SECONDS).toEpochMilli();
+            throw WorkshopBookingProblemException.limited(HttpStatus.CONFLICT, "RECIPIENT_RESEND_TOO_SOON",
+                    "Wait 60 seconds before sending this ticket again",
+                    new RateLimitDetails(1, RESEND_INTERVAL_SECONDS,
+                            RateLimitDetails.secondsUntil(freeAt, resendCheckedAt.toEpochMilli())));
         }
         String schedule = TicketScheduleText.current(operations, ticket, line);
         String email = recipient.getRecipientEmail();
@@ -193,6 +199,11 @@ public class TicketRecipientService {
                 "TICKET_RECIPIENT_REVOKE", correlation);
         requireConfirmed(ticket);
         TicketRecipient recipient = requireRecipient(ticket);
+        // FR-041f: a checked-in ticket cannot be revoked. Checked here, like resend, so the rule does not rest only
+        // on 003.2 refusing the QR rotation.
+        if (checkedIn(ticket)) {
+            throw conflict("TICKET_ALREADY_CHECKED_IN", "The ticket was already checked in");
+        }
         String schedule = TicketScheduleText.current(operations, ticket, line);
 
         // 003.2 revokes with QrRevokeReason.RECIPIENT_CHANGED; a checked-in ticket is refused there.

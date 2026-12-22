@@ -6,7 +6,6 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.*;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dto.FolioCorrectionDtos;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.entity.*;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.facade.WorkshopBookingSettlementAdapter;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,7 +35,6 @@ public class FolioCorrectionService {
 
     private final SettlementRefundRequestRepository refundRequests;
     private final SettlementFolioCollectionRepository collections;
-    private final SettlementCashReversalRepository cashReversals;
 
     // One constructor only. Two unannotated constructors left Spring with no candidate, so it looked for a no-arg
     // one and failed the whole application context (NoSuchMethodException: <init>()); every dependency is required.
@@ -53,8 +51,7 @@ public class FolioCorrectionService {
             WorkshopRefundService refunds,
             PlatformTransactionManager transactionManager,
             SettlementRefundRequestRepository refundRequests,
-            SettlementFolioCollectionRepository collections,
-            SettlementCashReversalRepository cashReversals) {
+            SettlementFolioCollectionRepository collections) {
         this.corrections = corrections;
         this.cases = cases;
         this.allocations = allocations;
@@ -68,7 +65,6 @@ public class FolioCorrectionService {
         this.transactionManager = transactionManager;
         this.refundRequests = refundRequests;
         this.collections = collections;
-        this.cashReversals = cashReversals;
     }
 
     /**
@@ -101,6 +97,9 @@ public class FolioCorrectionService {
                                                CurrentAccountActor actor) {
         String bookingRef = required(bookingReference, "bookingReference");
         String key = required(idempotencyKey, "Idempotency-Key");
+        if (key.length() < 16 || key.length() > 128) {
+            throw new WorkshopSettlementValidationException("Idempotency-Key must contain 16 to 128 characters");
+        }
         if (request == null) throw new WorkshopSettlementValidationException("request is required");
         Long amountVnd = request.overchargeAmount();
         if (amountVnd == null || amountVnd <= 0) {
@@ -125,8 +124,7 @@ public class FolioCorrectionService {
             throw new WorkshopSettlementConflictException("FOLIO_CLOSED");
         }
 
-        String correlation = correlationReference == null || correlationReference.isBlank()
-                ? "CORR-" + UUID.randomUUID() : correlationReference.trim();
+        String correlation = CorrelationReferences.normalize(correlationReference);
         String operationReference = "FOLIO-CORRECTION-" + digest(bookingRef + "|" + key.trim()).substring(0, 48);
         String fingerprint = digest(String.join("|", bookingRef, String.valueOf(manager.accountId()),
                 String.valueOf(amountVnd), reason.trim()));
@@ -306,9 +304,7 @@ public class FolioCorrectionService {
                     bill.getAcceptedDepositAmountVnd(), "VND"));
         }
         for (var col : collections.findByBillReferenceOrderByIdAsc(bill.getBillReference())) {
-            // FR-036: reversed cash was never collected, so there is nothing of it to give back.
-            if (col.getStatus() == FolioCollectionStatus.CONFIRMED && col.getAmountVnd() > 0
-                    && !cashReversals.existsByCollectionId(col.getId())) {
+            if (col.getStatus() == FolioCollectionStatus.CONFIRMED && col.getAmountVnd() > 0) {
                 payments.add(new RefundablePayment("COLLECTION:" + col.getCollectionReference(), null, null,
                         col.getAmountVnd(), "VND"));
             }

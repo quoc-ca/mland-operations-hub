@@ -36,7 +36,7 @@ public class BookingAuditEvidence {
     @Column(name = "outcome", nullable = false, length = 32)
     private String outcome;
 
-    @Column(name = "correlation_reference", nullable = false, length = 64)
+    @Column(name = "correlation_reference", nullable = false, length = 128)
     private String correlationReference;
 
     @Column(name = "manager_reason", length = 1000)

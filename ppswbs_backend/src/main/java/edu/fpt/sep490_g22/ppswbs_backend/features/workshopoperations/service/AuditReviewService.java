@@ -2,11 +2,13 @@ package edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.service;
 
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.AccountFacade;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.dao.OperationsAuditEventRepository;
+import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.dao.WorkshopSessionRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.dto.AuditReviewDtos.AuditActor;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.dto.AuditReviewDtos.OperationsAuditFilter;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.dto.AuditReviewDtos.OperationsAuditPage;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.dto.AuditReviewDtos.OperationsAuditRow;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.entity.OperationsAuditEvent;
+import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.entity.WorkshopSession;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.PageRequest;
@@ -19,6 +21,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 
 /**
  * 003.2 US7 (FR-047 to FR-051, FR-053): the Manager's read of Operations audit rows. Only an active global Manager
@@ -39,6 +42,8 @@ public class AuditReviewService {
     static final Duration DEFAULT_WINDOW = Duration.ofDays(7);
     private static final Set<String> OUTCOMES = Set.of("SUCCESS", "FAILURE", "DENIED", "SENT");
     private static final int MAX_ACTION_LENGTH = 80;
+    /** Matches no row: the id column is an identity starting at 1. */
+    private static final Long UNKNOWN_SESSION = -1L;
 
     private final WorkshopOperationsAuthorizationService authorization;
     private final OperationsDeniedAttemptRecorder deniedAttemptRecorder;
@@ -46,6 +51,7 @@ public class AuditReviewService {
     private final AuditMetadataWhitelist metadataWhitelist;
     private final AuditCursorCodec cursorCodec;
     private final AccountFacade accounts;
+    private final WorkshopSessionRepository sessionRepository;
 
     @Transactional(readOnly = true)
     public OperationsAuditPage readOperationsEvents(String authorization, String correlationId, String action,
@@ -59,7 +65,7 @@ public class AuditReviewService {
         int pageSize = pageSize(parseInt("limit", limit));
         Long beforeId = cursorCodec.decode(cursor);
         OperationsAuditFilter filter = filter(action, outcome, parseLong("actorId", actorId),
-                parseLong("sessionId", sessionId), parseInstant("from", from), parseInstant("to", to));
+                sessionId(sessionId), parseInstant("from", from), parseInstant("to", to));
 
         List<OperationsAuditEvent> rows = auditRepository.findPage(filter.action(), filter.outcome(),
                 filter.actorId(), filter.sessionId(), filter.from(), filter.to(), beforeId,
@@ -71,6 +77,26 @@ public class AuditReviewService {
         List<OperationsAuditRow> items = page.stream().map(row -> toRow(row, actors)).toList();
         String nextCursor = hasMore ? cursorCodec.encode(page.get(page.size() - 1).getId()) : null;
         return new OperationsAuditPage(items, nextCursor);
+    }
+
+    /**
+     * The session filter takes the public session code (the UUID every other screen and URL uses) or the internal
+     * number shown on an audit row. A well-formed code of no session gives an empty page, like an unknown number.
+     */
+    private Long sessionId(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        String trimmed = value.trim();
+        if (trimmed.length() != 36) {
+            return parseLong("sessionId", trimmed);
+        }
+        try {
+            UUID.fromString(trimmed);
+        } catch (IllegalArgumentException ex) {
+            throw new WorkshopValidationException("sessionId must be a session code or a number");
+        }
+        return sessionRepository.findByReference(trimmed).map(WorkshopSession::getId).orElse(UNKNOWN_SESSION);
     }
 
     private static Long parseLong(String name, String value) {

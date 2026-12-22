@@ -6,6 +6,8 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.loyaltypromotion.facade.Loyalt
 import edu.fpt.sep490_g22.ppswbs_backend.features.loyaltypromotion.facade.RestoreVoucherCommand;
 import edu.fpt.sep490_g22.ppswbs_backend.features.loyaltypromotion.facade.TicketCancellationKind;
 import edu.fpt.sep490_g22.ppswbs_backend.features.loyaltypromotion.facade.VoucherRestorationOutcome;
+import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.facade.BookingRefundStatus;
+import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.facade.BookingServiceOutcome;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.facade.ConsumeBuyerProofCommand;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.facade.ConsumeBuyerProofResult;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.facade.TicketFolioContext;
@@ -25,7 +27,6 @@ import java.security.MessageDigest;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
-import java.util.stream.Stream;
 
 /**
  * 003.3 T100: Per-ticket Mland cancellation remedy service (FR-043).
@@ -51,6 +52,7 @@ public class TicketMlandRemedyService {
     private final WorkshopSettlementAuthorizationService authorization;
     private final CancellationHandoffCompletionService handoffCompletion;
     private final MlandCancelledFolioCloser folioCloser;
+    private final TicketChangeNotifier changeNotifier;
 
     /** One session of an offer (T112): the buyer chooses exactly one of them. */
     public record ReplacementOption(String sessionReference, Instant startAt, Instant endAt, Long locationReference,
@@ -66,6 +68,8 @@ public class TicketMlandRemedyService {
     private static final java.time.ZoneId DISPLAY_ZONE = java.time.ZoneId.of("Asia/Ho_Chi_Minh");
     private static final java.time.format.DateTimeFormatter DISPLAY_FORMAT =
             java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm");
+    private static final java.time.format.DateTimeFormatter TIME_FORMAT =
+            java.time.format.DateTimeFormatter.ofPattern("HH:mm");
 
     /** Offer with one start time shared by the listed sessions (kept for callers that know a single start). */
     @Transactional
@@ -139,8 +143,7 @@ public class TicketMlandRemedyService {
         Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
         Instant deadline = latestStart.minus(ANSWER_LEAD_HOURS, ChronoUnit.HOURS);
         String remedyReference = "MREMEDY-" + UUID.randomUUID();
-        String correlation = correlationReference != null && !correlationReference.isBlank()
-                ? correlationReference.trim() : UUID.randomUUID().toString();
+        String correlation = CorrelationReferences.normalize(correlationReference);
 
         SettlementTicketMlandRemedy remedy = remedyRepository.save(SettlementTicketMlandRemedy.builder()
                 .remedyReference(remedyReference)
@@ -157,7 +160,11 @@ public class TicketMlandRemedyService {
                 .updatedAt(now)
                 .build());
 
-        notifier.notifyMlandRemedyOffer(ticket, cancelledSessionReference, describeOptions(ordered), deadline, correlation);
+        // The email lists only sessions that can still be chosen now (24 h lead, FR-043); the answer page re-filters.
+        notifier.notifyMlandRemedyOffer(ticket, cancelledSessionReference,
+                describeOptions(ordered.stream().filter(option -> startsInTime(option, now)).toList()), deadline,
+                correlation);
+        notifier.notifyMlandRemedyRecipientOf(ticket, deadline, correlation);
 
         audits.save(SettlementBusinessAudit.builder()
                 .auditReference("SETTLE-AUDIT-" + UUID.randomUUID())
@@ -207,8 +214,7 @@ public class TicketMlandRemedyService {
 
         Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
         String remedyReference = "MREMEDY-" + UUID.randomUUID();
-        String correlation = correlationReference != null && !correlationReference.isBlank()
-                ? correlationReference.trim() : UUID.randomUUID().toString();
+        String correlation = CorrelationReferences.normalize(correlationReference);
         SettlementTicketMlandRemedy remedy = remedyRepository.save(SettlementTicketMlandRemedy.builder()
                 .remedyReference(remedyReference)
                 .ticketCode(ticket)
@@ -279,7 +285,8 @@ public class TicketMlandRemedyService {
                 throw new WorkshopSettlementAuthorizationException("NOT_GROUP_OWNER");
             }
         } else if (actor != null && (actor.role() == ActorRole.STAFF || actor.role() == ActorRole.MANAGER)) {
-            authorization.requireManagerOrStaff(actor, ctx.locationReference());
+            // FR-043 + owner decision 2026-11-06: an in-scope Staff member also needs an assignment to a session of the booking.
+            authorization.requireManagerOrAssignedStaff(actor, ctx.locationReference(), ctx.lineReference());
         }
         SettlementTicketMlandRemedy remedy = remedyRepository.findByTicketCodeAndOutcome(ticket, "PENDING_ANSWER")
                 .or(() -> remedyRepository.findByTicketCodeOrderByCreatedAtDesc(ticket).stream().findFirst())
@@ -297,7 +304,17 @@ public class TicketMlandRemedyService {
         return new TicketRemedyOfferDto(remedy.getRemedyReference(), remedy.getTicketCode(), remedy.getGroupCode(),
                 remedy.getCancelledSessionReference(), remedy.getOutcome(), remedy.getAnswerDeadlineAt(), sessions,
                 remedy.getSelectedReplacementSessionReference(),
-                VoucherRestorationDto.of(remedy.getVoucherRestorationOutcome()));
+                VoucherRestorationDto.of(remedy.getVoucherRestorationOutcome()), refundState(remedy));
+    }
+
+    private RemedyRefundState refundState(SettlementTicketMlandRemedy remedy) {
+        if (!"REFUND".equals(remedy.getOutcome())) {
+            return null;
+        }
+        if (remedy.getRefundRequestReference() == null) {
+            return RemedyRefundState.NOT_REQUIRED;
+        }
+        return folioCloser.refundIsBack(remedy) ? RemedyRefundState.REFUNDED : RemedyRefundState.IN_PROGRESS;
     }
 
     /** Sessions 003.2 still has a seat for now; null when it cannot be asked (then only the 24 h rule applies). */
@@ -364,18 +381,27 @@ public class TicketMlandRemedyService {
         return name == null ? "" : name.replace(';', ',').replace('|', '/').trim();
     }
 
+    /** The email names the earliest choosable sessions only; the answer page lists them all (decided 2026-12-09). */
+    static final int EMAIL_LISTED_SESSIONS = 10;
+
     private static String describeOptions(List<ReplacementOption> options) {
         StringBuilder text = new StringBuilder();
-        for (int i = 0; i < options.size(); i++) {
+        int listed = Math.min(options.size(), EMAIL_LISTED_SESSIONS);
+        for (int i = 0; i < listed; i++) {
             ReplacementOption option = options.get(i);
-            text.append(i == 0 ? "" : "\n").append("- ").append(option.sessionReference()).append(": ")
+            // Customer-facing: time and place only, never the internal session reference.
+            text.append(i == 0 ? "" : "\n").append("- ")
                     .append(DISPLAY_FORMAT.format(option.startAt().atZone(DISPLAY_ZONE)));
+            if (option.endAt() != null) {
+                text.append(" - ").append(TIME_FORMAT.format(option.endAt().atZone(DISPLAY_ZONE)));
+            }
             if (option.locationName() != null && !option.locationName().isBlank()) {
                 text.append(" (").append(option.locationName()).append(")");
             }
-            if (option.endAt() != null) {
-                text.append(" - ").append(DISPLAY_FORMAT.format(option.endAt().atZone(DISPLAY_ZONE)));
-            }
+        }
+        if (options.size() > listed) {
+            text.append("\n- và ").append(options.size() - listed)
+                    .append(" ca khác, xem đầy đủ và chọn tại liên kết bên dưới.");
         }
         return text.toString();
     }
@@ -417,8 +443,7 @@ public class TicketMlandRemedyService {
         }
 
         Instant now = Instant.now().truncatedTo(ChronoUnit.MICROS);
-        String correlation = correlationId != null && !correlationId.isBlank() && correlationId.trim().length() <= 64
-                ? correlationId.trim() : UUID.randomUUID().toString();
+        String correlation = CorrelationReferences.normalize(correlationId);
 
         SettlementTicketMlandRemedy offer = remedyRepository.findByTicketCodeAndOutcome(ticket, "PENDING_ANSWER")
                 .orElse(null);
@@ -468,8 +493,9 @@ public class TicketMlandRemedyService {
             channel = "ONLINE";
             buyerProof = "MEMBER_OWNER";
         } else if (actor != null && (actor.role() == ActorRole.STAFF || actor.role() == ActorRole.MANAGER)) {
-            // T116, FR-002/FR-051: active account and, for Staff, the ticket's location in scope.
-            authorization.requireManagerOrStaff(actor, ctx.locationReference());
+            // T116, FR-002/FR-051, FR-043: active account and, for Staff, the ticket's location in scope and an assignment
+            // to a session of the booking (owner decision 2026-11-06).
+            authorization.requireManagerOrAssignedStaff(actor, ctx.locationReference(), ctx.lineReference());
             if (request.buyerVerificationReference() == null || request.buyerVerificationReference().isBlank()) {
                 throw new WorkshopSettlementAuthorizationException("BUYER_VERIFICATION_REQUIRED");
             }
@@ -508,6 +534,7 @@ public class TicketMlandRemedyService {
         if (request.answer() == TicketRemedyAnswer.ACCEPT_REPLACEMENT) {
             // Replace sessions in 003.2 Operations: only the cancelled session of the ticket moves to the chosen one
             // (the ticket's other session keeps its place); a Mland replacement is not the customer's change.
+            List<UUID> movedTo = null;
             if (ctx.operationsTicketReference() != null && !ctx.operationsTicketReference().isBlank()) {
                 List<UUID> targetSessions = targetSessionsAfterMove(ctx, offer.getCancelledSessionReference(),
                         chosen.sessionReference());
@@ -530,6 +557,7 @@ public class TicketMlandRemedyService {
                     }
                     throw new WorkshopSettlementConflictException("TICKET_REPLACEMENT_REJECTED: " + outcome.reason());
                 }
+                movedTo = targetSessions;
             }
 
             offer.setSelectedReplacementSessionReference(chosen.sessionReference());
@@ -552,6 +580,11 @@ public class TicketMlandRemedyService {
                     .correlationReference(correlation)
                     .createdAt(now)
                     .build());
+
+            // FR-043 (2026-12-20): the buyer and the ticket's recipient are told the new schedule.
+            if (movedTo != null) {
+                changeNotifier.mlandMoved(ticket, ctx, movedTo, offer.getRemedyReference(), correlation);
+            }
 
             responseDto = toResponseDto(offer);
 
@@ -686,6 +719,7 @@ public class TicketMlandRemedyService {
         offer.setBuyerProof(buyerProof);
         offer.setUpdatedAt(now);
         remedyRepository.save(offer);
+        notifier.notifyMlandRemedyTicketCancelledRecipient(ticketCode, offer.getRemedyReference(), correlation);
 
         // Nothing was left to refund and the remedy points at an earlier request: it may already be REFUNDED, and then
         // no later confirmation would close the folio.
@@ -725,10 +759,49 @@ public class TicketMlandRemedyService {
                 .filter(remedy -> "REFUND".equals(remedy.getOutcome()))
                 .filter(remedy -> event.requestReference().equals(remedy.getRefundRequestReference()))
                 .ifPresentOrElse(
-                        remedy -> folioCloser.closeIfSettled(remedy.getTicketCode(), true,
-                                "SYSTEM:bank-refund-confirmed", "REFUND-" + event.requestReference(), confirmedAt),
+                        remedy -> {
+                            folioCloser.closeIfSettled(remedy.getTicketCode(), true,
+                                    "SYSTEM:bank-refund-confirmed", "REFUND-" + event.requestReference(), confirmedAt);
+                            concludeBookingAfterRefund(remedy, "REFUND-" + event.requestReference());
+                        },
                         () -> folioCloser.closeIfSettled(event.bookingReference(), null,
                                 "SYSTEM:bank-refund-confirmed", "REFUND-" + event.requestReference(), confirmedAt));
+    }
+
+    /**
+     * FR-039 / 003.1 FR-050: once the bank refund of a Mland remedy is {@code REFUNDED}, the ticket the buyer still sees
+     * in Booking is concluded: its money is {@code REFUNDED} (through {@code REFUND_PENDING}, the only legal way) and the
+     * ticket is {@code CANCELLED}. Each call is a replay-safe command; a refusal or failure is logged and never undoes the
+     * confirmed refund.
+     */
+    private void concludeBookingAfterRefund(SettlementTicketMlandRemedy remedy, String correlation) {
+        String ticketCode = remedy.getTicketCode();
+        String reference = remedy.getRemedyReference();
+        try {
+            // A refund opened for the ticket is the 003.1 REFUND_PENDING step; Mland remedies never recorded it before.
+            booking.recordBookingRefundStatus(ticketCode, BookingRefundStatus.REFUND_PENDING, reference,
+                    "MLAND-REFUND-PENDING-" + reference, correlation);
+            var refunded = booking.recordBookingRefundStatus(ticketCode, BookingRefundStatus.REFUNDED, reference,
+                    "MLAND-REFUND-DONE-" + reference, correlation);
+            if (refunded == null || refunded.status() != edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.facade.BookingOutcomeStatus.ACCEPTED) {
+                log.warn("Booking did not record REFUNDED; ticket={} remedy={} reason={}", ticketCode, reference,
+                        refunded == null ? "NO_ANSWER" : refunded.reason());
+            }
+        } catch (RuntimeException ex) {
+            log.warn("Failed to tell Booking the ticket is REFUNDED; ticket={} remedy={} ({})", ticketCode, reference,
+                    ex.getClass().getSimpleName());
+        }
+        try {
+            var cancelled = booking.recordBookingServiceOutcome(ticketCode, BookingServiceOutcome.CANCELLED, reference,
+                    "MLAND-CANCEL-OUTCOME-" + reference, correlation);
+            if (cancelled == null || cancelled.status() != edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.facade.BookingOutcomeStatus.ACCEPTED) {
+                log.warn("Booking did not mark the ticket CANCELLED; ticket={} remedy={} reason={}", ticketCode, reference,
+                        cancelled == null ? "NO_ANSWER" : cancelled.reason());
+            }
+        } catch (RuntimeException ex) {
+            log.warn("Failed to tell Booking the ticket is CANCELLED; ticket={} remedy={} ({})", ticketCode, reference,
+                    ex.getClass().getSimpleName());
+        }
     }
 
     /**

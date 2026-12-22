@@ -47,7 +47,12 @@ public class WorkshopBookingExceptionHandler {
             HttpServletRequest request) {
         String correlationId = resolveCorrelationId(request);
         log.info("Workshop booking refusal [correlationId={}]: {}", correlationId, ex.getCode());
-        return buildResponse(ex.getStatus(), ex.getCode(), ex.getStatus().getReasonPhrase(), ex.getMessage(), correlationId);
+        ResponseEntity<ProblemDetailResponse> response = buildResponse(ex.getStatus(), ex.getCode(),
+                ex.getStatus().getReasonPhrase(), ex.getMessage(), correlationId);
+        if (ex.getRemainingAttempts() != null) {
+            response.getBody().setRemainingAttempts(ex.getRemainingAttempts());
+        }
+        return withLimit(response, ex.getRateLimit());
     }
 
     @ExceptionHandler(WorkshopBookingLocationScopeException.class)
@@ -144,7 +149,67 @@ public class WorkshopBookingExceptionHandler {
             BookingRateLimitException ex, HttpServletRequest request) {
         String correlationId = resolveCorrelationId(request);
         log.warn("Workshop booking rate limit exceeded [correlationId={}]: {}", correlationId, ex.getMessage());
-        return buildResponse(HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMIT_EXCEEDED", "Rate Limit Exceeded", ex.getMessage(), correlationId);
+        return withLimit(buildResponse(HttpStatus.TOO_MANY_REQUESTS, "RATE_LIMIT_EXCEEDED", "Rate Limit Exceeded",
+                ex.getMessage(), correlationId), ex.getDetails());
+    }
+
+    /** 003.1 Clarifications 2026-12-01: a limit refusal carries its numbers; a 429 also sends Retry-After. */
+    private ResponseEntity<ProblemDetailResponse> withLimit(ResponseEntity<ProblemDetailResponse> response,
+                                                            RateLimitDetails details) {
+        if (details == null || response.getBody() == null) {
+            return response;
+        }
+        ProblemDetailResponse body = response.getBody();
+        body.setLimit(details.limit());
+        body.setWindowSeconds(details.windowSeconds());
+        body.setRetryAfterSeconds(details.retryAfterSeconds());
+        ResponseEntity.BodyBuilder builder = ResponseEntity.status(response.getStatusCode())
+                .headers(response.getHeaders());
+        if (response.getStatusCode().value() == HttpStatus.TOO_MANY_REQUESTS.value()) {
+            builder.header("Retry-After", String.valueOf(details.retryAfterSeconds()));
+        }
+        return builder.body(body);
+    }
+
+    /** A missing required header is the caller's mistake (400), never a server error. */
+    @ExceptionHandler(org.springframework.web.bind.MissingRequestHeaderException.class)
+    public ResponseEntity<ProblemDetailResponse> handleMissingHeader(
+            org.springframework.web.bind.MissingRequestHeaderException ex, HttpServletRequest request) {
+        String correlationId = resolveCorrelationId(request);
+        boolean idempotency = "Idempotency-Key".equalsIgnoreCase(ex.getHeaderName());
+        return buildResponse(HttpStatus.BAD_REQUEST, idempotency ? "IDEMPOTENCY_KEY_REQUIRED" : "VALIDATION_ERROR",
+                "Missing Request Header", "Required request header '" + ex.getHeaderName() + "' is missing", correlationId);
+    }
+
+    /** A missing required query parameter is a 400, not a 500. */
+    @ExceptionHandler(org.springframework.web.bind.MissingServletRequestParameterException.class)
+    public ResponseEntity<ProblemDetailResponse> handleMissingParameter(
+            org.springframework.web.bind.MissingServletRequestParameterException ex, HttpServletRequest request) {
+        return buildResponse(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Validation Error",
+                "Required request parameter '" + ex.getParameterName() + "' is missing", resolveCorrelationId(request));
+    }
+
+    /** A parameter or path value of the wrong type (for example an unknown enum value) is a 400, not a 500. */
+    @ExceptionHandler(org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ProblemDetailResponse> handleTypeMismatch(
+            org.springframework.web.method.annotation.MethodArgumentTypeMismatchException ex, HttpServletRequest request) {
+        return buildResponse(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Validation Error",
+                "Request value for '" + ex.getName() + "' is not valid", resolveCorrelationId(request));
+    }
+
+    /** A body that cannot be read (bad JSON, an unknown enum value, or a number out of range) is a 400, not a 500. */
+    @ExceptionHandler(org.springframework.http.converter.HttpMessageNotReadableException.class)
+    public ResponseEntity<ProblemDetailResponse> handleUnreadable(
+            org.springframework.http.converter.HttpMessageNotReadableException ex, HttpServletRequest request) {
+        return buildResponse(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Validation Error",
+                "Request body is malformed or a value is out of range", resolveCorrelationId(request));
+    }
+
+    @ExceptionHandler(org.springframework.web.HttpMediaTypeNotSupportedException.class)
+    public ResponseEntity<ProblemDetailResponse> handleUnsupportedMediaType(
+            org.springframework.web.HttpMediaTypeNotSupportedException ex, HttpServletRequest request) {
+        return buildResponse(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "UNSUPPORTED_MEDIA_TYPE", "Unsupported Media Type",
+                "The request content type is not supported", resolveCorrelationId(request));
     }
 
     @ExceptionHandler(Exception.class)

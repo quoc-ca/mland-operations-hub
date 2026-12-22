@@ -71,7 +71,7 @@ public class WorkshopOperationsExceptionHandler {
             WorkshopForbiddenException ex, HttpServletRequest request) {
         String correlationId = resolveCorrelationId(request);
         log.warn("Workshop forbidden access [correlationId={}]: {}", correlationId, ex.getMessage());
-        return buildResponse(HttpStatus.FORBIDDEN, "FORBIDDEN", "Forbidden", ex.getMessage(), correlationId);
+        return buildResponse(HttpStatus.FORBIDDEN, "FORBIDDEN", "Forbidden", ex.getMessage(), correlationId, ex.getReason());
     }
 
     @ExceptionHandler(WorkshopNotFoundException.class)
@@ -191,12 +191,28 @@ public class WorkshopOperationsExceptionHandler {
                 "Request body is malformed or a value is out of range", correlationId);
     }
 
+    /** A missing required query parameter is a 400, not a 500. */
+    @ExceptionHandler(org.springframework.web.bind.MissingServletRequestParameterException.class)
+    public ResponseEntity<ProblemDetailResponse> handleMissingParameter(
+            org.springframework.web.bind.MissingServletRequestParameterException ex, HttpServletRequest request) {
+        return buildResponse(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Validation Error",
+                "Required request parameter '" + ex.getParameterName() + "' is missing", resolveCorrelationId(request));
+    }
+
+    /** A parameter or path value of the wrong type (for example an unknown state filter) is a 400, not a 500. */
+    @ExceptionHandler(org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ProblemDetailResponse> handleTypeMismatch(
+            org.springframework.web.method.annotation.MethodArgumentTypeMismatchException ex, HttpServletRequest request) {
+        return buildResponse(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Validation Error",
+                "Request value for '" + ex.getName() + "' is not valid", resolveCorrelationId(request));
+    }
+
     @ExceptionHandler(WorkshopLifecycleException.class)
     public ResponseEntity<ProblemDetailResponse> handleLifecycle(
             WorkshopLifecycleException ex, HttpServletRequest request) {
         String correlationId = resolveCorrelationId(request);
         log.warn("Workshop lifecycle rejection [correlationId={}]: {}", correlationId, ex.getMessage());
-        return buildResponse(HttpStatus.CONFLICT, "INVALID_STATE", "Invalid Lifecycle State", ex.getMessage(), correlationId);
+        return buildResponse(HttpStatus.CONFLICT, "INVALID_STATE", "Invalid Lifecycle State", ex.getMessage(), correlationId, ex.getReason());
     }
 
     /** T126: normal check-in before checkInOpensAt; the body carries checkInOpensAt for the Staff screen. */
@@ -254,6 +270,13 @@ public class WorkshopOperationsExceptionHandler {
         String correlationId = resolveCorrelationId(request);
         log.warn("Workshop duplicate session [correlationId={}]: {}", correlationId, ex.getMessage());
         return buildResponse(HttpStatus.CONFLICT, "DUPLICATE_SESSION", "Duplicate Session Conflict", ex.getMessage(), correlationId);
+    }
+
+    /** 003.2 FR-075: stale version of the booking settings. */
+    @ExceptionHandler(edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.service.WorkshopBookingSettingsConflictException.class)
+    public ResponseEntity<ProblemDetailResponse> handleBookingSettingsConflict(RuntimeException ex, HttpServletRequest request) {
+        return buildResponse(HttpStatus.CONFLICT, "BOOKING_SETTINGS_VERSION_CONFLICT", "Conflict", ex.getMessage(),
+                resolveCorrelationId(request));
     }
 
     @ExceptionHandler({OptimisticLockException.class, ObjectOptimisticLockingFailureException.class})

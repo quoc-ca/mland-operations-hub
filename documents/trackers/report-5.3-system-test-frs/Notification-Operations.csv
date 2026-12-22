@@ -1,0 +1,43 @@
+Workflow,Template lifecycle and delivery operations by back-office users,,,,,,,,,,,,,,,,,Passed
+Test requirement,"Validate one complete business journey with happy and unhappy paths: manage templates (preview, draft, activate), inspect the delivery log, then resend, cancel and redeliver requests with role and risk gates.",,,,,,,,,,,,,,,,,Failed
+Number of TCs,9,,,,,,,,,,,,,,,,,Pending
+Testing Round,Passed,Failed,Pending,N/A,,,,,,,,,,,,,,N/A
+Round 1,7,0,1,0,,,,,,,,,,,,,,
+Round 2,8,0,1,0,,,,,,,,,,,,,,
+Round 3,8,0,0,0,,,,,,,,,,,,,,
+Test Case ID,Test Case Description,Pre-conditions,Test Case Procedure,Expected Results,Round 1,Test date,Tester,Round 2,Test date,Tester,Round 3,Test date,Tester,Note,Evidence,,,
+Template management,,,,,,,,,,,,,,,,,,
+ST_NM_01,Template registry and sanitized preview,Logged in as Manager,"1. Open notification templates
+2. Select a template
+3. Open preview with fixture data","1. Registry lists templates with active version
+2. Preview renders sample data safely",Passed,14/11/2026,SonPNT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: E2E-007-003,,,,
+ST_NM_02,Draft editor validates placeholders in real time and saves,Logged in as Admin,"1. Create a draft
+2. Type an unknown placeholder
+3. Fix it and save","1. Unknown placeholder flagged, save blocked
+2. Valid draft saved as DRAFT",Passed,14/11/2026,SonPNT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: E2E-007-004,,,,
+ST_NM_03,Activate draft version via confirmation modal,A DRAFT version exists,"1. Click Activate on the draft
+2. Confirm in modal","1. Draft becomes ACTIVE
+2. Previous version DEACTIVATED",Passed,14/11/2026,SonPNT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: E2E-007-005,,,,
+Delivery log and operator actions,,,,,,,,,,,,,,,,,,
+ST_NM_04,Delivery log filtering with masked recipients,Requests in several states,"1. Open delivery log
+2. Filter by state
+3. Inspect recipient column","1. List filtered correctly
+2. Emails shown masked",Passed,14/11/2026,SonPNT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: E2E-007-006,,,,
+ST_NM_05,Resend a SENT request with mandatory reason,A SENT request,"1. Open the request
+2. Click Resend
+3. Enter reason and confirm","1. New PENDING request linked to original
+2. Audit visible",Passed,14/11/2026,SonPNT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: E2E-007-008,,,,
+ST_NM_06,Cancel a PENDING request with mandatory reason,A PENDING request,"1. Click Cancel
+2. Enter reason and confirm","1. Request becomes CANCELLED
+2. Action audited",Passed,14/11/2026,SonPNT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: E2E-007-009,,,,
+ST_NM_07,UNKNOWN_OUTCOME resend gate by role and risk confirmation,An UNKNOWN_OUTCOME request,"1. As Manager try Resend
+2. As Admin resend without risk checkbox
+3. Tick risk acceptance and resend","1. Manager blocked
+2. Admin blocked without risk
+3. Resend succeeds with risk accepted",Passed,14/11/2026,SonPNT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: E2E-007-010,,,,
+ST_NM_08,Redeliver with replacement QR/link credential,A request eligible for redelivery,"1. Click Redeliver
+2. Enter reason and confirm","1. New request created with refreshed credential
+2. Lineage shown",Passed,14/11/2026,SonPNT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: E2E-007-011,,,,
+2026-12 Audit Updates,,,,,,,,,,,,,,,,,,
+ST_NM_09,[NEW 2026-12-13] Internal setup invitation & FE-004 custom order notification templates,Manager/Admin; R-INV & FE-004 events,"1. Trigger R-INV invite & FE-004 quote/refund notifications
+2. Inspect outbox & retry/cancel operations",Rendered templates delivered/tracked accurately,N/A,N/A,N/A,Pending,,ThinhBT,N/A,N/A,N/A,Ref: E2E-007-018,,,,

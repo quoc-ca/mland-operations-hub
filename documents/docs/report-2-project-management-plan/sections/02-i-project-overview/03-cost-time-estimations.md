@@ -1,6 +1,6 @@
 ## 3. Cost & Time Estimations
 
-Effort is estimated in person-days (pds), where one person-day is eight hours. Week 1 starts on 15/09/2026, the start of the V1 baseline; each due date is the last day of the stage or iteration. Reports 1–5 are submitted on 28/11/2026 and Report 6 on 15/12/2026. The project has no monetary budget, so cost is expressed as effort. The total matches the effective capacity in Capacity Planning.
+One person-day (pd) is eight hours. Week 1 starts on 15/09/2026. Due dates follow the last day of each stage or iteration, except for the submission deadlines of 28/11/2026 (Reports 1–5) and 15/12/2026 (Reports 6 and 7).
 
 ::: {.docx-table width="100%" columns="8%,62%,13%,17%" repeat-header="false"}
 
@@ -45,7 +45,7 @@ Effort is estimated in person-days (pds), where one person-day is eight hours. W
 | 5.3 | Report 6: User Guides (Installation Guides, User Manuals) | 2 | 15/12/2026 |
 | 5.4 | Final Software Package (Documents, Source Codes, etc.) | 1 | 15/12/2026 |
 | **6** | ***Stage 6: Closing (week 14)*** | **2.5** | |
-| 6.1 | Report 7: Final Project Report | 1.5 | 21/12/2026 |
+| 6.1 | Report 7: Final Project Report | 1.5 | 15/12/2026 |
 | 6.2 | Presentation File | 1 | 21/12/2026 |
 | | **Total** | **105** | |
 

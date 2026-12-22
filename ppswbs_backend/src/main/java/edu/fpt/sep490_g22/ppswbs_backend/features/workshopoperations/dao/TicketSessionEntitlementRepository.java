@@ -30,6 +30,10 @@ public interface TicketSessionEntitlementRepository extends JpaRepository<Ticket
     @Query("SELECT tse FROM TicketSessionEntitlement tse WHERE tse.ticket.bookingReference = :bookingReference AND tse.ticket.validityState = 'ACTIVE'")
     List<TicketSessionEntitlement> findActiveByBookingReference(@Param("bookingReference") String bookingReference);
 
+    /** The sessions the booking's tickets still hold, cancelled tickets included (003.3 settlement Staff scope). */
+    @Query("SELECT DISTINCT tse.session.id FROM TicketSessionEntitlement tse WHERE tse.ticket.bookingReference = :bookingReference")
+    List<Long> findSessionIdsByBookingReference(@Param("bookingReference") String bookingReference);
+
     /** The entitlements of one ticket, for the per-ticket attendance outcome of a booking group. */
     @Query("SELECT tse FROM TicketSessionEntitlement tse WHERE tse.ticket.reference = :ticketReference AND tse.ticket.validityState = 'ACTIVE'")
     List<TicketSessionEntitlement> findActiveByTicketReference(@Param("ticketReference") String ticketReference);
@@ -56,6 +60,11 @@ public interface TicketSessionEntitlementRepository extends JpaRepository<Ticket
 
     @Query("SELECT COUNT(tse) FROM TicketSessionEntitlement tse WHERE tse.session.id = :sessionId AND tse.ticket.validityState = 'ACTIVE'")
     int countActiveConfirmedSeatsForSession(@Param("sessionId") Long sessionId);
+
+    /** {@link #countActiveConfirmedSeatsForSession} for many sessions at once; a session without a ticket has no row. */
+    @Query("SELECT tse.session.id AS sessionId, COUNT(tse) AS seats FROM TicketSessionEntitlement tse "
+            + "WHERE tse.session.id IN :sessionIds AND tse.ticket.validityState = 'ACTIVE' GROUP BY tse.session.id")
+    List<SessionSeatCount> countActiveConfirmedSeatsBySession(@Param("sessionIds") java.util.Collection<Long> sessionIds);
 
     /** Locking read of a session's entitlements on active tickets; see CapacityHoldRepository (003.2 FR-030 race). */
     @Lock(LockModeType.PESSIMISTIC_READ)

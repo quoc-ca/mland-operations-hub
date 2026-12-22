@@ -35,7 +35,7 @@ export default function BranchCompatibilityPage() {
                 style={{ width: 'auto' }}
                 onClick={() =>
                   navigate(
-                    `/workshops/${encodeURIComponent(packageReference)}/design/configure?mode=EDIT&designId=${encodeURIComponent(
+                    `/design/rings/configure?mode=EDIT&designId=${encodeURIComponent(
                       designId
                     )}`
                   )

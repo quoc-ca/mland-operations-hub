@@ -37,8 +37,8 @@ describe('Ring design i18n', () => {
     expect(getErrorMessage({ code: 'DESIGN_LOCKED' }, en)).toBe(messages.en['error.DESIGN_LOCKED']);
     expect(getErrorMessage({ message: 'Server says no' }, en)).toBe('Server says no');
     expect(getErrorMessage(null, en)).toBe('An unknown error occurred.');
-    expect(validateDraftClient({ packageReference: '' }, en).errors.packageReference).toBe('Please select a workshop package.');
-    expect(validateDraftClient({ packageReference: '' }).errors.packageReference).toBe('Vui lòng chọn gói workshop.');
+    expect(validateDraftClient({ materialReference: '' }, en).errors.materialReference).toBe('Please select a ring material.');
+    expect(validateDraftClient({ materialReference: '' }).errors.materialReference).toBe('Vui lòng chọn chất liệu nhẫn.');
     expect(getDifficultyMeta(9.5, en)).toMatchObject({ label: 'Very hard', isVeryHard: true });
     expect(getDifficultyMeta(2, en).label).toBe('Easy');
     expect(derivePreviewModel({ materialReference: 'MAT-COPPER', shapeReference: 'SHP-WAVE' }, en)).toMatchObject({

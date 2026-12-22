@@ -17,6 +17,8 @@ import {
 } from '../api/workshops';
 import { useFormat, useLanguage, useT } from '../shared/i18n/I18nProvider';
 import { messages } from './messages';
+import { formatDuration, limitDetails } from './limitMessage';
+import { saveGuestContact } from './guestContactSession';
 import { TicketSessionPicker } from '../shared/ui/TicketSessionPicker';
 import { ConfirmDialog } from '../shared/ui/components';
 import { emailError, isValidEmail, normalizeEmail } from './contactValidation';
@@ -63,8 +65,31 @@ const CHANGE_ERROR_CODES = new Set([
   'FROM_SESSIONS_MISMATCH',
 ]);
 
+// Clarifications 2026-12-01: the server's numbers (tries left, limit, wait) go into the text when it sends them.
+const describeNumbered = (error, t) => {
+  if (error.code === 'BUYER_VERIFICATION_FAILED') {
+    const left = Number(error.data?.remainingAttempts);
+    return left > 0 ? t('ticket.err.BUYER_VERIFICATION_FAILED.left', { n: left }) : null;
+  }
+  const details = limitDetails(error);
+  if (!details) return null;
+  const params = {
+    limit: details.limit,
+    window: formatDuration(t, details.windowSeconds),
+    wait: formatDuration(t, details.retryAfterSeconds),
+  };
+  if (error.code === 'BUYER_VERIFICATION_RATE_LIMITED') {
+    return t(details.limit === 1 ? 'ticket.err.BUYER_VERIFICATION_RATE_LIMITED.cooldown'
+      : 'ticket.err.BUYER_VERIFICATION_RATE_LIMITED.hourly', params);
+  }
+  if (error.code === 'RECIPIENT_RESEND_TOO_SOON') return t('ticket.err.RECIPIENT_RESEND_TOO_SOON.wait', params);
+  return null;
+};
+
 const describeRecipientError = (error, t, fallbackKey = 'ticket.err.sendFallback') => (error instanceof WorkshopApiError
-  ? (RECIPIENT_ERROR_CODES.has(error.code) ? t(`ticket.err.${error.code}`) : error.detail || t(fallbackKey))
+  ? (RECIPIENT_ERROR_CODES.has(error.code)
+    ? describeNumbered(error, t) || t(`ticket.err.${error.code}`)
+    : error.detail || t(fallbackKey))
   : (error?.message || t(fallbackKey)));
 
 const describeChangeError = (error, t, fallbackKey = 'ticket.err.changeFallback') => (error instanceof WorkshopApiError
@@ -72,7 +97,7 @@ const describeChangeError = (error, t, fallbackKey = 'ticket.err.changeFallback'
     : RECIPIENT_ERROR_CODES.has(error.code) ? t(`ticket.err.${error.code}`) : error.detail || t(fallbackKey))
   : (error?.message || t(fallbackKey)));
 
-const pickerLabels = t => ({
+const pickerLabels = (t, language) => ({
   loading: t('ticket.picker.loading'),
   loadFailed: t('ticket.picker.loadFailed'),
   retry: t('ticket.picker.retry'),
@@ -92,6 +117,18 @@ const pickerLabels = t => ({
   windowClosed: t('ticket.picker.windowClosed'),
   choose: t('ticket.picker.choose'),
   pickPlaceholder: t('ticket.picker.pickPlaceholder'),
+  quotaLastOne: t('ticket.picker.quotaLastOne'),
+  chooseFirst: t('ticket.picker.chooseFirst'),
+  chooseSecond: t('ticket.picker.chooseSecond'),
+  pickFirstHint: t('ticket.picker.pickFirstHint'),
+  branch: t('ticket.picker.branch'),
+  timeCol: t('ticket.picker.timeCol'),
+  legendAvailable: t('ticket.picker.legendAvailable'),
+  legendSelected: t('ticket.picker.legendSelected'),
+  legendManager: t('ticket.picker.legendManager'),
+  legendSeats: t('ticket.picker.legendSeats'),
+  picked: t('ticket.picker.picked'),
+  weekdays: language === 'en' ? ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] : ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'],
   rule: {
     CHANGE_ALLOWANCE_EXHAUSTED: t('ticket.picker.rule.CHANGE_ALLOWANCE_EXHAUSTED'),
     ADVANCE_CHANGE_WINDOW_EXPIRED: t('ticket.picker.rule.ADVANCE_CHANGE_WINDOW_EXPIRED'),
@@ -178,6 +215,7 @@ function BuyerVerification({ groupCode, proof, onVerified, onStart, purpose = 's
           </div>
         </>
       )}
+      <p className="muted" style={{ margin: '8px 0 0', fontSize: '13px' }}>{t('ticket.verify.limitHint')}</p>
       {error && <p role="alert" style={{ color: '#b00', margin: '8px 0 0', fontSize: '13px' }}>{error}</p>}
     </div>
   );
@@ -190,11 +228,10 @@ const HOURS_24 = 24 * 60 * 60 * 1000;
  * outcome. Points come back only for a cancellation at least 24 hours before the first session; the booking-time payment
  * is never refunded and the group voucher returns only when every ticket of the group ended validly.
  */
-function CancelTicketForm({ ticket, groupCode, authorization, proof, onUpdated }) {
+function CancelTicketForm({ ticket, groupCode, authorization, proof, onUpdated, onCancelled, open = false, onOpenChange }) {
   const t = useT(messages);
   const { language } = useLanguage();
   const format = useFormat();
-  const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');
   const [reference, setReference] = useState(null);
   const [pending, setPending] = useState(false);
@@ -209,7 +246,7 @@ function CancelTicketForm({ ticket, groupCode, authorization, proof, onUpdated }
 
   if (result) {
     return (
-      <div role="status" style={{ marginTop: '10px', padding: '12px', background: '#f0fdf4', border: '1px solid #bbf7d0', fontSize: '13px' }}>
+      <div role="status" className="wkl-ticket-panel-box is-success">
         <strong>{t('ticket.cancel.done', { code: result.ticketCode || ticket.ticketCode })}</strong>
         <p style={{ margin: '6px 0 0' }}>
           {result.benefitOutcome === 'VALID_CANCELLATION'
@@ -224,15 +261,7 @@ function CancelTicketForm({ ticket, groupCode, authorization, proof, onUpdated }
       </div>
     );
   }
-  if (started) return null;
-
-  if (!open) {
-    return (
-      <button type="button" className="button outline small" style={{ marginTop: '10px' }} onClick={() => setOpen(true)}>
-        {t('ticket.cancel.open')}
-      </button>
-    );
-  }
+  if (started || !open) return null;
 
   const submit = async () => {
     setPending(true);
@@ -245,6 +274,7 @@ function CancelTicketForm({ ticket, groupCode, authorization, proof, onUpdated }
       });
       setReference(null);
       setResult(outcome || {});
+      onCancelled?.(ticket.ticketCode);
       onUpdated?.();
     } catch (err) {
       setReference(null);
@@ -291,7 +321,7 @@ function CancelTicketForm({ ticket, groupCode, authorization, proof, onUpdated }
         <button type="button" className="button primary small" onClick={requestCancel} disabled={pending || needsVerification || !reason.trim()}>
           {pending ? t('ticket.cancel.cancelling') : t('ticket.cancel.confirm')}
         </button>
-        <button type="button" className="button outline small" onClick={() => setOpen(false)} disabled={pending}>{t('ticket.close')}</button>
+        <button type="button" className="button outline small" onClick={() => onOpenChange?.(false)} disabled={pending}>{t('ticket.close')}</button>
       </div>
       {error && <p role="alert" style={{ color: '#b00', marginTop: '8px', fontSize: '13px' }}>{error}</p>}
         <ConfirmDialog
@@ -326,10 +356,9 @@ const CHANGE_TYPE = 'ADVANCE';
  */
 const REQUEST_POLL_MS = 20000;
 
-function ChangeScheduleForm({ ticket, groupCode, authorization, proof, onUpdated }) {
+function ChangeScheduleForm({ ticket, groupCode, authorization, proof, onUpdated, open = false, onOpenChange }) {
   const t = useT(messages);
   const { language } = useLanguage();
-  const [open, setOpen] = useState(false);
   const [selection, setSelection] = useState(null);
   const [reference, setReference] = useState(null);
   const [pending, setPending] = useState(false);
@@ -467,18 +496,11 @@ function ChangeScheduleForm({ ticket, groupCode, authorization, proof, onUpdated
   if (started.length > 0 && started.length === sessions.length) return contactShop;
 
   if (!open) {
-    return (
-      <>
-        {contactShop}
-        <button type="button" className="button outline small" style={{ marginTop: '10px' }} onClick={() => setOpen(true)}>
-          {t('ticket.change.open')}
-        </button>
-      </>
-    );
+    return contactShop || null;
   }
 
   return (
-    <div style={{ marginTop: '10px', paddingTop: '10px', borderTop: '1px dashed #dcdfe6' }}>
+    <div className="wkl-ticket-panel-box">
       {contactShop}
       <TicketSessionPicker
         key={pickerKey}
@@ -486,7 +508,8 @@ function ChangeScheduleForm({ ticket, groupCode, authorization, proof, onUpdated
         type={CHANGE_TYPE}
         loadOptions={loadOptions}
         onSelect={next => { setSelection(next); setIncrease(null); if (next) setError(null); }}
-        labels={pickerLabels(t)}
+        labels={pickerLabels(t, language)}
+        preferredLocation={sessions[0] ? { reference: sessions[0].locationReference ?? sessions[0].locationId, name: sessions[0].locationName } : null}
         formatWindow={(start, end) => formatSessionWindow(start, end, language)}
         formatMoney={value => vnd(value, language)}
       />
@@ -517,7 +540,7 @@ function ChangeScheduleForm({ ticket, groupCode, authorization, proof, onUpdated
         >
           {pending ? t('ticket.sending') : (selection?.requiresManager ? t('ticket.change.sendRequest') : t('ticket.change.confirm'))}
         </button>
-        <button type="button" className="button outline small" onClick={() => setOpen(false)} disabled={pending}>{t('ticket.close')}</button>
+        <button type="button" className="button outline small" onClick={() => onOpenChange?.(false)} disabled={pending}>{t('ticket.close')}</button>
       </div>
       {error && <p role="alert" style={{ color: '#b00', marginTop: '8px', fontSize: '13px' }}>{error}</p>}
     </div>
@@ -539,11 +562,10 @@ const isLostResponse = error => error instanceof WorkshopApiError && error.statu
  * the buyer, not counted) or change the recipient (counted). A Guest proves each command with its own OTP reference.
  * The blur check only guides; the server rechecks every command.
  */
-function RecipientForm({ ticket, groupCode, authorization, proof, onUpdated }) {
+function RecipientForm({ ticket, groupCode, authorization, proof, onUpdated, open = false, onOpenChange }) {
   const t = useT(messages);
   const { language } = useLanguage();
   const [emailTouched, setEmailTouched] = useState(false);
-  const [open, setOpen] = useState(false);
   const [recipientEmail, setRecipientEmail] = useState('');
   const [reference, setReference] = useState(null);
   const [pending, setPending] = useState(null);
@@ -613,7 +635,7 @@ function RecipientForm({ ticket, groupCode, authorization, proof, onUpdated }) {
       } else if (err?.code === 'RECIPIENT_IS_BUYER') {
         setChecked({ email: typed, match: 'BUYER' });
       } else if (err?.code === 'RECIPIENT_RESEND_TOO_SOON') {
-        setError(t('ticket.err.RECIPIENT_RESEND_TOO_SOON'));
+        setError(describeRecipientError(err, t));
       } else if (err?.code === 'TICKET_RECIPIENT_NOT_SET') {
         setError(t('ticket.err.TICKET_RECIPIENT_NOT_SET'));
         onUpdated?.('reload');
@@ -654,11 +676,7 @@ function RecipientForm({ ticket, groupCode, authorization, proof, onUpdated }) {
   });
 
   if (!open) {
-    return (
-      <button type="button" className="button outline small" style={{ marginTop: '10px' }} onClick={() => setOpen(true)}>
-        {sent ? t('ticket.recipient.manage') : t('ticket.recipient.open')}
-      </button>
-    );
+    return null;
   }
 
   const busy = pending !== null;
@@ -666,7 +684,7 @@ function RecipientForm({ ticket, groupCode, authorization, proof, onUpdated }) {
     ? t('ticket.recipient.countLeft', { count: changesLeft }) : null;
 
   return (
-    <div style={{ marginTop: '10px', paddingTop: '10px', borderTop: '1px dashed #dcdfe6' }}>
+    <div className="wkl-ticket-panel-box">
       {sent ? (
         <p style={{ margin: '0 0 8px', fontSize: '13px' }}>
           {t('ticket.recipient.sentTo', { email: ticket.recipientEmailMasked })}
@@ -699,6 +717,7 @@ function RecipientForm({ ticket, groupCode, authorization, proof, onUpdated }) {
           </button>
         </div>
       )}
+      {sent && <p className="muted" style={{ margin: '6px 0 0', fontSize: '13px' }}>{t('ticket.recipient.resendHint')}</p>}
 
       {sent && confirmRevoke && (
         <div role="alertdialog" aria-label={t('ticket.recipient.revoke')} style={{ marginTop: '10px', padding: '12px', background: '#fff8e1', border: '1px solid #f0d58c', fontSize: '13px' }}>
@@ -744,7 +763,7 @@ function RecipientForm({ ticket, groupCode, authorization, proof, onUpdated }) {
         >
           {pending === 'send' ? t('ticket.sending') : (sent ? t('ticket.recipient.change') : t('ticket.recipient.send'))}
         </button>
-        <button type="button" className="button outline small" onClick={() => { setOpen(false); setSuccess(null); setError(null); setConfirmRevoke(false); }} disabled={busy}>
+        <button type="button" className="button outline small" onClick={() => { onOpenChange?.(false); setSuccess(null); setError(null); setConfirmRevoke(false); }} disabled={busy}>
           {t('ticket.close')}
         </button>
       </div>
@@ -759,18 +778,81 @@ function RecipientForm({ ticket, groupCode, authorization, proof, onUpdated }) {
  * booking, balance left at checkout, collection kind, masked recipient, attendance and — for the buyer only — the QR
  * reference. An action on one ticket never touches another ticket of the group (FR-030).
  */
+function ticketStatusTone(ticket, noShow) {
+  if (noShow) return 'bad';
+  const att = ticket.attendanceStatus;
+  if (att === 'ATTENDED' || att === 'COMPLETED') return 'done';
+  const st = ticket.ticketStatus;
+  if (st === 'CONFIRMED') return 'ok';
+  if (st === 'COMPLETED') return 'done';
+  if (st === 'PENDING_PAYMENT' || st === 'HOLDING') return 'warn';
+  return 'bad';
+}
+
+function formatTicketSessionStart(startIso, language) {
+  const start = new Date(startIso);
+  if (Number.isNaN(start.getTime())) return String(startIso || '');
+  const pad = n => String(n).padStart(2, '0');
+  const hh = pad(start.getHours());
+  const min = pad(start.getMinutes());
+  const dd = pad(start.getDate());
+  const mm = pad(start.getMonth() + 1);
+  const yyyy = start.getFullYear();
+  if (language === 'en') {
+    const weekday = start.toLocaleDateString('en-US', { weekday: 'short' });
+    return `${hh}:${min} - ${weekday}, ${dd}/${mm}/${yyyy}`;
+  }
+  const dayNames = ['Chủ nhật', 'Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7'];
+  const weekday = dayNames[start.getDay()];
+  return `${hh}:${min} - ${weekday}, ${dd}/${mm}/${yyyy}`;
+}
+
+function shortTicketCode(ticketCode) {
+  const raw = String(ticketCode || '').trim();
+  const match = raw.match(/(L\d+-.+)$/);
+  return match ? match[1] : raw;
+}
+
+function isDepositTicket(ticket, group) {
+  return ticket?.collectionKind === 'DEPOSIT' || group?.paymentMode === 'DEPOSIT';
+}
+
+/** The folio still holds only the deposit: nothing was paid after booking and something is left to pay. */
+function onlyDepositPaid(ticket, group) {
+  return isDepositTicket(ticket, group)
+    && Number(ticket.currentPaidVnd) <= Number(ticket.collectedAtBookingVnd)
+    && (ticket.ticketStatus === 'CANCELLED' || Number(ticket.currentBalanceDueVnd) > 0);
+}
+
 export function GroupTicketList({ group, authorization, proof, onTicketUpdated, allowRecipientChange = true, allowCancel = true, allowChange = allowCancel, renderTicketAction }) {
   const t = useT(messages);
   const { language } = useLanguage();
   // BUG-E2E-0053: a recipient command's own TicketRecipient answer redraws its ticket until the next successful group
   // read (a new `group`), so a failed or rate-limited reload never leaves the old recipient on the card.
   const [patches, setPatches] = useState({});
+  const [activeActions, setActiveActions] = useState({});
+  // Tickets cancelled on this screen: their result notice stays after the group is read again.
+  const [cancelledCodes, setCancelledCodes] = useState({});
   useEffect(() => { setPatches({}); }, [group]);
+  // The page reads the group again by itself; only another group closes a form the buyer is filling in.
+  useEffect(() => { setActiveActions({}); setCancelledCodes({}); }, [group?.groupCode]);
+  const toggleAction = (ticketCode, actionKey) => {
+    setActiveActions(prev => ({ ...prev, [ticketCode]: prev[ticketCode] === actionKey ? null : actionKey }));
+  };
+  const setActionOpen = (ticketCode, actionKey, nextOpen) => {
+    setActiveActions(prev => {
+      if (nextOpen) return { ...prev, [ticketCode]: actionKey };
+      if (prev[ticketCode] === actionKey) return { ...prev, [ticketCode]: null };
+      return prev;
+    });
+  };
   const onRecipientUpdated = (action, updated) => {
     if (updated?.ticketCode) {
       setPatches(prev => ({
         ...prev,
         [updated.ticketCode]: {
+          ...prev[updated.ticketCode],
+          recipient: true,
           recipientEmailMasked: updated.recipientEmailMasked || null,
           onlineRecipientChangesRemaining: updated.onlineRecipientChangesRemaining,
           // The answer carries no QR: back with the buyer, the new QR comes only from the next group read.
@@ -781,11 +863,20 @@ export function GroupTicketList({ group, authorization, proof, onTicketUpdated, 
     // A Guest's group read counts against the lookup limit: after a send or change the answer is enough.
     if (authorization || action === 'revoke' || !updated?.ticketCode) onTicketUpdated?.(updated);
   };
+  // A cancellation answer marks its ticket cancelled until the next successful group read, so a failed or rate-limited
+  // reload (a Guest read counts against the lookup limit) never leaves recipient or change actions on a cancelled ticket.
+  const onTicketCancelled = ticketCode => {
+    setPatches(prev => ({ ...prev, [ticketCode]: { ...prev[ticketCode], cancelledHere: true } }));
+    setCancelledCodes(prev => ({ ...prev, [ticketCode]: true }));
+  };
   const tickets = (group?.tickets || []).map(ticket => {
     const patch = patches[ticket.ticketCode];
     if (!patch) return ticket;
+    const cancelled = patch.cancelledHere ? { ticketStatus: 'CANCELLED', cancelledHere: true } : {};
+    if (!patch.recipient) return { ...ticket, ...cancelled };
     return {
       ...ticket,
+      ...cancelled,
       recipientEmailMasked: patch.recipientEmailMasked,
       onlineRecipientChangesRemaining: patch.onlineRecipientChangesRemaining,
       qrReference: patch.recipientEmailMasked || patch.qrPending ? null : ticket.qrReference,
@@ -797,61 +888,79 @@ export function GroupTicketList({ group, authorization, proof, onTicketUpdated, 
   }
 
   return (
-    <div className="group-tickets" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(300px, 100%), 1fr))', gap: '12px' }}>
+    <div className="group-tickets wkl-ticket-grid">
       {tickets.map(ticket => {
         const attendance = ticketAttendanceLabel(ticket, language);
         const noShow = isTicketNoShow(ticket);
+        const tone = ticketStatusTone(ticket, noShow);
+        const isPaid = group.groupStatus === 'CONFIRMED'
+          || group.groupStatus === 'COMPLETED'
+          || ticket.ticketStatus === 'CONFIRMED'
+          || ticket.ticketStatus === 'COMPLETED'
+          || hasCurrentMoney(ticket);
         return (
-          <article key={ticket.ticketCode} style={{ background: '#fff', border: '1px solid #d9d9d9', padding: '14px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
-              <div>
-                <span className="muted" style={{ fontSize: '12px' }}>{t('ticket.code')}</span>
-                <strong style={{ display: 'block', fontSize: '18px', color: '#002967' }}>{ticket.ticketCode}</strong>
+          <article key={ticket.ticketCode} className="wkl-ticket-card">
+            {/* div 1: H2 short ticket code (L0-...) + status badge, full code below */}
+            <div className="wkl-ticket-head">
+              <div className="wkl-ticket-head-row">
+                <h2 className="wkl-ticket-title">{t('ticket.shortHeading', { shortCode: shortTicketCode(ticket.ticketCode) })}</h2>
+                <span className={`status wkl-ticket-status is-${tone}`}>
+                  {attendance || ticketStatusLabel(ticket.ticketStatus, language) || ticket.ticketStatus}
+                </span>
               </div>
-              <span className={`status ${ticket.ticketStatus === 'CONFIRMED' && !noShow ? 'ok' : ''}`}>
-                {attendance || ticketStatusLabel(ticket.ticketStatus, language) || ticket.ticketStatus}
-              </span>
+              <h4 className="wkl-ticket-fullcode">{ticket.ticketCode}</h4>
             </div>
 
-            <p style={{ margin: '8px 0 0', fontSize: '13px' }}>
-              {ticket.packageName || t('ticket.package', { id: ticket.packageId })} · {t('ticket.person', { ordinal: ticket.participantOrdinal })}
-            </p>
+            {/* div 2: H2 package name (no "Gói:" prefix, no person ordinal); H3 location line (if any); H3 time, weekday, date */}
+            <div className="wkl-ticket-info">
+              <h2 className="wkl-ticket-package">
+                {ticket.packageName || t('ticket.package', { id: ticket.packageId })}
+              </h2>
+              {Array.isArray(ticket.sessions) && ticket.sessions.length > 0 && (
+                <div className="wkl-ticket-sessions">
+                  {ticket.sessions.map(session => (
+                    <React.Fragment key={session.sessionReference}>
+                      {session.locationName && (
+                        <h3 className="wkl-ticket-location-line">{session.locationName}</h3>
+                      )}
+                      <h3 className="wkl-ticket-session-line">
+                        {formatTicketSessionStart(session.scheduledStart, language)}
+                      </h3>
+                    </React.Fragment>
+                  ))}
+                </div>
+              )}
+            </div>
 
-            {Array.isArray(ticket.sessions) && ticket.sessions.length > 0 && (
-              <ul className="muted" style={{ margin: '6px 0 0', paddingLeft: '18px', fontSize: '12px' }}>
-                {ticket.sessions.map(session => (
-                  <li key={session.sessionReference}>
-                    {t('ticket.sessionLine', { ordinal: session.ordinal })} {formatSessionWindow(session.scheduledStart, session.scheduledEnd, language)}
-                    {session.locationName ? ` · ${session.locationName}` : ''}
-                  </li>
-                ))}
-              </ul>
-            )}
-
-            <dl style={{ margin: '10px 0 0', fontSize: '13px', display: 'grid', gridTemplateColumns: 'auto auto', gap: '2px 10px' }}>
-              {/* Once the ticket has a folio, its figures win: add-ons and later payments are only there. */}
-              {hasCurrentMoney(ticket) ? (
+            {/* div 3: Line 1 Giá vé; Line 2 Đã cọc / Đã thanh toán; Line 3 Còn trả (+ Dịch vụ thêm when > 0) */}
+            <dl className="wkl-ticket-money">
+              {!isPaid ? (
                 <>
-                  <dt>{t('ticket.price')}</dt><dd style={{ margin: 0, textAlign: 'right' }}>{vnd(ticket.finalPriceVnd, language)}</dd>
+                  <dt>{t('ticket.price')}</dt><dd>{vnd(ticket.finalPriceVnd, language)}</dd>
+                </>
+              ) : hasCurrentMoney(ticket) ? (
+                <>
+                  <dt>{t('ticket.price')}</dt><dd>{vnd(ticket.finalPriceVnd, language)}</dd>
                   {Number(ticket.currentAddOnVnd) > 0 && (
-                    <><dt>{t('ticket.addOn')}</dt><dd style={{ margin: 0, textAlign: 'right' }}>{vnd(ticket.currentAddOnVnd, language)}</dd></>
+                    <><dt>{t('ticket.addOn')}</dt><dd>{vnd(ticket.currentAddOnVnd, language)}</dd></>
                   )}
-                  <dt>{t('ticket.paidSoFar')}</dt><dd style={{ margin: 0, textAlign: 'right' }}>{vnd(ticket.currentPaidVnd, language)}</dd>
-                  <dt>{t('ticket.remaining')}</dt><dd style={{ margin: 0, textAlign: 'right' }}>{ticket.ticketStatus === 'CANCELLED' ? t('ticket.notCollected') : vnd(ticket.currentBalanceDueVnd, language)}</dd>
+                  <dt>{onlyDepositPaid(ticket, group) ? t('ticket.deposited') : t('ticket.paidSoFar')}</dt><dd>{vnd(ticket.currentPaidVnd, language)}</dd>
+                  <dt>{t('ticket.remaining')}</dt><dd>{ticket.ticketStatus === 'CANCELLED' ? t('ticket.notCollected') : vnd(ticket.currentBalanceDueVnd, language)}</dd>
                 </>
               ) : (
                 <>
-                  <dt>{t('ticket.price')}</dt><dd style={{ margin: 0, textAlign: 'right' }}>{vnd(ticket.finalPriceVnd, language)}</dd>
-                  <dt>{t('ticket.paidAtBooking')}</dt><dd style={{ margin: 0, textAlign: 'right' }}>{vnd(ticket.collectedAtBookingVnd, language)}</dd>
-                  <dt>{t('ticket.remaining')}</dt><dd style={{ margin: 0, textAlign: 'right' }}>{ticket.ticketStatus === 'CANCELLED' ? t('ticket.notCollected') : vnd(ticket.remainingVnd, language)}</dd>
+                  <dt>{t('ticket.price')}</dt><dd>{vnd(ticket.finalPriceVnd, language)}</dd>
+                  <dt>{isDepositTicket(ticket, group) ? t('ticket.deposited') : t('ticket.paidAtBooking')}</dt><dd>{vnd(ticket.collectedAtBookingVnd, language)}</dd>
+                  <dt>{t('ticket.remaining')}</dt><dd>{ticket.ticketStatus === 'CANCELLED' ? t('ticket.notCollected') : vnd(ticket.remainingVnd, language)}</dd>
                 </>
               )}
-              <dt>{t('ticket.collectionKind')}</dt><dd style={{ margin: 0, textAlign: 'right' }}>{collectionKindLabel(ticket.collectionKind, language)}</dd>
             </dl>
 
-            <p className="muted" style={{ margin: '8px 0 0', fontSize: '12px' }}>
-              {t('ticket.recipientLabel')} {ticket.recipientEmailMasked || t('ticket.recipientBuyer')}
-            </p>
+            {isPaid && (
+              <p className="muted" style={{ margin: '8px 0 0', fontSize: '12px' }}>
+                {t('ticket.recipientLabel')} {ticket.recipientEmailMasked || t('ticket.recipientBuyer')}
+              </p>
+            )}
 
             {ticket.qrReference && <TicketQrCode value={ticket.qrReference} ticketCode={ticket.ticketCode} />}
             {ticket.qrPending && (
@@ -871,40 +980,113 @@ export function GroupTicketList({ group, authorization, proof, onTicketUpdated, 
 
             {(ticket.ticketStatus === 'CONFIRMED' || ticket.ticketStatus === 'COMPLETED') && (
               <p style={{ margin: '10px 0 0' }}>
-                <a className="text-link" href={`/workshop-tickets/${encodeURIComponent(ticket.ticketCode)}/folio`}>{t('ticket.folioLink')}</a>
+                {/* rel="opener" (same site) gives the new tab a copy of sessionStorage, so a Guest is not asked for the contact again. */}
+                <a className="text-link" href={`/workshop-tickets/${encodeURIComponent(ticket.ticketCode)}/folio`} target="_blank" rel="opener" onClick={() => saveGuestContact(group.groupCode, proof)}>{t('ticket.folioLink')}</a>
               </p>
             )}
 
-            {allowChange && ticket.ticketStatus === 'CONFIRMED' && !noShow && !ticket.attendanceStatus && (
-              <ChangeScheduleForm
-                ticket={ticket}
-                groupCode={group.groupCode}
-                authorization={authorization}
-                proof={proof}
-                onUpdated={onTicketUpdated}
-              />
-            )}
+            {(() => {
+              const sessions = ticket.sessions || [];
+              const firstStart = sessions.map(s => new Date(s.scheduledStart).getTime()).filter(Number.isFinite).sort((a, b) => a - b)[0];
+              const cancelStarted = firstStart !== undefined && firstStart <= Date.now();
+              const startedSessionsCount = sessions.filter(s => new Date(s.scheduledStart).getTime() <= Date.now()).length;
+              const allSessionsStarted = startedSessionsCount > 0 && startedSessionsCount === sessions.length;
+              const showChangeBtn = allowChange && ticket.ticketStatus === 'CONFIRMED' && !noShow && !ticket.attendanceStatus && !allSessionsStarted;
+              const showCancelBtn = allowCancel && ticket.ticketStatus === 'CONFIRMED' && !ticket.cancelledHere && !noShow && !ticket.attendanceStatus && !cancelStarted;
+              const showRecipientBtn = allowRecipientChange && ticket.ticketStatus === 'CONFIRMED' && !noShow && !ticket.attendanceStatus;
+              const remedyPending = Boolean(ticket.mlandRemedyPending);
+              const activeAction = remedyPending ? null : (activeActions[ticket.ticketCode] || null);
+              const reviewNode = renderTicketAction ? renderTicketAction(ticket) : null;
+              return (
+                <>
+                  {/* div 8: action button grid (max 3 per row, left-to-right, top-to-bottom); disabled when remedy is pending */}
+                  {(showChangeBtn || showCancelBtn || showRecipientBtn) && (
+                    <div className="wkl-ticket-actions">
+                      {showChangeBtn && (
+                        <button
+                          type="button"
+                          className={`button outline small wkl-ticket-action-btn${activeAction === 'change' ? ' is-active' : ''}`}
+                          aria-expanded={activeAction === 'change'}
+                          disabled={remedyPending}
+                          onClick={() => toggleAction(ticket.ticketCode, 'change')}
+                        >
+                          {t('ticket.change.open')}
+                        </button>
+                      )}
+                      {showCancelBtn && (
+                        <button
+                          type="button"
+                          className={`button outline small wkl-ticket-action-btn${activeAction === 'cancel' ? ' is-active' : ''}`}
+                          aria-expanded={activeAction === 'cancel'}
+                          disabled={remedyPending}
+                          onClick={() => toggleAction(ticket.ticketCode, 'cancel')}
+                        >
+                          {t('ticket.cancel.open')}
+                        </button>
+                      )}
+                      {showRecipientBtn && (
+                        <button
+                          type="button"
+                          className={`button outline small wkl-ticket-action-btn${activeAction === 'recipient' ? ' is-active' : ''}`}
+                          aria-expanded={activeAction === 'recipient'}
+                          disabled={remedyPending}
+                          onClick={() => toggleAction(ticket.ticketCode, 'recipient')}
+                        >
+                          {ticket.recipientEmailMasked ? t('ticket.recipient.manage') : t('ticket.recipient.open')}
+                        </button>
+                      )}
+                    </div>
+                  )}
 
-            {allowCancel && ticket.ticketStatus === 'CONFIRMED' && !noShow && !ticket.attendanceStatus && (
-              <CancelTicketForm
-                ticket={ticket}
-                groupCode={group.groupCode}
-                authorization={authorization}
-                proof={proof}
-                onUpdated={onTicketUpdated}
-              />
-            )}
+                  {/* div 8.5: expandable full-width panel inside ticket card (at most 1 active form) */}
+                  <div className="wkl-ticket-action-panel">
+                    {allowChange && ticket.ticketStatus === 'CONFIRMED' && !noShow && !ticket.attendanceStatus && (
+                      <ChangeScheduleForm
+                        ticket={ticket}
+                        groupCode={group.groupCode}
+                        authorization={authorization}
+                        proof={proof}
+                        onUpdated={onTicketUpdated}
+                        open={activeAction === 'change'}
+                        onOpenChange={next => setActionOpen(ticket.ticketCode, 'change', next)}
+                      />
+                    )}
 
-            {allowRecipientChange && ticket.ticketStatus === 'CONFIRMED' && !noShow && !ticket.attendanceStatus && (
-              <RecipientForm
-                ticket={ticket}
-                groupCode={group.groupCode}
-                authorization={authorization}
-                proof={proof}
-                onUpdated={onRecipientUpdated}
-              />
-            )}
-            {renderTicketAction ? renderTicketAction(ticket) : null}
+                    {allowCancel && (ticket.ticketStatus === 'CONFIRMED' || cancelledCodes[ticket.ticketCode]) && !noShow && !ticket.attendanceStatus && (
+                      <CancelTicketForm
+                        ticket={ticket}
+                        groupCode={group.groupCode}
+                        authorization={authorization}
+                        proof={proof}
+                        onUpdated={onTicketUpdated}
+                        onCancelled={onTicketCancelled}
+                        open={activeAction === 'cancel'}
+                        onOpenChange={next => setActionOpen(ticket.ticketCode, 'cancel', next)}
+                      />
+                    )}
+
+                    {allowRecipientChange && ticket.ticketStatus === 'CONFIRMED' && !noShow && !ticket.attendanceStatus && (
+                      <RecipientForm
+                        ticket={ticket}
+                        groupCode={group.groupCode}
+                        authorization={authorization}
+                        proof={proof}
+                        onUpdated={onRecipientUpdated}
+                        open={activeAction === 'recipient'}
+                        onOpenChange={next => setActionOpen(ticket.ticketCode, 'recipient', next)}
+                      />
+                    )}
+                  </div>
+
+                  {/* div 9: dedicated review workshop action slot */}
+                  {reviewNode ? (
+                    <div className="wkl-ticket-review-slot">
+                      {reviewNode}
+                    </div>
+                  ) : null}
+                </>
+              );
+            })()}
           </article>
         );
       })}

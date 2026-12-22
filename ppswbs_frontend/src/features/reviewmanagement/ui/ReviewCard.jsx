@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useT } from '../../../shared/i18n/I18nProvider';
+import ProtectedMediaImg from '../../../shared/ui/ProtectedMediaImg';
 import { reviewManagementMessages } from '../messages';
 import { formatDateTime, formatStars } from '../rules';
 
@@ -8,7 +9,7 @@ import { formatDateTime, formatStars } from '../rules';
  * Review photos are stored as data: URLs, which Chrome and Edge refuse to open in a new tab (the tab stays about:blank),
  * so a photo opens enlarged in a popup on the same page. Closes with ×, Escape or a click outside the photo.
  */
-function PhotoPreview({ url, label, closeLabel, onClose }) {
+function PhotoPreview({ url, label, closeLabel, needsAuth, onClose }) {
   const closeRef = useRef(null);
   useEffect(() => { closeRef.current?.focus(); }, []);
   // Rendered on document.body: a hovered review card uses transform, which would trap a fixed backdrop inside the card.
@@ -18,7 +19,7 @@ function PhotoPreview({ url, label, closeLabel, onClose }) {
         onClick={event => event.stopPropagation()}
         onKeyDown={event => { if (event.key === 'Escape') onClose(); }}>
         <button type="button" ref={closeRef} className="review-photo-preview-close" aria-label={closeLabel} onClick={onClose}>×</button>
-        <img src={url} alt={label} />
+        {needsAuth ? <ProtectedMediaImg src={url} alt={label} /> : <img src={url} alt={label} />}
       </div>
     </div>,
     document.body,
@@ -57,21 +58,33 @@ export default function ReviewCard({ review, onOpen }) {
 
       {review.imageUrls && review.imageUrls.length > 0 && (
         <div className="review-card-images" data-testid="review-images">
-          {review.imageUrls.map((url, idx) => (
-            <img
-              key={idx}
-              src={url}
-              alt={`Review attachment ${idx + 1}`}
-              className="review-card-img"
-              onClick={() => setPreview(idx)}
-            />
-          ))}
+          {review.imageUrls.map((url, idx) => {
+            const needsAuth = review.status !== 'PUBLIC' && typeof url === 'string' && url.startsWith('/api/');
+            return needsAuth ? (
+              <ProtectedMediaImg
+                key={idx}
+                src={url}
+                alt={`Review attachment ${idx + 1}`}
+                className="review-card-img"
+                onClick={() => setPreview(idx)}
+              />
+            ) : (
+              <img
+                key={idx}
+                src={url}
+                alt={`Review attachment ${idx + 1}`}
+                className="review-card-img"
+                onClick={() => setPreview(idx)}
+              />
+            );
+          })}
         </div>
       )}
 
       {preview !== null && review.imageUrls?.[preview] && (
         <PhotoPreview
           url={review.imageUrls[preview]}
+          needsAuth={review.status !== 'PUBLIC' && typeof review.imageUrls[preview] === 'string' && review.imageUrls[preview].startsWith('/api/')}
           label={t('photoPreview', { n: preview + 1 })}
           closeLabel={t('closePhotoPreview')}
           onClose={() => setPreview(null)}

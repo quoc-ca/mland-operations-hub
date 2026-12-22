@@ -13,7 +13,7 @@ const baseMessages = {
     'aiChat.title': 'Trợ lý AI',
     'aiChat.subtitle': 'Giải đáp thông tin công khai về dịch vụ, workshop và sản phẩm của Mland.',
     'aiChat.disclaimer': 'Lưu ý: Phản hồi của AI chỉ mang tính chất tham khảo, không phải cam kết báo giá hoặc hợp đồng.',
-    'aiChat.inputPlaceholder': 'Nhập câu hỏi của bạn (tối đa 2.000 ký tự)…',
+    'aiChat.inputPlaceholder': 'Tối đa 2000 ký tự . . .',
     'aiChat.send': 'Gửi câu hỏi',
     'aiChat.guestBadge': 'Khách (Công khai)',
     'aiChat.memberBadge': 'Hội viên Mland',
@@ -42,7 +42,7 @@ const baseMessages = {
 
     // F04-CONSENT
     'consent.title': 'Chấp thuận Điều khoản Sử dụng Hình ảnh & Bản quyền Chế tác',
-    'consent.body': 'Bằng việc gửi hình ảnh, bạn đồng ý cho phép chuyên viên cửa hàng và thợ kim hoàn lưu trữ và xem hình ảnh này để thẩm định và chế tác mẫu nhẫn thủ công.',
+    'consent.body': 'Bằng việc gửi hình ảnh, bạn đồng ý cho phép chuyên viên cửa hàng và thợ kim hoàn lưu trữ hình ảnh trong 5 năm và xem hình ảnh này để thẩm duyệt thiết kế thủ công và lưu lịch sử chế tác.',
     'consent.checkbox': 'Tôi đồng ý với Điều khoản Sử dụng Hình ảnh & Miễn trừ Trách nhiệm Bản quyền Chế tác ({purpose}, phiên bản {version}).',
     'consent.cardSummary': 'Xưởng chế tác sẽ sử dụng hình ảnh Quý khách cung cấp để tạo mẫu thiết kế và không chịu trách nhiệm về vi phạm bản quyền. Vui lòng xem và chấp thuận điều khoản chi tiết trước khi gửi yêu cầu.',
     'consent.openModal': '📜 Đọc & Chấp thuận Điều khoản',
@@ -197,7 +197,7 @@ const baseMessages = {
     'aiChat.title': 'AI assistant',
     'aiChat.subtitle': 'Answers public information regarding Mland services, workshops, and products.',
     'aiChat.disclaimer': 'Notice: AI responses are advisory and informational only, not binding quotes or contracts.',
-    'aiChat.inputPlaceholder': 'Type your question (up to 2,000 characters)…',
+    'aiChat.inputPlaceholder': 'Max 2000 characters . . .',
     'aiChat.send': 'Send question',
     'aiChat.guestBadge': 'Guest (Public)',
     'aiChat.memberBadge': 'Mland Member',
@@ -226,7 +226,7 @@ const baseMessages = {
 
     // F04-CONSENT
     'consent.title': 'Image Use Terms & Crafting Copyright Disclaimer',
-    'consent.body': 'By providing an image, you consent to Mland storing and reviewing this image for crafting feasibility and manual ring creation.',
+    'consent.body': 'By providing an image, you consent to store staff and jewelers storing this image for 5 years and viewing it for human design review and manufacturing history.',
     'consent.checkbox': 'I agree to the Image Use Terms & Crafting Copyright Disclaimer ({purpose}, version {version}).',
     'consent.cardSummary': 'The workshop will use submitted images to craft this design and is not liable for copyright infringement. Please review and accept the detailed terms before submitting.',
     'consent.openModal': '📜 Read & Accept Terms',

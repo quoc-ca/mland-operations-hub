@@ -74,6 +74,7 @@ class RefundRequestControllerTest {
             assertThat(row.source()).isEqualTo("MLAND_CANCELLATION");
             assertThat(row.status()).isEqualTo("PENDING_TRANSFER");
             assertThat(row.accountNumberMasked()).isEqualTo("****1234");
+            assertThat(row.createdAt()).isEqualTo(java.time.Instant.parse("2026-12-01T03:00:00Z"));
         });
         verify(authorization).requireManagerOrAnyStaff(MANAGER);
         verify(bankRefunds).list(RefundRequestStatus.PENDING_TRANSFER);
@@ -303,6 +304,7 @@ class RefundRequestControllerTest {
 
     private static SettlementRefundRequest ticketRefund(RefundRequestStatus status) {
         return SettlementRefundRequest.builder()
+                .createdAt(java.time.Instant.parse("2026-12-01T03:00:00Z"))
                 .requestReference("REFUND-1")
                 .bookingReference("GRP-TEST0001-L0-T1")
                 .groupReference("GRP-TEST0001")

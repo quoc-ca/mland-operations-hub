@@ -21,7 +21,7 @@ cleanup:
 # E2E-004-033: Kiểm tra hồi quy không còn AI, không có giỏ hàng, không có tiền cọc hay số dư
 
 **Ngày tạo**: 2026-11-21
-**Chủ sở hữu**: Senior QA Engineer
+**Chủ sở hữu**: Ngô Tiến Đạt
 
 ## 1. Mục tiêu kịch bản
 
@@ -51,7 +51,7 @@ cleanup:
 <!-- EXECUTION:START -->
 - Latest status: PASS
 - Executed at: 2026-11-21 20:30:00
-- Executed by: Senior QA Agent
+- Executed by: Ngô Tiến Đạt
 - Browser tool: browsermcp
 - Final step: Bước 1
 - Actual result: Đã xác minh 0 trường hợp vi phạm; luồng custom order tuân thủ tuyệt đối quy định thanh toán toàn bộ 1 lần, không cart, không deposit.

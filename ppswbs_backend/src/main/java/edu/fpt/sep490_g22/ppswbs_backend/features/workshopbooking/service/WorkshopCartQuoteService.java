@@ -184,7 +184,8 @@ public class WorkshopCartQuoteService {
                 finalTotal, shown.maxPoints(), shown.minRedeemPoints(), shown.pointValueVnd(),
                 cart.allocation().groupCollectionVnd(),
                 finalTotal - cart.allocation().groupCollectionVnd(), cart.allocation().paymentMode().name(),
-                shown.reasons(), appliedDiscount.name(), shown.autoDiscountVnd(), shown.reasonDetails());
+                shown.reasons(), appliedDiscount.name(), shown.autoDiscountVnd(), shown.reasonDetails(),
+                shown.autoProgramId());
     }
 
     static List<UUID> canonicalUuids(List<String> values) {

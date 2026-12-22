@@ -1,5 +1,6 @@
 package edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.service;
 
+import edu.fpt.sep490_g22.ppswbs_backend.common.SchedulerLocked;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.dao.BookingGroupMagicLinkRepository;
@@ -199,6 +200,7 @@ public class GroupNotificationService {
     }
 
     /** Removes expired snapshots (OTP emails) so no OTP stays at rest after its validity. */
+    @SchedulerLocked("booking.GroupNotificationService.scrubExpiredSnapshots")
     @Scheduled(fixedDelayString = "${workshop.booking.group-notification-scrub-ms:60000}")
     @Transactional
     public int scrubExpiredSnapshots() {

@@ -29,7 +29,7 @@ public class JdbcReportingTopSellerAdapter implements ReportingTopSellerPort {
         JOIN retail_grouped_checkouts c ON c.id = o.grouped_checkout_id
         JOIN catalogue_variants v ON v.id = i.variant_id
         JOIN catalogue_products p ON p.id = v.product_id
-        WHERE o.payment_state = 'PAID' AND c.currency = 'VND'
+        WHERE o.payment_state = 'PAID' AND o.cancelled_at IS NULL AND c.currency = 'VND'
           AND o.paid_at >= :from AND o.paid_at < :to AND o.location_id IN (:ids)
         GROUP BY p.id, p.name
         ORDER BY quantity DESC, revenue DESC, p.id

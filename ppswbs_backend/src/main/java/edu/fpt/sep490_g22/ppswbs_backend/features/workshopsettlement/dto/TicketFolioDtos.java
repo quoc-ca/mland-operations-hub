@@ -1,6 +1,6 @@
 package edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dto;
 
-import jakarta.validation.constraints.Email;
+import edu.fpt.sep490_g22.ppswbs_backend.common.ContactEmail;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
@@ -21,7 +21,7 @@ public final class TicketFolioDtos {
             List<ChargeDto> charges,
             TicketRemedyDtos.VoucherRestorationDto voucherRestoration,
             boolean sessionStarted,
-            DebtDto debt,
+            boolean checkedIn,
             java.time.Instant handoverApprovedAt
     ) {
         public TicketFolioDto(String ticketCode, String status, String totalAmount, String paidAmount,
@@ -29,7 +29,7 @@ public final class TicketFolioDtos {
                               List<ChargeDto> charges, TicketRemedyDtos.VoucherRestorationDto voucherRestoration,
                               boolean sessionStarted) {
             this(ticketCode, status, totalAmount, paidAmount, pendingAmount, balanceDue, collections, charges,
-                    voucherRestoration, sessionStarted, null, null);
+                    voucherRestoration, sessionStarted, true, null);
         }
 
         public TicketFolioDto(String ticketCode, String status, String totalAmount, String paidAmount,
@@ -49,9 +49,7 @@ public final class TicketFolioDtos {
     /**
      * One collection of a ticket folio. {@code paymentUrl} and {@code paymentExpiresAt} are set only for a VNPAY
      * part that is still pending and whose checkout has not expired (T108); the merchant reference behind the
-     * URL is created by the server. {@code cashDayClosed} is read-only (T144, A17):
-     * true for a CASH collection whose working day already has a cash close (the FR-036 cut-off is the submission of the
-     * counted amount, so both pending and confirmed closes count).
+     * URL is created by the server.
      */
     public record CollectionDto(
             String collectionId,
@@ -61,30 +59,14 @@ public final class TicketFolioDtos {
             String changeReturned,
             String paymentUrl,
             String paymentExpiresAt,
-            boolean cashDayClosed,
-            boolean cashReversed
+            /** T243: cash kept above the applied amount when the last odd balance under 5,000 was rounded up. */
+            String roundingKept
     ) {
         public CollectionDto(String collectionId, String method, String amount, String status, String changeReturned) {
-            this(collectionId, method, amount, status, changeReturned, null, null, false, false);
+            this(collectionId, method, amount, status, changeReturned, null, null, null);
         }
+
     }
-
-    /** FR-035: the recorded debt of a folio (operator view only); closedAt is null while it is open. */
-    public record DebtDto(String amount, java.time.Instant recordedAt, java.time.Instant closedAt) {}
-
-    /** T144 (FR-036, FR-053): a Manager's negative cash entry that corrects a CASH collection of a closed day. */
-    public record CashReversalDto(
-            String reversalReference,
-            String ticketCode,
-            String collectionId,
-            Long locationId,
-            String amountVnd,
-            java.time.LocalDate workingDate,
-            java.time.LocalDate originalWorkingDate,
-            String reason,
-            String recordedBy,
-            java.time.Instant recordedAt
-    ) {}
 
     public record ChargeDto(
             String chargeReference,
@@ -102,7 +84,7 @@ public final class TicketFolioDtos {
     public record FolioStatusResponse(java.util.Map<String, String> statuses) {}
 
     public record GuestFolioLookupRequest(
-            @Email @Size(max = 254) String contactEmail,
+            @ContactEmail @Size(max = 254) String contactEmail,
             @Size(max = 32) String contactPhone
     ) {
         public boolean hasOneProof() {
@@ -113,22 +95,18 @@ public final class TicketFolioDtos {
     }
 
     /**
-     * {@code customerTransactionReference} is the customer's bank reference of a transfer or the cash receipt;
+     * {@code customerTransactionReference} is the cash receipt;
      * it is ignored for VNPAY, whose merchant reference only the server creates (T108).
      */
     public record TicketCollectionRequest(
-            @NotBlank String method,
-            String amount,
-            Long amountVnd,
-            String cashReceived,
-            Long cashReceivedVnd,
-            String customerTransactionReference,
-            String payerLabel,
+            @NotBlank @jakarta.validation.constraints.Size(max = 16) String method,
+            @jakarta.validation.constraints.Pattern(regexp = "^[1-9][0-9]{0,17}$", message = "amount must be a whole VND amount greater than 0") String amount,
+            @jakarta.validation.constraints.Positive @jakarta.validation.constraints.Max(999_999_999_999_999_999L) Long amountVnd,
+            @jakarta.validation.constraints.Pattern(regexp = "^[1-9][0-9]{0,17}$", message = "cashReceived must be a whole VND amount greater than 0") String cashReceived,
+            @jakarta.validation.constraints.Positive Long cashReceivedVnd,
+            @jakarta.validation.constraints.Size(max = 128) String customerTransactionReference,
+            @jakarta.validation.constraints.Size(max = 200) String payerLabel,
             Long branchId
-    ) {}
-
-    public record ConfirmBankTransferRequest(
-            @NotBlank @Size(max = 128) String bankTransactionReference
     ) {}
 
     public record CatalogueAddOnOptionDto(

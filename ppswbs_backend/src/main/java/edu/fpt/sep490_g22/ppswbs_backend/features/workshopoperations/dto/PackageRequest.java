@@ -15,10 +15,12 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class PackageRequest {
 
-    @NotNull(message = "name is required")
+    @jakarta.validation.constraints.NotBlank(message = "name is required")
+    @jakarta.validation.constraints.Size(max = 180, message = "name must not exceed 180 characters")
     private String name;
 
-    @NotNull(message = "description is required")
+    @jakarta.validation.constraints.NotBlank(message = "description is required")
+    @jakarta.validation.constraints.Size(max = 1000, message = "description must not exceed 1000 characters")
     private String description;
 
     @NotNull(message = "publicPrice is required")
@@ -29,7 +31,7 @@ public class PackageRequest {
     @Min(value = 1, message = "minParticipants must be at least 1")
     private Integer minParticipants;
 
-    @NotNull(message = "maxParticipants is required")
+    /** Optional and not enforced at booking (owner decision 2026-12-01); omitted means no per-booking limit. */
     @Min(value = 1, message = "maxParticipants must be at least 1")
     private Integer maxParticipants;
 

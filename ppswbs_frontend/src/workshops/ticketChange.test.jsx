@@ -1,9 +1,13 @@
 import React from 'react';
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render as rtlRender, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { json, mockFetch } from '../test/render';
+import { I18nProvider } from '../shared/i18n/I18nProvider';
 import { GroupDetailCard } from './GroupDetailCard';
+import { closedSlot, openSlot, pickerGrid } from '../test/sessionPicker';
+
+const render = ui => rtlRender(<I18nProvider initialLanguage="vi">{ui}</I18nProvider>);
 
 /** 003.3 FR-044a: the customer picks the new session from the server's list, then changes the ticket (T179). */
 
@@ -48,9 +52,9 @@ const guestHandlers = {
 
 async function pickFirstOption(user) {
   await user.click(await screen.findByRole('button', { name: 'Đổi lịch' }));
-  await waitFor(() => expect(document.querySelector('select[name^="to-"]')).toBeTruthy());
-  const select = (await screen.findAllByRole('combobox')).find(item => item.getAttribute('name') === `to-${TICKET}`);
-  await user.selectOptions(select, Array.from(select.options).find(option => option.value && !option.disabled).value);
+  await waitFor(() => expect(document.querySelector('[data-picker^="to-"]')).toBeTruthy());
+  const select = pickerGrid(`to-${TICKET}`);
+  await user.click(openSlot(select));
 }
 
 async function verifyGuest(user) {
@@ -72,10 +76,10 @@ describe('003.3 FR-044a customer ticket change', () => {
     render(<GroupDetailCard group={confirmedGroup()} proof={{ contactEmail: 'guest@mland.vn' }} onTicketUpdated={() => {}} />);
 
     await user.click(await screen.findByRole('button', { name: 'Đổi lịch' }));
-    await waitFor(() => expect(document.querySelector('select[name^="to-"]')).toBeTruthy());
+    await waitFor(() => expect(document.querySelector('[data-picker^="to-"]')).toBeTruthy());
     expect(await screen.findByText(/còn 4 chỗ/)).toBeInTheDocument();
-    const select = (await screen.findAllByRole('combobox')).find(item => item.getAttribute('name') === `to-${TICKET}`);
-    expect(Array.from(select.options).find(option => option.value && option.disabled)).toBeTruthy();
+    const select = pickerGrid(`to-${TICKET}`);
+    expect(closedSlot(select)).toBeTruthy();
     expect(screen.getByText(/Hết chỗ/)).toBeInTheDocument();
 
     // The list was read with the contact only: no OTP and no verification call yet.
@@ -83,7 +87,7 @@ describe('003.3 FR-044a customer ticket change', () => {
     expect(lookup.body).toEqual({ type: 'ADVANCE', contactEmail: 'guest@mland.vn' });
     expect(calls.some(call => call.path.endsWith('/buyer-verifications'))).toBe(false);
 
-    await user.selectOptions(select, Array.from(select.options).find(option => option.value && !option.disabled).value);
+    await user.click(openSlot(select));
     expect(screen.getByRole('button', { name: 'Xác nhận đổi lịch' })).toBeDisabled(); // OTP first
     await verifyGuest(user);
     await user.click(await screen.findByRole('button', { name: 'Xác nhận đổi lịch' }));
@@ -127,7 +131,7 @@ describe('003.3 FR-044a customer ticket change', () => {
     render(<GroupDetailCard group={confirmedGroup()} authorization="Bearer member-token" onTicketUpdated={() => {}} />);
 
     await pickFirstOption(user);
-    expect(screen.getByText(/tăng giá/)).toBeInTheDocument();
+    expect(openSlot(pickerGrid(`to-${TICKET}`)).getAttribute('aria-label')).toMatch(/tăng giá/);
     await user.click(screen.getByRole('button', { name: 'Xác nhận đổi lịch' }));
     await user.click(await screen.findByRole('button', { name: 'Đồng ý mức tăng giá' }));
 
@@ -148,7 +152,7 @@ describe('003.3 FR-044a customer ticket change', () => {
     render(<GroupDetailCard group={confirmedGroup()} authorization="Bearer member-token" onTicketUpdated={() => {}} />);
 
     await pickFirstOption(user);
-    expect(screen.getByRole('option', { name: /Cần quản lý duyệt/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Cần quản lý duyệt/, pressed: true })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Gửi yêu cầu đổi lịch' }));
 
     expect(await screen.findByText(/Đã gửi yêu cầu đổi lịch cho quản lý duyệt/)).toBeInTheDocument();
@@ -282,10 +286,11 @@ describe('003.3 Phase 14 (T189) customer change across locations', () => {
     const user = userEvent.setup();
     render(<GroupDetailCard group={confirmedGroup()} authorization="Bearer member-token" onTicketUpdated={() => {}} />);
     await user.click(await screen.findByRole('button', { name: 'Đổi lịch' }));
-    await waitFor(() => expect(document.querySelector('select[name^="to-"]')).toBeTruthy());
-    const select = (await screen.findAllByRole('combobox')).find(item => item.getAttribute('name') === `to-${TICKET}`);
-    const text = Array.from(select.options).find(option => option.value && !option.disabled).textContent;
-    expect(text).toMatch(/^Mland Hà Nội – .* · còn 4 chỗ · còn 2 lượt đổi$/);
+    await waitFor(() => expect(document.querySelector('[data-picker^="to-"]')).toBeTruthy());
+    const select = pickerGrid(`to-${TICKET}`);
+    // The branch is named once above the grid and in every choice's name; a quota above one is not repeated.
+    expect(openSlot(select).getAttribute('aria-label')).toMatch(/^Mland Hà Nội – .* · còn 4 chỗ$/);
+    expect(screen.getByText('Mland Hà Nội', { selector: 'strong' })).toBeInTheDocument();
   });
 
   it.each([
@@ -303,7 +308,7 @@ describe('003.3 Phase 14 (T189) customer change across locations', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(text);
     if (code === 'PACKAGE_NOT_AVAILABLE_AT_LOCATION') {
       // The list is re-read and the choice cleared.
-      await waitFor(() => expect(document.querySelector('select[name^="to-"]')).toBeTruthy());
+      await waitFor(() => expect(document.querySelector('[data-picker^="to-"]')).toBeTruthy());
       expect(calls.filter(call => call.method === 'GET' && call.path.endsWith('/change-options')).length).toBeGreaterThan(1);
     }
   });

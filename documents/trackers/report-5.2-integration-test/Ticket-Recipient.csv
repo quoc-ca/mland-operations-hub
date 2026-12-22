@@ -1,0 +1,39 @@
+,,,,,,,,,,,,,,
+Feature,003.1 Workshop Booking,,,,,,,,,,,,,
+Test requirement,"Verify changing a ticket recipient with buyer OTP verification, QR rotation, limits, scoping and privacy.",,,,,,,,,,,,,
+Number of TCs,14,,,,,,,,,,,,,
+Testing Round,Passed,Failed,Pending,N/A,,,,,,,,,,
+Round 1,12,0,0,0,,,,,,,,,,
+Round 2,13,0,0,1,,,,,,,,,,
+Round 3,12,0,0,0,,,,,,,,,,
+,,,,,,,,,,,,,,
+Test Case ID,Test Case Description,Test Case Procedure,Expected Results,Pre-conditions,Round 1,Test date,Tester,Round 2,Test date,Tester,Round 3,Test date,Tester,Note
+Buyer verification and recipient change,,,,,,,,,,,,,,
+TR_TC01,Guest buyer verifies by OTP; first send keeps QR and is not counted,"1. POST buyer-verifications
+2. Confirm OTP
+3. PUT recipient (first send)",QR unchanged; change count 0,Confirmed guest group,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: TicketRecipientIT#guestBuyer_firstSend_keepsQrAndIsNotCounted
+TR_TC02,Strangers and recipients cannot change a recipient,1. PUT recipient without valid proof,Refused; nothing changes,Confirmed group,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: TicketRecipientIT#stranger_withoutProof_isRefusedWithoutSideEffect
+TR_TC03,"Change revokes old QR, issues new one, notifies both",1. Owner PUT new recipient email,Old QR revoked; new QR; both notified,Confirmed member group,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: TicketRecipientIT#memberChange_rotatesQr_andNotifiesNewAndOldRecipient
+TR_TC04,"Resending to the same email keeps QR, not counted",1. PUT same recipient email,QR kept; count unchanged,Confirmed group,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: TicketRecipientIT#sameEmail_resend_keepsQr
+TR_TC05,4th online change refused; Staff may continue with reason,"1. Change recipient 3 times
+2. Try 4th online
+3. Staff change with reason","4th refused, no side effect; Staff change accepted uncounted",Confirmed group,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: TicketRecipientIT#fourthOnlineChange_refused_staffContinuesUncounted
+TR_TC06,No change after check-in,"1. Check ticket in
+2. PUT recipient","Refused; QR, recipient and proof untouched",Checked-in ticket,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: TicketRecipientIT#changeAfterCheckIn_isRefusedWithoutSideEffect
+TR_TC07,Same Idempotency-Key replays without second change,1. PUT recipient twice with same key,Same result; one QR rotation,Confirmed group,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: TicketRecipientIT#duplicateCommand_replays_withoutSecondRotation
+TR_TC08,"Reference single-use, 5 wrong OTPs lock, rate limit","1. Reuse reference
+2. Enter 5 wrong OTPs
+3. Flood requests",Reuse refused; locked; 429,Confirmed group,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: TicketRecipientIT#buyerVerification_singleUse_lock_andRateLimit
+TR_TC09,OTP older than 10 minutes is refused,"1. Request OTP
+2. Advance 10+ min
+3. Confirm",Refused as expired,Confirmed group,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: TicketRecipientIT#otp_expiresAfterTenMinutes
+TR_TC10,Verified reference older than 15 minutes is refused,"1. Verify
+2. Advance 15+ min
+3. PUT recipient",Refused as expired,Confirmed group,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: TicketRecipientIT#reference_expiresAfterFifteenMinutes
+TR_TC11,[DEPRECATED 2026-12-09 OTP limit changed to 15] Resend allowed after 60 s; 6th send within an hour refused,"1. Resend at 59 s / 60 s
+2. Send 6 times in an hour",Cooldown enforced; 6th refused,Confirmed group,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,[DEPRECATED 2026-12-09 OTP limit changed to 15] Ref: TicketRecipientIT#resend_acceptedAfterCooldown_sixthSendInAnHourRefused
+TR_TC12,Staff need scope and assignment; Manager global,"1. Staff without assignment change
+2. Manager change",Staff refused; Manager accepted,Confirmed group; staff accounts,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: TicketRecipientIT#staffNeedAnAssignmentAndAManagerIsGlobal
+TR_TC13,"Wrong proof, non-owner, unknown group give identical 404",1. Call every route with each failure class,Identical 404; 401/403/429 carry no booking data,Confirmed group,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: TicketRecipientIT#everyRouteGivesTheSameSafeAnswerPerClass
+TR_TC14,"Audit/idempotency/notification carry no full email, QR or OTP","1. Change recipient
+2. Inspect audit rows and events",Only masked values stored,Confirmed group,Passed,20/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: TicketRecipientIT#audit_isMaskedOnly

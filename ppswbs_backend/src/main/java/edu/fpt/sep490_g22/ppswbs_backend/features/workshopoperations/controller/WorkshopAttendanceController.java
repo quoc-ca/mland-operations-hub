@@ -57,7 +57,7 @@ public class WorkshopAttendanceController {
         log.info("REST: finalize attendance requested for session {}", sessionId);
         AttendanceFinalizationRequest effectiveRequest = (request != null)
                 ? request
-                : AttendanceFinalizationRequest.builder().confirmedSessionEnded(Boolean.TRUE).build();
+                : AttendanceFinalizationRequest.builder().build();
 
         SessionResponse response = deniedAttemptRecorder.guard("ATTENDANCE_FINALIZED", sessionId, authHeader, correlationId,
                 () -> finalizationService.finalizeAttendance(authHeader, correlationId, sessionId, effectiveRequest));

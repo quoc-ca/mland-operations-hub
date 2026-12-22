@@ -1,9 +1,5 @@
 ### 3.10 UC-34 Check In Participant
 
-#### UC Name
-
-UC-34 Check In Participant
-
 #### Primary Actors
 
 Staff, Manager
@@ -28,8 +24,8 @@ As a Staff member or a Manager, I want to check in each ticket holder of a sessi
 
 1. The actor opens the session from the workshop operations list.
 2. The system shows the check-in desk, the session facts and the attendance roster.
-3. The actor scans the ticket QR code into the check-in field.
-4. The actor submits the check-in.
+3. The actor opens the camera scanner.
+4. The actor scans the ticket QR code.
 5. The system checks the actor's access, the session state and the check-in opening time.
 6. The system checks that the ticket is active and belongs to this session.
 7. The system records the ticket as checked in with the actor and the time.
@@ -40,15 +36,16 @@ As a Staff member or a Manager, I want to check in each ticket holder of a sessi
 
 ***Step 3.1 Customer Gives the Ticket Code***
 
-1. The actor types the ticket code instead of scanning the QR code.
-2. The use case continues at step 4.
+1. The actor types the ticket code, or ticks the ticket on the attendance roster.
+2. The actor submits the check-in.
+3. The use case continues at step 5.
 
 ***Step 3.2 Customer Knows Only the Booking Code***
 
 1. The actor enters the booking code in the ticket lookup.
 2. The system lists the booking's tickets of this session with their check-in state.
 3. The actor picks one ticket from the list.
-4. The use case continues at step 4.
+4. The use case continues at step 2 of Step 3.1.
 
 ***Step 3.3 No Valid Ticket Matches the Booking Code***
 
@@ -58,7 +55,7 @@ As a Staff member or a Manager, I want to check in each ticket holder of a sessi
 
 ***Step 3.4 Customer Cannot Present a Ticket***
 
-1. The actor enters the booking code in the ticket delivery panel.
+1. The actor enters the booking code or the ticket code in the ticket delivery panel.
 2. The actor requests a ticket resend.
 3. The system checks the resend limit of the booking.
 4. The system sends the booking's active unused tickets to the booking contact email through the Mail Gateway.
@@ -77,15 +74,15 @@ As a Staff member or a Manager, I want to check in each ticket holder of a sessi
 1. The system informs the actor that no active unused ticket can be resent (MSG203).
 2. The use case continues at step 3.
 
-***Step 3.7 Exceptional Check-In Is Needed***
+***Step 3.7 Actor Starts the Session***
 
-1. The actor opens the exceptions panel.
-2. The actor enters the ticket code, a standardized reason code and the required note or evidence.
-3. The actor submits the check-in override.
-4. The system checks that the ticket is valid for this session and not yet checked in.
-5. The system records the check-in with the reason, the actor and the time in the audit log.
-6. The system confirms that the override has been recorded (MSG204).
-7. The use case continues at step 8.
+1. The actor selects to start the session.
+2. The system asks for confirmation when the scheduled start has not been reached (MSG207).
+3. The actor confirms the early start.
+4. The system checks that check-in has opened for the session.
+5. The system moves the session to In progress and records the actor and the time.
+6. The system confirms the new session state (MSG316).
+7. The use case continues at step 2.
 
 ***Step 3.8 Actor Finalizes the Session Attendance***
 
@@ -98,20 +95,10 @@ As a Staff member or a Manager, I want to check in each ticket holder of a sessi
 7. The system confirms that the attendance has been finalized (MSG206).
 8. The use case ends.
 
-***Step 3.9 Manager Corrects a Wrong Check-In***
+***Step 3.9 Session Is Started by the System***
 
-1. The Manager enters the ticket code, a reason code and the required note or evidence.
-2. The Manager selects to reverse the check-in or to set the final attendance.
-3. The system checks that the correction window of the ticket is still open.
-4. The system records the corrected attendance with before and after evidence in the audit log.
-5. The system confirms that the correction has been recorded (MSG207).
-6. The use case ends.
-
-***Step 3.10 Staff Tries to Correct a Check-In***
-
-1. The system refuses the correction (MSG01).
-2. The system changes no attendance.
-3. The use case ends without correcting the check-in.
+1. The system moves a Published or Sales paused session to In progress at its scheduled start.
+2. The use case continues at step 2.
 
 ***Step 5.1 Actor Is Not Allowed to Operate the Session***
 
@@ -146,10 +133,10 @@ As a Staff member or a Manager, I want to check in each ticket holder of a sessi
 #### Postconditions
 
 - Each checked-in ticket has one attendance record per session, with the actor and the time.
-- Overrides, resends and corrections are recorded in the audit log with the actor and the reason.
+- Session starts, ticket resends and attendance finalization are recorded in the audit log with the actor.
 - After finalization, every unchecked active ticket of the session is No-show.
 - A refused attempt changes no attendance.
 
 #### Business Rule
 
-BR-107, BR-108, BR-109, BR-110, BR-111, BR-112, BR-185
+BR-107, BR-108, BR-109, BR-110, BR-111, BR-112

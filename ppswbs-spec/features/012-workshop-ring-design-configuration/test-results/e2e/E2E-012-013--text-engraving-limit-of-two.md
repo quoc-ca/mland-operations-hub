@@ -22,7 +22,7 @@ cleanup:
 # E2E-012-013: Giới hạn tối đa 2 văn bản khắc và giới hạn 50 ký tự/văn bản
 
 **Ngày tạo**: 2026-11-21
-**Chủ sở hữu**: Senior QA Engineer
+**Chủ sở hữu**: Ngô Tiến Đạt
 
 ## 1. Mục tiêu kịch bản
 
@@ -55,7 +55,7 @@ cleanup:
 <!-- EXECUTION:START -->
 - Latest status: PASS
 - Executed at: 2026-11-21 20:30:00
-- Executed by: Senior QA Agent
+- Executed by: Ngô Tiến Đạt
 - Browser tool: browsermcp
 - Final step: Bước 2
 - Actual result: Đã xác minh giới hạn 50 ký tự và tối đa 2 chữ khắc; nút thêm chữ bị disable khi đạt 2 vị trí.

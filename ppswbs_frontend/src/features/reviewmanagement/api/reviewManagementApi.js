@@ -24,6 +24,11 @@ export function reviewManagementApi(request) {
     createReview(key, body, auth = false) {
       return request('/api/v1/reviews', { method: 'POST', body, idempotencyKey: key, auth });
     },
+    uploadReviewMedia(key, file) {
+      const form = new FormData();
+      form.append('file', file, file.name || 'review-photo.jpg');
+      return request('/api/v1/reviews/media', { method: 'POST', form, idempotencyKey: key, auth: true });
+    },
       listPublicReviews({ targetType, targetReference, packageId, rating, cursor, limit, sort } = {}) {
         return request('/api/v1/reviews', {
           method: 'GET', query: { targetType, targetReference, packageId, rating, cursor, limit, sort }, auth: false,

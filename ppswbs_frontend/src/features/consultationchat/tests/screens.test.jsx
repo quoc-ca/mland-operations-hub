@@ -24,16 +24,18 @@ vi.mock('../api/useConsultationChatApi', () => ({
 describe('Feature-013 Consultation UI Screens', () => {
   it('renders MemberConsultationPage header and action button', () => {
     render(
-      <MemoryRouter>
-        <MemberConsultationPage />
-      </MemoryRouter>
+      <I18nProvider initialLanguage="vi">
+        <MemoryRouter>
+          <MemberConsultationPage />
+        </MemoryRouter>
+      </I18nProvider>
     );
-    expect(screen.getByText('Tư vấn thiết kế')).toBeInTheDocument();
-    expect(screen.getByText('+ Tạo cuộc tư vấn mới')).toBeInTheDocument();
+    expect(screen.getByText('Hỗ trợ với nhân viên')).toBeInTheDocument();
+    expect(screen.getByText('+ tư vấn mới')).toBeInTheDocument();
   });
 
   it('renders StaffConsultationInboxPage header and filter bar', () => {
-    render(<MemoryRouter><StaffConsultationInboxPage currentUser={{ role: 'STAFF' }} /></MemoryRouter>);
+    render(<I18nProvider initialLanguage="vi"><MemoryRouter><StaffConsultationInboxPage currentUser={{ role: 'STAFF' }} /></MemoryRouter></I18nProvider>);
     expect(screen.getByText('Hộp thư tư vấn')).toBeInTheDocument();
     expect(screen.getByRole('combobox')).toBeInTheDocument();
   });
@@ -59,8 +61,8 @@ describe('Feature-013 Consultation UI Screens', () => {
         </MemoryRouter>
       </I18nProvider>
     );
-    expect(screen.getByText('Design Consultation')).toBeInTheDocument();
-    expect(screen.getByText('+ New Consultation')).toBeInTheDocument();
+    expect(screen.getByText('Staff Support')).toBeInTheDocument();
+    expect(screen.getByText('+ New chat')).toBeInTheDocument();
   });
 
   it('renders waiting message when last message is from user in both vi and en', async () => {
@@ -141,9 +143,11 @@ describe('Feature-013 Consultation UI Screens', () => {
     mockApi.getConversation.mockResolvedValue(mockDetail);
 
     render(
-      <MemoryRouter>
-        <StaffConsultationInboxPage currentUser={{ role: 'MANAGER', id: 50 }} />
-      </MemoryRouter>
+      <I18nProvider initialLanguage="vi">
+        <MemoryRouter>
+          <StaffConsultationInboxPage currentUser={{ role: 'MANAGER', id: 50 }} />
+        </MemoryRouter>
+      </I18nProvider>
     );
 
     expect(await screen.findByTestId('manager-release-claim-btn')).toBeInTheDocument();
@@ -174,9 +178,11 @@ describe('Feature-013 Consultation UI Screens', () => {
 
     // Current staff is id 10, not 99
     render(
-      <MemoryRouter>
-        <StaffConsultationInboxPage currentUser={{ role: 'STAFF', id: 10 }} />
-      </MemoryRouter>
+      <I18nProvider initialLanguage="vi">
+        <MemoryRouter>
+          <StaffConsultationInboxPage currentUser={{ role: 'STAFF', id: 10 }} />
+        </MemoryRouter>
+      </I18nProvider>
     );
 
     expect(await screen.findByTestId('chat-claimed-by-other-warning')).toBeInTheDocument();
@@ -218,9 +224,11 @@ describe('Feature-013 Consultation UI Screens', () => {
     });
 
     render(
-      <MemoryRouter>
-        <StaffConsultationInboxPage currentUser={{ role: 'STAFF', id: 10 }} />
-      </MemoryRouter>
+      <I18nProvider initialLanguage="vi">
+        <MemoryRouter>
+          <StaffConsultationInboxPage currentUser={{ role: 'STAFF', id: 10 }} />
+        </MemoryRouter>
+      </I18nProvider>
     );
 
     const badge1 = await screen.findByTestId('claim-status-badge-CONV-UNCLAIMED-1');

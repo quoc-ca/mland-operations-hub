@@ -47,7 +47,8 @@ public class FolioFinalizationService {
             return folio;
         }
         FolioBalanceService.FolioBalance balance = balances.balanceOf(folio);
-        if (balance.balanceDue() != 0 || balance.hasPendingPart() || !serviceStarted(folio.getBookingReference())) {
+        if (balance.balanceDue() != 0 || balance.hasPendingPart() || !serviceStarted(folio.getBookingReference())
+                || !checkedIn(folio.getBookingReference())) {
             return folio;
         }
         folio.setLifecycleStatus(SettlementFinalBillLifecycleStatus.FINALIZED.name());
@@ -70,6 +71,25 @@ public class FolioFinalizationService {
     }
 
     /**
+     * FR-067: the counter works on a ticket folio only once the customer is checked in to at least one session.
+     * A folio that is not a ticket's has no attendance to wait for.
+     */
+    @Transactional(readOnly = true)
+    public boolean checkedIn(String bookingReference) {
+        return booking.getTicketFolioContext(bookingReference)
+                .map(context -> operations.ticketCheckedIn(context.operationsTicketReference()))
+                .orElse(true);
+    }
+
+    /** Refuses counter work (collect, add a charge, finalize) on a ticket that is not checked in (FR-067). */
+    @Transactional(readOnly = true)
+    public void requireCheckedIn(String bookingReference) {
+        if (!checkedIn(bookingReference)) {
+            throw new WorkshopSettlementConflictException("TICKET_NOT_CHECKED_IN");
+        }
+    }
+
+    /**
      * FR-008 per ticket (BE-DESIGN-0006, decided 2026-11-14 by Hồ Hoàng Quốc): once a ticket folio is
      * {@code FINALIZED} — zero balance, nothing awaiting verification, and nothing can change it afterwards —
      * 003.1 is told the ticket is settled, in the same transaction. Called from every path that finalizes.
@@ -83,8 +103,7 @@ public class FolioFinalizationService {
         if (!SettlementFinalBillLifecycleStatus.FINALIZED.name().equals(folio.getLifecycleStatus())) {
             return;
         }
-        String correlation = correlationReference == null || correlationReference.isBlank()
-                ? "CORR-" + UUID.randomUUID() : correlationReference;
+        String correlation = CorrelationReferences.normalize(correlationReference);
         FinalBalanceResolutionOutcome outcome = booking.recordTicketFinalBalanceResolved(
                 folio.getBookingReference(), folio.getBillReference(),
                 "TICKET-SETTLED:" + folio.getBillReference(), correlation);
@@ -101,86 +120,8 @@ public class FolioFinalizationService {
                 reason == null ? "UNKNOWN" : reason.name(), correlation);
     }
 
-    /** Whether the product may be handed over: finalized, or a Manager approved the exception (FR-035). */
-    @Transactional(readOnly = true)
-    public boolean mayHandOver(SettlementFinalBill folio) {
-        return SettlementFinalBillLifecycleStatus.FINALIZED.name().equals(folio.getLifecycleStatus())
-                || folio.getHandoverApprovedAt() != null;
-    }
-
-    /**
-     * The Manager-only exception: the product leaves before the money is proven. It records who, why and
-     * when, and does not finalize the folio or touch the balance.
-     */
-    @Transactional
-    public SettlementFinalBill approveHandoverException(String bookingReference, Long managerAccountId, String reason,
-                                                        String correlationReference) {
-        if (reason == null || reason.isBlank()) {
-            throw new WorkshopSettlementValidationException("HANDOVER_REASON_REQUIRED");
-        }
-        SettlementFinalBill folio = lock(bookingReference);
-        if (SettlementFinalBillLifecycleStatus.FINALIZED.name().equals(folio.getLifecycleStatus())) {
-            // Nothing to excuse: a finalized folio already allows handover.
-            return folio;
-        }
-        if (folio.getHandoverApprovedAt() != null) {
-            return folio;
-        }
-        folio.setHandoverApprovedByAccountId(managerAccountId);
-        folio.setHandoverReason(reason.trim());
-        folio.setHandoverApprovedAt(Instant.now());
-        SettlementFinalBill saved = bills.saveAndFlush(folio);
-        audit(saved, "FOLIO_HANDOVER_BEFORE_VERIFICATION", managerAccountId, reason.trim(), correlationReference);
-        return saved;
-    }
-
-    /**
-     * Records a real debt (`Còn nợ`), Manager-only and with a reason; the amount is the server's balance due at
-     * this moment (FR-035). There is deliberately no reminder, no deadline and no booking block: a Manager
-     * follows it up and closes it by hand.
-     */
-    @Transactional
-    public SettlementFinalBill recordDebt(String bookingReference, Long managerAccountId, String reason,
-                                          String correlationReference) {
-        if (reason == null || reason.isBlank()) {
-            throw new WorkshopSettlementValidationException("DEBT_REASON_REQUIRED");
-        }
-        SettlementFinalBill folio = lock(bookingReference);
-        FolioBalanceService.FolioBalance balance = balances.balanceOf(folio);
-        if (balance.balanceDue() <= 0) {
-            throw new WorkshopSettlementValidationException("DEBT_AMOUNT_INVALID");
-        }
-        folio.setDebtAmountVnd(balance.balanceDue());
-        folio.setDebtReason(reason.trim());
-        folio.setDebtRecordedByAccountId(managerAccountId);
-        folio.setDebtRecordedAt(Instant.now());
-        folio.setDebtClosedByAccountId(null);
-        folio.setDebtClosedAt(null);
-        SettlementFinalBill saved = bills.saveAndFlush(folio);
-        audit(saved, "FOLIO_DEBT_RECORDED", managerAccountId, reason.trim(), correlationReference);
-        return saved;
-    }
-
-    /** Closes a recorded debt, Manager-only and with a reason. The balance itself is settled by a collection. */
-    @Transactional
-    public SettlementFinalBill closeDebt(String bookingReference, Long managerAccountId, String reason,
-                                         String correlationReference) {
-        if (reason == null || reason.isBlank()) {
-            throw new WorkshopSettlementValidationException("DEBT_REASON_REQUIRED");
-        }
-        SettlementFinalBill folio = lock(bookingReference);
-        if (folio.getDebtRecordedAt() == null) {
-            throw new WorkshopSettlementConflictException("NO_DEBT_RECORDED");
-        }
-        if (folio.getDebtClosedAt() != null) {
-            return folio;
-        }
-        folio.setDebtClosedByAccountId(managerAccountId);
-        folio.setDebtClosedAt(Instant.now());
-        SettlementFinalBill saved = bills.saveAndFlush(folio);
-        audit(saved, "FOLIO_DEBT_CLOSED", managerAccountId, reason.trim(), correlationReference);
-        return saved;
-    }
+    // Owner decision 2026-12-01 (Hồ Hoàng Quốc): no handover before the money is proven; the product leaves only
+    // with a FINALIZED folio. The Manager handover exception (FR-035) and its endpoint were removed.
 
     private SettlementFinalBill lock(String bookingReference) {
         if (bookingReference == null || bookingReference.isBlank()) {
@@ -198,8 +139,7 @@ public class FolioFinalizationService {
                 .aggregateReference(folio.getBookingReference())
                 .actionCode(action)
                 .actorReference(actorAccountId == null ? "SYSTEM" : "account:" + actorAccountId)
-                .correlationReference(correlationReference == null || correlationReference.isBlank()
-                        ? "CORR-" + UUID.randomUUID() : correlationReference)
+                .correlationReference(CorrelationReferences.normalize(correlationReference))
                 .reasonReference(reason)
                 .createdAt(Instant.now())
                 .build());

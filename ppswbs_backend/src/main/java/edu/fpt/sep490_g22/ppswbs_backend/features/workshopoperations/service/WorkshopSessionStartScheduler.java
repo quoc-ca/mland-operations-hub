@@ -1,5 +1,6 @@
 package edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.service;
 
+import edu.fpt.sep490_g22.ppswbs_backend.common.SchedulerLocked;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.dao.WorkshopSessionRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.entity.SessionState;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -45,6 +46,7 @@ public class WorkshopSessionStartScheduler {
         this.lateStartThreshold = lateStartThreshold;
     }
 
+    @SchedulerLocked("operations.WorkshopSessionStartScheduler.transitionDueSessions")
     @Scheduled(fixedDelayString = "${workshop.operations.scheduler.fixed-delay-ms:10000}")
     public void transitionDueSessions() {
         Instant now = Instant.now();

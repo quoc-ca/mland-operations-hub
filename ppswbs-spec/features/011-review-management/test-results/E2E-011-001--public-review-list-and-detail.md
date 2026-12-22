@@ -88,7 +88,7 @@ requests --filter "/api/v1/reviews"
 <!-- EXECUTION:START -->
 - Latest status: PASS
 - Executed at: 2026-11-15 16:32:34
-- Executed by: Senior QA & System Verification Engineer
+- Executed by: Ngô Tiến Đạt
 - Browser tool: Chrome DevTools / headless
 - Failure step: None
 - Actual result: Trang danh sách đánh giá công khai (/reviews) hiển thị phông chữ tiếng Việt chuẩn xác 100% (đã khắc phục lỗi encoding mojibake), hiển thị đúng họ tên che mờ (Phạm D***, Nguyễn V***, Trần H***, Lê M***), bộ lọc sao hoạt động chuẩn, điều hướng sang chi tiết /reviews/rev-101-5star thành công.

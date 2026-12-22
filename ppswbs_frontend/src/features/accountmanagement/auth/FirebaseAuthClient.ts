@@ -94,6 +94,7 @@ class FirebaseAuthClient {
   }
 
   public async signOut(): Promise<void> {
+    this.clearRedirectResult();
     const auth = this.getAuth();
     if (auth) {
       await fbSignOut(auth);

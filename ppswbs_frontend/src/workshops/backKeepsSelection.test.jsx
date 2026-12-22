@@ -10,8 +10,8 @@ import { clearCart } from './cartStorage';
 
 const SESSION_ONE = 'f81d4fae-7dec-11d0-a765-00a0c91e6bf6';
 const PACKAGE = { packageId: 5, name: 'Wax Casting cơ bản', publicPrice: '500000', requiredSessionCount: 1, minParticipants: 1, maxParticipants: 6 };
-const start = new Date(Date.now() + 5 * 24 * 3600 * 1000).toISOString();
-const end = new Date(Date.now() + 5 * 24 * 3600 * 1000 + 7200 * 1000).toISOString();
+const start = new Date(Date.now() + 2 * 24 * 3600 * 1000).toISOString();
+const end = new Date(Date.now() + 2 * 24 * 3600 * 1000 + 7200 * 1000).toISOString();
 const SESSIONS = [{ sessionReference: SESSION_ONE, locationId: 2, locationName: 'MLAND Hoàn Kiếm', scheduledStart: start, scheduledEnd: end, customerSelectable: true, remainingCapacity: 6 }];
 
 function open() {

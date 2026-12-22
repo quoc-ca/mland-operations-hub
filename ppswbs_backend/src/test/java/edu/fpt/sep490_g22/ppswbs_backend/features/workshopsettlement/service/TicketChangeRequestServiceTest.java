@@ -85,6 +85,26 @@ class TicketChangeRequestServiceTest {
     }
 
     @Test
+    @DisplayName("list ALL: every status newest first, still scoped for Staff, stale requests are expired first")
+    void list_allStatuses() {
+        Instant future = Instant.now().plus(2, ChronoUnit.DAYS);
+        SettlementTicketChangeRequest newest = pending("A", 7L, future);
+        SettlementTicketChangeRequest elsewhere = pending("B", 9L, future);
+        SettlementTicketChangeRequest rejected = pending("C", 7L, future);
+        rejected.setStatus(SettlementTicketChangeRequest.REJECTED);
+        SettlementTicketChangeRequest stale = pending("D", 7L, Instant.now().minus(1, ChronoUnit.HOURS));
+        when(requests.findByStatusAndExpiresAtLessThanEqual(eq("PENDING"), any())).thenReturn(List.of(stale));
+        when(requests.findAllByOrderByCreatedAtDesc()).thenReturn(List.of(newest, elsewhere, rejected));
+
+        assertThat(service.list(manager, "all")).extracting(ChangeRequestDto::requestReference)
+                .containsExactly("A", "B", "C");
+        assertThat(service.list(staffAtBranch7, "ALL")).extracting(ChangeRequestDto::requestReference)
+                .containsExactly("A", "C");
+        verify(changes, times(2)).expireIfDue(eq("D"), any());
+        verify(requests, never()).findByStatusOrderByCreatedAtAsc(any());
+    }
+
+    @Test
     @DisplayName("list: a member, or an unknown status, is refused")
     void list_refusesMemberAndBadStatus() {
         CurrentAccountActor member = new CurrentAccountActor(100L, ActorRole.MEMBER, ActorStatus.ACTIVE, true, List.of());

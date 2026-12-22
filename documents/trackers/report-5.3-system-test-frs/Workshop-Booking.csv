@@ -1,0 +1,34 @@
+Workflow,"Workshop discovery, booking hold and VNPay deposit",,,,,,,,,,,,,,,,,Passed
+Test requirement,"Validate one complete business journey with happy and unhappy paths: a member finds a workshop package, picks a session, books with a 10-minute hold, applies a voucher, pays the deposit on VNPay sandbox and receives booking code, ticket code and QR.",,,,,,,,,,,,,,,,,Failed
+Number of TCs,7,,,,,,,,,,,,,,,,,Pending
+Testing Round,Passed,Failed,Pending,N/A,,,,,,,,,,,,,,N/A
+Round 1,7,0,1,0,,,,,,,,,,,,,,
+Round 2,6,0,1,0,,,,,,,,,,,,,,
+Round 3,8,0,0,0,,,,,,,,,,,,,,
+Test Case ID,Test Case Description,Pre-conditions,Test Case Procedure,Expected Results,Round 1,Test date,Tester,Round 2,Test date,Tester,Round 3,Test date,Tester,Note,Evidence,,,
+Booking and deposit,,,,,,,,,,,,,,,,,,
+ST_WB_01,Find workshop packages and open a package detail with session availability,Member on home page,"1. Click Workshop in navbar
+2. Open package ""Signature Silver 925""
+3. View session calendar","1. Package list shows image, price, duration
+2. Detail opens
+3. Sessions show seats left",Passed,17/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: ppswbs-testing/master-e2e/JOURNEY-PHASE-2--workshop-booking-and-fulfillment.md P2-S01 (execution 2026-11-17),,,,
+ST_WB_02,A full session (0 seats) is not offered for booking,One session fully booked,"1. Open calendar
+2. Try to click full session","1. The full session is no longer listed for the package / 2. Opening the booking URL for it shows ""Có ca bạn chọn không còn khả dụng…"" and booking is refused",Passed,2026-11-26 00:00:00,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,"Ref: ppswbs-testing/master-e2e/JOURNEY-PHASE-2 EXECUTION W1 (26/11/2026 03:40-03:52, QuocHH): session 26/11 16:00 Hoàn Kiếm showed ""Còn 1 chỗ""; after booking GRP-86AE0B241EAD430CAD15 it became 8/8 and disappeared from the list; direct booking URL refused; reschedule picker also omits it (FR-044a). Case text updated 26/11/2026: the old expectation (greyed card with a ""Hết chỗ"" label) did not match the design — the session list leaves out full sessions (covered by unit test find_TC in 5.1). Screenshots P2-W1-01..03. BUG-E2E-0025 (detail image covering the list at 580px) fixed in 5e3aa9c8.",,,,
+ST_WB_03,"Select a session, enter phone and start a 10-minute hold",Package detail open,"1. Select session 18/11/2026
+2. Enter phone
+3. Continue","1. Hold created
+2. Countdown of 10 minutes shown",Passed,17/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: ppswbs-testing/master-e2e/JOURNEY-PHASE-2--workshop-booking-and-fulfillment.md P2-S03 (execution 2026-11-17),,,,
+ST_WB_04,Apply a workshop voucher and review the deposit breakdown,Hold active; member has 100k workshop voucher,"1. Apply voucher
+2. Review total, deposit and balance","1. 100,000 VND discount applied
+2. Deposit due now shown separately from balance at workshop",Passed,17/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: ppswbs-testing/master-e2e/JOURNEY-PHASE-2--workshop-booking-and-fulfillment.md P2-S03 (execution 2026-11-17),,,,
+ST_WB_05,Pay the deposit on VNPay sandbox and return to the site,Deposit summary shown,"1. Click pay deposit
+2. Pay with NCB test card + OTP
+3. Wait for redirect","1. Redirect to VNPay sandbox
+2. Transaction successful
+3. Browser returns to booking result page",Passed,17/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,"Ref: ppswbs-testing/master-e2e/JOURNEY-PHASE-2--workshop-booking-and-fulfillment.md P2-S04 (execution 2026-11-17; BUG-E2E-0011 ngrok interstitial before return, infra only)",,,,
+ST_WB_06,"Booking result shows booking code, ticket code and QR",Deposit paid,"1. View result page
+2. Note ticket code","1. Success state
+2. Booking code GRP-..., ticket code GRP-...-L0-T1 and QR shown",Passed,17/11/2026,QuocHH,N/A,N/A,N/A,N/A,N/A,N/A,Ref: ppswbs-testing/master-e2e/JOURNEY-PHASE-2--workshop-booking-and-fulfillment.md P2-S05 (execution 2026-11-17),,,,
+2026-12 Audit Updates,,,,,,,,,,,,,,,,,,
+ST_WB_07,[NEW 2026-12-13] OTP 15-limit & LatePaymentReview without FR-040a,Guest buyer; late VNPay callback after hold expiry,"1. Test recipient verification limits (15 OTPs)
+2. Replay late IPN & verify auto-reconfirm vs PENDING_MANAGER queue",15-limit enforced; late review behaves without deprecated FR-040a,N/A,N/A,N/A,Pending,,QuocHH,N/A,N/A,N/A,Ref: E2E-003-002 (003.1),,,,

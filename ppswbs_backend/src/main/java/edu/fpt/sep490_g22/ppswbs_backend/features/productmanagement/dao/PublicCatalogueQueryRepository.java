@@ -23,8 +23,16 @@ import java.util.List;
 public class PublicCatalogueQueryRepository {
 
     /** One matching size of an eligible product, with the product's sort keys. */
-    public record CandidateRow(Long productId, String name, Instant createdAt, Long variantId,
+    public record CandidateRow(Long productId, String name, Instant createdAt, Long categoryId, Long variantId,
                                BigInteger appliedPrice, Boolean saleEnabled, BigInteger remainingUnsold) {
+    }
+
+    /**
+     * One sale-enabled size with remaining stock of an eligible product, with the product's category and creation time
+     * (FE-15 recommendations). Whether it can be bought at a branch after holds is decided by the projection.
+     */
+    public record RecommendableRow(Long productId, Long categoryId, Instant createdAt, Long variantId,
+                                   Boolean saleEnabled, BigInteger remainingUnsold) {
     }
 
     /** {@code namePattern} is a lower-case LIKE pattern escaped with {@code !}, or null for no keyword. */
@@ -48,10 +56,12 @@ public class PublicCatalogueQueryRepository {
     public List<CandidateRow> findCandidates(Criteria criteria) {
         // Hibernate instantiates the record from the select list (matching constructor).
         StringBuilder jpql = new StringBuilder(
-                "select p.id, p.name, p.createdAt, v.id, v.appliedPrice, v.saleEnabled, v.remainingUnsold ")
+                "select p.id, p.name, p.createdAt, p.categoryId, v.id, v.appliedPrice, v.saleEnabled, "
+                        + "v.remainingUnsold ")
                 .append(ELIGIBLE);
         if (criteria.namePattern() != null) {
-            jpql.append(" and (lower(p.name) like :pattern escape '!' or lower(p.description) like :pattern escape '!')");
+            // Name only (thinh 2026-12-01). The column collation ignores accents; the service re-checks them.
+            jpql.append(" and lower(p.name) like :pattern escape '!'");
         }
         if (criteria.categoryId() != null) {
             jpql.append(" and p.categoryId = :categoryId");
@@ -83,6 +93,28 @@ public class PublicCatalogueQueryRepository {
         return query.getResultList();
     }
 
+    /**
+     * Sale-enabled sizes with remaining stock of every eligible product, in the given categories (any when empty).
+     * Same eligibility as {@link #findCandidates}; no keyword or price filter.
+     */
+    public List<RecommendableRow> findRecommendableCandidates(Collection<Long> categoryIds) {
+        boolean byCategory = categoryIds != null && !categoryIds.isEmpty();
+        StringBuilder jpql = new StringBuilder(
+                "select p.id, p.categoryId, p.createdAt, v.id, v.saleEnabled, v.remainingUnsold ")
+                .append(ELIGIBLE)
+                .append(" and v.saleEnabled = true and v.remainingUnsold > 0");
+        if (byCategory) {
+            jpql.append(" and p.categoryId in :categoryIds");
+        }
+        jpql.append(" order by p.id, v.ringSize");
+        TypedQuery<RecommendableRow> query = entityManager.createQuery(jpql.toString(), RecommendableRow.class)
+                .setParameter("ready", CatalogueMediaObject.State.READY);
+        if (byCategory) {
+            query.setParameter("categoryIds", categoryIds);
+        }
+        return query.getResultList();
+    }
+
     /** IDs among the given ones that are publicly eligible right now (re-checked on every read). */
     public List<Long> findEligibleIds(Collection<Long> productIds) {
         if (productIds.isEmpty()) {
@@ -91,6 +123,20 @@ public class PublicCatalogueQueryRepository {
         return entityManager.createQuery("select distinct p.id " + ELIGIBLE + " and p.id in :ids", Long.class)
                 .setParameter("ready", CatalogueMediaObject.State.READY)
                 .setParameter("ids", productIds)
+                .getResultList();
+    }
+
+    /** Minimal published product reference for CTA allowlists (016). */
+    public record PublishedProductRow(Long id, String name) {
+    }
+
+    /** Every publicly eligible product ordered by name, then ID. */
+    public List<PublishedProductRow> findPublishedProducts() {
+        return entityManager.createQuery(
+                        "select distinct new edu.fpt.sep490_g22.ppswbs_backend.features.productmanagement.dao.PublicCatalogueQueryRepository$PublishedProductRow(p.id, p.name) "
+                                + ELIGIBLE + " order by p.name asc, p.id asc",
+                        PublishedProductRow.class)
+                .setParameter("ready", CatalogueMediaObject.State.READY)
                 .getResultList();
     }
 }

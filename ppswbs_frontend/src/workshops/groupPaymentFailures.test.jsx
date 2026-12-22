@@ -1,8 +1,11 @@
 import React from 'react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { render, screen, waitFor, act } from '@testing-library/react';
+import { render as rtlRender, screen, waitFor, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { fakeSession, json, mockFetch, renderRoutes } from '../test/render';
+import { I18nProvider } from '../shared/i18n/I18nProvider';
+
+const render = ui => rtlRender(<I18nProvider initialLanguage="vi">{ui}</I18nProvider>);
 import { workshopRoutes } from './routes';
 import { clearCart, readCart } from './cartStorage';
 import { GroupHoldPanel } from './GroupHoldPanel';
@@ -155,7 +158,7 @@ describe('003.1 FR-012b the payment-return page (T149)', () => {
     expect(screen.queryByText('Đã xác nhận')).toBeNull();
     expect(screen.queryByRole('button', { name: /qua VNPay/ })).toBeNull();
   });
-it('resumes a pending payment from the header notice without showing a gateway result that does not exist (FR-058)', async () => {    await openReturn(group(), '?resume=1');    expect(await screen.findByRole('heading', { name: 'Tiếp tục thanh toán' })).toBeInTheDocument();    expect(screen.queryByText(/Mã phản hồi cổng/)).toBeNull();    expect(screen.queryByText('Không nhận được phản hồi từ cổng')).toBeNull();  });  it('keeps the gateway result when the browser comes back from the gateway, even with resume in the address', async () => {    await openReturn(group(), '?resume=1&vnp_ResponseCode=00');    expect(await screen.findByRole('heading', { name: 'Kết quả chuyển hướng thanh toán' })).toBeInTheDocument();    expect(screen.getByText('Cổng thanh toán báo thành công')).toBeInTheDocument();  });
+it('resumes a pending payment from the header notice without showing a gateway result that does not exist (FR-058)', async () => {    await openReturn(group(), '?resume=1');    expect(await screen.findByRole('heading', { name: 'Tiếp tục thanh toán' })).toBeInTheDocument();    expect(screen.queryByText(/Mã phản hồi cổng/)).toBeNull();    expect(screen.queryByText('Không nhận được phản hồi từ cổng')).toBeNull();  });  it('keeps the gateway result when the browser comes back from the gateway, even with resume in the address', async () => {    await openReturn(group(), '?resume=1&vnp_ResponseCode=00');    expect(await screen.findByRole('heading', { name: 'Kết quả thanh toán' })).toBeInTheDocument();    expect(screen.getByText('Cổng thanh toán báo thành công')).toBeInTheDocument();  });
 
   it('shows the server state of an expired group even when the gateway reported success', async () => {
     const { user, calls } = await openReturn(group({ groupStatus: 'EXPIRED', holdExpiresAt: null, paymentDeadlineAt: null, tickets: [ticket(1, 'EXPIRED'), ticket(2, 'EXPIRED')] }));
@@ -237,8 +240,8 @@ it('resumes a pending payment from the header notice without showing a gateway r
 
 describe('003.1 FR-031/FR-045 503 DEPENDENCY_UNAVAILABLE on quote and group creation (T152)', () => {
   const PACKAGE = { packageId: 5, name: 'Wax Casting cơ bản', publicPrice: '500000', requiredSessionCount: 1, minParticipants: 1, maxParticipants: 4 };
-  const start = new Date(Date.now() + 5 * 24 * 3600 * 1000).toISOString();
-  const end = new Date(Date.now() + 5 * 24 * 3600 * 1000 + 7200 * 1000).toISOString();
+  const start = new Date(Date.now() + 2 * 24 * 3600 * 1000).toISOString();
+  const end = new Date(Date.now() + 2 * 24 * 3600 * 1000 + 7200 * 1000).toISOString();
   const discovery = () => ({
     'GET /api/v1/workshop-packages/5': json(200, PACKAGE),
     'GET /api/v1/workshop-packages/5/locations': json(200, [{ id: 2, name: 'MLAND Quận 1' }]),
@@ -274,14 +277,14 @@ describe('003.1 FR-031/FR-045 503 DEPENDENCY_UNAVAILABLE on quote and group crea
     await user.click(screen.getByRole('button', { name: 'Thêm vào giỏ' }));
     await act(async () => { await router.navigate('/workshop-booking/cart'); }); // the header cart icon is outside these routes
     await user.click(await screen.findByRole('checkbox', { name: 'Chọn tất cả các dòng' })); // nothing is ticked when the cart opens
-    await user.click(await screen.findByRole('button', { name: 'Xem báo giá và đặt chỗ' }));
+    await user.click(await screen.findByRole('button', { name: 'Chốt thông tin thanh toán' }));
 
     expect(await screen.findByText(TRY_LATER)).toBeInTheDocument();
     await new Promise(resolve => setTimeout(resolve, 150));
     expect(calls.filter(call => call.path === '/api/v1/workshop-cart-quotes')).toHaveLength(1);
     expect(calls.some(call => call.path === '/api/v1/workshop-booking-groups')).toBe(false);
     expect(readCart()).toHaveLength(1);
-    expect(screen.getByRole('button', { name: 'Xem báo giá và đặt chỗ' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Chốt thông tin thanh toán' })).toBeEnabled();
     expect(screen.queryByText(GROUP_CODE)).toBeNull();
   });
 
@@ -297,7 +300,7 @@ describe('003.1 FR-031/FR-045 503 DEPENDENCY_UNAVAILABLE on quote and group crea
     await user.click(screen.getByRole('button', { name: 'Thêm vào giỏ' }));
     await act(async () => { await router.navigate('/workshop-booking/cart'); }); // the header cart icon is outside these routes
     await user.click(await screen.findByRole('checkbox', { name: 'Chọn tất cả các dòng' })); // nothing is ticked when the cart opens
-    await user.click(await screen.findByRole('button', { name: 'Xem báo giá và đặt chỗ' }));
+    await user.click(await screen.findByRole('button', { name: 'Chốt thông tin thanh toán' }));
     await user.type(await screen.findByLabelText(/Email nhận vé/i), 'guest@mland.vn');
     await user.type(screen.getByLabelText(/Số điện thoại liên hệ/i), '0901234567');
     await user.click(screen.getByRole('button', { name: 'Xác nhận và giữ chỗ' }));
@@ -349,7 +352,7 @@ describe('003.1 FR-031/FR-045 503 DEPENDENCY_UNAVAILABLE on quote and group crea
     expect(calls.filter(call => call.path === '/api/v1/workshop-booking-groups')).toHaveLength(1);
     expect(screen.getByLabelText(/Email nhận vé/i)).toHaveValue('guest@mland.vn');
     expect(screen.getByLabelText(/Số điện thoại liên hệ/i)).toHaveValue('0901234567');
-    expect(screen.getByText('Báo giá đặt ngay')).toBeInTheDocument();
+    expect(screen.getByText('Xác nhận vé')).toBeInTheDocument();
     expect(screen.queryByText(GROUP_CODE)).toBeNull();
   });
 });
@@ -420,7 +423,7 @@ describe('003.1 FR-032/FR-048 the payment-return page after the customer cancels
   it('keeps the gateway message and hides the release button while an attempt is still live', async () => {
     await openCancelled(group({ hasLivePaymentAttempt: true }));
 
-    expect(await screen.findByText('Cổng thanh toán trả mã 24')).toBeInTheDocument();
+    expect(await screen.findByText('Thanh toán chưa thành công (mã VNPay 24)')).toBeInTheDocument();
     expect(screen.queryByText('Thanh toán chưa hoàn tất')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Hủy giữ chỗ' })).toBeNull();
     expect(screen.getByText(/Đang có thanh toán thực hiện/)).toBeInTheDocument();
@@ -429,7 +432,7 @@ describe('003.1 FR-032/FR-048 the payment-return page after the customer cancels
   it('does not claim a failure when the server read has no live-attempt field', async () => {
     await openCancelled(group());
 
-    expect(await screen.findByText('Cổng thanh toán trả mã 24')).toBeInTheDocument();
+    expect(await screen.findByText('Thanh toán chưa thành công (mã VNPay 24)')).toBeInTheDocument();
     expect(screen.queryByText('Thanh toán chưa hoàn tất')).toBeNull();
   });
 });

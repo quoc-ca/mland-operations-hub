@@ -9,7 +9,6 @@ import org.junit.jupiter.api.Test;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -35,7 +34,6 @@ class BankRefundServiceTest {
     private SettlementRefundAccountLinkRepository links;
     private SettlementRefundLinkSubmissionRepository linkSubmissions;
     private SettlementFolioCollectionRepository collections;
-    private SettlementCashReversalRepository cashReversals;
     private SettlementFinalBillRepository bills;
     private SettlementEvidenceConclusionRepository evidence;
     private BankRefundService service;
@@ -63,7 +61,6 @@ class BankRefundServiceTest {
         collections = mock(SettlementFolioCollectionRepository.class);
         bills = mock(SettlementFinalBillRepository.class);
         evidence = mock(SettlementEvidenceConclusionRepository.class);
-        cashReversals = mock(SettlementCashReversalRepository.class);
         audits = mock(SettlementBusinessAuditRepository.class);
         requestRows.clear();
         linkRows.clear();
@@ -120,8 +117,7 @@ class BankRefundServiceTest {
         givenCollected(500_000);
 
         service = new BankRefundService(requests, links, collections, bills, evidence, audits,
-                mock(org.springframework.context.ApplicationEventPublisher.class), notifier, linkSubmissions,
-                cashReversals);
+                mock(org.springframework.context.ApplicationEventPublisher.class), notifier, linkSubmissions);
     }
 
     // ---- opening ----
@@ -518,6 +514,35 @@ class BankRefundServiceTest {
         assertThat(opened.request().getRecipientAccountEncrypted()).isNull();
         assertThat(opened.request().getStatus()).isEqualTo(RefundRequestStatus.PENDING_ACCOUNT);
         assertThat(submissionRows).isEmpty();
+    }
+
+    @Test
+    void openingALinkReportsItsStateWithoutSpendingIt() {
+        var opened = service.open(TICKET, GROUP, RefundReason.MLAND_CANCELLATION, "case-1", 200_000, "corr");
+        String oldToken = opened.rawAccountLinkToken();
+        assertThat(service.accountLinkState(oldToken)).isEqualTo(BankRefundService.AccountLinkState.OPEN);
+        assertThatThrownBy(() -> service.accountLinkState("no-such-token"))
+                .isInstanceOf(WorkshopSettlementNotFoundException.class);
+
+        String freshToken = service.resendAccountLink(opened.request().getRequestReference(), STAFF, "corr");
+        assertThat(service.accountLinkState(oldToken)).isEqualTo(BankRefundService.AccountLinkState.NOT_USABLE);
+        assertThat(service.accountLinkState(freshToken)).isEqualTo(BankRefundService.AccountLinkState.OPEN);
+
+        service.submitAccountByLink(freshToken, nextKey(), "BIDV", "12345678901", "A", true, "corr");
+        assertThat(service.accountLinkState(freshToken)).isEqualTo(BankRefundService.AccountLinkState.ACCOUNT_RECEIVED);
+        for (RefundRequestStatus processing : List.of(RefundRequestStatus.PENDING_TRANSFER,
+                RefundRequestStatus.PENDING_RECONCILIATION)) {
+            opened.request().setStatus(processing);
+            assertThat(service.accountLinkState(freshToken))
+                    .isEqualTo(BankRefundService.AccountLinkState.ACCOUNT_RECEIVED);
+        }
+        opened.request().setStatus(RefundRequestStatus.REFUNDED);
+        assertThat(service.accountLinkState(freshToken)).isEqualTo(BankRefundService.AccountLinkState.REFUNDED);
+        // Returned for a new account: the spent link does not work again.
+        opened.request().setStatus(RefundRequestStatus.PENDING_ACCOUNT);
+        assertThat(service.accountLinkState(freshToken)).isEqualTo(BankRefundService.AccountLinkState.NOT_USABLE);
+        opened.request().setStatus(RefundRequestStatus.CLOSED_UNREACHABLE);
+        assertThat(service.accountLinkState(freshToken)).isEqualTo(BankRefundService.AccountLinkState.NOT_USABLE);
     }
 
     @Test

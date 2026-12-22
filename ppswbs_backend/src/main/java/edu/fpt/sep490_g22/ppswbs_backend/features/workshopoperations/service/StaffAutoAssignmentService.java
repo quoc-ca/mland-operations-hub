@@ -1,5 +1,6 @@
 package edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.service;
 
+import edu.fpt.sep490_g22.ppswbs_backend.common.SchedulerLocked;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.AccountFacade;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.InternalRosterEntry;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.RosterOutcome;
@@ -90,6 +91,7 @@ public class StaffAutoAssignmentService {
         return added;
     }
 
+    @SchedulerLocked("operations.StaffAutoAssignmentService.scheduledSync")
     @Scheduled(initialDelayString = "${workshop.staff-auto-assign.initial-delay-ms:60000}",
             fixedDelayString = "${workshop.staff-auto-assign.delay-ms:300000}")
     public void scheduledSync() {

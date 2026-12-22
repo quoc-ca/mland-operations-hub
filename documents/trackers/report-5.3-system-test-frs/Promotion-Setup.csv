@@ -1,0 +1,27 @@
+Workflow,Promotion setup and member vouchers,,,,,,,,,,,,,,,,,Passed
+Test requirement,"Validate one complete business journey with happy and unhappy paths: Manager configures vouchers, automatic discounts and the points policy; Member discovers and saves vouchers.",,,,,,,,,,,,,,,,,Failed
+Number of TCs,7,,,,,,,,,,,,,,,,,Pending
+Testing Round,Passed,Failed,Pending,N/A,,,,,,,,,,,,,,N/A
+Round 1,7,0,1,0,,,,,,,,,,,,,,
+Round 2,7,0,0,0,,,,,,,,,,,,,,
+Round 3,8,0,0,0,,,,,,,,,,,,,,
+Test Case ID,Test Case Description,Pre-conditions,Test Case Procedure,Expected Results,Round 1,Test date,Tester,Round 2,Test date,Tester,Round 3,Test date,Tester,Note,Evidence,,,
+Manager setup,,,,,,,,,,,,,,,,,,
+ST_PS_01,Create a product voucher,Logged in as Manager; product 1517 published,"1. Create voucher 10%, cap 100,000, 10 uses, 1/member, all branches","1. ""Đã tạo chương trình""; generated code; used 0/10",Passed,12/11/2026,KhuongDT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: verification.md (006) §60 (2026-11-12),,,,
+ST_PS_02,Create an automatic discount and check policy,Logged in as Manager,"1. Create automatic discount 5%, cap 50,000
+2. Open points policy","1. Both programmes listed
+2. Policy 10,000 VND/point, 1 point = 100 VND, min 10, max 10%",Passed,12/11/2026,KhuongDT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: verification.md (006) §60 (2026-11-12),,,,
+ST_PS_03,Edit total limit below usage,Programme used 1/10,"1. Set total 0
+2. Set total 12","1. Blocked ""Không được thấp hơn số lượt đã dùng hoặc đang giữ""
+2. Saved, revision 2",Passed,13/11/2026,KhuongDT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: verification.md (006) §60 Lượt 2 (2026-11-12 → 13),,,,
+ST_PS_04,Pause and resume,Active voucher,"1. Pause
+2. Check public API
+3. Resume","1. Voucher absent while paused
+2. Present after resume",Passed,13/11/2026,KhuongDT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: verification.md (006) §60 Lượt 2 (2026-11-12 → 13),,,,
+ST_PS_05,Invalid points policy,Logged in as Manager,1. Set max percent 150%,"1. Blocked ""Phần trăm từ lớn hơn 0 đến 100…""; policy stays 10%",Passed,13/11/2026,KhuongDT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: verification.md (006) §60 Lượt 2 (2026-11-12 → 13),,,,
+Member discovery,,,,,,,,,,,,,,,,,,
+ST_PS_06,Voucher appears at its start time,Voucher starts 21:45,"1. Open /promotions at 21:42
+2. Reopen at 21:45","1. Not shown before start
+2. Shown after start; automatic discount on product card",Passed,12/11/2026,KhuongDT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: verification.md (006) §60 (2026-11-12),,,,
+ST_PS_07,Member saves a voucher,Logged in as Member,"1. Save voucher
+2. Open voucher wallet","1. ""Đã lưu""; voucher shows ""Dùng được""",Passed,12/11/2026,KhuongDT,N/A,N/A,N/A,N/A,N/A,N/A,Ref: verification.md (006) §60 (2026-11-12),,,,

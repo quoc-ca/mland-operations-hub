@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { bankLabel } from './bankList';
 import { ConfirmDialog, ErrorNotice, Field } from '../shared/ui/components';
 import { confirmBuyerVerification, requestBuyerVerification } from '../api/workshops';
 import { useT } from '../shared/i18n/I18nProvider';
@@ -16,7 +17,7 @@ export const signedMoney = (fmt, value) => (String(value ?? '').startsWith('-') 
 export const splitList = text => text.split(/[,\s]+/).map(item => item.trim()).filter(Boolean);
 
 /** Whole-VND input check for amounts typed by an operator (the server still validates). */
-export const isWholeVnd = text => /^[1-9][0-9]*$/.test(String(text).trim());
+export const isWholeVnd = text => /^[1-9][0-9]{0,17}$/.test(String(text).trim());
 
 /** 409, 422 and 429 get an explicit message (with the server code and failing tickets); other errors use the shared notice. */
 export function ProblemNotice({ error, onRetry, onReload }) {
@@ -32,7 +33,8 @@ export function ProblemNotice({ error, onRetry, onReload }) {
   return (
     <div className="notice error" role="alert">
       <p>{codeText || statusText}</p>
-      {error.code && <p className="muted small">{t('problem.code', { code: error.code })}</p>}
+      {/* The raw code stays only for a failure we cannot explain; an explained one speaks for itself. */}
+      {error.code && !codeText && <p className="muted small">{t('problem.code', { code: error.code })}</p>}
       {error.failingTicketCodes?.length > 0 && <p>{t('problem.blockedTickets', { codes: error.failingTicketCodes.join(', ') })}</p>}
       {error.correlationId && <p className="muted small">{t('problem.correlation', { id: error.correlationId })}</p>}
       <div className="notice-actions">
@@ -120,6 +122,7 @@ export function BuyerProof({ groupCode, onReference, staffRequest }) {
   return (
     <fieldset className="settlement-proof">
       <legend>{t('proof.legend')}</legend>
+      <p className="muted small">{t('proof.limitHint')}</p>
       {!verificationId && staffRequest ? (
         <>
           <p className="muted small">{t('proof.staffHint')}</p>
@@ -180,7 +183,7 @@ export function AccountReviewStep({ details, confirmed, onConfirmedChange, onEdi
     <form className="wsp-form" aria-label={t('review.aria')} onSubmit={event => { event.preventDefault(); if (confirmed) onSubmit(); }}>
       <p className="muted">{t('review.check')}</p>
       <dl className="ops-facts">
-        <div><dt>{t('review.bank')}</dt><dd>{details.bankCode}</dd></div>
+        <div><dt>{t('review.bank')}</dt><dd>{bankLabel(details.bankCode)}</dd></div>
         <div><dt>{t('review.accountNumber')}</dt><dd>{details.accountNumber}</dd></div>
         <div><dt>{t('review.holder')}</dt><dd>{details.holderName}</dd></div>
       </dl>

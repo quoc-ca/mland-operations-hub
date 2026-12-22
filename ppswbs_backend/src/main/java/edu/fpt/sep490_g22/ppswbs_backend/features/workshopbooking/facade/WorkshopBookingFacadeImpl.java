@@ -4,16 +4,8 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.service.Contac
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.service.DependencyGuard;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.facade.DeliverySafeTicketSet;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.facade.SessionEntitlementProjection;
-import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.dao.BookingAuditEvidenceRepository;
-import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.dao.BookingInvoiceRepository;
-import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.dao.BookingPaymentAttemptRepository;
-import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.dao.BookingPaymentReceiptRepository;
-import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.dao.BookingLatePaymentEvidenceRepository;
-import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.dao.BookingSessionCommitmentRepository;
-import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.dao.MemberWorkshopBookingQuoteRepository;
-import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.dao.WorkshopBookingRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.notificationfacade.BookingNotificationDeliveryPayload;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.notificationfacade.BookingNotificationDeliveryPayloadQuery;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.notificationfacade.WorkshopBookingNotificationFacade;
@@ -25,7 +17,6 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -38,15 +29,8 @@ import java.util.Optional;
 @Slf4j
 public class WorkshopBookingFacadeImpl implements WorkshopBookingFacade, WorkshopBookingNotificationFacade {
 
-    private final WorkshopBookingRepository bookingRepository;
     private final edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.service.GroupConfirmationService
             groupConfirmationService;
-    private final BookingInvoiceRepository invoiceRepository;
-    private final BookingSessionCommitmentRepository commitmentRepository;
-    private final MemberWorkshopBookingQuoteRepository memberQuoteRepository;
-    private final BookingPaymentAttemptRepository paymentAttemptRepository;
-    private final BookingLatePaymentEvidenceRepository latePaymentEvidenceRepository;
-    private final BookingPaymentReceiptRepository paymentReceiptRepository;
     private final BookingAuditEvidenceRepository auditEvidenceRepository;
     private final ObjectMapper objectMapper;
     private final WorkshopOperationsAdapter operationsAdapter;
@@ -151,9 +135,8 @@ public class WorkshopBookingFacadeImpl implements WorkshopBookingFacade, Worksho
         if (query == null || query.bookingReference() == null) return null;
         String reference = query.bookingReference().trim();
         // A single booking, a booking group (late-payment refund) or one ticket of a group.
-        String email = bookingRepository.findByBookingCode(reference).map(WorkshopBooking::getContactEmail)
-                .or(() -> bookingGroupRepository.findByGroupCode(reference)
-                        .map(edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.entity.BookingGroup::getContactEmail))
+        String email = bookingGroupRepository.findByGroupCode(reference)
+                .map(edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.entity.BookingGroup::getContactEmail)
                 .or(() -> ticketBookingRepository.findByTicketCode(reference)
                         .map(ticket -> ticket.getGroup().getContactEmail()))
                 .orElse(null);
@@ -189,15 +172,6 @@ public class WorkshopBookingFacadeImpl implements WorkshopBookingFacade, Worksho
             return new CustomerBookingAccessDecision(false);
         }
         String ref = query.bookingReference().trim();
-        WorkshopBooking booking = bookingRepository.findByBookingCode(ref).orElse(null);
-        if (booking != null) {
-            boolean authorized = memberMode
-                    ? query.memberAccountId().equals(booking.getMemberAccountId())
-                    : emailMode
-                        ? query.contactEmail().trim().equalsIgnoreCase(booking.getContactEmail())
-                        : ContactPhones.sameContact(query.contactPhone(), booking.getContactPhone());
-            return new CustomerBookingAccessDecision(authorized);
-        }
         var ticket = ticketBookingRepository.findByTicketCode(ref).orElse(null);
         if (ticket != null && ticket.getGroup() != null) {
             var group = ticket.getGroup();
@@ -263,19 +237,8 @@ public class WorkshopBookingFacadeImpl implements WorkshopBookingFacade, Worksho
     public BookingServiceOutcomeResult recordBookingServiceOutcome(RecordBookingServiceOutcomeCommand command) {
         TicketBooking ticket = ticketBookingRepository.findByTicketCodeForUpdate(command.bookingReference().trim()).orElse(null);
         if (ticket != null) return recordTicketServiceOutcome(ticket, command);
-        WorkshopBooking booking = bookingRepository.findLockedByBookingCode(command.bookingReference().trim()).orElse(null);
-        if (booking == null) return BookingServiceOutcomeResult.rejected(BookingRejectionReason.NOT_READY);
-
-        BookingStatus target = BookingStatus.valueOf(command.outcome().name());
-        if (booking.getBookingStatus() == target) return BookingServiceOutcomeResult.accepted();
-        if (booking.getBookingStatus() != BookingStatus.CONFIRMED) {
-            return BookingServiceOutcomeResult.rejected(BookingRejectionReason.INVALID_STATE);
-        }
-
-        booking.setBookingStatus(target);
-        bookingRepository.save(booking);
-        recordSettlementAudit(booking, "BOOKING_SERVICE_" + target.name(), command.correlationReference());
-        return BookingServiceOutcomeResult.accepted();
+        // Single bookings no longer exist (OTA removed 2026-11-25); only tickets of a group are concluded.
+        return BookingServiceOutcomeResult.rejected(BookingRejectionReason.NOT_READY);
     }
 
     @Override
@@ -283,19 +246,7 @@ public class WorkshopBookingFacadeImpl implements WorkshopBookingFacade, Worksho
     public BookingRefundStatusResult recordBookingRefundStatus(RecordBookingRefundStatusCommand command) {
         TicketBooking ticket = ticketBookingRepository.findByTicketCodeForUpdate(command.bookingReference().trim()).orElse(null);
         if (ticket != null) return recordTicketRefundStatus(ticket, command);
-        WorkshopBooking booking = bookingRepository.findLockedByBookingCode(command.bookingReference().trim()).orElse(null);
-        if (booking == null) return BookingRefundStatusResult.rejected(BookingRejectionReason.NOT_READY);
-
-        PaymentStatus target = PaymentStatus.valueOf(command.status().name());
-        if (booking.getPaymentStatus() == target) return BookingRefundStatusResult.accepted();
-        boolean legal = (target == PaymentStatus.REFUND_PENDING && booking.getPaymentStatus() == PaymentStatus.DEPOSIT_PAID)
-                || (target == PaymentStatus.REFUNDED && booking.getPaymentStatus() == PaymentStatus.REFUND_PENDING);
-        if (!legal) return BookingRefundStatusResult.rejected(BookingRejectionReason.INVALID_STATE);
-
-        booking.setPaymentStatus(target);
-        bookingRepository.save(booking);
-        recordSettlementAudit(booking, "BOOKING_REFUND_" + target.name(), command.correlationReference());
-        return BookingRefundStatusResult.accepted();
+        return BookingRefundStatusResult.rejected(BookingRejectionReason.NOT_READY);
     }
 
     /**
@@ -358,14 +309,6 @@ public class WorkshopBookingFacadeImpl implements WorkshopBookingFacade, Worksho
                 .occurredAt(Instant.now()).build());
     }
 
-    private void recordSettlementAudit(WorkshopBooking booking, String action, String correlationReference) {
-        auditEvidenceRepository.save(BookingAuditEvidence.builder()
-                .bookingCode(booking.getBookingCode()).locationId(1L).actorType("SETTLEMENT")
-                .action(action).outcome("ACCEPTED")
-                .correlationReference(correlationReference == null ? "SETTLEMENT-CONCLUSION" : correlationReference)
-                .occurredAt(Instant.now()).build());
-    }
-
     @Override
     @Transactional
     public DepositPaymentEvidenceOutcome applyVerifiedDepositPaymentEvidence(ApplyVerifiedDepositPaymentEvidenceCommand command) {
@@ -388,36 +331,9 @@ public class WorkshopBookingFacadeImpl implements WorkshopBookingFacade, Worksho
     @Override
     @Transactional
     public DepositPaymentEvidenceOutcome recordLateDepositEvidence(RecordLateDepositEvidenceCommand command) {
-        Optional<WorkshopBooking> found = bookingRepository.findLockedByBookingCode(command.bookingReference());
-        if (found.isEmpty()) return DepositPaymentEvidenceOutcome.rejected(BookingRejectionReason.NOT_READY);
-        WorkshopBooking booking = found.get();
-        BookingPaymentAttempt attempt = paymentAttemptRepository.findByMerchantReference(command.merchantReference()).orElse(null);
-        if (attempt == null || attempt.getBooking() == null || !booking.getId().equals(attempt.getBooking().getId())
-                || attempt.getAttemptAmount() != command.amountVnd() || !"VND".equals(command.currencyCode())) {
-            return DepositPaymentEvidenceOutcome.rejected(BookingRejectionReason.PAYMENT_MISMATCH);
-        }
-        if (paymentReceiptRepository.existsByPaymentAttempt_Id(attempt.getId())) {
-            return DepositPaymentEvidenceOutcome.rejected(BookingRejectionReason.INVALID_STATE);
-        }
-        boolean released = booking.getBookingStatus() == BookingStatus.CANCELLED
-                || booking.getBookingStatus() == BookingStatus.EXPIRED
-                || (booking.getBookingStatus() == BookingStatus.PENDING_PAYMENT
-                    && booking.getHoldExpiresAt() != null && !booking.getHoldExpiresAt().isAfter(Instant.now()));
-        if (!released || booking.getBookingStatus() == BookingStatus.CONFIRMED) {
-            return DepositPaymentEvidenceOutcome.rejected(BookingRejectionReason.INVALID_STATE);
-        }
-        if (latePaymentEvidenceRepository.existsByMerchantReference(command.merchantReference())) {
-            return DepositPaymentEvidenceOutcome.accepted();
-        }
-        latePaymentEvidenceRepository.saveAndFlush(BookingLatePaymentEvidence.builder()
-                .booking(booking).bookingCode(booking.getBookingCode())
-                .merchantReference(command.merchantReference())
-                .evidenceReference(command.evidenceReference())
-                .providerTransactionReference(command.providerTransactionReference())
-                .amountVnd(command.amountVnd()).currencyCode(command.currencyCode()).build());
-        return DepositPaymentEvidenceOutcome.accepted();
+        // A late payment for a single booking cannot happen: direct bookings are booking groups (2026-11-13).
+        return DepositPaymentEvidenceOutcome.rejected(BookingRejectionReason.NOT_READY);
     }
-
 
     @Override
     @Transactional
@@ -454,22 +370,8 @@ public class WorkshopBookingFacadeImpl implements WorkshopBookingFacade, Worksho
         if (bookingCode == null || bookingCode.isBlank() || memberAccountId == null) {
             return Optional.empty();
         }
-        return bookingRepository.findByBookingCode(bookingCode.trim())
-                .filter(b -> memberAccountId.equals(b.getMemberAccountId()))
-                .map(b -> {
-                    boolean eligible = b.getBookingStatus() != BookingStatus.CANCELLED
-                            && b.getBookingStatus() != BookingStatus.EXPIRED;
-                    return BookingEligibilitySnapshot.builder()
-                            .bookingId(b.getId())
-                            .bookingCode(b.getBookingCode())
-                            .memberAccountId(b.getMemberAccountId())
-                            .packageId(b.getPackageId())
-                            .packageName(b.getPackageNameSnapshot())
-                            .bookingStatus(b.getBookingStatus().name())
-                            .paymentStatus(b.getPaymentStatus().name())
-                            .eligibleForDesign(eligible)
-                            .build();
-                });
+        // Design eligibility used single bookings, which no longer exist.
+        return Optional.empty();
     }
 
     @Override

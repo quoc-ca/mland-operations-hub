@@ -1,5 +1,5 @@
 export const DECIMAL_SCORE_PATTERN = /^(0|[1-9][0-9]{0,5})(\.[0-9]{1,4})?$/;
-export const OPTION_KINDS = ['MATERIAL', 'SHAPE', 'GEMSTONE', 'ATTACHMENT'];
+export const OPTION_KINDS = ['MATERIAL', 'SHAPE', 'GEMSTONE', 'ATTACHMENT', 'PROFILE_3D', 'TEXTURE_3D'];
 
 /**
  * Normalizes a policy version or candidate into a clean PolicyValues payload
@@ -11,13 +11,12 @@ export function toPolicyValues(source) {
       optionScores: [],
       engravingBonus: '0',
       customImageBonusPerImage: '0',
+      multiSectorBonus: '0.2500',
       thresholds: {
         easyMax: '3',
         mediumMax: '6',
         hardMax: '9',
         veryHardMax: '11',
-        waxAbove: '9',
-        silverClayGemstonesAbove: 5,
       },
     };
   }
@@ -29,13 +28,14 @@ export function toPolicyValues(source) {
     })),
     engravingBonus: String(source.engravingBonus ?? '').trim(),
     customImageBonusPerImage: String(source.customImageBonusPerImage ?? '').trim(),
+    multiSectorBonus: source.multiSectorBonus !== undefined && source.multiSectorBonus !== null && String(source.multiSectorBonus).trim() !== ''
+      ? String(source.multiSectorBonus).trim()
+      : '0.2500',
     thresholds: {
       easyMax: String(source.thresholds?.easyMax ?? '').trim(),
       mediumMax: String(source.thresholds?.mediumMax ?? '').trim(),
       hardMax: String(source.thresholds?.hardMax ?? '').trim(),
       veryHardMax: String(source.thresholds?.veryHardMax ?? '').trim(),
-      waxAbove: String(source.thresholds?.waxAbove ?? '').trim(),
-      silverClayGemstonesAbove: Number(source.thresholds?.silverClayGemstonesAbove ?? 0),
     },
   };
 }
@@ -100,18 +100,16 @@ export function validatePolicyCandidate(candidate) {
   if (!isValidDecimalScore(candidate.customImageBonusPerImage)) {
     fieldErrors.customImageBonusPerImage = 'validation.decimalInvalid';
   }
+  if (candidate.multiSectorBonus !== undefined && candidate.multiSectorBonus !== '' && !isValidDecimalScore(candidate.multiSectorBonus)) {
+    fieldErrors.multiSectorBonus = 'validation.decimalInvalid';
+  }
 
   const th = candidate.thresholds || {};
-  const decimalThresholdKeys = ['easyMax', 'mediumMax', 'hardMax', 'veryHardMax', 'waxAbove'];
+  const decimalThresholdKeys = ['easyMax', 'mediumMax', 'hardMax', 'veryHardMax'];
   for (const k of decimalThresholdKeys) {
     if (!isValidDecimalScore(th[k])) {
       fieldErrors[`thresholds.${k}`] = 'validation.decimalInvalid';
     }
-  }
-
-  const gemCutoff = th.silverClayGemstonesAbove;
-  if (!Number.isInteger(Number(gemCutoff)) || Number(gemCutoff) < 0 || Number(gemCutoff) > 9 || String(gemCutoff).trim() === '') {
-    fieldErrors['thresholds.silverClayGemstonesAbove'] = 'validation.gemstoneCutoffInvalid';
   }
 
   if (
@@ -127,12 +125,6 @@ export function validatePolicyCandidate(candidate) {
     if (!(e < m)) fieldErrors['thresholds.mediumMax'] = 'validation.cutoffOrder';
     if (!(m < h)) fieldErrors['thresholds.hardMax'] = 'validation.cutoffOrder';
     if (!(h < v)) fieldErrors['thresholds.veryHardMax'] = 'validation.cutoffOrder';
-  }
-
-  if (!fieldErrors['thresholds.waxAbove'] && !fieldErrors['thresholds.veryHardMax']) {
-    if (!(Number(th.waxAbove) < Number(th.veryHardMax))) {
-      fieldErrors['thresholds.waxAbove'] = 'validation.waxBelowVeryHard';
-    }
   }
 
   return {
@@ -160,13 +152,13 @@ export function countChangedFields(activePolicy, candidate) {
 
   if (String(activePolicy.engravingBonus) !== String(candidate.engravingBonus).trim()) count += 1;
   if (String(activePolicy.customImageBonusPerImage) !== String(candidate.customImageBonusPerImage).trim()) count += 1;
+  if (String(activePolicy.multiSectorBonus ?? '0.2500') !== String(candidate.multiSectorBonus ?? '0.2500').trim()) count += 1;
 
   const aTh = activePolicy.thresholds || {};
   const cTh = candidate.thresholds || {};
-  for (const k of ['easyMax', 'mediumMax', 'hardMax', 'veryHardMax', 'waxAbove']) {
+  for (const k of ['easyMax', 'mediumMax', 'hardMax', 'veryHardMax']) {
     if (String(aTh[k]) !== String(cTh[k]).trim()) count += 1;
   }
-  if (Number(aTh.silverClayGemstonesAbove) !== Number(cTh.silverClayGemstonesAbove)) count += 1;
 
   return count;
 }

@@ -289,7 +289,7 @@ export default function MyCustomOrdersPage() {
               const quote = order.quote;
               const expired = isQuoteExpired(quote);
               const isCancelled = (order.status || '').toUpperCase() === 'CANCELLED';
-              const isPaid = ['PAID', 'IN_PRODUCTION', 'READY_FOR_FULFILMENT', 'READY_FOR_CARRIER', 'DELIVERING', 'CLOSED'].includes((order.status || '').toUpperCase()) || quote?.status === 'PAID';
+              const isPaid = ['PAID', 'IN_PRODUCTION', 'READY_FOR_FULFILMENT', 'READY_FOR_PICKUP', 'DELIVERING', 'CLOSED'].includes((order.status || '').toUpperCase()) || quote?.status === 'PAID';
               const canPay = !isCancelled && (order.status === 'FULL_PAYMENT_PENDING' || quote?.status === 'QUOTE_READY') && !expired && !isPaid;
               const badge = getOrderBadgeInfo(order);
               const badgeText =
@@ -442,7 +442,7 @@ export default function MyCustomOrdersPage() {
                           </strong>
                           {hasShippingFee && (
                             <span style={{ fontSize: '0.78rem', color: '#64748b', display: 'block', marginTop: '0.15rem' }}>
-                              Giá chế tác: {formatCurrency(quotedAmount)} + Phí GHTK: {formatCurrency(shippingFee)}
+                              Giá chế tác: {formatCurrency(quotedAmount)} + Phí giao hàng: {formatCurrency(shippingFee)}
                             </span>
                           )}
                         </div>
@@ -465,7 +465,7 @@ export default function MyCustomOrdersPage() {
                       </span>
                       {order.trackingNumber && (
                         <div style={{ marginTop: '0.25rem', fontSize: '0.8rem', color: '#16a34a', fontWeight: 600 }}>
-                          🚚 GHTK: {order.trackingNumber}
+                          🚚 Mã vận đơn: {order.trackingNumber}
                         </div>
                       )}
                     </div>

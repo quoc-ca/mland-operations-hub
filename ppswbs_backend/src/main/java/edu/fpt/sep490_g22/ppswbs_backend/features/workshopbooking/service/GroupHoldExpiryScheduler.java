@@ -1,5 +1,6 @@
 package edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.service;
 
+import edu.fpt.sep490_g22.ppswbs_backend.common.SchedulerLocked;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.dao.BookingGroupRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.entity.BookingGroup;
 import lombok.RequiredArgsConstructor;
@@ -30,6 +31,7 @@ public class GroupHoldExpiryScheduler {
     private final GroupMismatchedEvidenceService mismatchedEvidence;
     private final GroupConfirmationRetryService confirmationRetries;
 
+    @SchedulerLocked("booking.GroupHoldExpiryScheduler.releaseExpiredGroups")
     @Scheduled(fixedDelayString = "${workshop.booking.group-expiry-sweep:PT30S}")
     public void releaseExpiredGroups() {
         Instant now = Instant.now();

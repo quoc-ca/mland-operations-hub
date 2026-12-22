@@ -64,6 +64,36 @@ public class LoyaltyRestorationService {
         boolean voucherMayComeBack = validity == null || !validity.consumedAndEnded(benefit, outcome.decisionAt());
         AcceptedBenefit.Changes changes = benefit.restore(outcome.sourceOutcomeKey(), outcome.sourceOutcomeVersion(),
                 outcome.decisionAt(), voucherMayComeBack);
+        return apply(outcome, locked, parts, changes);
+    }
+
+    /**
+     * Session 2026-12-12 (D-016): a paid retail checkout accepted without parts, with one branch order only, was
+     * cancelled before handover. With parts each branch order has its own outcome, so this one is refused.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public BenefitResult restoreCancelledRetailBenefits(AuthoritativeOutcome outcome) {
+        if (outcome.outcome() != OutcomeKind.RETAIL_CANCELLED_AFTER_PAYMENT) {
+            throw new LoyaltyException(LoyaltyErrorCode.BENEFIT_STATE_CONFLICT,
+                    "Only a retail cancellation after payment restores benefits here.");
+        }
+        BenefitEffectSupport.Locked locked = effects.lockFor(outcome);
+        AcceptedBenefit benefit = locked.benefit();
+        if (!partSupport.partsOf(benefit).isEmpty()) {
+            throw new LoyaltyException(LoyaltyErrorCode.BENEFIT_STATE_CONFLICT,
+                    "This checkout is settled per branch order; send the outcome of each branch order.");
+        }
+        AcceptedBenefit.Changes changes = benefit.restorePaidRetail(outcome.sourceOutcomeKey(),
+                outcome.sourceOutcomeVersion(), outcome.decisionAt(),
+                !validity.consumedAndEnded(benefit, outcome.decisionAt()));
+        return apply(outcome, locked, java.util.List.of(), changes);
+    }
+
+    private BenefitResult apply(
+            AuthoritativeOutcome outcome, BenefitEffectSupport.Locked locked,
+            java.util.List<edu.fpt.sep490_g22.ppswbs_backend.features.loyaltypromotion.entity.AcceptedBenefitPart> parts,
+            AcceptedBenefit.Changes changes) {
+        AcceptedBenefit benefit = locked.benefit();
         if (changes.points()) {
             if (benefit.getPointsState() == ComponentState.RESTORED) {
                 effects.restorePoints(locked, outcome.decisionAt());

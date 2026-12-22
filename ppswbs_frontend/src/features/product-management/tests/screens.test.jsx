@@ -8,6 +8,13 @@ import { actionResult, categoryPage, managementProduct, publicProduct } from './
 import { beforeEach as beforeEachSignIn } from 'vitest';
 import { signInAs } from './fixtures';
 
+// 015's product-view recording (POST /members/me/product-views) is tested in personalization.test.jsx; here it
+// would be one more POST in the fetch log these cart tests inspect.
+vi.mock('../../personalization', async importOriginal => ({
+  ...(await importOriginal()),
+  useRecordProductView: () => {},
+}));
+
 // RouteAccessGuard (T219) reads the 001 Account bootstrap: an active Staff unless a test says otherwise.
 beforeEachSignIn(() => { signInAs('STAFF'); });
 
@@ -1038,7 +1045,7 @@ describe('T085 remaining management journeys', () => {
 describe('T072 hand-off to the FE-08 cart', () => {
   const locations = { items: [{ id: '3', name: 'MLAND Quận 1', address: '12 Lê Lợi' }, { id: '9', name: 'MLAND Thủ Đức', address: '' }] };
 
-  it.each(['STAFF', 'MANAGER', 'ADMIN', 'CARRIER'])('%s sees the sizes and branches but no add or buy button (Session 2026-11-26)', async role => {
+  it.each(['STAFF', 'MANAGER', 'ADMIN'])('%s sees the sizes and branches but no add or buy button (Session 2026-11-26)', async role => {
     const calls = mockFetch({
       'GET /api/v1/accounts/me/profile': json(200, { role }),
       'GET /api/v1/products/42': json(200, publicProduct()),
@@ -1158,12 +1165,13 @@ describe('T072 hand-off to the FE-08 cart', () => {
     expect(screen.getByLabelText('Số Lượng')).toHaveAttribute('readonly');
   });
 
-  it('"Mua Ngay" adds the line and opens FE-08 checkout for that one line', async () => {
+  it('"Mua Ngay" for a size not yet in the cart adds it and opens FE-08 checkout for that one line', async () => {
     const user = userEvent.setup();
     const calls = mockFetch({
       'GET /api/v1/products/42': json(200, publicProduct()),
       'GET /api/v1/product-selling-locations': json(200, locations),
       'GET /api/v1/accounts/me/profile': json(200, { role: 'MEMBER' }),
+      'GET /api/v1/members/me/ready-ring-cart': json(200, { version: 2, lines: [{ id: '70', variantId: 555, locationId: 9, quantity: 1 }] }),
       'POST /api/v1/members/me/ready-ring-cart/lines': json(201, { version: 3, lines: [
         { id: '70', variantId: 555, locationId: 9, quantity: 1 }, { id: '77', variantId: 101, locationId: 9, quantity: 1 }] }),
     });
@@ -1173,18 +1181,18 @@ describe('T072 hand-off to the FE-08 cart', () => {
     await user.selectOptions(screen.getByLabelText('Chi nhánh'), '9');
     await user.click(screen.getByRole('button', { name: 'Mua Ngay' }));
     expect(await screen.findByText('FE-08 checkout')).toBeInTheDocument();
-    expect(router.state.location.state).toEqual({ cartLineIds: ['77'] });
+    expect(router.state.location.state).toEqual({ cartLineIds: ['77'], buyNowQuantity: 1 });
     expect(calls.find(call => call.method === 'POST').body).toEqual({ variantId: 101, locationId: 9, quantity: 1 });
   });
 
-  it('"Mua Ngay" for a size the cart already holds up to the stock opens checkout with that line (Shopee, 2026-11-23)', async () => {
+  it('"Mua Ngay" for a size the cart already holds buys only the chosen quantity and adds nothing (FE-08 FR-08-097)', async () => {
     const user = userEvent.setup();
-    mockFetch({
+    // The cart holds 3 of the size: "Mua Ngay" 1 must check out 1, not 3 + 1.
+    const calls = mockFetch({
       'GET /api/v1/products/42': json(200, publicProduct()),
       'GET /api/v1/product-selling-locations': json(200, locations),
       'GET /api/v1/accounts/me/profile': json(200, { role: 'MEMBER' }),
-      'POST /api/v1/members/me/ready-ring-cart/lines': json(409, { code: 'RETAIL_CART_QUANTITY_LIMIT', message: 'Bạn đã có 2 sản phẩm này trong giỏ hàng.' }),
-      'GET /api/v1/members/me/ready-ring-cart': json(200, { version: 3, lines: [{ id: '77', variantId: 101, locationId: 9, quantity: 2 }] }),
+      'GET /api/v1/members/me/ready-ring-cart': json(200, { version: 3, lines: [{ id: '77', variantId: 101, locationId: 9, quantity: 3 }] }),
     });
     const { router } = renderRoutes([...productManagementRoutes, { path: '/member/checkout', element: <p>FE-08 checkout</p> }], { path: '/products/42' });
     await screen.findByRole('option', { name: /MLAND Thủ Đức/ });
@@ -1192,7 +1200,8 @@ describe('T072 hand-off to the FE-08 cart', () => {
     await user.selectOptions(screen.getByLabelText('Chi nhánh'), '9');
     await user.click(screen.getByRole('button', { name: 'Mua Ngay' }));
     expect(await screen.findByText('FE-08 checkout')).toBeInTheDocument();
-    expect(router.state.location.state).toEqual({ cartLineIds: ['77'] });
+    expect(router.state.location.state).toEqual({ cartLineIds: ['77'], buyNowQuantity: 1 });
+    expect(calls.filter(call => call.method !== 'GET')).toHaveLength(0);
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
   });
 
@@ -1202,6 +1211,7 @@ describe('T072 hand-off to the FE-08 cart', () => {
       'GET /api/v1/products/42': json(200, publicProduct()),
       'GET /api/v1/product-selling-locations': json(200, locations),
       'GET /api/v1/accounts/me/profile': json(200, { role: 'MEMBER' }),
+      'GET /api/v1/members/me/ready-ring-cart': json(200, { version: 2, lines: [] }),
       'POST /api/v1/members/me/ready-ring-cart/lines': json(201, { version: 3, lines: [
         { id: '70', variantId: 555, locationId: 9, quantity: 1 }] }),
     });

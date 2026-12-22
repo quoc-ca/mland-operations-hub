@@ -38,6 +38,9 @@ export function TemplateDetailView() {
     updateDraft,
     activateVersion,
     previewVersion,
+    deleteDraft,
+    restoreDefault,
+    testSend,
     reload,
   } = useTemplateVersions(code);
 
@@ -48,6 +51,8 @@ export function TemplateDetailView() {
   const [previewVersionNumber, setPreviewVersionNumber] = useState(null);
 
   const [activationTarget, setActivationTarget] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [restoreOpen, setRestoreOpen] = useState(false);
   const [feedback, setFeedback] = useState(null);
 
   const handleOpenCreateDraft = () => {
@@ -86,7 +91,34 @@ export function TemplateDetailView() {
     }
   };
 
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    const version = deleteTarget.versionNumber;
+    try {
+      setFeedback(null);
+      await deleteDraft(version);
+      setFeedback(t('detail.deleted', { version }));
+    } catch (err) {
+      // Error handled by hook
+    } finally {
+      setDeleteTarget(null);
+    }
+  };
+
+  const handleConfirmRestore = async () => {
+    try {
+      setFeedback(null);
+      const res = await restoreDefault();
+      setFeedback(t('detail.restored', { version: res?.versionNumber || '' }));
+    } catch (err) {
+      // Error handled by hook
+    } finally {
+      setRestoreOpen(false);
+    }
+  };
+
   const activeVersion = template?.versions?.find((v) => v.status === 'ACTIVE');
+  const isExternal = template?.lifecycleStatus === 'EXTERNAL';
 
   return (
     <div className="wsp-workspace">
@@ -131,6 +163,16 @@ export function TemplateDetailView() {
                   >
                     {t('detail.createDraft')}
                   </button>
+                  {!isExternal && (
+                    <button
+                      type="button"
+                      className="nm-btn"
+                      onClick={() => setRestoreOpen(true)}
+                      disabled={actionLoading}
+                    >
+                      {t('detail.restoreDefault')}
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="nm-btn"
@@ -250,6 +292,16 @@ export function TemplateDetailView() {
                                     >
                                       {t('detail.activate')}
                                     </button>
+                                    {!isExternal && !ver.activatedAt && (
+                                      <button
+                                        type="button"
+                                        className="nm-btn nm-btn-sm nm-btn-danger"
+                                        onClick={() => setDeleteTarget(ver)}
+                                        disabled={actionLoading}
+                                      >
+                                        {t('detail.deleteDraft')}
+                                      </button>
+                                    )}
                                   </>
                                 )}
                               </div>
@@ -288,7 +340,72 @@ export function TemplateDetailView() {
         template={template}
         versionNumber={previewVersionNumber}
         onPreview={previewVersion}
+        onTestSend={testSend}
       />
+
+      {deleteTarget && (
+        <div className="nm-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="delete-modal-title">
+          <div className="nm-modal">
+            <div className="nm-modal-header">
+              <h3 id="delete-modal-title">{t('detail.deleteTitle', { version: deleteTarget.versionNumber })}</h3>
+              <button
+                type="button"
+                className="nm-modal-close"
+                onClick={() => setDeleteTarget(null)}
+                disabled={actionLoading}
+                aria-label={ts('close')}
+              >
+                &times;
+              </button>
+            </div>
+            <div className="nm-modal-body">
+              <div className="nm-alert nm-alert-warning" role="alert">
+                {renderRich(t('detail.deleteWarn', { version: deleteTarget.versionNumber }))}
+              </div>
+            </div>
+            <div className="nm-modal-footer">
+              <button type="button" className="nm-btn" onClick={() => setDeleteTarget(null)} disabled={actionLoading}>
+                {ts('cancel')}
+              </button>
+              <button type="button" className="nm-btn nm-btn-danger" onClick={handleConfirmDelete} disabled={actionLoading}>
+                {actionLoading ? t('detail.deleting') : t('detail.deleteConfirm')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {restoreOpen && (
+        <div className="nm-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="restore-modal-title">
+          <div className="nm-modal">
+            <div className="nm-modal-header">
+              <h3 id="restore-modal-title">{t('detail.restoreTitle')}</h3>
+              <button
+                type="button"
+                className="nm-modal-close"
+                onClick={() => setRestoreOpen(false)}
+                disabled={actionLoading}
+                aria-label={ts('close')}
+              >
+                &times;
+              </button>
+            </div>
+            <div className="nm-modal-body">
+              <div className="nm-alert nm-alert-info" role="status">
+                {renderRich(t('detail.restoreWarn'))}
+              </div>
+            </div>
+            <div className="nm-modal-footer">
+              <button type="button" className="nm-btn" onClick={() => setRestoreOpen(false)} disabled={actionLoading}>
+                {ts('cancel')}
+              </button>
+              <button type="button" className="nm-btn nm-btn-primary" onClick={handleConfirmRestore} disabled={actionLoading}>
+                {actionLoading ? t('detail.restoring') : t('detail.restoreConfirm')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Activation Confirmation Modal */}
       {activationTarget && (

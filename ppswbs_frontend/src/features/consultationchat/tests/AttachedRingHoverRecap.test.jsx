@@ -1,6 +1,7 @@
 import React from 'react';
 import { describe, it, expect } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
+import { I18nProvider } from '../../../shared/i18n/I18nProvider';
 import AttachedRingHoverRecap from '../ui/AttachedRingHoverRecap';
 
 describe('AttachedRingHoverRecap Component', () => {
@@ -31,9 +32,11 @@ describe('AttachedRingHoverRecap Component', () => {
 
   it('renders children trigger and shows rich popover with dual-view SVG and specs on mouse enter', () => {
     render(
-      <AttachedRingHoverRecap conversation={sampleConversation}>
-        <button data-testid="hover-trigger">Icon Thiết Kế</button>
-      </AttachedRingHoverRecap>
+      <I18nProvider initialLanguage="vi">
+        <AttachedRingHoverRecap conversation={sampleConversation}>
+          <button data-testid="hover-trigger">Icon Thiết Kế</button>
+        </AttachedRingHoverRecap>
+      </I18nProvider>
     );
 
     const trigger = screen.getByTestId('hover-trigger');

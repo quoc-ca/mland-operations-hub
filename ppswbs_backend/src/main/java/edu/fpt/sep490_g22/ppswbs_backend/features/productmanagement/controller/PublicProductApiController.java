@@ -50,9 +50,11 @@ class PublicProductApiController {
                                                                @RequestParam(required = false) String minimumPrice,
                                                                @RequestParam(required = false) String maximumPrice,
                                                                @RequestParam(required = false) Boolean canBuy,
-                                                               @RequestParam(required = false) String sort) {
+                                                               @RequestParam(required = false) String sort,
+                                                               @RequestParam(required = false) String preferredCategoryIds,
+                                                               @RequestParam(required = false) String preferredProductIds) {
         return ok(catalogue.list(new PublicCatalogueQueryService.Filter(q, categoryId, minimumPrice, maximumPrice,
-                canBuy, sort, page)));
+                canBuy, sort, page, preferredCategoryIds, preferredProductIds)));
     }
 
     @GetMapping("/products/{productId}")

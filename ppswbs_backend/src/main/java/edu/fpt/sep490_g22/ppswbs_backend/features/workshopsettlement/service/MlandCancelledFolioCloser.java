@@ -9,6 +9,7 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.entity.Foli
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.entity.RefundRequestStatus;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.entity.SettlementBusinessAudit;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.entity.SettlementFinalBillLifecycleStatus;
+import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.entity.SettlementTicketMlandRemedy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -72,12 +73,7 @@ public class MlandCancelledFolioCloser {
             if (remedy == null) {
                 return false;
             }
-            refunded = remedy.getRefundRequestReference() == null
-                    || refundRequests.findByRequestReference(remedy.getRefundRequestReference())
-                            .map(request -> request.getStatus() == RefundRequestStatus.REFUNDED
-                                    && (remedy.getRemedyReference().equals(request.getSourceReference())
-                                            || everyRefundIsBack(ticketCode)))
-                            .orElse(false);
+            refunded = refundIsBack(remedy);
         }
         if (!refunded) {
             return false;
@@ -94,6 +90,17 @@ public class MlandCancelledFolioCloser {
         bills.save(folio);
         audit(folio.getBillReference(), "TICKET_FOLIO_CLOSED_MLAND_REMEDY", actorReference, correlation, now);
         return true;
+    }
+
+    /** Whether the 100% refund of this remedy is settled; a cancellation that owed nothing is settled. */
+    @Transactional(readOnly = true)
+    public boolean refundIsBack(SettlementTicketMlandRemedy remedy) {
+        return remedy.getRefundRequestReference() == null
+                || refundRequests.findByRequestReference(remedy.getRefundRequestReference())
+                        .map(request -> request.getStatus() == RefundRequestStatus.REFUNDED
+                                && (remedy.getRemedyReference().equals(request.getSourceReference())
+                                        || everyRefundIsBack(remedy.getTicketCode())))
+                        .orElse(false);
     }
 
     /**

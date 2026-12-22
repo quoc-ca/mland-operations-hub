@@ -1,5 +1,6 @@
 package edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.service;
 
+import edu.fpt.sep490_g22.ppswbs_backend.common.SchedulerLocked;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import edu.fpt.sep490_g22.ppswbs_backend.features.accountmanagement.facade.AccountSummary;
@@ -12,7 +13,6 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.dto.BookingGro
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.dto.GroupActionOutcomeResponse;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.entity.BookingAuditEvidence;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.entity.BookingGroup;
-import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.entity.BookingGroupLineSession;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.entity.BookingGroupMagicLink;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.entity.BookingStatus;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.entity.MagicLinkLifecycleStatus;
@@ -62,11 +62,11 @@ public class BookingGroupRecoveryService {
     private final BookingIdempotencyService idempotency;
     private final ObjectMapper mapper;
 
-    @Value("${workshop.booking.resend.self-service.max-per-booking:3}")
+    @Value("${workshop.booking.resend.self-service.max-per-booking:10}")
     private int selfServiceResendLimit;
     @Value("${workshop.booking.resend.self-service.window-seconds:3600}")
     private long selfServiceResendWindowSeconds;
-    @Value("${workshop.booking.resend.internal.max-per-booking:5}")
+    @Value("${workshop.booking.resend.internal.max-per-booking:10}")
     private int internalResendLimit;
     @Value("${workshop.booking.resend.internal.window-seconds:900}")
     private long internalResendWindowSeconds;
@@ -192,13 +192,20 @@ public class BookingGroupRecoveryService {
         boolean selfService = "GUEST".equals(actorType) || "MEMBER".equals(actorType);
         int limit = selfService ? selfServiceResendLimit : internalResendLimit;
         long window = selfService ? selfServiceResendWindowSeconds : internalResendWindowSeconds;
+        List<String> actorTypes = selfService ? List.of("GUEST", "MEMBER") : List.of("STAFF", "MANAGER");
+        Instant now = Instant.now();
+        Instant since = now.minusSeconds(window);
         long recent = auditEvidence.countByBookingCodeAndActionAndOutcomeAndActorTypeInAndOccurredAtAfter(
-                group.getGroupCode(), "CONFIRMATION_RESEND", "ACCEPTED",
-                selfService ? List.of("GUEST", "MEMBER") : List.of("STAFF", "MANAGER"),
-                Instant.now().minusSeconds(window));
+                group.getGroupCode(), "CONFIRMATION_RESEND", "ACCEPTED", actorTypes, since);
         if (recent >= limit) {
-            throw new WorkshopBookingProblemException(HttpStatus.TOO_MANY_REQUESTS, "RESEND_RATE_LIMITED",
-                    "Confirmation resend limit reached");
+            long freeAt = auditEvidence
+                    .findFirstByBookingCodeAndActionAndOutcomeAndActorTypeInAndOccurredAtAfterOrderByOccurredAtAsc(
+                            group.getGroupCode(), "CONFIRMATION_RESEND", "ACCEPTED", actorTypes, since)
+                    .map(oldest -> oldest.getOccurredAt().plusSeconds(window).toEpochMilli())
+                    .orElse(now.plusSeconds(window).toEpochMilli());
+            throw WorkshopBookingProblemException.limited(HttpStatus.TOO_MANY_REQUESTS, "RESEND_RATE_LIMITED",
+                    "Confirmation resend limit reached",
+                    new RateLimitDetails(limit, window, RateLimitDetails.secondsUntil(freeAt, now.toEpochMilli())));
         }
         // Same rule as the single-booking resend: the existing active link is sent again, never a new one.
         String accessLink = notifications.findActiveAccessLink(group);
@@ -247,6 +254,7 @@ public class BookingGroupRecoveryService {
     }
 
     /** Expires active group links whose lifetime ran out and scrubs their URL from email snapshots (FR-017b9a). */
+    @SchedulerLocked("booking.BookingGroupRecoveryService.expireMagicLinks")
     @Scheduled(fixedDelayString = "${workshop.booking.group-magic-link-expiry-sweep-ms:60000}")
     @Transactional
     public int expireMagicLinks() {

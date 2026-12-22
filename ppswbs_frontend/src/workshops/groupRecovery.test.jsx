@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { fakeSession, json, mockFetch, renderRoutes } from '../test/render';
+import { I18nProvider } from '../shared/i18n/I18nProvider';
 import { workshopRoutes } from './routes';
 import { GroupDetailCard } from './GroupDetailCard';
 
@@ -84,7 +85,7 @@ describe('003.1 FR-042/FR-049 Guest lookup of a booking group', () => {
     expect(await screen.findByText('WT-1')).toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'Mã QR check-in của vé WT-1' })).toBeInTheDocument();
     expect(screen.queryByText('QR-OPAQUE-1')).not.toBeInTheDocument();
-    expect(screen.getAllByText('Cọc').length).toBe(2);
+    expect(screen.getAllByText('Đã cọc').length).toBe(2);
     // Per-ticket recipient and attendance (FR-042, FR-050).
     expect(screen.getByText(/Người nhận vé: f\*\*\*@mland\.vn/)).toBeInTheDocument();
     expect(screen.getByText('Vắng mặt')).toBeInTheDocument();
@@ -220,7 +221,9 @@ describe('003.1 FR-042/FR-049 Guest lookup of a booking group', () => {
     await user.type(screen.getByLabelText(/Email khi đặt/i), 'guest@mland.vn');
     await user.click(screen.getByRole('button', { name: 'Tra cứu nhóm đặt chỗ' }));
 
-    await user.click(await screen.findByRole('button', { name: 'Gửi lại email xác nhận' }));
+    const resendButton = await screen.findByRole('button', { name: 'Gửi lại email xác nhận' });
+    expect(screen.getByText(/tối đa 10 lần trong 1 giờ/)).toBeInTheDocument();
+    await user.click(resendButton);
     const resend = await waitFor(() => {
       const call = calls.find(item => item.path.endsWith('/confirmation-deliveries'));
       expect(call).toBeTruthy();
@@ -268,6 +271,7 @@ describe('003.1 FR-041 sending one ticket to a recipient', () => {
     expect(screen.queryByText(/không bị trừ/i)).not.toBeInTheDocument();
 
     await user.type(screen.getByLabelText(/Email người nhận vé/i), 'friend@mland.vn');
+    expect(screen.getByText(/cách nhau ít nhất 60 giây, tối đa 15 mã trong 1 giờ/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Gửi mã xác minh' }));
     const challenge = await waitFor(() => {
       const call = calls.find(item => item.path.endsWith('/buyer-verifications'));
@@ -284,7 +288,8 @@ describe('003.1 FR-041 sending one ticket to a recipient', () => {
     await user.click(screen.getByRole('button', { name: 'Xác minh' }));
     await waitFor(() => expect(calls.some(call => call.path.endsWith('/confirmations'))).toBe(true));
 
-    await user.click(screen.getByRole('button', { name: 'Gửi vé' }));
+    const panel = document.querySelector('.wkl-ticket-action-panel');
+    await user.click(within(panel).getByRole('button', { name: 'Gửi vé' }));
     const change = await waitFor(() => {
       const call = calls.find(item => item.path === '/api/v1/workshop-tickets/WT-1/recipient');
       expect(call).toBeTruthy();
@@ -314,7 +319,7 @@ describe('003.1 FR-046/FR-048 the Member list and the group Magic Link', () => {
     });
     renderRoutes(workshopRoutes, { path: '/workshop-booking/lookup', session: fakeSession('signed-in') });
 
-    expect(await screen.findByText('WG-20261113-ABCD')).toBeInTheDocument();
+    expect(await screen.findByText(/Nhóm vé WG-/)).toBeInTheDocument();
     const listCall = calls.find(call => call.path === '/api/v1/members/me/workshop-booking-groups');
     expect(listCall.headers.Authorization).toBe('Bearer test-token');
 
@@ -361,7 +366,7 @@ const RCP = '/api/v1/workshop-tickets/WT-9/recipient';
 const ticketAnswer = overrides => json(200, { ticketCode: 'WT-9', status: 'CONFIRMED', collectionKind: 'FULL', recipientEmailMasked: 'f***@mland.vn', onlineRecipientChangesRemaining: 2, ...overrides });
 
 async function openTransfer(user, ticket, { authorization = 'Bearer member-token', proof, onTicketUpdated = () => {} } = {}) {
-  render(<GroupDetailCard group={transferGroup(ticket)} authorization={authorization} proof={proof} onTicketUpdated={onTicketUpdated} />);
+  render(<I18nProvider initialLanguage="vi"><GroupDetailCard group={transferGroup(ticket)} authorization={authorization} proof={proof} onTicketUpdated={onTicketUpdated} /></I18nProvider>);
   await user.click(screen.getByRole('button', { name: ticket.recipientEmailMasked ? 'Quản lý vé đã gửi' : 'Gửi vé' }));
 }
 
@@ -444,6 +449,46 @@ describe('003.1 FR-041b–FR-041f ticket transfer per ticket', () => {
     expect(onTicketUpdated).not.toHaveBeenCalled();
   });
 
+  it('Clarifications 2026-12-01: OTP refusals state the server numbers (cool-down, hourly cap)', async () => {
+    const user = userEvent.setup();
+    let asks = 0;
+    mockFetch({
+      [`POST /api/v1/workshop-booking-groups/${TRANSFER_GROUP}/buyer-verifications`]: () => (++asks === 1
+        ? json(429, { code: 'BUYER_VERIFICATION_RATE_LIMITED', limit: 1, windowSeconds: 60, retryAfterSeconds: 35 })
+        : json(429, { code: 'BUYER_VERIFICATION_RATE_LIMITED', limit: 15, windowSeconds: 3600, retryAfterSeconds: 1500 })),
+    });
+    await openTransfer(user, transferTicket(), { authorization: null, proof: { contactEmail: 'guest@mland.vn' } });
+    await user.click(screen.getByRole('button', { name: 'Gửi mã xác minh' }));
+    expect(await screen.findByText('Bạn vừa xin mã xác minh. Vui lòng đợi 35 giây rồi xin mã mới.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Gửi mã xác minh' }));
+    expect(await screen.findByText('Mỗi nhóm chỉ được xin tối đa 15 mã xác minh trong 1 giờ. Vui lòng thử lại sau 25 phút.'))
+      .toBeInTheDocument();
+  });
+
+  it('Clarifications 2026-12-01: a wrong OTP says how many tries are left', async () => {
+    const user = userEvent.setup();
+    const VERIFY = `/api/v1/workshop-booking-groups/${TRANSFER_GROUP}/buyer-verifications`;
+    mockFetch({
+      [`POST ${VERIFY}`]: json(202, { verificationId: 'V-1', expiresAt: new Date(Date.now() + 600000).toISOString() }),
+      [`POST ${VERIFY}/V-1/confirmations`]: json(400, { code: 'BUYER_VERIFICATION_FAILED', remainingAttempts: 3 }),
+    });
+    await openTransfer(user, transferTicket(), { authorization: null, proof: { contactEmail: 'guest@mland.vn' } });
+    await user.click(screen.getByRole('button', { name: 'Gửi mã xác minh' }));
+    await user.type(await screen.findByLabelText(/Mã xác minh/), '123456');
+    await user.click(screen.getByRole('button', { name: 'Xác minh' }));
+    expect(await screen.findByText('Mã OTP không đúng. Bạn còn 3 lần thử.')).toBeInTheDocument();
+  });
+
+  it('Clarifications 2026-12-01: a too-early ticket resend says when to try again', async () => {
+    const user = userEvent.setup();
+    mockFetch({
+      [`POST ${RCP}/resends`]: json(409, { code: 'RECIPIENT_RESEND_TOO_SOON', limit: 1, windowSeconds: 60, retryAfterSeconds: 20 }),
+    });
+    await openTransfer(user, transferTicket());
+    await user.click(screen.getByRole('button', { name: 'Gửi lại' }));
+    expect(await screen.findByText('Mỗi vé chỉ được gửi lại 1 lần trong 1 phút. Vui lòng thử lại sau 20 giây.')).toBeInTheDocument();
+  });
+
   it('BUG-E2E-0054: an OTP asked again during the cool-down is refused in the page language', async () => {
     const user = userEvent.setup();
     mockFetch({
@@ -505,12 +550,13 @@ describe('003.1 FR-041b–FR-041f ticket transfer per ticket', () => {
     await user.type(field, 'buyer@mland.vn');
     await user.tab();
     expect(await screen.findByText('Vé đang là của bạn.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Gửi vé' })).toBeDisabled();
+    const panel = document.querySelector('.wkl-ticket-action-panel');
+    expect(within(panel).getByRole('button', { name: 'Gửi vé' })).toBeDisabled();
 
     await user.clear(field);
     await user.type(field, 'buyer2@mland.vn');
     await user.tab();
-    const send = screen.getByRole('button', { name: 'Gửi vé' });
+    const send = within(panel).getByRole('button', { name: 'Gửi vé' });
     await waitFor(() => expect(send).toBeEnabled());
     await user.click(send);
     expect(await screen.findByText('Vé đang là của bạn.')).toBeInTheDocument();
@@ -533,7 +579,8 @@ describe('003.1 FR-041b–FR-041f ticket transfer per ticket', () => {
     mockFetch({});
     await openTransfer(user, transferTicket({ recipientEmailMasked: null, onlineRecipientChangesRemaining: 0, qrReference: 'QR-9' }));
     expect(screen.getByText('Đã hết lượt gửi online; vui lòng ra cửa hàng.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Gửi vé' })).toBeDisabled();
+    const panel = document.querySelector('.wkl-ticket-action-panel');
+    expect(within(panel).getByRole('button', { name: 'Gửi vé' })).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Gửi lại' })).not.toBeInTheDocument();
   });
 

@@ -11,71 +11,6 @@ vi.mock('../../shared/auth/RouteAccessGuard', () => import('../../test/passThrou
 
 useFreshRole();
 
-describe('Cash close', () => {
-  const CLOSE = { closeReference: 'CLOSE-1', locationId: 3, workingDate: '2026-11-14', expectedCashVnd: 1000000, countedCashVnd: 990000, differenceVnd: -10000, differenceReason: 'miscount', status: 'PENDING_MANAGER_CONFIRMATION' };
-  const handlers = {
-    [PROFILE]: asRole('MANAGER'),
-    'GET /api/v1/workshop-cash-closes/expected-cash': json(200, { locationId: 3, workingDate: '2026-11-14', expectedCashVnd: 1000000, entries: [] }),
-    'POST /api/v1/workshop-cash-closes': json(201, CLOSE),
-    'GET /api/v1/workshop-locations': json(200, [{ id: 3, name: 'MLAND Tây Hồ' }, { id: 4, name: 'MLAND Hoàn Kiếm' }]),
-    'POST /api/v1/workshop-cash-closes/CLOSE-1/difference-confirmations': json(200, { ...CLOSE, status: 'CLOSED' }),
-  };
-
-  it('closes the book with the counted cash as text, then a Manager confirms the difference with a reason and a key', async () => {
-    const calls = mockFetch(handlers);
-    const user = userEvent.setup();
-    renderRoutes(settlementRoutes, { language: 'en', path: '/settlement/cash-close' });
-    await screen.findByRole('option', { name: 'MLAND Tây Hồ' });
-    expect(await screen.findByText('1,000,000 ₫')).toBeInTheDocument();
-    await user.type(screen.getByLabelText('Counted cash (VND)'), '990000');
-    await user.type(screen.getByLabelText(/Difference reason/), 'miscount');
-    await user.click(screen.getByRole('button', { name: 'Close cash book' }));
-    expect(await screen.findByText('Awaiting Manager confirmation')).toBeInTheDocument();
-    const close = calls.find(call => call.method === 'POST');
-    expect(close.body).toEqual({ locationId: 3, workingDate: '2026-11-14', countedAmount: '990000', differenceReason: 'miscount' });
-    expect(close.headers['Idempotency-Key']).toBeTruthy();
-    expect(calls.find(call => call.path.endsWith('/expected-cash')).query).toEqual({ locationId: '3' });
-    // T172: the cut-off note is shown while the difference waits, and after the Manager closes the day.
-    expect(screen.getByRole('status', { name: 'Cash close cut-off' })).toHaveTextContent(/belongs to the next working day, even while this difference waits/);
-
-    await user.click(await screen.findByRole('button', { name: 'Confirm difference' }));
-    const dialog = screen.getByRole('dialog');
-    await user.click(within(dialog).getByRole('button', { name: 'Confirm difference' }));
-    expect(within(dialog).getByText('A reason is required.')).toBeInTheDocument();
-    await user.type(within(dialog).getByLabelText('Reason (required)'), 'recounted by two people');
-    await user.click(within(dialog).getByRole('button', { name: 'Confirm difference' }));
-    expect(await screen.findByText('Difference confirmed; the day is closed.')).toBeInTheDocument();
-    const confirm = calls.filter(call => call.method === 'POST')[1];
-    expect(confirm.body).toEqual({ reason: 'recounted by two people' });
-    expect(confirm.headers['Idempotency-Key']).toBeTruthy();
-    const note = screen.getByRole('status', { name: 'Cash close cut-off' });
-    expect(note).toHaveTextContent(/belongs to the next working day/);
-    expect(note).not.toHaveTextContent(/even while/);
-  });
-
-  it('does not offer the confirmation to Staff', async () => {
-    mockFetch({ ...handlers, [PROFILE]: asRole('STAFF') });
-    const user = userEvent.setup();
-    renderRoutes(settlementRoutes, { language: 'en', path: '/settlement/cash-close' });
-    await screen.findByRole('option', { name: 'MLAND Tây Hồ' });
-    await user.type(await screen.findByLabelText('Counted cash (VND)'), '990000');
-    await user.click(screen.getByRole('button', { name: 'Close cash book' }));
-    expect(await screen.findByText(/A Manager must confirm/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Confirm difference' })).not.toBeInTheDocument();
-  });
-
-  it('explains a changed reuse of the Idempotency-Key (409)', async () => {
-    mockFetch({ ...handlers, 'POST /api/v1/workshop-cash-closes': json(409, { code: 'IDEMPOTENCY_CONFLICT', correlationId: 'c-1' }) });
-    const user = userEvent.setup();
-    renderRoutes(settlementRoutes, { language: 'en', path: '/settlement/cash-close' });
-    await screen.findByRole('option', { name: 'MLAND Tây Hồ' });
-    await user.type(await screen.findByLabelText('Counted cash (VND)'), '1000000');
-    await user.click(screen.getByRole('button', { name: 'Close cash book' }));
-    expect(await screen.findByText(/Reload the latest data/)).toBeInTheDocument();
-    expect(screen.getByText(/IDEMPOTENCY_CONFLICT/)).toBeInTheDocument();
-  });
-});
-
 describe('Refund queue', () => {
   const refund = (over = {}) => ({ refundId: 'R-1', ticketCode: 'TK-1', groupCode: null, source: 'MLAND_CANCELLATION', amount: '200000', status: 'PENDING_APPROVAL', accountNumberMasked: '****1234', holderName: 'NGUYEN VAN A', ...over });
 
@@ -95,6 +30,19 @@ describe('Refund queue', () => {
     const post = calls.find(call => call.method === 'POST');
     expect(post.body).toEqual({ action: 'APPROVE' });
     expect(post.headers['Idempotency-Key']).toBeTruthy();
+  });
+
+  it('shows when each refund was created and pages a long queue', async () => {
+    const many = Array.from({ length: 17 }, (_, index) => refund({ refundId: `R-${index + 1}`, createdAt: '2026-12-01T05:00:00Z' }));
+    mockFetch({ [PROFILE]: asRole('MANAGER'), 'GET /api/v1/workshop-refund-requests': json(200, many) });
+    renderRoutes(settlementRoutes, { language: 'en', path: '/settlement/refunds' });
+    expect(await screen.findByText('R-15')).toBeInTheDocument();
+    expect(screen.getAllByText(/Dec 1, 2026/)).toHaveLength(15);
+    expect(screen.queryByText('R-16')).not.toBeInTheDocument();
+    const pager = screen.getByRole('navigation', { name: 'Refund queue pagination' });
+    await userEvent.setup().selectOptions(within(pager).getByRole('combobox'), '2');
+    expect(await screen.findByText('R-17')).toBeInTheDocument();
+    expect(screen.queryByText('R-15')).not.toBeInTheDocument();
   });
 
   it('shows the full account number only on request and hides it again', async () => {
@@ -131,6 +79,27 @@ describe('Refund queue', () => {
     expect(calls.find(call => call.method === 'POST').body).toEqual({ action: 'RECORD_TRANSFER', bankTransactionReference: 'FT123' });
   });
 
+  it('confirming REFUNDED asks first; cancelling sends nothing, confirming sends CONFIRM_REFUNDED', async () => {
+    const calls = mockFetch({
+      [PROFILE]: asRole('MANAGER'),
+      'GET /api/v1/workshop-refund-requests': json(200, [refund({ status: 'PENDING_RECONCILIATION' })]),
+      'POST /api/v1/workshop-refund-requests/R-1/transitions': json(200, refund({ status: 'REFUNDED' })),
+    });
+    const user = userEvent.setup();
+    renderRoutes(settlementRoutes, { language: 'en', path: '/settlement/refunds' });
+    await user.click(await screen.findByText('R-1'));
+    await user.click(await screen.findByRole('button', { name: 'Confirm refunded' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(/200,000 ₫ transfer to account \*\*\*\*1234/)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(calls.some(call => call.method === 'POST')).toBe(false);
+
+    await user.click(screen.getByRole('button', { name: 'Confirm refunded' }));
+    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Confirm refunded' }));
+    expect(await screen.findByText('Refund confirmed as REFUNDED.')).toBeInTheDocument();
+    expect(calls.find(call => call.method === 'POST').body).toEqual({ action: 'CONFIRM_REFUNDED' });
+  });
+
   it('closing as unreachable needs a confirmation with a reason, and a 409 is explained', async () => {
     const calls = mockFetch({
       [PROFILE]: asRole('MANAGER'),
@@ -159,7 +128,7 @@ describe('Refund queue', () => {
     const user = userEvent.setup();
     renderRoutes(settlementRoutes, { language: 'en', path: '/settlement/refunds' });
     await user.click(await screen.findByText('R-1'));
-    await user.type(await screen.findByLabelText('Bank code'), 'VCB');
+    await user.selectOptions(await screen.findByLabelText('Bank'), 'VCB');
     await user.type(screen.getByLabelText('Account number'), '0123456789');
     await user.type(screen.getByLabelText(/Holder name/), 'NGUYEN VAN A');
     await user.click(screen.getByRole('button', { name: 'Review details' }));
@@ -255,6 +224,19 @@ describe('Change request queue', () => {
     expect(await screen.findByText('Different branch')).toBeInTheDocument();
     expect(screen.queryByText('Decided')).not.toBeInTheDocument();
     expect(screen.queryByText('Reason')).not.toBeInTheDocument();
+  });
+
+  it('lists every status with the "All" filter', async () => {
+    const calls = mockFetch({
+      [PROFILE]: asRole('MANAGER'),
+      'GET /api/v1/workshop-change-requests': json(200, [request, { ...request, requestReference: 'CR-2', ticketCode: 'TK-2', status: 'REJECTED' }]),
+    });
+    renderRoutes(settlementRoutes, { language: 'en', path: '/settlement/change-requests' });
+    await userEvent.setup().selectOptions(await screen.findByLabelText('Status'), 'All');
+    expect(await screen.findByText('TK-2')).toBeInTheDocument();
+    const reads = calls.filter(call => call.path === '/api/v1/workshop-change-requests').map(call => call.query.status);
+    expect(reads[0]).toBe('PENDING');
+    expect(reads.at(-1)).toBe('ALL');
   });
 
   const OPTIONS = 'GET /api/v1/workshop-tickets/TK-1/change-options';

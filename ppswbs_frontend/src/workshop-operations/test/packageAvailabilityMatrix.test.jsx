@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen, within } from '@testing-library/react';
+import { render as rtlRender, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { I18nProvider } from '../../shared/i18n/I18nProvider';
 import PackageAvailabilityMatrix from '../components/PackageAvailabilityMatrix';
+
+const render = ui => rtlRender(<I18nProvider initialLanguage="vi">{ui}</I18nProvider>);
 
 const packages = [
   { id: 1, name: 'Signature Brass', lifecycleState: 'PUBLISHED' },
@@ -44,12 +47,21 @@ describe('PackageAvailabilityMatrix (desktop table)', () => {
   it('keeps an inactive location row visible with enabled, tickable checkboxes', async () => {
     const onToggle = setup();
     expect(screen.getByText('Đà Nẵng')).toBeInTheDocument();
-    expect(screen.getByText('Chưa hoạt động')).toBeInTheDocument();
+    expect(screen.getByText('Ngừng hoạt động')).toBeInTheDocument();
     const cell = box('Signature Brass tại Đà Nẵng');
     expect(cell).toBeEnabled();
     expect(cell).not.toHaveAttribute('aria-disabled');
     await userEvent.setup().click(cell);
     expect(onToggle).toHaveBeenCalledWith(1, 12, 'ACTIVE');
+  });
+
+  it('locks the boxes of a retired package and names its state', async () => {
+    const onToggle = setup({ packages: [packages[0], { ...packages[1], lifecycleState: 'RETIRED' }] });
+    expect(screen.getByText('Ngừng bán')).toBeInTheDocument();
+    expect(box('Silver Clay 5g tại Tây Hồ')).toBeDisabled();
+    expect(box('Signature Brass tại Tây Hồ')).toBeEnabled();
+    await userEvent.setup().click(box('Silver Clay 5g tại Tây Hồ'));
+    expect(onToggle).not.toHaveBeenCalled();
   });
 
   it('click requests the opposite state', async () => {
@@ -107,7 +119,7 @@ describe('PackageAvailabilityMatrix (mobile cards)', () => {
     const cards = screen.getAllByRole('region');
     expect(cards).toHaveLength(3);
     expect(within(cards[2]).getAllByRole('checkbox')).toHaveLength(2);
-    expect(within(cards[2]).getByText('Chưa hoạt động')).toBeInTheDocument();
+    expect(within(cards[2]).getByText('Ngừng hoạt động')).toBeInTheDocument();
     const cell = box('Silver Clay 5g tại Đà Nẵng');
     expect(cell).toBeEnabled();
     await userEvent.setup().click(cell);

@@ -91,7 +91,7 @@ These methods provide shipping address lookups to approved order/fulfillment con
 | `findDefaultShippingAddress` | Canonical opaque `AccountId` | `Optional<MemberAddressSnapshot>` | Returns the current default shipping address snapshot for the Member, or empty if none exists. |
 | `findShippingAddressById` | Canonical opaque `AccountId`, `Long addressId` | `Optional<MemberAddressSnapshot>` | Returns the verified address snapshot owned by the Member, or empty if not found or belongs to another account. |
 
-`MemberAddressSnapshot` contains: `id`, `recipientName`, `phoneNumber`, `provinceId`, `provinceName`, `districtId`, `districtName`, `wardId`, `wardName`, `hamletId`, `hamletName`, `detailAddress`, `addressType`.
+`MemberAddressSnapshot` contains: `id`, `recipientName`, `phoneNumber`, `provinceCode`, `provinceName`, `communeCode`, `communeName`, `communeType`, `detailAddress`, `directoryVersion`, `addressType`, and `version`.
 The consuming feature (FE-008) clones this snapshot into its order record at checkout; subsequent profile address edits or deletions in FE-001 do not alter historical orders.
 
 ## External boundaries

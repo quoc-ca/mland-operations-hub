@@ -20,7 +20,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -45,7 +44,7 @@ public class RetailCheckoutService {
             RetailPaymentMethods.requireAllowed(paymentMethod, request.branchOrders().stream()
                 .map(CheckoutDtos.BranchOrderCheckoutInput::method).toList());
         }
-        List<CartLine> selectedLines = RetailCartSelection.select(cart, request.cartLineIds());
+        List<CartLine> selectedLines = RetailCartSelection.select(cart, request.cartLineIds(), request.buyNowQuantity());
         List<RetailCheckoutPorts.PricedLine> lines = pricingPort.price(selectedLines);
         RetailCheckoutPorts.BenefitPreview preview = benefitPort.preview(memberAccountId, lines, toSelection(request.selection()));
         // The programme discount covers only these cart lines (an automatic discount may target some products only).
@@ -66,7 +65,7 @@ public class RetailCheckoutService {
     @Transactional(readOnly = true)
     public CheckoutDtos.ShippingQuoteView quoteShipping(Long memberAccountId, CheckoutDtos.ShippingQuoteRequest request) {
         RetailCart cart = requireCart(memberAccountId);
-        List<RetailCheckoutPorts.PricedLine> lines = pricingPort.price(RetailCartSelection.select(cart, request.cartLineIds())).stream()
+        List<RetailCheckoutPorts.PricedLine> lines = pricingPort.price(RetailCartSelection.select(cart, request.cartLineIds(), request.buyNowQuantity())).stream()
             .filter(line -> line.locationId().equals(request.locationId())).toList();
         if (lines.isEmpty()) throw new RetailConflictException("Cart has no line for the selected location");
         var recipient = request.recipient() == null ? null : new RetailCheckoutPorts.RecipientAddress(
@@ -88,7 +87,7 @@ public class RetailCheckoutService {
         RetailCart cart = cartRepository.findLockedByMemberAccountId(memberAccountId)
             .orElseThrow(() -> new RetailConflictException("Retail cart is empty"));
         if (cart.getLines().isEmpty()) throw new RetailConflictException("Retail cart is empty");
-        List<CartLine> selected = RetailCartSelection.select(cart, request.cartLineIds());
+        List<CartLine> selected = RetailCartSelection.select(cart, request.cartLineIds(), request.buyNowQuantity());
         Map<Long, CheckoutDtos.BranchOrderCheckoutInput> choices = choicesByLocation(request.branchOrders());
         var paymentMethod = RetailPaymentMethods.parse(request.paymentMethod());
         RetailPaymentMethods.requireAllowed(paymentMethod, choices.values().stream()
@@ -152,9 +151,14 @@ public class RetailCheckoutService {
     }
     private Map<Long, CheckoutDtos.BranchOrderCheckoutInput> choicesByLocation(List<CheckoutDtos.BranchOrderCheckoutInput> choices) {
         Map<Long, CheckoutDtos.BranchOrderCheckoutInput> values = new HashMap<>();
-        for (CheckoutDtos.BranchOrderCheckoutInput choice : choices) {
+        for (CheckoutDtos.BranchOrderCheckoutInput raw : choices) {
+            String requested = RetailDeliveryPolicy.requestedMethod(raw.method());
+            if (requested == null) throw new RetailConflictException("Fulfilment method is not supported");
+            // The local demo path has no inner-city zones: a delivery is always the simulated GHTK delivery.
+            CheckoutDtos.BranchOrderCheckoutInput choice = RetailDeliveryPolicy.PICKUP.equals(requested) ? raw
+                : new CheckoutDtos.BranchOrderCheckoutInput(raw.locationId(), RetailDeliveryPolicy.GHTK, raw.shippingQuoteId(),
+                    raw.recipient(), null);
             if (values.put(choice.locationId(), choice) != null) throw new RetailConflictException("Each location can be checked out once");
-            if (!"PICKUP".equalsIgnoreCase(choice.method()) && !"GHTK".equalsIgnoreCase(choice.method())) throw new RetailConflictException("Fulfilment method is not supported");
         }
         return values;
     }

@@ -60,7 +60,7 @@ export const AdminAccountDetailPage: React.FC = () => {
   const [showResendConfirm, setShowResendConfirm] = useState(false);
 
   const fetchInvitationStatus = () => {
-    if (selectedAccount && selectedAccount.status === 'PENDING_SETUP' && selectedAccount.role !== 'CARRIER') {
+    if (selectedAccount && selectedAccount.status === 'PENDING_SETUP') {
       accountManagementApiClient
         .getCurrentInvitationStatus(selectedAccount.accountId)
         .then(res => setInvitationStatus(res))
@@ -135,7 +135,6 @@ export const AdminAccountDetailPage: React.FC = () => {
   }
 
   const isAdminAccount = selectedAccount.role === 'ADMIN';
-  const isCarrier = selectedAccount.role === 'CARRIER';
   const isSuspended = selectedAccount.status === 'SUSPENDED';
   const isPendingSetup = selectedAccount.status === 'PENDING_SETUP';
   const isRevocationPending = selectedAccount.revocationStatus === 'PENDING';
@@ -337,11 +336,9 @@ export const AdminAccountDetailPage: React.FC = () => {
               <td>{selectedAccount.status}</td>
             </tr>
             <tr>
-              <th>{isCarrier ? t('detail.branchAssigned') : selectedAccount.role === 'MANAGER' ? t('detail.branchAssignedOrg') : t('detail.branchAssigned')}</th>
+              <th>{selectedAccount.role === 'MANAGER' ? t('detail.branchAssignedOrg') : t('detail.branchAssigned')}</th>
               <td>
-                {isCarrier ? (
-                  <span style={{ color: '#6b717f' }}>{t('detail.notApplicableCarrier')}</span>
-                ) : selectedAccount.locationAssignments && selectedAccount.locationAssignments.filter(l => l.active).length > 0 ? (
+                {selectedAccount.locationAssignments && selectedAccount.locationAssignments.filter(l => l.active).length > 0 ? (
                   <div>
                     <span>
                       {selectedAccount.locationAssignments
@@ -392,7 +389,7 @@ export const AdminAccountDetailPage: React.FC = () => {
 
         {/* Action Controls for Status / Resend */}
         <div style={{ marginTop: '1.25rem', display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
-          {isPendingSetup && !isCarrier && (
+          {isPendingSetup && (
             <button
               type="button"
               className="account-btn account-btn-secondary account-btn-sm"
@@ -404,7 +401,7 @@ export const AdminAccountDetailPage: React.FC = () => {
             </button>
           )}
 
-          {isPendingSetup && !isCarrier && invitationStatus?.deliveryState === 'FAILED' && (
+          {isPendingSetup && invitationStatus?.deliveryState === 'FAILED' && (
             <button
               type="button"
               className="account-btn account-btn-primary account-btn-sm"
@@ -484,7 +481,7 @@ export const AdminAccountDetailPage: React.FC = () => {
       </section>
 
       {/* R-INV Invitation Detail Card for Pending Internal Accounts */}
-      {isPendingSetup && !isCarrier && (
+      {isPendingSetup && (
         <section className="account-card" aria-labelledby="invitation-heading" data-testid="invitation-status-card">
           <h2 id="invitation-heading" className="account-card-title">
             Thông tin thư mời kích hoạt (R-INV)
@@ -711,18 +708,6 @@ export const AdminAccountDetailPage: React.FC = () => {
               </button>
             </div>
           </form>
-        </section>
-      )}
-
-      {/* Carrier Role Governance Notice (FR-011, FR-012, FR-017) */}
-      {isCarrier && (
-        <section className="account-card" aria-labelledby="carrier-governance-heading">
-          <h2 id="carrier-governance-heading" className="account-card-title">{t('detail.carrierGovernance')}</h2>
-          <div className="account-alert account-alert-info">
-            <span>
-              {t('detail.carrierNotice')}
-            </span>
-          </div>
         </section>
       )}
 

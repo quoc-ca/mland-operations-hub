@@ -3,7 +3,7 @@
 > **OTA đã bị loại 2026-11-25** (chưa có tài khoản/sandbox đối tác): feature 003.4 và mọi hành vi OTA không còn hiệu lực. Phần còn nhắc OTA/003.4 bên dưới (Clarifications, câu "superseded") chỉ là lịch sử. Xem [quyết định loại OTA](../ota-removal-2026-11-25.md).
 
 **Date created**: 2026-10-24
-**Date updated**: 2026-11-30
+**Date updated**: 2026-12-07
 **Author**: Hồ Hoàng Quốc
 **Last updated by**: Hồ Hoàng Quốc
 
@@ -504,16 +504,16 @@ perform refunds or connect to external sales channels.
 
 ### Session 2026-11-30 session capacity and check-in opening limits (owner Hồ Hoàng Quốc)
 
-- Q: Is there an upper limit to a session's capacity? → A: Yes. A session holds 1 to 100 seats, on single create, bulk generation and edit. A larger value, including a number too large to read, is refused with 400 `VALIDATION_ERROR` and nothing changes (FR-005, FR-005c).
+- Q: Is there an upper limit to a session's capacity? → A: No (owner decision 2026-12-22, replacing the 100-seat limit of 2026-11-30). A session holds 1 seat or more, on single create, bulk generation and edit. Only a value below 1 or a number too large to read is refused with 400 `VALIDATION_ERROR` and nothing changes (FR-005, FR-005c).
 - Q: May `check_in_opens_at` be later than the session start? → A: No. A Manager-set `check_in_opens_at` MUST be at or before the scheduled session start, on create and on edit; a later value is refused with 400 `VALIDATION_ERROR` and the stored value stays unchanged (FR-005a). The default (60 minutes before start) already satisfies this.
 
 - **FR-005c** *(session limits, 2026-11-30)*: Session capacity MUST be an integer
-  from 1 to 100. A Manager-set `check_in_opens_at` MUST NOT be after the
+  of 1 or more, with no upper limit (owner decision 2026-12-22). A Manager-set `check_in_opens_at` MUST NOT be after the
   session's scheduled start. The backend MUST refuse a violating create, bulk
   generation or edit with 400 `VALIDATION_ERROR` without changing anything; the
   Manager screens SHOULD show the same rule before sending. Sessions created
   before this rule keep their stored values until next edited.
-- **FR-005d** *(capacity hint, 2026-11-30)*: A session is shared by every
+- **FR-005d** *(capacity hint, 2026-11-30)*: *Withdrawn 2026-12-01 (owner Hồ Hoàng Quốc): `maxParticipants` no longer limits a booking, so there is nothing to warn about; the session forms show no Package warning.* A session is shared by every
   Package sellable at its location (FR-037), so a capacity larger than a
   Package's `maxParticipants` is valid. When the Manager enters such a
   capacity, the session form MUST show a warning naming those Packages and their
@@ -593,7 +593,10 @@ perform refunds or connect to external sales channels.
   the Staff list cannot be read the panel says so and allows a retry. Removal is
   offered only on each assigned Staff. The picker lists only the Staff of the
   session's location (FR-069); eligibility stays decided by the server on
-  assignment (`STAFF_NOT_ELIGIBLE`).
+  assignment (`STAFF_NOT_ELIGIBLE`). *(Decided 2026-12-09, Hồ Hoàng Quốc)* The panel also offers an "Khác" (Other)
+  free-text account-ID entry, intentionally, for a Staff eligible for the session but missing from the
+  location-filtered list; it bypasses no authorization, since `assignment` still enforces `STAFF_NOT_ELIGIBLE`
+  server-side for any account ID, picked or typed.
 - **FR-069** *(assignable Staff of a session, 2026-11-27)*: An active Manager
   MUST be able to read the `ACTIVE` `STAFF` whose location scope contains the
   session's location, each with account ID and profile full name (or none),
@@ -1438,7 +1441,7 @@ scope. The target implementation and all public contracts use `location` and
 - When creating an individual session or a bulk set, Manager may choose its
   initial state as `DRAFT` or `PUBLISHED`; `DRAFT` is the default.
 - Manager may create a session only when its configured slot start is no more
-  than 90 days in the future.
+  than 365 days in the future (amended 2026-12-22, was 90 days).
 - All slot and session scheduling rules use `Asia/Ho_Chi_Minh`, the common
   timezone of Mland's current Vietnam branches.
 - A workshop slot must start and end on the same `Asia/Ho_Chi_Minh` calendar
@@ -1548,6 +1551,10 @@ scope. The target implementation and all public contracts use `location` and
   An unrecognized code is rejected. The catalogue is fixed in code; changing it
   is a spec change.
 
+  Note (2026-12-22, validation audit; no new rule): the two check-in override codes
+  `CUSTOMER_DEVICE_UNAVAILABLE` and `PHYSICAL_VOUCHER_VERIFIED` need no note or evidence, so a check-in override
+  with either code is accepted with the reason code alone. Only the codes marked "Required" above need a note.
+
 ## User scenarios
 
 ### Prioritized user-story map
@@ -1618,7 +1625,7 @@ is not retroactively changed by a later slot or generation-setting change. A
 session can be created only before its slot begins; this does not itself close
 booking before the session start. Manager may choose `DRAFT` or `PUBLISHED` as
 the initial state for the creation; `DRAFT` is the default. A created session
-must start no more than 90 days in the future.
+must start no more than 365 days in the future (amended 2026-12-22, was 90 days).
 
 ### Manager manages location slots
 
@@ -1811,11 +1818,14 @@ audit evidence. A session left running is finalized by the system (FR-059)
   public price, participant constraints or required-session rules applies only
   prospectively; every existing Booking retains its frozen Package and
   financial snapshot.
-  A Package MUST define inclusive `minParticipants` and `maxParticipants` for
-  one booking line *(per line, Clarifications 2026-11-15 Q6; was "one
-  booking")*, with a valid minimum no greater than its maximum. The ticket
-  count of the line MUST be inside that range and still fit every selected
-  required session's authoritative available capacity.
+  A Package MUST define an inclusive `minParticipants` for one booking line
+  *(per line, Clarifications 2026-11-15 Q6; was "one booking")*. The ticket
+  count of the line MUST be at least that minimum and still fit every selected
+  required session's authoritative available capacity. *Owner decision
+  2026-12-01 (Hồ Hoàng Quốc): there is no per-booking maximum; a customer could
+  always book again, so only session capacity bounds a line. `maxParticipants`
+  stays as an optional stored field (default 100, the session capacity ceiling)
+  and is not enforced.*
   A Package MUST expose generic `requiredSessionCount`,
   `sameLocationRequired`, non-negative `minimumSameDaySlotGap` and non-negative
   `requiredFoundryWorkingDaysBetweenSessions` rules. The four Signature/Silver
@@ -1853,7 +1863,7 @@ audit evidence. A session left running is finalized by the system (FR-059)
   Manager enters when creating the session (single or bulk); a later
   session-capacity change MUST NOT alter another
   session.
-  Session capacity MUST be at least one and at most 100 (FR-005c, 2026-11-30); Manager MUST use `SALES_PAUSED`, not zero capacity, to stop accepting new bookings. V1 MUST
+  Session capacity MUST be at least one, with no upper limit (FR-005c, owner decision 2026-12-22); Manager MUST use `SALES_PAUSED`, not zero capacity, to stop accepting new bookings. V1 MUST
   retain each configured slot and allow only active/inactive state changes, not
   permanent deletion.
 - **FR-001f**: The system MUST allow only Manager to create a session either
@@ -1866,7 +1876,8 @@ audit evidence. A session left running is finalized by the system (FR-059)
 - **FR-001g**: The system MUST reject individual or bulk creation of a session
   whose configured slot start is not in the future. This constraint MUST NOT
   itself impose a booking cutoff before a future session starts. It MUST also
-  reject creation when the configured slot start is more than 90 days ahead.
+  reject creation when the configured slot start is more than 365 days ahead
+  (amended 2026-12-22, was 90 days).
 - **FR-001h**: The system MUST evaluate slot/session scheduling, future-start
   validation and session-date uniqueness in `Asia/Ho_Chi_Minh` for all current
   Vietnam locations.
@@ -2078,6 +2089,8 @@ audit evidence. A session left running is finalized by the system (FR-059)
   neither confirmed ticket nor unexpired payment capacity hold directly to
   terminal `CANCELLED`, recording actor, timestamp, prior state and cancellation
   reason without creating a feature-003.3 handoff.
+- *(2026-12-07: FR-010 "only `PUBLISHED` may accept new bookings" is amended by
+  FR-074 below.)*
 - **FR-010**: The system MUST enforce the session lifecycle `DRAFT`,
   `PUBLISHED`, `SALES_PAUSED`, `IN_PROGRESS`, `ATTENDANCE_FINALIZED` and
   `CANCELLATION_REQUESTED`, and `CANCELLED`; only `PUBLISHED` may accept new
@@ -2450,7 +2463,7 @@ row above; T115 implements it and the contract test keeps the code in the closed
 ## Success Criteria
 
 - **SC-001**: An active Manager can create an individual future session or run a
-  bulk generation within 90 future days; duplicate location/date/slot combinations
+  bulk generation within 365 future days; duplicate location/date/slot combinations
   are skipped and reported without overwriting an existing session.
 - **SC-002**: Confirmed attendance tickets plus unexpired capacity holds never
   exceed the session capacity, including when concurrent hold requests occur.
@@ -2506,3 +2519,38 @@ changes and ticket delivery to individual participants.
 # Route masking synchronization (2026-11-20)
 
 FE-003.2 owns exact browser-route allowlists, not an inferred `/operations` prefix: `/operations/sessions*` allows `STAFF` and `MANAGER`; `/operations/packages`, `/workshop-packages`, `/operations/package-add-ons` (amended 2026-11-29, owner Hồ Hoàng Quốc: their APIs are Manager-only), `/operations/admin`, `/operations/locations`, `/operations/slots`, `/operations/package-availability`, `/operations/late-payments`, and `/operations/audit` allow `MANAGER` only. A signed-in actor outside the stated set is replaced to `/404` before page request/render. Staff location/session assignment checks and each Manager-authorized action remain server-side.
+
+## Booking settings and booking window (decision 2026-12-07)
+
+Source: 003.1 spec "Configurable booking window and deposit", FR-065–FR-069,
+decided by Hồ Hoàng Quốc, ranges approved 2026-12-07. 003.2 owns the settings
+because it enforces the window and cannot depend on 003.1.
+
+- **FR-074**: A `PUBLISHED` or `IN_PROGRESS` session with capacity MUST accept a new
+  booking up to and including its scheduled start plus the late booking limit, and
+  MUST NOT accept one later or one starting later than now plus the furthest-ahead
+  value. `SALES_PAUSED` and every other state still refuse. This amends FR-010 and
+  the "future `PUBLISHED` only" answer for `GET /workshop-packages/{packageId}/sessions`.
+  Ticket replacement targets are unchanged (future and `PUBLISHED`).
+- **FR-075**: One system-wide record holds the late booking limit (0–120 minutes,
+  default 20), the furthest-ahead value (1–365 days, default 90; range amended
+  2026-12-22, was 1–90) and the deposit per
+  ticket (5,000–10,000,000 VND, default 200,000). Only an active Manager changes it;
+  each changed value is audited with actor, old value, new value and time. The three
+  values are publicly readable. The limit on creating sessions is 365 days (amended
+  2026-12-22, was 90); see "Session creation horizon" below.
+
+## Session creation horizon (decision 2026-12-22)
+
+Owner: Hồ Hoàng Quốc. Decided after the 2026-10-24 answer "at most 90 days" was found
+to have no recorded business reason, only the 2026-12-07 booking window range of 1–90.
+
+- The creation limit for an individual or bulk session is 365 days ahead, evaluated in
+  `Asia/Ho_Chi_Minh`. It stays a safety bound, not a business promise: it keeps one
+  bulk request from creating an unbounded number of sessions.
+- The furthest-ahead booking setting accepts 1–365 days. The default stays 90.
+  A customer can book only sessions inside this setting, so a session beyond it exists
+  but is not offered.
+- Every other creation rule is unchanged: the start is in the future, a
+  location/date/slot is unique, and a cancelled session still occupies its
+  location/date/slot.

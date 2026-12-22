@@ -9,6 +9,7 @@ import MyCustomOrdersPage from './workspace/MyCustomOrdersPage';
 import CustomOrderDetailPage from './workspace/CustomOrderDetailPage';
 import CustomOrderCheckoutPage from './workspace/CustomOrderCheckoutPage';
 import StaffCustomOrdersPage from './workspace/StaffCustomOrdersPage';
+import ManagerCustomRefundsPage from './workspace/ManagerCustomRefundsPage';
 import './designreview.css';
 import { MaskAdmin, RoleArea } from '../../shared/auth/RoleArea';
 
@@ -62,6 +63,14 @@ export const designReviewRoutes = [
     element: (
       <RoleArea roles={INTERNAL}>
         <StaffCustomOrdersPage />
+      </RoleArea>
+    ),
+  },
+  {
+    path: '/manager/custom-refunds',
+    element: (
+      <RoleArea roles={['MANAGER']}>
+        <ManagerCustomRefundsPage />
       </RoleArea>
     ),
   },

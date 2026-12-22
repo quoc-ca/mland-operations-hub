@@ -11,7 +11,6 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.dao.Worksho
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.entity.CapacityHold;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.entity.CapacityHoldState;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.entity.OperationsAuditEvent;
-import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.entity.SessionState;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.entity.WorkshopBookingPackagePolicySnapshot;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.entity.WorkshopSession;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.facade.GroupCapacityOutcome;
@@ -58,6 +57,7 @@ public class GroupCapacityService {
     private final FacadeCommandIdempotencyManager idempotencyManager;
     private final WorkshopPackageReservationPolicy packageReservationPolicy;
     private final ObjectMapper objectMapper;
+    private final BookingWindowPolicy bookingWindowPolicy;
 
     @Value("${workshop.booking.group-hold-minutes:12}")
     private long holdMinutes = 12;
@@ -92,6 +92,7 @@ public class GroupCapacityService {
         Map<String, WorkshopSession> sessions = new HashMap<>();
         locked.forEach(s -> sessions.put(s.getReference(), s));
 
+        BookingWindowPolicy.Window window = bookingWindowPolicy.current();
         List<Integer> failing = new ArrayList<>();
         RejectionReason firstReason = null;
         Map<String, Integer> demand = new LinkedHashMap<>();
@@ -100,7 +101,7 @@ public class GroupCapacityService {
             boolean ok = true;
             for (UUID ref : line.orderedRequiredSessionReferences()) {
                 WorkshopSession session = sessions.get(ref.toString());
-                if (session == null || session.getState() != SessionState.PUBLISHED) {
+                if (session == null || !window.allows(session)) {
                     ok = false;
                     firstReason = firstReason == null ? RejectionReason.SALE_NOT_ELIGIBLE : firstReason;
                 } else {
@@ -110,7 +111,7 @@ public class GroupCapacityService {
             if (!ok) failing.add(i);
         }
 
-        Instant now = Instant.now();
+        Instant now = window.now();
         // Capacity: total demand of the group per session must fit. A line is failing when any of its sessions is short.
         Map<String, Boolean> sessionShort = new HashMap<>();
         for (Map.Entry<String, Integer> e : demand.entrySet()) {

@@ -3,9 +3,9 @@
 > **R-INV model under review:** Register `INTERNAL_ACCOUNT_INVITATION` with invitation ID/version, source event reference, approved recipient snapshot and safe delivery metadata. Its `credential_reference` contains only the opaque invitation ID/version and `credential_expires_at` copies FE-001's creation-based `expiresAt`; it is never blank waiting for SMTP. Persist a static rendition with a URL sentinel, never an expanded message. Do not persist setup secret, raw URL, Firebase custom token or manual-content response. FE-001 owns secret digest, created/expiry timestamps and safe delivery status; FE-007 owns two technical attempts, `FAILED` and `UNKNOWN_OUTCOME` evidence. Use an append-only migration in T038 after approval; no production migration has been applied by this document. See [FE-001 R-INV](../001-account-management/design/revision-2026-11-24.md).
 
 **Date created**: 2026-11-06
-**Date updated**: 2026-11-24
+**Date updated**: 2026-12-21
 **Author**: Phan Sơn
-**Last updated by**: Phan Sơn
+**Last updated by**: Hồ Hoàng Quốc
 
 **Feature**: [spec.md](spec.md) | **Plan**: [plan.md](plan.md)
 
@@ -48,6 +48,7 @@ Canonical registry of email types registered by business features.
 | `owning_module` | VARCHAR(64) | NO | | Owning module identifier (`workshopbooking`, `readyringsales`, `firebase_auth`) |
 | `lifecycle_status` | VARCHAR(32) | NO | `'DRAFT'` | Enum: `EXTERNAL`, `DRAFT`, `ELIGIBLE`, `ACTIVE`, `DEACTIVATED`, `ARCHIVED` |
 | `allowed_placeholders` | TEXT (JSON) | NO | | JSON Array of allowed placeholder strings (e.g. `["customerName", "bookingCode", "depositAmount"]`) |
+| `highest_version_number` | INT | NO | `0` | (2026-12-21, FR-039) Highest version number ever assigned for this definition, including deleted drafts. The next draft uses `GREATEST(highest_version_number, MAX(version_number)) + 1` and stores it here, so a deleted number is never reused. Backfilled from existing versions by the append-only migration. |
 | `created_at` | DATETIME(6) | NO | CURRENT_TIMESTAMP(6) | Creation timestamp |
 | `updated_at` | DATETIME(6) | NO | CURRENT_TIMESTAMP(6) | Last update timestamp |
 
@@ -223,6 +224,30 @@ Created when a notification request exceeds the 90-day retention threshold; orig
 - `uq_nt_orig_req`: `UNIQUE(original_request_id)`
 - `idx_nt_scrubbed`: `INDEX(scrubbed_at)`
 
+### 3.9. `notification_template_audit` (Template Audit Record, 2026-12-21)
+Actor record for template-maintenance actions FR-039–FR-041. Separate from `notification_operational_audit`, whose `notification_request_id` is mandatory. No FK to `notification_template_version`, so the record survives a deleted draft.
+
+| Column | Type | Nullable | Default | Description / Constraints |
+|---|---|---|---|---|
+| `id` | BIGINT AUTO_INCREMENT | NO | PK | Surrogate identifier |
+| `template_definition_id` | BIGINT | NO | | FK `notification_template_definition(id)` |
+| `template_code` | VARCHAR(64) | NO | | Template code at action time |
+| `version_number` | INT | NO | | Deleted draft, test-sent version, or new restored draft |
+| `source_version_number` | INT | YES | | `1` for `DEFAULT_RESTORED`; otherwise NULL |
+| `action_type` | VARCHAR(32) | NO | | `DRAFT_DELETED`, `TEST_SENT`, `DEFAULT_RESTORED` |
+| `outcome` | VARCHAR(32) | NO | | `SUCCEEDED` for delete/restore; `SENT` or `FAILED` for test send |
+| `actor_account_id` | VARCHAR(64) | NO | | Signed-in Account ID |
+| `actor_role` | VARCHAR(32) | NO | | `ADMIN` or `MANAGER` |
+| `recipient_masked` | VARCHAR(255) | YES | | Test send only; masked login email (never the full address) |
+| `created_at` | DATETIME(6) | NO | CURRENT_TIMESTAMP(6) | Action time; drives the FR-040 rolling 60-minute rate window |
+
+No rendered content, sample data, provider error text or unmasked address is stored. Retention follows FR-026 (12 months); automatic purge is not implemented by this revision, same as `notification_operational_audit`.
+
+**Indexes & Constraints**:
+- `fk_nta_definition`: `FOREIGN KEY (template_definition_id) REFERENCES notification_template_definition(id)`
+- `idx_nta_actor_action`: `INDEX(actor_account_id, action_type, created_at)` (rate-limit count)
+- `idx_nta_definition`: `INDEX(template_definition_id, created_at)`
+
 ---
 
 ## 4. State Machines
@@ -257,6 +282,7 @@ stateDiagram-v2
     [*] --> DRAFT : Create Revision
     DRAFT --> DRAFT : Update Content
     DRAFT --> ACTIVE : Activate (Deactivates prior active version)
+    DRAFT --> [*] : Delete (FR-039: never activated, unreferenced)
     ACTIVE --> DEACTIVATED : Replaced by new active version
     DEACTIVATED --> ARCHIVED : Explicit Archive
 ```

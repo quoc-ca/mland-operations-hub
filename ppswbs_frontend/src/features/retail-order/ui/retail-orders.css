@@ -35,6 +35,20 @@
 .order-detail dt{font-size:12px;color:#6b7280}
 .order-detail dd{margin:0;font-size:14px;color:#111827}
 .order-timeline{margin:4px 0 0;padding-left:18px}
+/* FR-08-095: the Member's order journey, newest first; the newest step is green, a step that went wrong is red. */
+.order-journey{list-style:none;margin:6px 0 0;padding:0}
+.order-journey li{position:relative;display:grid;grid-template-columns:120px minmax(0,1fr);gap:4px 14px;padding:0 0 14px 22px}
+.order-journey li::before{content:'';position:absolute;left:4px;top:5px;width:9px;height:9px;border-radius:50%;background:#c3c9d2}
+.order-journey li::after{content:'';position:absolute;left:8px;top:18px;bottom:0;width:1px;background:#dde1e7}
+.order-journey li:last-child{padding-bottom:0}
+.order-journey li:last-child::after{display:none}
+.order-journey .journey-time{font-size:13px;color:#6b7280;white-space:nowrap}
+.order-journey .journey-text{font-size:14px;color:#374151}
+.order-journey li.current::before{left:2px;top:3px;width:13px;height:13px;background:#16a34a;box-shadow:0 0 0 3px rgba(22,163,74,.18)}
+.order-journey li.current .journey-text{color:#15803d;font-weight:600}
+.order-journey li.warn .journey-text{color:#b42318}
+.order-journey li.warn::before{background:#f04438}
+@media(max-width:560px){.order-journey li{grid-template-columns:1fr}}
 .order-card-bottom{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 20px;border-top:1px solid #eef0f3}
 .order-more{font-size:12px;color:#6b7280}
 .order-sum{font-size:14px;color:#374151}
@@ -73,3 +87,56 @@ button.order-more{border:0;background:none;padding:4px 0;font:inherit;font-size:
 button.order-more:hover,button.order-more:focus-visible{color:#111827;text-decoration:underline}
 a.order-item-link{color:inherit;text-decoration:none}
 a.order-item-name.order-item-link:hover strong,a.order-item-name.order-item-link:focus-visible strong{text-decoration:underline;color:#1d4ed8}
+
+/* Session 2026-12-10 (T100, T101): shop delivery lines, the step forms inside a Staff card and the colleague section. */
+.order-delivery{list-style:none;display:grid;gap:4px;margin:0 20px 12px;padding:9px 12px;border-radius:8px;background:#f2f5fa;font-size:13px;color:#374151}
+.order-delivery .warn{color:#7a4a00}
+.pill-awaiting_shipper,.pill-my_deliveries,.pill-colleague_deliveries{background:#e0e7ff;color:#3730a3}
+.delivery-form{display:grid;gap:12px;margin:0 20px 14px;padding:12px 14px;border:1px solid #e5e7eb;border-radius:8px;background:#f9fafb;font-size:13px;cursor:default}
+.delivery-form fieldset{display:flex;flex-wrap:wrap;gap:6px 18px;margin:0;padding:0;border:0}
+.delivery-form legend{width:100%;margin-bottom:6px;font-size:12px;color:#6b7280}
+.delivery-form label{display:inline-flex;align-items:center;gap:6px}
+.delivery-field{display:flex;flex-direction:column;gap:4px}
+.delivery-field label{font-size:12px;color:#6b7280}
+.delivery-form select,.delivery-form input[type=text]{max-width:320px;padding:8px 10px;border:1px solid #b8b8b8;border-radius:6px;background:#fff;font:inherit}
+.delivery-form .order-actions{padding:0}
+.staff-section-title{margin:10px 0 0;font-size:15px;font-weight:600;color:#374151}
+/* T132 proof photos (FR-08-089, FR-08-093): picker in the step form, gallery with the server facts drawn over the photo. */
+.delivery-form .proof-picker{display:grid;gap:8px}
+.proof-hint{margin:0;color:#4b5563}
+.proof-thumbs,.proof-gallery{display:flex;flex-wrap:wrap;gap:10px;margin:0;padding:0;list-style:none}
+.proof-thumb{position:relative;display:grid;place-items:center;width:104px;height:104px;border:1px solid #e5e7eb;border-radius:8px;background:#fff;overflow:hidden}
+.proof-thumb img{width:100%;height:100%;object-fit:cover}
+.proof-thumb.is-uploading img{opacity:.5}
+.proof-thumb.is-failed{border-color:#dc2626}
+.proof-state{position:absolute;inset:auto 0 0 0;display:grid;gap:4px;padding:4px;background:rgba(255,255,255,.92);font-size:11px;text-align:center}
+.proof-state .button{padding:2px 6px;font-size:11px}
+.proof-remove{position:absolute;top:4px;right:4px;width:22px;height:22px;border:0;border-radius:50%;background:rgba(17,24,39,.7);color:#fff;line-height:1;cursor:pointer}
+.proof-thumb-empty{display:grid;place-items:center;width:100%;height:100%;color:#9ca3af;font-size:11px}
+.proof-add{display:inline-flex}
+.proof-input{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);border:0}
+.proof-input:focus-visible+label,.proof-add:focus-within label{outline:2px solid #2563eb;outline-offset:2px}
+.proof-notice{margin:0;color:#b91c1c}
+.proof-gallery{margin-top:6px}
+.proof-figure{position:relative;margin:0;width:180px;border-radius:8px;overflow:hidden;background:#f3f4f6}
+
+.proof-zoom{display:block;width:100%;padding:0;border:0;background:none;cursor:zoom-in}
+
+.proof-zoom img{display:block;width:100%;height:auto}
+.proof-zoom img{height:135px;object-fit:cover}
+.proof-caption{position:absolute;inset:auto 0 0 0;padding:4px 6px;background:rgba(17,24,39,.65);color:#fff;font-size:11px;line-height:1.3;pointer-events:none}
+/* T132: one proof photo over the page (Session 2026-12-20). */
+.proof-viewer{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;padding:24px;background:rgba(17,24,39,.82)}
+.proof-viewer-dialog{position:relative;display:grid;gap:10px;margin:0;max-width:min(92vw,1100px);max-height:92vh}
+.proof-viewer-stage{position:relative;display:grid;place-items:center;min-width:min(60vw,320px);min-height:200px}
+.proof-viewer-stage img{display:block;max-width:100%;max-height:calc(92vh - 90px);border-radius:8px;object-fit:contain;background:#111827}
+.proof-viewer-empty{color:#e5e7eb;font-size:24px}
+.proof-viewer-caption{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:10px 14px;border-radius:8px;background:rgba(0,0,0,.6);color:#fff;font-size:clamp(16px,1.3vw,20px);font-weight:600;line-height:1.45}
+.proof-viewer-count{flex:none;color:#e5e7eb;font-weight:500}
+.proof-viewer-close{position:absolute;top:-14px;right:-14px;z-index:1;width:36px;height:36px;border:0;border-radius:50%;background:#fff;color:#111827;font-size:22px;line-height:1;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.35)}
+.proof-viewer-nav{position:absolute;top:50%;width:44px;height:44px;margin-top:-22px;border:0;border-radius:50%;background:rgba(255,255,255,.9);color:#111827;font-size:28px;line-height:1;cursor:pointer}
+.proof-viewer-nav.is-previous{left:10px}
+.proof-viewer-nav.is-next{right:10px}
+.proof-viewer-close:focus-visible,.proof-viewer-nav:focus-visible{outline:3px solid #facc15;outline-offset:2px}
+.proof-link{padding:0;border:0;background:none;color:#1d4ed8;font:inherit;font-weight:600;text-decoration:underline;cursor:pointer}
+.proof-link:hover{color:#1e40af}

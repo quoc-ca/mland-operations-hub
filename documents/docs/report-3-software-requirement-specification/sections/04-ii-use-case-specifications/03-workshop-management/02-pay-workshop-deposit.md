@@ -1,9 +1,5 @@
 ### 3.2 UC-09 Pay Workshop Deposit
 
-#### UC Name
-
-UC-09 Pay Workshop Deposit
-
 #### Primary Actors
 
 Guest, Member
@@ -47,6 +43,12 @@ As a Guest or Member, I want to pay the booking-time amount of my booking group 
 1. The system returns the same VNPay payment instead of creating a new one.
 2. The use case continues at step 4.
 
+***Step 1.2 Member Email Is Not Verified***
+
+1. The system asks the Member to verify the login email before paying (MSG254).
+2. The system creates no payment and does not extend the hold.
+3. The use case continues at step 1 while the payment window is open.
+
 ***Step 2.1 Payment Window Has Closed***
 
 1. The system informs the actor that the payment cannot be made (MSG157).
@@ -81,7 +83,8 @@ As a Guest or Member, I want to pay the booking-time amount of my booking group 
 ***Step 7.1 Signed Result Does Not Match the Group***
 
 1. The system records the mismatching evidence and does not confirm the group.
-2. The use case ends without confirming the booking group.
+2. The system refunds verified money with a wrong amount when the hold ends, as in Step 7.5.
+3. The use case ends without confirming the booking group.
 
 ***Step 7.2 Signed Result Reports a Definite Failure***
 
@@ -93,14 +96,28 @@ As a Guest or Member, I want to pay the booking-time amount of my booking group 
 1. The system releases every seat, the voucher use and the points of the group.
 2. The system marks every live payment attempt expired.
 3. The system informs the actor that the hold has ended (MSG162).
-4. The system sends a verified payment that arrives later to UC-58 Review Late Payment.
+4. The use case ends without confirming the booking group.
+
+***Step 7.4 Payment Is Verified After the Hold Ended***
+
+1. The system checks the free seats, session start, amount, arrival time and other bookings of the actor.
+2. The system finds that every late-payment condition is met.
+3. The system holds the seats again and confirms the group.
+4. The use case continues at step 9.
+
+***Step 7.5 Late Payment Cannot Be Confirmed***
+
+1. The system finds that at least one late-payment condition is not met.
+2. The system opens a bank refund for 100% of the payment without a Manager decision.
+3. The system emails the actor that the payment arrived late and will be refunded in full.
+4. The actor enters the receiving account in UC-14 Submit Refund Account.
 5. The use case ends without confirming the booking group.
 
 ***Step 8.1 Confirmation Cannot Complete Yet***
 
 1. The system stores the verified payment and keeps the seats, voucher and points held.
 2. The system retries the confirmation every minute while the hold lasts.
-3. The system sends the payment to UC-58 Review Late Payment when the hold ends unconfirmed.
+3. The system treats the payment as a late payment when the hold ends unconfirmed, as in Step 7.4.
 4. The use case continues at step 9 after a successful retry.
 
 ***Step 8.2 Group Was Already Confirmed***
@@ -122,7 +139,8 @@ As a Guest or Member, I want to pay the booking-time amount of my booking group 
 - Every ticket is confirmed with its own QR code, and the group has one Magic Link.
 - Each ticket has an open folio with its collected amount and balance due.
 - A failed, pending or expired payment never confirms the group and never extends the hold.
+- A verified late payment either confirms the whole group again or is refunded in full.
 
 #### Business Rule
 
-BR-02, BR-03, BR-04, BR-82, BR-83, BR-84
+BR-02, BR-03, BR-04, BR-81, BR-82, BR-83, BR-84, BR-86, BR-132, BR-138

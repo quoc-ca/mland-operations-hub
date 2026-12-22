@@ -25,8 +25,10 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** Spec 004 §7: reference images go only to the request owner, Staff or a Manager. */
@@ -69,7 +71,7 @@ class DesignImageAccessIT {
         DesignRequest request = new DesignRequest();
         request.setOwnerAccountId(11L);
         when(requestRepository.findById("dr-1")).thenReturn(Optional.of(request));
-        when(storagePort.loadTemporary("path")).thenReturn(new byte[] {1, 2, 3});
+        when(storagePort.load(any())).thenReturn(new byte[] {1, 2, 3});
     }
 
     @Test
@@ -82,7 +84,11 @@ class DesignImageAccessIT {
     @Test
     void ownerStaffAndManagerReceiveTheImage() throws Exception {
         for (String caller : List.of("owner", "staff", "manager")) {
-            mockMvc.perform(get(PATH).header("Authorization", "Bearer " + caller)).andExpect(status().isOk());
+            mockMvc.perform(get(PATH).header("Authorization", "Bearer " + caller))
+                    .andExpect(status().isOk())
+                    .andExpect(header().string("Cache-Control", "no-store"))
+                    .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                    .andExpect(header().string("Content-Security-Policy", "default-src 'none'; sandbox"));
         }
     }
 

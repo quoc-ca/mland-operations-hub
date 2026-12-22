@@ -1,112 +1,181 @@
-import React from 'react';
-import { useParams, useNavigate } from 'react-router';
-import { useAuth } from '../../../shared/auth/AuthProvider';
+import React, { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router';
 import { useT } from '../../../shared/i18n/I18nProvider';
+import { useAuth } from '../../../shared/auth/AuthProvider';
 import { messages } from '../messages';
 import '../ring-design.css';
 
+const ENTRY_ENV_PREF_KEY = 'ppswbs_ring_entry_env_pref_v1';
+
+function readStoredEnvPref() {
+  try {
+    if (typeof window === 'undefined' || !window.localStorage) return null;
+    const raw = window.localStorage.getItem(ENTRY_ENV_PREF_KEY);
+    return raw === '2D' || raw === '3D' ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
 export default function RingDesignEntryPage() {
-  const { packageReference } = useParams();
   const navigate = useNavigate();
-  const { status, userId } = useAuth();
-  const isAuthenticated = status === 'signed-in' || Boolean(userId);
   const t = useT(messages);
+  const { status } = useAuth();
+  const isSignedIn = status === 'signed-in';
+
+  const [preferredEnv, setPreferredEnv] = useState(readStoredEnvPref);
+  const [leavingQuestion, setLeavingQuestion] = useState(false);
+  const transitionTimerRef = useRef(null);
+
+  useEffect(() => () => {
+    if (transitionTimerRef.current) {
+      clearTimeout(transitionTimerRef.current);
+    }
+  }, []);
+
+  const handleChooseEnv = (choice) => {
+    if (leavingQuestion) return;
+    try {
+      if (typeof window !== 'undefined' && window.localStorage) {
+        window.localStorage.setItem(ENTRY_ENV_PREF_KEY, choice);
+      }
+    } catch {
+      // ignore storage errors
+    }
+    setLeavingQuestion(true);
+    transitionTimerRef.current = setTimeout(() => {
+      setPreferredEnv(choice);
+      setLeavingQuestion(false);
+    }, 180);
+  };
+
+  const card2d = {
+    key: '2D',
+    testId: 'entry-2d-card',
+    bg: "url('/ring-design/entry-2d.jpg')",
+    title: t('entry2dTitle'),
+    desc: t('entry2dDesc'),
+    btnTestId: 'entry-2d-start-btn',
+    btnLabel: t('startConfiguring'),
+    path: '/design/rings/configure?mode=BLANK',
+  };
+
+  const card3d = {
+    key: '3D',
+    testId: 'entry-3d-card',
+    bg: "url('/ring-design/entry-3d.jpg')",
+    title: t('entry3dTitle'),
+    desc: t('entry3dDesc'),
+    btnTestId: 'entry-3d-start-btn',
+    btnLabel: t('start3DConfiguring'),
+    path: '/design/rings/configure-3d',
+  };
+
+  const orderedCards = preferredEnv === '3D' ? [card3d, card2d] : [card2d, card3d];
 
   return (
-    <div className="ring-design-container" data-testid="ring-design-entry-page">
-      <div className="ring-design-header">
-        <h1 className="ring-design-title">{t('featureTitle')}</h1>
-        <p className="ring-design-subtitle">{t('featureSubtitle')}</p>
-        <div className="ring-notice-banner" role="note">
-          <span>ℹ️</span>
-          <span>{t('workshopOnlyNotice')}</span>
+    <div className="ring-design-container ring-entry-page" data-testid="ring-design-entry-page">
+      <div className="ring-entry-grid">
+        {/* Div 1: col 1 - col 12 */}
+        <div className="ring-entry-col-12 ring-design-header">
+          <h1 className="ring-design-title">{t('entryWelcomeTitle')}</h1>
+          <p className="ring-design-subtitle">{t('entryWelcomeDesc')}</p>
         </div>
-        {!isAuthenticated && (
-          <div className="ring-notice-banner" role="note" style={{ background: '#eff6ff', borderColor: '#bfdbfe', color: '#1e40af', marginTop: '0.75rem' }}>
-            <span>💡</span>
-            <span>Bạn đang trải nghiệm với tư cách Khách. Bạn có thể xem trước mẫu nhẫn, vui lòng <a href={`/login?returnTo=${encodeURIComponent(window.location.pathname)}`} style={{ color: '#2563eb', fontWeight: 600 }}>đăng nhập</a> để lưu trữ mẫu thiết kế.</span>
-          </div>
-        )}
-      </div>
 
-      <div style={{ maxWidth: '860px', margin: '2rem auto 0' }}>
-        <h2 style={{ fontSize: '1.4rem', fontWeight: 600, marginBottom: '1.5rem', textAlign: 'center' }}>
-          {t('chooseStartingPoint')}
-        </h2>
-
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.5rem' }}>
-          {/* Card 1: Choose from models */}
-          <div
-            className="ring-section-card"
-            style={{
-              cursor: 'pointer',
-              border: '2px solid #e2e8f0',
-              transition: 'all 0.2s ease',
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'space-between',
-            }}
-            onClick={() => navigate(`/workshops/${encodeURIComponent(packageReference)}/design/models`)}
-          >
-            <div>
-              <div style={{ fontSize: '2.5rem', marginBottom: '1rem' }}>💍</div>
-              <h3 style={{ fontSize: '1.2rem', fontWeight: 600, color: '#0f172a', margin: '0 0 0.5rem' }}>
-                {t('modelChoiceTitle')}
-              </h3>
-              <p style={{ fontSize: '0.9rem', color: '#64748b', lineHeight: 1.5, margin: 0 }}>
-                {t('modelChoiceDesc')}
-              </p>
+        {/* Div 2: col 1 - col 12 (Question on first visit -> 2 centered 4-col boxes) */}
+        <div className="ring-entry-col-12 ring-entry-starting-section">
+          {!preferredEnv ? (
+            <div
+              className={`ring-entry-question-card${leavingQuestion ? ' is-leaving' : ''}`}
+              data-testid="entry-env-question"
+            >
+              <h2 className="ring-entry-question-title">{t('entryEnvQuestion')}</h2>
+              <div className="ring-entry-question-actions">
+                <button
+                  type="button"
+                  className="ring-entry-question-btn"
+                  data-testid="entry-env-choice-2d"
+                  onClick={() => handleChooseEnv('2D')}
+                >
+                  {t('entryEnvOption2d')}
+                </button>
+                <button
+                  type="button"
+                  className="ring-entry-question-btn"
+                  data-testid="entry-env-choice-3d"
+                  onClick={() => handleChooseEnv('3D')}
+                >
+                  {t('entryEnvOption3d')}
+                </button>
+              </div>
             </div>
+          ) : (
+            <div
+              className="ring-entry-col-12 ring-entry-cards-grid ring-entry-cards-grid--two ring-entry-cards-reveal"
+              data-testid="entry-cards-container"
+            >
+              {orderedCards.map((card, idx) => (
+                <div key={card.key} className="ring-entry-card-slot">
+                  <div
+                    className={`ring-entry-slot-label ${idx === 0 ? 'is-recommended' : 'is-explore'}`}
+                    data-testid={`entry-slot-label-${idx}`}
+                  >
+                    {idx === 0 ? t('entryBoxRecommended') : t('entryBoxExploreMore')}
+                  </div>
+                  <div
+                    className="ring-entry-card ring-entry-card--bg"
+                    data-testid={card.testId}
+                    style={{ '--ring-entry-bg-image': card.bg }}
+                    onClick={() => navigate(card.path)}
+                  >
+                    <div className="ring-entry-card-body">
+                      <h2 className="ring-entry-card-title">{card.title}</h2>
+                      <p className="ring-entry-card-desc">{card.desc}</p>
+                    </div>
+                    <div className="ring-entry-card-actions">
+                      <button
+                        type="button"
+                        className="ring-btn-primary"
+                        data-testid={card.btnTestId}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          navigate(card.path);
+                        }}
+                      >
+                        {card.btnLabel}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Div 3: col 1 - col 12 (Ready models + signed-in history link) */}
+        <div className="ring-entry-col-12 ring-entry-footer-bar">
+          <div className="ring-entry-models-row">
+            <span className="ring-entry-models-hint">{t('entryModelsHint')}</span>
             <button
               type="button"
-              className="ring-btn-primary"
-              style={{ marginTop: '1.5rem' }}
-              onClick={(e) => {
-                e.stopPropagation();
-                navigate(`/workshops/${encodeURIComponent(packageReference)}/design/models`);
-              }}
+              className="ring-btn-secondary ring-entry-models-btn"
+              data-testid="entry-models-card"
+              onClick={() => navigate('/design/rings/models')}
             >
-              {t('selectModel')}
+              {t('entryModelsBtn')}
             </button>
           </div>
-
-          {/* Card 2: Blank design */}
-          <div
-            className="ring-section-card"
-            style={{
-              cursor: 'pointer',
-              border: '2px solid #e2e8f0',
-              transition: 'all 0.2s ease',
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'space-between',
-            }}
-            onClick={() => navigate(`/workshops/${encodeURIComponent(packageReference)}/design/configure?mode=BLANK`)}
-          >
-            <div>
-              <div style={{ fontSize: '2.5rem', marginBottom: '1rem' }}>✨</div>
-              <h3 style={{ fontSize: '1.2rem', fontWeight: 600, color: '#0f172a', margin: '0 0 0.5rem' }}>
-                {t('blankChoiceTitle')}
-              </h3>
-              <p style={{ fontSize: '0.9rem', color: '#64748b', lineHeight: 1.5, margin: 0 }}>
-                {t('blankChoiceDesc')}
-              </p>
-            </div>
-            <button
-              type="button"
-              className="ring-btn-secondary"
-              style={{ marginTop: '1.5rem', width: '100%' }}
-              onClick={(e) => {
-                e.stopPropagation();
-                navigate(`/workshops/${encodeURIComponent(packageReference)}/design/configure?mode=BLANK`);
-              }}
+          {isSignedIn && (
+            <Link
+              to="/my/designs"
+              className="ring-entry-history-link"
+              data-testid="entry-history-link"
             >
-              {t('startConfiguring')}
-            </button>
-          </div>
+              {t('entryHistoryLink')}
+            </Link>
+          )}
         </div>
       </div>
     </div>
   );
 }
-

@@ -10,9 +10,23 @@ import org.springframework.stereotype.Component;
 public class WorkshopOperationsSettlementAdapter {
     private final WorkshopOperationsFacade operations;
 
-    /** Whether the Staff member is actively assigned to a session this booking holds a valid ticket for. */
+    /**
+     * Whether the Staff member is actively assigned to a session this booking's tickets hold or held: a cancelled
+     * ticket still has a refund and a folio for that Staff to serve at the counter (owner decision 2026-12-22).
+     */
     public boolean staffAssignedToBooking(Long staffAccountId, String bookingReference) {
-        return operations.isStaffAssignedToBooking(new StaffBookingAssignmentQuery(staffAccountId, bookingReference));
+        return operations.isStaffAssignedToBookingSessions(new StaffBookingAssignmentQuery(staffAccountId, bookingReference));
+    }
+
+    /** FR-066a: the display name of a location, or null when it is unknown. */
+    public String locationName(Long locationId) {
+        if (locationId == null) return null;
+        return operations.findLocationById(locationId).map(WorkshopLocationSnapshot::displayName).orElse(null);
+    }
+
+    /** FR-066a: the active locations, for the Manager's location filter. */
+    public java.util.List<WorkshopLocationSnapshot> activeLocations() {
+        return operations.listActiveLocations();
     }
 
     public boolean serviceStarted(String bookingReference) {
@@ -25,6 +39,20 @@ public class WorkshopOperationsSettlementAdapter {
                 new edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.facade.TicketAttendanceOutcomeQuery(
                         ticketReference));
     }
+
+    /**
+     * FR-067: whether the ticket is checked in to at least one of its sessions. A check-in corrected to no-show no
+     * longer counts; a ticket Operations does not know is not checked in.
+     */
+    public boolean ticketCheckedIn(String ticketReference) {
+        TicketAttendanceOutcome attendance = ticketAttendanceOutcome(ticketReference);
+        if (attendance == null) return false;
+        return attendance.live() == TicketAttendanceOutcome.Live.CHECKED_IN
+                || attendance.live() == TicketAttendanceOutcome.Live.ATTENDED
+                || attendance.outcome() == TicketAttendanceOutcome.Outcome.ATTENDED
+                || attendance.outcome() == TicketAttendanceOutcome.Outcome.PARTIAL;
+    }
+
     public java.util.List<WorkshopAddOnPriceSnapshot> listAddOns(String packageReference, Long locationReference) {
         return operations.listWorkshopAddOns(new WorkshopAddOnListQuery(packageReference, locationReference));
     }

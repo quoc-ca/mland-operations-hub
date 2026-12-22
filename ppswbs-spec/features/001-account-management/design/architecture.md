@@ -3,11 +3,11 @@
 > **R-INV scoped design approved; implementation open:** [canonical revision](revision-2026-11-24.md). FE-001 owns AdminCollisionController (lookup/review/export), invitation setup, identity reconciliation, durable invitation outbox, creation-based expiry, ADMIN invitation status and the published at-send/manual-content materialization/status facade. FE-007 owns the invitation template, event consumer, two-attempt worker, FAILED state and ADMIN-only transient manual-content API; its module depends on FE-001's named interface only. FE-001 defines the Retail and Workshop Booking consumer readers and DTOs; local-only mock implementations live in the source modules' `facade` packages and yield DEMO/UNAVAILABLE preview data. The browser-only workshop cart has no server facade. Account bootstrap denies reserved pending-email direct login/register and permits only scoped setup exchange before activation. RoleCataloguePage/Controller are removed; business routes gain pre-mount role allowlists. MEMBER retirement and its service/repository remain T117, dependent on authoritative live readers and an approved acceptance/retirement fence. These units remain to be implemented.
 
 **Date created**: 2026-10-28
-**Date updated**: 2026-11-29
+**Date updated**: 2026-12-12
 **Author**: Phan Sơn
 **Last updated by**: Phan Sơn
 
-**Design status**: Approved for the historical baseline through R-NAD and for the CARRIER account/routing boundary through Revision R-CAR; see scoped records in `approval.md`.
+**Design status**: Approved for the historical baseline through R-NAD (and `R-SEC-SYNC` / `R-NAD-V2`); the legacy `CARRIER` boundary (`R-CAR`) was retired in Migration `V237` (2026-12-13). See scoped records in `approval.md`.
 
 ## Scope and source map
 
@@ -22,7 +22,7 @@
 | Member shipping address book | [spec.md](../spec.md) FR-036–FR-039 | FE-001 owns MemberAddress entity, CRUD, quota (max 10), default address rules, phone normalization, and administrative division catalogue | T038–T045 | V-10 |
 | Timezone standardization (UTC+7) | [spec.md](../spec.md) FR-035 | System-wide UTC+7 (`Asia/Ho_Chi_Minh`) for MySQL `DATETIME(6)`, JDBC connection, JVM default timezone and Jackson | T001–T003 | V-11 |
 | Shipping address facade for FE-008 | [spec.md](../spec.md) FR-040; [interfaces.md](../contracts/interfaces.md) | Modulith facade methods returning immutable `MemberAddressSnapshot` for consumer checkout snapshotting | T043 | V-10 |
-| CARRIER account / FE-08 handoff | [spec.md](../spec.md) FR-003, FR-009–019; WF-12 | FE-001 owns identity, fixed role and lifecycle; FE-08 owns `/carrier` and delivery authorization/data projection | T084–T088 | V-14 |
+| CARRIER account / FE-08 handoff *(Retired 2026-12-13 — V237)* | [spec.md](../spec.md) FR-009 (retired) | Legacy `CARRIER` role and `/carrier*` portal removed in `V237` | T084–T088 *(Superseded)* | V-14 *(Superseded)* |
 
 ## Approved decisions and non-decisions
 
@@ -50,6 +50,7 @@ ppswbs_frontend/src/features/accountmanagement/                         [propose
 
 ppswbs_backend/src/main/java/.../configuration/                         [existing — repository inspection 2026-10-28]
   SecurityConfiguration.java                                             [existing; currently divergent CORS credentials/origins]
+  IntegrationSecurityConfiguration.java                                  [proposed R-SEC-SYNC; @Order(+30) OrRequestMatcher chain for GHTK/VNPay callbacks]
 ppswbs_backend/src/main/java/.../features/accountmanagement/            [existing — repository inspection 2026-10-28]
   controller/{Account,AdminAccount,RoleCatalogue}Controller.java        [existing]
   controller/AccountExceptionHandler.java                               [existing; must conform to approved ownership model]
@@ -57,7 +58,8 @@ ppswbs_backend/src/main/java/.../features/accountmanagement/            [existin
            Profile,EmailSync,AdminAccount,Suspension,Audit}Service.java [existing]
   facade/{AccountFacade,AccountFacadeImpl,CurrentAccountActor}.java     [existing; target-facts/roster contract proposed]
   facade/{AccountId,TargetAccountFacts,TargetFactsOutcome,
-           InternalRosterEntry,RosterOutcome}.java                      [proposed]
+           InternalRosterEntry,RosterOutcome,
+           PublicEndpointPolicy}.java                                   [proposed]
   dao/{Account,AccountProfile,AccountLocationAssignment,
        InternalAccountProvisioning,AccountAuditEvent}Repository.java    [existing]
   entity/{Account,AccountProfile,AccountLocationAssignment,
@@ -78,7 +80,9 @@ Dependency direction is UI component → hook → API/Firebase client → contro
 | `frontend/.../hooks/useVerifiedEmailGate.ts` | hook / proposed | On Profile entry or accessible status-reload icon only, observe Firebase verification, synchronize Account snapshot, and expose allow/blocked/retry state | checkProfileVerification | FirebaseAuthClient; AccountManagementApiClient; no business mutation dependency | FR-004–006, research D-19 |
 | `frontend/.../hooks/useAdminAccounts.ts` | hook / proposed | Admin list/detail/form state/version recovery | search, load, create, resend, updateProfile, assignRoleLocation, changeStatus | API client | FR-011–025 |
 | `frontend/.../components/*Page.tsx` | components / proposed | Render routes/states from `ui-flow.md`; retain safe input only | documented component props | feature hooks/UI foundation | ui-flow.md |
-| `configuration/SecurityConfiguration.java` | configuration / existing | Default-deny chain, exact-origin CORS, bearer-compatible CSRF | securityFilterChain, corsConfigurationSource | identity gate; environment config | FR-027; approved decisions |
+| `configuration/SecurityConfiguration.java` | configuration / existing | Default-deny chain, exact-origin CORS, bearer-compatible CSRF | securityFilterChain, corsConfigurationSource | identity gate; PublicEndpointPolicy; environment config | FR-027; approved decisions |
+| `configuration/IntegrationSecurityConfiguration.java` | configuration / proposed (R-SEC-SYNC) | Dedicated `@Order(Ordered.HIGHEST_PRECEDENCE + 30)` chain using `OrRequestMatcher` for exact server-to-server callbacks (GHTK webhook, VNPay IPN) without `IdentityGateFilter`; CORS/CSRF disabled, `STATELESS` | integrationSecurityFilterChain | Spring Security | FR-027; FE-08 FR-08-083 |
+| `facade/PublicEndpointPolicy.java` | boundary policy / proposed (R-SEC-SYNC) | Single source of truth (`RequestMatcher`s) for `alwaysPublic` (including `simulator/*`) vs `guestOptionalBearer` routes read by both `SecurityConfiguration` and `IdentityGateFilter` (1-way `configuration -> accountmanagement.facade`) | alwaysPublicMatchers, guestOptionalBearerMatchers, shouldBypassIdentityGate | Spring Security `RequestMatcher` | FR-026–027 |
 | `service/IdentityGateFilter.java` | filter / existing | Verify bearer/revocation, resolve actor, default deny and security errors | filter admission | Token verifier; Account facade | FR-026–027 |
 | `service/TokenVerificationService.java` | adapter / existing | Verify Firebase identity evidence | verify | Firebase Admin SDK | FR-001, 027 |
 | `facade/AccountFacade.java` | facade / existing+proposed revision | Current actor and narrow consumer reads | resolveActor; findTargetFacts; findEligibleRoster | repositories; Workshop Location facade | FR-027–032 |
@@ -196,7 +200,7 @@ AuthPage (click Google) → setGoogleRedirectPending() → FirebaseAuthClient.si
   → branch valid Google identity
       → AccountManagementApiClient.bootstrapOwnAccount() (PUT /api/v1/accounts/me)
       → clear pending flag + dispatch 'mland:auth-bootstrap-complete'
-      → AuthProvider activates 'signed-in' → navigate(CARRIER ? '/carrier' : '/', { replace: true })
+      → AuthProvider activates 'signed-in' → navigate('/', { replace: true })
   → error branch (getIdToken failure / 401 TOKEN_EXPIRED / TOKEN_REVOKED / ACCOUNT_NOT_FOUND / 403 / 5xx)
       → cause-specific localized message + correlationId + explicit retry / Email-Password fallback on /login
 ```

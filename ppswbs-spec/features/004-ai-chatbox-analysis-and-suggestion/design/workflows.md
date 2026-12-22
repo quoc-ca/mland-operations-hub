@@ -1,11 +1,11 @@
 # Workflow Design: Feature-004 Custom Design Request, Custom Manufacturing & GHTK Fulfillment
 
 **Date created**: 2026-11-29
-**Date updated**: 2026-11-30
+**Date updated**: 2026-12-10
 **Author**: Phan Sơn
 **Last updated by**: Phan Sơn
 
-**Trạng thái thiết kế**: `WF-01–WF-10 approved 2026-11-29 v2; WF-11 email extension approved 2026-11-30 (xem approval.md); implementation pending`.
+**Trạng thái thiết kế**: `WF-01–WF-10 approved 2026-11-29 v2; WF-11 email extension approved 2026-11-30 (xem approval.md); cập nhật lưu ảnh bền vững ở WF-01 approved 2026-12-10 (Tech Lead: Phan Sơn)`.
 
 ---
 
@@ -21,21 +21,27 @@
 | WF-06 | Hủy đơn CO chủ động bởi Member | Member bấm Hủy đơn khi chưa thanh toán | [spec.md](../spec.md) §2.1, §6.1 | Architecture §Flow 2 | `approved (2026-11-29)` |
 | WF-07 | Tự động hủy đơn CO quá hạn 24–72h | Scheduled job định kỳ + Lazy check | [spec.md](../spec.md) §6.1 | Architecture §Flow 2 | `approved (2026-11-29)` |
 | WF-08 | Cập nhật tiến độ chế tác (Staff) | Staff chuyển `PAID` → `IN_PRODUCTION` → `READY_FOR_FULFILMENT` | [spec.md](../spec.md) §6.2 | Architecture §Flow 3 | `existing + approved (2026-11-29 v2)` |
-| WF-09 | Đóng gói & Bàn giao bưu tá GHTK (Staff) | Staff bấm bàn giao trên `READY_FOR_FULFILMENT` | [spec.md](../spec.md) §6.2 | Architecture §Flow 3 | `existing + approved (2026-11-29)` |
-| WF-10 | Bưu tá GHTK lấy hàng & giao thành công (Carrier) | `CARRIER` thao tác trên `/carrier/orders` | [spec.md](../spec.md) §6.2 | Architecture §Flow 3 | `existing + approved (2026-11-29)` |
+| WF-09 | Đóng gói & giao nội thành / nhận tại cửa hàng (Staff) | Staff thao tác trên `READY_FOR_FULFILMENT` (`SHOP_DELIVERY` / `PICKUP`) | [spec.md](../spec.md) §6.2 | Architecture §Flow 3 | `approved (V236/V237)` |
+| WF-10 | *(Retired in `V237`, 2026-12-13)* Bưu tá GHTK cổng `/carrier/orders` | Đã xóa role `CARRIER` & `/carrier*` | [spec.md](../spec.md) §6.2 | — | `retired (V237)` |
 | WF-11 | Email kết quả duyệt DR / báo giá cho Member | Staff `REJECTED` / `CLARIFICATION_REQUIRED`; Manager duyệt giá | [spec.md](../spec.md) §2.1, §9 (22–24) | Architecture §Email extension | `approved (2026-11-30)` |
 
 ---
 
-## WF-01: Tạo & Chỉnh sửa làm rõ yêu cầu thiết kế (`existing`)
+## WF-01: Tạo & Chỉnh sửa làm rõ yêu cầu thiết kế (`existing + proposed image-storage delta 2026-12-10`)
 
 - **Trigger & Actor**: Authenticated `MEMBER` từ `/design-requests/new` hoặc `/design-requests/:id`.
 - **Preconditions**: Tài khoản `ACTIVE` và đã xác thực email (`emailVerified == true`; BE trả `403 EMAIL_NOT_VERIFIED` nếu chưa verify); ảnh đạt kiểm định chất lượng và có consent hợp lệ; sửa làm rõ yêu cầu `CLARIFICATION_REQUIRED` và `If-Match-Version`.
 - **Các bước chính**:
   1. `DesignRequestController` xác thực UID, role `MEMBER` và `actor.emailVerified()`.
-  2. `DesignAnalysisService` kiểm tra `Idempotency-Key`, chất lượng ảnh, snapshot Feature-012 qua facade (nếu có).
-  3. Lưu `DesignRequest` trạng thái `NEED_REVIEW` (hoặc tạo `CustomDesignRequestRevision` và quay về `NEED_REVIEW`).
-- **Lỗi & Khôi phục**: `TOO_BLURRY` hoặc `422 DESIGN_REFERENCE_INVALID` từ chối không lưu; `409` nếu stale `If-Match-Version`.
+  2. `DesignAnalysisService` kiểm tra `Idempotency-Key` (submit), snapshot Feature-012 qua facade (nếu có); với `reviseCustomDesignRequest`: **bắt buộc `If-Match-Version`**; kiểm tra đầy đủ MIME/magic-bytes/size ($\le 5\text{MB}$)/dimension ($\le 4096\times 4096$)/blur check (`TOO_BLURRY`), `ImageRateLimiter` (3 lượt/5 phút) và `consentVersion` cho ảnh mới.
+  3. **Ngoài DB transaction**: upload ảnh mới qua `ReferenceImageStoragePort.store(...)` (`RoutingReferenceImageStorageAdapter`: chế độ `cloudinary` mặc định theo pattern `002`/`003.3`, hoặc `local` khi cấu hình tường minh).
+  4. **Trong DB transaction ngắn**: khóa row `DesignRequest` (`PESSIMISTIC_WRITE` / `@Version` khi `revise`), kiểm tra số ảnh giữ lại + ảnh mới $\le 5$, hard-delete các `DesignRequestImage` bị Member gỡ trong `clarify`, lưu `DesignRequestImage` mới (kèm `storage_provider`, `provider_asset_id`, `provider_version`, `provider_format`) và cập nhật `DesignRequest` (`NEED_REVIEW`) / `CustomDesignRequestRevision`. Không ghi `temporary_image_references` giả khi submit.
+  5. Sau commit (`afterCommit`): gọi `ReferenceImageStoragePort.deleteIfExists(...)` best-effort cho các ảnh cũ bị Member gỡ trong `clarify`.
+  6. Khi tải ảnh (`GET /api/v1/design-requests/images/{imageReference}`): `getImageForViewer` xác thực owner/Staff/Manager (người khác trả `404`), đọc từ `ReferenceImageStoragePort.load(...)` theo `storage_provider` và trả bytes kèm `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`.
+- **Lỗi & Khôi phục**:
+  - `TOO_BLURRY`, quá 5 ảnh đang gắn, thiếu `consentVersion`, `429 IMAGE_RATE_LIMITED`, hoặc `422 DESIGN_REFERENCE_INVALID` từ chối toàn bộ request/revision trước khi upload/lưu DB; `400`/`409` nếu thiếu hoặc stale `If-Match-Version`. FE không nuốt lỗi multipart để fallback sang JSON và không cache ảnh vào `localStorage`.
+  - Khi `app.design-review.image-storage=cloudinary` (mặc định) mà thiếu credential hoặc Cloudinary lỗi runtime lúc upload/đọc: **fail-closed `503 IMAGE_STORAGE_UNAVAILABLE`** (không fallback đĩa local), DB không commit (hoặc rollback) và gọi compensation `deleteIfExists(...)` best-effort cho các ảnh mới upload trong cùng request/revision.
+  - Bản ghi cũ bị mất byte (trước V225) hoặc ảnh bị hard-delete trả `404 IMAGE_NOT_FOUND` (FE hiển thị SVG fallback). FE không gọi `/api/v1/clarification-images/{requestId}`.
 
 ---
 
@@ -111,19 +117,14 @@
 - **Preconditions**: Đơn đã thanh toán (`PAID`). Đường dẫn API chuẩn `/api/v1/staff/custom-orders/*`.
 1. `PATCH /api/v1/staff/custom-orders/{id}/status`: chuyển tuần tự `PAID` (`Chuẩn bị gia công`) → `IN_PRODUCTION` (`Đang gia công`) → `READY_FOR_FULFILMENT` (`Sẵn sàng giao hàng`).
 2. Khi chuyển sang `READY_FOR_FULFILMENT`, `CustomOrderShipmentService.createShipmentForOrder` tạo 1 bản ghi `custom_order_shipments` trạng thái `PREPARING` (mã `S...`, copy snapshot người nhận + `shippingFeeVnd` từ `CustomOrder`, **`readyAt = null`**) và ghi dòng đầu vào `custom_order_shipment_status_history(PREPARING)`.
-3. Staff đóng gói xong, bấm `"Đóng gói xong & Bàn giao bưu tá GHTK"` (`POST /api/v1/staff/custom-orders/{id}/shipment/transitions`) → `CustomOrderShipmentService.staffAdvanceToReadyForCarrier` kiểm tra trạng thái `PREPARING`, cập nhật `shipment.status = READY_FOR_CARRIER`, **`readyAt = now`**, ghi `custom_order_shipment_status_history(READY_FOR_CARRIER)`, và đồng bộ `CustomOrder.status = READY_FOR_CARRIER`, `fulfilmentStatus = READY_FOR_CARRIER`.
-- **Lỗi & Khôi phục**: Mọi yêu cầu từ Staff cố chuyển tiếp sang `DELIVERING` hoặc `CLOSED` bị BE từ chối với `409 CUSTOM_ORDER_STATUS_CONFLICT`.
+3. *(Retired in `V237`, 2026-12-13)*: `SHOP_DELIVERY` dùng `POST /api/v1/staff/custom-orders/{id}/shipment/transitions` (`PACKED`, `TAKE`, `SCHEDULE`, `DEPART`, `DELIVERED`, ...); legacy GHTK chỉ xem lịch sử.
+- **Lỗi & Khôi phục**: Mọi yêu cầu từ Staff cố chuyển tiếp sai trạng thái bị BE từ chối với `409 CUSTOM_ORDER_STATUS_CONFLICT`.
 
 ---
 
-## WF-10: Bưu tá GHTK lấy hàng & giao thành công (`existing + approved`)
+## WF-10: *(Retired in `V237`, 2026-12-13)* Cổng bưu tá `/carrier/orders`
 
-- **Trigger & Actor**: Active `CARRIER` (`ghtk.test@mland.vn`) trên `/carrier/orders` gọi `GET/POST /api/v1/carrier/shipments`.
-- **Preconditions**: Vận đơn `CUST_SHIP_{id}` ở trạng thái `READY_FOR_CARRIER` (khi bấm `PICKED_UP`) hoặc `HANDED_TO_CARRIER` (khi bấm `DELIVERED`), khớp `expectedVersion`.
-1. `CarrierShipmentService` định tuyến `CUST_SHIP_*` sang `CustomOrderShipmentService` qua `CustomShipmentCarrierPort`, khóa pessimistic row bằng `lockById`.
-2. Action `PICKED_UP`: chuyển `shipment.status = HANDED_TO_CARRIER`, `pickedUpAt = now`, ghi `custom_order_shipment_status_history(HANDED_TO_CARRIER)`, cập nhật `CustomOrder.status = DELIVERING`, `fulfilmentStatus = HANDED_TO_CARRIER`.
-3. Action `DELIVERED`: chuyển `shipment.status = DELIVERED`, `deliveredAt = now`, ghi `custom_order_shipment_status_history(DELIVERED)`, cập nhật `CustomOrder.status = CLOSED`, `fulfilmentStatus = DELIVERED`.
-- **Lỗi & Khôi phục**: Stale `expectedVersion` trả `409` buộc tải lại danh sách; nhảy cóc từ `PREPARING` sang `PICKED_UP` bị từ chối `409`.
+- Đã xóa role `CARRIER`, `CustomShipmentCarrierPort`, `/api/v1/carrier/shipments` và cổng `/carrier/orders` (V237). Mọi đơn custom order sử dụng `SHOP_DELIVERY` hoặc `PICKUP`.
 
 ---
 

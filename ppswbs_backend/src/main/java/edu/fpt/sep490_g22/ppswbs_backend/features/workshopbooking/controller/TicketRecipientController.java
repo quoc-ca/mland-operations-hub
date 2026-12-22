@@ -75,7 +75,8 @@ public class TicketRecipientController {
         if (result.errorCode() != null) {
             HttpStatus status = "BUYER_VERIFICATION_FAILED".equals(result.errorCode())
                     ? HttpStatus.BAD_REQUEST : HttpStatus.CONFLICT;
-            throw new WorkshopBookingProblemException(status, result.errorCode(), "Buyer verification was not accepted");
+            throw new WorkshopBookingProblemException(status, result.errorCode(), "Buyer verification was not accepted")
+                    .withRemainingAttempts(result.remainingAttempts());
         }
         return ResponseEntity.ok(new BuyerVerificationResult(result.reference().buyerVerificationReference(),
                 result.reference().expiresAt()));
@@ -88,7 +89,7 @@ public class TicketRecipientController {
             @RequestHeader(value = "X-Correlation-Id", required = false) String correlationId,
             @RequestHeader(value = "Authorization", required = false) String authorization,
             @Valid @RequestBody TicketRecipientRequest request) {
-        requireIdempotencyKey(idempotencyKey);
+        idempotencyKey = requireIdempotencyKey(idempotencyKey);
         String correlation = correlation(correlationId);
         // Authenticate any bearer before a cached response may be returned.
         TicketRecipientService.Actor actor = recipients.resolveActor(authorization);
@@ -155,7 +156,7 @@ public class TicketRecipientController {
                                                             String correlationId, String authorization,
                                                             RecipientCommandRequest request, RecipientCommand command,
                                                             HttpStatus success) {
-        requireIdempotencyKey(idempotencyKey);
+        idempotencyKey = requireIdempotencyKey(idempotencyKey);
         String correlation = correlation(correlationId);
         TicketRecipientService.Actor actor = recipients.resolveActor(authorization);
         String reference = request == null ? null : request.buyerVerificationReference();
@@ -179,10 +180,12 @@ public class TicketRecipientController {
         }
     }
 
-    private static void requireIdempotencyKey(String idempotencyKey) {
-        if (idempotencyKey == null || idempotencyKey.length() < 16 || idempotencyKey.length() > 128) {
+    /** Validates the length of the trimmed key and returns it trimmed, as the settlement controllers do. */
+    private static String requireIdempotencyKey(String idempotencyKey) {
+        if (idempotencyKey == null || idempotencyKey.trim().length() < 16 || idempotencyKey.trim().length() > 128) {
             throw new BookingValidationException("Idempotency-Key must contain 16 to 128 characters");
         }
+        return idempotencyKey.trim();
     }
 
     private static boolean hasText(String value) {

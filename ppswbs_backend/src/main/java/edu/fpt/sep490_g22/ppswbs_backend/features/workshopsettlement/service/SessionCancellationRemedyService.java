@@ -32,7 +32,6 @@ public class SessionCancellationRemedyService {
     private final WorkshopOperationsSettlementAdapter operations;
     private final WorkshopBookingSettlementAdapter booking;
     private final TicketMlandRemedyService remedies;
-    private final SettlementCustomerNotifier notifier;
     private final CancellationHandoffCompletionService handoffCompletion;
 
     /** @return the number of tickets that now have a remedy from this handoff */
@@ -78,8 +77,6 @@ public class SessionCancellationRemedyService {
                                     .toList(),
                             correlationReference);
                 }
-                // FR-043: the recipient is only told the session was cancelled; the buyer chooses.
-                notifier.notifyMlandRemedyRecipientOf(ref.ticketCode(), correlationReference);
                 opened++;
             }
         }

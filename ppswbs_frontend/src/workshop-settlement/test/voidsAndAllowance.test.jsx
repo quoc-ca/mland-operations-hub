@@ -34,8 +34,12 @@ describe('Manager void of a folio line or collection (FR-053)', () => {
     const user = userEvent.setup();
     renderRoutes(settlementRoutes, { language: 'en', path: '/settlement' });
     await openFolio(user);
-    const lines = await screen.findByRole('table', { name: 'Bill lines' });
+    const lines = await screen.findByRole('table', { name: 'Added services and surcharges' });
     expect(within(lines).getAllByRole('button', { name: 'Void line' })).toHaveLength(1); // the VOIDED line has none
+    // Added to the bill is not money received, and the internal reference is not shown.
+    expect(within(lines).getByText('Added')).toBeInTheDocument();
+    expect(within(lines).queryByText(/CH-1/)).not.toBeInTheDocument();
+    expect(screen.getByText('Included in the bill total; not a payment received.')).toBeInTheDocument();
     await user.click(within(lines).getByRole('button', { name: 'Void line' }));
     const dialog = screen.getByRole('dialog');
     expect(calls.some(call => call.method === 'POST')).toBe(false);
@@ -49,10 +53,10 @@ describe('Manager void of a folio line or collection (FR-053)', () => {
     expect(post.headers['Idempotency-Key']).toBeTruthy();
   });
 
-  it('voids a collection and explains a refusal for a cash day that is already closed (409)', async () => {
+  it('voids a collection and explains an unexpected refusal (409)', async () => {
     mockFetch({
       [PROFILE]: asRole('MANAGER'), [`GET ${FOLIO}`]: folio(), [`GET ${FOLIO}/add-ons`]: json(200, []),
-      [`POST ${FOLIO}/collections/c-cash/voids`]: json(409, { code: 'CASH_DAY_CLOSED', correlationId: 'c-v' }),
+      [`POST ${FOLIO}/collections/c-cash/voids`]: json(409, { code: 'UNEXPECTED_CONFLICT', correlationId: 'c-v' }),
     });
     const user = userEvent.setup();
     renderRoutes(settlementRoutes, { language: 'en', path: '/settlement' });
@@ -63,7 +67,7 @@ describe('Manager void of a folio line or collection (FR-053)', () => {
     await user.type(within(dialog).getByLabelText('Reason (required)'), 'Wrong amount typed');
     await user.click(within(dialog).getByRole('button', { name: 'Confirm' }));
     expect(await screen.findByText(/Reload the latest data/)).toBeInTheDocument();
-    expect(screen.getByText(/CASH_DAY_CLOSED/)).toBeInTheDocument();
+    expect(screen.getByText(/UNEXPECTED_CONFLICT/)).toBeInTheDocument();
   });
 
   it('offers no void on a verified VNPay collection', async () => {
@@ -86,7 +90,7 @@ describe('Manager void of a folio line or collection (FR-053)', () => {
     const user = userEvent.setup();
     const { unmount } = renderRoutes(settlementRoutes, { language: 'en', path: '/settlement' });
     await openFolio(user);
-    await screen.findByRole('table', { name: 'Bill lines' });
+    await screen.findByRole('table', { name: 'Added services and surcharges' });
     expect(screen.queryByRole('button', { name: 'Void line' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Void' })).not.toBeInTheDocument();
     unmount();
@@ -94,7 +98,7 @@ describe('Manager void of a folio line or collection (FR-053)', () => {
     mockFetch({ [PROFILE]: asRole('MANAGER'), [`GET ${FOLIO}`]: folio('FINALIZED') });
     renderRoutes(settlementRoutes, { language: 'en', path: '/settlement' });
     await openFolio(userEvent.setup());
-    await screen.findByRole('table', { name: 'Bill lines' });
+    await screen.findByRole('table', { name: 'Added services and surcharges' });
     expect(screen.queryByRole('button', { name: 'Void line' })).not.toBeInTheDocument();
   });
 });

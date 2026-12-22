@@ -256,9 +256,7 @@ export const AddressBookPage: React.FC = () => {
                   <p className="account-address-detail">{addr.detailAddress}</p>
                   <p className="account-address-division">
                     {[
-                      addr.hamletName,
-                      addr.communeName || addr.wardName,
-                      addr.districtName,
+                      addr.communeName,
                       addr.provinceName,
                     ]
                       .filter(Boolean)

@@ -2,6 +2,10 @@
 
 > **2026-11-25:** OTA was removed; the former OTA financial-separation rules and
 > the 003.4 boundary are no longer in force ([record](ota-removal-2026-11-25.md)).
+>
+> **2026-12-22 note:** the deposit rule `ceil(post/2)` and the VNPay refund wording in this file are
+> superseded by the "Update 2026-11-12" section below and by 003.3 FR-031/FR-043 (refunds go by bank transfer).
+> Read this file together with that update.
 
 **Date created**: 2026-11-05
 **Date updated**: 2026-11-05

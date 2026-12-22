@@ -26,9 +26,9 @@ UPDATE workshop_slots
 SET active = 0, updated_at = CURRENT_TIMESTAMP(6)
 WHERE label = 'Standard Morning Slot';
 
-INSERT INTO workshop_slots (reference, location_id, label, start_time, end_time, default_capacity,
+INSERT INTO workshop_slots (reference, location_id, label, start_time, end_time,
                             active, version, created_at, updated_at)
-SELECT UUID(), l.id, t.label, t.start_time, t.end_time, 8, 1, 0, CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6)
+SELECT UUID(), l.id, t.label, t.start_time, t.end_time, 1, 0, CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6)
 FROM workshop_locations l
 JOIN (SELECT 'Morning (09:30-12:00)' AS label, TIME '09:30:00' AS start_time, TIME '12:00:00' AS end_time
       UNION ALL SELECT 'Afternoon (13:00-16:00)', TIME '13:00:00', TIME '16:00:00'
@@ -135,7 +135,7 @@ SELECT UUID(), s.location_id, s.id, d.workshop_date,
        TIMESTAMP(d.workshop_date, s.start_time),
        TIMESTAMP(d.workshop_date, s.end_time),
        TIMESTAMP(d.workshop_date, s.start_time) - INTERVAL 30 MINUTE,
-       'DEFAULT', s.default_capacity, 'PUBLISHED', 0,
+       'DEFAULT', 8, 'PUBLISHED', 0,
        CURRENT_TIMESTAMP(6), CURRENT_TIMESTAMP(6)
 FROM demo_dates d
 JOIN workshop_slots s ON s.active = 1

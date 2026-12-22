@@ -79,7 +79,10 @@ public class PickupOperationsService {
             }
             var previous = evidence.findByOrderIdAndMilestone(orderId, milestone);
             if (previous.isPresent()) return new Result(orderId, order.fulfilmentState(), milestone, previous.get().getOccurredAt());
-            if ("HANDED_OVER".equals(milestone) && evidence.findByOrderIdAndMilestone(orderId, "PREPARED").isEmpty()) {
+            // FR-08-068: a packed delivery order switched to pickup is ready at once without a PREPARED record, so the
+            // order's own readiness also allows the handover (2026-12-14, ST_RO_10).
+            if ("HANDED_OVER".equals(milestone) && !order.readyConfirmed()
+                && evidence.findByOrderIdAndMilestone(orderId, "PREPARED").isEmpty()) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Order must be prepared before handover");
             }
             var updated = "PREPARED".equals(milestone) ? orders.markPrepared(orderId) : orders.markHandedOver(orderId);

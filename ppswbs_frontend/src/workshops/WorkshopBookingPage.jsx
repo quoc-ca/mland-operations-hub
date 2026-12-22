@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import {
   createBookingGroup,
   getWorkshopPackage,
@@ -8,7 +8,7 @@ import {
   quoteWorkshopCart,
   WorkshopApiError,
 } from '../api/workshops';
-import { CartBenefitPicker, usableOffers } from './CartBenefitPicker';
+import { CartBenefitPicker, usableOffers, voucherNameOf } from './CartBenefitPicker';
 import { contactForRequest, EMPTY_CONTACT, splitPhone, validateBookingContact } from './contactValidation';
 import { CartQuotePanel } from './CartQuotePanel';
 import { GroupDetailCard } from './GroupDetailCard';
@@ -17,7 +17,6 @@ import { refreshBookingGroup } from './refreshGroup';
 import { GroupAutoRefresh } from './GroupAutoRefresh';
 import { invalidatePendingPayments } from './pendingPayments';
 import { parseSelection, selectionProblem } from './bookingSelection';
-import { cartLineCount, clearCart, subscribeToCart } from './cartStorage';
 import { failingLinesOf, formatSessionWindow } from './groupDisplay';
 import { GroupResultHeading } from './GroupResultHeading';
 import { useBookingIdentity } from './useBookingIdentity';
@@ -29,8 +28,12 @@ import { useHttp } from '../shared/api/useHttp';
 import { useFormat, useLanguage, useT } from '../shared/i18n/I18nProvider';
 import { messages } from './messages';
 import { getEffectiveParticipantMax } from './bookingCapacity';
+import { SignInLink } from '../shared/auth/SignInLink';
 import { offersForPackage, usePublicWorkshopPrograms } from '../features/loyalty-promotion/publicOffers';
+import { quotedAutoDiscountLabel } from './autoDiscount';
+import { requoteAfterChange } from './requoteAfterChange';
 import './figmaPublicShell.css';
+import './workshopCheckout.css';
 
 function formatDate(date) {
   const year = date.getFullYear();
@@ -39,7 +42,7 @@ function formatDate(date) {
   return `${year}-${month}-${day}`;
 }
 
-const BOOKING_ERROR_CODES = new Set(["INSUFFICIENT_CAPACITY","CART_HOLD_REJECTED","PACKAGE_SELECTION_INVALID","PACKAGE_NOT_PUBLISHED","PACKAGE_NOT_AVAILABLE_AT_LOCATION","QUOTE_EXPIRED","DEPENDENCY_UNAVAILABLE","CART_BENEFITS_NEED_A_MEMBER","SALES_PAUSED","IDEMPOTENCY_CONFLICT"]);
+const BOOKING_ERROR_CODES = new Set(["INSUFFICIENT_CAPACITY","CART_LINE_UNAVAILABLE","CART_HOLD_REJECTED","PACKAGE_SELECTION_INVALID","PACKAGE_NOT_PUBLISHED","PACKAGE_NOT_AVAILABLE_AT_LOCATION","QUOTE_EXPIRED","QUOTE_CHANGED","DEPENDENCY_UNAVAILABLE","CART_BENEFITS_NEED_A_MEMBER","SALES_PAUSED","IDEMPOTENCY_CONFLICT","QUOTE_ALREADY_ACCEPTED","NETWORK_ERROR"]);
 
 // The message is a dictionary key (translated when shown) unless the server sent its own text.
 const describeBookingError = error => {
@@ -48,6 +51,8 @@ const describeBookingError = error => {
   return {
     code: error?.code || 'CLIENT_ERROR',
     messageKey: known ? `booking.err.${error.code}` : (text ? null : 'booking.err.default'),
+    // A known refusal says what to do; the support code only helps with an unexpected one.
+    known,
     message: text,
     correlationId: error?.correlationId || null,
   };
@@ -81,19 +86,16 @@ export function WorkshopBookingPage({ packageId }) {
   const [benefitSelection, setBenefitSelection] = useState({ choice: 'NONE', voucherCode: '', requestedPoints: '0' });
 
   // The choice made on the package detail page; this screen never edits it.
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
+  const navigate = useNavigate();
   const selection = useRef(parseSelection(searchParams)).current;
-  const { locationId, from: selectedFrom, to: selectedTo } = selection;
-  // The sessions can be swapped on this screen ("Đổi ca"); the URL follows so a refresh keeps the swap.
-  const [selectedSessionRefs, setSelectedSessionRefs] = useState(selection.sessionReferences);
-  const [changingSessions, setChangingSessions] = useState(false);
-  const skipRequote = useRef(true);
+  const { locationId, from: selectedFrom, to: selectedTo, sessionReferences: selectedSessionRefs } = selection;
   const participantCount = selection.participantCount;
   const today = new Date();
-  const nextTwoWeeks = new Date();
-  nextTwoWeeks.setDate(today.getDate() + 14);
+  const defaultEndDate = new Date();
+  defaultEndDate.setDate(today.getDate() + 4);
   const from = selectedFrom || formatDate(today);
-  const to = selectedTo || formatDate(nextTwoWeeks);
+  const to = selectedTo || formatDate(defaultEndDate);
   const [locations, setLocations] = useState([]);
   // FR-056: the branch list the server answered (only branches where the Package is sold); the URL branch is checked against it.
   const [locationsReady, setLocationsReady] = useState(false);
@@ -106,6 +108,7 @@ export function WorkshopBookingPage({ packageId }) {
   const [sessionsError, setSessionsError] = useState(null);
   const autoQuoted = useRef(false);
   const userPicked = useRef(false);
+  const quoteRun = useRef(0);
 
   // Quote ("Đặt ngay"), confirmation and the created group
   const [quote, setQuote] = useState(null);
@@ -117,10 +120,7 @@ export function WorkshopBookingPage({ packageId }) {
   const [failingCode, setFailingCode] = useState(null);
   const [group, setGroup] = useState(null);
   const [validationErrors, setValidationErrors] = useState({});
-  const [cartCount, setCartCount] = useState(() => cartLineCount());
   const confirmKey = useRef(null);
-
-  useEffect(() => subscribeToCart(lines => setCartCount(lines.length)), []);
 
   useEffect(() => {
     if (authStatus !== 'signed-in') {
@@ -196,6 +196,7 @@ export function WorkshopBookingPage({ packageId }) {
 
   // A quote stops matching the choices as soon as anything in the cart line changes.
   const invalidateQuote = () => {
+    quoteRun.current += 1; // a quote still on its way answers for the old choice
     setQuote(null);
     setQuoteError(null);
     setConfirmError(null);
@@ -277,6 +278,8 @@ export function WorkshopBookingPage({ packageId }) {
       return;
     }
     setValidationErrors({});
+    const run = ++quoteRun.current;
+    const current = () => run === quoteRun.current;
     setQuoting(true);
     setQuoteError(null);
     setConfirmError(null);
@@ -288,8 +291,9 @@ export function WorkshopBookingPage({ packageId }) {
         benefitSelection: bookingMode === 'MEMBER' ? (selectionOverride || benefitSelection) : undefined,
         authorization: authorization || undefined,
       });
-      setQuote(result);
+      if (current()) setQuote(result);
     } catch (error) {
+      if (!current()) return;
       setQuote(null);
       if (isEmailNotVerifiedError(error)) {
         openVerificationRequiredNotice({ accountId: profile?.id });
@@ -297,7 +301,7 @@ export function WorkshopBookingPage({ packageId }) {
       }
       setQuoteError(describeBookingError(error));
     } finally {
-      setQuoting(false);
+      if (current()) setQuoting(false);
     }
   };
 
@@ -330,6 +334,8 @@ export function WorkshopBookingPage({ packageId }) {
       return;
     }
     setValidationErrors({});
+    const run = ++quoteRun.current;
+    const current = () => run === quoteRun.current;
     setQuoting(true);
     setQuoteError(null);
     setConfirmError(null);
@@ -363,10 +369,11 @@ export function WorkshopBookingPage({ packageId }) {
           } catch { /* refused by the quote: not a candidate */ }
         }
       }
-      if (userPicked.current) return;
+      if (userPicked.current || !current()) return;
       if (bookingMode === 'MEMBER') setBenefitSelection(best.selection);
       setQuote(best.result);
     } catch (error) {
+      if (!current()) return;
       setQuote(null);
       if (isEmailNotVerifiedError(error)) {
         openVerificationRequiredNotice({ accountId: profile?.id });
@@ -374,28 +381,9 @@ export function WorkshopBookingPage({ packageId }) {
       }
       setQuoteError(describeBookingError(error));
     } finally {
-      setQuoting(false);
+      if (current()) setQuoting(false);
     }
   };
-
-  const swapSession = (index, reference) => {
-    if (!reference || reference === selectedSessionRefs[index]) { setChangingSessions(false); return; }
-    const next = selectedSessionRefs.map((current, position) => (position === index ? reference : current));
-    setSelectedSessionRefs(next);
-    setChangingSessions(false);
-    invalidateQuote();
-    setValidationErrors({});
-    const params = new URLSearchParams(searchParams);
-    params.delete('session');
-    next.forEach(item => params.append('session', item));
-    setSearchParams(params, { replace: true });
-  };
-
-  // A swapped session changes the amounts, so the quote is asked again at once (the first quote is the automatic pick).
-  useEffect(() => {
-    if (skipRequote.current) { skipRequote.current = false; return; }
-    if (autoQuoted.current) bookNow();
-  }, [selectedSessionRefs]);
 
   const vouchersReady = bookingMode !== 'MEMBER' || (vouchersLoaded.saved && vouchersLoaded.offers);
   const memberUnverified = bookingMode === 'MEMBER' && profile?.emailVerified === false;
@@ -405,6 +393,24 @@ export function WorkshopBookingPage({ packageId }) {
     autoQuoted.current = true;
     autoPickAndQuote();
   }, [pkg, identityKnown, loadingSessions, vouchersReady, memberUnverified]);
+
+  /** FR-031: shows the new amounts in place of the changed quote; the customer reviews them and confirms again. */
+  const replaceChangedQuote = async () => {
+    try {
+      const authorization = await memberAuthorization();
+      const next = await requoteAfterChange(selection => quoteWorkshopCart({
+        lines: [lineForCart()],
+        benefitSelection: selection,
+        authorization: authorization || undefined,
+      }), bookingMode === 'MEMBER' ? benefitSelection : undefined);
+      userPicked.current = true;
+      if (next.selection) setBenefitSelection(next.selection);
+      setQuote(next.result);
+    } catch (error) {
+      setQuote(null);
+      setQuoteError(describeBookingError(error));
+    }
+  };
 
   const confirmQuote = async () => {
     if (bookingMode === 'MEMBER') {
@@ -437,44 +443,53 @@ export function WorkshopBookingPage({ packageId }) {
       setGroup(created);
       invalidatePendingPayments();
       setQuote(null);
-      // The cart this booking came from is gone (FR-045).
-      clearCart();
+      // "Đặt ngay" books its one line without the cart (FR-045), so whatever is in the cart stays there.
     } catch (error) {
       const lines = failingLinesOf(error);
       if (lines.length > 0) { setFailingLines(lines); setFailingCode(error?.code || null); }
-      confirmKey.current = null;
+      // No answer came back, so the booking may exist: trying again with the same key returns it instead of a second one.
+      if (Number(error?.status) !== 0) confirmKey.current = null;
       if (isEmailNotVerifiedError(error)) {
         openVerificationRequiredNotice({ accountId: profile?.id });
         return;
       }
       setConfirmError(describeBookingError(error));
+      if (error?.code === 'QUOTE_CHANGED') await replaceChangedQuote();
     } finally {
       setConfirming(false);
     }
   };
 
-  // "Đổi ca" goes back to the detail page with the same choice so nothing has to be picked again.
+  // "← Quay lại chọn lịch và số vé" goes back to the detail page with the same choice so nothing has to be picked again.
   const changeChoiceHref = `/workshops/${packageId}?${searchParams.toString()}`;
+  // FR-031: a refused hold held nothing; the one line is fixed on the package page (another session or fewer tickets).
+  const refusedLabel = () => [
+    quote?.lines?.[0]?.packageName,
+    ...sessionsOfChoice.map(session => (session ? formatSessionWindow(session.scheduledStart, session.scheduledEnd, language) : '')),
+  ].filter(Boolean).join(', ');
 
   if (loadingPkg) {
     return (
-      <main className="public-page figma-public-page">
-        <p className="eyebrow">{t('booking.eyebrow')}</p>
-        <div className="empty-state"><p>{t('booking.loading')}</p></div>
+      <main className="wkc-page">
+        <div className="wkc-col-full">
+          <div className="wkc-state-box" role="status" aria-live="polite">
+            <div className="wkc-spinner" aria-hidden="true" />
+            <p>{t('booking.loading')}</p>
+          </div>
+        </div>
       </main>
     );
   }
 
   if (pkgError || !pkg) {
     return (
-      <main className="public-page figma-public-page">
-        <p className="eyebrow">{t('booking.eyebrow')}</p>
-        <div className="empty-state">
-          <p className="status" style={{ color: '#b00', borderColor: '#b00' }}>
-            {pkgError ? showProblem(pkgError) : t('booking.pkgGone')}
-          </p>
-          <div style={{ marginTop: '20px' }}>
-            <a href="/workshops" className="button outline">{t('booking.backToList')}</a>
+      <main className="wkc-page">
+        <div className="wkc-col-full">
+          <div className="wkc-state-box" role="alert">
+            <p className="wkc-error-text">
+              {pkgError ? showProblem(pkgError) : t('booking.pkgGone')}
+            </p>
+            <Link to="/workshops" className="wkc-btn-outline">{t('booking.backToList')}</Link>
           </div>
         </div>
       </main>
@@ -487,18 +502,19 @@ export function WorkshopBookingPage({ packageId }) {
     || (locationsReady && locations.length > 0 && locationId && !locations.some(item => Number(item.id) === Number(locationId)));
   if (!group && (soldNowhere || branchNotSold)) {
     return (
-      <main className="public-page figma-public-page">
-        <p className="eyebrow">{t('booking.eyebrowPay')}</p>
-        <h1>{pkg.name}</h1>
-        <div className="empty-state">
-          <p role="status">
-            {soldNowhere
-              ? t('booking.soldNowhere')
-              : t('booking.branchNotSold')}
-          </p>
-          {!soldNowhere && (
-            <p style={{ marginTop: '12px' }}><a className="button primary" href={`/workshops/${pkg.packageId ?? packageId}`}>{t('booking.otherBranch')}</a></p>
-          )}
+      <main className="wkc-page">
+        <div className="wkc-col-full">
+          <h1 className="wkc-title">{pkg.name}</h1>
+          <div className="wkc-state-box" style={{ marginTop: '16px' }}>
+            <p role="status">
+              {soldNowhere
+                ? t('booking.soldNowhere')
+                : t('booking.branchNotSold')}
+            </p>
+            {!soldNowhere && (
+              <Link className="wkc-btn-dark" to={`/workshops/${pkg.packageId ?? packageId}`}>{t('booking.otherBranch')}</Link>
+            )}
+          </div>
         </div>
       </main>
     );
@@ -511,175 +527,143 @@ export function WorkshopBookingPage({ packageId }) {
 
   if (group) {
     return (
-      <main className="public-page figma-public-page">
-        <GroupResultHeading group={group} />
-        <GroupDetailCard group={group} authorization={cardIdentity.authorization} proof={cardIdentity.proof} allowRecipientChange={false} onRefresh={refreshGroup} allowManualRefresh={false} />
-        <GroupAutoRefresh onRefresh={refreshGroup} groupStatus={group.groupStatus} />
+      <main className="wkc-page">
+        <div className="wkc-col-full">
+          <GroupResultHeading group={group} />
+          <GroupDetailCard group={group} authorization={cardIdentity.authorization} proof={cardIdentity.proof} allowRecipientChange={false} onRefresh={refreshGroup} allowManualRefresh={false} />
+          <GroupAutoRefresh onRefresh={refreshGroup} groupStatus={group.groupStatus} />
+        </div>
       </main>
     );
   }
 
+  const branchName = locations.find(item => Number(item.id) === Number(locationId))?.name || '';
+
   return (
-    <main className="public-page figma-public-page">
-      <div style={{ marginBottom: '16px', display: 'flex', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
-        <Link to={changeChoiceHref} className="text-link">{t('booking.back')}</Link>
-        <Link className="text-link" to="/workshop-booking/cart">{t('booking.cartLink', { count: cartCount })}</Link>
-      </div>
+    <main className="wkc-page">
+      {/* DIV 1: Back link + H1 Checkout */}
+      <header className="wkc-div1">
+        <Link to={changeChoiceHref} className="wkc-back-link">{t('booking.back')}</Link>
+        <h1 className="wkc-title">{t('booking.checkoutTitle')}</h1>
+      </header>
 
-      <p className="eyebrow">{t('booking.eyebrowPay')}</p>
-      <h1>{pkg.name}</h1>
-      <p className="lead">
-        {t('booking.lead')}
-      </p>
-
-      <div role="status" style={{ margin: '20px 0', padding: '12px 16px', border: '1px solid #dcdfe6', background: '#f8fafc', color: '#002967' }}>
-        {authStatus === 'loading' || profileLoading
-          ? t('booking.who.loading')
-          : bookingMode === 'MEMBER'
-            ? t('booking.who.member')
-            : bookingMode === 'GUEST'
-              ? t('booking.who.guest')
-              : t('booking.who.unknown')}
-        {profileError && authStatus === 'signed-in' && (
-          <small style={{ display: 'block', color: '#8a4b00', marginTop: '4px' }}>
-            {t('booking.profileError')}
-          </small>
-        )}
-      </div>
-
-      {authStatus === 'signed-in' && bookingMode === null && (
-        <div className="workspace-card" style={{ border: '2px solid #b00', background: '#fff5f5', marginBottom: '24px', padding: '20px' }}>
-          <strong style={{ color: '#b00' }}>{t('booking.cannotVerifyTitle')}</strong>
-          <p style={{ margin: '8px 0 0' }}>{t('booking.cannotVerifyBody')}</p>
+      {authStatus === 'signed-in' && bookingMode === null && !profileLoading && (
+        <div className="wkc-card" style={{ borderColor: '#b91c1c', background: '#fff5f5' }}>
+          <strong className="wkc-error-text">{t('booking.cannotVerifyTitle')}</strong>
+          <p style={{ margin: 0 }}>{t('booking.cannotVerifyBody')}</p>
         </div>
       )}
 
       <fieldset
         disabled={authStatus === 'loading' || profileLoading || bookingMode === null}
-        style={{ border: 0, padding: 0, margin: 0, minInlineSize: 0 }}
+        className="wkc-col-full"
+        style={{ border: 0, padding: 0, margin: 0, minInlineSize: 0, display: 'grid', gridTemplateColumns: 'repeat(12, minmax(0, 1fr))', rowGap: '24px' }}
       >
-        <section id="workshop-sessions-section" className="workspace-card" style={{ scrollMarginTop: '32px' }}>
-          <div className="card-head">
-            <div>
-              <h2>{t('booking.sec1')}</h2>
-              <p className="muted" style={{ margin: '4px 0 0' }}>
-                {locations.find(item => Number(item.id) === Number(locationId))?.name || ''}
-              </p>
-            </div>
-            {selectedSessionRefs.length > 0 && sessions.length > 0 && (
-              <button type="button" className="text-link" onClick={() => setChangingSessions(value => !value)}>
-                {changingSessions ? t('booking.cancel') : t('booking.changeSession')}
-              </button>
+        {/* DIV 2: Confirmed sessions (read-only) */}
+        <section id="workshop-sessions-section" className="wkc-card">
+          <h2 className="wkc-h2">{t('booking.sec1')}</h2>
+
+          <div className="wkc-session-meta">
+            {branchName && (
+              <span><strong>{t('booking.branchLabel')}</strong> {branchName}</span>
             )}
+            <span><strong>{t('booking.qtyLabel')}</strong> {participantCount}</span>
           </div>
 
-          {loadingSessions && <p className="muted">{t('booking.loadingSessions')}</p>}
-          {sessionsError && !loadingSessions && <p role="alert" style={{ color: '#b00' }}>{showProblem(sessionsError)}</p>}
+          {loadingSessions && <p className="muted" style={{ margin: 0 }}>{t('booking.loadingSessions')}</p>}
+          {sessionsError && !loadingSessions && <p role="alert" className="wkc-error-text" style={{ margin: 0 }}>{showProblem(sessionsError)}</p>}
+
           {selectedSessionRefs.length === 0 && (
-            <div className="empty-state">
+            <div className="wkc-state-box">
               <p>{t('booking.noSession')}</p>
-              <p style={{ marginTop: '12px' }}><a className="button primary" href={`/workshops/${pkg.packageId}`}>{t('booking.pick')}</a></p>
+              <Link className="wkc-btn-dark" to={`/workshops/${pkg.packageId}`}>{t('booking.pick')}</Link>
             </div>
           )}
+
           {selectedSessionRefs.length > 0 && (
-            <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: '8px' }}>
+            <ul className="wkc-session-list">
               {selectedSessionRefs.map((reference, index) => {
                 const session = sessionsOfChoice[index];
                 return (
-                  <li key={reference} style={{ padding: '12px 16px', border: '1px solid #dcdfe6', background: '#fafafa' }}>
-                    {changingSessions ? (
-                      <select
-                        aria-label={t('booking.swapAria', { n: index + 1 })}
-                        value={reference}
-                        onChange={event => swapSession(index, event.target.value)}
-                        style={{ width: '100%' }}
-                      >
-                        {sessions
-                          .filter(item => item.sessionReference === reference
-                            || (item.customerSelectable && Number(item.remainingCapacity) >= 1
-                              && !selectedSessionRefs.includes(item.sessionReference)))
-                          .map(item => {
-                            const fits = item.sessionReference === reference || Number(item.remainingCapacity) >= Number(participantCount);
-                            return (
-                              <option key={item.sessionReference} value={item.sessionReference} disabled={!fits}>
-                                {t('booking.optionText', { window: formatSessionWindow(item.scheduledStart, item.scheduledEnd, language), left: item.remainingCapacity, notEnough: fits ? '' : t('booking.notEnough') })}
-                              </option>
-                            );
-                          })}
-                      </select>
-                    ) : (
-                      <>
-                        {session?.locationName && <small style={{ display: 'block', color: '#002967' }}>{session.locationName}</small>}
-                        <strong>{session ? formatSessionWindow(session.scheduledStart, session.scheduledEnd, language) : reference}</strong>
-                      </>
-                    )}
+                  <li key={reference} className="wkc-session-item">
+                    {session?.locationName && <small className="wkc-session-branch">{session.locationName}</small>}
+                    <strong>{session ? formatSessionWindow(session.scheduledStart, session.scheduledEnd, language) : reference}</strong>
                   </li>
                 );
               })}
             </ul>
           )}
+
           {validationErrors.sessions && (
-            <p role="alert" style={{ color: '#b00', fontSize: '14px', margin: '12px 0 0' }}>
-              {showProblem(validationErrors.sessions)} <Link className="text-link" to={changeChoiceHref}>{t('booking.changeSession')}</Link>
+            <p role="alert" className="wkc-error-text" style={{ margin: 0, fontSize: '14px' }}>
+              {showProblem(validationErrors.sessions)} <Link className="text-link" to={changeChoiceHref}>{t('booking.back')}</Link>
             </p>
           )}
         </section>
 
-        {bookingMode === 'MEMBER' && (
-          <section id="member-benefits-section" className="workspace-card" style={{ marginTop: '24px', scrollMarginTop: '32px' }}>
-            <div className="card-head" style={{ marginBottom: '16px' }}>
-              <div>
-                <h2 style={{ margin: 0 }}>{t('booking.sec2')}</h2>
-                <p className="muted" style={{ margin: '4px 0 0', fontSize: '13px' }}>
-                  {t('booking.benefitsHint')}
-                </p>
-              </div>
+        {/* DIV 3: Offers & Reward Points (shown for both Guest & Member) */}
+        <section id="member-benefits-section" className="wkc-card">
+          <h2 className="wkc-h2">{t('booking.sec2')}</h2>
+          {bookingMode === 'MEMBER' ? (
+            <div className="wkc-benefits-wrap">
+              <CartBenefitPicker
+                selection={benefitSelection}
+                onChange={changeBenefitSelection}
+                savedVouchers={savedVouchers}
+                offers={workshopOffers}
+                packageIds={[packageId]}
+                account={loyaltyAccount}
+                quote={quote}
+                autoDiscountName={quotedAutoDiscountLabel(quote, publicPrograms, format)}
+                pending={quoting || confirming}
+                breakdown="savings"
+              />
             </div>
-            <CartBenefitPicker
-              selection={benefitSelection}
-              onChange={changeBenefitSelection}
-              savedVouchers={savedVouchers}
-              offers={workshopOffers}
-              packageIds={[packageId]}
-              account={loyaltyAccount}
-              quote={quote}
-              pending={quoting || confirming}
-            />
-          </section>
-        )}
-
-        {(quoteError || quoting) && (
-        <section className="workspace-card" style={{ marginTop: '24px' }}>
-          {quoteError && !quoting && (
-            <div className="actions" style={{ marginTop: '12px' }}>
-              <button type="button" className="button outline" onClick={() => bookNow()} disabled={confirming}>
-                {t('booking.requote')}
-              </button>
-            </div>
-          )}
-          {quoting && <p role="status" className="muted" style={{ marginTop: '12px' }}>{t('booking.quoting')}</p>}
-          {quoteError && (
-            <div role="alert" style={{ marginTop: '12px', color: '#b00' }}>
-              <strong>{quoteError.code}</strong>
-              <p style={{ margin: '4px 0 0' }}>{quoteError.messageKey ? t(quoteError.messageKey) : quoteError.message}</p>
-              {quoteError.correlationId && (
-                <p className="muted" style={{ fontSize: '12px', margin: 0 }}>{t('quote.correlation', { id: quoteError.correlationId })}</p>
-              )}
+          ) : (
+            <div className="wkc-guest-box">
+              <span>{t('booking.guestBenefitsPrompt')}</span>
+              <SignInLink className="wkc-btn-dark">{t('booking.signInBenefits')}</SignInLink>
             </div>
           )}
         </section>
-        )}
 
-        {(!quote && !quoting && !quoteError && memberUnverified) && (
-          <section className="workspace-card" style={{ marginTop: '24px' }}>
-            <button type="button" className="button primary" onClick={() => bookNow()} disabled={confirming}>
-              {t('booking.requote')}
-            </button>
+        {(quoteError || quoting) && (
+          <section className="wkc-card">
+            {quoting && <p role="status" className="muted" style={{ margin: 0 }}>{t('booking.quoting')}</p>}
+            {quoteError && !quoting && (
+              <>
+                <div role="alert" className="wkc-error-text">
+                  <strong>{t('quote.cannotQuote')}</strong>
+                  <p style={{ margin: '4px 0 0' }}>{quoteError.messageKey ? t(quoteError.messageKey) : quoteError.message}</p>
+                  {quoteError.correlationId && (
+                    <p className="muted" style={{ fontSize: '12px', margin: 0 }}>{t('quote.correlation', { id: quoteError.correlationId })}</p>
+                  )}
+                </div>
+                <div>
+                  <button type="button" className="wkc-btn-outline" onClick={() => bookNow()} disabled={confirming}>
+                    {t('booking.requote')}
+                  </button>
+                </div>
+              </>
+            )}
           </section>
         )}
 
+        {(!quote && !quoting && !quoteError && memberUnverified) && (
+          <section className="wkc-card">
+            <div>
+              <button type="button" className="wkc-btn-dark" onClick={() => bookNow()} disabled={confirming}>
+                {t('booking.requote')}
+              </button>
+            </div>
+          </section>
+        )}
+
+        {/* DIV 4: Confirm tickets, Totals & Contact */}
         <CartQuotePanel
           quote={quote}
+          autoDiscountName={quotedAutoDiscountLabel(quote, publicPrograms, format)}
+          voucherName={benefitSelection.choice === 'VOUCHER' ? voucherNameOf(benefitSelection.voucherCode, savedVouchers, workshopOffers) : ''}
           contact={contact}
           onContactChange={setContact}
           onConfirm={confirmQuote}
@@ -688,6 +672,8 @@ export function WorkshopBookingPage({ packageId }) {
           validationErrors={validationErrors}
           failingLines={failingLines}
           failingCode={failingCode}
+          failingLabelOf={refusedLabel}
+          onCancel={failingLines.length > 0 ? () => navigate(changeChoiceHref) : undefined}
           packageHrefOf={() => `/workshops/${pkg.packageId ?? packageId}`}
           title={t('booking.quoteTitle')}
         />

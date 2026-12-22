@@ -1,5 +1,84 @@
 # Tech Lead Approval Record: Account Management (FE-001)
 
+## Revision R-INT-ROLE — 2026-12-14 Internal Provisioning Out-of-Scope Role Validation (`T144`)
+
+**Decision state:** **APPROVED FOR SCOPED IMPLEMENTATION of `T144`**. **Approved by (Tech Lead):** **Phan Sơn**. **Approval date:** `2026-12-14`. **Authority/evidence:** explicit Tech Lead instruction in this specification session on `2026-12-14` (“kiểm tra lại nốt nếu ko còn vấn đề thì approve - Phan Sơn”) after resolving `400 VALIDATION_ERROR`, no Account audit (`FR-023` malformed-input boundary), Spring MVC `@Valid`/deserialization order before `verifyAdmin()`, and optional/`null` `fieldErrors` on `HttpMessageNotReadableException`. Does not assert backend code or runtime tests are complete yet.
+
+**Approved revision and paths:**
+- `ppswbs-spec/features/001-account-management/contracts/account-management.openapi.yaml` (`InternalProvisionableRole` enum `[STAFF, MANAGER]`, `InternalAccountCreateRequest.role`, `'400'` contract on `/api/v1/internal-accounts` and `/api/v1/admin/accounts/internal`, updated 2026-12-14)
+- `ppswbs-spec/features/001-account-management/spec.md` (`FR-048` and Edge Cases for out-of-scope/invalid role rejection, updated 2026-12-14)
+- `ppswbs-spec/features/001-account-management/design/workflows.md` (`WF-03` step 1 & failure branch 4, updated 2026-12-14)
+- `ppswbs-spec/features/001-account-management/design/revision-2026-11-24.md` (typed error outcomes, updated 2026-12-14)
+- `ppswbs-spec/features/001-account-management/tasks.md` (`Phase 23`, `T144`, updated 2026-12-14)
+- `ppswbs-spec/features/001-account-management/verification.md` (`V-04` marked `PARTIAL (T144 PENDING)` until `T144` evidence is recorded, updated 2026-12-14)
+
+**Approved scope:**
+- Restrict `POST /api/v1/internal-accounts` and `POST /api/v1/admin/accounts/internal` request role to `InternalProvisionableRole` (`STAFF`, `MANAGER` only).
+- Reject any role outside `{STAFF, MANAGER}` (`MEMBER`, `ADMIN`, retired `CARRIER`, unknown string, empty string, or `null`) at request validation/deserialization with `400 VALIDATION_ERROR` (handling `HttpMessageNotReadableException` in `AccountExceptionHandler` with optional/`null` `fieldErrors`, instead of `500 INTERNAL_ERROR`), keeping default Spring MVC `@Valid`/deserialization order before `verifyAdmin()` (`403`).
+- Guarantee zero idempotency, Location, Firebase, Account, invitation, or Account audit side effects, and verify via `MockMvc`/integration tests (`V-04`).
+
+---
+
+## Revision R-CAR-RET — 2026-12-13 Retirement of `CARRIER` Role (Migration `V237`)
+
+**Decision state:** **APPROVED FOR SCOPED IMPLEMENTATION of `T143`** (and spec/design retirement alignment with `V237`). **Approved by (Tech Lead):** **Phan Sơn**. **Approval date:** `2026-12-13`. **Authority/evidence:** explicit Tech Lead instruction in this specification session on `2026-12-13` following pre-approval review (“review nốt trước khi approve... còn ko thì approve”). Does not assert frontend cleanup `T143` or runtime tests are complete yet.
+
+**Proposed revision and paths:**
+- `ppswbs-spec/features/001-account-management/spec.md` (removed `CARRIER` from US1, US3, `FR-002`, `FR-003`, `FR-009`, `FR-011`, `FR-012`, `FR-013`, `FR-017`, `FR-019`)
+- `ppswbs-spec/features/001-account-management/plan.md` (removed `CARRIER` / `/carrier` routing; marked Revision `2026-11-20` superseded)
+- `ppswbs-spec/features/001-account-management/research.md` (marked `D-24` superseded by `V237`)
+- `ppswbs-spec/features/001-account-management/quickstart.md` (removed `/carrier` redirect and `CARRIER` route-masking step; marked `V-14` superseded)
+- `ppswbs-spec/features/001-account-management/contracts/r-inv.openapi.yaml` (removed `CARRIER` from `create-internal-account` description)
+- `ppswbs-spec/features/001-account-management/design/architecture.md` (removed `CARRIER` redirect and marked `R-CAR` boundary retired)
+- `ppswbs-spec/features/001-account-management/design/workflows.md` (removed `CARRIER` / `/carrier` routing; marked `WF-12` superseded)
+- `ppswbs-spec/features/001-account-management/design/ui-flow.md` (removed `CARRIER` actor/route-category/redirect; marked `Revision CARRIER UI` superseded)
+- `ppswbs-spec/features/001-account-management/design/revision-2026-11-24.md` (removed `CARRIER` references in R-INV provisioning/collision rules)
+- `ppswbs-spec/features/001-account-management/tasks.md` (marked `Phase 13` superseded; added `Phase 22` / `T143` for FE cleanup & `/carrier*` → `/404` verification)
+- `ppswbs-spec/features/001-account-management/verification.md` (marked `4.9 Revision R-CAR` superseded)
+
+**Handoff note for code persona (outside `ppswbs-spec` scope):**
+- Backend `V237__remove_carrier_role.sql` and `features/accountmanagement` Java sources already have `CARRIER` removed, whereas frontend `ppswbs_frontend/src/features/accountmanagement/` still retains `CARRIER` leftovers in `accountmanagement.css` (lines 827–829), `messages.profile.js` (line 140), and `tests/routeAccessGuard.test.tsx` (line 185) for cleanup under the frontend code persona.
+
+---
+
+## Revision R-SEC-SYNC — 2026-12-12 Security Filter-Chain & Public-Route Synchronization
+
+**Decision state:** **APPROVED FOR SCOPED IMPLEMENTATION of `T139`–`T142`**. **Approved by (Tech Lead):** **Phan Sơn**. **Approval date:** `2026-12-12`. **Authority/evidence:** explicit Tech Lead instruction in this specification session on `2026-12-12` following pre-approval review (“Có — cập nhật nốt 2 chi tiết vừa chốt vào T140/T141 và ghi nhận Tech Lead approval (Phan Sơn, 2026-12-12) cho R-SEC-SYNC (T139–T142) vào approval.md, gỡ nhãn DRAFT ở tasks.md Phase 21”). Does not assert production code or runtime tests are complete yet.
+
+**Approved revision and paths:**
+- `ppswbs-spec/features/001-account-management/plan.md` (`R-SEC-SYNC` architecture/structure update, updated 2026-12-12)
+- `ppswbs-spec/features/001-account-management/design/architecture.md` (`IntegrationSecurityConfiguration` and `facade/PublicEndpointPolicy`, updated 2026-12-12)
+- `ppswbs-spec/features/001-account-management/design/workflows.md` (`WF-01` `R-SEC-SYNC` admission split, updated 2026-12-12)
+- `ppswbs-spec/features/001-account-management/tasks.md` (`Phase 21`, `T139`–`T142`, updated 2026-12-12)
+
+**Approved scope:**
+- Isolate pure server-to-server callbacks (`POST /api/v1/integrations/ghtk/shipment-updates` and `GET /api/v1/integrations/payments/vnpay/events`) into `configuration/IntegrationSecurityConfiguration` (`@Order(Ordered.HIGHEST_PRECEDENCE + 30)`, exact `OrRequestMatcher`, `STATELESS`, CORS/CSRF disabled, no `IdentityGateFilter`; unmapped `/api/v1/integrations/**` paths fall through to `SecurityConfiguration`).
+- Extract a pure stateless `features/accountmanagement/facade/PublicEndpointPolicy` (no `@Component`, preserving `@WebMvcTest` slices and 1-way `configuration -> accountmanagement.facade` dependency) using exact `AntPathRequestMatcher`s directly on `HttpServletRequest` for `alwaysPublic` (including `/api/v1/integrations/payments/simulator/*`, `GET /api/v1/workshop-packages`, `GET /api/v1/workshop-packages/*`) vs `guestOptionalBearer` (bypass `IdentityGateFilter` only when `Authorization` header is absent) plus `OPTIONS` bypass, separate from `CatalogueSecurityConfiguration`, `LoyaltySecurityConfiguration`, and `ManagementSecurityConfiguration`.
+- Refactor `SecurityConfiguration` and `IdentityGateFilter` to consume `PublicEndpointPolicy`, remove redundant `isAiSupportMessage` special-case in `IdentityGateFilter.doFilterInternal` (preserving `?token=` handling for filtered routes), and add full `SecurityFilterChain` (`MockMvc` + `springSecurity()`) and `ModulithArchitectureTests` verification (`T142`).
+
+---
+
+## Revision R-NAD-V2 — 2026-12-11 Post-Merger Two-Level Administrative Directory
+
+**Decision state:** **APPROVED FOR SCOPED IMPLEMENTATION of `T135`–`T138`**. **Approved by (Tech Lead):** **Phan Sơn**. **Approval date:** `2026-12-11`. **Authority/evidence:** explicit Tech Lead instruction in this specification session on `2026-12-11` confirming that the JSON dataset (`local-notes/vn_provinces.json`) is finalized, FE-008 is being updated on another branch to use the new administrative directory (`VN-2026-V2`), and `R-NAD-V2` is approved. Supersedes the pre-merger 63-province `VN-2026-V1` data scope in `R-NAD`.
+
+**Approved revision and paths:**
+- `ppswbs-spec/features/001-account-management/spec.md` (`In scope`, `Decisions`, `FR-038`, `FR-041` updated to `VN-2026-V2` 34 provinces with 2-digit GSO codes `01`–`96` and nationwide communes/wards/special zones; `FR-042` deferred to migration-managed seed; `Key Entities` `Member Address` cleaned up to 2-level)
+- `ppswbs-spec/features/001-account-management/data-model.md` (`VN-2026-V2` entity descriptions and Stage 2 migration/reset decision)
+- `ppswbs-spec/features/001-account-management/design/workflows.md` (`WF-09`, `WF-10` cleaned up from 4-level `district`/`hamlet` to 2-level `provinceCode`/`communeCode`)
+- `ppswbs-spec/features/001-account-management/contracts/interfaces.md` (`MemberAddressSnapshot` aligned to 2-level fields)
+- `ppswbs-spec/features/001-account-management/quickstart.md` (`Scenario V-10` updated to 2-level `VN-2026-V2`)
+- `ppswbs-spec/features/001-account-management/verification.md` (`V-15` added for `VN-2026-V2`)
+- `ppswbs-spec/features/001-account-management/plan.md` (`Revision 2026-12-11`)
+- `ppswbs-spec/features/001-account-management/tasks.md` (`Phase 20`, `T135`–`T138`)
+
+**Approved scope & cross-feature note:**
+- Activate `VN-2026-V2` via append-only Flyway migration from the finalized JSON dataset, archive `VN-2026-V1`, and reset `member_addresses` (leaving historical FE-008 `address_snapshot_json` untouched).
+- Update `AdministrativeDivisionService` (`DEFAULT_DIRECTORY_VERSION = "VN-2026-V2"`, remove `normalizeProvinceCode`, update in-memory fallback to `01`/`79`/`48`) and remove legacy 4-level aliases/fallbacks (`/api/v1/addresses/districts`, `/api/v1/addresses/wards`, FE `provinceId`/`wardId`).
+- FE-008 is being updated independently on another branch to align with `VN-2026-V2`.
+
+---
+
 ## Revision R-EVG — 2026-11-30 Email Verification Gate Expansion & Registration Reminder
 
 **Decision state:** **APPROVED FOR SCOPED IMPLEMENTATION of `T131`–`T134`**. **Approved by (Tech Lead):** **Phan Sơn**. **Approval date:** `2026-11-30`. **Authority/evidence:** explicit Tech Lead instruction in this specification session (“Approve & cập nhật approval.md + gỡ nhãn DRAFT/PENDING tại đây”). Does not alter open external/verification gates (`T047`, `T116`, `T117`, `T124`, `T130`) and does not claim production code or runtime tests are complete yet.
@@ -47,7 +126,7 @@
 
 ---
 
-## Revision R-404 — Browser route masking and five-role baseline
+## Revision R-404 — Browser route masking and five-role baseline *(CARRIER role superseded 2026-12-13 — Migration `V237`)*
 
 **Revision date**: 2026-11-20
 **Approved by (Tech Lead)**: **Phan Sơn**
@@ -66,7 +145,7 @@ This approval covers:
 
 ---
 
-## Revision R-CAR — CARRIER (GHTK) account and demo fixture
+## Revision R-CAR — CARRIER (GHTK) account and demo fixture *(Superseded 2026-12-13 — Migration `V237`)*
 
 **Revision date**: 2026-11-20
 **Approved by (Tech Lead)**: **Phan Sơn**

@@ -13,7 +13,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
-import java.util.List;
 
 /**
  * 003.1 FR-010f / T144 (decided 2026-11-16, F14). Verified money for a group whose amount or currency does not match

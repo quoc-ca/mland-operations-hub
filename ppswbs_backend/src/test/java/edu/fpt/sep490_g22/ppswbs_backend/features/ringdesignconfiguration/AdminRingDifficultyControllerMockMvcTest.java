@@ -85,8 +85,6 @@ class AdminRingDifficultyControllerMockMvcTest {
                         .mediumMax("6.0000")
                         .hardMax("9.0000")
                         .veryHardMax("11.0000")
-                        .waxAbove("9.0000")
-                        .silverClayGemstonesAbove(5)
                         .build())
                 .build();
     }

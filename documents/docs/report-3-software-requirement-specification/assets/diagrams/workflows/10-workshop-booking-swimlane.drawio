@@ -112,7 +112,7 @@
         <mxCell id="n_e2" parent="1" style="ellipse;html=1;shape=endState;fillColor=#222222;strokeColor=#222222;" value="" vertex="1">
           <mxGeometry height="30" width="30" x="464" y="1647" as="geometry" />
         </mxCell>
-        <mxCell id="n_note" parent="1" style="shape=note;whiteSpace=wrap;html=1;fontSize=11;size=14;" value="Payment received after the hold expired:&lt;br&gt;the System re-confirms if all conditions&lt;br&gt;hold, otherwise a Manager reviews&lt;br&gt;(re-confirm or refund)." vertex="1">
+        <mxCell id="n_note" parent="1" style="shape=note;whiteSpace=wrap;html=1;fontSize=11;size=14;" value="Payment received after the hold expired:&lt;br&gt;the System re-confirms the booking if all&lt;br&gt;conditions hold, otherwise it opens a&lt;br&gt;100% bank refund automatically." vertex="1">
           <mxGeometry height="90" width="250" x="1354" y="1172" as="geometry" />
         </mxCell>
         <mxCell id="e_0" edge="1" parent="1" source="n_s" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=classic;exitX=0.5;exitY=1;exitDx=0;exitDy=0;exitPerimeter=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;entryPerimeter=0;" target="n_browse">

@@ -23,7 +23,9 @@ export const adminRingDifficultyMessages = {
     'groups.SHAPE': 'Điểm dáng đai nhẫn (Shape)',
     'groups.GEMSTONE': 'Điểm đá quý (Gemstone)',
     'groups.ATTACHMENT': 'Điểm chi tiết gắn thêm (Attachment)',
-    'groups.coefficients': 'Hệ số khắc & ảnh laser',
+    'groups.PROFILE_3D': 'Điểm mặt cắt đai 3D (Profile 3D)',
+    'groups.TEXTURE_3D': 'Điểm bề mặt đai 3D (Texture 3D)',
+    'groups.coefficients': 'Hệ số khắc, ảnh laser & đa phần 3D',
     'groups.thresholds': 'Ngưỡng phân loại & gợi ý workshop',
 
     'table.reference': 'Mã tham chiếu',
@@ -36,6 +38,7 @@ export const adminRingDifficultyMessages = {
 
     'field.engravingBonus': 'Hệ số khắc chữ/ký tự chuẩn (1 lần)',
     'field.customImageBonusPerImage': 'Hệ số mỗi ảnh khắc laser',
+    'field.multiSectorBonus': 'Hệ số cộng thêm mỗi phần 3D khác biệt',
     'field.easyMax': 'Ngưỡng tối đa Dễ (EASY)',
     'field.mediumMax': 'Ngưỡng tối đa Trung bình (MEDIUM)',
     'field.hardMax': 'Ngưỡng tối đa Khó (HARD)',
@@ -147,7 +150,9 @@ export const adminRingDifficultyMessages = {
     'groups.SHAPE': 'Shape Scores',
     'groups.GEMSTONE': 'Gemstone Scores',
     'groups.ATTACHMENT': 'Attachment Scores',
-    'groups.coefficients': 'Engraving & Image Coefficients',
+    'groups.PROFILE_3D': '3D Profile Scores',
+    'groups.TEXTURE_3D': '3D Texture Scores',
+    'groups.coefficients': 'Engraving, Image & 3D Multi-Sector Coefficients',
     'groups.thresholds': 'Difficulty & Recommendation Thresholds',
 
     'table.reference': 'Reference',
@@ -160,6 +165,7 @@ export const adminRingDifficultyMessages = {
 
     'field.engravingBonus': 'Standard engraving bonus (one-time)',
     'field.customImageBonusPerImage': 'Custom laser image bonus (per image)',
+    'field.multiSectorBonus': 'Bonus per extra distinct 3D sector',
     'field.easyMax': 'Easy max cutoff (EASY)',
     'field.mediumMax': 'Medium max cutoff (MEDIUM)',
     'field.hardMax': 'Hard max cutoff (HARD)',

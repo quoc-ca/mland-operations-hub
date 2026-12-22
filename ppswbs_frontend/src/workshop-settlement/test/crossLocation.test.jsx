@@ -5,6 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { fakeSession, json, mockFetch, renderRoutes } from '../../test/render';
 import { settlementRoutes } from '../routes';
 import { PROFILE, asRole, useFreshRole } from './helpers';
+import { pickerGrid, slotLabels, slotOf } from '../../test/sessionPicker';
 
 vi.mock('../../shared/auth/RouteAccessGuard', () => import('../../test/passThroughGuard'));
 
@@ -46,9 +47,9 @@ async function verifyBuyer(user) {
 
 async function pickTarget(user) {
   await user.type(await screen.findByLabelText('Ticket code to change'), 'TK-1');
-  await user.click(screen.getByRole('button', { name: 'Show sessions' }));
-  await waitFor(() => expect(document.querySelector('select[name^="to-"]')).toBeTruthy());
-  return (await screen.findAllByRole('combobox')).find(item => item.getAttribute('name') === 'to-TK-1');
+  await user.keyboard('{Enter}');
+  await waitFor(() => expect(document.querySelector('[data-picker^="to-"]')).toBeTruthy());
+  return pickerGrid('to-TK-1');
 }
 
 describe('Staff ticket change across locations', () => {
@@ -57,11 +58,15 @@ describe('Staff ticket change across locations', () => {
     const user = userEvent.setup();
     renderRoutes(settlementRoutes, { language: 'en', path: '/settlement/ticket-actions?tab=change' });
     const select = await pickTarget(user);
-    const texts = Array.from(select.options).filter(option => option.value).map(option => option.textContent);
-    expect(texts[0]).toMatch(/^Mland Hà Nội – .*3 seats left · 2 changes left$/);
-    expect(texts[1]).toMatch(/^Location 22 – .*5 seats left · 1 change left$/);
+    // The grid shows one branch at a time; the branch list names every location, a missing name by its reference.
+    const branch = document.querySelector('select[name="to-TK-1-branch"]');
+    expect(Array.from(branch.options).map(option => option.textContent)).toEqual(['Mland Hà Nội', 'Location 22']);
+    expect(slotLabels(select)).toEqual([expect.stringMatching(/^Mland Hà Nội – .* · 3 seats left$/)]);
+    await user.selectOptions(branch, 'ref:22');
+    const other = slotLabels(pickerGrid('to-TK-1'));
+    expect(other).toEqual([expect.stringMatching(/^Location 22 – .* · 5 seats left · this session takes one more change only$/)]);
     // A different location never raises a Manager note (FR-059).
-    expect(texts.join(' ')).not.toMatch(/Manager/);
+    expect(other.join(' ')).not.toMatch(/Manager/);
   });
 
   it('lists the target location of a ticket added to the change', async () => {
@@ -69,9 +74,9 @@ describe('Staff ticket change across locations', () => {
     const user = userEvent.setup();
     renderRoutes(settlementRoutes, { language: 'en', path: '/settlement/ticket-actions?tab=change' });
     const select = await pickTarget(user);
-    await user.selectOptions(select, HN);
-    await user.click(screen.getByRole('button', { name: 'Add ticket to the change' }));
-    expect(await screen.findByText(/TK-1: one session moved to Mland Hà Nội/)).toBeInTheDocument();
+    await user.click(slotOf(select, HN));
+    await user.click(screen.getByRole('button', { name: 'Add another ticket to change together' }));
+    expect(await screen.findByText(/TK-1: one session will move to Mland Hà Nội/)).toBeInTheDocument();
   });
 
   it('shows each session of a pair with its location, seats and changes left', async () => {
@@ -90,11 +95,13 @@ describe('Staff ticket change across locations', () => {
     const user = userEvent.setup();
     renderRoutes(settlementRoutes, { language: 'en', path: '/settlement/ticket-actions?tab=change' });
     await user.type(await screen.findByLabelText('Ticket code to change'), 'TK-1');
-    await user.click(screen.getByRole('button', { name: 'Show sessions' }));
+    await user.keyboard('{Enter}');
     await user.click(await screen.findByRole('radio', { name: /Both sessions together/ }));
-    const pair = (await screen.findAllByRole('combobox')).find(item => item.getAttribute('name') === 'pair-TK-1');
-    const label = Array.from(pair.options).find(option => option.value).textContent;
-    expect(label).toMatch(/Mland Hà Nội – .*\(3 seats left, 2 changes left\) → Mland Hà Nội – .*\(5 seats left, 1 change left\)/);
+    // First the new first session, then the second sessions that pair with it.
+    await waitFor(() => expect(pickerGrid('pair-first-TK-1')).toBeTruthy());
+    expect(slotLabels(pickerGrid('pair-first-TK-1'))).toEqual([expect.stringMatching(/^Mland Hà Nội – .* · 3 seats left$/)]);
+    await user.click(slotOf(pickerGrid('pair-first-TK-1'), HN));
+    expect(slotLabels(pickerGrid('pair-TK-1'))).toEqual([expect.stringMatching(/^Mland Hà Nội – .* · 5 seats left · this session takes one more change only$/)]);
   });
 
   it.each([
@@ -110,15 +117,15 @@ describe('Staff ticket change across locations', () => {
     const user = userEvent.setup();
     renderRoutes(settlementRoutes, { language: 'en', path: '/settlement/ticket-actions?tab=change' });
     const select = await pickTarget(user);
-    await user.selectOptions(select, HN);
-    await user.click(screen.getByRole('button', { name: 'Add ticket to the change' }));
+    await user.click(slotOf(select, HN));
+    await user.click(screen.getByRole('button', { name: 'Add another ticket to change together' }));
     await user.type(screen.getByLabelText('Reason (required)'), 'counter');
     await user.type(screen.getByLabelText('Booking code'), 'GRP-1');
     await verifyBuyer(user);
     await user.click(screen.getByRole('button', { name: 'Change tickets' }));
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent(text);
-    expect(alert).toHaveTextContent(code);
+    expect(alert).not.toHaveTextContent(code); // an explained refusal does not show the raw code
     expect(alert).toHaveTextContent('c-9');
   });
 });
@@ -138,9 +145,11 @@ describe('Mland remedy across locations', () => {
     const user = userEvent.setup();
     renderRoutes(settlementRoutes, { language: 'en', path: '/workshop-tickets/TK-1/remedy' });
     const radios = await screen.findAllByRole('radio');
-    expect(screen.getByText(/^Mland Hà Nội – /)).toBeInTheDocument();
+    await user.click(radios[1]); // radios[0] is the refund; radios[1] opens the calendar of sessions
+    expect(screen.getByRole('button', { name: '09:00, 26/11/2026' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Send my answer' })).toBeDisabled(); // no session chosen yet
+    await user.click(screen.getByRole('button', { name: '09:00, 25/11/2026 · Mland Hà Nội' }));
     expect(screen.queryByText(/null/)).toBeNull();
-    await user.click(radios[1]); // radios[0] is the refund
     await user.click(screen.getByRole('button', { name: 'Send my answer' }));
     expect(within(screen.getByRole('dialog')).getByText(/moves to the chosen session at Mland Hà Nội\./)).toBeInTheDocument();
   });
@@ -231,5 +240,16 @@ describe('Manager: add-ons sold at the previous location', () => {
     await open(user);
     expect(await screen.findByText(/could not be loaded/)).toBeInTheDocument();
     expect(screen.getAllByText('450,000 ₫').length).toBeGreaterThan(0);
+  });
+});
+
+describe('Opening a late-arrival change from the session roster', () => {
+  it('preselects the late-arrival type and loads the ticket given in the link', async () => {
+    const calls = mockFetch({ [PROFILE]: asRole('STAFF'), 'GET /api/v1/workshop-tickets/TK-1/change-options': json(200, { ...OPTIONS, type: 'LATE_ARRIVAL' }) });
+    renderRoutes(settlementRoutes, { language: 'en', path: '/settlement/ticket-actions?tab=change&type=LATE_ARRIVAL&ticket=TK-1' });
+
+    expect(await screen.findByRole('heading', { name: 'TK-1' })).toBeInTheDocument();
+    expect(screen.getByDisplayValue('Late arrival')).toBeInTheDocument();
+    await waitFor(() => expect(calls.some(call => call.path.includes('/workshop-tickets/TK-1/change-options'))).toBe(true));
   });
 });

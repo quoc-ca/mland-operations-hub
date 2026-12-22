@@ -1,7 +1,5 @@
 ## 17. External API Inventory
 
-The system uses 9 external interfaces. Section I.5.2 External API Inventory specifies each interface's URL, purpose, caller and authentication; this table is the summary.
-
 ::: {.docx-table width="100%" columns="12%,30%,28%,30%" repeat-header="false"}
 
 | API ID | Interface | Caller | Auth |
@@ -15,5 +13,7 @@ The system uses 9 external interfaces. Section I.5.2 External API Inventory spec
 | API-07 | Cloudinary image upload and delete | Mland system | Signed with Cloudinary API secret |
 | API-08 | Mland SMTP Mail Gateway | Mland system | SMTP account over STARTTLS |
 | API-09 | Firebase Authentication | Browser and Mland system | Firebase ID token; service account on the server |
+| API-10 | GHTK shipment creation, status query and cancellation | Mland system | GHTK partner token |
+| API-11 | GHTK shipment status notification | GHTK | Server secret in the URL |
 
 :::

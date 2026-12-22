@@ -1,29 +1,14 @@
 # II. Detailed Code Design
 
-This section is organised by the approved V1 business features. Each feature subsection provides one class-diagram placeholder and three or four main sequence-diagram placeholders. The diagram assets are maintained in the project's Drive design pack and injected by the document generator; the placeholders are the stable report references.
+This part designs the code of the four key business flows of Report 3. Each flow has a class diagram of the main classes involved and one sequence diagram for each key step. Each sequence diagram names the use case it implements, so a step can be followed from the business flow to the code.
 
-The current implementation status is intentionally mixed: some modules have implemented backend/frontend slices, while other boundaries remain contract-aligned or verification-pending. A diagram placeholder does not by itself mean that a feature is production-complete. Feature-004 is the human-reviewed Member design-request flow; Basic AI text support is documented separately from it. Feature-012 is Member-persisted ring configuration with Guest public preview, and it no longer attaches a design to a workshop booking.
+::: {.docx-table width="100%" columns="30%,70%" repeat-header="false"}
 
-The current self-designed-ring journey is intentionally explicit in the detailed diagrams: after a Member saves and evaluates a design, the system presents an advisory workshop recommendation while keeping other workshop discovery actions visible. The Member may follow the recommended workshop path or use the design idea as a reference for a Feature-004 custom-manufacturing request. The second path continues through human review, quote approval and one full payment before the custom product is purchased. Saving or evaluating a design never creates a booking, ticket, quote, payment or order by itself.
+| Business flow | Sequence diagrams |
+| --- | --- |
+| BF-01 Workshop Booking | Book and pay a workshop · Check in participants · Collect the ticket balance |
+| BF-02 Order Management & Purchasing | Add a ring to the cart · Place a retail order · Pay by VNPay · Pay in cash at the counter · Deliver by branch Staff |
+| BF-03 Personalized Design & Verification | Submit a design request · Review the request · Revise after clarification · Approve the quote · Pay in full · Fulfil the custom order |
+| BF-04 Ring Design Evaluation and Workshop Recommendation | Configure and save a design · Evaluate the design and recommend a workshop |
 
-The feature subsections are:
-
-- FE-01 Account Management
-- FE-02 Product Management
-- FE-03 Workshop Management
-- FE-04 Design Request and Human Review
-- FE-05 Personalized Design and Custom Manufacturing
-- FE-06 Loyalty and Promotion Management
-- FE-07 Notification Management
-- FE-08 Order Management and Fulfilment
-- FE-09 Administrative Parameters
-- FE-10 Manager Dashboard
-- FE-11 Review Management
-- FE-12 Workshop Ring Design Configuration
-- FE-13 Staff Consultation Chat
-
-### Diagram readability rules
-
-All detailed diagrams must use a compact page width, larger text and clear orthogonal routing. A relationship must not pass through a node, label or unrelated entity. No more than two relationships may cross the same relationship line; if the limit is exceeded, the diagram must be reorganised or split into at most three diagrams. Cross-feature links should use a labelled facade or external-reference node rather than multiple long crossing arrows.
-
-
+:::

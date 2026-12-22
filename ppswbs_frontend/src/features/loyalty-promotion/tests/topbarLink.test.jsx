@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { describe, expect, it } from 'vitest';
@@ -23,16 +23,55 @@ async function openMenuAs(role) {
   await userEvent.setup().click(await screen.findByRole('button', { name: /Tùy chọn tài khoản/ }));
 }
 
-describe('T119 promotion management link in the top bar', () => {
-  it('is shown to a Manager', async () => {
+describe('T119 work portal & profile links in the top bar user menu', () => {
+  it('shows only work home (/manager/dashboard) and profile (/profile) to a Manager', async () => {
     await openMenuAs('MANAGER');
-    expect(await screen.findByRole('menuitem', { name: /Chương trình ưu đãi/ })).toHaveAttribute('href', '/promotion-management/programs');
+    expect(await screen.findByRole('menuitem', { name: /Cổng công việc/ })).toHaveAttribute('href', '/manager/dashboard');
+    expect(screen.getByRole('menuitem', { name: /Hồ sơ cá nhân/ })).toHaveAttribute('href', '/profile');
+    expect(screen.queryByRole('menuitem', { name: /Chương trình ưu đãi/ })).toBeNull();
   });
 
-  it('is not shown to an Admin, nor is product management (002 route masking: STAFF/MANAGER only)', async () => {
+  it('shows only work home (/admin/accounts) and profile (/profile) to an Admin', async () => {
     await openMenuAs('ADMIN');
-    expect(await screen.findByRole('menuitem', { name: /Tài khoản|tài khoản/ })).toBeInTheDocument();
+    expect(await screen.findByRole('menuitem', { name: /Cổng công việc/ })).toHaveAttribute('href', '/admin/accounts');
+    expect(screen.getByRole('menuitem', { name: /Hồ sơ cá nhân/ })).toHaveAttribute('href', '/profile');
     expect(screen.queryByRole('menuitem', { name: /Quản trị Sản phẩm/ })).toBeNull();
     expect(screen.queryByRole('menuitem', { name: /Chương trình ưu đãi/ })).toBeNull();
+  });
+
+  it('shows all member menu links with Google Icons inside the tablet/phone drawer', async () => {
+    signInAs('MEMBER');
+    mockFetch({
+      'GET /api/v1/accounts/me/profile': json(200, { role: 'MEMBER', fullName: 'Khách Hàng' }),
+      'GET /api/v1/members/me/loyalty-accounts/current': json(200, { availablePoints: 120 }),
+    });
+    const router = createMemoryRouter([{ path: '/', element: <MainTopbar /> }], { initialEntries: ['/'] });
+    render(
+      <I18nProvider initialLanguage="vi">
+        <AuthProvider source={fakeSession()}><RouterProvider router={router} /></AuthProvider>
+      </I18nProvider>,
+    );
+
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /Mở menu điều hướng/ }));
+
+    const drawer = document.getElementById('main-topbar-mobile-drawer');
+    expect(drawer).toBeTruthy();
+
+    const expectedHrefs = [
+      '/profile',
+      '/my/designs',
+      '/account/my-custom-orders',
+      '/member/orders',
+      '/me/loyalty',
+      '/me/saved-vouchers',
+    ];
+    for (const href of expectedHrefs) {
+      const link = Array.from(drawer.querySelectorAll('a')).find((a) => a.getAttribute('href') === href);
+      expect(link).toBeTruthy();
+      expect(link.querySelector('.material-symbols-outlined')).toBeTruthy();
+    }
+
+    expect(within(drawer).getByText(/120 pts/)).toBeInTheDocument();
   });
 });

@@ -142,12 +142,14 @@ public class HumanReviewIT {
                                 {
                                   "decision": "ACCEPTED",
                                   "designVersion": 1,
+                                  "quotedAmount": 1800000,
+                                  "quoteValidityHours": 48,
                                   "reason": "Thiết kế nhẫn bạc trơn đạt yêu cầu kỹ thuật và phù hợp với quy trình chế tác."
                                 }
                                 """))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.reviewStatus").value("ACCEPTED"))
-                .andExpect(jsonPath("$.nextAction").value("DESIGN_ACCEPTED"));
+                .andExpect(jsonPath("$.reviewStatus").value("QUOTE_PENDING"))
+                .andExpect(jsonPath("$.nextAction").value("AWAITING_MANAGER_APPROVAL"));
     }
 
     @Test
@@ -159,16 +161,18 @@ public class HumanReviewIT {
                                 {
                                   "decision": "ACCEPTED",
                                   "designVersion": 1,
+                                  "quotedAmount": 4500000,
+                                  "quoteValidityHours": 72,
                                   "reason": "Nhân viên phê duyệt"
                                 }
                                 """))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.reviewStatus").value("ACCEPTED"))
-                .andExpect(jsonPath("$.nextAction").value("DESIGN_ACCEPTED"));
+                .andExpect(jsonPath("$.reviewStatus").value("QUOTE_PENDING"))
+                .andExpect(jsonPath("$.nextAction").value("AWAITING_MANAGER_APPROVAL"));
     }
 
     @Test
-    void whenManagerReviewsHighValueRequest_thenSuccess() throws Exception {
+    void whenManagerAttemptsDirectDecision_thenForbidden() throws Exception {
         mockMvc.perform(post("/api/v1/design-review-requests/" + highValueRequestId + "/decisions")
                         .header("Authorization", "Bearer token-manager-01")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -176,12 +180,12 @@ public class HumanReviewIT {
                                 {
                                   "decision": "ACCEPTED",
                                   "designVersion": 1,
-                                  "reason": "Quản lý đã phê duyệt mẫu sáp đúc cao cấp."
+                                  "quotedAmount": 4500000,
+                                  "reason": "Quản lý không thể trực tiếp thẩm duyệt DR theo quy trình 4 mắt."
                                 }
                                 """))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.reviewStatus").value("ACCEPTED"))
-                .andExpect(jsonPath("$.nextAction").value("DESIGN_ACCEPTED"));
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("REVIEW_NOT_AUTHORIZED"));
     }
 
     @Test
@@ -211,6 +215,8 @@ public class HumanReviewIT {
                                 {
                                   "decision": "ACCEPTED",
                                   "designVersion": 1,
+                                  "quotedAmount": 1800000,
+                                  "quoteValidityHours": 48,
                                   "reason": "Phiên bản cũ"
                                 }
                                 """))
@@ -220,7 +226,7 @@ public class HumanReviewIT {
 
     @Test
     void whenStaffPreparesQuote_andManagerApprovesQuote_thenSuccess() throws Exception {
-        // 1. Staff approves design request first
+        // 1. Staff accepts and creates initial quote proposal atomically -> DR moves to QUOTE_PENDING
         mockMvc.perform(post("/api/v1/design-review-requests/" + lowValueRequestId + "/decisions")
                         .header("Authorization", "Bearer token-staff-01")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -228,37 +234,24 @@ public class HumanReviewIT {
                                 {
                                   "decision": "ACCEPTED",
                                   "designVersion": 1,
+                                  "quotedAmount": 15000000,
+                                  "quoteValidityHours": 48,
                                   "reason": "Mẫu nhẫn đạt tiêu chuẩn gia công"
                                 }
                                 """))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.reviewStatus").value("ACCEPTED"));
+                .andExpect(jsonPath("$.reviewStatus").value("QUOTE_PENDING"))
+                .andExpect(jsonPath("$.quoteReference").isNotEmpty());
 
-        // 2. Staff prepares quote
-        mockMvc.perform(post("/api/v1/custom-design-requests/" + lowValueRequestId + "/quote")
-                        .header("Authorization", "Bearer token-staff-01")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {
-                                  "totalAmount": "15000000",
-                                  "currency": "VND",
-                                  "quoteExpiresAt": "2026-12-01T00:00:00Z",
-                                  "managerReason": "Bạc 925 đính đá sapphire"
-                                }
-                                """))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.quoteReference").isNotEmpty())
-                .andExpect(jsonPath("$.status").value("QUOTE_PENDING"))
-                .andExpect(jsonPath("$.approvedByManager").value(false));
-
-        // 3. Manager gets quote
+        // 2. Manager gets quote
         mockMvc.perform(get("/api/v1/custom-design-requests/" + lowValueRequestId + "/quote")
                         .header("Authorization", "Bearer token-manager-01"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalAmount").value("15000000"))
-                .andExpect(jsonPath("$.status").value("QUOTE_PENDING"));
+                .andExpect(jsonPath("$.status").value("QUOTE_PENDING"))
+                .andExpect(jsonPath("$.approvedByManager").value(false));
 
-        // 4. Staff attempts to approve quote -> 403 Forbidden
+        // 3. Staff attempts to approve quote -> 403 Forbidden
         mockMvc.perform(post("/api/v1/custom-design-requests/" + lowValueRequestId + "/quote/approve")
                         .header("Authorization", "Bearer token-staff-01")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -270,7 +263,7 @@ public class HumanReviewIT {
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("REVIEW_NOT_AUTHORIZED"));
 
-        // 5. Manager approves quote -> 200 OK
+        // 4. Manager approves quote -> 200 OK, quote QUOTE_READY and DR transitions to ACCEPTED
         mockMvc.perform(post("/api/v1/custom-design-requests/" + lowValueRequestId + "/quote/approve")
                         .header("Authorization", "Bearer token-manager-01")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -285,7 +278,8 @@ public class HumanReviewIT {
     }
 
     @Test
-    void whenDecidingWithoutExplanation_thenReturns400BadRequest() throws Exception {
+    void whenDecidingWithoutRequiredInputs_thenReturns400BadRequest() throws Exception {
+        // ACCEPTED without quotedAmount -> 400 QUOTE_AMOUNT_INVALID
         mockMvc.perform(post("/api/v1/design-review-requests/" + lowValueRequestId + "/decisions")
                         .header("Authorization", "Bearer token-staff-01")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -297,6 +291,20 @@ public class HumanReviewIT {
                                 }
                                 """))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+                .andExpect(jsonPath("$.code").value("QUOTE_AMOUNT_INVALID"));
+
+        // REJECTED without explanation -> 400 DESIGN_REVIEW_REASON_REQUIRED
+        mockMvc.perform(post("/api/v1/design-review-requests/" + lowValueRequestId + "/decisions")
+                        .header("Authorization", "Bearer token-staff-01")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "decision": "REJECTED",
+                                  "designVersion": 1,
+                                  "reason": "   "
+                                }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("DESIGN_REVIEW_REASON_REQUIRED"));
     }
 }

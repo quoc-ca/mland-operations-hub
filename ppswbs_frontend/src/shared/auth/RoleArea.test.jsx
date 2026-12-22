@@ -18,7 +18,7 @@ const routes = [
 describe('MemberOnly', () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it.each(['STAFF', 'MANAGER', 'ADMIN', 'CARRIER'])('replaces %s to /404', async role => {
+  it.each(['STAFF', 'MANAGER', 'ADMIN'])('replaces %s to /404', async role => {
     signInAs(role);
     mockFetch({});
     renderRoutes(routes, { path: '/member-page', session: fakeSession() });

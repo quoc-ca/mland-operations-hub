@@ -1,9 +1,9 @@
 # Feature Specification: FE-007 Notification Management
 
 **Date created**: 2026-11-06
-**Date updated**: 2026-11-30
-**Last updated by**: Phan Sơn
-**Status**: Historical V1 baseline plus R-INV invitation extension approved for scoped implementation on 2026-11-25; FE-004 transactional email extension approved for scoped implementation on 2026-11-30 (T046–T047). See `approval.md`.
+**Date updated**: 2026-12-21
+**Last updated by**: Hồ Hoàng Quốc
+**Status**: Historical V1 baseline plus R-INV invitation extension approved for scoped implementation on 2026-11-25; FE-004 transactional email extension approved for scoped implementation on 2026-11-30 (T046–T047); template maintenance extension (FR-039–FR-041, T048–T052) approved by Hồ Hoàng Quốc on 2026-12-21. See `approval.md`.
 **Input**: Consolidated technical decisions and architecture baseline for transactional email management.
 
 ## User Scenarios & Testing
@@ -31,7 +31,7 @@ An Admin or Manager manages the presentation and lifecycle of globally shared, p
 
 ### Route masking synchronization (2026-11-20)
 
-The current browser routes `/admin/notifications/*` have the explicit shared allowlist `ADMIN` and `MANAGER`, matching this feature's approved operational capability. Therefore the `/admin` prefix is not a general authorization rule. `MEMBER`, `STAFF`, and `CARRIER` direct navigation is replaced to `/404` before page requests; an eventual neutral route rename requires a separate compatibility decision. Server-side Admin/Manager distinctions, including Admin-only `UNKNOWN_OUTCOME` resend, remain enforced per action.
+The current browser routes `/admin/notifications/*` have the explicit shared allowlist `ADMIN` and `MANAGER`, matching this feature's approved operational capability. Therefore the `/admin` prefix is not a general authorization rule. `MEMBER` and `STAFF` direct navigation is replaced to `/404` before page requests; an eventual neutral route rename requires a separate compatibility decision. Server-side Admin/Manager distinctions, including Admin-only `UNKNOWN_OUTCOME` resend, remain enforced per action.
 
 **Why this priority**: The dashboard must control the content customers see while business features remain the authority for the event and data.
 
@@ -157,6 +157,23 @@ This extension uses FE-007's general transactional delivery and retry rules, not
 2. Each committed Staff rejection or clarification decision with a valid Member account email, active template and complete snapshot creates one corresponding request with its Member-visible reason; an internal Manager quote rejection creates none.
 3. A missing/invalid template, recipient or safe link records an operational failure without rolling back DR/CO state; definite SMTP failure follows the three-attempt general policy, and uncertain outcome does not retry automatically. No email is generated solely because payment expiry is approaching.
 
+### Template maintenance extension (approved 2026-12-21)
+
+Adds three template-maintenance actions to User Story 2 on `/admin/notifications/templates/:code`, compared against common transactional-email tools (draft discard, test send, revert to default). Actors and scope are unchanged: `ADMIN` and `MANAGER` at global scope (FR-009, FR-027), checked server-side. `EXTERNAL` (Firebase-managed) templates remain read-only (FR-002) and reject all three actions. No action creates a template code, changes the allowlist, or activates a version.
+
+- **FR-039 (Delete draft)**: An Admin or Manager MAY permanently delete a template version only when it is `DRAFT`, has never been activated (`activatedAt` is empty), and no notification request references it. Any other version (`ACTIVE`, `DEACTIVATED`, once activated, or referenced) MUST be refused with a typed conflict and left unchanged (FR-008). The deletion and its template-audit record (actor, role, template code, version number, time) MUST commit in one transaction. Version numbers are not reused: the next draft keeps counting from the highest number ever recorded for that template, so a deleted number never reappears with different content.
+- **FR-040 (Test send)**: An Admin or Manager MAY send one test email rendered from any existing version of a non-external template, including a draft, with sample data supplied by the dashboard (the same safe fixtures as preview, FR-021). The only recipient is the login email of the signed-in Account as resolved server-side; the request MUST NOT accept a recipient address. The subject MUST be prefixed `[GỬI THỬ] `. A test send MUST NOT create a notification request, rendition, delivery attempt, or entry in the delivery log, and MUST NOT be retried automatically. Each test send writes a template-audit record with actor, role, template code, version number, masked recipient, outcome (`SENT` or `FAILED`) and time, but never the rendered content or sample data. The system MUST allow at most 10 test sends per Account in any rolling 60-minute window (failed sends count) and refuse further requests with HTTP 429 until the window frees up. For `INTERNAL_ACCOUNT_INVITATION`, the setup-URL sentinel is sent as-is; no FE-001 link is ever materialized for a test send. Missing SMTP configuration or a provider failure returns a typed failure; nothing else changes.
+- **FR-041 (Restore default)**: An Admin or Manager MAY restore the system default of a non-external template. The system default is version 1 when that version was created by the system seed (`createdBy = system`). Restoring creates a new `DRAFT` version with the next version number whose subject, HTML and plain text copy version 1; it never activates anything, changes the active version, or edits version 1. The user activates the restored draft through the normal activation flow (FR-009). A template whose version 1 is missing or was not created by the system MUST be refused with a typed conflict. The new draft and a template-audit record (actor, role, template code, new version number, source version 1) MUST commit in one transaction.
+
+**Template maintenance acceptance scenarios:**
+
+1. **Given** a never-activated, unreferenced draft v3, **when** an Admin or Manager deletes it, **then** v3 disappears from the version history, a template-audit record names the actor, and the next new draft is v4.
+2. **Given** an `ACTIVE` or `DEACTIVATED` version, or a draft referenced by a request, **when** deletion is requested, **then** the system refuses it with a conflict and the version is unchanged.
+3. **Given** a draft and the preview sample data, **when** the signed-in Manager clicks test send, **then** one email with subject prefix `[GỬI THỬ] ` goes only to that Manager's login email; the delivery log has no new request and one template-audit record is written.
+4. **Given** an Account that made 10 test sends in the last 60 minutes, **when** it requests another, **then** the system answers 429 and sends nothing.
+5. **Given** a template whose active version is v4 and whose v1 was seeded by the system, **when** an Admin restores the default, **then** a new draft v5 with v1's content appears, v4 stays active, and new requests keep using v4 until v5 is activated.
+6. **Given** an `EXTERNAL` template, or a non-Admin/Manager actor, **when** any of the three actions is requested, **then** the system refuses it and changes nothing.
+
 ### Key Entities
 
 - **Template Definition**: A registered transactional email type, its ownership, allowed placeholders, and lifecycle eligibility.
@@ -166,6 +183,7 @@ This extension uses FE-007's general transactional delivery and retry rules, not
 - **Delivery Attempt**: One recorded SMTP attempt, including safe timing, outcome category, and provider evidence reference where available.
 - **Operational Failure**: A safe record that explains why a deliverable request could not be created or completed without changing the source business result.
 - **Operational Audit Record**: An actor, reason, state change, and correlation record for resend, cancellation, credential redelivery, or duplicate-risk acceptance.
+- **Template Audit Record**: An actor, role, template code, version number, action (`DRAFT_DELETED`, `TEST_SENT`, `DEFAULT_RESTORED`), safe outcome and time for a template-maintenance action (FR-039–FR-041). It holds no rendered content, sample data or unmasked address and follows the FR-026 retention baseline.
 - **Tombstone**: The minimized retained delivery record after sensitive request data has been scrubbed.
 
 ## Success Criteria
@@ -209,3 +227,13 @@ This extension uses FE-007's general transactional delivery and retry rules, not
 - Q: Does idempotency apply to resend/redelivery? → A: No. FR-006 protects only original requests; eligible resend and redelivery actions may create multiple derived requests.
 - Q: What does `original_request_id` mean for a derived request? → A: It always references the root/original request, including when an operator acts on a previously derived request. No `parent_request_id` is introduced in V1.
 - Q: Is a separate client-operation idempotency mechanism needed? → A: No. V1 does not introduce an `Idempotency-Key` contract or an operation table for manual resend/redelivery.
+
+### Session 2026-12-21
+
+Decision owner and approver for this session: Hồ Hoàng Quốc.
+
+- Q: Which template-maintenance actions are added to User Story 2? → A: Delete draft, test send and restore default (FR-039–FR-041). Creating a template code and deleting a template definition stay out of scope.
+- Q: Delete a draft softly or permanently? → A: Permanently, only for a never-activated draft that no request references, with a template-audit record. FR-008 still protects active, once-activated and referenced versions.
+- Q: Who may receive a test send? → A: Only the login email of the signed-in Admin/Manager, resolved by the server; the request carries no recipient. Test sends create no notification request and do not appear in the delivery log.
+- Q: Rate limit for test send? → A: At most 10 per Account per rolling 60 minutes, failed sends included; HTTP 429 beyond that.
+- Q: What does restore default do? → A: Creates a new draft that copies the system-seeded version 1; the user still activates it. Not available for `EXTERNAL` templates.

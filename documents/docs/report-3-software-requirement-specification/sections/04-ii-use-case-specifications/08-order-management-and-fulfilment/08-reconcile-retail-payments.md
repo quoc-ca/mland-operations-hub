@@ -1,9 +1,5 @@
 ### 8.8 UC-67 Reconcile Retail Payments
 
-#### UC Name
-
-UC-67 Reconcile Retail Payments
-
 #### Primary Actors
 
 Manager
@@ -41,7 +37,7 @@ As a Manager, I want to review the retail payments that need manual reconciliati
 
 ***Step 3.1 Manager Views Daily Retail Cash***
 
-1. The Manager selects the Tiền mặt theo ngày tab.
+1. The Manager selects the Daily cash tab.
 2. The Manager selects a branch and a business date.
 3. The system checks that the branch is one of the Manager's branches.
 4. The system shows the number of collections, the total applied amount and each collection with time, order, amount and Staff.
@@ -60,7 +56,7 @@ As a Manager, I want to review the retail payments that need manual reconciliati
 ***Step 3.4 Data Cannot Be Loaded***
 
 1. The system informs the Manager that the data could not be loaded (MSG05).
-2. The Manager selects Làm mới.
+2. The Manager selects Refresh.
 3. The use case continues at step 3.
 
 ***Step 3.5 Branch Is Outside the Manager's Branches***

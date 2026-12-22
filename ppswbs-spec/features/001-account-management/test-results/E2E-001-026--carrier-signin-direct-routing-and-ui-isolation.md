@@ -20,6 +20,8 @@ cleanup:
   method: none-fixture-seed-retained
 ---
 
+> **[SUPERSEDED / ARCHIVED — 2026-12-13]** Role `CARRIER` và cổng `/carrier*` đã bị loại bỏ hoàn toàn ở Migration `V237__remove_carrier_role.sql` (chỉ giữ làm bằng chứng lịch sử).
+
 # E2E-001-026: Đăng nhập tài khoản CARRIER — Điều hướng tức thì tới /carrier, cô lập Topbar và loại trừ dữ liệu Member
 
 **Created**: 2026-11-20  

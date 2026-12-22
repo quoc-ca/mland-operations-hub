@@ -47,7 +47,7 @@ const transitionBlockedReason = (current, target, t) => {
   return t('ses.trans.unreachable');
 };
 /**
- * Why a state change was refused, in words anyone can act on. The server's English detail is matched by what it says;
+ * Why a state change was refused, in words anyone can act on. The server sends a closed `reason` (English wording is only a fallback);
  * the code and correlation stay visible under the text for whoever investigates.
  */
 export function transitionProblemText(error, target, language = 'vi') {
@@ -57,18 +57,28 @@ export function transitionProblemText(error, target, language = 'vi') {
   if (error.code === 'LOCATION_SCOPE_DENIED' || /outside .*scope/i.test(detail)) {
     return t('ses.problem.locationScope');
   }
+  // The server sends a closed `reason`; the English wording is only a fallback for an older server.
+  const reason = error.reason || '';
   if (error.status === 403) {
-    if (/not assigned/i.test(detail)) return t('ses.problem.notAssigned');
-    if (/only a manager/i.test(detail) || target === 'PUBLISHED' || target === 'SALES_PAUSED') return t('ses.problem.managerOnly');
-    if (/staff member in the session location/i.test(detail) || target === 'IN_PROGRESS') return t('ses.problem.startOnly');
+    if (reason === 'NOT_ASSIGNED' || /not assigned/i.test(detail)) return t('ses.problem.notAssigned');
+    if (reason === 'MANAGER_ONLY' || /only a manager/i.test(detail) || target === 'PUBLISHED' || target === 'SALES_PAUSED') return t('ses.problem.managerOnly');
+    if (reason === 'START_STAFF_ONLY' || /staff member in the session location/i.test(detail) || target === 'IN_PROGRESS') return t('ses.problem.startOnly');
     return t('ses.problem.forbidden');
   }
   if (error.status === 409) {
-    if (/before check-in opens/i.test(detail)) return t('ses.problem.tooEarly');
-    if (/already in state/i.test(detail)) return t('ses.problem.alreadyIn');
+    if (reason === 'TOO_EARLY' || /before check-in opens/i.test(detail)) return t('ses.problem.tooEarly');
+    if (reason === 'ALREADY_IN_STATE' || /already in state/i.test(detail)) return t('ses.problem.alreadyIn');
     return t('ses.problem.cannotMove', { state: enumLabel(messages, language, 'sessionState', target) });
   }
   return '';
+}
+
+/** The audit screen filtered to this session. It shows 7 days by default, so the link opens it a year before the session. */
+export function sessionHistoryPath(sessionId, workshopDate) {
+  const query = new URLSearchParams({ o_sessionId: sessionId });
+  const [year, rest] = [Number(String(workshopDate || '').slice(0, 4)), String(workshopDate || '').slice(4, 8)];
+  if (year && rest) query.set('o_from', `${year - 1}${rest}01T00:00`);
+  return `/operations/audit?${query}`;
 }
 
 const ROSTER_FILTERS = ['ALL', 'CHECKED_IN', 'NOT_CHECKED_IN', 'NO_SHOW'];
@@ -177,7 +187,6 @@ export default function OperationsSessionPage() {
   const [cancelReasonCode, setCancelReasonCode] = useState('INSTRUCTOR_UNAVAILABLE');
   const [cancelReasonNote, setCancelReasonNote] = useState('');
   const [assignmentAccountId, setAssignmentAccountId] = useState('');
-  const [customAccountId, setCustomAccountId] = useState(false);
   // T115: the Staff whose removal needs the Manager's confirmation (the last assignment after check-in opened).
   const [pendingLastRemoval, setPendingLastRemoval] = useState(null);
   const [confirming, setConfirming] = useState(null); // 'finalize' | 'cancel' | 'REVOKE' | 'ROTATE'
@@ -242,6 +251,10 @@ export default function OperationsSessionPage() {
   const earliestStart = session.checkInOpensAt || session.scheduledStartAt;
   const startBlockedReason = isAfterNow(earliestStart) ? t('ses.trans.tooEarly', { when: fmt.dateTime(earliestStart) }) : undefined;
   const ended = checkInOpen && Boolean(session.scheduledEndAt) && !isAfterNow(session.scheduledEndAt);
+  // FR-034/FR-044b: a late arrival moves to another session only while this one runs and has not ended; Staff or Manager.
+  // Navigation only: the ticket-actions page and the server decide.
+  const lateChangeOpen = (role === 'STAFF' || role === 'MANAGER') && session.state === 'IN_PROGRESS'
+    && !(session.scheduledEndAt && !isAfterNow(session.scheduledEndAt));
 
   async function run(action, success) {
     setMessage('');
@@ -325,7 +338,6 @@ export default function OperationsSessionPage() {
     if (result.ok) {
       setMessage(t('ses.ok.staffSaved'));
       setAssignmentAccountId('');
-      setCustomAccountId(false);
       resource.reload(); roster.reload(); return;
     }
     if (result.error?.code === 'STAFF_NOT_ELIGIBLE') {
@@ -350,12 +362,13 @@ export default function OperationsSessionPage() {
   };
 
   return <div className="wsp-workspace"><main className="wsp-main">
-    <div className="wsp-topline">{t('topline.session')} <span>· {t('authorized')}</span></div>
+    <div className="wsp-topline">{t('topline.session')}</div>
     <header className="wsp-page-heading session-hero">
       <div>
         <p className="wsp-eyebrow">{t('ses.eyebrow')}</p>
-        <h1>{session.workshopDate ? t('ses.title', { date: session.workshopDate, time: sessionTimeRange(session) ? `, ${sessionTimeRange(session)}` : '' }) : (session.slotId || session.id)}</h1>
+        <h1>{session.workshopDate ? t('ses.title', { date: session.workshopDate, time: sessionTimeRange(session) ? `, ${sessionTimeRange(session)}` : '' }) : (session.locationName || t('ses.title.fallback'))}</h1>
         <p>{session.locationName || '—'}</p>
+        {isManager && <p><Link className="button outline small" to={sessionHistoryPath(sessionId, session.workshopDate)}>{t('ses.history')}</Link></p>}
       </div>
       <span className={`ops-status large session-state session-state-${String(session.state).toLowerCase()}`}>{stateLabel(session.state)}</span>
     </header>
@@ -486,12 +499,15 @@ export default function OperationsSessionPage() {
                   // The lookup answers with the Operations code; the roster row gives the code the customer holds.
                   const row = rosterRows.find(item => item.ticketCode === ticket.ticketCode);
                   const code = row ? rosterCodes(row).ticket : ticket.ticketCode;
+                  // The roster is read again after each check-in or undo, the lookup is not, so this session's row wins.
+                  const ownSession = !ticket.sessionId || ticket.sessionId === sessionId;
+                  const attendance = (ownSession && row?.attendanceState) || ticket.attendanceState;
                   return (
                   <div key={idx} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '8px 12px', background: '#fff', borderRadius: '6px', border: '1px solid #e5e7eb', fontSize: '13px' }}>
                     <div>
                       <strong>{code}</strong>
-                      <span className={`roster-state roster-${String(ticket.attendanceState).toLowerCase()}`} style={{ marginLeft: '8px' }}>
-                        {attendanceLabel(ticket.attendanceState)}
+                      <span className={`roster-state roster-${String(attendance).toLowerCase()}`} style={{ marginLeft: '8px' }}>
+                        {attendanceLabel(attendance)}
                       </span>
                       <span style={{ marginLeft: '6px', padding: '2px 6px', borderRadius: '4px', fontSize: '11px', background: '#f3f4f6', color: '#4b5563' }}>
                         {validityLabel(ticket.validityState)}
@@ -552,16 +568,17 @@ export default function OperationsSessionPage() {
                 {visibleRosterRows.map(row => {
                   const pay = paymentBadge(folioStatuses.data?.statuses?.[rosterCodes(row).ticket], session.state, language);
                   const { change, expired } = rosterChange(role, session, row, folioStatuses.data?.statuses?.[rosterCodes(row).ticket]);
+                  // Ticking (or unticking) opens the ticket dialog, which still asks for confirmation; the row itself is not a target.
+                  const checked = row.attendanceState === 'CHECKED_IN';
+                  const tickable = row.attendanceState === 'NOT_CHECKED_IN' || Boolean(change);
                   return (
-                  // The ticket button is the keyboard way in; the rest of the row is a larger target for the same action.
-                  <div className="wsp-ledger-row roster-row roster-clickable" key={`${row.ticketCode}`}
-                    onClick={event => {
-                      // A near miss around the bill link or the change button must not open the ticket.
-                      if (event.target.closest('a')) return;
-                      if (event.target.closest('.roster-actions') && !event.target.closest('button')) return;
-                      setOpenTicket(row.ticketCode);
-                    }}>
-                    <strong title={rosterCodes(row).internal || undefined}><button type="button" className="roster-open">{rosterCodes(row).ticket}</button></strong>
+                  <div className="wsp-ledger-row roster-row" key={`${row.ticketCode}`}>
+                    <strong className="roster-ticket" title={rosterCodes(row).internal || undefined}>
+                      <input type="checkbox" className="roster-tick" checked={checked} disabled={!tickable}
+                        aria-label={t('ses.row.tickAria', { code: rosterCodes(row).ticket })}
+                        onChange={() => setOpenTicket(row.ticketCode)} />
+                      <button type="button" className="roster-open" onClick={() => setOpenTicket(row.ticketCode)}>{rosterCodes(row).ticket}</button>
+                    </strong>
                     <code>{rosterCodes(row).booking}</code>
                     <span className="roster-badges">
                       <span className={`roster-state roster-${String(row.attendanceState).toLowerCase()}`}>{attendanceLabel(row.attendanceState)}</span>
@@ -569,9 +586,16 @@ export default function OperationsSessionPage() {
                     </span>
                     <time>{row.checkedInAt ? fmt.dateTime(row.checkedInAt) : '—'}</time>
                     <span className="roster-actions">
-                      {/* The click bubbles to the row, which opens the ticket. */}
-                      {change && <button type="button" className="button outline small">{t(change === 'reverse' ? 'ses.row.undo' : 'ses.row.correct')}</button>}
+                      {change && <button type="button" className="button outline small" onClick={() => setOpenTicket(row.ticketCode)}>{t(change === 'reverse' ? 'ses.row.undo' : 'ses.row.correct')}</button>}
                       {expired && <span className="muted small">{t('ses.row.expired')}</span>}
+                      {lateChangeOpen && row.attendanceState === 'NOT_CHECKED_IN' && (
+                        <Link className="text-link roster-late"
+                          to={`/settlement/ticket-actions?tab=change&type=LATE_ARRIVAL&ticket=${encodeURIComponent(rosterCodes(row).ticket)}`}>{t('ses.row.lateChange')}</Link>
+                      )}
+                      {session.state === 'CANCELLATION_REQUESTED' && (
+                        <Link className="text-link roster-remedy"
+                          to={`/workshop-tickets/${encodeURIComponent(rosterCodes(row).ticket)}/remedy`}>{t('ses.row.remedy')}</Link>
+                      )}
                       <Link className="text-link roster-folio" to={`/settlement?ticket=${encodeURIComponent(rosterCodes(row).ticket)}`}>{t('ses.folio')}</Link>
                     </span>
                   </div>
@@ -607,35 +631,13 @@ export default function OperationsSessionPage() {
         {staffList.error && (
           <div className="notice error" role="alert">
             <p>{t('ses.staff.loadError')}</p>
-            <div className="notice-actions"><button type="button" className="button outline" onClick={staffList.reload}>{ts('retry')}</button></div>
+            <div className="notice-actions"><button type="button" className="button outline" onClick={() => { setAssignmentAccountId(''); staffList.reload(); }}>{ts('retry')}</button></div>
           </div>
         )}
         {canAssign && (
           <div className="wsp-form-grid" style={{ marginBottom: '16px' }}>
-            <label className="full-width">
-              {t('ses.staff.pick')}
-              <select
-                value={customAccountId ? '__OTHER__' : assignmentAccountId}
-                onChange={e => {
-                  if (e.target.value === '__OTHER__') {
-                    setCustomAccountId(true);
-                    setAssignmentAccountId('');
-                  } else {
-                    setCustomAccountId(false);
-                    setAssignmentAccountId(e.target.value);
-                  }
-                }}
-              >
-                <option value="">{t('ses.staff.pickOption')}</option>
-                {assignableStaff.map(s => (
-                  <option key={s.accountId} value={String(s.accountId)}>
-                    {s.fullName ? `${s.fullName} — ` : ''}{t('ses.staff.optionId', { id: s.accountId })}
-                  </option>
-                ))}
-                <option value="__OTHER__">{t('ses.staff.other')}</option>
-              </select>
-            </label>
-            {customAccountId && (
+            {/* The ID is typed only when the list of eligible Staff cannot be read. */}
+            {staffList.error ? (
               <label className="full-width">
                 {t('ses.staff.customLabel')}
                 <input
@@ -643,8 +645,19 @@ export default function OperationsSessionPage() {
                   onChange={e => setAssignmentAccountId(e.target.value)}
                   inputMode="numeric"
                   placeholder={t('ses.staff.customPlaceholder')}
-                  autoFocus
                 />
+              </label>
+            ) : (
+              <label className="full-width">
+                {t('ses.staff.pick')}
+                <select value={assignmentAccountId} onChange={e => setAssignmentAccountId(e.target.value)}>
+                  <option value="">{t('ses.staff.pickOption')}</option>
+                  {assignableStaff.map(s => (
+                    <option key={s.accountId} value={String(s.accountId)}>
+                      {s.fullName ? `${s.fullName} — ` : ''}{t('ses.staff.optionId', { id: s.accountId })}
+                    </option>
+                  ))}
+                </select>
               </label>
             )}
           </div>
@@ -674,13 +687,14 @@ export default function OperationsSessionPage() {
       </article>
       </>)}
       <details className="ops-exceptions" open={exceptionsOpen} onToggle={e => setExceptionsOpen(e.currentTarget.open)}>
-        <summary>{t('ses.exceptions')} <small>{t('ses.exceptionsHint')}</small></summary>
+        <summary>{t('ses.exceptions')} <small>{t(isManager ? 'ses.exceptionsHint' : 'ses.exceptionsHintStaff')}</small></summary>
         <div className="ops-detail-grid">
       <article className="wsp-panel">
         <div className="wsp-panel-head"><h2>{t('ses.delivery.title')}</h2></div>
         <p className="muted">{t('ses.delivery.intro')}</p>
         <div className="wsp-inline-form">
           <input
+            className="ops-resend-code"
             value={resendBookingCode}
             onChange={e => setResendBookingCode(e.target.value)}
             placeholder={t('ses.delivery.placeholder')}
@@ -725,7 +739,7 @@ export default function OperationsSessionPage() {
             </select>
           </label>
           <label className="full-width">
-            {t('ses.recovery.note', { mark: recoveryReasonCode === 'OTHER_REQUIRES_NOTE' ? '*' : t('late.noteOptional') })}
+            {t('ses.recovery.note', { mark: recoveryReasonCode === 'OTHER_REQUIRES_NOTE' ? '*' : t('ses.recovery.noteOptional') })}
             <textarea
               value={incidentNote}
               onChange={e => setIncidentNote(e.target.value)}

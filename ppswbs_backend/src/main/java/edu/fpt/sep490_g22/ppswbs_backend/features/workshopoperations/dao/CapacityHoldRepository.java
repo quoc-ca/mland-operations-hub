@@ -43,6 +43,11 @@ public interface CapacityHoldRepository extends JpaRepository<CapacityHold, Long
     @Query("SELECT COALESCE(SUM(ch.requestedTicketCount), 0) FROM CapacityHold ch WHERE ch.session.id = :sessionId AND ch.state = 'CONFIRMED'")
     int sumConfirmedHoldsForSession(@Param("sessionId") Long sessionId);
 
+    /** {@link #sumConfirmedHoldsForSession} for many sessions at once; a session without a confirmed hold has no row. */
+    @Query("SELECT ch.session.id AS sessionId, SUM(ch.requestedTicketCount) AS seats FROM CapacityHold ch "
+            + "WHERE ch.session.id IN :sessionIds AND ch.state = 'CONFIRMED' GROUP BY ch.session.id")
+    List<SessionSeatCount> sumConfirmedHoldsBySession(@Param("sessionIds") Collection<Long> sessionIds);
+
     /**
      * Locking read of a session's active and confirmed holds. Under REPEATABLE READ a plain count may come from the
      * transaction's earlier snapshot; a locking read always sees the latest committed rows (003.2 FR-030 race).

@@ -12,6 +12,8 @@ health_urls:
   - http://localhost:8080
 ---
 
+> **[PARTIALLY SUPERSEDED — 2026-12-13]** Bằng chứng chạy ngày 2026-11-26 ghi nhận cộng `147` điểm thưởng ngay sau khi thanh toán VNPay. Từ `Session 2026-12-12` (`FR-08-074` / `D-016` / `V234`), đơn trả trước **không cộng điểm lúc thanh toán** mà chỉ cộng khi đơn nhánh đạt `DELIVERED` hoặc `PICKED_UP` (và hoàn điểm nếu hủy sau thanh toán). Cần chạy lại `E2E-008-004` / `E2E-008-005`.
+
 # E2E-008-001: Dùng điểm tích lũy khi thanh toán đơn online (ST_RO_04)
 
 **Ngày tạo**: 2026-11-26

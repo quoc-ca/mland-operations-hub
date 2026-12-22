@@ -71,9 +71,15 @@ public class ExecutiveTrendService {
 
         List<String> unavailable = new ArrayList<>();
         Series current = read(locationIds, from, to, unavailable);
-        // The previous period has the same length, so a current period still running compares like for like.
-        Instant previousFrom = zoned(start.minus(1, periodUnit(period.periodType()))).toInstant();
-        Instant previousTo = previousFrom.plus(Duration.between(from, to));
+        // FR-030: the previous calendar period (the month before, the year before...). A finished period compares with
+        // the whole previous one; a period still running compares with the same elapsed time. The previous window never
+        // reaches into the current one, so months and years of different lengths neither overlap nor skip a day
+        // (review 2026-12-14: March compared Feb 1 to Mar 4 before).
+        ChronoUnit periodUnit = periodUnit(period.periodType());
+        Instant previousFrom = zoned(start.minus(1, periodUnit)).toInstant();
+        boolean finished = !to.isBefore(zoned(start.plus(1, periodUnit)).toInstant());
+        Instant previousTo = finished ? from : previousFrom.plus(Duration.between(from, to));
+        if (previousTo.isAfter(from)) previousTo = from;
         Series previous = read(locationIds, previousFrom, previousTo, new ArrayList<>());
 
         List<TrendPoint> points = new ArrayList<>();

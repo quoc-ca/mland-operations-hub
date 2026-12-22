@@ -15,12 +15,12 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.AbstractMap;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 @Service
 @RequiredArgsConstructor
@@ -33,6 +33,7 @@ public class WorkshopPackageDiscoveryService {
     private final WorkshopSessionRepository sessionRepository;
     private final WorkshopOperationsFacade operationsFacade;
     private final WorkshopPackageAvailabilityService availabilityService;
+    private final BookingWindowPolicy bookingWindowPolicy;
 
     @Transactional(readOnly = true)
     public List<CustomerSessionAvailabilityResponse> discoverSessions(Long packageId, Long locationId,
@@ -47,19 +48,26 @@ public class WorkshopPackageDiscoveryService {
             throw new WorkshopPackageNotAvailableException("Workshop Package is not sold at this location");
         }
 
-        LocalDate effectiveFrom = from != null ? from : LocalDate.now(WORKSHOP_ZONE);
+        // 003.2 FR-074: a session that started within the late booking limit is still offered.
+        BookingWindowPolicy.Window window = bookingWindowPolicy.current();
+        LocalDate effectiveFrom = from != null ? from
+                : LocalDate.ofInstant(window.now().minus(window.lateLimit()), WORKSHOP_ZONE);
         if (to != null && to.isBefore(effectiveFrom)) {
             throw new WorkshopValidationException("to must be on or after from");
         }
-        List<edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.entity.WorkshopSession> candidates = to == null
-                ? sessionRepository.findByLocationIdAndStateAndWorkshopDateGreaterThanEqualOrderByScheduledStartAtAsc(
-                        locationId, SessionState.PUBLISHED, effectiveFrom)
-                : sessionRepository.findByLocationIdAndStateAndWorkshopDateBetweenOrderByScheduledStartAtAsc(
-                        locationId, SessionState.PUBLISHED, effectiveFrom, to);
+        List<edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.entity.WorkshopSession> candidates =
+                Stream.of(SessionState.PUBLISHED, SessionState.IN_PROGRESS)
+                        .flatMap(state -> (to == null
+                                ? sessionRepository.findByLocationIdAndStateAndWorkshopDateGreaterThanEqualOrderByScheduledStartAtAsc(
+                                        locationId, state, effectiveFrom)
+                                : sessionRepository.findByLocationIdAndStateAndWorkshopDateBetweenOrderByScheduledStartAtAsc(
+                                        locationId, state, effectiveFrom, to)).stream())
+                        .toList();
 
-        Instant now = Instant.now();
         return candidates.stream()
-                .filter(session -> session.getScheduledStartAt() != null && session.getScheduledStartAt().isAfter(now))
+                .filter(window::allows)
+                .sorted(java.util.Comparator.comparing(
+                        edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.entity.WorkshopSession::getScheduledStartAt))
                 .map(session -> new AbstractMap.SimpleImmutableEntry<>(session, operationsFacade.getSaleEligibility(
                         new SaleEligibilityQuery(UUID.fromString(session.getReference())))))
                 .filter(entry -> entry.getValue() != null && entry.getValue().customerSelectable())

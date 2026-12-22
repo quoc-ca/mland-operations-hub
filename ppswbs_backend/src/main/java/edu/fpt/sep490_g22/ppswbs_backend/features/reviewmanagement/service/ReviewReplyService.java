@@ -9,7 +9,6 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.reviewmanagement.domain.Review
 import edu.fpt.sep490_g22.ppswbs_backend.features.reviewmanagement.domain.ReviewReply;
 import edu.fpt.sep490_g22.ppswbs_backend.features.reviewmanagement.dto.ReplyCommandRequest;
 import edu.fpt.sep490_g22.ppswbs_backend.features.reviewmanagement.dto.ReplyDto;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;

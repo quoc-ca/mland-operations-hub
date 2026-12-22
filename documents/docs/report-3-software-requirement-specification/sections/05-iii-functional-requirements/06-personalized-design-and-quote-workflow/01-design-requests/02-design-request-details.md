@@ -2,26 +2,24 @@
 
 ![](assets/screens/live/40-design-request-details.png)
 
-This screen allows the owning Member to:
+This screen allows Members to:
 
-- Follow the review status of one design request.
-- Read the reviewer's written explanation once the request is accepted or rejected.
-- Review the submitted description, catalogue reference and reference images, and enlarge an image.
-- Start a new design request or return to their request history.
+- View the content and review status of their design request.
+- Read the reviewer's explanation.
+- Reply to a clarification request.
 
-The screen requires sign-in; a Guest sees a sign-in prompt. The server returns only the Member's own requests; another request shows an error. Requests not yet accepted or rejected show a waiting notice.
+On the screen, they can also:
+
+- Reload the status, open the request history or create a new request.
 
 **Field Description**
 
 | Field Name | Description |
 | --- | --- |
-| Success notice | Shown right after sending: the request was sent and awaits staff feedback (no English label in the app). |
-| Title and reference | "Design Request Details" with "Reference: {ref}". |
-| Review status badge | "Awaiting staff review", "Accepted" or "Rejected"; a request needing clarification still shows "Awaiting staff review". |
-| Decision card | Shown after acceptance or rejection: "Your design has been accepted" or "Your design was rejected", with "Reviewer decision rationale & guidance". |
-| Waiting notice | "Awaiting review by staff / manager" with a short explanation of the review queue. |
-| Design idea description | The submitted idea and, when given, the "Product / Catalogue reference (optional)". |
-| Image gallery | "Reference Design Images ({count}/5)" with each file name and a "Sharp" mark; selecting an image opens it enlarged with a close button. |
-| **Create new design request** | Opens Design Request Workspace. |
-| **My request history** | Opens the craft requests tab of My Ring Designs. |
-| Load error | The server error message with a reload action. |
+| Reference | Read-only request code, design version and attached design code. |
+| Review status | Values: Processing, Accepted, Rejected, Clarification required. Processing is shown until Mland decides, including the Manager's approval of the quote. |
+| Reviewer's explanation | Read-only reason and guidance, shown after a decision. |
+| Clarification reply | Shown when clarification is required. Data type: string, required. Images can be added with the use consent. The request returns to review. |
+| Design description | Read-only description and clarification replies. |
+| Design specification | Material, shape, size, gemstones, engraving and drawings of the attached design. |
+| Reference images | Uploaded images, at most 5. An image can be enlarged. |

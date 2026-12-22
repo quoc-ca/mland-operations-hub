@@ -92,9 +92,93 @@ export function ConfirmDialog({ open, title, children, confirmLabel, onConfirm, 
   );
 }
 
-export function LanguageSwitch() {
+function FlagIcon({ code }) {
+  if (code === 'vi') {
+    return (
+      <svg width="20" height="14" viewBox="0 0 30 20" aria-hidden="true" style={{ borderRadius: 2, display: 'block', flexShrink: 0 }}>
+        <rect width="30" height="20" fill="#da251d" />
+        <polygon points="15,4 16.47,8.53 21.24,8.53 17.38,11.33 18.85,15.86 15,13.06 11.15,15.86 12.62,11.33 8.76,8.53 13.53,8.53" fill="#ffff00" />
+      </svg>
+    );
+  }
+  return (
+    <svg width="20" height="14" viewBox="0 0 30 20" aria-hidden="true" style={{ borderRadius: 2, display: 'block', flexShrink: 0 }}>
+      <rect width="30" height="20" fill="#012169" />
+      <path d="M0,0 L30,20 M30,0 L0,20" stroke="#ffffff" strokeWidth="3.2" />
+      <path d="M0,0 L30,20 M30,0 L0,20" stroke="#c8102e" strokeWidth="1.6" />
+      <path d="M15,0 V20 M0,10 H30" stroke="#ffffff" strokeWidth="5.2" />
+      <path d="M15,0 V20 M0,10 H30" stroke="#c8102e" strokeWidth="3" />
+    </svg>
+  );
+}
+
+const LANGUAGE_LABELS = {
+  vi: 'VN · Tiếng Việt',
+  en: 'EN · English',
+};
+
+export function LanguageSwitch({ compact = false }) {
   const t = useT(sharedMessages);
   const { language, setLanguage } = useLanguage();
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef(null);
+
+  useEffect(() => {
+    if (!compact || !open) return undefined;
+    const onDocClick = (event) => {
+      if (wrapRef.current && !wrapRef.current.contains(event.target)) {
+        setOpen(false);
+      }
+    };
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', onDocClick);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onDocClick);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [compact, open]);
+
+  if (compact) {
+    return (
+      <div className="language-switch-menu" ref={wrapRef}>
+        <button
+          type="button"
+          className="language-switch-icon-btn"
+          onClick={() => setOpen((prev) => !prev)}
+          aria-label={t('language')}
+          aria-expanded={open}
+          aria-haspopup="listbox"
+          title={LANGUAGE_LABELS[language] || language.toUpperCase()}
+        >
+          <FlagIcon code={language} />
+        </button>
+        {open && (
+          <div className="language-switch-dropdown" role="listbox" aria-label={t('language')}>
+            {LANGUAGES.map((code) => (
+              <button
+                key={code}
+                type="button"
+                role="option"
+                aria-selected={language === code}
+                className={`language-switch-option ${language === code ? 'is-active' : ''}`}
+                onClick={() => {
+                  setLanguage(code);
+                  setOpen(false);
+                }}
+              >
+                <FlagIcon code={code} />
+                <span>{LANGUAGE_LABELS[code] || code.toUpperCase()}</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <label className="language-switch">
       <span className="sr-only">{t('language')}</span>

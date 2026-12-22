@@ -2,6 +2,7 @@ package edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.service;
 
 import edu.fpt.sep490_g22.ppswbs_backend.features.loyaltypromotion.facade.*;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.math.BigInteger;
@@ -21,6 +22,7 @@ import java.util.List;
  * digest covers the cart: the quote stores the cart line order, and this service rebuilds the same references
  * from it.
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class WorkshopCartBenefitService {
@@ -36,6 +38,7 @@ public class WorkshopCartBenefitService {
      *                           discount always applies and at most one voucher comes on top, 006 FR-015). Built
      *                           without the split it is the whole programme discount, as before.
      * @param autoDiscountVnd the automatic part of the group discount
+     * @param autoProgramId the automatic discount 006 applied, so the screen can name it; null when none applies
      * @param ticketShares 006's per-ticket split; empty when 006 gave none, then the discount is spread here
      * @param eligibleTicketIndexes 0-based positions, in cart order, of the tickets either programme covers
      * @param maxPoints the most points 006 lets this Member spend on this cart (FR-034); 0 when none may be spent
@@ -45,7 +48,7 @@ public class WorkshopCartBenefitService {
                                List<Integer> eligibleTicketIndexes, String termsDigest, long policyRevision,
                                List<String> reasons, long maxPoints, long minRedeemPoints,
                                long autoDiscountVnd, List<TicketShare> ticketShares,
-                               List<BenefitReason> reasonDetails) {
+                               List<BenefitReason> reasonDetails, Long autoProgramId) {
 
         public CartBenefits {
             ticketShares = ticketShares == null ? List.of() : List.copyOf(ticketShares);
@@ -57,7 +60,8 @@ public class WorkshopCartBenefitService {
                             List<Integer> eligibleTicketIndexes, String termsDigest, long policyRevision,
                             List<String> reasons, long maxPoints, long minRedeemPoints) {
             this(voucherDiscountVnd, pointsUsed, pointValueVnd, pointDiscountVnd, eligibleTicketIndexes, termsDigest,
-                    policyRevision, reasons, maxPoints, minRedeemPoints, 0, List.of(), List.of());
+                    policyRevision, reasons, maxPoints, minRedeemPoints, 0, List.of(), List.of(),
+                    null);
         }
 
         public static CartBenefits none() {
@@ -76,7 +80,8 @@ public class WorkshopCartBenefitService {
         /** A Guest has no wallet: the quote reports no point limits for them, whatever the policy says. */
         public CartBenefits withoutPointLimits() {
             return new CartBenefits(voucherDiscountVnd, pointsUsed, 0, pointDiscountVnd, eligibleTicketIndexes,
-                    termsDigest, policyRevision, reasons, 0, 0, autoDiscountVnd, ticketShares, reasonDetails);
+                    termsDigest, policyRevision, reasons, 0, 0, autoDiscountVnd, ticketShares, reasonDetails,
+                    autoProgramId);
         }
     }
 
@@ -115,7 +120,8 @@ public class WorkshopCartBenefitService {
         return new CartBenefits(program - auto, exact(preview.pointsUsed()),
                 exact(preview.pointValue()), exact(preview.pointDiscount()), preview.eligibleLineIndexes(),
                 preview.termsDigest(), preview.policyRevisionNo(), customerReasons(preview),
-                exact(preview.maxPoints()), exact(preview.minRedeemPoints()), auto, shares, customerReasonDetails(preview));
+                exact(preview.maxPoints()), exact(preview.minRedeemPoints()), auto, shares, customerReasonDetails(preview),
+                auto > 0 ? preview.autoProgramId() : null);
     }
 
     /**
@@ -157,8 +163,30 @@ public class WorkshopCartBenefitService {
                                      String termsDigest, Instant acceptedAt, Instant holdExpiresAt) {
         AcceptedSourceContext accepted = new AcceptedSourceContext(trusted(memberAccountId, cart, acceptedAt),
                 groupCode, 1L, true, acceptedAt, holdExpiresAt, quoteRef, termsDigest);
-        return DependencyGuard.call("Loyalty",
-                () -> loyalty.reserveAcceptedTransaction(accepted, selection, "create-" + groupCode));
+        try {
+            return DependencyGuard.call("Loyalty",
+                    () -> loyalty.reserveAcceptedTransaction(accepted, selection, "create-" + groupCode));
+        } catch (LoyaltyException ex) {
+            if (!benefitChangedSinceQuote(ex.code())) {
+                throw ex;
+            }
+            log.info("Quote {} refused: its benefit changed since the quote ({})", quoteRef, ex.code());
+            throw new BookingCreationRejectedException("QUOTE_CHANGED",
+                    "The benefit of this cart changed since the quote");
+        }
+    }
+
+    /**
+     * FR-031: a voucher that ended, was paused or ran out, points that were spent, or an automatic discount that
+     * changed since the quote all mean the accepted benefit differs from the quoted one. Other codes are not a
+     * change of the quote and pass through.
+     */
+    private static boolean benefitChangedSinceQuote(LoyaltyErrorCode code) {
+        return switch (code) {
+            case QUOTE_CHANGED, POINTS_LIMIT_CHANGED, PROMOTION_INELIGIBLE, PROMOTION_NOT_FOUND,
+                    POINTS_USE_NOT_ALLOWED, WORKSHOP_NET_AMOUNT_INVALID -> true;
+            default -> false;
+        };
     }
 
     /**
@@ -172,7 +200,7 @@ public class WorkshopCartBenefitService {
                                                        long pointValueVnd) {
         if (shares == null || shares.isEmpty()) {
             return TicketBenefitAllocator.allocate(allocatorInputs(cart, eligibleTicketIndexes), programDiscountVnd,
-                    pointsUsed, pointValueVnd);
+                    pointsUsed, pointValueVnd, cart.depositVnd());
         }
         java.util.Map<Integer, TicketShare> byTicket = new java.util.HashMap<>();
         shares.forEach(share -> byTicket.put(share.ticketIndex(), share));
@@ -186,7 +214,7 @@ public class WorkshopCartBenefitService {
                 flat++;
             }
         }
-        return TicketBenefitAllocator.allocateShares(inputs, pointsUsed, pointValueVnd);
+        return TicketBenefitAllocator.allocateShares(inputs, pointsUsed, pointValueVnd, cart.depositVnd());
     }
 
     /** Per-ticket inputs for the allocator, with the voucher scope 006 decided. */

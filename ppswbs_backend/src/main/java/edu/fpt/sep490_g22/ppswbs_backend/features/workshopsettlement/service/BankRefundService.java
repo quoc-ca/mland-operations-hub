@@ -56,7 +56,6 @@ public class BankRefundService {
     private final org.springframework.context.ApplicationEventPublisher events;
     private final SettlementCustomerNotifier notifier;
     private final SettlementRefundLinkSubmissionRepository linkSubmissions;
-    private final SettlementCashReversalRepository cashReversals;
     /** Replaced only by tests, to move through the 3, 7 and 30 day thresholds without waiting. */
     private java.time.Clock clock = java.time.Clock.systemUTC();
 
@@ -281,6 +280,34 @@ public class BankRefundService {
         return request;
     }
 
+    /** What the customer's account page shows when a link is opened (FR-040, 2026-12-20). */
+    public enum AccountLinkState {
+        /** The account can still be entered with this link. */
+        OPEN,
+        /** An account is on file and the refund is being processed. */
+        ACCOUNT_RECEIVED,
+        REFUNDED,
+        /** The refund still needs an account, or was closed, and this link is used, replaced or expired. */
+        NOT_USABLE
+    }
+
+    /** Read-only, so opening a link never spends it. An unknown token is not found. */
+    @Transactional(readOnly = true)
+    public AccountLinkState accountLinkState(String rawToken) {
+        SettlementRefundAccountLink link = links.findByTokenHash(hash(rawToken))
+                .orElseThrow(WorkshopSettlementNotFoundException::new);
+        SettlementRefundRequest request = requests.findById(link.getRequestId()).orElse(null);
+        if (request == null) {
+            return AccountLinkState.NOT_USABLE;
+        }
+        return switch (request.getStatus()) {
+            case PENDING_ACCOUNT -> link.isUsable(now()) ? AccountLinkState.OPEN : AccountLinkState.NOT_USABLE;
+            case PENDING_APPROVAL, PENDING_TRANSFER, PENDING_RECONCILIATION -> AccountLinkState.ACCOUNT_RECEIVED;
+            case REFUNDED -> AccountLinkState.REFUNDED;
+            case CLOSED_UNREACHABLE -> AccountLinkState.NOT_USABLE;
+        };
+    }
+
     /** Staff enters the account at the counter, for a payer who is there. */
     @Transactional
     public SettlementRefundRequest submitAccountAtCounter(String requestReference, String bankCode,
@@ -373,6 +400,7 @@ public class BankRefundService {
         request.setRecipientAccountEncrypted(null);
         SettlementRefundRequest saved = requests.saveAndFlush(request);
         audit(saved, "REFUND_CONFIRMED", managerAccountId, null, correlationReference);
+        notifier.notifyBankRefundCompleted(saved, CorrelationReferences.normalize(correlationReference));
         // Only now may the consequences follow (FR-039): the allocation closes and the folio and booking move.
         events.publishEvent(new edu.fpt.sep490_g22.ppswbs_backend.common.booking.MlandBankRefundConfirmedEvent(
                 saved.getRequestReference(), saved.getBookingReference(), saved.getSourceReference(),
@@ -470,7 +498,9 @@ public class BankRefundService {
             throw new WorkshopSettlementConflictException("REFUND_NOT_AWAITING_ACCOUNT");
         }
         Instant now = now();
-        if (request.getCreatedAt().plus(UNREACHABLE_AFTER).isAfter(now)) {
+        // The 30 days run from the latest start of the wait: a reopened request is reminded again from reopenedAt.
+        Instant waitingSince = request.getReopenedAt() != null ? request.getReopenedAt() : request.getCreatedAt();
+        if (waitingSince.plus(UNREACHABLE_AFTER).isAfter(now)) {
             throw new WorkshopSettlementConflictException("REFUND_NOT_UNREACHABLE_YET");
         }
         request.setStatus(RefundRequestStatus.CLOSED_UNREACHABLE);
@@ -581,6 +611,10 @@ public class BankRefundService {
                 || holderName == null || holderName.isBlank()) {
             throw new WorkshopSettlementValidationException("REFUND_ACCOUNT_INCOMPLETE");
         }
+        // FR-040: the same rules the form enforces, so a direct API call cannot store anything else.
+        if (!accountNumber.trim().matches("^[0-9]{1,32}$") || !holderName.trim().matches("^[A-Za-z ]{1,128}$")) {
+            throw new WorkshopSettlementValidationException("REFUND_ACCOUNT_INVALID");
+        }
         request.setRecipientBankCode(bankCode.trim());
         request.setRecipientAccountEncrypted(RefundAccountCipher.encrypt(accountNumber.trim()));
         request.setRecipientAccountMasked(RefundAccountCipher.mask(accountNumber.trim()));
@@ -619,12 +653,7 @@ public class BankRefundService {
                 .flatMap(conclusion -> evidence.findByBookingReferenceAndConclusion(bookingReference, conclusion).stream())
                 .mapToLong(item -> item.getAmountVnd() == null ? 0L : item.getAmountVnd())
                 .sum();
-        // FR-036: a cash reversal is a negative entry; the reversed collection keeps its CONFIRMED row.
-        long reversed = bills.findByBookingReference(bookingReference)
-                .map(bill -> cashReversals.sumByBillReference(bill.getBillReference()))
-                .orElse(0L);
-        return Math.addExact(reversed,
-                Math.addExact(bookingTimeCollection, Math.addExact(verifiedGatewayCollections, counterCollections)));
+        return Math.addExact(bookingTimeCollection, Math.addExact(verifiedGatewayCollections, counterCollections));
     }
 
     private String issueLink(SettlementRefundRequest request) {
@@ -668,8 +697,7 @@ public class BankRefundService {
                 .aggregateReference(request.getRequestReference())
                 .actionCode(action)
                 .actorReference(actorAccountId == null ? "SYSTEM" : "account:" + actorAccountId)
-                .correlationReference(correlationReference == null || correlationReference.isBlank()
-                        ? "CORR-" + UUID.randomUUID() : correlationReference)
+                .correlationReference(CorrelationReferences.normalize(correlationReference))
                 .evidenceReference(request.getBankTransferReference())
                 .reasonReference(reason)
                 .createdAt(now())

@@ -128,6 +128,22 @@ class TicketChangeEmailTest {
     }
 
     @Test
+    void mlandMoveTellsBuyerAndTicketRecipientTheNewScheduleAndIsNotTheCustomersChange() {
+        when(bookingAdapter.notificationRecipient("T-1")).thenReturn("buyer@example.test");
+        when(bookingAdapter.ticketRecipientEmail("T-1")).thenReturn("guest@example.test");
+
+        notifier.notifyMlandRemedyMoved("T-1", "MREMEDY-1", "OLD", "NEW", "Mland Quận 1", "CORR");
+
+        created(2);
+        assertThat(kind.getAllValues()).containsExactly("MLAND_REMEDY_MOVED", "MLAND_REMEDY_MOVED_RECIPIENT");
+        assertThat(to.getAllValues()).containsExactly("buyer@example.test", "guest@example.test");
+        assertThat(body.getAllValues()).allSatisfy(text -> assertThat(text)
+                .contains("từ OLD sang NEW tại Mland Quận 1.").contains("QR").doesNotContain("lần đổi duy nhất"));
+        assertThat(body.getAllValues().get(0)).contains("không tính vào lượt đổi lịch");
+        assertThat(body.getAllValues().get(1)).doesNotContain("trả thêm tiền");
+    }
+
+    @Test
     void rejectedAndExpiredKeepTheOldScheduleAndTheQr() {
         when(bookingAdapter.notificationRecipient("T-1")).thenReturn("buyer@example.test");
         when(bookingAdapter.ticketRecipientEmail("T-1")).thenReturn("guest@example.test");
@@ -181,6 +197,18 @@ class TicketChangeEmailTest {
     }
 
     @Test
+    void mlandMovedDescribesOldAndNewScheduleWithTheBranchName() {
+        projection();
+        when(operations.saleEligibility(oldSession)).thenReturn(snapshot(Instant.parse("2026-12-01T02:00:00Z")));
+        when(operations.saleEligibility(newSession)).thenReturn(snapshot(Instant.parse("2026-12-02T07:00:00Z")));
+
+        facts.mlandMoved("T-1", ctx(), List.of(newSession), "MREMEDY-1", "CORR");
+
+        verify(customer).notifyMlandRemedyMoved("T-1", "MREMEDY-1", "01/12/2026 09:00–11:00",
+                "02/12/2026 14:00–16:00", "Mland Quận 1", "CORR");
+    }
+
+    @Test
     void appliedStillSendsWhenTheProjectionIsUnavailable() {
         when(operations.ticketProjection("LINE-1")).thenThrow(new IllegalStateException("down"));
         when(operations.saleEligibility(oldSession)).thenReturn(snapshot(Instant.parse("2026-12-01T02:00:00Z")));
@@ -199,10 +227,12 @@ class TicketChangeEmailTest {
         when(booking.getTicketFolioContext("T-1")).thenThrow(new IllegalStateException("down"));
 
         facts.applied("T-1", ctx(), List.of(newSession), 0L, "TCHG-1", "CORR");
+        facts.mlandMoved("T-1", ctx(), List.of(newSession), "MREMEDY-1", "CORR");
         facts.rejected(request("PENDING", Instant.now()), "CORR");
         facts.expired(request("PENDING", Instant.now()), "CORR");
 
         verify(customer, never()).notifyTicketChanged(any(), any(), any(), any(), any(), anyLong(), any());
+        verify(customer, never()).notifyMlandRemedyMoved(any(), any(), any(), any(), any(), any());
         verify(customer, never()).notifyTicketChangeRejected(any(), any(), any(), any(), any(), any());
         verify(customer, never()).notifyTicketChangeExpired(any(), any(), any(), any(), any(), any());
     }

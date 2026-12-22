@@ -1,9 +1,5 @@
 ### 3.7 UC-14 Submit Refund Account
 
-#### UC Name
-
-UC-14 Submit Refund Account
-
 #### Primary Actors
 
 Guest, Member
@@ -83,4 +79,4 @@ As a Guest or Member payer, I want to enter and confirm my receiving bank accoun
 
 #### Business Rule
 
-BR-134, BR-136, BR-100, BR-101
+BR-100, BR-101, BR-134, BR-136

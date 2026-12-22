@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { AuthProvider } from '../shared/auth/AuthProvider';
@@ -61,8 +61,8 @@ describe('003.1 FR-052 discounted price on the public package surfaces', () => {
     });
     const card = (await screen.findByRole('heading', { name: 'Silverclay 2 phiên' })).closest('article');
     await expectDiscounted(card, AFTER_VOUCHER);
-    expect(within(card).getByText('Giảm 10%')).toBeInTheDocument();
-    expect(within(card).getByText('Mã giảm 30%')).toBeInTheDocument();
+    expect(within(card).getByText(/^Giảm 10% \(tối đa 80\.000/)).toBeInTheDocument();
+    expect(within(card).getByText(/^Mã giảm 30% \(tối đa 200\.000/)).toBeInTheDocument();
     expect(within(card).getByText('Đăng nhập để dùng mã giảm')).toBeInTheDocument();
   });
 
@@ -90,13 +90,12 @@ describe('003.1 FR-052 discounted price on the public package surfaces', () => {
     });
     const main = await screen.findByRole('main');
     await expectDiscounted(main, AFTER_VOUCHER);
-    const list = await screen.findByRole('region', { name: 'Ưu đãi cho gói này' });
-    expect(within(list).getByText('Giảm đơn lớn')).toBeInTheDocument();
-    expect(within(list).getByText(/Tự trừ khi đơn từ/)).toBeInTheDocument();
-    expect(within(list).getByText('Giảm giá của cửa hàng')).toBeInTheDocument();
-    expect(within(list).getByText('Mã giảm giá (voucher)')).toBeInTheDocument();
-    expect(within(list).getByRole('link', { name: 'Xem điều kiện' })).toHaveAttribute('href', '/promotions/3');
-    expect(within(list).getByRole('link', { name: 'Đăng nhập để dùng mã giảm cho thành viên' })).toBeInTheDocument();
+    const list = await screen.findByRole('region', { name: 'Ưu đãi và voucher hiện có' });
+    expect(within(list).getByRole('button', { name: /Giảm đơn lớn/ })).toBeInTheDocument();
+    expect(within(list).getByRole('button', { name: /Voucher workshop/ })).toBeInTheDocument();
+    // The dialog also names the discount already in the price.
+    fireEvent.click(within(list).getByRole('button', { name: /Voucher workshop/ }));
+    expect(within(screen.getByRole('dialog')).getByText('Giảm workshop')).toBeInTheDocument();
   });
 
   it('package detail: plain price when the offers cannot be read', async () => {
@@ -106,7 +105,7 @@ describe('003.1 FR-052 discounted price on the public package surfaces', () => {
       ...promotionsDown,
     });
     expect(await screen.findByText(ORIGINAL)).toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: 'Ưu đãi cho gói này' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Ưu đãi và voucher hiện có' })).toBeNull();
     expect(document.querySelector('s')).toBeNull();
   });
 
@@ -117,9 +116,9 @@ describe('003.1 FR-052 discounted price on the public package surfaces', () => {
       'GET /api/v1/workshop-packages/7/locations': json(200, [{ id: 1, name: 'Thủ Đức' }]),
       ...promotions([auto()]),
     });
-    expect(await screen.findByRole('heading', { name: PACKAGE.name })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Đặt vé' })).toBeInTheDocument();
     expect(screen.queryByText(/Đơn giá:/)).toBeNull();
-    expect(screen.queryByText('Giảm 10%')).toBeNull();
+    expect(screen.queryByText(/^Giảm 10%/)).toBeNull();
     expect(calls.some(call => call.path === '/api/v1/workshop-cart-quotes')).toBe(false);
   });
 
@@ -127,9 +126,11 @@ describe('003.1 FR-052 discounted price on the public package surfaces', () => {
     addCartLine({ packageId: 7, packageName: 'Silverclay 2 phiên', pricePerParticipantVnd: 500000, sessionReferences: ['s-1'], participantCount: 2 });
     addCartLine({ packageId: 8, packageName: 'Wax Casting', pricePerParticipantVnd: 300000, sessionReferences: ['s-2'], participantCount: 1 });
     renderPage(<WorkshopCartPage />, promotions([auto()]));
-    const [first, second] = await screen.findAllByRole('listitem').then(items => items.filter(item => item.querySelector('strong')));
-    await expectDiscounted(first);
-    expect(within(second.querySelector('.cart-unit')).getByText(/300[.,\s]?000/)).toBeInTheDocument();
+    const rows = await screen.findAllByRole('row');
+    const [, first, second] = rows;
+    expect(await within(first).findByText(/900[.,\s]?000/)).toBeInTheDocument();
+    expect(first.querySelector('s')?.textContent).toMatch(/1[.,\s]?000[.,\s]?000/);
+    expect(within(second).getByText(/300[.,\s]?000/)).toBeInTheDocument();
     expect(second.querySelector('s')).toBeNull();
   });
 
@@ -140,7 +141,7 @@ describe('003.1 FR-052 discounted price on the public package surfaces', () => {
     });
     const card = (await screen.findByRole('heading', { name: 'Silverclay 2 phiên' })).closest('article');
     await expectDiscounted(card);
-    expect(within(card).getByText('Giảm 10%')).toBeInTheDocument();
+    expect(within(card).getByText(/^Giảm 10% \(tối đa 80\.000/)).toBeInTheDocument();
   });
 });
 

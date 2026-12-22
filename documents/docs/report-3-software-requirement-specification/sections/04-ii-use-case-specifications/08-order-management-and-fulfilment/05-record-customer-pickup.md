@@ -1,9 +1,5 @@
 ### 8.5 UC-29 Record Customer Pickup
 
-#### UC Name
-
-UC-29 Record Customer Pickup
-
 #### Primary Actors
 
 Staff
@@ -28,20 +24,20 @@ As a Staff member, I want to record the handover of a ready pickup order and col
 1. The Staff member opens the branch retail orders page.
 2. The system shows the branch orders in status tabs with their counts.
 3. The Staff member searches for the order code given by the customer.
-4. The system shows the matching order under Chờ khách nhận.
-5. The Staff member selects Giao cho khách.
+4. The system shows the matching order under Awaiting pickup.
+5. The Staff member selects Hand to customer.
 6. The system checks the Staff role, the branch and the ready state of the order.
 7. The system records the handover with the Staff member and the time.
-8. The system moves the order to Hoàn thành and records the received time.
+8. The system moves the order to Completed and records the received time.
 9. The system confirms that the order has been handed to the customer (MSG81).
 
 #### Alternative Flows
 
 ***Step 4.1 Order Awaits Counter Cash Payment***
 
-1. The system shows the order under Chờ thu tiền mặt with the amount and the hold deadline.
+1. The system shows the order under Awaiting cash with the amount and the hold deadline.
 2. The Staff member receives the exact amount in cash from the customer.
-3. The Staff member selects Xác nhận đã thu with the amount.
+3. The Staff member selects Confirm collected with the amount.
 4. The system checks the amount, the pickup deadline and the order state.
 5. The system records the payment, the preparation and the handover in one transaction.
 6. The system sells the held stock, settles the benefits and grants the earned points.
@@ -57,6 +53,12 @@ As a Staff member, I want to record the handover of a ready pickup order and col
 
 1. The system refuses the cash confirmation because the order is no longer held (MSG289).
 2. The system records no payment.
+3. The use case ends.
+
+***Step 4.4 Paid Order Was Not Collected in 72 Hours***
+
+1. The system has already cancelled the order and returned its items to the branch stock.
+2. The system shows the order as cancelled with its reason and offers no handover.
 3. The use case ends.
 
 ***Step 6.1 Order Belongs to Another Branch or Actor Is Not Staff***
@@ -79,10 +81,10 @@ As a Staff member, I want to record the handover of a ready pickup order and col
 
 #### Postconditions
 
-- The pickup order is in Hoàn thành with the Staff member and handover time recorded.
+- The pickup order is in Completed with the Staff member and handover time recorded.
 - For a cash order, one collection of the exact amount is recorded and the order is paid.
-- The Member sees the order as received at the store.
+- The Member sees the order as received at the store and earns its loyalty points.
 
 #### Business Rule
 
-BR-08, BR-18, BR-19, BR-34, BR-35, BR-37, BR-160, BR-161, BR-162
+BR-08, BR-18, BR-19, BR-34, BR-35, BR-37, BR-160, BR-161, BR-162, BR-254

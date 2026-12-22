@@ -1,9 +1,5 @@
 ### 10.1 UC-68 View Dashboard
 
-#### UC Name
-
-UC-68 View Dashboard
-
 #### Primary Actors
 
 Manager
@@ -83,6 +79,12 @@ As a Manager, I want to view verified revenue, workshop utilization, branch KPIs
 
 1. The system shows an explicit empty state instead of zero revenue (MSG85).
 2. The use case continues at step 4.
+
+***Step 3.4 Period Has Cancelled or Refunded Retail Orders***
+
+1. The system leaves orders cancelled after payment out of the retail revenue, the paid-order count and the best sellers.
+2. The system shows the total and number of retail refund requests of the period under the retail revenue.
+3. The use case continues at step 4.
 
 ***Step 4.1 Trends or Best Sellers Cannot Be Loaded***
 
