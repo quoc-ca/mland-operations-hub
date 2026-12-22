@@ -60,6 +60,13 @@ public interface WorkshopOperationsFacade {
     /** True when the Staff member is actively assigned to at least one session the booking holds a valid ticket for. */
     boolean isStaffAssignedToBooking(StaffBookingAssignmentQuery query);
 
+    /**
+     * 003.3 settlement Staff scope (owner decision 2026-12-22): true when the Staff member is actively assigned to at
+     * least one session the booking's tickets hold or held, a cancelled ticket and the seats its cancellation gave back
+     * included, so the assigned Staff can still serve the refund and folio of a cancelled ticket at the counter.
+     */
+    boolean isStaffAssignedToBookingSessions(StaffBookingAssignmentQuery query);
+
     /** The terminal attendance outcome of one ticket of a booking group (003.2 T092, 003.3 FR-032). */
     TicketAttendanceOutcome getTicketAttendanceOutcome(TicketAttendanceOutcomeQuery query);
 
