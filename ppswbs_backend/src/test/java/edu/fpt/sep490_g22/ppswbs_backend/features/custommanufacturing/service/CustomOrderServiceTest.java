@@ -806,4 +806,25 @@ class CustomOrderServiceTest {
         verify(notificationIntentPort).submitIntent(eq("ORDER_IN_PROD_INVOLVED_" + orderRef + "_staff1@mland.vn"), eq("CUSTOM_ORDER_IN_PRODUCTION_ALERT"), eq("staff1@mland.vn"), any());
         verify(notificationIntentPort).submitIntent(eq("ORDER_IN_PROD_INVOLVED_" + orderRef + "_manager1@mland.vn"), eq("CUSTOM_ORDER_IN_PRODUCTION_ALERT"), eq("manager1@mland.vn"), any());
     }
+
+    @Test
+    @DisplayName("submitStaffQuoteProposal rejects amounts below 5,000 VND (VNPay minimum) or above 1,000,000,000 VND")
+    void submitStaffQuoteProposal_RejectsAmountBelow5000OrAbove1Billion() {
+        var req = edu.fpt.sep490_g22.ppswbs_backend.designreview.domain.DesignRequest.builder()
+                .id("dr-min-5000")
+                .ownershipType("MEMBER")
+                .ownerAccountId(memberAccountId)
+                .build();
+        when(designRequestRepository.findById("dr-min-5000")).thenReturn(Optional.of(req));
+
+        assertThatThrownBy(() -> customOrderService.submitStaffQuoteProposal(
+                "dr-min-5000", 201L, 4_999L, "VND", 72))
+                .isInstanceOf(DesignReviewException.class)
+                .satisfies(ex -> assertThat(((DesignReviewException) ex).getCode()).isEqualTo("QUOTE_AMOUNT_INVALID"));
+
+        assertThatThrownBy(() -> customOrderService.submitStaffQuoteProposal(
+                "dr-min-5000", 201L, 1_000_000_001L, "VND", 72))
+                .isInstanceOf(DesignReviewException.class)
+                .satisfies(ex -> assertThat(((DesignReviewException) ex).getCode()).isEqualTo("QUOTE_AMOUNT_INVALID"));
+    }
 }

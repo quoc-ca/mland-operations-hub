@@ -162,8 +162,9 @@ public class CustomOrderService {
             throw DesignReviewException.forbidden("MEMBER_REQUIRED_FOR_CUSTOM_ORDER",
                     "Chỉ thành viên (Member) đã đăng nhập mới có thể tạo báo giá đơn hàng gia công.");
         }
-        if (totalAmount == null || totalAmount <= 0) {
-            throw DesignReviewException.badRequest("QUOTE_AMOUNT_INVALID", "Tổng số tiền báo giá phải lớn hơn 0.");
+        if (totalAmount == null || totalAmount < 5_000L || totalAmount > 1_000_000_000L) {
+            throw DesignReviewException.badRequest("QUOTE_AMOUNT_INVALID",
+                    "Tổng số tiền báo giá phải từ 5.000 đến 1.000.000.000 VNĐ.");
         }
         int validityHours = quoteValidityHours != null ? quoteValidityHours : 72;
         if (validityHours < 24 || validityHours > 72) {
@@ -736,6 +737,10 @@ public class CustomOrderService {
         long quotedAmount = quote.getTotalAmount();
         long shippingFee = shippingQuote.getShippingFeeVnd();
         long totalChargeVnd = Math.addExact(quotedAmount, shippingFee);
+        if (totalChargeVnd < 5_000L) {
+            throw DesignReviewException.badRequest("QUOTE_AMOUNT_INVALID",
+                    "Số tiền thanh toán chuyển khoản tối thiểu phải từ 5.000 VNĐ trở lên.");
+        }
 
         String merchantRef = "CUST-" + order.getCustomOrderReference().replace("CO-", "") + "-"
                 + System.currentTimeMillis();
