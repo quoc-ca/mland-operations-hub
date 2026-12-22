@@ -32,7 +32,6 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dto.TicketR
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dto.TicketRemedyDtos.TicketRemedyAnswerRequestDto;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.entity.SettlementFinalBill;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.entity.SettlementFolioCollection;
-import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.service.FolioCollectionApiService;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.service.FolioCollectionService;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.service.RefundAccountCipher;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.service.TicketChangeRequestService;
@@ -106,7 +105,6 @@ class CrossLocationChangeMysqlIT {
     @Autowired SettlementTicketMlandRemedyRepository remedies;
     @Autowired SettlementBusinessAuditRepository audits;
     @Autowired FolioCollectionService collectionService;
-    @Autowired FolioCollectionApiService collectionApi;
     @Autowired TicketChangeService changeService;
     @Autowired TicketChangeRequestService changeRequestService;
     @Autowired TicketMlandRemedyService remedyService;

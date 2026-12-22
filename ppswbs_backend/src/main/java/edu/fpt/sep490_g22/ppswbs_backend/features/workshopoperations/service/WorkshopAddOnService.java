@@ -65,6 +65,7 @@ public class WorkshopAddOnService {
     public AddOnResponse createDraft(Long packageId, Long locationId, AddOnWrite request,
                                      Long actorId, String correlationId) {
         requirePackageAndLocation(packageId, locationId);
+        requireOpenForCatalogue(packageId, locationId);
         validate(request);
         WorkshopAddOn addOn = addOns.save(WorkshopAddOn.builder()
                 .reference(UUID.randomUUID().toString())
@@ -83,6 +84,7 @@ public class WorkshopAddOnService {
         if (addOn.getState() == WorkshopAddOnState.RETIRED) {
             throw new WorkshopLifecycleException("Retired add-ons cannot be edited");
         }
+        requireOpenForCatalogue(packageId, locationId);
         addOn.setDescription(request.description().trim());
         addOn.setPriceVnd(request.priceVnd());
         addOn = addOns.save(addOn);
@@ -142,6 +144,16 @@ public class WorkshopAddOnService {
     private void requirePackageAndLocation(Long packageId, Long locationId) {
         if (packages.findById(packageId).isEmpty()) throw new WorkshopNotFoundException("Workshop Package not found");
         if (locations.findById(locationId).isEmpty()) throw new WorkshopNotFoundException("Workshop location not found");
+    }
+
+    /** An add-on is written only for a Package that is not retired and a location that is active. */
+    private void requireOpenForCatalogue(Long packageId, Long locationId) {
+        if (packages.findById(packageId).filter(p -> p.getState() == WorkshopPackageState.RETIRED).isPresent()) {
+            throw new WorkshopLifecycleException("Add-ons cannot be written for a retired Workshop Package");
+        }
+        if (locations.findById(locationId).filter(location -> location.isActive()).isEmpty()) {
+            throw new WorkshopLifecycleException("Add-ons cannot be written for an inactive location");
+        }
     }
 
     private void requirePublishedPackageAndActiveLocation(Long packageId, Long locationId) {

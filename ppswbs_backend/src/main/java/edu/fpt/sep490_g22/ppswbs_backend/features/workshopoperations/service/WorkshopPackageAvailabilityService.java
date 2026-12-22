@@ -136,6 +136,16 @@ public class WorkshopPackageAvailabilityService {
         if (current == target) {
             return toCell(packageId, locationId, row);
         }
+        // Switching a pair on needs a Package that is not retired and a location that is active; switching off is always allowed.
+        if (target) {
+            boolean retired = packageRepository.findById(packageId)
+                    .map(workshopPackage -> workshopPackage.getState() == WorkshopPackageState.RETIRED).orElse(false);
+            boolean locationActive = locationRepository.findByIdAndActiveTrue(locationId).isPresent();
+            if (retired || !locationActive) {
+                throw new WorkshopLifecycleException(
+                        "A retired Workshop Package or an inactive location cannot be made active");
+            }
+        }
         String account = String.valueOf(actorId);
         try {
             if (row == null) {

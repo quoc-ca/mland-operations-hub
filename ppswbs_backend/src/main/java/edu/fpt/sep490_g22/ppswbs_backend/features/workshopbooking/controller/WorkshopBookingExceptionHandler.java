@@ -171,6 +171,47 @@ public class WorkshopBookingExceptionHandler {
         return builder.body(body);
     }
 
+    /** A missing required header is the caller's mistake (400), never a server error. */
+    @ExceptionHandler(org.springframework.web.bind.MissingRequestHeaderException.class)
+    public ResponseEntity<ProblemDetailResponse> handleMissingHeader(
+            org.springframework.web.bind.MissingRequestHeaderException ex, HttpServletRequest request) {
+        String correlationId = resolveCorrelationId(request);
+        boolean idempotency = "Idempotency-Key".equalsIgnoreCase(ex.getHeaderName());
+        return buildResponse(HttpStatus.BAD_REQUEST, idempotency ? "IDEMPOTENCY_KEY_REQUIRED" : "VALIDATION_ERROR",
+                "Missing Request Header", "Required request header '" + ex.getHeaderName() + "' is missing", correlationId);
+    }
+
+    /** A missing required query parameter is a 400, not a 500. */
+    @ExceptionHandler(org.springframework.web.bind.MissingServletRequestParameterException.class)
+    public ResponseEntity<ProblemDetailResponse> handleMissingParameter(
+            org.springframework.web.bind.MissingServletRequestParameterException ex, HttpServletRequest request) {
+        return buildResponse(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Validation Error",
+                "Required request parameter '" + ex.getParameterName() + "' is missing", resolveCorrelationId(request));
+    }
+
+    /** A parameter or path value of the wrong type (for example an unknown enum value) is a 400, not a 500. */
+    @ExceptionHandler(org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ProblemDetailResponse> handleTypeMismatch(
+            org.springframework.web.method.annotation.MethodArgumentTypeMismatchException ex, HttpServletRequest request) {
+        return buildResponse(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Validation Error",
+                "Request value for '" + ex.getName() + "' is not valid", resolveCorrelationId(request));
+    }
+
+    /** A body that cannot be read (bad JSON, an unknown enum value, or a number out of range) is a 400, not a 500. */
+    @ExceptionHandler(org.springframework.http.converter.HttpMessageNotReadableException.class)
+    public ResponseEntity<ProblemDetailResponse> handleUnreadable(
+            org.springframework.http.converter.HttpMessageNotReadableException ex, HttpServletRequest request) {
+        return buildResponse(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Validation Error",
+                "Request body is malformed or a value is out of range", resolveCorrelationId(request));
+    }
+
+    @ExceptionHandler(org.springframework.web.HttpMediaTypeNotSupportedException.class)
+    public ResponseEntity<ProblemDetailResponse> handleUnsupportedMediaType(
+            org.springframework.web.HttpMediaTypeNotSupportedException ex, HttpServletRequest request) {
+        return buildResponse(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "UNSUPPORTED_MEDIA_TYPE", "Unsupported Media Type",
+                "The request content type is not supported", resolveCorrelationId(request));
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ProblemDetailResponse> handleGeneric(
             Exception ex, HttpServletRequest request) {

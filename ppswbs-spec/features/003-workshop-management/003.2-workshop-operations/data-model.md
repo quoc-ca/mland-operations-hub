@@ -129,7 +129,7 @@ and optional cancellation-handoff reference.
 Constraints:
 
 - unique `(location_id, workshop_date, slot_id)`;
-- capacity is from 1 to 100 (spec FR-005c, 2026-11-30);
+- capacity is 1 or more, with no upper limit (spec FR-005c, owner decision 2026-12-22);
 - start must precede end;
 - `check_in_opens_at` is at or before the scheduled start (spec FR-005c, 2026-11-30);
 - no direct location/slot change once confirmed tickets or unexpired holds exist

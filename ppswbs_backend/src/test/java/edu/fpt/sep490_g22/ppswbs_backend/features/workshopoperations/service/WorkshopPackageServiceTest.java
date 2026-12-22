@@ -52,6 +52,7 @@ class WorkshopPackageServiceTest {
     @Mock private WorkshopPackageRepository packageRepository;
     @Mock private OperationsAuditEventRepository auditRepository;
     @Mock private SharedMediaFacade sharedMedia;
+    @Mock private edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.dao.WorkshopPackageLocationAvailabilityRepository availabilityRepository;
 
     private WorkshopPackageAuthorizationService authorization;
     private WorkshopPackageService packageService;
@@ -59,7 +60,8 @@ class WorkshopPackageServiceTest {
     @BeforeEach
     void setUp() {
         authorization = new WorkshopPackageAuthorizationService(authenticationService);
-        packageService = new WorkshopPackageService(packageRepository, auditRepository, new ObjectMapper(), sharedMedia);
+        packageService = new WorkshopPackageService(packageRepository, auditRepository, new ObjectMapper(), sharedMedia,
+                availabilityRepository, locationRepository);
     }
 
     @Test
@@ -110,6 +112,7 @@ class WorkshopPackageServiceTest {
         assertThat(updated.getPublicPrice()).isEqualTo(700_000L);
         assertThat(updated.getState().name()).isEqualTo("DRAFT");
 
+        sellableAt(31L, 5L);
         var published = packageService.transition(31L, PackageLifecycleTargetState.PUBLISHED, 17L, "corr-publish");
         assertThat(published.getState().name()).isEqualTo("PUBLISHED");
         assertThat(workshopPackage.getState()).isEqualTo(WorkshopPackageState.PUBLISHED);
@@ -244,6 +247,55 @@ class WorkshopPackageServiceTest {
         draft.setImageMediaId(null);
         assertThatThrownBy(() -> packageService.openManagedImage(74L))
                 .isInstanceOf(WorkshopPackageImageNotFoundException.class);
+    }
+
+    /** The Package is ACTIVE at one location that is itself active. */
+    private void sellableAt(Long packageId, Long locationId) {
+        when(availabilityRepository.findByPackageId(packageId)).thenReturn(List.of(
+                edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.entity.WorkshopPackageLocationAvailability
+                        .builder().packageId(packageId).locationId(locationId).active(true).build()));
+        when(locationRepository.findById(locationId)).thenReturn(Optional.of(
+                edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.entity.WorkshopLocation
+                        .builder().id(locationId).code("L" + locationId).displayName("Location").active(true).build()));
+    }
+
+    @Test
+    void aDraftIsNotPublishedUntilItIsActiveAtOneActiveLocation() {
+        WorkshopPackage draft = packageEntity(81L, WorkshopPackageState.DRAFT);
+        when(packageRepository.findByIdWithLock(81L)).thenReturn(Optional.of(draft));
+        when(availabilityRepository.findByPackageId(81L)).thenReturn(List.of());
+
+        assertThatThrownBy(() -> packageService.transition(81L, PackageLifecycleTargetState.PUBLISHED, 17L, "corr-none"))
+                .isInstanceOf(WorkshopLifecycleException.class).hasMessageContaining("active location");
+        assertThat(draft.getState()).isEqualTo(WorkshopPackageState.DRAFT);
+        verify(auditRepository, never()).save(any(OperationsAuditEvent.class));
+    }
+
+    @Test
+    void aPackageWhoseOnlyLocationIsInactiveIsNotPublished() {
+        WorkshopPackage draft = packageEntity(82L, WorkshopPackageState.DRAFT);
+        when(packageRepository.findByIdWithLock(82L)).thenReturn(Optional.of(draft));
+        when(availabilityRepository.findByPackageId(82L)).thenReturn(List.of(
+                edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.entity.WorkshopPackageLocationAvailability
+                        .builder().packageId(82L).locationId(6L).active(true).build()));
+        when(locationRepository.findById(6L)).thenReturn(Optional.of(
+                edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.entity.WorkshopLocation
+                        .builder().id(6L).code("L6").displayName("Closed").active(false).build()));
+
+        assertThatThrownBy(() -> packageService.transition(82L, PackageLifecycleTargetState.PUBLISHED, 17L, "corr-closed"))
+                .isInstanceOf(WorkshopLifecycleException.class);
+    }
+
+    @Test
+    void aWorkingDayGapNeedsAtLeastTwoSessions() {
+        WorkshopPackage draft = packageEntity(83L, WorkshopPackageState.DRAFT);
+        when(packageRepository.findByIdWithLock(83L)).thenReturn(Optional.of(draft));
+
+        assertThatThrownBy(() -> packageService.updateProspectively(83L,
+                request(500_000L).toBuilder().requiredFoundryWorkingDaysBetweenSessions(2).requiredSessionCount(1).build(),
+                17L, "corr-gap"))
+                .isInstanceOf(WorkshopValidationException.class).hasMessageContaining("requiredSessionCount");
+        verify(packageRepository, never()).save(any(WorkshopPackage.class));
     }
 
     private static WorkshopPackage packageEntity(Long id, WorkshopPackageState state) {

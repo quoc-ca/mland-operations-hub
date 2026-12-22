@@ -13,7 +13,6 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.Settlem
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementFolioCollectionRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementRefundReceiptImageRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementRefundRequestRepository;
-import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementCashReversalRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.entity.RefundReason;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.entity.RefundRequestStatus;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.entity.SettlementRefundRequest;
@@ -81,7 +80,6 @@ class WorkshopSettlementStatusContractIT {
     @Autowired SettlementFinalBillRepository bills;
     @Autowired SettlementChargeRepository charges;
     @Autowired SettlementFolioCollectionRepository collections;
-    @Autowired SettlementCashReversalRepository cashReversals;
     @Autowired SettlementRefundReceiptImageRepository receiptImages;
     @MockBean TokenVerificationService tokens;
     @MockBean SettlementReceiptStoragePort receiptStorage;
@@ -255,7 +253,7 @@ class WorkshopSettlementStatusContractIT {
     // ---- helpers ----
 
     private long rowCount() {
-        return bills.count() + charges.count() + collections.count() + refunds.count() + cashReversals.count() + receiptImages.count();
+        return bills.count() + charges.count() + collections.count() + refunds.count() + receiptImages.count();
     }
 
     private void expect401(Operation op, String token, String expectedCode) throws Exception {

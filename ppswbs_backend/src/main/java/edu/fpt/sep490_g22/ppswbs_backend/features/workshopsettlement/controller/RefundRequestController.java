@@ -136,7 +136,8 @@ public class RefundRequestController {
                     request.getRecipientHolderName(),
                     receiptImageAttached,
                     request.getStatus() == RefundRequestStatus.PENDING_ACCOUNT && request.getCreatedAt() != null
-                            ? request.getCreatedAt().plus(BankRefundService.UNREACHABLE_AFTER) : null,
+                            ? (request.getReopenedAt() != null ? request.getReopenedAt() : request.getCreatedAt())
+                                    .plus(BankRefundService.UNREACHABLE_AFTER) : null,
                     request.getCreatedAt());
         }
     }

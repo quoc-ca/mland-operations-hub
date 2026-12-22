@@ -54,14 +54,14 @@ class FolioGatewayReconciliationSchedulerTest {
         folioCollections = mock(FolioCollectionService.class);
         finalPayments = mock(FinalPaymentService.class);
         scheduler = new FolioGatewayReconciliationScheduler(collections, ingress, merchant, folioCollections,
-                finalPayments, "203.0.113.5");
+                finalPayments, "203.0.113.5", edu.fpt.sep490_g22.ppswbs_backend.common.SchedulerLockService.alwaysGranted());
         expiresAt = Instant.now().minus(Duration.ofMinutes(7));
         part = SettlementFolioCollection.builder().collectionReference("COLL-1").billReference("BILL-1")
                 .bookingReference("TK-1").method(FolioCollectionMethod.VNPAY).amountVnd(80_000L)
                 .status(FolioCollectionStatus.PENDING_VERIFICATION).externalReference(MERCHANT)
                 .paymentExpiresAt(expiresAt).providerCreateDate("20261114100000").build();
-        when(collections.findTop100ByMethodAndStatusOrderByIdAsc(FolioCollectionMethod.VNPAY,
-                FolioCollectionStatus.PENDING_VERIFICATION)).thenReturn(List.of(part));
+        when(collections.findTop100ByMethodAndStatusAndIdGreaterThanOrderByIdAsc(FolioCollectionMethod.VNPAY,
+                FolioCollectionStatus.PENDING_VERIFICATION, 0L)).thenReturn(List.of(part));
         when(ingress.findVerifiedTerminalOutcome(anyString())).thenReturn(Optional.empty());
     }
 
@@ -234,7 +234,7 @@ class FolioGatewayReconciliationSchedulerTest {
     @Test
     void withoutTheMerchantApiAddressNoQueryIsSent() {
         scheduler = new FolioGatewayReconciliationScheduler(collections, ingress, merchant, folioCollections,
-                finalPayments, "");
+                finalPayments, "", edu.fpt.sep490_g22.ppswbs_backend.common.SchedulerLockService.alwaysGranted());
 
         scheduler.reconcilePendingGatewayParts();
 

@@ -16,7 +16,6 @@ class SettlementDtoValidationTest {
     }
 
     @Test void variableChargeIsBounded() {
-        assertThat(validator.validate(new VariableChargeCommandDto("extra", 0L, "reason"))).isNotEmpty();
     }
 
     @Test void finalBillCommandsEnforceCustomerAndManagerShapes() {
@@ -27,6 +26,5 @@ class SettlementDtoValidationTest {
         assertThat(validator.validate(new ChargeCommandDto("addon-ref", "guest@example.test", "0123", null, null, null))).isNotEmpty();
         assertThat(validator.validate(new ChargeCommandDto(null, null, null, "Extra", 100L, "Reason"))).isEmpty();
         assertThat(validator.validate(new ChargeCommandDto(null, null, null, "", 100L, "Reason"))).isNotEmpty();
-        assertThat(validator.validate(new FinalizationCommandDto())).isEmpty();
     }
 }

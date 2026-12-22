@@ -28,14 +28,13 @@ const openFolio = body => {
 };
 
 describe('Bill buttons follow the bill state', () => {
-  it('still marks a legacy reversed cash entry, and locks add-ons before the start', async () => {
+  it('locks add-ons before the session starts', async () => {
     openFolio(folio({
       sessionStarted: false,
-      collections: [{ collectionId: 'C-1', method: 'CASH', amount: '1000', status: 'CONFIRMED', cashReversed: true }],
+      collections: [{ collectionId: 'C-1', method: 'CASH', amount: '1000', status: 'CONFIRMED' }],
     }));
-    expect(await screen.findByText('(reversed)')).toBeInTheDocument();
+    expect(await screen.findByText(/only once the session of the ticket has started/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /reverse cash/i })).not.toBeInTheDocument();
-    expect(screen.getByText(/only once the session of the ticket has started/)).toBeInTheDocument();
   });
 
   it('locks collecting, adding services and finalizing until the ticket is checked in', async () => {
@@ -112,8 +111,8 @@ describe('Buyer proof', () => {
 describe('Refusal wording', () => {
   it.each(['SESSION_ALREADY_STARTED', 'TICKET_ALREADY_CANCELLED',
     'RESCHEDULE_QUOTA_EXHAUSTED', 'CHANGE_REQUEST_PENDING', 'REFUND_NOT_UNREACHABLE_YET',
-    'TRANSACTION_REFERENCE_REQUIRED', 'AMOUNT_BELOW_MINIMUM'])('explains %s instead of the generic refusal', code => {
-    const status = /REASON|REFERENCE|MINIMUM/.test(code) ? 422 : 409;
+    'TRANSACTION_REFERENCE_REQUIRED', 'CHARGE_AMOUNT_INVALID'])('explains %s instead of the generic refusal', code => {
+    const status = /REASON|REFERENCE|INVALID/.test(code) ? 422 : 409;
     render(<I18nProvider initialLanguage="en"><ProblemNotice error={{ status, code }} /></I18nProvider>);
     expect(screen.getByRole('alert').textContent).not.toMatch(/server refused|Reload the latest data/);
   });

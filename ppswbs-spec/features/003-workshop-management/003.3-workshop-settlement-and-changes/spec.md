@@ -347,7 +347,11 @@ self-service (FR-018 and Scope); whole-booking Mland remedy (FR-020, FR-021).
   enters only the counted amount and, for a difference, the reason. A close still
   records the total the server computes at submission.
 
-- **FR-037**: Add-on and variable-charge prices remain at least 5,000 VND. A
+- **FR-037**: Add-on and variable-charge prices must be a whole VND amount greater
+  than 0; there is no minimum price (owner Hồ Hoàng Quốc, 2026-12-22, replacing the
+  former 5,000 VND floor). Whatever balance results is collected under FR-033: VNPay
+  from 5,000 VND, cash in whole thousands, and the last odd balance under 5,000 VND
+  by rounded-up cash (T243). A
   wrongly recorded line is voided whole with history by a Manager while the
   folio is OPEN; this is not a customer's right to cancel a used service.
 
@@ -1047,7 +1051,7 @@ for history and read through this section.
     and the post-`FINALIZED` correction MUST each have a per-ticket route with
     the rules of the booking-wide one: add-ons and charges only while the folio
     is OPEN and a session of the ticket has started, server-priced catalogue
-    add-ons (D17–D18), at least 5,000 VND (FR-037); explicit finalization runs
+    add-ons (D17–D18), any price above 0 VND (FR-037); explicit finalization runs
     the FR-035 rule and is idempotent. Reading proof: the owning Member by
     bearer; Manager or assigned Staff for the operator view; a Guest by one
     contact proof of the group (email or phone, exactly as 003.1's group lookup)

@@ -30,13 +30,13 @@ public class AttendanceFinalizationRequest {
 
     /**
      * Explicit confirmation that the session has actually ended onsite (FR-006).
-     * Defaults to true when request is submitted.
+     * No default: a missing value is not a confirmation, and the service refuses it.
      */
-    @Builder.Default
-    private Boolean confirmedSessionEnded = Boolean.TRUE;
+    private Boolean confirmedSessionEnded;
 
     /**
-     * Optional operator note recorded in the audit trail.
+     * Optional operator note recorded in the audit trail (column length 500).
      */
+    @jakarta.validation.constraints.Size(max = 500, message = "note must be at most 500 characters")
     private String note;
 }

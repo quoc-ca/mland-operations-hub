@@ -56,7 +56,7 @@ public class WorkshopLocationController {
             @RequestHeader(value = "Authorization", required = false) String authHeader,
             @PathVariable("locationId") Long locationId,
             @RequestHeader(value = "Idempotency-Key", required = true) String idempotencyKey,
-            @RequestBody LocationUpdateRequest request) {
+            @jakarta.validation.Valid @RequestBody LocationUpdateRequest request) {
         LocationResponse response = restIdempotency.execute(managerOnly(authHeader), idempotencyKey, "REST:PATCH:/api/v1/workshop-locations/{locationId}",
                 "location:update:" + locationId, request, LocationResponse.class,
                 () -> locationService.updateLocation(authHeader, locationId, request));

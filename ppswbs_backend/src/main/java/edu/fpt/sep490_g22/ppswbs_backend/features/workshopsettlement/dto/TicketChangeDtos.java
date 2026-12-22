@@ -90,7 +90,7 @@ public final class TicketChangeDtos {
             @NotEmpty @Size(min = 1, max = 2) List<UUID> targetSessionReferences,
             @NotEmpty @Size(min = 1, max = 2) List<UUID> fromSessionReferences,
             Boolean confirmIncrease,
-            String buyerVerificationReference,
+            @Size(max = 128) String buyerVerificationReference,
             @Size(max = 1000) String reason
     ) {}
 
@@ -192,7 +192,7 @@ public final class TicketChangeDtos {
             @NotNull TicketChangeType type,
             @NotEmpty @Size(min = 1, max = 200) List<@Valid GroupTicketChangeItemDto> changes,
             Boolean confirmIncrease,
-            String buyerVerificationReference,
+            @Size(max = 128) String buyerVerificationReference,
             @Size(max = 1000) String reason
     ) {}
 

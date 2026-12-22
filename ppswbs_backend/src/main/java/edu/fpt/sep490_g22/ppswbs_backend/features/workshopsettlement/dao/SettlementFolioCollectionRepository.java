@@ -21,9 +21,9 @@ public interface SettlementFolioCollectionRepository extends JpaRepository<Settl
 
     List<SettlementFolioCollection> findByBookingReferenceOrderByIdAsc(String bookingReference);
 
-    /** Pending parts of one method, oldest first, for the gateway reconciliation sweep (T109). */
-    List<SettlementFolioCollection> findTop100ByMethodAndStatusOrderByIdAsc(FolioCollectionMethod method,
-                                                                          FolioCollectionStatus status);
+    /** One batch of pending parts of one method after {@code afterId}, oldest first, for the gateway reconciliation sweep (T109). */
+    List<SettlementFolioCollection> findTop100ByMethodAndStatusAndIdGreaterThanOrderByIdAsc(
+            FolioCollectionMethod method, FolioCollectionStatus status, Long afterId);
 
     List<SettlementFolioCollection> findByBillReferenceAndStatusOrderByIdAsc(String billReference,
                                                                             FolioCollectionStatus status);

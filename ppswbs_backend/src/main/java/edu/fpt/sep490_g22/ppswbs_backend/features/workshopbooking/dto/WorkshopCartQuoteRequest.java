@@ -12,14 +12,14 @@ import java.util.List;
  * signed-in Member.
  */
 public record WorkshopCartQuoteRequest(
-        @NotEmpty @Size(max = 10) List<@NotNull @Valid Line> lines,
+        @NotEmpty List<@NotNull @Valid Line> lines,
         @Valid BenefitSelectionRequest benefitSelection) {
 
     /** One cart line. Participant count is the number of people, which is the number of tickets. */
     public record Line(
             @NotNull @Positive Long packageId,
-            @NotEmpty @Size(max = 4) List<@NotNull String> sessionReferences,
-            @NotNull @Positive @Max(20) Integer participantCount) {
+            @NotEmpty List<@NotNull String> sessionReferences,
+            @NotNull @Positive Integer participantCount) {
     }
 
     public record BenefitSelectionRequest(

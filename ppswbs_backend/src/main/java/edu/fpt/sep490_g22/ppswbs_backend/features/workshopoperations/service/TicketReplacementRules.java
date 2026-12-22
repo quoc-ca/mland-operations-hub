@@ -41,10 +41,11 @@ public class TicketReplacementRules {
             return null;
         }
         if (type == TicketReplacementType.CUSTOMER_LATE_ARRIVAL) {
+            // FR-034: the missed session must be running and not yet ended. A session that has not started is an
+            // advance change (a different type), and a cancelled one is a Mland case.
             boolean runningAndNotEnded = source.getState() == SessionState.IN_PROGRESS
                     && source.getScheduledEndAt().isAfter(now);
-            boolean future = source.getScheduledStartAt().isAfter(now);
-            return runningAndNotEnded || future ? null : RejectionReason.INVALID_REPLACEMENT;
+            return runningAndNotEnded ? null : RejectionReason.INVALID_REPLACEMENT;
         }
         boolean future = source.getScheduledStartAt().isAfter(now)
                 && source.getState() != SessionState.IN_PROGRESS

@@ -277,6 +277,26 @@ class TicketChangeOptionsServiceTest {
     }
 
     @Test
+    @DisplayName("late arrival: a session that has not started, or a cancelled one, is not changeable (FR-034)")
+    void lateArrivalNeedsARunningSession() {
+        WorkshopSession future = session(24 * 5, SessionState.PUBLISHED);
+        WorkshopSession cancelled = session(24 * 6, SessionState.CANCELLED);
+        WorkshopSession target = session(24 * 8, SessionState.PUBLISHED);
+        ticketHolds(future);
+        branchOffers(target);
+
+        TicketChangeOptions.FromSession notStarted = list(TicketReplacementType.CUSTOMER_LATE_ARRIVAL, future)
+                .perFromSession().get(0);
+        assertThat(notStarted.sourceChangeable()).isFalse();
+        assertThat(notStarted.options()).isEmpty();
+
+        ticketHolds(cancelled);
+        TicketChangeOptions.FromSession gone = list(TicketReplacementType.CUSTOMER_LATE_ARRIVAL, cancelled)
+                .perFromSession().get(0);
+        assertThat(gone.sourceChangeable()).isFalse();
+    }
+
+    @Test
     @DisplayName("refuses an inactive ticket, an unknown ticket and a from session of another ticket")
     void refusals() {
         WorkshopSession held = session(80, SessionState.PUBLISHED);

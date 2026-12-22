@@ -50,7 +50,6 @@ import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.entity.Sett
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.entity.SettlementRefundRequest;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.entity.SettlementTicketMlandRemedy;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.service.BankRefundService;
-import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.service.FolioCollectionApiService;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.service.FolioCollectionService;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.service.FolioCorrectionService;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.service.GroupTicketChangeService;
@@ -125,7 +124,6 @@ class WorkshopSettlementMysqlIT {
     @Autowired SettlementTicketChangeRepository changes;
     @Autowired SettlementTicketChangeRequestRepository changeRequests;
     @Autowired FolioCollectionService collectionService;
-    @Autowired FolioCollectionApiService collectionApi;
     @Autowired BankRefundService bankRefunds;
     @Autowired FolioCorrectionService corrections;
     @Autowired TicketSettlementCancellationService cancellations;

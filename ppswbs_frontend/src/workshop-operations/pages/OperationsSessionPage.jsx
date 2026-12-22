@@ -47,7 +47,7 @@ const transitionBlockedReason = (current, target, t) => {
   return t('ses.trans.unreachable');
 };
 /**
- * Why a state change was refused, in words anyone can act on. The server's English detail is matched by what it says;
+ * Why a state change was refused, in words anyone can act on. The server sends a closed `reason` (English wording is only a fallback);
  * the code and correlation stay visible under the text for whoever investigates.
  */
 export function transitionProblemText(error, target, language = 'vi') {
@@ -57,15 +57,17 @@ export function transitionProblemText(error, target, language = 'vi') {
   if (error.code === 'LOCATION_SCOPE_DENIED' || /outside .*scope/i.test(detail)) {
     return t('ses.problem.locationScope');
   }
+  // The server sends a closed `reason`; the English wording is only a fallback for an older server.
+  const reason = error.reason || '';
   if (error.status === 403) {
-    if (/not assigned/i.test(detail)) return t('ses.problem.notAssigned');
-    if (/only a manager/i.test(detail) || target === 'PUBLISHED' || target === 'SALES_PAUSED') return t('ses.problem.managerOnly');
-    if (/staff member in the session location/i.test(detail) || target === 'IN_PROGRESS') return t('ses.problem.startOnly');
+    if (reason === 'NOT_ASSIGNED' || /not assigned/i.test(detail)) return t('ses.problem.notAssigned');
+    if (reason === 'MANAGER_ONLY' || /only a manager/i.test(detail) || target === 'PUBLISHED' || target === 'SALES_PAUSED') return t('ses.problem.managerOnly');
+    if (reason === 'START_STAFF_ONLY' || /staff member in the session location/i.test(detail) || target === 'IN_PROGRESS') return t('ses.problem.startOnly');
     return t('ses.problem.forbidden');
   }
   if (error.status === 409) {
-    if (/before check-in opens/i.test(detail)) return t('ses.problem.tooEarly');
-    if (/already in state/i.test(detail)) return t('ses.problem.alreadyIn');
+    if (reason === 'TOO_EARLY' || /before check-in opens/i.test(detail)) return t('ses.problem.tooEarly');
+    if (reason === 'ALREADY_IN_STATE' || /already in state/i.test(detail)) return t('ses.problem.alreadyIn');
     return t('ses.problem.cannotMove', { state: enumLabel(messages, language, 'sessionState', target) });
   }
   return '';

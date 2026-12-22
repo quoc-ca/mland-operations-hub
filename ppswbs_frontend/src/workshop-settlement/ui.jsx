@@ -17,7 +17,7 @@ export const signedMoney = (fmt, value) => (String(value ?? '').startsWith('-') 
 export const splitList = text => text.split(/[,\s]+/).map(item => item.trim()).filter(Boolean);
 
 /** Whole-VND input check for amounts typed by an operator (the server still validates). */
-export const isWholeVnd = text => /^[1-9][0-9]*$/.test(String(text).trim());
+export const isWholeVnd = text => /^[1-9][0-9]{0,17}$/.test(String(text).trim());
 
 /** 409, 422 and 429 get an explicit message (with the server code and failing tickets); other errors use the shared notice. */
 export function ProblemNotice({ error, onRetry, onReload }) {

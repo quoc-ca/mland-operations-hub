@@ -263,6 +263,7 @@ export function GroupDetailCard({
             <input
               type="text"
               value={releaseReason}
+              maxLength={1000}
               onChange={event => setReleaseReason(event.target.value)}
               style={{ width: '100%', marginTop: '4px' }}
               disabled={releasing}

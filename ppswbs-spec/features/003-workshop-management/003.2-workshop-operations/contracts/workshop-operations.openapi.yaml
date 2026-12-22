@@ -862,8 +862,8 @@ components:
       type: object
       required: [name, description, publicPrice, minParticipants, requiredSessionCount, sameLocationRequired, minimumSameDaySlotGap, requiredFoundryWorkingDaysBetweenSessions]
       properties:
-        name: { type: string }
-        description: { type: string }
+        name: { type: string, maxLength: 180 }
+        description: { type: string, maxLength: 1000 }
         publicPrice: { type: integer, format: int64, minimum: 0, description: Public per-participant price in whole VND. }
         minParticipants: { type: integer, minimum: 1 }
         maxParticipants: { type: integer, minimum: 1, description: "Optional; must be greater than or equal to minParticipants when sent. Not enforced at booking (owner decision 2026-12-01): only session capacity bounds a booking. Omitted means the server stores 100 (the session capacity ceiling)." }
@@ -997,7 +997,7 @@ components:
         locationId: { type: integer, format: int64 }
         slotId: { type: string, format: uuid }
         workshopDate: { type: string, format: date }
-        capacity: { type: integer, minimum: 1, maximum: 100, description: "1 to 100 seats (spec FR-005c, 2026-11-30)." }
+        capacity: { type: integer, minimum: 1, description: "1 seat or more, no upper limit (spec FR-005c; owner decision 2026-12-22)." }
         checkInOpensAt:
           type: string
           format: date-time
@@ -1085,7 +1085,7 @@ components:
       properties:
         locationId: { type: integer, format: int64 }
         slotIds: { type: array, minItems: 1, items: { type: string, format: uuid } }
-        capacity: { type: integer, minimum: 1, maximum: 100, description: "Capacity given to every generated session (2026-11-17); at most 100 (FR-005c, 2026-11-30)." }
+        capacity: { type: integer, minimum: 1, description: "Capacity given to every generated session (2026-11-17); no upper limit (FR-005c; owner decision 2026-12-22)." }
         from: { type: string, format: date }
         to: { type: string, format: date }
         weekdays: { type: array, minItems: 1, items: { type: string, enum: [MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY, SUNDAY] } }
