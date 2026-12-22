@@ -30,6 +30,10 @@ public interface TicketSessionEntitlementRepository extends JpaRepository<Ticket
     @Query("SELECT tse FROM TicketSessionEntitlement tse WHERE tse.ticket.bookingReference = :bookingReference AND tse.ticket.validityState = 'ACTIVE'")
     List<TicketSessionEntitlement> findActiveByBookingReference(@Param("bookingReference") String bookingReference);
 
+    /** The sessions the booking's tickets still hold, cancelled tickets included (003.3 settlement Staff scope). */
+    @Query("SELECT DISTINCT tse.session.id FROM TicketSessionEntitlement tse WHERE tse.ticket.bookingReference = :bookingReference")
+    List<Long> findSessionIdsByBookingReference(@Param("bookingReference") String bookingReference);
+
     /** The entitlements of one ticket, for the per-ticket attendance outcome of a booking group. */
     @Query("SELECT tse FROM TicketSessionEntitlement tse WHERE tse.ticket.reference = :ticketReference AND tse.ticket.validityState = 'ACTIVE'")
     List<TicketSessionEntitlement> findActiveByTicketReference(@Param("ticketReference") String ticketReference);

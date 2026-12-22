@@ -354,7 +354,7 @@ class CrossLocationChangeMysqlIT {
         folio(ticket, group, 100_000, 100_000);
         ticketAt(ticket, group, a, ops, List.of(f1.toString()));
         targetsAt(b);
-        when(operationsFacade.isStaffAssignedToBooking(any())).thenReturn(true);
+        when(operationsFacade.isStaffAssignedToBookingSessions(any())).thenReturn(true);
         when(operationsFacade.replaceTicketSessions(any())).thenReturn(TicketSessionReplacementOutcome.accepted());
         CurrentAccountActor staffA = new CurrentAccountActor(401L, ActorRole.STAFF, ActorStatus.ACTIVE, false, List.of(a));
         CurrentAccountActor staffB = new CurrentAccountActor(402L, ActorRole.STAFF, ActorStatus.ACTIVE, false, List.of(b));

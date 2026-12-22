@@ -10,9 +10,12 @@ import org.springframework.stereotype.Component;
 public class WorkshopOperationsSettlementAdapter {
     private final WorkshopOperationsFacade operations;
 
-    /** Whether the Staff member is actively assigned to a session this booking holds a valid ticket for. */
+    /**
+     * Whether the Staff member is actively assigned to a session this booking's tickets hold or held: a cancelled
+     * ticket still has a refund and a folio for that Staff to serve at the counter (owner decision 2026-12-22).
+     */
     public boolean staffAssignedToBooking(Long staffAccountId, String bookingReference) {
-        return operations.isStaffAssignedToBooking(new StaffBookingAssignmentQuery(staffAccountId, bookingReference));
+        return operations.isStaffAssignedToBookingSessions(new StaffBookingAssignmentQuery(staffAccountId, bookingReference));
     }
 
     /** FR-066a: the display name of a location, or null when it is unknown. */

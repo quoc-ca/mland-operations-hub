@@ -236,6 +236,43 @@ class FacadeOperationsMySqlIT {
                 .as("the QR is kept, not regenerated").isEqualTo(ticket.getQrReference());
     }
 
+    // ---------------------------------------------------------------- settlement Staff scope (2026-12-22)
+
+    @Autowired private SessionStaffAssignmentRepository staffAssignmentRepository;
+
+    @Test
+    @DisplayName("Settlement Staff scope: the Staff of a Mland-cancelled session and of a seat a cancellation gave back still serve the cancelled ticket; other Staff do not")
+    void staffOfACancelledTicketKeepsSettlementScope() {
+        WorkshopSession mlandCancelled = session(SessionState.CANCELLED, 10, 3);
+        WorkshopSession givenBack = session(SessionState.PUBLISHED, 10, 4);
+        WorkshopSession unrelated = session(SessionState.PUBLISHED, 10, 5);
+        String booking = "BK-" + UUID.randomUUID();
+        AttendanceTicket ticket = ticket(booking, 1, mlandCancelled, givenBack);
+        assign(mlandCancelled, 501L);
+        assign(givenBack, 502L);
+        assign(unrelated, 503L);
+
+        assertThat(cancel(ticket, "op-" + UUID.randomUUID()).status()).isEqualTo(OutcomeStatus.ACCEPTED);
+        assertThat(validity(ticket)).isEqualTo(TicketValidityState.CANCELLED);
+        assertThat(entitlementRepository.findByTicketId(ticket.getId())).singleElement()
+                .satisfies(e -> assertThat(e.getSession().getId()).isEqualTo(mlandCancelled.getId()));
+
+        assertThat(sessionsScope(501L, booking)).as("Staff of the Mland-cancelled session").isTrue();
+        assertThat(sessionsScope(502L, booking)).as("Staff of the seat the cancellation gave back").isTrue();
+        assertThat(sessionsScope(503L, booking)).as("Staff of another session").isFalse();
+        assertThat(facade.isStaffAssignedToBooking(new StaffBookingAssignmentQuery(501L, booking)))
+                .as("the valid-ticket rule used outside settlement is unchanged").isFalse();
+    }
+
+    private boolean sessionsScope(Long staffAccountId, String booking) {
+        return facade.isStaffAssignedToBookingSessions(new StaffBookingAssignmentQuery(staffAccountId, booking));
+    }
+
+    private void assign(WorkshopSession session, Long staffAccountId) {
+        staffAssignmentRepository.saveAndFlush(SessionStaffAssignment.builder().session(session)
+                .accountId(staffAccountId).assignedById(1L).assignedAt(Instant.now()).build());
+    }
+
     // ---------------------------------------------------------------- T118
 
     @Test
