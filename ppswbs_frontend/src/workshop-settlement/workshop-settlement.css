@@ -34,6 +34,8 @@
 .settlement-addons .settlement-form { max-width: 720px; }
 .settlement-other-charge { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding-left: 28px; }
 .settlement-other-charge label:last-child { grid-column: 1 / -1; }
+.settlement-other-charge .field-error { color: #b91c1c; font-size: 13px; font-weight: 400; }
+.settlement-other-charge input[aria-invalid="true"] { border-color: #b91c1c; }
 .settlement-addon-options { display: flex; flex-direction: column; gap: 8px; border: 1px solid #e5e7eb; border-radius: 8px; padding: 12px 14px; margin: 0; }
 .wsp-form label.settlement-addon-option, .wsp-form label.settlement-addon-consent { flex-direction: row; align-items: center; gap: 10px; cursor: pointer; }
 .settlement-addon-option input, .settlement-addon-consent input { flex: 0 0 auto; width: 18px; height: 18px; margin: 0; }
