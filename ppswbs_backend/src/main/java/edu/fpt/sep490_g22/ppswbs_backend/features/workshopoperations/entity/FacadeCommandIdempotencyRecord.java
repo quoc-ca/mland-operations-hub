@@ -27,7 +27,7 @@ public class FacadeCommandIdempotencyRecord {
     @Column(name = "operation_reference", nullable = false, length = 128)
     private String operationReference;
 
-    @Column(name = "correlation_reference", nullable = false, length = 64)
+    @Column(name = "correlation_reference", nullable = false, length = 128)
     private String correlationReference;
 
     @Column(name = "semantic_fingerprint", nullable = false, length = 255)
