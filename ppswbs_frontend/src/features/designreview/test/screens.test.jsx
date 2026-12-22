@@ -704,7 +704,12 @@ describe('F04-REVIEW-DETAIL Screen (/design-review-requests/:id)', () => {
     const amountInput = screen.getByTestId('quote-amount-input');
     const hoursInput = screen.getByTestId('quote-hours-input');
 
+    // Amount < 5000 shows error
+    await user.type(amountInput, '4000');
+    expect(screen.getByTestId('quote-amount-error')).toHaveTextContent('Số tiền tối thiểu phải từ 5.000 VNĐ trở lên.');
+
     // Amount > 1000000000 shows error
+    await user.clear(amountInput);
     await user.type(amountInput, '1500000000');
     expect(screen.getByTestId('quote-amount-error')).toHaveTextContent('Số tiền tối đa không được vượt quá 1.000.000.000 VNĐ.');
 

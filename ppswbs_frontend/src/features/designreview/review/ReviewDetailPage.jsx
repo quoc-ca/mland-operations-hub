@@ -244,8 +244,8 @@ export default function ReviewDetailPage() {
       setAmountError('Số tiền không được để trống.');
     } else if (Number(raw) > 1000000000) {
       setAmountError('Số tiền tối đa không được vượt quá 1.000.000.000 VNĐ.');
-    } else if (Number(raw) <= 0) {
-      setAmountError('Số tiền phải lớn hơn 0 VNĐ.');
+    } else if (Number(raw) < 5000) {
+      setAmountError('Số tiền tối thiểu phải từ 5.000 VNĐ trở lên.');
     } else {
       setAmountError('');
     }
@@ -271,9 +271,9 @@ export default function ReviewDetailPage() {
     e.preventDefault();
     const amt = Number(quoteAmount);
     const hrs = Number(quoteHours);
-    if (!quoteAmount || isNaN(amt) || amt <= 0 || amt > 1000000000) {
-      setAmountError('Số tiền phải là số nguyên dương từ 1 đến 1.000.000.000 VNĐ.');
-      setFormError('Vui lòng kiểm tra lại số tiền báo giá (tối đa 1.000.000.000 VNĐ).');
+    if (!quoteAmount || isNaN(amt) || amt < 5000 || amt > 1000000000) {
+      setAmountError('Số tiền phải là số nguyên từ 5.000 đến 1.000.000.000 VNĐ.');
+      setFormError('Vui lòng kiểm tra lại số tiền báo giá (từ 5.000 đến 1.000.000.000 VNĐ).');
       return;
     }
     if (!quoteHours || isNaN(hrs) || hrs < 24 || hrs > 72) {
