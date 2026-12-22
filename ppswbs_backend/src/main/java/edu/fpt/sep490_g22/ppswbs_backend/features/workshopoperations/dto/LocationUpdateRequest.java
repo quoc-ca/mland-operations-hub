@@ -16,8 +16,11 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class LocationUpdateRequest {
 
+    @jakarta.validation.constraints.Size(max = 64)
     private String code;
+    @jakarta.validation.constraints.Size(max = 255)
     private String name;
+    @jakarta.validation.constraints.Size(max = 1000)
     private String address;
     private Boolean active;
 }

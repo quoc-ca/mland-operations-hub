@@ -21,6 +21,7 @@ public class SlotRequest {
     public static final ZoneId WORKSHOP_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
 
     @NotBlank(message = "Slot label is required")
+    @jakarta.validation.constraints.Size(max = 100, message = "Slot label must be at most 100 characters")
     private String label;
 
     @NotNull(message = "startsAtLocal is required")

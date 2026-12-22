@@ -411,9 +411,12 @@ public class TicketChangeService {
                 .orElseThrow(() -> new WorkshopSettlementValidationException("FROM_SESSION_NOT_FOUND"));
     }
 
-    /** FR-044: an advance change is closed from 24 h before the start of the session being changed. */
+    /**
+     * FR-044: an advance change needs "at least 24 h" before the start of the session being changed, so exactly 24 h
+     * before is still open (the same boundary as cancellation); it is closed only once past that instant.
+     */
     boolean advanceWindowClosed(List<UUID> fromSessions, Instant now) {
-        return !now.isBefore(earliestStart(fromSessions).minus(24, ChronoUnit.HOURS));
+        return now.isAfter(earliestStart(fromSessions).minus(24, ChronoUnit.HOURS));
     }
 
     private SaleEligibilitySnapshot snapshotOf(UUID session) {

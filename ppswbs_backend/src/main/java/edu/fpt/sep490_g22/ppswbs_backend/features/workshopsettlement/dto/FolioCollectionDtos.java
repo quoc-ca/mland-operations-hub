@@ -8,15 +8,6 @@ public final class FolioCollectionDtos {
     private FolioCollectionDtos() {
     }
 
-    /** Cash taken at the counter. {@code cashReceivedVnd} is what the customer handed over. */
-    public record CashCollectionRequest(
-            @NotNull Long branchId,
-            @NotNull @Positive Long amountVnd,
-            @NotNull @Positive Long cashReceivedVnd,
-            @Size(max = 128) String receiptReference,
-            @Size(max = 200) String payerLabel) {
-    }
-
     public record CollectionResponse(
             String collectionReference,
             String method,

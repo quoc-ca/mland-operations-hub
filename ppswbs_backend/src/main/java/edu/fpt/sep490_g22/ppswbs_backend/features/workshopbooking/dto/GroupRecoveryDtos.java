@@ -43,5 +43,15 @@ public final class GroupRecoveryDtos {
     public record GroupMagicLinkIncidentRequest(
             @NotBlank @Pattern(regexp = "REVOKE|ROTATE") String action,
             @NotBlank @Size(max = 1000) String reason) {
+
+        private static final java.util.regex.Pattern UNSAFE_REASON = java.util.regex.Pattern.compile(
+                "(?is).*(https?:|www\\.|://|#|token=|[A-Za-z0-9_-]{40,}).*");
+
+        /** Contract: the reason is audited, so it must not carry a URL, link fragment or credential. */
+        @com.fasterxml.jackson.annotation.JsonIgnore
+        @jakarta.validation.constraints.AssertTrue(message = "reason must not contain URLs, link fragments or credentials")
+        public boolean isReasonSafe() {
+            return reason == null || !UNSAFE_REASON.matcher(reason).matches();
+        }
     }
 }

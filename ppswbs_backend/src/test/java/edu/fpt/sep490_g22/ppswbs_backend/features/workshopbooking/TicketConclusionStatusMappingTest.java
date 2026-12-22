@@ -3,7 +3,6 @@ package edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.dao.BookingAuditEvidenceRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.dao.BookingGroupLineRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.dao.TicketBookingRepository;
-import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.dao.WorkshopBookingRepository;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.entity.*;
 import edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.facade.*;
 import org.junit.jupiter.api.DisplayName;
@@ -36,7 +35,6 @@ class TicketConclusionStatusMappingTest {
     @Mock private TicketBookingRepository ticketBookingRepository;
     @Mock private BookingGroupLineRepository bookingGroupLineRepository;
     @Mock private BookingAuditEvidenceRepository auditEvidenceRepository;
-    @Mock private WorkshopBookingRepository bookingRepository;
     @Mock private edu.fpt.sep490_g22.ppswbs_backend.features.workshopbooking.dao.BookingGroupRepository bookingGroupRepository;
     @InjectMocks private WorkshopBookingFacadeImpl facade;
 
@@ -71,7 +69,6 @@ class TicketConclusionStatusMappingTest {
         assertThat(audit.getAllValues()).extracting(BookingAuditEvidence::getAction)
                 .containsExactlyInAnyOrder("TICKET_SERVICE_COMPLETED", "TICKET_SERVICE_CANCELLED", "TICKET_SERVICE_NO_SHOW");
         assertThat(audit.getValue().getBookingCode()).isEqualTo("GRP-20261116-001");
-        verifyNoInteractions(bookingRepository);
     }
 
     @Test
@@ -187,10 +184,9 @@ class TicketConclusionStatusMappingTest {
     }
 
     @Test
-    @DisplayName("A reference that is not a ticket code keeps the legacy booking path (NOT_READY when unknown)")
-    void nonTicketReferenceFallsThroughToLegacyBooking() {
+    @DisplayName("A reference that is not a ticket code is NOT_READY (single bookings no longer exist)")
+    void nonTicketReferenceIsNotReady() {
         when(ticketBookingRepository.findByTicketCodeForUpdate("BK-UNKNOWN")).thenReturn(Optional.empty());
-        when(bookingRepository.findLockedByBookingCode("BK-UNKNOWN")).thenReturn(Optional.empty());
         assertThat(outcome("BK-UNKNOWN", BookingServiceOutcome.NO_SHOW).reason()).isEqualTo(BookingRejectionReason.NOT_READY);
         assertThat(refund("BK-UNKNOWN", BookingRefundStatus.REFUNDED).reason()).isEqualTo(BookingRejectionReason.NOT_READY);
     }

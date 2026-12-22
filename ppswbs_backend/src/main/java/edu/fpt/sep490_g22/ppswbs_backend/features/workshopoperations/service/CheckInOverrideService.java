@@ -63,6 +63,11 @@ public class CheckInOverrideService {
                 && session.getState() != SessionState.IN_PROGRESS) {
             throw new WorkshopLifecycleException("Check-in override is unavailable in session state " + session.getState());
         }
+        // FR-005: there is no early override; before checkInOpensAt even an override is refused.
+        if (session.getCheckInOpensAt() != null && Instant.now().isBefore(session.getCheckInOpensAt())) {
+            throw new WorkshopCheckInNotOpenException("Check-in has not opened yet for session " + sessionReference
+                    + " (check-in opens at " + session.getCheckInOpensAt() + ")", session.getCheckInOpensAt());
+        }
 
         AttendanceTicket ticket = resolveLockedTicket(request);
         if (ticket.getValidityState() != TicketValidityState.ACTIVE) {

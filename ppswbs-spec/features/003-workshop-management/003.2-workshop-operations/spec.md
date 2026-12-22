@@ -504,11 +504,11 @@ perform refunds or connect to external sales channels.
 
 ### Session 2026-11-30 session capacity and check-in opening limits (owner Hồ Hoàng Quốc)
 
-- Q: Is there an upper limit to a session's capacity? → A: Yes. A session holds 1 to 100 seats, on single create, bulk generation and edit. A larger value, including a number too large to read, is refused with 400 `VALIDATION_ERROR` and nothing changes (FR-005, FR-005c).
+- Q: Is there an upper limit to a session's capacity? → A: No (owner decision 2026-12-22, replacing the 100-seat limit of 2026-11-30). A session holds 1 seat or more, on single create, bulk generation and edit. Only a value below 1 or a number too large to read is refused with 400 `VALIDATION_ERROR` and nothing changes (FR-005, FR-005c).
 - Q: May `check_in_opens_at` be later than the session start? → A: No. A Manager-set `check_in_opens_at` MUST be at or before the scheduled session start, on create and on edit; a later value is refused with 400 `VALIDATION_ERROR` and the stored value stays unchanged (FR-005a). The default (60 minutes before start) already satisfies this.
 
 - **FR-005c** *(session limits, 2026-11-30)*: Session capacity MUST be an integer
-  from 1 to 100. A Manager-set `check_in_opens_at` MUST NOT be after the
+  of 1 or more, with no upper limit (owner decision 2026-12-22). A Manager-set `check_in_opens_at` MUST NOT be after the
   session's scheduled start. The backend MUST refuse a violating create, bulk
   generation or edit with 400 `VALIDATION_ERROR` without changing anything; the
   Manager screens SHOULD show the same rule before sending. Sessions created
@@ -1551,6 +1551,10 @@ scope. The target implementation and all public contracts use `location` and
   An unrecognized code is rejected. The catalogue is fixed in code; changing it
   is a spec change.
 
+  Note (2026-12-22, validation audit; no new rule): the two check-in override codes
+  `CUSTOMER_DEVICE_UNAVAILABLE` and `PHYSICAL_VOUCHER_VERIFIED` need no note or evidence, so a check-in override
+  with either code is accepted with the reason code alone. Only the codes marked "Required" above need a note.
+
 ## User scenarios
 
 ### Prioritized user-story map
@@ -1859,7 +1863,7 @@ audit evidence. A session left running is finalized by the system (FR-059)
   Manager enters when creating the session (single or bulk); a later
   session-capacity change MUST NOT alter another
   session.
-  Session capacity MUST be at least one and at most 100 (FR-005c, 2026-11-30); Manager MUST use `SALES_PAUSED`, not zero capacity, to stop accepting new bookings. V1 MUST
+  Session capacity MUST be at least one, with no upper limit (FR-005c, owner decision 2026-12-22); Manager MUST use `SALES_PAUSED`, not zero capacity, to stop accepting new bookings. V1 MUST
   retain each configured slot and allow only active/inactive state changes, not
   permanent deletion.
 - **FR-001f**: The system MUST allow only Manager to create a session either

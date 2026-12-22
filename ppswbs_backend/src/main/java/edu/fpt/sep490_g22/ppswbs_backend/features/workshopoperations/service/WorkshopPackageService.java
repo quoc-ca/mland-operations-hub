@@ -31,10 +31,12 @@ public class WorkshopPackageService {
     private final OperationsAuditEventRepository auditRepository;
     private final ObjectMapper objectMapper;
     private final SharedMediaFacade sharedMedia;
+    private final edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.dao.WorkshopPackageLocationAvailabilityRepository availabilityRepository;
+    private final edu.fpt.sep490_g22.ppswbs_backend.features.workshopoperations.dao.WorkshopLocationRepository locationRepository;
 
     private static final String MEDIA_OWNER = "workshopoperations";
-    /** Stored when maxParticipants is omitted: the session capacity ceiling, so it never binds. */
-    static final int UNLIMITED_PARTICIPANTS = 100;
+    /** Stored when maxParticipants is omitted (the column is NOT NULL): no per-booking maximum (owner, 2026-12-01), so it never binds. */
+    static final int UNLIMITED_PARTICIPANTS = Integer.MAX_VALUE;
 
     @Transactional
     public PackageResponse createDraft(PackageRequest request, Long actorId, String correlationReference) {
@@ -144,11 +146,33 @@ public class WorkshopPackageService {
         if (!validTransition) {
             throw new WorkshopLifecycleException("Workshop Package lifecycle transition is not allowed");
         }
+        if (target == WorkshopPackageState.PUBLISHED) {
+            requireSellable(workshopPackage);
+        }
 
         workshopPackage.setState(target);
         WorkshopPackage saved = packageRepository.save(workshopPackage);
         recordAudit("WORKSHOP_PACKAGE_" + target.name(), actorId, saved.getId(), saved.getState(), correlationReference);
         return toResponse(saved);
+    }
+
+    /**
+     * A Package is published only when it can be sold somewhere: it has a name and description and at least one
+     * ACTIVE Package x Location pair at a location that is itself active (FR-037, FR-039).
+     */
+    private void requireSellable(WorkshopPackage workshopPackage) {
+        if (workshopPackage.getName() == null || workshopPackage.getName().isBlank()
+                || workshopPackage.getDescription() == null || workshopPackage.getDescription().isBlank()) {
+            throw new WorkshopLifecycleException("Workshop Package needs a name and a description before it is published");
+        }
+        boolean soldSomewhere = availabilityRepository.findByPackageId(workshopPackage.getId()).stream()
+                .filter(pair -> pair.isActive())
+                .anyMatch(pair -> locationRepository.findById(pair.getLocationId())
+                        .map(location -> location.isActive()).orElse(false));
+        if (!soldSomewhere) {
+            throw new WorkshopLifecycleException(
+                    "Workshop Package must be active at one active location before it is published");
+        }
     }
 
     private void recordAudit(String action, Long actorId, Long packageId, WorkshopPackageState state,
@@ -183,6 +207,13 @@ public class WorkshopPackageService {
         if (request.getMinParticipants() != null && request.getMaxParticipants() != null
                 && request.getMaxParticipants() < request.getMinParticipants()) {
             throw new WorkshopValidationException("maxParticipants must be greater than or equal to minParticipants");
+        }
+        // With one session there is no gap between sessions, so a working-day gap could never be met.
+        if (request.getRequiredFoundryWorkingDaysBetweenSessions() != null
+                && request.getRequiredFoundryWorkingDaysBetweenSessions() > 0
+                && request.getRequiredSessionCount() != null && request.getRequiredSessionCount() < 2) {
+            throw new WorkshopValidationException(
+                    "requiredFoundryWorkingDaysBetweenSessions needs requiredSessionCount of at least 2");
         }
         entity.setName(request.getName());
         entity.setDescription(request.getDescription());

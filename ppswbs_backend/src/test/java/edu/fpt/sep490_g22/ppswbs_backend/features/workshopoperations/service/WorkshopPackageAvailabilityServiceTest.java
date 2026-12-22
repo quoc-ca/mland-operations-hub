@@ -167,6 +167,29 @@ class WorkshopPackageAvailabilityServiceTest {
     }
 
     @Test
+    @DisplayName("a pair cannot be switched on for a retired Package or an inactive location, but can be switched off")
+    void switchingOnNeedsAnOpenPackageAndLocation() {
+        packageIs(WorkshopPackageState.RETIRED);
+        locationIs(true);
+        pairRow(null, 0);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.setAvailability(ACTOR_ID, PACKAGE_ID,
+                LOCATION_ID, PackageAvailabilityDtos.State.ACTIVE, 0L, "corr-retired"))
+                .isInstanceOf(WorkshopLifecycleException.class);
+
+        packageIs(WorkshopPackageState.PUBLISHED);
+        locationIs(false);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.setAvailability(ACTOR_ID, PACKAGE_ID,
+                LOCATION_ID, PackageAvailabilityDtos.State.ACTIVE, 0L, "corr-inactive"))
+                .isInstanceOf(WorkshopLifecycleException.class);
+
+        pairRow(true, 3);
+        PackageAvailabilityDtos.Cell off = service.setAvailability(ACTOR_ID, PACKAGE_ID, LOCATION_ID,
+                PackageAvailabilityDtos.State.INACTIVE, 3L, "corr-off");
+        assertThat(off.state()).isEqualTo(PackageAvailabilityDtos.State.INACTIVE);
+        verify(availability).saveAndFlush(any());
+    }
+
+    @Test
     @DisplayName("a real change writes the row and exactly one audit event with {packageId, locationId, from, to}")
     void realChangeWritesRowAndOneAuditEvent() {
         packageIs(WorkshopPackageState.PUBLISHED);

@@ -50,7 +50,6 @@ class TicketFolioApiServiceTest {
 
     @Mock private edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementRefundRequestRepository refundRequests;
 
-    @Mock private edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementCashReversalRepository cashReversals;
 
     private TicketFolioApiService service;
 
@@ -63,7 +62,7 @@ class TicketFolioApiServiceTest {
     void setUp() {
         service = new TicketFolioApiService(
                 authorization, booking, operations, bills, charges, collections, audits,
-                folioBalances, folioCollectionService, folioFinalizationService, cashReversals, idempotency, mlandRemedies,
+                folioBalances, folioCollectionService, folioFinalizationService, idempotency, mlandRemedies,
                 refundRequests
         );
         when(authorization.requireManager(manager)).thenReturn(manager);

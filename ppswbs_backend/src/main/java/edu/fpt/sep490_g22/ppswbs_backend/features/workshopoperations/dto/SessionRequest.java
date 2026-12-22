@@ -32,7 +32,6 @@ public class SessionRequest {
 
     @NotNull(message = "capacity is required")
     @Min(value = 1, message = "capacity must be at least 1")
-    @Max(value = 100, message = "capacity must be at most 100")
     private Integer capacity;
 
     @JsonFormat(shape = JsonFormat.Shape.STRING)

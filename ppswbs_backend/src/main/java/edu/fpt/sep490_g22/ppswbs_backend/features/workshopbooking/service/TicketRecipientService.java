@@ -199,6 +199,11 @@ public class TicketRecipientService {
                 "TICKET_RECIPIENT_REVOKE", correlation);
         requireConfirmed(ticket);
         TicketRecipient recipient = requireRecipient(ticket);
+        // FR-041f: a checked-in ticket cannot be revoked. Checked here, like resend, so the rule does not rest only
+        // on 003.2 refusing the QR rotation.
+        if (checkedIn(ticket)) {
+            throw conflict("TICKET_ALREADY_CHECKED_IN", "The ticket was already checked in");
+        }
         String schedule = TicketScheduleText.current(operations, ticket, line);
 
         // 003.2 revokes with QrRevokeReason.RECIPIENT_CHANGED; a checked-in ticket is refused there.

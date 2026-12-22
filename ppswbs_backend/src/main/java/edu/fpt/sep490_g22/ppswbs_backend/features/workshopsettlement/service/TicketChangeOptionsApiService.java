@@ -147,7 +147,7 @@ public class TicketChangeOptionsApiService {
         if (type == TicketChangeType.ADVANCE) {
             advanceDeadline = basis.stream().map(TicketChangeOptions.FromSession::start).filter(Objects::nonNull)
                     .min(Comparator.naturalOrder()).map(start -> start.minus(24, ChronoUnit.HOURS)).orElse(null);
-            windowOpen = advanceDeadline != null && now.isBefore(advanceDeadline);
+            windowOpen = advanceDeadline != null && !now.isAfter(advanceDeadline);
         } else {
             lateDeadline = basis.stream().map(TicketChangeOptions.FromSession::end).filter(Objects::nonNull)
                     .min(Comparator.naturalOrder())

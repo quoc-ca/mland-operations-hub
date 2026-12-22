@@ -44,7 +44,6 @@ class FolioCorrectionServiceTest {
     @Mock private WorkshopRefundService refunds;
     @Mock private SettlementRefundRequestRepository refundRequests;
     @Mock private SettlementFolioCollectionRepository collections;
-    @Mock private SettlementCashReversalRepository cashReversals;
 
     private FolioCorrectionService service;
 
@@ -58,7 +57,7 @@ class FolioCorrectionServiceTest {
                 corrections, cases, allocations, bills, evidence, audits,
                 idempotency, authorization, booking, refunds,
                 mock(org.springframework.transaction.PlatformTransactionManager.class),
-                refundRequests, collections, cashReversals);
+                refundRequests, collections);
 
         when(authorization.requireManager(manager)).thenReturn(manager);
         when(authorization.requireManager(staff))
@@ -77,37 +76,37 @@ class FolioCorrectionServiceTest {
 
     @Test
     void nonManagerActorsAreForbidden() {
-        assertThatThrownBy(() -> service.create("BK-1", "key-1", null,
+        assertThatThrownBy(() -> service.create("BK-1", "key-1-0123456789abcdef", null,
                 new FolioCorrectionDtos.CreateRequest(50000L, "reason"), staff))
                 .isInstanceOf(WorkshopSettlementAuthorizationException.class);
 
-        assertThatThrownBy(() -> service.create("BK-1", "key-1", null,
+        assertThatThrownBy(() -> service.create("BK-1", "key-1-0123456789abcdef", null,
                 new FolioCorrectionDtos.CreateRequest(50000L, "reason"), member))
                 .isInstanceOf(WorkshopSettlementAuthorizationException.class);
 
-        assertThatThrownBy(() -> service.create("BK-1", "key-1", null,
+        assertThatThrownBy(() -> service.create("BK-1", "key-1-0123456789abcdef", null,
                 new FolioCorrectionDtos.CreateRequest(50000L, "reason"), null))
                 .isInstanceOf(WorkshopSettlementAuthorizationException.class);
     }
 
     @Test
     void missingOrBlankReasonIsRejected() {
-        assertThatThrownBy(() -> service.create("BK-1", "key-1", null,
+        assertThatThrownBy(() -> service.create("BK-1", "key-1-0123456789abcdef", null,
                 new FolioCorrectionDtos.CreateRequest(50000L, null), manager))
                 .isInstanceOf(WorkshopSettlementValidationException.class);
 
-        assertThatThrownBy(() -> service.create("BK-1", "key-1", null,
+        assertThatThrownBy(() -> service.create("BK-1", "key-1-0123456789abcdef", null,
                 new FolioCorrectionDtos.CreateRequest(50000L, "   "), manager))
                 .isInstanceOf(WorkshopSettlementValidationException.class);
     }
 
     @Test
     void nonPositiveAmountIsRejected() {
-        assertThatThrownBy(() -> service.create("BK-1", "key-1", null,
+        assertThatThrownBy(() -> service.create("BK-1", "key-1-0123456789abcdef", null,
                 new FolioCorrectionDtos.CreateRequest(0L, "valid reason"), manager))
                 .isInstanceOf(WorkshopSettlementValidationException.class);
 
-        assertThatThrownBy(() -> service.create("BK-1", "key-1", null,
+        assertThatThrownBy(() -> service.create("BK-1", "key-1-0123456789abcdef", null,
                 new FolioCorrectionDtos.CreateRequest(-1000L, "valid reason"), manager))
                 .isInstanceOf(WorkshopSettlementValidationException.class);
     }
@@ -120,7 +119,7 @@ class FolioCorrectionServiceTest {
         when(bills.findByBookingReferenceForUpdate(bookingRef)).thenReturn(Optional.of(openBill));
         ticketFolio(bookingRef);
 
-        assertThatThrownBy(() -> service.create(bookingRef, "key-1", null,
+        assertThatThrownBy(() -> service.create(bookingRef, "key-1-0123456789abcdef", null,
                 new FolioCorrectionDtos.CreateRequest(10000L, "reason"), manager))
                 .isInstanceOf(WorkshopSettlementConflictException.class)
                 .hasMessageContaining("FOLIO_NOT_FINALIZED");
@@ -129,7 +128,7 @@ class FolioCorrectionServiceTest {
                 .billReference("BILL-300").bookingReference(bookingRef).lifecycleStatus("CLOSED").build();
         when(bills.findByBookingReferenceForUpdate(bookingRef)).thenReturn(Optional.of(closedBill));
 
-        assertThatThrownBy(() -> service.create(bookingRef, "key-1", null,
+        assertThatThrownBy(() -> service.create(bookingRef, "key-1-0123456789abcdef", null,
                 new FolioCorrectionDtos.CreateRequest(10000L, "reason"), manager))
                 .isInstanceOf(WorkshopSettlementConflictException.class)
                 .hasMessageContaining("FOLIO_CLOSED");
@@ -147,7 +146,7 @@ class FolioCorrectionServiceTest {
                 eq(bookingRef), eq(List.of("FOLIO_CORRECTION")), eq("PENDING_PROVIDER")))
                 .thenReturn(List.of(SettlementCase.builder().caseReference("EXISTING-PENDING").build()));
 
-        assertThatThrownBy(() -> service.create(bookingRef, "key-1", null,
+        assertThatThrownBy(() -> service.create(bookingRef, "key-1-0123456789abcdef", null,
                 new FolioCorrectionDtos.CreateRequest(10000L, "Reason"), manager))
                 .isInstanceOf(WorkshopSettlementConflictException.class)
                 .hasMessageContaining("FOLIO_CORRECTION_ALREADY_IN_PROGRESS");
@@ -236,12 +235,12 @@ class FolioCorrectionServiceTest {
         stubCorrectionPersistence(TICKET);
 
         // 30,000 + 20,000 + 25,000 = 75,000 collected; the failed transfer is not money.
-        assertThatThrownBy(() -> service.create(TICKET, "key-over", null,
+        assertThatThrownBy(() -> service.create(TICKET, "key-over-0123456789abcdef", null,
                 new FolioCorrectionDtos.CreateRequest(75_001L, "Overcharged"), manager))
                 .isInstanceOf(WorkshopSettlementValidationException.class)
                 .hasMessageContaining("OVERCHARGE_EXCEEDS_UNREFUNDED_COLLECTIONS");
 
-        service.create(TICKET, "key-ok", null, new FolioCorrectionDtos.CreateRequest(60_000L, "Overcharged"), manager);
+        service.create(TICKET, "key-ok-0123456789abcdef", null, new FolioCorrectionDtos.CreateRequest(60_000L, "Overcharged"), manager);
 
         ArgumentCaptor<SettlementRefundAllocation> captor = ArgumentCaptor.forClass(SettlementRefundAllocation.class);
         verify(allocations, times(3)).save(captor.capture());
@@ -256,25 +255,6 @@ class FolioCorrectionServiceTest {
         });
         // The ticket path never reads gateway evidence, so a VNPay part is not counted twice.
         verify(evidence, never()).findByBookingReferenceAndConclusion(any(), any());
-    }
-
-    @Test
-    void ticketCorrectionNeverGivesBackReversedCash() {
-        when(booking.getTicketFolioContext(TICKET)).thenReturn(Optional.of(ticketContext()));
-        when(bills.findByBookingReferenceForUpdate(TICKET)).thenReturn(Optional.of(SettlementFinalBill.builder()
-                .billReference("BILL-T").bookingReference(TICKET).lifecycleStatus("FINALIZED")
-                .acceptedDepositAmountVnd(30_000L).remainingAmountVnd(0L).build()));
-        when(collections.findByBillReferenceOrderByIdAsc("BILL-T")).thenReturn(List.of(
-                SettlementFolioCollection.builder().id(7L).collectionReference("C-REV")
-                        .method(FolioCollectionMethod.CASH).amountVnd(20_000L)
-                        .status(FolioCollectionStatus.CONFIRMED).build()));
-        when(cashReversals.existsByCollectionId(7L)).thenReturn(true);
-        when(allocations.findAllByOriginalPaymentReference(any())).thenReturn(List.of());
-        stubCorrectionPersistence(TICKET);
-
-        assertThatThrownBy(() -> service.create(TICKET, "key-rev", null,
-                new FolioCorrectionDtos.CreateRequest(30_001L, "Overcharged"), manager))
-                .hasMessageContaining("OVERCHARGE_EXCEEDS_UNREFUNDED_COLLECTIONS");
     }
 
     @Test
@@ -293,7 +273,7 @@ class FolioCorrectionServiceTest {
         when(allocations.findAllByOriginalPaymentReference("BOOKING_TIME:BK-UNK")).thenReturn(List.of(
                 SettlementRefundAllocation.builder().allocatedAmountVnd(100_000L).lifecycleStatus("UNKNOWN").build()));
 
-        assertThatThrownBy(() -> service.create("BK-UNK", "key-unknown", null,
+        assertThatThrownBy(() -> service.create("BK-UNK", "key-unknown-0123456789abcdef", null,
                 new FolioCorrectionDtos.CreateRequest(1L, "Overcharge"), manager))
                 .isInstanceOf(WorkshopSettlementValidationException.class)
                 .hasMessageContaining("OVERCHARGE_EXCEEDS_UNREFUNDED_COLLECTIONS");
@@ -309,11 +289,11 @@ class FolioCorrectionServiceTest {
                 SettlementRefundAllocation.builder().allocatedAmountVnd(40_000L).lifecycleStatus("REJECTED").build()));
 
         // 100,000 - 30,000 - 30,000 = 40,000 still refundable (the REJECTED 40,000 never left Mland).
-        assertThatThrownBy(() -> service.create("BK-RES", "key-over", null,
+        assertThatThrownBy(() -> service.create("BK-RES", "key-over-0123456789abcdef", null,
                 new FolioCorrectionDtos.CreateRequest(40_001L, "Overcharge"), manager))
                 .isInstanceOf(WorkshopSettlementValidationException.class);
         stubCorrectionPersistence("BK-RES");
-        service.create("BK-RES", "key-ok", null, new FolioCorrectionDtos.CreateRequest(40_000L, "Overcharge"), manager);
+        service.create("BK-RES", "key-ok-0123456789abcdef", null, new FolioCorrectionDtos.CreateRequest(40_000L, "Overcharge"), manager);
 
         ArgumentCaptor<SettlementRefundAllocation> captured = ArgumentCaptor.forClass(SettlementRefundAllocation.class);
         verify(allocations).save(captured.capture());
@@ -327,7 +307,7 @@ class FolioCorrectionServiceTest {
         when(allocations.findAllByOriginalPaymentReference("BOOKING_TIME:BK-LOCK")).thenReturn(List.of());
         stubCorrectionPersistence("BK-LOCK");
 
-        service.create("BK-LOCK", "key-lock", null, new FolioCorrectionDtos.CreateRequest(10_000L, "Overcharge"), manager);
+        service.create("BK-LOCK", "key-lock-0123456789abcdef", null, new FolioCorrectionDtos.CreateRequest(10_000L, "Overcharge"), manager);
 
         verify(bills).findByBookingReferenceForUpdate("BK-LOCK");
         verify(bills, never()).findByBookingReference(any());

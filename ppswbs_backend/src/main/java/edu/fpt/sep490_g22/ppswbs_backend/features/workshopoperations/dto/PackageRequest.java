@@ -15,10 +15,12 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class PackageRequest {
 
-    @NotNull(message = "name is required")
+    @jakarta.validation.constraints.NotBlank(message = "name is required")
+    @jakarta.validation.constraints.Size(max = 180, message = "name must not exceed 180 characters")
     private String name;
 
-    @NotNull(message = "description is required")
+    @jakarta.validation.constraints.NotBlank(message = "description is required")
+    @jakarta.validation.constraints.Size(max = 1000, message = "description must not exceed 1000 characters")
     private String description;
 
     @NotNull(message = "publicPrice is required")

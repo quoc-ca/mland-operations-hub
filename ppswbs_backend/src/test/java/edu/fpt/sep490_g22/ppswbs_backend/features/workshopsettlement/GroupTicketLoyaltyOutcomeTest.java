@@ -59,7 +59,7 @@ class GroupTicketLoyaltyOutcomeTest {
                 .thenReturn(List.of());
         when(evidence.findByBookingReferenceAndConclusion(anyString(), anyString())).thenReturn(List.of());
         FolioBalanceService balances = new FolioBalanceService(charges, evidence,
-                mock(SettlementFolioCollectionRepository.class), mock(SettlementCashReversalRepository.class));
+                mock(SettlementFolioCollectionRepository.class));
         processor = new WorkshopLoyaltyOutcomeProcessor(bills, balances, booking, operations, loyalty);
 
         folios.add(folio(TICKET_A));

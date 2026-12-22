@@ -91,11 +91,11 @@ public class WorkshopLifecycleService {
 
         // 4. Validate transition and role permissions
         if (currentState == targetState) {
-            throw new WorkshopLifecycleException("Session is already in state " + currentState);
+            throw new WorkshopLifecycleException("Session is already in state " + currentState, "ALREADY_IN_STATE");
         }
 
         switch (targetState) {
-            case PUBLISHED -> handlePublishTransition(actor, currentState);
+            case PUBLISHED -> handlePublishTransition(actor, session, currentState);
             case SALES_PAUSED -> handlePauseTransition(actor, currentState);
             case IN_PROGRESS -> handleStartTransition(actor, session, currentState);
             case ATTENDANCE_FINALIZED -> handleFinalizeTransition(actor, session, currentState);
@@ -117,7 +117,7 @@ public class WorkshopLifecycleService {
         return responsibilityService.toSessionResponse(session);
     }
 
-    private void handlePublishTransition(AccountSummary actor, SessionState currentState) {
+    private void handlePublishTransition(AccountSummary actor, WorkshopSession session, SessionState currentState) {
         // Can only transition to PUBLISHED from DRAFT or SALES_PAUSED
         if (currentState != SessionState.DRAFT && currentState != SessionState.SALES_PAUSED) {
             throw new WorkshopLifecycleException("Cannot transition to PUBLISHED from state " + currentState);
@@ -125,7 +125,11 @@ public class WorkshopLifecycleService {
 
         // Only an active Manager can publish or resume sales globally.
         if (!authorizationService.isManager(actor)) {
-            throw new WorkshopForbiddenException("Only a Manager can publish or resume sales for a session");
+            throw new WorkshopForbiddenException("Only a Manager can publish or resume sales for a session", "MANAGER_ONLY");
+        }
+        // A session whose start has passed is never put on sale; the start scheduler would move it to IN_PROGRESS at once.
+        if (session.getScheduledStartAt() != null && !session.getScheduledStartAt().isAfter(java.time.Instant.now())) {
+            throw new WorkshopLifecycleException("A session that has already started cannot be published or resumed");
         }
         // Note: In DRAFT -> PUBLISHED, Staff assignment is explicitly not required before publication.
     }
@@ -138,7 +142,7 @@ public class WorkshopLifecycleService {
 
         // Only an active Manager can pause sales globally.
         if (!authorizationService.isManager(actor)) {
-            throw new WorkshopForbiddenException("Only a Manager can pause session sales");
+            throw new WorkshopForbiddenException("Only a Manager can pause session sales", "MANAGER_ONLY");
         }
     }
 
@@ -150,14 +154,14 @@ public class WorkshopLifecycleService {
 
         if (!authorizationService.isGlobalWorkshopActor(actor)
                 && !authorizationService.isStaff(actor)) {
-            throw new WorkshopForbiddenException("Only an active Staff member in the session location or an active Manager may start session operation");
+            throw new WorkshopForbiddenException("Only an active Staff member in the session location or an active Manager may start session operation", "START_STAFF_ONLY");
         }
 
         // FR-010d: an early start opens add-ons, bill finalization and attendance finalization, so it waits for the
         // first guests: not before check-in opens.
         Instant earliestStart = session.getCheckInOpensAt() != null ? session.getCheckInOpensAt() : session.getScheduledStartAt();
         if (earliestStart != null && Instant.now().isBefore(earliestStart)) {
-            throw new WorkshopLifecycleException("A session cannot be started before check-in opens at " + earliestStart);
+            throw new WorkshopLifecycleException("A session cannot be started before check-in opens at " + earliestStart, "TOO_EARLY");
         }
     }
 

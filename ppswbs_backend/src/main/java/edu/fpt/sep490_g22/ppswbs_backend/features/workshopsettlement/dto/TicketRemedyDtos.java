@@ -22,11 +22,11 @@ public final class TicketRemedyDtos {
 
             // 003.1 issues the reference (a UUID today); it validates and consumes it, so only the length is checked
             // here, as for ticket cancellation and change.
-            @Size(max = 256, message = "BUYER_VERIFICATION_REFERENCE_INVALID")
+            @Size(max = 128, message = "BUYER_VERIFICATION_REFERENCE_INVALID")
             String buyerVerificationReference,
 
             /** Required for ACCEPT_REPLACEMENT: the one offered session the buyer picks (T112, FR-043). */
-            @Pattern(regexp = "^[0-9a-fA-F-]{36}$", message = "REPLACEMENT_SESSION_REFERENCE_INVALID")
+            @Pattern(regexp = "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$", message = "REPLACEMENT_SESSION_REFERENCE_INVALID")
             String replacementSessionReference
     ) {
         public TicketRemedyAnswerRequestDto(TicketRemedyAnswer answer, String buyerVerificationReference) {

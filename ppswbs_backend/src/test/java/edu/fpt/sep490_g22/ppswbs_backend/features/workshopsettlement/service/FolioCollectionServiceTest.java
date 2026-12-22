@@ -91,7 +91,7 @@ class FolioCollectionServiceTest {
                 rows.stream().filter(row -> invocation.getArgument(0).equals(row.getCollectionReference()))
                         .findFirst());
 
-        FolioBalanceService balances = new FolioBalanceService(charges, evidence, collections, mock(edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.dao.SettlementCashReversalRepository.class));
+        FolioBalanceService balances = new FolioBalanceService(charges, evidence, collections);
         operations = mock(edu.fpt.sep490_g22.ppswbs_backend.features.workshopsettlement.facade.WorkshopOperationsSettlementAdapter.class);
         finalization = new FolioFinalizationService(bills, audits, balances, booking, operations);
         checkout = mock(PaymentGatewayCheckoutPort.class);

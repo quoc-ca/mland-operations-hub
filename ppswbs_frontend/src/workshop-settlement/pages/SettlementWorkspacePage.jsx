@@ -366,7 +366,6 @@ export default function SettlementWorkspacePage() {
                       <td>{fmt.money(item.amount)}{item.changeReturned && item.changeReturned !== '0' ? <small> ({t('ws.change', { amount: fmt.money(item.changeReturned) })})</small> : null}{item.roundingKept ? <small> ({t('ws.roundingKept', { amount: fmt.money(item.roundingKept) })})</small> : null}</td>
                       <td>
                         <span className={`ops-status ${statusTone(item.status)}`}>{collectionStatus(item.status)}</span>
-                        {item.cashReversed ? <small className="muted"> {t('ws.cashWasReversed')}</small> : null}
                         {item.status === 'PENDING_VERIFICATION' ? <small className="muted"> {t('ws.awaitingVerification')}</small> : null}
                       </td>
                       <td>

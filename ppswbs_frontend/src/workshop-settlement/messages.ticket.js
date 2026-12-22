@@ -21,7 +21,6 @@ export const messagesTicket = {
     // SettlementWorkspacePage
     'ws.title': 'Hóa đơn vé',
     'ws.intro': 'Thu tiền, xác minh và chốt hóa đơn của một vé.',
-    'ws.cashWasReversed': '(đã hủy ghi nhận)',
     'ws.addonsNotStarted': 'Chỉ thêm dịch vụ và khoản phụ được khi ca của vé đã bắt đầu.',
     'ws.problem.FINAL_BILL_NOT_OPEN': 'Hóa đơn ĐÃ CHỐT hoặc ĐÃ ĐÓNG nên không thể hủy khoản tiền mặt đã ghi tại đây. Hãy dùng điều chỉnh hóa đơn và hoàn tiền qua ngân hàng.',
     'ws.problem.COLLECTION_UNDER_REFUND': 'Khoản tiền này đã có yêu cầu hoàn tiền nên không thể hủy.',
@@ -322,7 +321,6 @@ export const messagesTicket = {
     'folio.policy': 'Manager-only overcharge correction on finalized bills. Never alters original invoice lines, Loyalty earn, tickets, or capacity.',
     'ws.title': 'Ticket bill',
     'ws.intro': 'Collect, verify and finalize one ticket. Amounts and statuses come from the server only.',
-    'ws.cashWasReversed': '(reversed)',
     'ws.addonsNotStarted': 'Add-ons and charges can be added only once the session of the ticket has started.',
     'ws.problem.FINAL_BILL_NOT_OPEN': 'The bill is already FINALIZED or CLOSED, so a cash entry cannot be reversed here. Use the bill correction and the bank refund.',
     'ws.problem.COLLECTION_UNDER_REFUND': 'A refund request already exists for this money, so the entry cannot be voided or reversed.',

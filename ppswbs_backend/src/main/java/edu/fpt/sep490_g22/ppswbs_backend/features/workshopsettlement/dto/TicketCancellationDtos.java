@@ -16,7 +16,7 @@ public final class TicketCancellationDtos {
             @Size(min = 1, max = 1000, message = "reason must be between 1 and 1000 characters")
             String reason,
 
-            @Size(max = 256, message = "buyerVerificationReference must not exceed 256 characters")
+            @Size(max = 128, message = "buyerVerificationReference must not exceed 128 characters")
             String buyerVerificationReference
     ) {}
 
@@ -32,7 +32,7 @@ public final class TicketCancellationDtos {
             @Size(min = 1, max = 1000, message = "reason must be between 1 and 1000 characters")
             String reason,
 
-            @Size(max = 256, message = "buyerVerificationReference must not exceed 256 characters")
+            @Size(max = 128, message = "buyerVerificationReference must not exceed 128 characters")
             String buyerVerificationReference,
 
             @NotEmpty(message = "ticketCodes must not be empty")
