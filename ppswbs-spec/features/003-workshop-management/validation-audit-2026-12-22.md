@@ -1,13 +1,13 @@
 # Rà soát validate luồng workshop (003.1 / 003.2 / 003.3) — 2026-12-22
 
 Nguồn: 3 lượt rà chỉ-đọc (booking, operations, settlement) sau khi sửa nhóm lỗi 1–3. Loại: **C** = giới hạn cứng do spec/owner đặt (có thể đổi ý), **A** = quy tắc an toàn dữ liệu, **S** = quy tắc trạng thái/nghiệp vụ.
-Cập nhật cuối 2026-12-22: các mục ở phần 3 đã sửa và commit (nhánh quoc). IT MySQL và chuỗi migration V245–V247 đã chạy qua trên schema trống và DB test local; **chưa** chạy trên dữ liệu staging/production.
+Cập nhật cuối 2026-12-22: các mục ở phần 3 đã sửa và commit (nhánh quoc). IT MySQL và chuỗi migration V245–V247 đã chạy qua trên schema trống và DB test local; **chưa** chạy trên dữ liệu staging/production. Danh mục từng validate đầy đủ: `validate-catalogue-2026-12-22.md`.
 
 ## 1. Quyết định owner 2026-12-22 (đã áp dụng)
 
 | Quyết định | BE | FE | DB | Spec |
 |---|---|---|---|---|
-| Không trần sức chứa ca (chỉ ≥ 1) | `WorkshopSessionService` | `SessionAdminForms` (chỉ chặn kiểu Integer) | V245 `ck_session_capacity > 0` | 003.2 FR-005c, data-model, contract |
+| Không trần sức chứa ca (chỉ ≥ 1) | `WorkshopSessionService` | `SessionAdminForms` (chỉ chặn tràn int 2.147.483.647) | V245 `ck_session_capacity > 0` | 003.2 FR-005c, data-model, contract |
 | Không trần dòng / ca mỗi dòng / vé mỗi dòng | `WorkshopCartQuoteRequest` | `cartStorage`, `bookingCapacity` | `ck_bgl_tickets >= 1` | 003.1 contract |
 | Khoản phí: số nguyên VND > 0, không sàn 5.000 | `TicketFolioApiService`, `ChargeCommandDto` | `isWholeVnd` | V30 vẫn `>= 0` (lỏng hơn) | 003.3 FR-037, contract |
 | Giá gói cho phép 0 | `PackageRequest` | hộp xác nhận | `>= 0` (V21) | 003.2 FR-072 |
@@ -43,7 +43,7 @@ Cập nhật cuối 2026-12-22: các mục ở phần 3 đã sửa và commit (n
 
 | Giá trị | Ý nghĩa | Vị trí |
 |---|---|---|
-| 90 ngày | tạo ca (đơn + hàng loạt) | `WorkshopSessionService:62,128`, FE `sessionDateRules.js` |
+| 365 ngày (đã nâng từ 90 ngày, quyết định owner 2026-12-22) | tạo ca (đơn + hàng loạt) | `WorkshopSessionService:62,128`, FE `sessionDateRules.js` |
 | 60 phút | giờ mở check-in mặc định | `WorkshopSessionService:86` |
 | 25% (≥1) | quota đổi ca mặc định | `WorkshopSession:96` |
 | 10 phút | hold đơn lẻ (**không có trong spec**) | `CapacityHoldService:167` |
