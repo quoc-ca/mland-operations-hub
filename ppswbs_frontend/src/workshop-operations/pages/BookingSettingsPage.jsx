@@ -15,7 +15,7 @@ const GROUPS = [
     name: 'time',
     fields: [
       { name: 'lateBookingLimitMinutes', min: 0, max: 120, unit: 'minutes' },
-      { name: 'furthestBookingDays', min: 1, max: 90, unit: 'days' },
+      { name: 'furthestBookingDays', min: 1, max: 365, unit: 'days' },
     ],
   },
   { name: 'deposit', fields: [{ name: 'depositPerTicketVnd', min: 5000, max: 10000000 }] },

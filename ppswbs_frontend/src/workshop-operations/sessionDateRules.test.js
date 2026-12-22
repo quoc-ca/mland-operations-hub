@@ -7,10 +7,10 @@ const iso = offsetDays => {
 };
 
 describe('session date rules', () => {
-  it('accepts today through 90 days ahead and refuses the rest', () => {
+  it('accepts today through 365 days ahead and refuses the rest', () => {
     expect(dateWindowProblem(iso(0))).toBeNull();
-    expect(dateWindowProblem(iso(90))).toBeNull();
-    expect(dateWindowProblem(iso(91))).toBe('tooFar');
+    expect(dateWindowProblem(iso(365))).toBeNull();
+    expect(dateWindowProblem(iso(366))).toBe('tooFar');
     expect(dateWindowProblem(iso(-1))).toBe('past');
   });
 

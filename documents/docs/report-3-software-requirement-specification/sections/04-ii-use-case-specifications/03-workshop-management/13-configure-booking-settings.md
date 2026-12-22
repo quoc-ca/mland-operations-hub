@@ -23,7 +23,7 @@ As a Manager, I want to set the booking time limits and the deposit of each tick
 1. The Manager opens Booking Settings.
 2. The system shows the values in force and the allowed range of each setting.
 3. The Manager enters the latest booking time after the session start, from 0 to 120 minutes.
-4. The Manager enters the furthest booking in advance, from 1 to 90 days.
+4. The Manager enters the furthest booking in advance, from 1 to 365 days.
 5. The Manager enters the deposit per ticket, from 5,000 to 10,000,000 VND.
 6. The Manager selects Save settings.
 7. The system checks every value and that no one else changed the settings.

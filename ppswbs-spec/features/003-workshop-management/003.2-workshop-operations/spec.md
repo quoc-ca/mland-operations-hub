@@ -1441,7 +1441,7 @@ scope. The target implementation and all public contracts use `location` and
 - When creating an individual session or a bulk set, Manager may choose its
   initial state as `DRAFT` or `PUBLISHED`; `DRAFT` is the default.
 - Manager may create a session only when its configured slot start is no more
-  than 90 days in the future.
+  than 365 days in the future (amended 2026-12-22, was 90 days).
 - All slot and session scheduling rules use `Asia/Ho_Chi_Minh`, the common
   timezone of Mland's current Vietnam branches.
 - A workshop slot must start and end on the same `Asia/Ho_Chi_Minh` calendar
@@ -1625,7 +1625,7 @@ is not retroactively changed by a later slot or generation-setting change. A
 session can be created only before its slot begins; this does not itself close
 booking before the session start. Manager may choose `DRAFT` or `PUBLISHED` as
 the initial state for the creation; `DRAFT` is the default. A created session
-must start no more than 90 days in the future.
+must start no more than 365 days in the future (amended 2026-12-22, was 90 days).
 
 ### Manager manages location slots
 
@@ -1876,7 +1876,8 @@ audit evidence. A session left running is finalized by the system (FR-059)
 - **FR-001g**: The system MUST reject individual or bulk creation of a session
   whose configured slot start is not in the future. This constraint MUST NOT
   itself impose a booking cutoff before a future session starts. It MUST also
-  reject creation when the configured slot start is more than 90 days ahead.
+  reject creation when the configured slot start is more than 365 days ahead
+  (amended 2026-12-22, was 90 days).
 - **FR-001h**: The system MUST evaluate slot/session scheduling, future-start
   validation and session-date uniqueness in `Asia/Ho_Chi_Minh` for all current
   Vietnam locations.
@@ -2462,7 +2463,7 @@ row above; T115 implements it and the contract test keeps the code in the closed
 ## Success Criteria
 
 - **SC-001**: An active Manager can create an individual future session or run a
-  bulk generation within 90 future days; duplicate location/date/slot combinations
+  bulk generation within 365 future days; duplicate location/date/slot combinations
   are skipped and reported without overwriting an existing session.
 - **SC-002**: Confirmed attendance tickets plus unexpired capacity holds never
   exceed the session capacity, including when concurrent hold requests occur.
@@ -2532,7 +2533,24 @@ because it enforces the window and cannot depend on 003.1.
   the "future `PUBLISHED` only" answer for `GET /workshop-packages/{packageId}/sessions`.
   Ticket replacement targets are unchanged (future and `PUBLISHED`).
 - **FR-075**: One system-wide record holds the late booking limit (0–120 minutes,
-  default 20), the furthest-ahead value (1–90 days, default 90) and the deposit per
+  default 20), the furthest-ahead value (1–365 days, default 90; range amended
+  2026-12-22, was 1–90) and the deposit per
   ticket (5,000–10,000,000 VND, default 200,000). Only an active Manager changes it;
   each changed value is audited with actor, old value, new value and time. The three
-  values are publicly readable. The 90-day limit on creating sessions is unchanged.
+  values are publicly readable. The limit on creating sessions is 365 days (amended
+  2026-12-22, was 90); see "Session creation horizon" below.
+
+## Session creation horizon (decision 2026-12-22)
+
+Owner: Hồ Hoàng Quốc. Decided after the 2026-10-24 answer "at most 90 days" was found
+to have no recorded business reason, only the 2026-12-07 booking window range of 1–90.
+
+- The creation limit for an individual or bulk session is 365 days ahead, evaluated in
+  `Asia/Ho_Chi_Minh`. It stays a safety bound, not a business promise: it keeps one
+  bulk request from creating an unbounded number of sessions.
+- The furthest-ahead booking setting accepts 1–365 days. The default stays 90.
+  A customer can book only sessions inside this setting, so a session beyond it exists
+  but is not offered.
+- Every other creation rule is unchanged: the start is in the future, a
+  location/date/slot is unique, and a cancelled session still occupies its
+  location/date/slot.

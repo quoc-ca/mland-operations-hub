@@ -42,7 +42,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * Verifies against MySQL persistence:
  * 1. Location scope denial across Managers.
  * 2. Slot overlap rejection against active slots only; inactive slots do not block (FR-001j).
- * 3. 90-day future limit on session creation and bulk generation.
+ * 3. 365-day future limit on session creation and bulk generation (90 days until 2026-12-22).
  * 4. Bulk generation duplicate skip and report behavior without duplicate rows.
  * 5. Inherited schedule snapshot immutability (editing slot hours does not alter existing session snapshots).
  * 6. Audited preservation of Manager check_in_opens_at override.
@@ -246,18 +246,18 @@ public class WorkshopSessionManagementIT {
     }
 
     // =========================================================================
-    // 3. 90-Day Future Limit Enforcement
+    // 3. 365-Day Future Limit Enforcement (was 90 days until 2026-12-22)
     // =========================================================================
 
     @Test
-    @DisplayName("Creating session beyond 90 days in the future is rejected with 400 VALIDATION_ERROR")
-    void sessionBeyondNinetyDaysRejected() throws Exception {
-        LocalDate dateBeyond90 = LocalDate.now().plusDays(95);
+    @DisplayName("Creating session beyond 365 days in the future is rejected with 400 VALIDATION_ERROR")
+    void sessionBeyondCreationHorizonRejected() throws Exception {
+        LocalDate dateBeyondHorizon = LocalDate.now().plusDays(370);
 
         SessionRequest request = SessionRequest.builder()
                 .locationId(locationA.getId())
                 .slotId(slotMorning.getReference())
-                .workshopDate(dateBeyond90)
+                .workshopDate(dateBeyondHorizon)
                 .capacity(20)
                 .build();
 
@@ -268,6 +268,24 @@ public class WorkshopSessionManagementIT {
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+    }
+
+    @Test
+    @DisplayName("Creating a session 120 days ahead, past the old 90-day limit, is accepted")
+    void sessionBeyondOldNinetyDayLimitAccepted() throws Exception {
+        SessionRequest request = SessionRequest.builder()
+                .locationId(locationA.getId())
+                .slotId(slotMorning.getReference())
+                .workshopDate(LocalDate.now().plusDays(120))
+                .capacity(20)
+                .build();
+
+        mockMvc.perform(post("/api/v1/workshop-sessions")
+                .header("Idempotency-Key", java.util.UUID.randomUUID().toString())
+                        .header("Authorization", MGR_A_TOKEN)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isCreated());
     }
 
     @Test

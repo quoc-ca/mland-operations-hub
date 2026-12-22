@@ -926,7 +926,7 @@ for implementation 2026-12-07 (approval.md).
   | Setting | Default |
   |---|---|
   | Late booking limit after the session start | 20 minutes |
-  | Furthest booking ahead of the session start | 90 days |
+  | Furthest booking ahead of the session start | 90 days (range 1–365, see the 2026-12-22 amendment below) |
   | Deposit per ticket | 200,000 VND |
 
 - **FR-066 — latest booking time.** A session can be booked up to and including
@@ -952,6 +952,10 @@ for implementation 2026-12-07 (approval.md).
 **Approved 2026-12-07 (owner Hồ Hoàng Quốc):** allowed ranges of 0–120 minutes,
 1–90 days (the 003.2 limit on creating sessions stays 90 days) and
 5,000–10,000,000 VND.
+
+**Amended 2026-12-22 (owner Hồ Hoàng Quốc):** the furthest-ahead range is 1–365 days
+(default stays 90) and the 003.2 limit on creating sessions is 365 days. The 2026-12-07
+approval above is kept as history; see 003.2 spec "Session creation horizon".
 
 **Impact found in code:** `ck_tps_kind` (V113) fixes 200,000 in the database, so
 a new append-only migration is required; `TicketBenefitAllocator.DEPOSIT_VND`,

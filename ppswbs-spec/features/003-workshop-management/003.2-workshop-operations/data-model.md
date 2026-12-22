@@ -540,7 +540,7 @@ other table depends on it); data loss is limited to the matrix itself.
 | --- | --- | --- |
 | `id` | TINYINT PK | `CHECK (id = 1)` |
 | `late_booking_limit_minutes` | INT NOT NULL | 0–120, seed 20 |
-| `furthest_booking_days` | INT NOT NULL | 1–90, seed 90 |
+| `furthest_booking_days` | INT NOT NULL | 1–365, seed 90 (range amended 2026-12-22, was 1–90) |
 | `deposit_per_ticket_vnd` | BIGINT NOT NULL | 5,000–10,000,000, seed 200,000 |
 | `version` | BIGINT NOT NULL | optimistic lock, seed 0 |
 | `updated_at` | DATETIME(6) NOT NULL | |

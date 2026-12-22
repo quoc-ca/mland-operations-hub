@@ -1,6 +1,6 @@
 // Date rules the server applies to a new session (003.2 FR-005): the start must be in the future and no more than
-// 90 days ahead. The browser checks them first so a Manager sees the reason before the request is sent.
-export const MAX_DAYS_AHEAD = 90;
+// 365 days ahead (90 until 2026-12-22). The browser checks them first so a Manager sees the reason before the request is sent.
+export const MAX_DAYS_AHEAD = 365;
 
 // The server reads every session date and time in Asia/Ho_Chi_Minh (UTC+7, no daylight saving), so the browser does
 // too, whatever its own time zone is.
