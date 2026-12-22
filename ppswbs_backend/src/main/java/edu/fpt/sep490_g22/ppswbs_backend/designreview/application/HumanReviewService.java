@@ -117,9 +117,9 @@ public class HumanReviewService {
 
         int validityHours = quoteValidityHours != null ? quoteValidityHours : 72;
         if (decision == ReviewDecision.ACCEPTED) {
-            if (quotedAmount == null || quotedAmount <= 0) {
+            if (quotedAmount == null || quotedAmount < 5_000L || quotedAmount > 1_000_000_000L) {
                 throw DesignReviewException.badRequest("QUOTE_AMOUNT_INVALID",
-                        "Bắt buộc phải nhập số tiền báo giá lớn hơn 0 khi chấp nhận thiết kế.");
+                        "Số tiền báo giá phải từ 5.000 đến 1.000.000.000 VNĐ.");
             }
             if (validityHours < 24 || validityHours > 72) {
                 throw DesignReviewException.badRequest("QUOTE_VALIDITY_INVALID",
